@@ -338,14 +338,24 @@ impl Engine {
         table: &str,
         mode: crate::row_locks::RelationLockMode,
     ) -> Result<(), SQLError> {
+        self.acquire_relation_for_statement(table, mode).map(drop)
+    }
+
+    pub(crate) fn acquire_relation_for_statement(
+        &self,
+        table: &str,
+        mode: crate::row_locks::RelationLockMode,
+    ) -> Result<Option<u32>, SQLError> {
         let canonical = self.row_lock_table_name(table)?;
+        let (key, oid) = self.relation_lock_identity(&canonical)?;
         self.row_locks.acquire_relation(
             self.session_id,
-            self.sql_relation_lock_key(&canonical)?,
+            key,
             mode,
             self.current_lock_mark(),
             &self.runtime.cancellation,
-        )
+        )?;
+        Ok(oid)
     }
 
     /// Whether the open transaction of this session already changed or rewrote the row itself. Such a row's current image is authoritative for this session, so cross-process verification must not replace it with the older committed image.

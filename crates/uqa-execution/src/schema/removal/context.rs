@@ -14,7 +14,7 @@ pub trait RelationRemovalPrivileges {
     fn ensure_foreign_table_drop_authority(&self, table: &str) -> Result<(), SQLError>;
 }
 pub trait RelationRemovalEvents {
-    fn ensure_no_pending_trigger_events(&self, table: &str, action: &str) -> Result<(), SQLError>;
+    fn check_relation_use(&self, table: &str, action: &str) -> Result<(), SQLError>;
 }
 pub trait RelationRemovalViews {
     fn lock_dependent_views(&self, names: &[String]) -> Result<(), SQLError>;

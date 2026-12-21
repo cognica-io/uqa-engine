@@ -422,6 +422,16 @@ impl Engine {
         self.row_locks.allocate_transaction_xid()
     }
 
+    pub(crate) fn current_command_counter(
+        &self,
+    ) -> Option<std::sync::Arc<uqa_execution::query::scope::TransactionCommandCounter>> {
+        self.session
+            .transactions
+            .lock()
+            .first()
+            .and_then(|outer| outer.tuple_commands.clone())
+    }
+
     pub(crate) fn transaction_command_counter(
         &self,
     ) -> std::sync::Arc<uqa_execution::query::scope::TransactionCommandCounter> {

@@ -887,6 +887,8 @@ This is a deliberate subset. Validate every routine body during migration instea
 
 ## Triggers
 
+A trigger cannot alter, drop or truncate a table that its statement is writing. UQA reports SQLSTATE `55006` even for a statement trigger that fires without any matching rows. Nested triggers retain the outer statement's table references until its queued events finish. A later statement in the same transaction can alter the table when no deferred trigger events remain.
+
 PL/pgSQL uses the resolved return type to identify a trigger function. A function returning `pg_catalog.trigger` or `pg_catalog.event_trigger` can be described by a query. An ordinary SQL call that invokes either handler raises `0A000`. A `STRICT` function returns `NULL` without invoking its handler when any input argument is `NULL`. A function returning a user-defined type with either name follows the ordinary function calling rules.
 
 ### Syntax

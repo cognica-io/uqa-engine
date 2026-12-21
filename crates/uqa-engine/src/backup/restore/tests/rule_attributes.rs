@@ -141,3 +141,53 @@ fn event_row_inputs_survive_incremental_catalog_changes(#[case] provider: Provid
         ["added", "added_rule", "replacement", "retained"].map(|s| Value::Str(s.into()))
     );
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_triggers_hold_relations_only_while_executing(#[case] provider: Provider) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE TABLE protected_rows(n int);
+                    CREATE FUNCTION change_definition() RETURNS trigger LANGUAGE plpgsql AS $$
+                        BEGIN ALTER TABLE protected_rows ADD COLUMN new_value int; RETURN NEW; END $$;
+                    CREATE TRIGGER protect_insert BEFORE INSERT ON protected_rows FOR EACH ROW EXECUTE FUNCTION change_definition();
+                    CREATE TRIGGER protect_update AFTER UPDATE ON protected_rows FOR EACH STATEMENT EXECUTE FUNCTION change_definition();",
+                   &[]).unwrap();
+        },
+        |db| {
+            db.sql("DROP TRIGGER protect_insert ON protected_rows;
+                    INSERT INTO protected_rows VALUES(1);
+                    ALTER TABLE protected_rows ADD COLUMN extra int;
+                    CREATE TRIGGER protect_delete BEFORE DELETE ON protected_rows FOR EACH ROW EXECUTE FUNCTION change_definition();",
+                   &[]).unwrap();
+        },
+        |db| {
+            [
+                "INSERT INTO protected_rows(n) VALUES(2)",
+                "UPDATE protected_rows SET n=0",
+                "DELETE FROM protected_rows",
+            ]
+            .map(|statement| {
+                db.sql("BEGIN", &[]).unwrap();
+                let result = db
+                    .sql(statement, &[])
+                    .err()
+                    .map(|error| error.sqlstate().unwrap().to_string());
+                db.sql("ROLLBACK", &[]).unwrap();
+                db.sql(
+                    "BEGIN; ALTER TABLE protected_rows ADD COLUMN new_value int; ROLLBACK",
+                    &[],
+                )
+                .unwrap();
+                result
+            })
+        },
+    );
+    let in_use = Some("55006".to_owned());
+    assert_eq!(before, [in_use.clone(), in_use.clone(), None]);
+    assert_eq!(after, [None, in_use.clone(), in_use]);
+}
