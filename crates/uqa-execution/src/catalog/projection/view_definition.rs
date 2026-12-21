@@ -265,6 +265,18 @@ struct Scope {
 }
 
 impl Scope {
+    /// The join condition binds against its inputs before the join alias
+    /// and its output column list replace them at the enclosing level.
+    fn join_inputs(&self, columns: Vec<Column>) -> Self {
+        Self {
+            columns,
+            outer: self.outer.clone(),
+            ctes: self.ctes.clone(),
+            windows: self.windows.clone(),
+            ..*self
+        }
+    }
+
     /// The scope of a subquery nested in this one, whose output column names do not matter.
     fn child(&self) -> Self {
         Self {
@@ -328,9 +340,10 @@ impl Scope {
 
 impl Column {
     fn inherited_relation(&self) -> Option<&str> {
-        self.range_relation
-            .as_deref()
+        self.base
+            .as_ref()
             .filter(|_| self.inherits_name)
+            .map(|(table, _)| table.as_str())
     }
 
     fn output_name(&self) -> &str {

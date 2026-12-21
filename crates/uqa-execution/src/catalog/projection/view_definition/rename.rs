@@ -6,8 +6,6 @@
 
 //! Rename creation-bound view column references without changing public row types.
 
-use std::cell::Cell;
-
 use uqa_sql::ast::BinaryOp;
 use uqa_sql::ir::ScalarExpr;
 use uqa_sql::plan::{QueryBlockPlan, QueryPlan, RelationalPlan, SourcePlan};
@@ -23,25 +21,6 @@ pub fn rename_view_column_query(
     from: &str,
     to: &str,
 ) -> Result<(), SQLError> {
-    change_bound_view_column(context, query, table, from, to).map(|_| ())
-}
-
-pub fn view_query_references_column(
-    context: &crate::catalog::context::CatalogContext<'_>,
-    query: &QueryPlan,
-    table: &str,
-    column: &str,
-) -> Result<bool, SQLError> {
-    change_bound_view_column(context, &mut query.clone(), table, column, column)
-}
-
-fn change_bound_view_column(
-    context: &crate::catalog::context::CatalogContext<'_>,
-    query: &mut QueryPlan,
-    table: &str,
-    from: &str,
-    to: &str,
-) -> Result<bool, SQLError> {
     let catalog = context.catalog_read_view();
     let dynamic = context.session_execution_view().relation_name_resolution();
     let mut bound = dynamic.clone();
@@ -59,21 +38,30 @@ fn change_bound_view_column(
         routine: None,
         aliases: std::cell::OnceCell::new(),
     };
-    let rename = Rename {
-        table,
-        from,
-        to,
-        referenced: Cell::new(false),
-    };
-    deparser.rename_query(query, &Scope::default(), &rename)?;
-    Ok(rename.referenced.get())
+    deparser.rename_query(query, &Scope::default(), &Rename { table, from, to })
+}
+
+pub fn view_query_references_column(
+    context: &crate::catalog::context::CatalogContext<'_>,
+    query: &QueryPlan,
+    table: &str,
+    column: &str,
+) -> Result<bool, SQLError> {
+    let references = super::query_references(
+        &context.catalog_read_view(),
+        &context.session_execution_view().relation_name_resolution(),
+        query,
+    )?;
+    Ok(references
+        .columns
+        .iter()
+        .any(|(relation, name)| relation == table && name == column))
 }
 
 struct Rename<'a> {
     table: &'a str,
     from: &'a str,
     to: &'a str,
-    referenced: Cell<bool>,
 }
 
 impl Deparser<'_> {
@@ -185,8 +173,20 @@ impl Deparser<'_> {
         scope: &Scope,
         rename: &Rename<'_>,
     ) -> Result<(), SQLError> {
-        if matches!(source, SourcePlan::Join { alias: Some(_), .. }) {
-            self.preserve_join_columns(source, scope, rename)?;
+        if let SourcePlan::Join {
+            alias: Some(_),
+            using,
+            natural,
+            ..
+        } = source
+        {
+            if *natural
+                || using
+                    .as_ref()
+                    .is_some_and(|keys| keys.columns.iter().any(|name| name == rename.from))
+            {
+                self.preserve_join_columns(source, scope, rename)?;
+            }
         }
         match source {
             SourcePlan::RetainedRows(_) | SourcePlan::Table { .. } => {}
@@ -220,22 +220,12 @@ impl Deparser<'_> {
             } => {
                 let left_columns = self.source_columns(left, scope)?;
                 let right_columns = self.source_columns(right, scope)?;
-                let names = using.as_ref().map_or_else(
-                    || {
-                        if *natural {
-                            left_columns
-                                .iter()
-                                .filter(|column| {
-                                    right_columns.iter().any(|other| other.name == column.name)
-                                })
-                                .map(|column| column.name.clone())
-                                .collect()
-                        } else {
-                            Vec::new()
-                        }
-                    },
-                    |using| using.columns.clone(),
-                );
+                let names = super::sources::join_keys(using.as_ref(), *natural, || {
+                    (
+                        super::sources::visible_names(&left_columns),
+                        super::sources::visible_names(&right_columns),
+                    )
+                });
                 let affected = left_columns.iter().chain(&right_columns).any(|column| {
                     column.inherited_relation() == Some(rename.table)
                         && column.name == rename.from
@@ -268,11 +258,14 @@ impl Deparser<'_> {
                     *using = None;
                     *natural = false;
                 }
+                let mut columns = left_columns;
+                columns.extend(right_columns);
+                let inputs = scope.join_inputs(columns);
                 if let Some(on) = on {
-                    rename_expression(on, scope, rename);
+                    rename_expression(on, &inputs, rename);
                 }
-                self.rename_source(left, scope, rename)?;
-                self.rename_source(right, scope, rename)?;
+                self.rename_source(left, &inputs, rename)?;
+                self.rename_source(right, &inputs, rename)?;
             }
         }
         Ok(())
@@ -318,7 +311,6 @@ impl Deparser<'_> {
 
 fn renamed_column(column: &Column, rename: &Rename<'_>) -> ScalarExpr {
     let name = if column.inherited_relation() == Some(rename.table) && column.name == rename.from {
-        rename.referenced.set(true);
         rename.to
     } else {
         &column.name

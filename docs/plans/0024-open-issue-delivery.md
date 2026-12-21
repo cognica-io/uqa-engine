@@ -4,7 +4,7 @@
 
 This ledger starts from all 112 issues open on 2026-10-22 after release 0.6.1, at main `79936592076a3d54315bc08bb5c1ab260da3d73d`. Every original issue appears once below. The linked issue retains its full report and acceptance requirements; grouping does not narrow that scope or establish that an old report still reproduces. Reproduce each outstanding case on current main and inspect its complete acceptance list before changing code or closing it.
 
-The 2026-12-21 review found 62 closed and 50 open reports in the original inventory. Another 13 open reports brought the total to 63. Counts describe this review. The [open issue list](https://github.com/cognica-io/uqa-engine/issues?q=is%3Aissue+is%3Aopen) shows subsequent changes. A link to a merged PR identifies implementation evidence. The linked issue records its acceptance results.
+The 2026-12-21 review found 63 closed and 49 open reports in the original inventory. Another 13 open reports brought the total to 62. Counts describe this review. The [open issue list](https://github.com/cognica-io/uqa-engine/issues?q=is%3Aissue+is%3Aopen) shows subsequent changes. A link to a merged PR identifies implementation evidence. The linked issue records its acceptance results.
 
 Use one PR per coherent behavior group and logical commits for the individual corrections. Large independent features such as row-level security and event triggers remain their own substantial groups. While one completed group is under automatic qualification, at most one independent draft may advance the next group. Do not accumulate further delivery PRs; merge the preceding qualified group first and reconcile the independent draft with main before its final validation batch. Keep actual completion evidence, the group PR and the issue state synchronized. Resolve already-fixed reports only after verifying all remaining acceptance conditions, and use closing references for issues fully resolved by the group.
 
@@ -112,7 +112,7 @@ These reports were outside the original 112. Planning work belongs to the corres
 | Execution latency and controlled qualification | uqa-sql, uqa-planner, uqa-execution; benchmark controller | [#653](https://github.com/cognica-io/uqa-engine/issues/653), [#1108](https://github.com/cognica-io/uqa-engine/issues/1108), [#1117](https://github.com/cognica-io/uqa-engine/issues/1117) | Closed #653. Open #1108, #1117. |
 | Installed binding usability | uqa-node, uqa-client; package verification | [#711](https://github.com/cognica-io/uqa-engine/issues/711), [#713](https://github.com/cognica-io/uqa-engine/issues/713) | Closed. [PR #1685](https://github.com/cognica-io/uqa-engine/pull/1685). |
 | Cypher expression compatibility | uqa-graph; SQL regular-expression interface | [#1046](https://github.com/cognica-io/uqa-engine/issues/1046), [#1047](https://github.com/cognica-io/uqa-engine/issues/1047) | Closed. [PR #1505](https://github.com/cognica-io/uqa-engine/pull/1505). |
-| Verified community usage documentation | manual, examples | [#41](https://github.com/cognica-io/uqa-engine/issues/41) | Open #41. |
+| Verified community usage documentation | manual, examples | [#41](https://github.com/cognica-io/uqa-engine/issues/41) | Closed #41. |
 
 ### Historical planning checkpoint
 
@@ -124,7 +124,7 @@ These titles preserve the initial inventory for reconciliation; the linked issue
 
 | Issue | Original task | Current state |
 | --- | --- | --- |
-| [#41](https://github.com/cognica-io/uqa-engine/issues/41) | Usage example: resuming past coding-agent work with CAIRN, built on UQA | Open. Verify the embedded retrieval example against the current Rust API. |
+| [#41](https://github.com/cognica-io/uqa-engine/issues/41) | Usage example: resuming past coding-agent work with CAIRN, built on UQA | Closed. [PR #1698](https://github.com/cognica-io/uqa-engine/pull/1698). |
 | [#127](https://github.com/cognica-io/uqa-engine/issues/127) | Include AGE label relations in regclass catalog resolution | Closed. [PR #1505](https://github.com/cognica-io/uqa-engine/pull/1505). |
 | [#128](https://github.com/cognica-io/uqa-engine/issues/128) | Return SQL NULL from current_schema for an empty effective search path | Closed. [PR #1683](https://github.com/cognica-io/uqa-engine/pull/1683). |
 | [#225](https://github.com/cognica-io/uqa-engine/issues/225) | Implement PostgreSQL access-method catalogs and index method identities | Closed. [PR #1521](https://github.com/cognica-io/uqa-engine/pull/1521). |
