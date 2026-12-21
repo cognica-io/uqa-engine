@@ -7,7 +7,7 @@
 //! Projection labels, star expansion, and DML row-image schemas.
 
 use super::DOC_ID_COLUMN;
-use crate::ast::ReturningAliases;
+use crate::ast::{Expr, ReturningAliases, SelectStmt};
 use crate::plan::ProjectionPlan;
 use crate::schema::columns::SystemAttribute;
 use crate::{ColumnIdentity, RowSchema, SQLError, ScalarExpr};
@@ -30,8 +30,37 @@ pub(crate) use stars::{
 };
 pub use stars::{visit_bound_projection_star_metadata, ProjectionStarMetadata};
 
+/// Label for a target without an explicit or derived name.
+pub const UNNAMED_COLUMN: &str = "?column?";
+
 pub fn projection_columns(projections: &[ProjectionPlan]) -> Vec<String> {
     projections.iter().map(projection_label_at).collect()
+}
+
+/// Find the subquery supplying a written target's name before lowering.
+/// The caller derives the label in the namespace that expanded its stars.
+pub(crate) fn target_query(mut expr: &Expr) -> Option<&SelectStmt> {
+    loop {
+        expr = match expr {
+            Expr::ScalarSubquery(query) => return Some(query),
+            Expr::Cast { expr, .. } => expr,
+            Expr::Case {
+                else_branch: Some(value),
+                ..
+            } => value,
+            Expr::Func {
+                binding: Some(binding),
+                args,
+                ..
+            } if binding
+                .dispatch
+                .is_some_and(crate::ast::FunctionDispatch::inherits_operand_name) =>
+            {
+                args.first()?
+            }
+            _ => return None,
+        };
+    }
 }
 
 /// A scalar subquery takes its value from exactly one visible output after star expansion.

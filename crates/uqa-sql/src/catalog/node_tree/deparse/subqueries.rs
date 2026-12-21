@@ -116,7 +116,10 @@ impl Renderer<'_> {
                         (sql, Some(name))
                     }
                 }
-                _ => (self.field(value, self.pretty)?, Some("?column?".into())),
+                _ => (
+                    self.field(value, self.pretty)?,
+                    Some(crate::semantics::UNNAMED_COLUMN.into()),
+                ),
             };
             QueryLayout::target_name(
                 &mut expression,

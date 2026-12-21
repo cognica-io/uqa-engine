@@ -119,6 +119,12 @@ Index expression and predicate routine matching and identity rewrites belong to 
 
 Cypher default-label requirement traversal and diagnostics belong to graph alongside its AST and executor. Engine retains selected graph handles, statement gates, snapshots, candidate transactions, and publication; its generic Cypher AST walkers are removed. The shared validator is called at the original read and write execution points.
 
+### Names and values in nested queries
+
+SQL binds each range to a relation identity and a position in its query level. A physical slot is a fresh name for one such position. The allocator excludes visible names and outer slots, so selecting a slot and reading its value gives the same value as selecting the original position. Two positions that expose the same unqualified name remain distinct. An unqualified reference with two candidates fails before a field is read. A join condition uses the two input namespaces, and only a consumer of the completed join sees its alias. A scalar subquery inherits the namespace of the expression that refers to it. Applying the same rule at each nested level preserves the selected position under shadowing.
+
+Execution supplies the same schema and row to a lateral expression and its nested scalar queries. For each outer row, projection therefore reads the same sequence of values, including nulls. Neither rebinding nor projection introduces an extra row, changes row order or combines scores. A scalar subquery contributes its single output name after star expansion. The name travels separately from the slot, so projecting through a subscript, storing the query in a view or using its output in a rule preserves the externally visible name without changing the value.
+
 ## Enforcement
 
 Run `bash scripts/install-git-hooks.sh` in a checkout to install the repository's versioned pre-commit hook. The hook runs `python3 scripts/check-workspace-dependencies.py --staged` on every commit. It builds Cargo metadata from the index's manifests, lockfile, and target paths, so an unstaged manifest or policy edit cannot change what is checked. Runtime, build, and platform-specific dependencies are checked; development-only dependencies are excluded from the runtime graph. The common storage and graph crates additionally forbid provider dependencies in all dependency kinds, including test and benchmark dependencies. SQLite graph conformance tests and the vector persistence benchmark live in `uqa-storage-sqlite`, so provider publication does not introduce a dependency cycle through those consumers.

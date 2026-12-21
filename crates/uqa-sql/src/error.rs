@@ -119,6 +119,13 @@ impl SQLError {
         }
     }
 
+    pub(crate) fn ambiguous_range(qualifier: &str) -> Self {
+        Self::Routine {
+            sqlstate: "42P09".into(),
+            message: format!("table reference \"{qualifier}\" is ambiguous"),
+        }
+    }
+
     pub(crate) fn missing_from_entry(qualifier: &str) -> Self {
         Self::Routine {
             sqlstate: "42P01".into(),

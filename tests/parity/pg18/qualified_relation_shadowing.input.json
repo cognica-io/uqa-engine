@@ -1,0 +1,124 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "case0",
+      "sql": "CREATE SCHEMA alt"
+    },
+    {
+      "id": "case1",
+      "sql": "CREATE TABLE public.x(i int)"
+    },
+    {
+      "id": "case2",
+      "sql": "CREATE TABLE alt.x(i int)"
+    },
+    {
+      "id": "case3",
+      "sql": "INSERT INTO public.x VALUES(1),(2)"
+    },
+    {
+      "id": "case4",
+      "sql": "INSERT INTO alt.x VALUES(3),(4)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT public.x.i,alt.x.i,(SELECT max(public.x.i) FROM public.x) FROM public.x,alt.x ORDER BY 1,2"
+    },
+    {
+      "id": "case6",
+      "sql": "SELECT public.x.i,alt.x.i,(SELECT max(alt.x.i) FROM alt.x) FROM public.x,alt.x ORDER BY 1,2"
+    },
+    {
+      "id": "case7",
+      "sql": "SELECT public.x.i,alt.x.i,(SELECT public.x.i FROM public.x ORDER BY 1 DESC LIMIT 1) FROM public.x,alt.x ORDER BY 1,2"
+    },
+    {
+      "id": "case8",
+      "sql": "SELECT public.x.i,alt.x.i,(SELECT public.x.i FROM public.x WHERE x.i=1) FROM public.x,alt.x ORDER BY 1,2"
+    },
+    {
+      "id": "case9",
+      "sql": "SELECT public.x.i,alt.x.i,(SELECT public.x.i FROM alt.x WHERE x.i=3) FROM public.x,alt.x ORDER BY 1,2"
+    },
+    {
+      "id": "case10",
+      "sql": "SELECT public.x.i,alt.x.i,(SELECT x.i FROM public.x WHERE x.i=1) FROM public.x,alt.x ORDER BY 1,2"
+    },
+    {
+      "id": "case11",
+      "sql": "SELECT public.x.i, alt.x.i, y.i FROM public.x, alt.x, LATERAL (SELECT public.x.i FROM public.x WHERE x.i=1) y ORDER BY 1,2"
+    },
+    {
+      "id": "case12",
+      "sql": "SELECT public.x.i, alt.x.i, y.i FROM public.x, alt.x, LATERAL (SELECT x.i FROM public.x WHERE x.i=1) y ORDER BY 1,2"
+    },
+    {
+      "id": "sub0",
+      "sql": "SELECT public.x.i,alt.x.i,(SELECT public.x.i FROM public.x JOIN (VALUES(1)) AS b(i) ON public.x.i=b.i) FROM public.x,alt.x ORDER BY 1,2"
+    },
+    {
+      "id": "sub1",
+      "sql": "SELECT public.x.i,alt.x.i,(SELECT alt.x.i FROM public.x JOIN (VALUES(1)) AS b(i) ON public.x.i=b.i) FROM public.x,alt.x ORDER BY 1,2"
+    },
+    {
+      "id": "sub2",
+      "sql": "SELECT public.x.i,alt.x.i,(SELECT (SELECT public.x.i) FROM public.x WHERE x.i=1) FROM public.x,alt.x ORDER BY 1,2"
+    },
+    {
+      "id": "sub3",
+      "sql": "SELECT public.x.i,alt.x.i,(SELECT (SELECT x.i) FROM public.x WHERE x.i=1) FROM public.x,alt.x ORDER BY 1,2"
+    },
+    {
+      "id": "sub4",
+      "sql": "SELECT public.x.i,alt.x.i,(SELECT (SELECT public.x.i) FROM alt.x WHERE x.i=3) FROM public.x,alt.x ORDER BY 1,2"
+    },
+    {
+      "id": "sub5",
+      "sql": "SELECT public.x.i,alt.x.i,(SELECT public.x.i FROM public.x x WHERE x.i=1) FROM public.x,alt.x ORDER BY 1,2"
+    },
+    {
+      "id": "sub6",
+      "sql": "SELECT public.x.i,alt.x.i,(SELECT public.x.i FROM public.x AS y WHERE y.i=1) FROM public.x,alt.x ORDER BY 1,2"
+    },
+    {
+      "id": "sub7",
+      "sql": "SELECT public.x.i,alt.x.i,(SELECT public.x.i FROM alt.x,public.x WHERE public.x.i=1 AND alt.x.i=3) FROM public.x,alt.x ORDER BY 1,2"
+    },
+    {
+      "id": "sub8",
+      "sql": "SELECT public.x.i,alt.x.i,(SELECT (SELECT public.x.i FROM alt.x WHERE x.i=3) FROM public.x WHERE x.i=1) FROM public.x,alt.x ORDER BY 1,2"
+    },
+    {
+      "id": "sub9",
+      "sql": "SELECT public.x.i,alt.x.i,(SELECT y.i FROM public.x, LATERAL(SELECT public.x.i) AS y WHERE x.i=1) FROM public.x,alt.x ORDER BY 1,2"
+    },
+    {
+      "id": "sub10",
+      "sql": "SELECT public.x.i,alt.x.i,(SELECT y.i FROM (SELECT public.x.i) AS y) FROM public.x,alt.x ORDER BY 1,2"
+    },
+    {
+      "id": "sub11",
+      "sql": "SELECT public.x.i,alt.x.i,(SELECT * FROM (SELECT public.x.i FROM public.x WHERE x.i=1) d) FROM public.x,alt.x ORDER BY 1,2"
+    },
+    {
+      "id": "sub12",
+      "sql": "SELECT public.x.i,alt.x.i,(WITH x(i) AS (VALUES(8)) SELECT public.x.i FROM x) FROM public.x,alt.x ORDER BY 1,2"
+    },
+    {
+      "id": "sub13",
+      "sql": "SELECT public.x.i,alt.x.i,(SELECT public.x.i FROM (public.x JOIN alt.x ON public.x.i+2=alt.x.i) AS j WHERE false) FROM public.x,alt.x ORDER BY 1,2"
+    },
+    {
+      "id": "sub14",
+      "sql": "SELECT public.x.i,alt.x.i,(SELECT 1 FROM (public.x JOIN alt.x ON public.x.i+2=alt.x.i) AS j LIMIT 1) FROM public.x,alt.x ORDER BY 1,2"
+    },
+    {
+      "id": "sub15",
+      "sql": "SELECT public.x.i,alt.x.i,(SELECT 1 FROM public.x JOIN alt.x ON public.x.i+2=alt.x.i LIMIT 1) FROM public.x,alt.x ORDER BY 1,2"
+    }
+  ]
+}

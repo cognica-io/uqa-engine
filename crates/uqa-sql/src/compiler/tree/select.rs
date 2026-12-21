@@ -636,21 +636,25 @@ fn names_implicitly(node: &Node) -> bool {
 }
 
 /// How firmly `FigureColnameInternal` names an expression: a cast's type name and `case` are weak, and an enclosing cast or `CASE` replaces them.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum NameStrength {
-    Weak,
-    Strong,
+enum TargetName {
+    Weak(String),
+    Strong(String),
+    /// A scalar subquery whose output must be expanded during analysis.
+    Analyzed,
 }
 
 /// `FigureColname`: the name of an unaliased target, or `None` when the expression gives itself none and the target is `?column?`.
 pub(super) fn implicit_projection_name(node: &Node) -> Option<String> {
-    figure_colname(node).map(|(name, _)| name)
+    match figure_colname(node)? {
+        TargetName::Weak(name) | TargetName::Strong(name) => Some(name),
+        TargetName::Analyzed => None,
+    }
 }
 
 /// `FigureColnameInternal`.
-fn figure_colname(node: &Node) -> Option<(String, NameStrength)> {
+fn figure_colname(node: &Node) -> Option<TargetName> {
     use pg_query::protobuf::{AExprKind, JsonExprOp, MinMaxOp, SubLinkType, XmlExprOp};
-    use NameStrength::{Strong, Weak};
+    use TargetName::{Analyzed, Strong, Weak};
 
     let last_name = |nodes: &[Node]| {
         nodes
@@ -661,27 +665,27 @@ fn figure_colname(node: &Node) -> Option<(String, NameStrength)> {
                 _ => None,
             })
     };
-    let strong = |name: &str| Some((name.to_owned(), Strong));
+    let strong = |name: &str| Some(Strong(name.to_owned()));
     match node.node.as_ref()? {
-        NodeEnum::ColumnRef(column) => last_name(&column.fields).map(|name| (name, Strong)),
+        NodeEnum::ColumnRef(column) => last_name(&column.fields).map(Strong),
         // The last field name, ignoring `*` and subscripts, or else the name of the subscripted expression.
         NodeEnum::AIndirection(indirection) => match last_name(&indirection.indirection) {
-            Some(name) => Some((name, Strong)),
+            Some(name) => Some(Strong(name)),
             None => indirection.arg.as_deref().and_then(figure_colname),
         },
-        NodeEnum::FuncCall(function) => last_name(&function.funcname).map(|name| (name, Strong)),
+        NodeEnum::FuncCall(function) => last_name(&function.funcname).map(Strong),
         NodeEnum::AExpr(expression) if expression.kind == AExprKind::AexprNullif as i32 => {
             strong("nullif")
         }
         NodeEnum::TypeCast(cast) => {
             let argument = cast.arg.as_deref().and_then(figure_colname);
-            if matches!(argument, Some((_, Strong))) {
+            if matches!(argument, Some(Strong(_) | Analyzed)) {
                 return argument;
             }
             cast.type_name
                 .as_ref()
                 .and_then(|ty| last_name(&ty.names))
-                .map(|name| (name, Weak))
+                .map(Weak)
                 .or(argument)
         }
         NodeEnum::CollateClause(collate) => collate.arg.as_deref().and_then(figure_colname),
@@ -690,17 +694,15 @@ fn figure_colname(node: &Node) -> Option<(String, NameStrength)> {
         NodeEnum::SubLink(link) => match SubLinkType::try_from(link.sub_link_type) {
             Ok(SubLinkType::ExistsSublink) => strong("exists"),
             Ok(SubLinkType::ArraySublink) => strong("array"),
-            Ok(SubLinkType::ExprSublink) => link
-                .subselect
-                .as_deref()
-                .and_then(subquery_target_name)
-                .map(|name| (name, Strong)),
+            Ok(SubLinkType::ExprSublink) => {
+                link.subselect.as_deref().and_then(subquery_target_name)
+            }
             // As with other operator-like nodes, these have no names.
             _ => None,
         },
         NodeEnum::CaseExpr(case) => match case.defresult.as_deref().and_then(figure_colname) {
-            Some((name, Strong)) => Some((name, Strong)),
-            _ => Some(("case".into(), Weak)),
+            strong @ Some(Strong(_) | Analyzed) => strong,
+            _ => Some(Weak("case".into())),
         },
         NodeEnum::AArrayExpr(_) => strong("array"),
         NodeEnum::RowExpr(_) => strong("row"),
@@ -746,7 +748,7 @@ fn figure_colname(node: &Node) -> Option<(String, NameStrength)> {
 }
 
 /// The result name of a scalar subquery's single target, which names the subquery: the target's alias, or else its own implicit name or `?column?`. A set operation takes the names of its leftmost query.
-fn subquery_target_name(node: &Node) -> Option<String> {
+fn subquery_target_name(node: &Node) -> Option<TargetName> {
     let NodeEnum::SelectStmt(select) = node.node.as_ref()? else {
         return None;
     };
@@ -754,19 +756,26 @@ fn subquery_target_name(node: &Node) -> Option<String> {
     while let Some(left) = select.larg.as_deref() {
         select = left;
     }
+    if !select.values_lists.is_empty() {
+        return Some(TargetName::Analyzed);
+    }
     let Some(NodeEnum::ResTarget(target)) = select.target_list.first()?.node.as_ref() else {
         return None;
     };
     if !target.name.is_empty() {
-        return Some(target.name.clone());
+        return Some(TargetName::Strong(target.name.clone()));
     }
-    Some(
-        target
-            .val
-            .as_deref()
-            .and_then(implicit_projection_name)
-            .unwrap_or_else(|| "?column?".into()),
-    )
+    let value = target.val.as_deref()?;
+    if matches!(value.node.as_ref(),Some(NodeEnum::ColumnRef(column))
+        if matches!(column.fields.last().and_then(|n|n.node.as_ref()),Some(NodeEnum::AStar(_))))
+    {
+        return Some(TargetName::Analyzed);
+    }
+    Some(match figure_colname(value) {
+        Some(TargetName::Strong(name) | TargetName::Weak(name)) => TargetName::Strong(name),
+        Some(TargetName::Analyzed) => TargetName::Analyzed,
+        None => TargetName::Strong(crate::semantics::UNNAMED_COLUMN.into()),
+    })
 }
 
 pub(in crate::compiler) fn compile_order_by(

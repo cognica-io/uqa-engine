@@ -12,6 +12,7 @@ use uqa_core::memory::ProductionControl;
 
 mod owned;
 mod qualifiers;
+pub(crate) mod ranges;
 mod renaming;
 mod scalars;
 pub(super) use owned::embed as embed_owned;

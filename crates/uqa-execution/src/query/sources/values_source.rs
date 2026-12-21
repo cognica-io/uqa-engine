@@ -174,15 +174,7 @@ pub(crate) fn build_values_scan<'a>(
         .zip(source_types)
         .map(move |(row, source_types)| {
             let subquery_arena = PlanSubqueryArena::new(hook.subquery_plans(), Some(hook.as_ref()));
-            let ctx = outer
-                .as_ref()
-                .map_or_else(
-                    || ScalarEvalContext::new(None, params),
-                    |outer| {
-                        ScalarEvalContext::from_row_lookup(outer, params)
-                            .with_row_schema(&outer.schema)
-                    },
-                )
+            let ctx = ScalarEvalContext::from_outer_row(outer.as_ref(), params)
                 .with_function_hook(hook.as_ref())
                 .with_subquery_runner(&subquery_arena);
             let values = row

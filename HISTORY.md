@@ -32,6 +32,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- SQL resolves schema-qualified columns and stars from same-named tables in joins, nested queries and stored views. An ambiguous table reference reports SQLSTATE `42P09`. A scalar subquery in a join condition sees the join inputs, and a subquery in a lateral `VALUES` row can read the current outer row.
+- Array indirection preserves the analyzed column name of a scalar subquery. In rule actions a local name exposed by that subquery takes precedence over the event row.
 - Preserve subtotals and grand totals when a query reads only the aggregates of a grouped subquery or when one output expression uses multiple aggregates.
 - ALTER COLUMN TYPE accepts schema-qualified references to the original table in USING expressions, including when an earlier schema has a table with the same name.
 - Stored SQL functions retain the target relation of a schema-qualified UPDATE or DELETE when they bind additional sources.

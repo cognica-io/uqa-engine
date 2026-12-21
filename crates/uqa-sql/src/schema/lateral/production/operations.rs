@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::super::RangeOrigin;
+use super::super::{RangeOrigin, UnavailableSource};
 use super::{
     boxed_text, inline, namespaces, Arc, Denial, LateralRestrictions, ProductionControl,
     ProductionMap, ProductionVec, RowSchema, SQLError, Selection, UnavailableQualifier,
@@ -14,8 +14,11 @@ impl<'a, 'c> Selection<'a, 'c> {
     fn hide_alias(
         &mut self,
         entry: &'a super::DiagnosticNamespace,
-        lateral: bool,
+        source: UnavailableSource,
     ) -> Result<(), SQLError> {
+        if entry.exposed_relation.is_some() {
+            return Ok(());
+        }
         if let Some(original) = entry.original.as_deref() {
             if self.unavailable_qualifiers.get(original).is_none() {
                 self.unavailable_qualifiers.insert_copy(
@@ -24,7 +27,7 @@ impl<'a, 'c> Selection<'a, 'c> {
                         alias: &entry.name,
                         schema: entry.schema.as_deref(),
                         visible: entry.visible,
-                        lateral,
+                        source,
                     },
                 )?;
             }
@@ -72,11 +75,14 @@ impl RowSchema {
                     .find(|entry| entry.name.as_ref() == qualifier)
             });
         let mut selected = Selection::new(input, control)?;
-        selected
-            .unavailable_qualifiers
-            .insert_copy(qualifier, UnavailableQualifier::Range { lateral: false })?;
+        selected.unavailable_qualifiers.insert_copy(
+            qualifier,
+            UnavailableQualifier::Range {
+                source: UnavailableSource::Mutation,
+            },
+        )?;
         if let Some(entry) = original {
-            selected.hide_alias(entry, false)?;
+            selected.hide_alias(entry, UnavailableSource::Mutation)?;
         }
         selected.hide_columns(
             qualifier,
@@ -194,7 +200,7 @@ impl RowSchema {
     pub(crate) fn with_unavailable_names_with_control(
         input: &Self,
         unavailable: &Self,
-        lateral_hint: bool,
+        source: UnavailableSource,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
         let mut selected = Selection::new(input, control)?;
@@ -204,9 +210,13 @@ impl RowSchema {
                 denied.qualifiers.get(qualifier) == Some(&Denial::MutationTarget)
             });
             selected.unavailable_qualifiers.insert_copy(
-                qualifier,
+                unavailable.range_display_name(qualifier),
                 UnavailableQualifier::Range {
-                    lateral: lateral_hint && !target,
+                    source: if target {
+                        UnavailableSource::Mutation
+                    } else {
+                        source
+                    },
                 },
             )?;
         }
@@ -214,11 +224,16 @@ impl RowSchema {
             for namespace in &denied.namespaces {
                 let target =
                     denied.qualifiers.get(&namespace.name) == Some(&Denial::MutationTarget);
-                selected.hide_alias(namespace, lateral_hint && !target)?;
+                let source = if target {
+                    UnavailableSource::Mutation
+                } else {
+                    source
+                };
+                selected.hide_alias(namespace, source)?;
                 selected.hide_columns(
-                    &namespace.name,
+                    unavailable.range_display_name(&namespace.name),
                     namespace.columns.iter().map(AsRef::as_ref),
-                    lateral_hint && !target,
+                    source == UnavailableSource::NonLateral,
                     control,
                 )?;
             }
@@ -230,7 +245,16 @@ impl RowSchema {
         namespace: &str,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
-        Self::with_relation_diagnostic_namespace(input, namespace, RangeOrigin::default(), control)
+        let origin = input
+            .exposed_relation(namespace)
+            .filter(|row| row.name != namespace)
+            .map(|row| RangeOrigin {
+                name: Some(&row.name),
+                schema: Some(&row.schema),
+                visible: true,
+            })
+            .unwrap_or_default();
+        Self::with_relation_diagnostic_namespace(input, namespace, origin, control)
     }
     pub(crate) fn with_relation_diagnostic_namespace(
         input: &Self,
