@@ -118,7 +118,7 @@ fn projection_label<'a>(
             None => function_label(name, binding.as_ref(), control)?,
         },
         ScalarExpr::WindowCall { name, .. } => function_label(name, None, control)?,
-        _ => Label::Borrowed("?column?"),
+        _ => Label::Borrowed(crate::semantics::UNNAMED_COLUMN),
     })
 }
 
@@ -212,7 +212,7 @@ fn function_label<'a>(
             )
         )
     {
-        return Ok(Label::Borrowed("?column?"));
+        return Ok(Label::Borrowed(crate::semantics::UNNAMED_COLUMN));
     }
     let label = crate::compiler::parse_regobject_name_with_control(name, control)?
         .map_or(Label::Borrowed(name), Label::Decoded);

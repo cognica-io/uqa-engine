@@ -1,0 +1,453 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE source_fields(\"?column?\" int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "label0"
+    },
+    {
+      "sql": "INSERT INTO source_fields VALUES (31)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "label1"
+    },
+    {
+      "sql": "SELECT \"?column?\"::integer FROM source_fields",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "31"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "label2"
+    },
+    {
+      "sql": "SELECT (SELECT * FROM source_fields)::integer",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "31"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "label3"
+    },
+    {
+      "sql": "SELECT (SELECT fx.* FROM source_fields fx)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "31"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "label4"
+    },
+    {
+      "sql": "SELECT \"?column?\"::text AS label FROM source_fields",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "label"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "31"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "label5"
+    },
+    {
+      "sql": "SELECT (SELECT p.* FROM (SELECT \"?column?\"::integer FROM source_fields) AS p)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "31"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "label6"
+    },
+    {
+      "sql": "SELECT (SELECT * FROM (SELECT 1::text AS label) q) COLLATE \"C\"",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "label"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "label7"
+    },
+    {
+      "sql": "SELECT (SELECT count(*) FROM source_fields)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "label8"
+    },
+    {
+      "sql": "SELECT (SELECT 1+2)::integer",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "label9"
+    },
+    {
+      "sql": "SELECT (SELECT a FROM (VALUES(1)) t(a) LIMIT 1)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "label10"
+    },
+    {
+      "sql": "CREATE VIEW implicit_label AS SELECT (SELECT * FROM source_fields)::integer",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "label11"
+    },
+    {
+      "sql": "CREATE VIEW explicit_label AS SELECT \"?column?\"::int FROM source_fields",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "label12"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('implicit_label'::regclass,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT ( SELECT source_fields.\"?column?\"\n           FROM source_fields) AS \"?column?\";"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "label13"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('explicit_label'::regclass,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT \"?column?\"\n   FROM source_fields;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT * FROM implicit_label",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "31"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "label15"
+    },
+    {
+      "sql": "SELECT * FROM explicit_label",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "31"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "label16"
+    },
+    {
+      "sql": "SELECT (SELECT (VALUES (7)))::text",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "column1"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "7"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "label17"
+    },
+    {
+      "sql": "SELECT (SELECT CASE WHEN TRUE THEN 1 ELSE (SELECT * FROM source_fields) END)::int",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "label18"
+    }
+  ]
+}
