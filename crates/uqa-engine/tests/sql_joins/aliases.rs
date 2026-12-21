@@ -352,7 +352,10 @@ fn range_alias_visibility_matches_postgresql(
         include_str!("../../../../tests/parity/pg18/qualified_relation_joins.expected.json"),
         include_str!("../../../../tests/parity/pg18/qualified_relation_nested.expected.json"),
         include_str!("../../../../tests/parity/pg18/qualified_relation_visibility.expected.json"),
-        include_str!("../../../../tests/parity/pg18/qualified_relation_outputs.expected.json")
+        include_str!("../../../../tests/parity/pg18/qualified_relation_outputs.expected.json"),
+        include_str!("../../../../tests/parity/pg18/qualified_relation_shadowing.expected.json"),
+        include_str!("../../../../tests/parity/pg18/subquery_output_names.expected.json"),
+        include_str!("../../../../tests/parity/pg18/subquery_named_columns.expected.json")
     )]
     transcript: &str,
 ) {

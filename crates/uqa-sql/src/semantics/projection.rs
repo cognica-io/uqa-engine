@@ -30,6 +30,9 @@ pub(crate) use stars::{
 };
 pub use stars::{visit_bound_projection_star_metadata, ProjectionStarMetadata};
 
+/// Label for a target without an explicit or derived name.
+pub const UNNAMED_COLUMN: &str = "?column?";
+
 pub fn projection_columns(projections: &[ProjectionPlan]) -> Vec<String> {
     projections.iter().map(projection_label_at).collect()
 }

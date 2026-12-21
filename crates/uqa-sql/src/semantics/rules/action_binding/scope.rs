@@ -462,7 +462,7 @@ fn projection_output_columns(
                     control,
                 )?;
             }
-            _ => columns.push("?column?", control)?,
+            _ => columns.push(crate::semantics::UNNAMED_COLUMN, control)?,
         }
     }
     Ok(columns)
