@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Check direct parentage, retained constraint kinds and partition dependencies against PostgreSQL 18.
+//! Check direct parentage, retained constraint kinds and partition dependencies against `PostgreSQL` 18.
 
 #[rstest::rstest]
 #[case::memory(0)]
