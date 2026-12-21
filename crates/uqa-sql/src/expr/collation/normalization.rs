@@ -129,6 +129,7 @@ fn recompose(scalars: &mut [char], control: &ProductionControl<'_>) -> Result<us
 fn plain(value: Value, control: &ProductionControl<'_>) -> Result<Produced<Value>> {
     Ok(control.finish(value, control.empty_reservation())?)
 }
+
 fn string(value: Produced<String>, control: &ProductionControl<'_>) -> Result<Produced<Value>> {
     let (text, memory) = value.into_parts();
     Ok(control.finish(Value::Str(text), memory)?)

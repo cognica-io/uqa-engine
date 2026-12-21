@@ -25,7 +25,7 @@ pub(crate) struct UnicodeFunction {
 }
 
 // PostgreSQL's text Const for the NFC default, including its varlena header.
-const NFC_NODE:&str="({CONST :consttype 25 :consttypmod -1 :constcollid 100 :constlen -1 :constbyval false :constisnull false :location -1 :constvalue 7 [ 28 0 0 0 78 70 67 ]})";
+const NFC_NODE: &str = "({CONST :consttype 25 :consttypmod -1 :constcollid 100 :constlen -1 :constbyval false :constisnull false :location -1 :constvalue 7 [ 28 0 0 0 78 70 67 ]})";
 
 impl UnicodeFunction {
     const fn declaration(

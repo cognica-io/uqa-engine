@@ -18,15 +18,27 @@ fn unicode_forms_preserve_generated_values_and_stored_syntax(#[case] provider: P
     let (before, after) = compare_full_and_incremental_restores(
         provider,
         |db| {
-            db.sql("CREATE TABLE forms(id integer primary key,word text DEFAULT normalize('é'),folded text GENERATED ALWAYS AS (normalize(word,NFKC)) STORED, CHECK (word IS NFC NORMALIZED));
-        INSERT INTO forms VALUES (1,'ﬁ'),(2,'ö'),(3,'각');
-        CREATE VIEW converted AS SELECT id,folded,normalize(word,NFD) AS decomposed, word IS NFD NORMALIZED AS ready FROM forms;",&[]).unwrap();
+            db.sql(
+                "CREATE TABLE forms(
+                    id integer PRIMARY KEY,
+                    word text DEFAULT normalize('e\u{301}'),
+                    folded text GENERATED ALWAYS AS (normalize(word,NFKC)) STORED,
+                    CHECK (word IS NFC NORMALIZED)
+                 );
+                 INSERT INTO forms VALUES (1,'ﬁ'),(2,'ö'),(3,'각');
+                 CREATE VIEW converted AS
+                    SELECT id, folded, normalize(word,NFD) AS decomposed,
+                           word IS NFD NORMALIZED AS ready
+                    FROM forms;",
+                &[],
+            )
+            .unwrap();
         },
         |db| {
             db.sql(
                 "UPDATE forms SET word='ℌ' WHERE id=1;
-            DELETE FROM forms WHERE id=2;
-            INSERT INTO forms(id) VALUES(4);",
+                 DELETE FROM forms WHERE id=2;
+                 INSERT INTO forms(id) VALUES(4);",
                 &[],
             )
             .unwrap();
