@@ -57,7 +57,12 @@ impl SourceScope<'_> {
                 outer = empty(control)?;
                 &outer
             };
-            RowSchema::with_unavailable_names_with_control(input, preceding, true, control)?
+            RowSchema::with_unavailable_names_with_control(
+                input,
+                preceding,
+                crate::schema::UnavailableSource::NonLateral,
+                control,
+            )?
         }))
     }
     pub fn right_namespace_with_control(
@@ -98,7 +103,10 @@ impl SourceScope<'_> {
                     &outer
                 };
                 Ok(Some(RowSchema::with_unavailable_names_with_control(
-                    input, preceding, false, control,
+                    input,
+                    preceding,
+                    crate::schema::UnavailableSource::EarlierFrom,
+                    control,
                 )?))
             }
         }

@@ -458,13 +458,6 @@ fn invalid_rule_set_operation_reference() -> SQLError {
 
 pub(super) use crate::semantics::rules::action_binding::invalid_rule_relation_reference;
 
-fn ambiguous_rule_pseudo_relation(qualifier: &str) -> SQLError {
-    SQLError::Routine {
-        sqlstate: "42P09".into(),
-        message: format!("table reference \"{qualifier}\" is ambiguous"),
-    }
-}
-
 fn rule_pseudo_relation_name(name: &str) -> Option<String> {
     (name.eq_ignore_ascii_case("old") || name.eq_ignore_ascii_case("new"))
         .then(|| name.to_ascii_lowercase())
@@ -549,7 +542,7 @@ fn validate_rule_action_namespace(
                 if crate::semantics::rules::action_binding::action_target_qualifier_referenced(
                     catalog, action, &qualifier,
                 ) {
-                    return Err(ambiguous_rule_pseudo_relation(&qualifier));
+                    return Err(SQLError::ambiguous_range(&qualifier));
                 }
             }
             (update.with.as_slice(), None)
@@ -566,7 +559,7 @@ fn validate_rule_action_namespace(
                 if crate::semantics::rules::action_binding::action_target_qualifier_referenced(
                     catalog, action, &qualifier,
                 ) {
-                    return Err(ambiguous_rule_pseudo_relation(&qualifier));
+                    return Err(SQLError::ambiguous_range(&qualifier));
                 }
             }
             (delete.with.as_slice(), None)

@@ -62,8 +62,12 @@ impl MergePlan {
         let target = RowSchema::with_relation_qualifier_with_control(target, qualifier, control)?
             .with_target_range(target);
         let target_input = if target_only {
-            let visible =
-                RowSchema::with_unavailable_names_with_control(&target, source, false, control)?;
+            let visible = RowSchema::with_unavailable_names_with_control(
+                &target,
+                source,
+                crate::schema::UnavailableSource::Mutation,
+                control,
+            )?;
             overlay_outer_schema_with_control(&visible, outer, control)?
         } else {
             target.clone()
