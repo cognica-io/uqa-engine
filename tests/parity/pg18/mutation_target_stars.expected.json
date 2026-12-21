@@ -1,0 +1,495 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA sb",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "setup"
+    },
+    {
+      "sql": "CREATE TABLE public.items (id int, data text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "other"
+    },
+    {
+      "sql": "CREATE TABLE sb.items (id int, data text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "items"
+    },
+    {
+      "sql": "INSERT INTO sb.items VALUES (1,'a'),(2,'b')",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "init"
+    },
+    {
+      "sql": "CREATE TABLE events(k int, detail text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "events"
+    },
+    {
+      "sql": "INSERT INTO events VALUES (1,'first'),(2,'second')",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "write"
+    },
+    {
+      "sql": "UPDATE sb.items AS items SET data=data WHERE id=1 RETURNING sb.items.*",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"items\"",
+        "detail": "There is an entry for table \"items\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "update_schema"
+    },
+    {
+      "sql": "UPDATE sb.items AS items SET data=data WHERE id=1 RETURNING public.items.*",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"items\"",
+        "detail": "There is an entry for table \"items\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "update_other"
+    },
+    {
+      "sql": "UPDATE sb.items AS items SET data=data WHERE id=1 RETURNING sb.old.*",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"old\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "update_old"
+    },
+    {
+      "sql": "UPDATE sb.items AS items SET data=data WHERE id=1 RETURNING items.*",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "data"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "a"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "update_local"
+    },
+    {
+      "sql": "UPDATE sb.items SET data=data WHERE id=1 RETURNING sb.items.*",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "data"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "a"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "plain_schema"
+    },
+    {
+      "sql": "UPDATE sb.items SET data=data WHERE id=1 RETURNING public.items.*",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"items\"",
+        "detail": "There is an entry for table \"items\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "plain_other"
+    },
+    {
+      "sql": "UPDATE sb.items SET data=data WHERE id=1 RETURNING sb.old.*",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"old\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "plain_old"
+    },
+    {
+      "sql": "UPDATE sb.items SET data=data WHERE id=1 RETURNING items.*",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "data"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "a"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "plain_local"
+    },
+    {
+      "sql": "INSERT INTO sb.items AS items VALUES (7,'x') RETURNING sb.items.*",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"items\"",
+        "detail": "There is an entry for table \"items\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "insert_schema"
+    },
+    {
+      "sql": "INSERT INTO sb.items AS items VALUES (7,'x') RETURNING public.items.*",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"items\"",
+        "detail": "There is an entry for table \"items\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "insert_other"
+    },
+    {
+      "sql": "INSERT INTO sb.items AS items VALUES (7,'x') RETURNING sb.old.*",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"old\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "insert_old"
+    },
+    {
+      "sql": "INSERT INTO sb.items AS items VALUES (7,'x') RETURNING items.*",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "data"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "7",
+              "x"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "insert_local"
+    },
+    {
+      "sql": "MERGE INTO sb.items AS items USING events ON items.id=events.k WHEN MATCHED THEN UPDATE SET data=events.detail RETURNING sb.items.*",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"items\"",
+        "detail": "There is an entry for table \"items\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "merge_schema"
+    },
+    {
+      "sql": "MERGE INTO sb.items AS items USING events ON items.id=events.k WHEN MATCHED THEN UPDATE SET data=events.detail RETURNING public.items.*",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"items\"",
+        "detail": "There is an entry for table \"items\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "merge_other"
+    },
+    {
+      "sql": "MERGE INTO sb.items AS items USING events ON items.id=events.k WHEN MATCHED THEN UPDATE SET data=events.detail RETURNING sb.old.*",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"old\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "merge_old"
+    },
+    {
+      "sql": "MERGE INTO sb.items AS items USING events ON items.id=events.k WHEN MATCHED THEN UPDATE SET data=events.detail RETURNING items.*",
+      "command_tags": [
+        "MERGE 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "data"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "first"
+            ],
+            [
+              "2",
+              "second"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "merge_local"
+    },
+    {
+      "sql": "UPDATE sb.items SET data=events.detail FROM events WHERE items.id=events.k RETURNING sb.items.*",
+      "command_tags": [
+        "UPDATE 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "data"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "first"
+            ],
+            [
+              "2",
+              "second"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "join_schema"
+    },
+    {
+      "sql": "UPDATE sb.items SET data=events.detail FROM events WHERE items.id=events.k RETURNING public.items.*",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"items\"",
+        "detail": "There is an entry for table \"items\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "join_other"
+    },
+    {
+      "sql": "UPDATE sb.items SET data=events.detail FROM events WHERE items.id=events.k RETURNING sb.old.*",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"old\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "join_old"
+    },
+    {
+      "sql": "UPDATE sb.items SET data=events.detail FROM events WHERE items.id=events.k RETURNING items.*",
+      "command_tags": [
+        "UPDATE 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "data"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "first"
+            ],
+            [
+              "2",
+              "second"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "join_local"
+    }
+  ]
+}

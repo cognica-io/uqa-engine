@@ -49,6 +49,37 @@ fn function_sqlbody_matches_postgresql(#[case] provider: usize) {
 #[case::sqlite(1)]
 #[case::sqlite_key_value(2)]
 #[case::redb(3)]
+fn mutation_target_names_survive_function_binding_and_reopen(#[case] provider: usize) {
+    crate::verify_with_reopen(
+        provider,
+        include_str!("../../../../tests/parity/pg18/mutation_target_ranges.expected.json"),
+        crate::reopen_at_marker(),
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite(1)]
+#[case::sqlite_key_value(2)]
+#[case::redb(3)]
+fn target_qualification_distinguishes_an_alias_equal_to_the_relation_name(
+    #[case] provider: usize,
+    #[values(
+        include_str!("../../../../tests/parity/pg18/mutation_target_rows.expected.json"),
+        include_str!("../../../../tests/parity/pg18/mutation_target_stars.expected.json")
+    )]
+    transcript: &str,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = open(provider, &directory.path().join("ranges.db"));
+    crate::pg18_oracle::verify(&engine, transcript);
+}
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite(1)]
+#[case::sqlite_key_value(2)]
+#[case::redb(3)]
 fn routine_window_parameters_preserve_results_and_persistent_bodies(#[case] provider: usize) {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("window-parameters.db");
