@@ -152,11 +152,7 @@ pub(crate) async fn visit_bound_projection_star_metadata_from<'a, W: Work + Send
             }
         }
         ScalarExpr::QualifiedStar(qualifier) => {
-            if let Some(owner) = qualifier.namespace() {
-                if !schema.names_relation_in_schema(owner, qualifier) {
-                    return Err(schema.unknown_range(Some(owner), qualifier, None));
-                }
-            }
+            schema.resolve_star_namespace(qualifier)?;
             let schema = expression_schema;
             schema.require_lateral_qualifier(qualifier)?;
             let mut found = false;

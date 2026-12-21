@@ -9,6 +9,10 @@ use crate::{ast::ColumnDef, RowSchema, SQLError};
 
 /// Relation metadata observed by mutation row construction.
 pub trait MutationRowCatalog: Sync {
+    fn target_row_type(
+        &self,
+        table: &str,
+    ) -> Result<Option<crate::ast::CompositeTypeReference>, SQLError>;
     fn column_definitions(&self, table: &str) -> Result<Option<Vec<ColumnDef>>, String>;
     fn column_names(&self, table: &str) -> Result<Vec<String>, String>;
     /// Visit declared names without resolving DEFAULT or generated expressions. Native catalogs lend an immutable declaration generation without copying its payloads.
@@ -58,7 +62,13 @@ pub fn null_target_schema(
         })
         .collect::<Vec<_>>();
     super::append_mutation_metadata(&mut columns, &mut types);
-    Ok(RowSchema::with_qualified_types(qualifier, columns, types))
+    Ok(
+        RowSchema::with_qualified_types(qualifier, columns, types).with_mutation_range(
+            qualifier,
+            relations.target_row_type(table)?,
+            false,
+        ),
+    )
 }
 
 fn dml_storage_error(action: &str, error: impl std::fmt::Display) -> SQLError {

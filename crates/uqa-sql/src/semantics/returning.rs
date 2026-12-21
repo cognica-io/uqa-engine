@@ -20,6 +20,13 @@ use uqa_core::{DocId, Value};
 mod tests;
 
 pub trait ReturningCatalog {
+    /// The named composite of a catalog target. Anonymous row sources have no such type.
+    fn target_row_type(
+        &self,
+        _table: &str,
+    ) -> Result<Option<crate::ast::CompositeTypeReference>, SQLError> {
+        Ok(None)
+    }
     fn try_describe_table_row_type(&self, table: &str) -> Result<Option<Vec<ColumnDef>>, String>;
     /// Lend the current row declaration without evaluating defaults or generated expressions.
     fn with_table_row_type_with_control(
@@ -98,6 +105,23 @@ pub fn returning_target_schema(
     ))
 }
 
+/// Attach the target's range to its visible column declaration. The
+/// command supplies alias presence even for an alias equal to the table name.
+pub fn returning_range_schema(
+    catalog: &dyn ReturningCatalog,
+    table: &str,
+    qualifier: &str,
+    has_target_alias: bool,
+) -> Result<RowSchema, SQLError> {
+    Ok(
+        returning_target_schema(catalog, table)?.with_mutation_range(
+            qualifier,
+            catalog.target_row_type(table)?,
+            has_target_alias,
+        ),
+    )
+}
+
 pub fn expanded_returning_projections(
     catalog: &dyn ReturningCatalog,
     table: &str,
@@ -105,8 +129,8 @@ pub fn expanded_returning_projections(
     aliases: &ReturningAliases,
     returning: &[ProjectionPlan],
 ) -> Result<Vec<ProjectionPlan>, SQLError> {
-    let target = returning_target_schema(catalog, table)?;
-    expand_returning_target_stars(target.columns(), target_qualifier, aliases, returning, true)
+    let target = returning_range_schema(catalog, table, target_qualifier, false)?;
+    expand_returning_target_stars(&target, target_qualifier, aliases, returning, true)
         .map(|projections| projections.into_iter().map(Cow::into_owned).collect())
 }
 
@@ -118,7 +142,7 @@ pub(crate) fn command_returning_projections<'a>(
         .returning_aliases()
         .ok_or_else(|| SQLError::Internal("command has no RETURNING namespace".into()))?;
     expand_returning_target_stars(
-        target.columns(),
+        target,
         command.target_qualifier().unwrap_or_default(),
         aliases,
         command.returning().unwrap_or_default(),
@@ -155,17 +179,17 @@ pub(crate) fn validate_returning_width(
 
 /// All RETURNING consumers expand target and image wildcards from the declared user columns. System columns remain individually addressable but are never wildcard outputs.
 fn expand_returning_target_stars<'a>(
-    columns: &[String],
+    target: &RowSchema,
     target_qualifier: &str,
     aliases: &ReturningAliases,
     returning: &'a [ProjectionPlan],
     expand_bare_star: bool,
 ) -> Result<Vec<Cow<'a, ProjectionPlan>>, SQLError> {
-    let mut projections = Vec::with_capacity(returning.len().max(columns.len()));
+    let mut projections = Vec::with_capacity(returning.len().max(target.len()));
     for projection in returning {
         match &projection.expr {
             crate::ScalarExpr::Star if expand_bare_star => {
-                projections.extend(columns.iter().map(|column| {
+                projections.extend(target.columns().iter().map(|column| {
                     Cow::Owned(ProjectionPlan {
                         expr: crate::ScalarExpr::qualified_column(target_qualifier, column),
                         alias: Some(column.clone()),
@@ -177,7 +201,8 @@ fn expand_returning_target_stars<'a>(
                     || qualifier == &aliases.old
                     || qualifier == &aliases.new =>
             {
-                projections.extend(columns.iter().map(|column| {
+                target.resolve_star_namespace(qualifier)?;
+                projections.extend(target.columns().iter().map(|column| {
                     Cow::Owned(ProjectionPlan {
                         expr: crate::ScalarExpr::qualified_column(qualifier, column),
                         alias: Some(column.clone()),
@@ -212,6 +237,7 @@ pub fn dml_command_returning_schema(
             context,
             &plan.table,
             &plan.target_qualifier,
+            plan.target_alias.is_some(),
             &plan.returning_aliases,
             &plan.returning,
             &plan.ctes,
@@ -223,6 +249,7 @@ pub fn dml_command_returning_schema(
             context,
             &plan.table,
             &plan.target_qualifier,
+            plan.target_alias.is_some(),
             &plan.returning_aliases,
             &plan.returning,
             &plan.ctes,
@@ -234,6 +261,7 @@ pub fn dml_command_returning_schema(
             context,
             &plan.table,
             &plan.target_qualifier,
+            plan.target_alias.is_some(),
             &plan.returning_aliases,
             &plan.returning,
             &plan.ctes,
@@ -254,7 +282,12 @@ pub fn validate_insert_returning(
     if plan.returning.is_empty() {
         return Ok(());
     }
-    let target = returning_target_schema(context.catalog, &plan.table)?;
+    let target = returning_range_schema(
+        context.catalog,
+        &plan.table,
+        &plan.target_qualifier,
+        plan.target_alias.is_some(),
+    )?;
     if plan.source.is_none() {
         let width = if plan.columns.is_empty() {
             target.len()
@@ -313,6 +346,7 @@ pub fn analyze_dml_returning_plan(
     context: ReturningAnalysisContext<'_>,
     table: &str,
     target_qualifier: &str,
+    has_target_alias: bool,
     aliases: &ReturningAliases,
     returning: &[ProjectionPlan],
     cte_plans: &[crate::plan::CTEPlan],
@@ -339,7 +373,8 @@ pub fn analyze_dml_returning_plan(
             )
         })
         .transpose()?;
-    let star_schema = returning_target_schema(context.catalog, table)?;
+    let star_schema =
+        returning_range_schema(context.catalog, table, target_qualifier, has_target_alias)?;
     let expression_schema = returning_expression_schema(
         &star_schema,
         target_qualifier,

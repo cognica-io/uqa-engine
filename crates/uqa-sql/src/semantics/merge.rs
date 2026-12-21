@@ -229,7 +229,12 @@ pub fn merge_returning_schema(
         &stmt.returning,
     )?;
     let returning_source_schema = merge_returning_source_schema(source_schema, source_relation);
-    let star_schema = super::returning::returning_target_schema(catalog, &stmt.target)?;
+    let star_schema = super::returning::returning_range_schema(
+        catalog,
+        &stmt.target,
+        &stmt.target_qualifier,
+        stmt.target_alias.is_some(),
+    )?;
     let expression_schema = super::returning_expression_schema(
         &star_schema,
         &stmt.target_qualifier,

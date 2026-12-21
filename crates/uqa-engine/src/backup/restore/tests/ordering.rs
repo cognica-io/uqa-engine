@@ -7,7 +7,8 @@
 use super::{providers::compare_full_and_incremental_restores, Engine, Value};
 use crate::tests::providers::Provider;
 
-const QUERIES: [&str; 16] = [
+const QUERIES: [&str; 17] = [
+    "SELECT total FROM (SELECT score, sum(id) AS total FROM ordering_input GROUP BY ROLLUP(score)) AS r ORDER BY total",
     "SELECT score AS k FROM ordering_input ORDER BY 1 DESC NULLS LAST, k ASC NULLS FIRST FETCH FIRST 2 ROWS WITH TIES",
     "SELECT DISTINCT score AS k FROM ordering_input ORDER BY 1 DESC NULLS LAST FETCH FIRST 2 ROWS WITH TIES",
     "SELECT id FROM ordering_input ORDER BY score DESC NULLS LAST, id OFFSET 1 LIMIT 2",
@@ -80,6 +81,7 @@ fn ordered_limit_and_ties_follow_the_restored_snapshot(#[case] provider: Provide
     assert_eq!(
         initial,
         [
+            vec![1, 4, 5, 5, 15],
             vec![3, 2, 2],
             vec![3, 2],
             vec![2, 3],
@@ -101,6 +103,7 @@ fn ordered_limit_and_ties_follow_the_restored_snapshot(#[case] provider: Provide
     assert_eq!(
         changed,
         [
+            vec![5, 5, 10, 20],
             vec![4, 4],
             vec![4, 2],
             vec![6, 2],

@@ -13,6 +13,6 @@ fn transaction_age_matches_postgresql(#[case] provider: usize) {
     crate::verify_with_reopen(
         provider,
         include_str!("../../../../tests/parity/pg18/transaction_age.expected.json"),
-        |case| case["id"] == "reopen",
+        crate::reopen_at_marker(),
     );
 }

@@ -15,6 +15,28 @@ use uqa_sql::{ast::ColumnDef, RowSchema, SQLError};
 use uqa_storage::DocumentMetadata;
 
 impl MutationRowCatalog for Engine {
+    fn target_row_type(
+        &self,
+        table: &str,
+    ) -> Result<Option<uqa_sql::ast::CompositeTypeReference>, SQLError> {
+        use uqa_sql::catalog::analysis::AnalysisCatalog;
+        if self.query_catalog_snapshot.is_none() {
+            if let Some((resolved, state)) = self
+                .try_table_with_name(table)
+                .map_err(|error| SQLError::Internal(error.to_string()))?
+            {
+                let relation = Self::resolved_relation_identity(&resolved)
+                    .map_err(|error| SQLError::Internal(error.to_string()))?;
+                return Ok(state.relation_oids().row_type_reference(&relation));
+            }
+        }
+        let catalog = self.catalog_execution();
+        let resolution = catalog.session_execution_view().relation_name_resolution();
+        catalog
+            .catalog_read_view()
+            .relation_row_type(&resolution, table)
+    }
+
     fn column_definitions(&self, table: &str) -> Result<Option<Vec<ColumnDef>>, String> {
         self.describe_table_in_execution(table)
             .map_err(|error| error.to_string())

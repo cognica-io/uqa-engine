@@ -67,5 +67,5 @@ fn mutation_target_schema(
         target.len()..schema.len(),
         control,
     )?;
-    Ok(schema)
+    Ok(schema.with_target_range(target))
 }
