@@ -12,6 +12,9 @@ use std::future::{ready, Future};
 use uqa_core::memory::ProductionControl;
 
 pub(crate) trait Actions<W> {
+    fn expanded_fields(&mut self, _item: &mut Expr) -> Result<Option<Vec<String>>, SQLError> {
+        Ok(None)
+    }
     fn source(&mut self, _source: &mut FromClause) -> Result<(), SQLError> {
         Ok(())
     }

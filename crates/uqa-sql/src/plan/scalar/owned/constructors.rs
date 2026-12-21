@@ -14,6 +14,29 @@ use uqa_core::{
 };
 
 impl OwnedScalarExpr {
+    /// Select a composite attribute by name before its catalog binding is retained.
+    pub(crate) fn select_field(self, name: &str, control: &ProductionControl<'_>) -> Result<Self> {
+        let (text, memory) = control.copy_text(name)?.into_parts();
+        let field = Self::literal(control.finish(Value::Str(text), memory)?, control)?;
+        self.field_selection(field, control)
+    }
+
+    pub(crate) fn select_all_fields(self, control: &ProductionControl<'_>) -> Result<Self> {
+        self.field_selection(ScalarExpr::Star.copy_for_rewrite(control)?, control)
+    }
+
+    fn field_selection(self, field: Self, control: &ProductionControl<'_>) -> Result<Self> {
+        use crate::ast::{FunctionBinding, FunctionDispatch};
+        let binding =
+            FunctionBinding::dispatched_with_control(FunctionDispatch::FieldSelect, control)?;
+        Self::call(
+            control.copy_text(&binding.name)?,
+            Some(binding),
+            [self, field].into_iter(),
+            control,
+        )
+    }
+
     /// Construct a typed literal from independently admitted value and type metadata. This operation only transfers storage; it performs no type resolution, conversion or evaluation.
     pub fn typed_literal(
         value: Produced<Value>,

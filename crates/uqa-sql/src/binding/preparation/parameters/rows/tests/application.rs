@@ -23,7 +23,10 @@ fn nested_fixture(control: &ProductionControl<'_>) -> Fixture {
     let fields = selected_fields([parameter, call].into_iter(), control);
     constants
         .11
-        .insert(AnalysisIdentity::from(&*fields[0]), 3)
+        .insert(
+            AnalysisIdentity::from(&*fields[0]),
+            crate::binding::routine_parameters::ParameterReference::Value(3),
+        )
         .unwrap();
     let selected = crate::type_resolution::json_path::resolve_call(
         "json_extract_path",
@@ -48,8 +51,12 @@ fn nested_fixture(control: &ProductionControl<'_>) -> Fixture {
         )
         .unwrap();
     let mut nested = RowExpansion::new(control);
-    nested.push((0, fields), control).unwrap();
-    let fields = &expanded[0].1;
+    nested
+        .push((0, RowSelection::Columns(fields)), control)
+        .unwrap();
+    let RowSelection::Columns(fields) = &expanded[0].1 else {
+        unreachable!()
+    };
     constants
         .9
         .insert(AnalysisIdentity::from(&*fields[2]), nested)
@@ -142,7 +149,9 @@ fn retained_nested_row_application_uses_independent_constructor_tasks_on_small_s
                 row = OwnedScalarExpr::row([scalar("discarded", &control)].into_iter(), &control)
                     .unwrap();
                 let mut selected = RowExpansion::new(&control);
-                selected.push((0, fields), &control).unwrap();
+                selected
+                    .push((0, RowSelection::Columns(fields)), &control)
+                    .unwrap();
                 expansion = Some(selected);
             }
             let (output, polls) = complete(&mut input(

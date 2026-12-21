@@ -62,7 +62,7 @@ pub(crate) fn bind_stored_row_owned(
             let Some(item) = children.next() else {
                 return Err(row_error(
                     &target,
-                    "Input has too few columns.",
+                    Some("Input has too few columns."),
                     resolver,
                     control,
                 )?);
@@ -79,6 +79,7 @@ pub(crate) fn bind_stored_row_owned(
                 source.as_deref(),
                 &attribute.ty,
                 index + 1,
+                crate::ast::CastContext::Explicit,
                 resolver,
                 control,
             )?;
@@ -92,7 +93,7 @@ pub(crate) fn bind_stored_row_owned(
         if width != descriptor.attributes.len() {
             return Err(row_error(
                 &target,
-                "Input has too many columns.",
+                Some("Input has too many columns."),
                 resolver,
                 control,
             )?);
@@ -245,12 +246,13 @@ pub(crate) fn validate_field_cast_with_control(
     source: Option<&ColumnType>,
     target: &ColumnType,
     position: usize,
+    context: crate::ast::CastContext,
     resolver: &dyn FunctionTypeResolver,
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
     if let Some(source) = source {
-        if !super::super::cast_compatibility::explicit_type_compatible_with_control(
-            source, target, control,
+        if !super::super::cast_compatibility::field_compatible(
+            source, target, context, resolver, control,
         )? {
             let source = formatted_type(source, resolver, control)?;
             let target = formatted_type(target, resolver, control)?;
@@ -259,7 +261,7 @@ pub(crate) fn validate_field_cast_with_control(
                 source.as_str(),
                 target.as_str()
             ))?;
-            return Err(row_error(target_row, &detail, resolver, control)?);
+            return Err(row_error(target_row, Some(&detail), resolver, control)?);
         }
     }
     Ok(())
@@ -274,19 +276,21 @@ fn formatted_type(
     resolver.format_type_name_with_control(&ty, control)
 }
 
-fn row_error(
+pub(crate) fn row_error(
     target: &ColumnType,
-    detail: &str,
+    detail: Option<&str>,
     resolver: &dyn FunctionTypeResolver,
     control: &ProductionControl<'_>,
 ) -> Result<SQLError, SQLError> {
     let name = formatted_type(target, resolver, control)?;
     let message = control.format(format_args!("cannot cast type record to {}", name.as_str()))?;
-    let detail = control.copy_text(detail)?;
+    let detail = detail
+        .map(|message| control.copy_text(message))
+        .transpose()?;
     Ok(SQLError::Diagnostic {
         sqlstate: "42846".into(),
         message: message.into_parts().0,
-        detail: Some(detail.into_parts().0),
+        detail: detail.map(|message| message.into_parts().0),
         hint: None,
     })
 }

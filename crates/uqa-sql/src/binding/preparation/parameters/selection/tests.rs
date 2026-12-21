@@ -142,8 +142,14 @@ fn fixture(kind: usize, control: &ProductionControl<'_>) -> Fixture {
             .5
             .insert(
                 identity,
-                AnalysisType::from_produced(target.clone_with_control(control).unwrap(), control)
+                (
+                    AnalysisType::from_produced(
+                        target.clone_with_control(control).unwrap(),
+                        control,
+                    )
                     .unwrap(),
+                    crate::ast::CastContext::Implicit,
+                ),
             )
             .unwrap();
     }

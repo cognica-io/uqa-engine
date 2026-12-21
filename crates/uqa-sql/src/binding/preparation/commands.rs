@@ -449,6 +449,14 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             crate::semantics::returning::command_returning_projections(command, target)?;
         let star =
             crate::semantics::returning::command_returning_star_schema(command, target, source)?;
+        let control = self.scope.control();
+        let aliases = command.returning_aliases().expect("returning mutation");
+        let images = super::super::ReturningImages {
+            target: control.copy_text(command.target_qualifier().expect("returning target"))?,
+            old: control.copy_text(&aliases.old)?,
+            new: control.copy_text(&aliases.new)?,
+        };
+        let previous_images = self.scope.returning_images.replace(images);
         let previous = self.scope.merge_returning;
         self.scope.merge_returning |= matches!(command, CommandPlan::Merge(_));
         let result = self.in_placement(SetPlacement::Returning, |analysis| {
@@ -460,6 +468,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             )
         });
         self.scope.merge_returning = previous;
+        self.scope.returning_images = previous_images;
         let mut output = result?;
         crate::semantics::returning::validate_returning_width(
             command.returning().unwrap_or_default(),
@@ -630,15 +639,37 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         subqueries: &[QueryPlan],
     ) -> Result<(), SQLError> {
         let mut values = self.in_placement(placement, |analysis| {
-            row.iter()
-                .map(|expression| analysis.expression(expression, input, subqueries))
-                .collect::<Result<Vec<_>, _>>()
-        })?;
-        for (expression, target) in row.iter().zip(columns) {
-            if matches!(expression, ScalarExpr::Default) {
-                targets::validate_assignment_default(target)?;
+            let control = analysis.scope.control().capture();
+            let control = control.control();
+            let mut values = super::ownership::AnalysisVec::new(&control);
+            let mut defaults = super::ownership::AnalysisVec::new(&control);
+            for expression in row {
+                if let Some(fields) = crate::catalog::work::inline(analysis.expand_list_item(
+                    expression,
+                    input,
+                    subqueries,
+                    &mut (),
+                ))? {
+                    for (_, field, _) in fields {
+                        values.push(field, &control)?;
+                    }
+                } else {
+                    if matches!(expression, ScalarExpr::Default) {
+                        defaults.push(values.len(), &control)?;
+                    }
+                    values.push(
+                        analysis.expression(expression, input, subqueries)?,
+                        &control,
+                    )?;
+                }
             }
-        }
+            for position in defaults {
+                if let Some(column) = columns.get(position) {
+                    targets::validate_assignment_default(column)?;
+                }
+            }
+            Ok(values)
+        })?;
         self.insert_values(&mut values, columns, target, input, subqueries)
     }
 

@@ -197,13 +197,28 @@ impl SQLBodyInputs {
         let mut lowered =
             super::compilation::lower_sql_routine_statement(context, statement.clone(), lowering)?;
         let binding = context.catalog.binding_snapshot()?;
-        crate::binding::bind_routine_parameter_references(
+        if crate::binding::bind_definition_parameters(
             context.routines,
             &mut lowered,
             positional,
             &binding.context(),
             parameters,
-        )?;
+            matches!(mode, RoutineCompilationMode::Definition).then_some(&mut *statement),
+        )? {
+            changed = true;
+            lowered = super::compilation::lower_sql_routine_statement(
+                context,
+                statement.clone(),
+                lowering,
+            )?;
+            crate::binding::bind_routine_parameter_references(
+                context.routines,
+                &mut lowered,
+                positional,
+                &binding.context(),
+                parameters,
+            )?;
+        }
         let routines = CatalogRoutineContext {
             routines: context.routines,
             binding: &binding.context(),

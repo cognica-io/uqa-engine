@@ -95,35 +95,7 @@ impl Binder<'_, '_> {
         self.cast(constant, ty).map(Some)
     }
 
-    /// `ARRAY[...]::T[]` converts each `unknown` element with the element type's input function, as `transformTypeCast` passes the target element type to `transformArrayExpr`; nested constructors take the same element type.
-    pub(super) fn fold_enum_array_constructor(
-        &mut self,
-        expression: &mut ScalarExpr,
-        ty: &str,
-    ) -> Result<(), SQLError> {
-        if !matches!(expression, ScalarExpr::Array(_)) || self.context.control.budget().is_some() {
-            return Ok(());
-        }
-        let Some(target) = self.user_cast_target(ty)? else {
-            return Ok(());
-        };
-        let Some(mut element) = crate::type_resolution::common::array_element_type(&target) else {
-            return Ok(());
-        };
-        while let ColumnType::Array(inner) = element {
-            element = inner;
-        }
-        let element = element.clone();
-        if !is_enum_bearing(crate::type_resolution::common::base_type(&element)) {
-            return Ok(());
-        }
-        let ScalarExpr::Array(items) = expression else {
-            return Ok(());
-        };
-        self.fold_enum_array_items(items, &element)
-    }
-
-    fn fold_enum_array_items(
+    pub(super) fn fold_enum_array_items(
         &mut self,
         items: &mut [ScalarExpr],
         element: &ColumnType,

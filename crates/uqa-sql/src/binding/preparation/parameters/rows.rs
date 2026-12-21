@@ -6,7 +6,10 @@
 
 //! ROW expansion applies selected fields at their original addresses before moving them into the existing row constructor.
 
-use super::{AnalysisVec, OwnedScalarExpr, ProductionControl, RowExpansion, SQLError, ScalarExpr};
+use super::{
+    AnalysisVec, OwnedScalarExpr, ProductionControl, RowExpansion, RowSelection, SQLError,
+    ScalarExpr,
+};
 use crate::{
     plan::{ScalarEdit, ScalarInputWork},
     schema::retention::CatalogRetentionError,
@@ -32,7 +35,10 @@ where
         control.check()?;
         work.checkpoint().await.map_err(Into::into)?;
         control.check()?;
-        extra += fields.len();
+        extra += match fields {
+            RowSelection::Columns(fields) => fields.len(),
+            RowSelection::Fields(names) => names.len(),
+        };
     }
     let mut selected = AnalysisVec::new(control);
     selected.reserve(
@@ -49,17 +55,26 @@ where
             .expect("original ROW child");
         if expanded.peek().is_some_and(|(index, _)| *index == position) {
             let (_, fields) = expanded.next().expect("selected ROW expansion");
-            // The original field vector precedes its lease on every exit, including suspension inside a field edit.
-            let mut fields = fields.into_parts();
-            for field in &mut fields.0 {
-                field.edit_retained_from(control, work, edit).await?;
-            }
-            let fields = control.finish(fields.0, fields.1)?;
-            for field in super::super::ownership::AnalysisItems::from_produced(fields) {
-                control.check()?;
-                work.checkpoint().await.map_err(Into::into)?;
-                control.check()?;
-                selected.push(field, control)?;
+            match fields {
+                RowSelection::Fields(names) => {
+                    super::expansion::select(&item, names, control, |field, _| {
+                        selected.push(field, control)
+                    })?;
+                }
+                RowSelection::Columns(fields) => {
+                    // The original field vector precedes its lease on every exit, including suspension inside a field edit.
+                    let mut fields = fields.into_parts();
+                    for field in &mut fields.0 {
+                        field.edit_retained_from(control, work, edit).await?;
+                    }
+                    let fields = control.finish(fields.0, fields.1)?;
+                    for field in crate::construction::ProducedItems::from_produced(fields) {
+                        control.check()?;
+                        work.checkpoint().await.map_err(Into::into)?;
+                        control.check()?;
+                        selected.push(field, control)?;
+                    }
+                }
             }
             item.retire_from(control, work).await.map_err(Into::into)?;
         } else {

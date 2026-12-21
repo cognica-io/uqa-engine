@@ -28,15 +28,25 @@ super::observation::fields!(RelationRows, [types, source], [_memory]);
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 struct RelationRows {
-    types: SchemaMap<Box<str>, Option<ColumnType>>,
+    types: SchemaMap<Box<str>, SourceRow>,
     /// The complete local row denotes this one source. A join or an outer-only namespace has no such identity.
     source: Option<Box<str>>,
     _memory: super::production::lease::SchemaMemory,
 }
 
+/// A table alias hides the relation from schema-qualified lookup while
+/// preserving its whole-row type, even when its spelling is unchanged.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(in crate::schema) struct SourceRow {
+    ty: Option<ColumnType>,
+    relation_visible: bool,
+}
+
+super::observation::fields!(SourceRow, [ty], [relation_visible]);
+
 impl RelationRowTypes {
     pub(super) fn get(&self, qualifier: &str) -> Option<&ColumnType> {
-        self.0.as_ref()?.types.get(qualifier)?.as_ref()
+        self.0.as_ref()?.types.get(qualifier)?.ty.as_ref()
     }
 
     pub(super) fn contains(&self, qualifier: &str) -> bool {
@@ -47,7 +57,7 @@ impl RelationRowTypes {
 
     pub(super) fn anonymous(qualifier: &str) -> Self {
         let mut result = Self::default();
-        result.insert(qualifier, None);
+        result.insert(qualifier, SourceRow::default());
         Arc::make_mut(result.0.as_mut().unwrap()).source = Some(qualifier.into());
         result
     }
@@ -58,7 +68,7 @@ impl RelationRowTypes {
             .flat_map(|rows| rows.types.keys().map(std::convert::AsRef::as_ref))
     }
 
-    fn insert(&mut self, qualifier: &str, ty: Option<ColumnType>) {
+    fn insert(&mut self, qualifier: &str, ty: SourceRow) {
         let rows = self
             .0
             .get_or_insert_with(|| Arc::new(RelationRows::default()));
@@ -91,7 +101,13 @@ impl RelationRowTypes {
             return anonymous();
         }
         let mut result = Self::default();
-        result.insert(qualifier, rows.types[source].clone());
+        result.insert(
+            qualifier,
+            SourceRow {
+                ty: rows.types[source].ty.clone(),
+                relation_visible: false,
+            },
+        );
         Arc::make_mut(result.0.as_mut().unwrap()).source = Some(qualifier.into());
         result
     }
@@ -127,6 +143,13 @@ impl RelationRowTypes {
 }
 
 impl RowSchema {
+    pub(crate) fn names_relation_in_schema(&self, namespace: &str, name: &str) -> bool {
+        let Some(rows) = self.index.cold.row_types.0.as_ref() else {
+            return false;
+        };
+        matches!(rows.types.get(name),Some(SourceRow{ty:Some(ColumnType::Composite(reference)),relation_visible:true}) if reference.schema==namespace && reference.name==name)
+    }
+
     pub(super) fn relation_qualifiers(&self) -> impl Iterator<Item = &str> {
         self.index
             .qualified
@@ -151,7 +174,13 @@ impl RowSchema {
             ));
         }
         let rows = &mut Arc::make_mut(&mut self.index).cold.row_types;
-        rows.insert(qualifier, Some(ty));
+        rows.insert(
+            qualifier,
+            SourceRow {
+                ty: Some(ty),
+                relation_visible: true,
+            },
+        );
         let rows = Arc::make_mut(rows.0.as_mut().unwrap());
         rows.source = (rows.types.len() == 1).then(|| qualifier.into());
         Ok(self)

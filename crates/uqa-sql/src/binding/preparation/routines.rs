@@ -83,12 +83,12 @@ pub(crate) fn prepare_routine_body_inputs(
         bound_condition_queries: None,
         routines,
         scope: &mut SchemaScope::for_analysis(binding)?,
-        parameters: ParameterTypes::with_input_constants(
+        parameters: ParameterTypes::routine_inputs(
             &declared,
-            Some(aliases),
-            routines.enum_labels(),
-            routines.catalog_input_functions(),
-        ),
+            aliases,
+            routines,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )?,
         schema_expression: None,
     };
     analysis.scope.routine_parameters = parameters.cloned();

@@ -71,10 +71,9 @@ pub(super) fn function_record_output(
     ))
 }
 
-/// The structural field-selection operation, independently of its rendered function name.
-pub(crate) fn field_reference(
-    expression: &crate::ScalarExpr,
-) -> Option<(&crate::ScalarExpr, &str)> {
+/// The field selector is either a named attribute (including a quoted star)
+/// or a wildcard. Keep that distinction through lowering and name resolution.
+fn selection(expression: &crate::ScalarExpr) -> Option<(&crate::ScalarExpr, &crate::ScalarExpr)> {
     let crate::ScalarExpr::Func {
         binding: Some(binding),
         args,
@@ -83,10 +82,24 @@ pub(crate) fn field_reference(
     else {
         return None;
     };
-    if binding.dispatch != Some(crate::ast::FunctionDispatch::FieldSelect) {
+    let [base, field] = args.as_slice() else {
         return None;
-    }
-    let [base, crate::ScalarExpr::Literal(uqa_core::Value::Str(field))] = args.as_slice() else {
+    };
+    (binding.dispatch == Some(crate::ast::FunctionDispatch::FieldSelect)).then_some((base, field))
+}
+
+pub(crate) fn expansion_base(expression: &crate::ScalarExpr) -> Option<&crate::ScalarExpr> {
+    let (base, crate::ScalarExpr::Star) = selection(expression)? else {
+        return None;
+    };
+    Some(base)
+}
+
+pub(crate) fn field_reference(
+    expression: &crate::ScalarExpr,
+) -> Option<(&crate::ScalarExpr, &str)> {
+    let (base, crate::ScalarExpr::Literal(uqa_core::Value::Str(field))) = selection(expression)?
+    else {
         return None;
     };
     Some((base, field))

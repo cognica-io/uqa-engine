@@ -19,7 +19,10 @@ fn observe_plan(plan: PlanRef<'_>, control: &ProductionControl<'_>) -> InputCons
             ) {
                 constants
                     .11
-                    .insert(AnalysisIdentity::from(expression), 0)
+                    .insert(
+                        AnalysisIdentity::from(expression),
+                        crate::binding::routine_parameters::ParameterReference::Value(0),
+                    )
                     .unwrap();
             }
         });

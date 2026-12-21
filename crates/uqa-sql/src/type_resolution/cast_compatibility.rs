@@ -192,6 +192,44 @@ pub(crate) fn select_declared_cast(
     }))
 }
 
+/// Fields inherit the enclosing conversion context. An implicit row argument
+/// can use the same declared and built-in conversions as a scalar argument.
+pub(super) fn field_compatible(
+    source: &ColumnType,
+    target: &ColumnType,
+    context: crate::ast::CastContext,
+    resolver: &dyn super::FunctionTypeResolver,
+    control: &ProductionControl<'_>,
+) -> Result<bool, SQLError> {
+    use crate::ast::CastContext;
+    control.check()?;
+    if declared_cast(source, target, resolver.enum_labels(), context).is_some() {
+        return Ok(true);
+    }
+    if let (ColumnType::Array(source), ColumnType::Array(target)) =
+        (base_type(source), base_type(target))
+    {
+        return field_compatible(
+            array_element(source),
+            array_element(target),
+            context,
+            resolver,
+            control,
+        );
+    }
+    match context {
+        CastContext::Explicit => {
+            explicit_type_compatible_in_catalog(source, target, resolver.enum_labels(), control)
+        }
+        CastContext::Assignment => assignment_type_compatible_with_control(source, target, control),
+        CastContext::Implicit => {
+            let source = canonical_column_type_name_with_control(base_type(source), control)?;
+            let target = canonical_column_type_name_with_control(base_type(target), control)?;
+            Ok(super::routine_type_accepts_implicit_cast(&source, &target))
+        }
+    }
+}
+
 /// Whether an explicit SQL cast has a `PostgreSQL` coercion path, independently of its value. NULL input does not make an otherwise missing cast valid.
 #[must_use]
 pub fn explicit_type_compatible(source: &ColumnType, target: &ColumnType) -> bool {

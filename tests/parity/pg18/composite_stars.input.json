@@ -1,0 +1,260 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "declare_pt",
+      "sql": "CREATE TYPE pt AS (x int, y text)"
+    },
+    {
+      "id": "declare_ot",
+      "sql": "CREATE TYPE ot AS (p pt, z int)"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE tc (id int, c pt)"
+    },
+    {
+      "id": "seed",
+      "sql": "INSERT INTO tc VALUES (1, ROW(3, 'c'))"
+    },
+    {
+      "id": "srf",
+      "sql": "CREATE FUNCTION fsc() RETURNS SETOF pt LANGUAGE sql AS $$ SELECT ROW(1, 'a')::pt UNION ALL SELECT ROW(2, 'b')::pt $$"
+    },
+    {
+      "id": "fields",
+      "sql": "SELECT (c).* FROM tc"
+    },
+    {
+      "id": "repeated",
+      "sql": "SELECT id, (tc.c).*, (c).* FROM tc"
+    },
+    {
+      "id": "relation",
+      "sql": "SELECT (tc).* FROM tc"
+    },
+    {
+      "id": "srf_fields",
+      "sql": "SELECT (fsc()).*"
+    },
+    {
+      "id": "anonymous",
+      "sql": "SELECT (ROW(1, 'a'::text)).*"
+    },
+    {
+      "id": "nested",
+      "sql": "SELECT (o).p.* FROM (SELECT ROW(ROW(1, 'a')::pt, 2)::ot AS o) s"
+    },
+    {
+      "id": "indexed",
+      "sql": "SELECT (arr[1]).* FROM (SELECT ARRAY[ROW(1, 'a')::pt] AS arr) s"
+    },
+    {
+      "id": "derived",
+      "sql": "SELECT x FROM (SELECT (c).* FROM tc) s"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW v AS SELECT (c).* FROM tc"
+    },
+    {
+      "id": "returning",
+      "sql": "UPDATE tc SET id = 5 RETURNING id, (c).*"
+    },
+    {
+      "id": "values",
+      "sql": "VALUES ((ROW(1, 'a')::pt).*)"
+    },
+    {
+      "id": "constructor",
+      "sql": "SELECT ROW((c).*, 9) FROM tc"
+    },
+    {
+      "id": "illegal",
+      "sql": "SELECT row_to_json((c).*) FROM tc"
+    },
+    {
+      "id": "view_result",
+      "sql": "SELECT * FROM v"
+    },
+    {
+      "id": "view_definition",
+      "sql": "SELECT pg_get_viewdef('v'::regclass),pg_get_viewdef('v'::regclass,true)"
+    },
+    {
+      "id": "plain_fields",
+      "sql": "SELECT (c).x,(c).y,tc.* FROM tc"
+    },
+    {
+      "id": "alias",
+      "sql": "SELECT (tt).* FROM tc tt"
+    },
+    {
+      "id": "aliased",
+      "sql": "SELECT (c).* AS collapse FROM tc"
+    },
+    {
+      "id": "typed_null",
+      "sql": "SELECT (NULL::pt).*"
+    },
+    {
+      "id": "anonymous_null",
+      "sql": "SELECT (ROW(1,'s',NULL)).*"
+    },
+    {
+      "id": "nonrow",
+      "sql": "SELECT (42).*"
+    },
+    {
+      "id": "unknown_record",
+      "sql": "SELECT (NULL::record).*"
+    },
+    {
+      "id": "row_values",
+      "sql": "VALUES (1,(ROW(2,'two')::pt).*),(3,(NULL::pt).*)"
+    },
+    {
+      "id": "inner_values",
+      "sql": "SELECT * FROM (VALUES ((ROW(2,'two')::pt).*),(3,'three')) q"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO tc VALUES (6,ROW(9,'new')) RETURNING (tc.c).*, (tc).*"
+    },
+    {
+      "id": "delete",
+      "sql": "DELETE FROM tc WHERE id=6 RETURNING (c).*"
+    },
+    {
+      "id": "updating",
+      "sql": "UPDATE tc SET c=ROW(7,'changed')::pt WHERE id=5 RETURNING WITH (OLD AS p, NEW AS n) (p.c).*, (n.c).*"
+    },
+    {
+      "id": "not_allowed",
+      "sql": "SELECT (c).* IS NULL FROM tc"
+    },
+    {
+      "id": "not_allowed_array",
+      "sql": "SELECT ARRAY[(c).*] FROM tc"
+    },
+    {
+      "id": "not_allowed_where",
+      "sql": "SELECT id FROM tc WHERE (c).* IS NULL"
+    },
+    {
+      "id": "cast",
+      "sql": "SELECT (ROW(1,'r')::pt).*"
+    },
+    {
+      "id": "subquery",
+      "sql": "SELECT (SELECT c FROM tc LIMIT 1).*"
+    },
+    {
+      "id": "nested_source",
+      "sql": "SELECT ((SELECT c FROM tc LIMIT 1)).*"
+    },
+    {
+      "id": "row_selection",
+      "sql": "SELECT ((c).*,9) FROM tc"
+    },
+    {
+      "id": "view_row",
+      "sql": "CREATE VIEW row_v AS SELECT ROW((c).*,9) AS expanded FROM tc"
+    },
+    {
+      "id": "routine",
+      "sql": "CREATE FUNCTION flatten_star(t pt) RETURNS TABLE(x int,y text) LANGUAGE SQL BEGIN ATOMIC SELECT (t).*; END"
+    },
+    {
+      "id": "routine_result",
+      "sql": "SELECT * FROM flatten_star(ROW(4,'a')::pt)"
+    },
+    {
+      "id": "routine_text",
+      "sql": "SELECT pg_get_functiondef('flatten_star(pt)'::regprocedure)"
+    },
+    {
+      "id": "collated",
+      "sql": "CREATE TYPE sl AS (n int, s text COLLATE \"C\")"
+    },
+    {
+      "id": "collation",
+      "sql": "SELECT pg_typeof(s),pg_collation_for(s) FROM (SELECT (ROW(1,'c')::sl).*) s"
+    },
+    {
+      "id": "with_drop",
+      "sql": "CREATE TYPE dropped_star AS (a int,b text,c text)"
+    },
+    {
+      "id": "drop",
+      "sql": "ALTER TYPE dropped_star DROP ATTRIBUTE b"
+    },
+    {
+      "id": "dropped",
+      "sql": "SELECT (ROW(1,'A')::dropped_star).*"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER TYPE pt RENAME ATTRIBUTE y TO text_value"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT pg_get_viewdef('v'::regclass),pg_get_viewdef('v'::regclass,true)"
+    },
+    {
+      "id": "late",
+      "sql": "SELECT * FROM v"
+    },
+    {
+      "id": "routine_rename",
+      "sql": "SELECT pg_get_functiondef('flatten_star(pt)'::regprocedure)"
+    },
+    {
+      "id": "late_fields",
+      "sql": "SELECT (c).* FROM tc"
+    },
+    {
+      "id": "shadow_name",
+      "sql": "SELECT (tt).* FROM (SELECT ROW(2,'name')::pt AS tt,9 AS extra) tt"
+    },
+    {
+      "id": "star_width",
+      "sql": "VALUES ((ROW(1,2)).*), (1)"
+    },
+    {
+      "id": "star_derived",
+      "sql": "SELECT (q.rec).* FROM (SELECT ROW(2,'x'::text) AS rec) q"
+    },
+    {
+      "id": "mixed_row",
+      "sql": "SELECT ROW(1,(c).*,tc.*,2,(c).*) FROM tc"
+    },
+    {
+      "id": "alias_fields",
+      "sql": "SELECT (tc).*,(tc.c).* FROM tc"
+    },
+    {
+      "id": "merge_target",
+      "sql": "CREATE TABLE merged (a int, b text)"
+    },
+    {
+      "id": "merge_expansion",
+      "sql": "MERGE INTO merged m USING tc ON m.a=tc.id WHEN NOT MATCHED THEN INSERT VALUES ((tc.c).*) RETURNING (m).*"
+    },
+    {
+      "id": "insert_multiple",
+      "sql": "INSERT INTO merged VALUES ((ROW(1,'x')::pt).*),((ROW(2,'y')::pt).*) RETURNING *"
+    },
+    {
+      "id": "wide_tuple",
+      "sql": "SELECT (ROW(1::smallint, 2::bigint, 'x'::text COLLATE \"C\")).*"
+    },
+    {
+      "id": "field_function",
+      "sql": "SELECT (current_database()).*"
+    }
+  ]
+}

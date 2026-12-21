@@ -1,0 +1,32 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "decl",
+      "sql": "CREATE TYPE coords AS (x integer,y integer)"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW coordinates AS SELECT ROW(1,2)::coords AS c, ROW(3,4)::text AS s, (ROW(3,4)::coords)::text AS t"
+    },
+    {
+      "id": "r",
+      "sql": "CREATE FUNCTION coords_row(t coords) RETURNS text LANGUAGE SQL RETURN ROW((t).*)::text"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT pg_get_viewdef('coordinates'::regclass,false) AS ordinary,pg_get_viewdef('coordinates'::regclass,true) AS pretty"
+    },
+    {
+      "id": "rtext",
+      "sql": "SELECT pg_get_functiondef('coords_row(coords)'::regprocedure)"
+    },
+    {
+      "id": "call",
+      "sql": "SELECT coords_row(ROW(1,2)::coords)"
+    }
+  ]
+}

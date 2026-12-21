@@ -375,6 +375,23 @@ mod routine_type_oid_tests {
     use super::{routine_pseudo_type_name, routine_type_oid, routine_variadic_element_oid};
 
     #[test]
+    fn scalar_element_metadata_selects_the_subscript_handler() {
+        use super::{
+            pg_type_subscript_handler, ColumnType, ARRAY_SUBSCRIPT_HANDLER,
+            JSONB_SUBSCRIPT_HANDLER, RAW_ARRAY_SUBSCRIPT_HANDLER,
+        };
+        for (ty, handler) in [
+            (ColumnType::Point, RAW_ARRAY_SUBSCRIPT_HANDLER),
+            (ColumnType::Name, RAW_ARRAY_SUBSCRIPT_HANDLER),
+            (ColumnType::JSONB, JSONB_SUBSCRIPT_HANDLER),
+            (ColumnType::Int2Vector, ARRAY_SUBSCRIPT_HANDLER),
+            (ColumnType::DoublePrecision, 0),
+        ] {
+            assert_eq!(pg_type_subscript_handler(&ty), handler);
+        }
+    }
+
+    #[test]
     fn postgresql_18_routine_pseudo_type_oids_are_exact() {
         for (type_name, oid) in [
             ("record", 2249),
@@ -805,6 +822,15 @@ pub const ARRAY_SUBSCRIPT_HANDLER: i64 = 6179;
 pub const RAW_ARRAY_SUBSCRIPT_HANDLER: i64 = 6180;
 pub const JSONB_SUBSCRIPT_HANDLER: i64 = 6098;
 
+/// A built-in scalar with a declared element type uses fixed-size raw array access.
+pub const fn scalar_subscript_handler(element_oid: i64) -> i64 {
+    if element_oid == 0 {
+        0
+    } else {
+        RAW_ARRAY_SUBSCRIPT_HANDLER
+    }
+}
+
 pub fn pg_type_subscript_handler(ty: &ColumnType) -> i64 {
     match ty {
         ColumnType::Base(reference) => i64::from(reference.metadata.hooks.subscript),
@@ -814,9 +840,8 @@ pub fn pg_type_subscript_handler(ty: &ColumnType) -> i64 {
         ColumnType::Array(_) | ColumnType::Int2Vector | ColumnType::OidVector => {
             ARRAY_SUBSCRIPT_HANDLER
         }
-        ColumnType::Name => RAW_ARRAY_SUBSCRIPT_HANDLER,
         ColumnType::JSONB => JSONB_SUBSCRIPT_HANDLER,
-        _ => 0,
+        _ => scalar_subscript_handler(pg_type_element_oid(ty)),
     }
 }
 

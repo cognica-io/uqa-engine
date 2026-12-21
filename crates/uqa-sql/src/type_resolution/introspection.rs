@@ -577,7 +577,18 @@ impl Binder<'_, '_> {
                 {
                     return self.bind(*expr);
                 }
-                self.fold_enum_array_constructor(&mut expr, &ty)?;
+                if self.context.control.budget().is_none() {
+                    if let Some(element) = self.context.array_constructor_element(
+                        &expr,
+                        target.as_deref(),
+                        implicit,
+                    )? {
+                        let ScalarExpr::Array(items) = expr.as_mut() else {
+                            unreachable!()
+                        };
+                        self.fold_enum_array_items(items, element)?;
+                    }
+                }
                 let inputs = self
                     .context
                     .cast_inputs(target.as_deref(), implicit, &expr)?;

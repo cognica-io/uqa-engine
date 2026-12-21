@@ -86,6 +86,11 @@ impl InputConstants {
             },
             &mut |query| groupings.apply_block(query, routines, params),
         )?;
+        if !self.14.is_empty() {
+            for query in subqueries {
+                self.14.install(query, &ProductionControl::uncontrolled())?;
+            }
+        }
         if self.is_consumed() && groupings.is_empty() {
             Ok(())
         } else {
@@ -122,6 +127,7 @@ impl InputConstants {
             },
             &mut |query| groupings.apply_block(query, routines, params),
         )?;
+        self.14.install(plan, &ProductionControl::uncontrolled())?;
         if self.is_consumed() && groupings.is_empty() {
             Ok(())
         } else {
@@ -148,6 +154,7 @@ impl InputConstants {
             && self.11.is_empty()
             && !self.12
             && self.13.is_empty()
+            && self.14.is_empty()
     }
 
     fn apply_query(&mut self, query: &mut crate::plan::QueryPlan) -> Result<(), SQLError> {

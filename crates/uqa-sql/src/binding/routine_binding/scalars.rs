@@ -49,7 +49,7 @@ impl SchemaScope {
         let schema = &schema;
         self.canonicalize_stored_outer_columns(expression, schema);
         self.expand_stored_whole_rows(expression, schema);
-        self.canonicalize_routine_parameters(expression, schema);
+        self.canonicalize_routine_parameters(expression, schema, engine)?;
         self.resolve_variable_sites(expression, schema);
         match self.scalar_binding {
             crate::binding::ScalarBindingMode::References

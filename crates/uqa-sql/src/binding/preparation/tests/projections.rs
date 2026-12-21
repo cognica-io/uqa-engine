@@ -383,3 +383,89 @@ fn stored_output_keys_schedule_ordering_distinct_positions_and_equality_in_writt
         assert!(batch < last);
     }
 }
+
+#[test]
+fn composite_stars_expand_in_owned_and_ordinary_statement_inputs() {
+    for sql in [
+        "SELECT (ROW(1, 'text'::text)).*",
+        "SELECT (ROW(1,2)).* AS ignored, (ROW(4,5)).*",
+        "SELECT ROW(9, (ROW(1,2)).*, (ROW(3,4)).*)",
+        "SELECT (q).* FROM (SELECT 1 AS a, 2 AS b) q",
+        "SELECT (q).* FROM (SELECT 1 AS a, 2 AS b) q GROUP BY 1,2",
+        "SELECT (ROW(a,b)).* FROM (SELECT 1 AS a, 2 AS b) q GROUP BY GROUPING SETS ((1,2),(1),())",
+        "SELECT q.* FROM (SELECT 1 AS a, 2 AS b) q GROUP BY 1,2",
+        "SELECT *, 1 FROM (SELECT 1 AS a, 2 AS b) q GROUP BY 2,1",
+        "SELECT (q).* FROM (SELECT ROW(1,2) AS q, 3 AS other) q",
+        "VALUES ((ROW(1,2)).*), (3, 4)",
+        "SELECT * FROM (VALUES ((ROW(1,2)).*), (3,4)) v",
+        "SELECT f1, f2 FROM (SELECT (ROW(1,2)).*) s",
+    ] {
+        let input = UnifiedPlan::lower(crate::compile(sql).unwrap().remove(0));
+        let context = crate::binding::fixture::empty_binding_context();
+        let mut ordinary = input.clone();
+        read_prepared_inputs(&NoRoutines, &mut ordinary, &[], &context, None)
+            .unwrap_or_else(|error| panic!("{sql}: {error}"));
+        let budget = MemoryBudget::new(4 << 20);
+        let token = CancellationToken::new();
+        let control = ProductionControl::new(&budget, &token, &token);
+        let actual = read_prepared_inputs_owned(
+            &NoRoutines,
+            input.copy_for_rewrite(&control).unwrap(),
+            &[],
+            context.copy_with_control(&control).unwrap(),
+            None,
+            &control,
+        )
+        .unwrap_or_else(|error| panic!("{sql}: {error}"));
+        let crate::plan::PlanRef::Query(actual_query) = actual.plan.as_plan_ref() else {
+            panic!("query");
+        };
+        let UnifiedPlan::Query(ordinary_query) = &ordinary else {
+            panic!("query");
+        };
+        assert_eq!(
+            serde_json::to_value(actual_query).unwrap(),
+            serde_json::to_value(ordinary_query).unwrap(),
+            "{sql}"
+        );
+        actual_query.visit_scalar_expressions(&mut |value| {
+            value.visit(&mut |part| {
+                assert!(
+                    crate::type_resolution::field_selection::expansion_base(part).is_none(),
+                    "{sql}"
+                );
+            });
+        });
+        drop(actual);
+        assert_eq!(budget.used(), 0, "{sql}");
+    }
+}
+
+#[test]
+fn composite_stars_check_context_and_expanded_width() {
+    for sql in [
+        "SELECT row_to_json((ROW(1,2)).*)",
+        "SELECT ARRAY[(ROW(1,2)).*]",
+        "SELECT (ROW(1,2)).* IS NULL",
+    ] {
+        let error = crate::compile(sql).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("0A000"), "{sql}");
+        assert!(
+            error
+                .to_string()
+                .contains(r#"row expansion via "*" is not supported here"#),
+            "{error}"
+        );
+    }
+    let context = crate::binding::fixture::empty_binding_context();
+    for (sql, state) in [
+        ("SELECT (1).*", "42809"),
+        ("SELECT (NULL::record).*", "42809"),
+        ("VALUES ((ROW(1,2)).*), (1)", "42601"),
+        ("SELECT (SELECT (ROW(1,2)).*)", "42601"),
+    ] {
+        let plan = UnifiedPlan::lower(crate::compile(sql).unwrap().remove(0));
+        let error = infer_prepared_parameter_types(&NoRoutines, &plan, &[], &context).unwrap_err();
+        assert_eq!(error.sqlstate(), Some(state), "{sql}");
+    }
+}

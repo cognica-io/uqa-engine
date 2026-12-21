@@ -23,6 +23,7 @@ use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 mod procedural;
 pub(in crate::binding) use procedural::bind_routine_parameter_references;
 pub(crate) use procedural::bind_routine_parameter_references_from;
+pub(crate) use procedural::{bind_definition_parameters, record_definition_parameters};
 pub use procedural::{
     bind_routine_parameter_references_owned, parameter_input_types_with_control,
     read_executable_inputs_owned, read_procedural_inputs_owned, ProceduralOwnedInputs,
@@ -109,14 +110,7 @@ pub fn prepare_routine_body_inputs_owned(
         bound_condition_queries: None,
         routines,
         scope: &mut scope,
-        parameters: ParameterTypes::with_input_constants_with_control(
-            &declared,
-            Some(aliases),
-            routines.enum_labels(),
-            routines.catalog_input_functions(),
-            control,
-        )?
-        .with_routine_parameter_binding(),
+        parameters: ParameterTypes::routine_inputs(&declared, aliases, routines, control)?,
         schema_expression: None,
     };
     let result =

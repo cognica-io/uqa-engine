@@ -500,6 +500,25 @@ pub enum Expr {
 }
 
 impl Expr {
+    pub(crate) fn expands_in_list(&self) -> bool {
+        matches!(self, Self::Star | Self::QualifiedStar(_)) || self.expansion_base().is_some()
+    }
+
+    pub(crate) fn expansion_base(&self) -> Option<&Self> {
+        let Self::Func {
+            binding: Some(binding),
+            args,
+            ..
+        } = self
+        else {
+            return None;
+        };
+        let [base, Self::Star] = args.as_slice() else {
+            return None;
+        };
+        (binding.dispatch == Some(crate::ast::FunctionDispatch::FieldSelect)).then_some(base)
+    }
+
     /// Relation qualifier of a named attribute or qualified wildcard.
     pub fn reference_qualifier(&self) -> Option<&str> {
         match self {
@@ -534,6 +553,20 @@ impl Expr {
             | Self::QualifiedStar(name)
             | Self::QualifiedColumn { column: name, .. } => name.set_position(position),
             _ => {}
+        }
+    }
+
+    /// Lower parser-owned syntax to a structurally tagged executor call. The label stored in `name` is diagnostic only and can never collide with a SQL routine identity.
+    pub(crate) fn dispatched_call(dispatch: super::FunctionDispatch, args: Vec<Expr>) -> Expr {
+        let binding = FunctionBinding::dispatched(dispatch);
+        Expr::Func {
+            order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
+            name: binding.name.to_string(),
+            binding: Some(binding),
+            args,
+            distinct: false,
+            order_by: Vec::new(),
+            filter: None,
         }
     }
 

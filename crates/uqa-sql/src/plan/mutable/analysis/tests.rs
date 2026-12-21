@@ -342,3 +342,22 @@ fn metadata_traversal_visits_replacements_and_keeps_table_query_selection() {
     drop(destination);
     assert_eq!(budget.used(), 0);
 }
+
+#[test]
+fn composite_stars_need_an_owner_before_a_budgeted_merge_rewrite() {
+    struct Fields;
+    impl MetadataObserver<()> for Fields {
+        fn expands_fields(&self) -> bool {
+            true
+        }
+    }
+    let mut input = plan("MERGE INTO d USING (VALUES (1)) s(id) ON false WHEN NOT MATCHED THEN INSERT (a,b) VALUES ((ROW(4,7)).*)");
+    let before = serde_json::to_value(&input).unwrap();
+    let budget = MemoryBudget::new(1 << 20);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    let error = inline(input.apply_metadata_from(&mut Fields, &control, &mut ())).unwrap_err();
+    assert!(error.to_string().contains("owned plan"));
+    assert_eq!(serde_json::to_value(input).unwrap(), before);
+    assert_eq!(budget.used(), 0);
+}

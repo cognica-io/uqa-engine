@@ -23,6 +23,7 @@ use std::slice::IterMut;
 use uqa_core::memory::ProductionControl;
 
 mod commands;
+mod expansion;
 
 type Memory<'a> = Option<&'a mut RewriteMemory>;
 type Result<T> = std::result::Result<T, SQLError>;
@@ -171,6 +172,28 @@ impl MutableExecutablePlan {
     }
 }
 
+impl MetadataTarget for QueryPlan {
+    fn apply_metadata_from<W: Work + Send, O: MetadataObserver<W>>(
+        &mut self,
+        observe: &mut O,
+        control: &ProductionControl<'_>,
+        work: &mut W,
+    ) -> impl std::future::Future<Output = Result<()>> {
+        walk(Node::Query(self, None), None, observe, control, work)
+    }
+}
+
+impl MetadataTarget for UnifiedPlan {
+    fn apply_metadata_from<W: Work + Send, O: MetadataObserver<W>>(
+        &mut self,
+        observe: &mut O,
+        control: &ProductionControl<'_>,
+        work: &mut W,
+    ) -> impl std::future::Future<Output = Result<()>> {
+        walk(Node::Executable(self, None), None, observe, control, work)
+    }
+}
+
 impl MetadataTarget for MutableExecutablePlan {
     fn apply_metadata_from<W: Work + Send, O: MetadataObserver<W>>(
         &mut self,
@@ -219,6 +242,28 @@ fn push_query<'a>(
     Ok(())
 }
 
+fn start_traversal<'a>(
+    root: Node<'a>,
+    expands: bool,
+    control: &ProductionControl<'_>,
+) -> Result<Tasks<'a>> {
+    // A bare plan cannot retain the reservations of newly allocated lists.
+    if expands
+        && control.budget().is_some()
+        && matches!(
+            root,
+            Node::Query(_, None) | Node::Executable(_, None) | Node::Command(_, None)
+        )
+    {
+        return Err(SQLError::Internal(
+            "budgeted field expansion requires an owned plan".into(),
+        ));
+    }
+    let mut tasks = Tasks::new(*control);
+    push(&mut tasks, root, false)?;
+    Ok(tasks)
+}
+
 async fn walk<W: Work + Send, O: MetadataObserver<W>>(
     root: Node<'_>,
     context: Option<Context>,
@@ -226,8 +271,7 @@ async fn walk<W: Work + Send, O: MetadataObserver<W>>(
     control: &ProductionControl<'_>,
     work: &mut W,
 ) -> Result<()> {
-    let mut tasks = Tasks::new(*control);
-    push(&mut tasks, root, false)?;
+    let mut tasks = start_traversal(root, observe.expands_fields(), control)?;
     while let Some(Task { node, cte_command }) = tasks.pop() {
         control.check()?;
         work.checkpoint().await?;
@@ -260,6 +304,9 @@ async fn walk<W: Work + Send, O: MetadataObserver<W>>(
                         )
                         .await?;
                 }
+                if observe.expands_fields() {
+                    expansion::query(query, memory.as_deref_mut(), observe, control)?;
+                }
                 push_query(&mut tasks, (query, memory), cte_command)?;
             }
             Node::Root(root, memory) => push_root(&mut tasks, root, memory, cte_command)?,
@@ -282,6 +329,11 @@ async fn walk<W: Work + Send, O: MetadataObserver<W>>(
                     install_source_updates(source, memory.as_deref_mut(), updates, control, work)
                         .await?;
                 }
+                if observe.expands_fields() {
+                    if let SourcePlan::Values { rows, .. } = source {
+                        expansion::values(rows, memory.as_deref_mut(), observe, control)?;
+                    }
+                }
                 push_source(
                     &mut tasks,
                     source,
@@ -290,7 +342,10 @@ async fn walk<W: Work + Send, O: MetadataObserver<W>>(
                     observe.visit_table_queries(),
                 )?;
             }
-            Node::Command(command, memory) => {
+            Node::Command(command, mut memory) => {
+                if observe.expands_fields() {
+                    expansion::command(command, memory.as_deref_mut(), observe, control)?;
+                }
                 commands::push_command(
                     &mut tasks,
                     command,
@@ -306,22 +361,29 @@ async fn walk<W: Work + Send, O: MetadataObserver<W>>(
             }
             Node::CTEs(items) => push_cte(&mut tasks, items, cte_command)?,
             Node::Queries(items) => push_queries(&mut tasks, items, cte_command)?,
-            Node::Expressions(mut items) => {
-                if let Some((expression, memory)) = items.next() {
-                    resume(&mut tasks, Node::Expressions(items), cte_command)?;
-                    push(
-                        &mut tasks,
-                        Node::Queries(Elements::new(
-                            &mut expression.subqueries,
-                            field(memory, "subqueries"),
-                        )),
-                        cte_command,
-                    )?;
-                }
-            }
+            Node::Expressions(items) => push_expressions(&mut tasks, items, cte_command)?,
         }
     }
     control.check().map_err(Into::into)
+}
+
+fn push_expressions<'a>(
+    tasks: &mut Tasks<'a>,
+    mut items: Elements<'a, ExpressionPlan>,
+    cte_command: bool,
+) -> Result<()> {
+    if let Some((expression, memory)) = items.next() {
+        resume(tasks, Node::Expressions(items), cte_command)?;
+        push(
+            tasks,
+            Node::Queries(Elements::new(
+                &mut expression.subqueries,
+                field(memory, "subqueries"),
+            )),
+            cte_command,
+        )?;
+    }
+    Ok(())
 }
 
 fn push_queries<'a>(

@@ -215,13 +215,14 @@ pub fn bind_routine_parameter_references_owned(
     super::normalize_windows(plan, control)
 }
 
-pub(in crate::binding) fn bind_routine_parameter_references(
+pub(crate) fn bind_definition_parameters(
     routines: &dyn RoutineResolution,
     plan: &mut crate::plan::UnifiedPlan,
     params: &[SQLParam],
     binding: &crate::binding::BindingContext<'_>,
     parameters: &RoutineParameterScope,
-) -> Result<(), SQLError> {
+    statement: Option<&mut crate::ast::Statement>,
+) -> Result<bool, SQLError> {
     let control = ProductionControl::uncontrolled();
     let scope = SchemaScope::for_analysis(binding)?;
     let references = routine_parameter_references(
@@ -232,8 +233,26 @@ pub(in crate::binding) fn bind_routine_parameter_references(
         parameters,
         &control,
     )?;
+    if let Some(statement) = statement {
+        let fields = references.stored_fields(PlanRef::from(&*plan))?;
+        if !fields.is_empty() {
+            crate::catalog::stored_ast::expand_fields(statement, fields)?;
+            return Ok(true);
+        }
+    }
     references.apply(plan, routines, params)?;
-    plan.normalize_window_definitions()
+    plan.normalize_window_definitions()?;
+    Ok(false)
+}
+
+pub(in crate::binding) fn bind_routine_parameter_references(
+    routines: &dyn RoutineResolution,
+    plan: &mut crate::plan::UnifiedPlan,
+    params: &[SQLParam],
+    binding: &crate::binding::BindingContext<'_>,
+    parameters: &RoutineParameterScope,
+) -> Result<(), SQLError> {
+    bind_definition_parameters(routines, plan, params, binding, parameters, None).map(|_| ())
 }
 
 fn routine_parameter_references(
@@ -331,7 +350,10 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                     }
                     argument.scalar.try_visit(&mut |node| {
                         self.scope.control().check()?;
-                        if let Some(index) = self.scope.routine_parameter_reference(node, outer) {
+                        if let Some(index) =
+                            self.scope
+                                .routine_parameter_reference(node, outer, self.routines)?
+                        {
                             self.parameters.named_reference(node, index)?;
                         }
                         Ok::<_, SQLError>(true)
@@ -346,4 +368,89 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         }
         Ok(())
     }
+}
+
+/// Pair analyzed parameter references with original column occurrences in
+/// syntax order. A column chosen by the query remains untouched even if its
+/// spelling also names an argument in a different scope.
+pub(crate) fn record_definition_parameters(
+    routines: &dyn RoutineResolution,
+    plan: &crate::plan::UnifiedPlan,
+    params: &[SQLParam],
+    binding: &crate::binding::BindingContext<'_>,
+    parameters: &RoutineParameterScope,
+    statement: &mut crate::ast::Statement,
+) -> Result<bool, SQLError> {
+    use crate::{ast::Expr, binding::preparation::ownership::AnalysisIdentity, ScalarExpr};
+    use std::cell::Cell;
+    let control = ProductionControl::uncontrolled();
+    let plan = PlanRef::from(plan);
+    let references = routine_parameter_references(
+        routines,
+        plan,
+        params,
+        SchemaScope::for_analysis(binding)?,
+        parameters,
+        &control,
+    )?;
+    let sites = references.parameter_references();
+    if sites.is_empty() {
+        return Ok(false);
+    }
+    let mut names = Vec::new();
+    crate::binding::syntax_sites::visit_definition(plan, &mut |expression| {
+        let (qualifier, column) = match expression {
+            ScalarExpr::Column(column) => (None, column),
+            ScalarExpr::QualifiedStar(name) => (name.namespace(), name),
+            ScalarExpr::QualifiedColumn { qualifier, column } => (Some(qualifier.as_str()), column),
+            _ => return Ok(()),
+        };
+        if parameters.candidate(qualifier, column) {
+            names.push((
+                qualifier.map(str::to_owned),
+                column.to_string(),
+                sites.get(&AnalysisIdentity::from(expression)).copied(),
+            ));
+        }
+        Ok(())
+    })?;
+    let index = Cell::new(0);
+    let selection = |expr: &Expr| -> Result<Option<_>, SQLError> {
+        let Some((qualifier, column)) = parameters.definition_candidate(expr) else {
+            return Ok(None);
+        };
+        let Some((owner, name, selected)) = names.get(index.get()) else {
+            return Err(SQLError::Internal("missing parameter selection".into()));
+        };
+        if owner.as_deref() != qualifier || name != column {
+            return Err(SQLError::Internal(
+                "parameter selection out of order".into(),
+            ));
+        }
+        Ok(Some((name, *selected)))
+    };
+    crate::catalog::stored_ast::visit_stored_statement_projections(
+        statement,
+        &mut |projection| {
+            if projection.alias.is_none() && !matches!(projection.expr, Expr::QualifiedStar(_)) {
+                if let Some((name, Some(_))) = selection(&projection.expr)? {
+                    projection.alias = Some(name.clone());
+                }
+            }
+            Ok(())
+        },
+        &mut |expression| {
+            if let Some((name, selected)) = selection(expression)? {
+                index.set(index.get() + 1);
+                if let Some(selected) = selected {
+                    *expression = selected.syntax(name);
+                }
+            }
+            Ok(())
+        },
+    )?;
+    if index.get() != names.len() {
+        return Err(SQLError::Internal("unmatched parameter selection".into()));
+    }
+    Ok(true)
 }

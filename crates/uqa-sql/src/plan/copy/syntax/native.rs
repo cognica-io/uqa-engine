@@ -352,13 +352,23 @@ impl Field for String {
 }
 impl Field for ast::ReferenceName {
     fn fits(&self, window: &mut Window) -> bool {
-        window.text(self.as_str())
+        window.text(self.as_str()) && self.namespace().is_none_or(|s| window.text(s))
     }
     async fn copy_from<'s>(&'s self, input: &mut Input<'s>) -> Result<Self> {
         let text =
             crate::catalog::work::copy_text(&mut input.work, self.as_str(), &input.copying.control)
                 .await?;
-        Ok(Self::from(input.copying.take(text)).with_position(self.position()))
+        let namespace = if let Some(namespace) = self.namespace() {
+            let name =
+                crate::catalog::work::copy_text(&mut input.work, namespace, &input.copying.control)
+                    .await?;
+            Some(input.copying.take(name))
+        } else {
+            None
+        };
+        Ok(Self::from(input.copying.take(text))
+            .with_position(self.position())
+            .with_namespace(namespace))
     }
 }
 impl Field for Box<crate::ir::BoundSubqueryTest> {

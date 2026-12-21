@@ -217,7 +217,10 @@ async fn qualified_columns<W: crate::catalog::CatalogWork + Send>(
             work.insert(
                 &mut rows,
                 key,
-                control.finish(None, control.empty_reservation())?,
+                control.finish(
+                    super::super::relation_types::SourceRow::default(),
+                    control.empty_reservation(),
+                )?,
             )
             .await?;
         }
