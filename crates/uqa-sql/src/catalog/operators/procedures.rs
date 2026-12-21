@@ -28,6 +28,7 @@ pub(crate) enum Kernel {
     JSONExists(ScalarOperator),
     JSONPath(JSONPathOperation),
     Network(NetworkPredicate),
+    TextSearch,
     Negate,
 }
 
@@ -71,7 +72,7 @@ impl Kernel {
     pub(crate) fn predicate(row: &BuiltinOperator) -> Option<FunctionDispatch> {
         let oid = NonZeroU32::new(row.function)?;
         let Procedure::Operator {
-            kernel: Self::JSONPath(_) | Self::JSONExists(_) | Self::Network(_),
+            kernel: Self::JSONPath(_) | Self::JSONExists(_) | Self::Network(_) | Self::TextSearch,
             ..
         } = procedure(oid)?
         else {
@@ -96,9 +97,22 @@ impl Kernel {
         .map(Self::Numeric)
     }
 
+    /// Predicates identified by the bootstrap signature before lowering a
+    /// token. This also covers aliases sharing the same procedure.
+    pub(crate) fn signature_predicate(row: &BuiltinOperator) -> Option<Self> {
+        use OperandType::{TSQuery, TSVector};
+        if matches!(
+            (row.left, row.right),
+            (TSVector, TSQuery) | (TSQuery, TSVector)
+        ) {
+            return Some(Self::TextSearch);
+        }
+        NetworkPredicate::for_operator(row).map(Self::Network)
+    }
+
     fn from_operator(row: &BuiltinOperator) -> Option<Self> {
-        if let Some(operation) = NetworkPredicate::for_operator(row) {
-            return Some(Self::Network(operation));
+        if let Some(kernel) = Self::signature_predicate(row) {
+            return Some(kernel);
         }
         // An anyenum procedure also implements an operator, but its function
         // call must infer the concrete enum before coercing unknown inputs.

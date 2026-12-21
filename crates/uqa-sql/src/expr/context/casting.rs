@@ -62,6 +62,7 @@ pub(crate) fn requires_catalog_constant_input(target: &ColumnType) -> bool {
     requires_domain_array_input(target)
         || match target {
             ColumnType::Xml
+            | ColumnType::TSQuery
             | ColumnType::Base(_)
             | ColumnType::Composite(_)
             | ColumnType::DeclaredRange(_)
@@ -566,6 +567,12 @@ fn cast_defined_type(
     if let Some(value) = engine.cast_domain_with_control(value, source_name, target, control)? {
         return Ok(Some(value));
     }
+    if let (ColumnType::TSQuery, Value::Str(text)) = (target, value) {
+        if !matches!(source, Some(ColumnType::TSQuery)) {
+            let result = crate::tsvector::query::input(text, control, |n| engine.sql_notice(n))?;
+            return Ok(Some(result));
+        }
+    }
     if matches!(target, ColumnType::Xml) {
         return xml::cast(value, source_name, source, engine, control).map(Some);
     }
@@ -760,6 +767,7 @@ fn requires_catalog_array_cast(ty: &ColumnType) -> bool {
         ColumnType::Domain { .. }
         | ColumnType::Base(_)
         | ColumnType::Xml
+        | ColumnType::TSQuery
         | ColumnType::Regtype
         | ColumnType::Regclass
         | ColumnType::Regproc
@@ -767,6 +775,8 @@ fn requires_catalog_array_cast(ty: &ColumnType) -> bool {
         | ColumnType::Regoper
         | ColumnType::Regoperator
         | ColumnType::Regcollation
+        | ColumnType::Regconfig
+        | ColumnType::Regdictionary
         | ColumnType::Regnamespace
         | ColumnType::Enum(_)
         | ColumnType::Composite(_)

@@ -1,0 +1,120 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "literal",
+      "sql": "SELECT 'one & two'::tsquery, $$'don''t' | !cat:*BA$$::tsquery, 'one <2> two'::tsquery"
+    },
+    {
+      "id": "left",
+      "sql": "SELECT 'one two'::tsvector @@ ANY(SELECT 'two'::tsquery)"
+    },
+    {
+      "id": "right",
+      "sql": "SELECT 'two'::tsquery @@ ALL(SELECT 'one two'::tsvector)"
+    },
+    {
+      "id": "direct",
+      "sql": "SELECT 'one two'::tsvector @@ 'one & two'::tsquery, 'one & !three'::tsquery @@ 'one two'::tsvector"
+    },
+    {
+      "id": "unknown",
+      "sql": "SELECT 'one two'::tsvector @@ ANY(SELECT NULL::tsquery), NULL::tsquery @@ ALL(SELECT 'two'::tsvector WHERE false)"
+    },
+    {
+      "id": "arrays",
+      "sql": "SELECT 'a b'::tsvector @@ ANY(ARRAY['c'::tsquery,'a & b']), 'b:*'::tsquery @@ ALL(ARRAY['a bb'::tsvector,NULL])"
+    },
+    {
+      "id": "negated",
+      "sql": "SELECT 'a b'::tsvector @@ '(!a | b) & !c'::tsquery, 'a b'::tsvector @@ '!a & b | c'::tsquery, 'a'::tsvector @@ 'a:A'::tsquery"
+    },
+    {
+      "id": "phrase",
+      "sql": "SELECT 'a:2A,4 b:3'::tsvector @@ 'a:A <-> b'::tsquery, 'a:2A,4 b:3'::tsvector @@ 'a:C <-> b'::tsquery, 'a:1 b:3'::tsvector @@ 'a <2> b'::tsquery"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT ''::tsquery, ''::tsvector @@ ''::tsquery, ''::tsvector @@ '!a'::tsquery"
+    },
+    {
+      "id": "bad",
+      "sql": "SELECT 'one two'::tsquery"
+    },
+    {
+      "id": "trailing",
+      "sql": "SELECT 'one &'::tsquery"
+    },
+    {
+      "id": "negative",
+      "sql": "SELECT 'one <-1> two'::tsquery"
+    },
+    {
+      "id": "large",
+      "sql": "SELECT 'one <16385> two'::tsquery"
+    },
+    {
+      "id": "types",
+      "sql": "SELECT pg_typeof('a'::tsquery),pg_typeof(ARRAY['a'::tsquery]),'a:abdc* & b:d'::tsquery"
+    },
+    {
+      "id": "type_meta",
+      "sql": "SELECT oid,typname,typcategory,typispreferred,typlen,typbyval,typalign,typstorage,typarray,typinput::oid,typoutput::oid,typreceive::oid,typsend::oid FROM pg_type WHERE typname IN ('tsvector','tsquery','regconfig','regdictionary','gtsvector') ORDER BY oid"
+    },
+    {
+      "id": "functions",
+      "sql": "SELECT ts_match_vq('aa:1 b:2','a:* <-> b'), pg_catalog.ts_match_qv('a:*A','a:2B'),ts_match_qv('a:*','ab')"
+    },
+    {
+      "id": "aliases",
+      "sql": "SELECT 'cat'::tsvector @@@ 'cat'::tsquery,'a'::tsquery @@@ 'a'::tsvector, 'a'::tsvector @@@ ANY(ARRAY['a'::tsquery])"
+    },
+    {
+      "id": "selected",
+      "sql": "SELECT 'a'::tsvector OPERATOR(pg_catalog.@@) 'a'::tsquery, 'a'::tsquery OPERATOR(pg_catalog.@@) ANY (SELECT 'a'::tsvector), 'a'::tsvector @@ 'a'"
+    },
+    {
+      "id": "positions",
+      "sql": "SELECT 'a b'::tsvector @@ '!a <-> b'::tsquery,'a b'::tsvector @@ '!(a <-> b)'::tsquery,'a:1 b:3 c:4'::tsvector @@ 'a <2> (b <-> c)'::tsquery, 'a:1A aa b:2'::tsvector @@ 'a:*A <-> b'::tsquery"
+    },
+    {
+      "id": "misstype",
+      "sql": "SELECT 1 @@ 't'::tsquery"
+    },
+    {
+      "id": "emptyset",
+      "sql": "SELECT NULL::tsvector @@ ALL(SELECT 'a'::tsquery WHERE false), 'a'::tsvector @@ ALL(ARRAY['a'::tsquery,NULL]),'a'::tsvector @@ SOME(ARRAY[NULL,'b'::tsquery])"
+    },
+    {
+      "id": "create",
+      "sql": "CREATE TABLE searches(id int, q tsquery, doc tsvector)"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO searches VALUES (1,'dog','cat dog'),(2,'cat:*','cats'),(3,NULL,'horse'),(4,'!cat',NULL)"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW hits AS SELECT id, doc @@ ANY(SELECT q FROM searches q2 WHERE q2.id<=s.id) AS matched FROM searches s"
+    },
+    {
+      "id": "func",
+      "sql": "CREATE FUNCTION has_hit(document tsvector) RETURNS boolean LANGUAGE sql RETURN document @@ ANY(SELECT q FROM searches)"
+    },
+    {
+      "id": "call",
+      "sql": "SELECT id, q, has_hit(doc) FROM searches ORDER BY id"
+    },
+    {
+      "id": "read",
+      "sql": "SELECT * FROM hits ORDER BY id"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM hits ORDER BY id"
+    }
+  ]
+}

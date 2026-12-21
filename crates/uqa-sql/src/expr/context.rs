@@ -308,7 +308,10 @@ pub trait EngineHook {
             ColumnType::Regtype => self.resolve_regtype_input(name),
             ColumnType::Regproc => self.resolve_regproc(name),
             ColumnType::Regprocedure => self.resolve_regprocedure_input(name),
-            ColumnType::Regoper | ColumnType::Regoperator => self.resolve_regobject(ty, name),
+            ColumnType::Regoper
+            | ColumnType::Regoperator
+            | ColumnType::Regconfig
+            | ColumnType::Regdictionary => self.resolve_regobject(ty, name),
             ColumnType::Regnamespace => self.resolve_regnamespace(name),
             ColumnType::Regcollation => self.resolve_regcollation(name),
             ColumnType::Regrole => self.resolve_regrole(name),
@@ -373,6 +376,8 @@ pub trait EngineHook {
             ColumnType::Regrole => self.resolve_regrole(name),
             ColumnType::Regproc
             | ColumnType::Regcollation
+            | ColumnType::Regconfig
+            | ColumnType::Regdictionary
             | ColumnType::Regnamespace
             | ColumnType::Regtype => Ok(None),
             _ => Err(SQLError::Internal(format!(

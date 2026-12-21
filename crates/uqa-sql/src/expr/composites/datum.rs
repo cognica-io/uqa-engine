@@ -144,6 +144,8 @@ fn oid(ty: &ColumnType) -> bool {
             | ColumnType::Regoperator
             | ColumnType::Regclass
             | ColumnType::Regcollation
+            | ColumnType::Regconfig
+            | ColumnType::Regdictionary
             | ColumnType::Regnamespace
             | ColumnType::Regrole
             | ColumnType::Regtype

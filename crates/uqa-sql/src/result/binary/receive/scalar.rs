@@ -78,6 +78,8 @@ impl Reader<'_, '_> {
             | ColumnType::Regclass
             | ColumnType::Regnamespace
             | ColumnType::Regcollation
+            | ColumnType::Regconfig
+            | ColumnType::Regdictionary
             | ColumnType::Regrole
             | ColumnType::Regtype => Value::Int(u32::from_be_bytes(fixed(bytes)?).into()),
             ColumnType::Boolean => Value::Bool(fixed::<1>(bytes)?[0] != 0),

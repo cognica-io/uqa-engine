@@ -8,7 +8,7 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CollationCtype<'a> {
     /// `ctype_is_c`: libc `C` and `POSIX` and builtin `C` (`ucs_basic`) classify and map only ASCII letters.
-    Ascii,
+    ASCII,
     /// Builtin `C.UTF-8` (`pg_c_utf8`): Unicode properties with POSIX-compatible digits and simple case mappings.
     UnicodeSimple,
     /// Builtin `PG_UNICODE_FAST` (`pg_unicode_fast` and the database default): Unicode properties with full case mappings, including conditional special casing.
@@ -26,12 +26,13 @@ pub type BuiltinCollationCtype = CollationCtype<'static>;
 impl<'a> super::CollationLocale<&'a str> {
     pub(crate) fn ctype(self) -> Result<CollationCtype<'a>, crate::SQLError> {
         Ok(match self {
-            Self::DatabaseDefault | Self::Builtin("PG_UNICODE_FAST") => CollationCtype::UnicodeFull,
+            Self::DatabaseDefault => return crate::catalog::databases::LOCALE.ctype(),
+            Self::Builtin(super::PG_UNICODE_FAST) => CollationCtype::UnicodeFull,
             Self::Builtin("C")
             | Self::Libc {
                 ctype: "C" | "POSIX",
                 ..
-            } => CollationCtype::Ascii,
+            } => CollationCtype::ASCII,
             Self::Builtin("C.UTF-8") => CollationCtype::UnicodeSimple,
             Self::Builtin(name) => {
                 return Err(crate::SQLError::Internal(format!(

@@ -500,6 +500,8 @@ fn partition_operator_class(strategy: PartitionStrategy, ty: &ColumnType) -> i64
         ColumnType::Oid
         | ColumnType::Regclass
         | ColumnType::Regcollation
+        | ColumnType::Regconfig
+        | ColumnType::Regdictionary
         | ColumnType::Regnamespace
         | ColumnType::Regrole
         | ColumnType::Regtype => 10_031,

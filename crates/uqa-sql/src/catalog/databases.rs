@@ -6,6 +6,19 @@
 
 //! Database identities and descriptions installed by the bootstrap catalog.
 
+use super::collations::CollationLocale;
+
+/// The database's libc categories govern the default text search parser.
+/// Its builtin provider governs collation and dictionary case mapping.
+pub const LC_COLLATE: &str = "C";
+pub const LC_CTYPE: &str = "C";
+pub const PROVIDER_LOCALE: &str = super::collations::PG_UNICODE_FAST;
+pub const LOCALE: CollationLocale<&str> = CollationLocale::Builtin(PROVIDER_LOCALE);
+pub const LIBC_LOCALE: CollationLocale<&str> = CollationLocale::Libc {
+    collate: LC_COLLATE,
+    ctype: LC_CTYPE,
+};
+
 pub struct BootstrapDatabase {
     pub oid: u32,
     pub name: &'static str,

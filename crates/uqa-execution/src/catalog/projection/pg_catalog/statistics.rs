@@ -583,7 +583,9 @@ fn comparison_operators(ty: &ColumnType) -> (i64, i64) {
         | ColumnType::Regtype
         | ColumnType::Regnamespace
         | ColumnType::Regrole
-        | ColumnType::Regcollation => (607, 609),
+        | ColumnType::Regcollation
+        | ColumnType::Regconfig
+        | ColumnType::Regdictionary => (607, 609),
         ColumnType::Real => (620, 622),
         ColumnType::DoublePrecision => (670, 672),
         ColumnType::Bpchar | ColumnType::Character(_) => (1054, 1058),

@@ -15,6 +15,12 @@ use super::{oids::stable_oid, operators::OperandType};
 /// The invalid, bootstrap and frozen transaction IDs precede normal `PostgreSQL` XIDs.
 pub const FIRST_TRANSACTION_XID: u32 = 3;
 
+pub(super) const REGCONFIG_IO: PgTypeRoutineOids = PgTypeRoutineOids::new(3736, 3737, 3738, 3739);
+pub(super) const REGCONFIG_OID: i64 = 3734;
+pub(super) const REGDICTIONARY_IO: PgTypeRoutineOids =
+    PgTypeRoutineOids::new(3771, 3772, 3773, 3774);
+pub(super) const REGDICTIONARY_OID: i64 = 3769;
+
 pub(super) const NAME_ARRAY_OID: i64 = 1003;
 pub(super) const NODE_TREE_OID: i64 = 194;
 pub(super) const INT2_VECTOR_OID: i64 = 22;
@@ -85,6 +91,8 @@ pub fn catalog_type_name(oid: i64) -> &'static str {
         2205 => "regclass",
         2206 => "regtype",
         4191 => "regcollation",
+        REGCONFIG_OID => "regconfig",
+        REGDICTIONARY_OID => "regdictionary",
         4089 => "regnamespace",
         4096 => "regrole",
         _ => u32::try_from(oid)
@@ -102,6 +110,8 @@ pub fn catalog_regtype_name(oid: i64) -> Option<&'static str> {
         2205 => Some("regclass"),
         2206 => Some("regtype"),
         4191 => Some("regcollation"),
+        REGCONFIG_OID => Some("regconfig"),
+        REGDICTIONARY_OID => Some("regdictionary"),
         4089 => Some("regnamespace"),
         4096 => Some("regrole"),
         _ => None,
@@ -139,7 +149,8 @@ pub fn pg_type_oid(ty: &ColumnType) -> i64 {
         ColumnType::Numeric { .. } => 1700,
         ColumnType::JSON => 114,
         ColumnType::Xml => 142,
-        ColumnType::TsVector => 3614,
+        ColumnType::TSVector => OperandType::TSVector as i64,
+        ColumnType::TSQuery => OperandType::TSQuery as i64,
         ColumnType::JSONB => 3802,
         ColumnType::Bytea => 17,
         ColumnType::Bit(_) => 1560,
@@ -151,6 +162,8 @@ pub fn pg_type_oid(ty: &ColumnType) -> i64 {
         ColumnType::Regoperator => 2204,
         ColumnType::Regclass => 2205,
         ColumnType::Regcollation => 4191,
+        ColumnType::Regconfig => REGCONFIG_OID,
+        ColumnType::Regdictionary => REGDICTIONARY_OID,
         ColumnType::Regnamespace => 4089,
         ColumnType::Regrole => 4096,
         ColumnType::Regtype => 2206,
@@ -469,6 +482,8 @@ pub fn pg_type_len(ty: &ColumnType) -> i64 {
         | ColumnType::Regoperator
         | ColumnType::Regclass
         | ColumnType::Regcollation
+        | ColumnType::Regconfig
+        | ColumnType::Regdictionary
         | ColumnType::Regnamespace
         | ColumnType::Regrole
         | ColumnType::Regtype
@@ -521,6 +536,8 @@ pub fn pg_type_by_value(ty: &ColumnType) -> bool {
             | ColumnType::Regoperator
             | ColumnType::Regclass
             | ColumnType::Regcollation
+            | ColumnType::Regconfig
+            | ColumnType::Regdictionary
             | ColumnType::Regnamespace
             | ColumnType::Regrole
             | ColumnType::Regtype
@@ -613,7 +630,7 @@ pub fn pg_type_storage(ty: &ColumnType) -> &'static str {
         | ColumnType::Bit(_)
         | ColumnType::VarBit(_)
         | ColumnType::PgNodeTree
-        | ColumnType::TsVector
+        | ColumnType::TSVector
         | ColumnType::Statistics(_)
         | ColumnType::AnyArray
         | ColumnType::Array(_)
@@ -662,7 +679,8 @@ pub fn pg_type_array_oid(ty: &ColumnType) -> i64 {
         ColumnType::Numeric { .. } => 1231,
         ColumnType::JSON => 199,
         ColumnType::Xml => 143,
-        ColumnType::TsVector => 3643,
+        ColumnType::TSVector => 3643,
+        ColumnType::TSQuery => 3645,
         ColumnType::JSONB => 3807,
         ColumnType::Bytea => 1001,
         ColumnType::Bit(_) => 1561,
@@ -674,6 +692,8 @@ pub fn pg_type_array_oid(ty: &ColumnType) -> i64 {
         ColumnType::Regoperator => 2209,
         ColumnType::Regclass => 2210,
         ColumnType::Regcollation => 4192,
+        ColumnType::Regconfig => 3735,
+        ColumnType::Regdictionary => 3770,
         ColumnType::Regnamespace => 4090,
         ColumnType::Regrole => 4097,
         ColumnType::Regtype => 2211,
@@ -900,6 +920,11 @@ impl PgTypeRoutineOids {
         }
     }
 
+    const fn with_analyze(mut self, analyze: i64) -> Self {
+        self.analyze = analyze;
+        self
+    }
+
     const fn with_modifier(mut self, input: i64, output: i64) -> Self {
         self.modifier_input = input;
         self.modifier_output = output;
@@ -908,8 +933,7 @@ impl PgTypeRoutineOids {
 
     /// Array I/O and statistics use the array handlers. Element modifiers apply to arrays of non-domain elements.
     pub const fn for_array(element: Option<Self>) -> Self {
-        let mut routines = Self::new(750, 751, 2400, 2401);
-        routines.analyze = 3816;
+        let mut routines = Self::new(750, 751, 2400, 2401).with_analyze(3816);
         if let Some(element) = element {
             routines = routines.with_modifier(element.modifier_input, element.modifier_output);
         }
@@ -951,6 +975,8 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
         ColumnType::Regoperator => PgTypeRoutineOids::new(2216, 2217, 2450, 2451),
         ColumnType::Regclass => PgTypeRoutineOids::new(2218, 2219, 2452, 2453),
         ColumnType::Regcollation => PgTypeRoutineOids::new(4193, 4194, 4196, 4197),
+        ColumnType::Regconfig => REGCONFIG_IO,
+        ColumnType::Regdictionary => REGDICTIONARY_IO,
         ColumnType::Regnamespace => PgTypeRoutineOids::new(4084, 4085, 4087, 4088),
         ColumnType::Regrole => PgTypeRoutineOids::new(4098, 4092, 4094, 4095),
         ColumnType::Text | ColumnType::RefCursor => PgTypeRoutineOids::new(46, 47, 2414, 2415),
@@ -962,7 +988,8 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
         ColumnType::OidVector => PgTypeRoutineOids::new(54, 55, 2420, 2421),
         ColumnType::JSON => PgTypeRoutineOids::new(321, 322, 323, 324),
         ColumnType::Xml => PgTypeRoutineOids::new(2893, 2894, 2898, 2899),
-        ColumnType::TsVector => PgTypeRoutineOids {
+        ColumnType::TSQuery => PgTypeRoutineOids::new(3612, 3613, 3641, 3640),
+        ColumnType::TSVector => PgTypeRoutineOids {
             analyze: 3688,
             ..PgTypeRoutineOids::new(3610, 3611, 3639, 3638)
         },
@@ -1005,14 +1032,10 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
         ColumnType::Uuid => PgTypeRoutineOids::new(2952, 2953, 2961, 2962),
         ColumnType::JSONB => PgTypeRoutineOids::new(3806, 3804, 3805, 3803),
         ColumnType::Range(_) | ColumnType::DeclaredRange(_) => {
-            let mut routines = PgTypeRoutineOids::new(3834, 3835, 3836, 3837);
-            routines.analyze = 3916;
-            routines
+            PgTypeRoutineOids::new(3834, 3835, 3836, 3837).with_analyze(3916)
         }
         ColumnType::Multirange(_) | ColumnType::DeclaredMultirange(_) => {
-            let mut routines = PgTypeRoutineOids::new(4231, 4232, 4233, 4234);
-            routines.analyze = 4242;
-            routines
+            PgTypeRoutineOids::new(4231, 4232, 4233, 4234).with_analyze(4242)
         }
         ColumnType::Vector(_) | ColumnType::Tensor(_) => PgTypeRoutineOids::new(0, 0, 0, 0),
     }
@@ -1068,7 +1091,8 @@ pub fn column_type_name(ty: &ColumnType) -> &str {
         ColumnType::Numeric { .. } => "numeric",
         ColumnType::JSON => "json",
         ColumnType::Xml => "xml",
-        ColumnType::TsVector => "tsvector",
+        ColumnType::TSVector => OperandType::TSVector.catalog_name(),
+        ColumnType::TSQuery => OperandType::TSQuery.catalog_name(),
         ColumnType::JSONB => "jsonb",
         ColumnType::Bytea => "bytea",
         ColumnType::Bit(_) => "bit",
@@ -1080,6 +1104,8 @@ pub fn column_type_name(ty: &ColumnType) -> &str {
         ColumnType::Regoperator => "regoperator",
         ColumnType::Regclass => "regclass",
         ColumnType::Regcollation => "regcollation",
+        ColumnType::Regconfig => "regconfig",
+        ColumnType::Regdictionary => "regdictionary",
         ColumnType::Regnamespace => "regnamespace",
         ColumnType::Regrole => "regrole",
         ColumnType::Regtype => "regtype",

@@ -56,7 +56,7 @@ impl<'c> RegexCall<'c> {
                 return Err(diagnostic(RegexError::NondeterministicCollation));
             }
             let provider = match definition.locale.ctype()? {
-                CollationCtype::Ascii => ProviderKey::Fixed(RegexCollation::C),
+                CollationCtype::ASCII => ProviderKey::Fixed(RegexCollation::C),
                 CollationCtype::UnicodeSimple => ProviderKey::Fixed(RegexCollation::BuiltinCUTF8),
                 CollationCtype::UnicodeFull => {
                     ProviderKey::Fixed(RegexCollation::BuiltinUnicodeFast)

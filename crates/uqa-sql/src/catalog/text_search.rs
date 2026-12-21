@@ -14,6 +14,14 @@ use crate::catalog::dependencies::{
 };
 
 impl TextSearchObjectKind {
+    pub const fn from_oid_alias(ty: &crate::ColumnType) -> Option<Self> {
+        match ty {
+            crate::ColumnType::Regconfig => Some(Self::Configuration),
+            crate::ColumnType::Regdictionary => Some(Self::Dictionary),
+            _ => None,
+        }
+    }
+
     pub const fn class_id(self) -> u32 {
         match self {
             Self::Configuration => TEXT_SEARCH_CONFIG_CLASS,
@@ -65,35 +73,52 @@ const ENGLISH_DICTIONARY_OID: u32 = 13_247;
 pub const TOKEN_COLUMNS: &[&str] = &["tokid", "alias", "description"];
 
 /// Token IDs are the one-based positions in the default parser's lextype table.
-pub fn default_token_types() -> impl Iterator<Item = (i32, &'static str, &'static str)> {
-    const TYPES: &[(&str, &str)] = &[
-        ("asciiword", "Word, all ASCII"),
-        ("word", "Word, all letters"),
-        ("numword", "Word, letters and digits"),
-        ("email", "Email address"),
-        ("url", "URL"),
-        ("host", "Host"),
-        ("sfloat", "Scientific notation"),
-        ("version", "Version number"),
-        ("hword_numpart", "Hyphenated word part, letters and digits"),
-        ("hword_part", "Hyphenated word part, all letters"),
-        ("hword_asciipart", "Hyphenated word part, all ASCII"),
-        ("blank", "Space symbols"),
-        ("tag", "XML tag"),
-        ("protocol", "Protocol head"),
-        ("numhword", "Hyphenated word, letters and digits"),
-        ("asciihword", "Hyphenated word, all ASCII"),
-        ("hword", "Hyphenated word, all letters"),
-        ("url_path", "URL path"),
-        ("file", "File or path name"),
-        ("float", "Decimal notation"),
-        ("int", "Signed integer"),
-        ("uint", "Unsigned integer"),
-        ("entity", "XML entity"),
-    ];
-    (1..)
-        .zip(TYPES)
-        .map(|(id, &(alias, description))| (id, alias, description))
+macro_rules! token_types {
+    ($first:ident => ($alias:literal,$description:literal),$($other:ident => ($name:literal,$about:literal),)*)=>{
+        #[derive(Clone,Copy,Debug,PartialEq,Eq)]
+        #[repr(i32)]
+        pub(crate) enum Token { $first=1,$($other,)* }
+
+        impl Token {
+            const fn from_id(id:i32)->Option<Self>{
+                match id {
+                    x if x==Self::$first as i32=>Some(Self::$first),
+                    $(x if x==Self::$other as i32=>Some(Self::$other),)*
+                    _=>None,
+                }
+            }
+        }
+
+        pub fn default_token_types() -> impl Iterator<Item = (i32, &'static str, &'static str)> {
+            [(Token::$first as i32,$alias,$description),$((Token::$other as i32,$name,$about),)*].into_iter()
+        }
+    }
+}
+
+token_types! {
+    ASCIIWord => ("asciiword","Word, all ASCII"),
+    Word => ("word","Word, all letters"),
+    Alphanumeric => ("numword","Word, letters and digits"),
+    Email => ("email","Email address"),
+    URL => ("url","URL"),
+    Host => ("host","Host"),
+    Scientific => ("sfloat","Scientific notation"),
+    Version => ("version","Version number"),
+    HyphenatedAlphanumericPart => ("hword_numpart","Hyphenated word part, letters and digits"),
+    HyphenatedPart => ("hword_part","Hyphenated word part, all letters"),
+    HyphenatedASCIIPart => ("hword_asciipart","Hyphenated word part, all ASCII"),
+    Blank => ("blank","Space symbols"),
+    Tag => ("tag","XML tag"),
+    Protocol => ("protocol","Protocol head"),
+    AlphanumericHyphenated => ("numhword","Hyphenated word, letters and digits"),
+    ASCIIHyphenated => ("asciihword","Hyphenated word, all ASCII"),
+    Hyphenated => ("hword","Hyphenated word, all letters"),
+    URLPath => ("url_path","URL path"),
+    File => ("file","File or path name"),
+    Decimal => ("float","Decimal notation"),
+    SignedInteger => ("int","Signed integer"),
+    UnsignedInteger => ("uint","Unsigned integer"),
+    Entity => ("entity","XML entity"),
 }
 
 pub struct TextSearchTemplate {
@@ -154,11 +179,29 @@ pub struct InstalledConfiguration {
 impl InstalledConfiguration {
     /// Dictionary chosen for a token in the initial, single-dictionary mappings.
     pub const fn dictionary_for_token(&self, token_type: i32) -> Option<u32> {
-        match token_type {
-            1 | 11 | 16 => Some(self.ascii_dictionary),
-            2 | 10 | 17 => Some(self.dictionary.oid),
-            3..=9 | 15 | 18..=22 => Some(SIMPLE_DICTIONARY_OID),
-            _ => None,
+        match Token::from_id(token_type) {
+            Some(Token::ASCIIWord | Token::HyphenatedASCIIPart | Token::ASCIIHyphenated) => {
+                Some(self.ascii_dictionary)
+            }
+            Some(Token::Word | Token::HyphenatedPart | Token::Hyphenated) => {
+                Some(self.dictionary.oid)
+            }
+            Some(Token::Blank | Token::Tag | Token::Protocol | Token::Entity) | None => None,
+            Some(
+                Token::Alphanumeric
+                | Token::Email
+                | Token::URL
+                | Token::Host
+                | Token::Scientific
+                | Token::Version
+                | Token::HyphenatedAlphanumericPart
+                | Token::AlphanumericHyphenated
+                | Token::URLPath
+                | Token::File
+                | Token::Decimal
+                | Token::SignedInteger
+                | Token::UnsignedInteger,
+            ) => Some(SIMPLE_DICTIONARY_OID),
         }
     }
 }

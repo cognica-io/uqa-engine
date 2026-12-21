@@ -85,7 +85,7 @@ impl<'a> CaseMapping<'a> {
         output.reserve(text.len())?;
         let mut mapped = MappedOutput::new(&mut output);
         match self.ctype {
-            CollationCtype::Ascii => {
+            CollationCtype::ASCII => {
                 let mut previous_alphanumeric = false;
                 for (start, end) in chunks(text) {
                     control.check()?;
@@ -253,7 +253,7 @@ impl<'a> CaseMapping<'a> {
                 .position(u8::is_ascii)
                 .map_or(end, |length| position + length);
             match self.ctype {
-                CollationCtype::Ascii => mapped.push_str(&text[position..run_end])?,
+                CollationCtype::ASCII => mapped.push_str(&text[position..run_end])?,
                 CollationCtype::UnicodeSimple => {
                     for character in text[position..run_end].chars() {
                         mapped.push(characters.simple(character, kind))?;

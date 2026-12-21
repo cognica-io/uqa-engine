@@ -176,6 +176,8 @@ pub(super) const DECLARATIONS: &[Declaration] = &[
     declaration!(Signatures, datetime::BIN, datetime::BIN_ZONED),
     declaration!(Signatures, datetime::EPOCH, datetime::PARSE_TIMESTAMP),
     declaration!(@entry datetime::PARSE_DATE.entry),
+    declaration!(@entry crate::catalog::builtin_routines::TO_TSVECTOR),
+    declaration!(@entry crate::catalog::builtin_routines::TO_TSQUERY),
     declaration!(@entry json::TYPE.entry),
     declaration!(@entry json::BINARY_TYPE.entry),
     declaration!(@entry json::LENGTH.entry),

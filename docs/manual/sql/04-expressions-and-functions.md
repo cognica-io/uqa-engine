@@ -462,6 +462,21 @@ The six dimension, bound and element-count routines expose PostgreSQL builtin id
 
 `array_position`, `array_positions`, `array_remove` and `array_replace` use the selected element equality with two NULL elements considered equal. Record equality retains live field types, nested values and operator failures, including unsupported `json` fields. A declared composite element without equality support reports `42883` for that composite type before iteration. Searches pass the needle first to equality; removal and replacement pass the array element first, preserving PostgreSQL's diagnostic operand order. `array_position` reports `22004` for a NULL start position after PostgreSQL's empty-array and absent-NULL-search exits. Searches and removal reject multidimensional arrays with `0A000`; replacement retains multidimensional shape and lower bounds.
 
+## Matching text search values
+
+Use `@@` with a `tsvector` and a `tsquery` in either order. The operator accepts the same operands inside `ANY`, `SOME` and `ALL` comparisons against a subquery or an array. A NULL operand gives an unknown comparison. The ordinary empty-set and NULL rules for the quantifier apply.
+
+`to_tsvector('simple', text)` uses the default text search parser and the simple dictionary to build a vector with positions. `to_tsquery('simple', text)` reads query syntax and normalizes each operand through the same configuration. Quoting a group of words makes it a phrase. A configuration copied from `simple` uses its own token mappings.
+
+```sql execute
+WITH articles AS (
+    SELECT to_tsvector('simple', 'A quiet street') AS document
+)
+SELECT document @@ ANY (SELECT to_tsquery('simple', term)
+                         FROM (VALUES ('quiet <-> street'), ('garden')) AS terms(term))
+FROM articles;
+```
+
 ## JSON and JSONB functions
 
 | Group | Functions |

@@ -447,7 +447,10 @@ pub fn resolve_regobject_oid(
     name: &str,
 ) -> Result<Option<i64>, SQLError> {
     match ty {
-        ColumnType::Regoper | ColumnType::Regoperator => {
+        ColumnType::Regoper
+        | ColumnType::Regoperator
+        | ColumnType::Regconfig
+        | ColumnType::Regdictionary => {
             match resolve_oid_alias_input_with_control(
                 context,
                 ty,
@@ -532,7 +535,11 @@ thread_local! {
 
 /// One immutable catalog snapshot shared by every `reg*` value formatted until catalog state changes.
 #[derive(Debug)]
+#[cfg_attr(test, derive(Default))]
 pub struct RegtypeOutputCatalog {
+    text_search: uqa_core::memory::RetainedValue<
+        uqa_sql::catalog::text_search::definitions::TextSearchDefinitions,
+    >,
     operators: uqa_core::memory::RetainedValue<uqa_sql::catalog::operators::declared::Operators>,
     collations: uqa_core::memory::RetainedValue<
         uqa_sql::catalog::collations::registry::CollationDefinitions,
@@ -660,6 +667,11 @@ impl RegtypeOutputCatalog {
             .collect();
         Ok(Self {
             operators: catalog.snapshot().definitions.operators.clone(),
+            text_search: catalog
+                .snapshot()
+                .definitions
+                .text_search_definitions
+                .clone(),
             collations: catalog.snapshot().definitions.collation_definitions.clone(),
             namespaces,
             classes,
@@ -788,6 +800,16 @@ pub(super) fn oid_alias_target_exists(
             })
             .is_some(),
         TYPE_CLASS => catalog.types.contains_key(&oid),
+        uqa_sql::catalog::dependencies::TEXT_SEARCH_CONFIG_CLASS
+        | uqa_sql::catalog::dependencies::TEXT_SEARCH_DICTIONARY_CLASS => u32::try_from(oid)
+            .is_ok_and(|id| {
+                catalog
+                    .text_search
+                    .object(uqa_sql::catalog::dependencies::ObjectAddress::whole(
+                        class, id,
+                    ))
+                    .is_some()
+            }),
         NAMESPACE_CLASS => catalog.namespaces.contains_key(&oid),
         COLLATION_CLASS => u32::try_from(oid)
             .ok()
@@ -1011,6 +1033,8 @@ pub fn resolve_regtype_output(
             | ColumnType::Regoperator
             | ColumnType::Regclass
             | ColumnType::Regcollation
+            | ColumnType::Regconfig
+            | ColumnType::Regdictionary
             | ColumnType::Regnamespace
             | ColumnType::Regrole
             | ColumnType::Regtype
@@ -1026,6 +1050,9 @@ pub fn resolve_regtype_output(
         ColumnType::Regproc => Ok(format_regproc(&visibility, &catalog, oid)),
         ColumnType::Regprocedure => Ok(format_regprocedure(&visibility, &catalog, oid)),
         ColumnType::Regclass => format_regclass(context, &catalog, oid),
+        ColumnType::Regconfig | ColumnType::Regdictionary => {
+            Ok(catalog.format_search_object(&visibility, ty, oid))
+        }
         ColumnType::Regcollation => Ok(collations::format_regcollation(
             &catalog.collations,
             &visibility,
@@ -1039,4 +1066,32 @@ pub fn resolve_regtype_output(
         _ => unreachable!(),
     };
     output.map_err(|error| error.to_string())
+}
+
+impl RegtypeOutputCatalog {
+    fn format_search_object(
+        &self,
+        visibility: &OutputVisibility,
+        ty: &ColumnType,
+        oid: i64,
+    ) -> Option<String> {
+        let kind = uqa_sql::ast::TextSearchObjectKind::from_oid_alias(ty)?;
+        let id = u32::try_from(oid).ok()?;
+        let object = self.text_search.object(kind.address(id))?;
+        let control = uqa_core::memory::ProductionControl::uncontrolled();
+        let visible = input::namespaced::object_search_path(
+            &visibility.schemas,
+            &visibility.temporary_schema,
+        )
+        .find_map(|schema| {
+            self.text_search
+                .named_oid(kind, schema, object.name, &control)
+                .expect("uncontrolled catalog lookup")
+        });
+        Some(if visible == Some(id) {
+            uqa_sql::expr::quote_ident(object.name)
+        } else {
+            qualified_name(object.schema, object.name)
+        })
+    }
 }

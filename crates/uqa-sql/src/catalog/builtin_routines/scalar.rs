@@ -21,8 +21,38 @@ pub(crate) const POINT: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry 
     )
 };
 
+const SEARCH_INPUTS: &[i64] = &[
+    crate::catalog::type_metadata::REGCONFIG_OID,
+    crate::catalog::operators::OperandType::Text as i64,
+];
+
+pub(crate) const TO_TSVECTOR: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
+    source: "to_tsvector_byid",
+    ..super::strict_scalar(
+        3745,
+        "to_tsvector",
+        SEARCH_INPUTS,
+        crate::catalog::operators::OperandType::TSVector as i64,
+        "i",
+        false,
+    )
+};
+pub(crate) const TO_TSQUERY: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
+    source: "to_tsquery_byid",
+    ..super::strict_scalar(
+        3746,
+        "to_tsquery",
+        SEARCH_INPUTS,
+        crate::catalog::operators::OperandType::TSQuery as i64,
+        "i",
+        false,
+    )
+};
+
 catalog_routines! {
     POINT,
+    @ToTSVector TO_TSVECTOR,
+    @ToTSQuery TO_TSQUERY,
     BuiltinRoutineCatalogEntry {
         oid: 721,
         name: "get_byte",

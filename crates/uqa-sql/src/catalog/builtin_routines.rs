@@ -219,7 +219,7 @@ impl BuiltinRoutineCatalogEntry {
             text_search::TOKEN_TYPES_BY_OID => Some(&[26, 23, 25, 25]),
             text_search::TOKEN_TYPES_BY_NAME => Some(&[25, 23, 25, 25]),
             oid if oid == UnnestFunction::Lexemes.entry().oid => Some(&[
-                super::operators::OperandType::TsVector as i64,
+                super::operators::OperandType::TSVector as i64,
                 super::operators::OperandType::Text as i64,
                 super::type_metadata::SMALL_INTEGER_ARRAY_OID,
                 super::operators::OperandType::TextArray as i64,
@@ -446,7 +446,7 @@ pub(crate) use ranges::range_operation;
 mod records;
 mod regular_expressions;
 mod scalar;
-pub(crate) use scalar::POINT;
+pub(crate) use scalar::{POINT, TO_TSQUERY, TO_TSVECTOR};
 mod scalar_signatures;
 mod sequences;
 pub use sequences::SequenceFunction;

@@ -10,6 +10,9 @@ use super::{strict_scalar as routine, BuiltinRoutineCatalogEntry};
 
 use crate::ast::ExpressionPseudoType;
 use crate::catalog::operators::OperandType;
+use crate::catalog::type_metadata::{
+    INTERNAL_OID, REGCONFIG_IO, REGCONFIG_OID, REGDICTIONARY_IO, REGDICTIONARY_OID,
+};
 
 pub(crate) const CID_INPUT: BuiltinRoutineCatalogEntry = routine(
     52,
@@ -322,6 +325,70 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(3646, "gtsvectorin", &[2275], 3642, "i", false),
     routine(3647, "gtsvectorout", &[3642], 2275, "i", false),
     routine(3688, "ts_typanalyze", &[2281], 16, "s", false),
+    routine(
+        REGCONFIG_IO.input,
+        "regconfigin",
+        &[ExpressionPseudoType::CString as i64],
+        REGCONFIG_OID,
+        "s",
+        false,
+    ),
+    routine(
+        REGCONFIG_IO.output,
+        "regconfigout",
+        &[REGCONFIG_OID],
+        ExpressionPseudoType::CString as i64,
+        "s",
+        false,
+    ),
+    routine(
+        REGCONFIG_IO.receive,
+        "regconfigrecv",
+        &[INTERNAL_OID],
+        REGCONFIG_OID,
+        "i",
+        false,
+    ),
+    routine(
+        REGCONFIG_IO.send,
+        "regconfigsend",
+        &[REGCONFIG_OID],
+        OperandType::Bytea as i64,
+        "i",
+        false,
+    ),
+    routine(
+        REGDICTIONARY_IO.input,
+        "regdictionaryin",
+        &[ExpressionPseudoType::CString as i64],
+        REGDICTIONARY_OID,
+        "s",
+        false,
+    ),
+    routine(
+        REGDICTIONARY_IO.output,
+        "regdictionaryout",
+        &[REGDICTIONARY_OID],
+        ExpressionPseudoType::CString as i64,
+        "s",
+        false,
+    ),
+    routine(
+        REGDICTIONARY_IO.receive,
+        "regdictionaryrecv",
+        &[INTERNAL_OID],
+        REGDICTIONARY_OID,
+        "i",
+        false,
+    ),
+    routine(
+        REGDICTIONARY_IO.send,
+        "regdictionarysend",
+        &[REGDICTIONARY_OID],
+        OperandType::Bytea as i64,
+        "i",
+        false,
+    ),
     routine(3803, "jsonb_send", &[3802], 17, "i", false),
     routine(3804, "jsonb_out", &[3802], 2275, "i", false),
     routine(3805, "jsonb_recv", &[2281], 3802, "i", false),

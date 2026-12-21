@@ -98,7 +98,7 @@ impl RangeFunctionOperation {
         super::binary_overloads(token)
             .find(|operator| {
                 PREDICATES.contains_key(&operator.oid)
-                    || crate::catalog::operators::NetworkPredicate::for_operator(operator).is_some()
+                    || crate::catalog::operators::Kernel::signature_predicate(operator).is_some()
             })
             .map(|operator| operator.name)
     }

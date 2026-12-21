@@ -474,3 +474,20 @@ fn quantified_array_operators_match_postgresql_across_reopen(
 ) {
     crate::verify_with_reopen(provider, transcript, crate::reopen_at_marker());
 }
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn text_search_predicates_match_postgresql(
+    #[case] provider: usize,
+    #[values(
+        include_str!("../../../../tests/parity/pg18/text_search_predicates.expected.json"),
+        include_str!("../../../../tests/parity/pg18/text_search_oid_inputs.expected.json"),
+        include_str!("../../../../tests/parity/pg18/text_search_conversions.expected.json"),
+    )]
+    transcript: &str,
+) {
+    crate::verify_with_reopen(provider, transcript, crate::reopen_at_marker());
+}

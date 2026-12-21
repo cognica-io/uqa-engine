@@ -130,6 +130,10 @@ pub enum ColumnType {
     Regnamespace,
     /// `PostgreSQL` collation object identifier (`pg_catalog.regcollation`).
     Regcollation,
+    /// A text search configuration OID.
+    Regconfig,
+    /// A text search dictionary OID.
+    Regdictionary,
     /// `PostgreSQL` role object identifier (`pg_catalog.regrole`).
     Regrole,
     Regtype,
@@ -209,7 +213,8 @@ pub enum ColumnType {
     /// A composite type bound by catalog identity: a standalone composite type or a relation's row type.
     Composite(super::CompositeTypeReference),
     /// `PostgreSQL` full-text lexemes with optional positions and weights.
-    TsVector,
+    #[serde(rename = "TsVector")]
+    TSVector,
     /// `PostgreSQL` command identifier (`pg_catalog.cid`).
     CommandId,
     /// `PostgreSQL` tuple identifier (`pg_catalog.tid`).
@@ -220,6 +225,8 @@ pub enum ColumnType {
     Point,
     /// A parsed SQL/JSON path with its execution mode and variable references.
     JSONPath,
+    /// A `PostgreSQL` text search expression over lexemes.
+    TSQuery,
 }
 
 impl ColumnType {
