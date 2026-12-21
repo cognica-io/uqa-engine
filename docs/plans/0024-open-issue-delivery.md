@@ -4,7 +4,7 @@
 
 This ledger starts from all 112 issues open on 2026-10-22 after release 0.6.1, at main `79936592076a3d54315bc08bb5c1ab260da3d73d`. Every original issue appears once below. The linked issue retains its full report and acceptance requirements; grouping does not narrow that scope or establish that an old report still reproduces. Reproduce each outstanding case on current main and inspect its complete acceptance list before changing code or closing it.
 
-At `7aec64b17` on 2026-12-21, 66 reports in the original inventory were closed and 46 were open. Another 13 open reports brought the total to 59. Counts describe this review. The [open issue list](https://github.com/cognica-io/uqa-engine/issues?q=is%3Aissue+is%3Aopen) shows subsequent changes. A link to a merged PR identifies implementation evidence. The linked issue records its acceptance results.
+At `f92bac614` on 2026-12-22, 66 reports in the original inventory were closed and 46 were open. Another 12 open reports brought the total to 58. Counts describe this review. The [open issue list](https://github.com/cognica-io/uqa-engine/issues?q=is%3Aissue+is%3Aopen) shows subsequent changes. A link to a merged PR identifies implementation evidence. The linked issue records its acceptance results.
 
 Use one PR per coherent behavior group and logical commits for the individual corrections. Large independent features such as row-level security and event triggers remain their own substantial groups. While one completed group is under automatic qualification, at most one independent draft may advance the next group. Do not accumulate further delivery PRs; merge the preceding qualified group first and reconcile the independent draft with main before its final validation batch. Keep actual completion evidence, the group PR and the issue state synchronized. Resolve already-fixed reports only after verifying all remaining acceptance conditions, and use closing references for issues fully resolved by the group.
 
@@ -68,9 +68,10 @@ These reports were outside the original 112. Planning work belongs to the corres
 | Area | Issues |
 | --- | --- |
 | Planning memory admission and allocation ownership | [#1292](https://github.com/cognica-io/uqa-engine/issues/1292), [#1301](https://github.com/cognica-io/uqa-engine/issues/1301), [#1302](https://github.com/cognica-io/uqa-engine/issues/1302), [#1303](https://github.com/cognica-io/uqa-engine/issues/1303), [#1306](https://github.com/cognica-io/uqa-engine/issues/1306), [#1307](https://github.com/cognica-io/uqa-engine/issues/1307), [#1308](https://github.com/cognica-io/uqa-engine/issues/1308), [#1309](https://github.com/cognica-io/uqa-engine/issues/1309), [#1310](https://github.com/cognica-io/uqa-engine/issues/1310), [#1311](https://github.com/cognica-io/uqa-engine/issues/1311) |
-| macOS regression discovery | [#1416](https://github.com/cognica-io/uqa-engine/issues/1416) |
 | Temporal dependencies and Arrow | [#1425](https://github.com/cognica-io/uqa-engine/issues/1425) |
 | Graph-scoped durable entity sequences | [#1539](https://github.com/cognica-io/uqa-engine/issues/1539) |
+
+[Issue #1416](https://github.com/cognica-io/uqa-engine/issues/1416) closed after [the automatic checks on main](https://github.com/cognica-io/uqa-engine/actions/runs/50798463045) verified all 8,969 resource cases and eight contention configurations on both Linux and macOS.
 
 ## Group inventory
 
