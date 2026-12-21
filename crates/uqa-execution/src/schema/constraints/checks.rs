@@ -4,12 +4,48 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Execute recursive CHECK merging.
+//! Alter CHECK constraints and bind them to the current table descriptor.
 use super::{
     ddl_storage_error, find_constraint, publish_constraint_state, table_constraint_state,
     validate_check_expression, ConstraintAlterContext, ConstraintLocation, SQLError,
 };
 use uqa_sql::ast::TableCheck;
+
+/// Preserve the constraint identity, inheritance and validation flags. Bind
+/// all affected expressions against the same final row type before checking
+/// the rewritten rows, including expressions on NOT VALID constraints.
+pub(crate) fn rebind_changed_columns(
+    context: &ConstraintAlterContext<'_>,
+    table: &str,
+    qualifier: &str,
+    changed: &[&str],
+) -> Result<(), SQLError> {
+    let (mut columns, mut constraints) = table_constraint_state(context, table)?;
+    let affected = |expression: &uqa_sql::ast::Expr| {
+        changed.iter().any(|name| {
+            uqa_sql::schema::dependencies::schema_expr_references_column(expression, name)
+        })
+    };
+    let mut rebound = false;
+    for index in 0..columns.len() {
+        if columns[index].check.as_ref().is_some_and(affected) {
+            let mut expression = columns[index].check.take().expect("selected column check");
+            validate_check_expression(context, table, qualifier, &columns, &mut expression)?;
+            columns[index].check = Some(expression);
+            rebound = true;
+        }
+    }
+    for check in &mut constraints.checks {
+        if affected(&check.expr) {
+            validate_check_expression(context, table, qualifier, &columns, &mut check.expr)?;
+            rebound = true;
+        }
+    }
+    if rebound {
+        publish_constraint_state(context, table, columns, constraints)?;
+    }
+    Ok(())
+}
 
 fn find_check(
     context: &ConstraintAlterContext<'_>,

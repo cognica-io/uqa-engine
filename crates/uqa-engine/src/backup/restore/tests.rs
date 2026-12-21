@@ -402,6 +402,7 @@ mod casts;
 mod catalog_tuple_positions;
 mod cluster_progress;
 mod collation_catalog;
+mod column_type_changes;
 mod composite_sources;
 mod composite_stars;
 mod constraint_bindings;

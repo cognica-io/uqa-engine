@@ -1,0 +1,132 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "s",
+      "sql": "CREATE SCHEMA app"
+    },
+    {
+      "id": "t",
+      "sql": "CREATE TABLE app.invoices (trash integer, id int, title text COLLATE \"C\", units integer)"
+    },
+    {
+      "id": "drop",
+      "sql": "ALTER TABLE app.invoices DROP COLUMN trash"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO app.invoices VALUES(1,chr(192),3)"
+    },
+    {
+      "id": "log",
+      "sql": "CREATE TABLE app.log(title text)"
+    },
+    {
+      "id": "r",
+      "sql": "CREATE RULE watch AS ON UPDATE TO app.invoices WHERE OLD.title <> NEW.title DO ALSO INSERT INTO app.log VALUES (OLD.title)"
+    },
+    {
+      "id": "bad_rule",
+      "sql": "ALTER TABLE app.invoices ALTER COLUMN title TYPE text COLLATE pg_unicode_fast"
+    },
+    {
+      "id": "unrelated",
+      "sql": "ALTER TABLE app.invoices ALTER COLUMN units TYPE bigint"
+    },
+    {
+      "id": "set_path",
+      "sql": "SET search_path=app,public"
+    },
+    {
+      "id": "bad_rule_visible",
+      "sql": "ALTER TABLE invoices ALTER COLUMN title TYPE text COLLATE pg_unicode_fast"
+    },
+    {
+      "id": "recovered",
+      "sql": "DROP RULE watch ON invoices"
+    },
+    {
+      "id": "procedure",
+      "sql": "CREATE FUNCTION show(int) RETURNS text LANGUAGE sql BEGIN ATOMIC SELECT lower(title) FROM invoices WHERE id=$1; END"
+    },
+    {
+      "id": "overload",
+      "sql": "CREATE FUNCTION show(text) RETURNS text LANGUAGE sql RETURN $1"
+    },
+    {
+      "id": "bad_func",
+      "sql": "ALTER TABLE invoices ALTER COLUMN title TYPE text"
+    },
+    {
+      "id": "bad_id",
+      "sql": "ALTER TABLE invoices ALTER COLUMN id TYPE bigint"
+    },
+    {
+      "id": "allow_units",
+      "sql": "ALTER TABLE invoices ALTER COLUMN units TYPE integer"
+    },
+    {
+      "id": "function",
+      "sql": "SELECT show(1) AS result"
+    },
+    {
+      "id": "drop_proc",
+      "sql": "DROP FUNCTION show(integer)"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW active AS SELECT title FROM invoices"
+    },
+    {
+      "id": "hidden",
+      "sql": "SET search_path=public"
+    },
+    {
+      "id": "hidden_view",
+      "sql": "ALTER TABLE app.invoices ALTER COLUMN title TYPE text COLLATE pg_unicode_fast"
+    },
+    {
+      "id": "clean",
+      "sql": "DROP VIEW app.active"
+    },
+    {
+      "id": "trigger",
+      "sql": "CREATE FUNCTION app.t() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RETURN NEW; END$$;"
+    },
+    {
+      "id": "trigger_of",
+      "sql": "CREATE TRIGGER selected BEFORE UPDATE OF title ON app.invoices FOR EACH ROW EXECUTE FUNCTION app.t()"
+    },
+    {
+      "id": "trigger_ref",
+      "sql": "ALTER TABLE app.invoices ALTER COLUMN title TYPE text COLLATE pg_unicode_fast"
+    },
+    {
+      "id": "unref",
+      "sql": "ALTER TABLE app.invoices ALTER COLUMN units TYPE bigint"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT title, pg_typeof(units)::text AS kind FROM app.invoices"
+    },
+    {
+      "id": "after",
+      "sql": "ALTER TABLE app.invoices ALTER COLUMN title TYPE text COLLATE pg_unicode_fast"
+    },
+    {
+      "id": "drop_trigger",
+      "sql": "DROP TRIGGER selected ON app.invoices"
+    },
+    {
+      "id": "permitted",
+      "sql": "ALTER TABLE app.invoices ALTER COLUMN title TYPE text COLLATE pg_unicode_fast"
+    },
+    {
+      "id": "changed",
+      "sql": "SELECT lower(title) AS lowered FROM app.invoices"
+    }
+  ]
+}

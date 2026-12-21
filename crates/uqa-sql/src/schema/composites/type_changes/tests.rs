@@ -106,3 +106,59 @@ fn field_dependency_diagnostics_use_postgresql_default_and_domain_rules() {
         }
     }
 }
+
+#[test]
+fn default_ownership_is_distinct_from_a_reference_in_an_expression() {
+    let attribute = ObjectAddress::column(20_001, 2);
+    let default = ObjectAddress::whole(ATTRIBUTE_DEFAULT_CLASS, 20_002);
+    for kind in [DependencyKind::Auto, DependencyKind::Internal] {
+        let graph = DependencyGraph::new([Dependency {
+            kind,
+            ..edge(default, attribute)
+        }]);
+        reject_field_dependents(
+            &graph,
+            attribute,
+            "source",
+            |_| panic!("owned default"),
+            |_| panic!("owned default"),
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn policy_column_use_identifies_the_policy_and_column() {
+    let attribute = ObjectAddress::column(20_001, 2);
+    let policy = ObjectAddress::whole(POLICY_CLASS, 20_002);
+    let graph = DependencyGraph::new([edge(policy, attribute)]);
+    let error = reject_field_dependents(
+        &graph,
+        attribute,
+        "amount",
+        |address| {
+            assert_eq!(address, policy);
+            Ok(Some("policy readable on table entries".to_owned()))
+        },
+        |_| panic!("policy needs only its description"),
+    )
+    .unwrap_err();
+    let SQLError::Diagnostic {
+        sqlstate,
+        message,
+        detail,
+        ..
+    } = error
+    else {
+        panic!("policy dependency diagnostic")
+    };
+    assert_eq!(sqlstate.as_str(), "0A000");
+    assert_eq!(
+        message,
+        "cannot alter type of a column used in a policy definition"
+    );
+    assert_eq!(
+        detail.as_deref(),
+        Some("policy readable on table entries depends on column \"amount\"")
+    );
+}

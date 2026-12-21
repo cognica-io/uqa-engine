@@ -34,6 +34,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- `ALTER COLUMN TYPE` reports dependent views, rules, triggers, policies, SQL routines and generated columns before rewriting data. Collation changes rebind CHECK constraints and index expressions and reject conflicting existing rows atomically.
+
 - Schema-qualified column and star references use the selected relation identity. A hidden table name suggests its visible alias when the name resolves to the same relation.
 - SQL diagnostics distinguish a missing table from an unavailable row in `INSERT` sources and unmatched `MERGE` actions. The error detail identifies the table by its range alias.
 - Trigger, rule and policy errors use the catalog name of the affected relation. Notices from `DROP ... IF EXISTS` preserve explicit schema qualification and decode quoted identifiers.
