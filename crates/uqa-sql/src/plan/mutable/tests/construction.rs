@@ -330,3 +330,61 @@ fn privilege_column_removal_releases_copied_and_added_dependencies() {
         assert_eq!(budget.used(), 0);
     }
 }
+
+#[test]
+fn discarded_analysis_replacements_retire_nested_sources_and_release_their_budget() {
+    let mut statement = "SELECT 1 AS a".to_owned();
+    for _ in 0..12 {
+        statement = format!("SELECT q.a, (SELECT q.a) FROM ({statement}) q");
+    }
+    let UnifiedPlan::Query(query) =
+        UnifiedPlan::lower(crate::compile(&statement).unwrap().remove(0))
+    else {
+        panic!("query")
+    };
+    let RelationalPlan::QueryBlock(block) = &query.root else {
+        panic!("block")
+    };
+    let budget = MemoryBudget::new(16 << 20);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    let mut pending = None;
+    let copying = allocation_counter::measure(|| {
+        let (query, workspace) = block.copy_for_replacement(&control).unwrap();
+        pending = Some(workspace.finish(query));
+    });
+    let bytes = budget.used();
+    assert!(bytes > 0);
+    // The retirement workspace has one shared lock. Its reference counts
+    // and platform lock storage are outside the admitted payload.
+    let mut shared = None;
+    let locker = allocation_counter::measure(|| {
+        let lock = std::sync::Arc::new(std::sync::Mutex::new(()));
+        drop(lock.lock().unwrap());
+        shared = Some(lock);
+    });
+    let overhead =
+        usize::try_from(locker.bytes_current).unwrap() - size_of::<std::sync::Mutex<()>>();
+    drop(shared);
+    assert_eq!(
+        usize::try_from(copying.bytes_current).unwrap(),
+        bytes + overhead
+    );
+    token.cancel();
+    let retirement = allocation_counter::measure(|| drop(pending.take()));
+    assert_eq!(retirement.count_total, 0);
+    assert_eq!(budget.used(), 0);
+    let Err(error) = block.copy_for_replacement(&control) else {
+        panic!("cancelled copy")
+    };
+    assert_eq!(error.sqlstate(), Some("57014"));
+
+    let limited = MemoryBudget::new(bytes - 1);
+    let active = CancellationToken::new();
+    let control = ProductionControl::new(&limited, &active, &active);
+    let Err(error) = block.copy_for_replacement(&control) else {
+        panic!("unadmitted copy")
+    };
+    assert_eq!(error.sqlstate(), Some("53200"));
+    assert_eq!(limited.used(), 0);
+}

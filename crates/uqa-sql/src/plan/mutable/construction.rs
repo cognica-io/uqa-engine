@@ -16,7 +16,33 @@ use crate::{
 };
 use uqa_core::memory::{OwnedSet, Produced, ProductionControl};
 
+pub(crate) struct ReplacementWorkspace(Option<crate::plan::retirement::construction::Context>);
+
+impl ReplacementWorkspace {
+    pub(crate) fn finish(self, query: MutableQueryPlan) -> super::QueryReplacement {
+        match self.0 {
+            Some(context) => context.retain(query).into(),
+            None => query.into(),
+        }
+    }
+}
+
 impl QueryBlockPlan {
+    /// Copy a block for analysis and retain its constructor across rewrites
+    /// until the replacement takes ownership of the completed subtree.
+    pub(crate) fn copy_for_replacement(
+        &self,
+        control: &ProductionControl<'_>,
+    ) -> Result<(MutableQueryPlan, ReplacementWorkspace), SQLError> {
+        let mut workspace = ReplacementWorkspace(None);
+        if control.budget().is_some() {
+            workspace.0 =
+                Some(crate::plan::retirement::construction::Context::new(control)?.child(control)?);
+        }
+        let query = QueryBlockInput::complete(self).copy_with_workspace(control, &workspace)?;
+        Ok((query, workspace))
+    }
+
     /// Construct an independent mutable query root from a retained block, admitting every scalar and structural destination before copying. The enclosing query has no CTE or relation flags until its caller installs the root in its original scope.
     pub fn copy_for_rewrite(
         &self,
@@ -30,6 +56,14 @@ impl QueryBlockInput<'_> {
     pub(crate) fn copy_for_rewrite(
         self,
         control: &ProductionControl<'_>,
+    ) -> Result<MutableQueryPlan, SQLError> {
+        self.copy_with_workspace(control, &ReplacementWorkspace(None))
+    }
+
+    fn copy_with_workspace(
+        self,
+        control: &ProductionControl<'_>,
+        workspace: &ReplacementWorkspace,
     ) -> Result<MutableQueryPlan, SQLError> {
         control.check()?;
         let Some(mut copying) = Copying::for_rewrite(*control) else {
@@ -48,6 +82,9 @@ impl QueryBlockInput<'_> {
                 memory: None.into(),
             });
         };
+        if let Some(context) = &workspace.0 {
+            copying.track_replacement(context);
+        }
         let query = copying.query_block_root(self)?;
         Ok(MutableQueryPlan {
             query,
@@ -342,6 +379,7 @@ pub(crate) fn empty_projection_block() -> QueryBlockPlan {
         projections: Vec::new(),
         privilege_columns: OwnedSet::new(),
         privilege_subqueries: Vec::new(),
+        grouping_targets: Vec::new(),
         from: None,
         r#where: None,
         compute: ComputePlan::Project,
