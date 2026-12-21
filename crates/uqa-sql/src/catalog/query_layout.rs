@@ -166,7 +166,10 @@ pub fn relation_alias(rendered: &mut String, alias: Option<&str>, columns: &[Str
 }
 
 /// Choose a distinct range or attribute name using SQL identifier byte limits.
-pub fn unique_name(base: &str, used: &mut std::collections::HashSet<String>) -> String {
+pub fn unique_name<S: std::hash::BuildHasher>(
+    base: &str,
+    used: &mut std::collections::HashSet<String, S>,
+) -> String {
     if used.insert(base.to_owned()) {
         return base.to_owned();
     }
