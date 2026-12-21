@@ -144,7 +144,7 @@ pub(super) fn build_join_operator_with_ctes_at_path<'a, S: Clone + Send + Sync +
             executable_query: Some(_),
             ..
         } => "Named Query Scan",
-        SourcePlan::Table { .. } => crate::query::diagnostics::RELATION_SCAN,
+        SourcePlan::Table { .. } => "Relation Scan",
         SourcePlan::Join { .. } => "Join Source",
         SourcePlan::Subquery { .. } => "Subquery Scan",
         SourcePlan::Values { .. } => "Values Scan",

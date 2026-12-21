@@ -82,14 +82,6 @@ pub trait QueryTableAccess: super::indexed_filter::QueryIndexRead {
 
     fn table(&self, name: &str) -> Result<std::sync::Arc<dyn TableRead>, uqa_sql::SQLError>;
 
-    /// Resolve the selected explicit index or the owner of a shared field lookup.
-    fn value_index_name(
-        &self,
-        table: &str,
-        definition: &crate::catalog::CatalogTableSnapshot,
-        index: ScanIndex<'_>,
-        control: &uqa_core::memory::ProductionControl<'_>,
-    ) -> Result<Option<uqa_core::memory::Produced<String>>, uqa_sql::SQLError>;
     /// Whether the indexes of `table`, the handle [`Self::table`] returned for `name`, hold `fields` for every row, loading or building what the catalog provides. An index-only read then projects those fields without reading a document.
     fn index_holds_fields(
         &self,
@@ -102,11 +94,4 @@ pub trait QueryTableAccess: super::indexed_filter::QueryIndexRead {
     }
     /// An estimate of the rows a read of the table sees, which costs no work in the number of changes it merges; scans size their output by it.
     fn table_row_estimate(&self, name: &str) -> Result<u64, uqa_sql::SQLError>;
-}
-
-/// An optimizer-selected index identifies one binding. A plain field probe
-/// uses the same physical owner as cumulative access accounting.
-pub enum ScanIndex<'a> {
-    Catalog(&'a str),
-    Field(&'a str),
 }

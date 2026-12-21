@@ -17,21 +17,6 @@ fn json(engine: &Engine, sql: &str) -> serde_json::Value {
     serde_json::from_str(text).unwrap()
 }
 
-fn plan_lines(engine: &Engine, sql: &str) -> String {
-    let result = engine
-        .sql(sql, &[])
-        .unwrap_or_else(|error| panic!("{sql}: {error}"));
-    result
-        .rows
-        .iter()
-        .map(|row| match &row["QUERY PLAN"] {
-            Value::Str(text) | Value::Json(text) => text.as_str(),
-            other => panic!("unexpected EXPLAIN carrier {other:?}"),
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]
 #[case::sqlite_native(Provider::SQLiteNative)]
@@ -46,7 +31,18 @@ fn costs_visibility_and_fixed_sql_widths_match_postgresql(#[case] provider: Prov
     let engine = provider.open(&directory.path().join("explain-costs.db"));
     for case in reference["cases"].as_array().unwrap() {
         let sql = case["sql"].as_str().unwrap();
-        let text = plan_lines(&engine, sql);
+        let result = engine
+            .sql(sql, &[])
+            .unwrap_or_else(|error| panic!("{sql}: {error}"));
+        let text = result
+            .rows
+            .iter()
+            .map(|row| match &row["QUERY PLAN"] {
+                Value::Str(text) | Value::Json(text) => text.as_str(),
+                other => panic!("unexpected EXPLAIN carrier {other:?}"),
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
         let enabled = case["costs"].as_bool().unwrap();
         match case["format"].as_str().unwrap() {
             "JSON" => {
@@ -172,167 +168,4 @@ fn estimates_use_native_statistics_without_invoking_the_query(#[case] provider: 
             .value_at(0, 0),
         Some(&Value::Int(100))
     );
-}
-
-fn check_access(expected: &serde_json::Value, plan: &serde_json::Value, sql: &str) {
-    for field in [
-        "Node Type",
-        "Relation Name",
-        "Alias",
-        "Schema",
-        "Index Name",
-        "Index Cond",
-        "Filter",
-        "Parent Relationship",
-    ] {
-        assert_eq!(
-            plan.get(field),
-            expected.get(field),
-            "{field} for {sql}\n{plan}"
-        );
-    }
-    let children = |node: &serde_json::Value| node["Plans"].as_array().map_or(0, Vec::len);
-    assert_eq!(children(plan), children(expected), "{sql}\n{plan}");
-    for i in 0..children(expected) {
-        check_access(&expected["Plans"][i], &plan["Plans"][i], sql);
-    }
-}
-
-#[rstest::rstest]
-#[case::memory(Provider::Memory)]
-#[case::sqlite_native(Provider::SQLiteNative)]
-#[case::sqlite_kv(Provider::SQLiteKeyValue)]
-#[case::redb(Provider::Redb)]
-fn explain_access_matches_postgresql(#[case] provider: Provider) {
-    let reference: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../../../tests/parity/pg18/explain_access.expected.json"
-    ))
-    .unwrap();
-    let directory = tempfile::tempdir().unwrap();
-    let engine = provider.open(&directory.path().join("access.db"));
-    for case in reference["cases"].as_array().unwrap() {
-        let sql = case["sql"].as_str().unwrap();
-        let Some(expected) = case.get("plan") else {
-            engine
-                .sql(sql, &[])
-                .unwrap_or_else(|e| panic!("{sql}: {e}"));
-            continue;
-        };
-        let explanation = json(&engine, sql);
-        let document = &explanation[0];
-        check_access(expected, &document["Plan"], sql);
-        if let Some(rows) = case.get("projected_rows") {
-            let executions = document["Node Executions"].as_array().unwrap();
-            let observed = executions
-                .iter()
-                .find(|node| node.get("Index-only Rows").is_some())
-                .unwrap_or_else(|| panic!("{sql}\n{document}"));
-            assert_eq!(observed["Index-only Rows"].as_f64(), rows.as_f64());
-            assert_eq!(observed["Heap Fetches"], 0);
-        }
-    }
-    for format in ["TEXT", "XML", "YAML"] {
-        let query = format!(
-            "EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, FORMAT {format})
-                   SELECT s.id FROM shipments s WHERE s.id = 12 LIMIT 1 FOR UPDATE"
-        );
-        let text = plan_lines(&engine, &query);
-        for field in [
-            "Limit",
-            "LockRows",
-            "Index Scan",
-            "shipments_pkey",
-            "(id = 12)",
-        ] {
-            assert!(text.contains(field), "{format}: {text}");
-        }
-        let query = format!(
-            "EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, FORMAT {format})
-                   SELECT id FROM shipments WHERE id = 12"
-        );
-        let text = plan_lines(&engine, &query);
-        for field in [
-            "Index Only Scan",
-            "shipments_pkey",
-            "Index-only Rows",
-            "Heap Fetches",
-        ] {
-            let expected = if format == "XML" {
-                field.replace(' ', "-")
-            } else {
-                field.to_string()
-            };
-            assert!(
-                text.contains(&expected) || text.contains(field),
-                "{format}: {text}"
-            );
-        }
-    }
-}
-
-#[rstest::rstest]
-#[case::sqlite_native(Provider::SQLiteNative)]
-#[case::sqlite_kv(Provider::SQLiteKeyValue)]
-#[case::redb(Provider::Redb)]
-fn explain_access_after_reopen_counts_document_fallbacks(#[case] provider: Provider) {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("cold.db");
-    let observe = |db: &Engine, field: &str, projected: u64, fetched: u64| {
-        let doc = json(
-            db,
-            &format!(
-                "EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, FORMAT JSON)
-               SELECT {field} FROM shipments WHERE details = 'Paris'"
-            ),
-        );
-        let plan = &doc[0]["Plan"];
-        assert_eq!(plan["Node Type"], "Index Only Scan");
-        assert_eq!(plan["Index Name"], "by_destination");
-        let reads = doc[0]["Node Executions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|node| node.get("Index-only Rows").is_some())
-            .unwrap();
-        assert_eq!(reads["Index-only Rows"], projected);
-        assert_eq!(reads["Heap Fetches"], fetched);
-    };
-    {
-        let db = provider.open(&path);
-        db.sql(
-            "CREATE TABLE shipments(id int PRIMARY KEY, details text);
-                INSERT INTO shipments VALUES(1,'Paris'),(2,'Busan');
-                CREATE INDEX by_destination ON shipments(details);
-                ANALYZE shipments",
-            &[],
-        )
-        .unwrap();
-        observe(&db, "details", 1, 0);
-    }
-    let db = provider.open(&path);
-    // A lookup can load the predicate's postings. It must not load
-    // a different index just to project a column from it.
-    let table = db.table("shipments").unwrap().unwrap();
-    let canonical = db
-        .try_resolve_query_table_name("shipments")
-        .unwrap()
-        .unwrap();
-    let durable = db
-        .persistent_value_index_backend(&table)
-        .unwrap()
-        .probe_btree_index_equal(
-            &canonical,
-            &uqa_storage::ValueIndexKey::Column("details".into()),
-            &Value::Str("Paris".into()),
-        )
-        .unwrap()
-        .is_some();
-    let held = || crate::tests::index_columns::held_fields(&db, "shipments");
-    assert!(held().is_empty());
-    observe(&db, "id", 0, 1);
-    let projected = u64::from(!durable);
-    assert_eq!(held().iter().any(|(name, _)| name == "details"), !durable);
-    observe(&db, "details", projected, u64::from(durable));
-    observe(&db, "id", 0, 1);
-    assert!(!held().iter().any(|(name, _)| name == "id"));
 }

@@ -423,9 +423,7 @@ impl crate::Engine {
         Ok(supported)
     }
 
-    /// Bind coverage to the live table and its declared indexes. A cold reader
-    /// can decline the projection and fetch the selected documents without
-    /// hydrating a complete field for a bounded equality probe.
+    /// Bind an index-only read to accelerators already retained by the selected live table. A cold equality probe does not hydrate a complete field just to project a few matching rows; those rows use the document reader instead.
     pub(crate) fn prepare_index_only_read(
         &self,
         name: &str,
@@ -445,21 +443,10 @@ impl crate::Engine {
             if !std::ptr::addr_eq(std::sync::Arc::as_ptr(&live), std::sync::Arc::as_ptr(table)) {
                 return Ok(false);
             }
-            {
-                let indexes = live.value_indexes.read();
-                if fields
-                    .iter()
-                    .all(|field| indexes.contains_key(&ValueIndexKey::Column(field.clone())))
-                {
-                    return Ok(true);
-                }
-            }
-            let declared = self.value_indexable_fields_in_state(&table_name, &live)?;
-            Ok(fields.iter().all(|field| {
-                declared
-                    .iter()
-                    .any(|key| matches!(key, ValueIndexKey::Column(name) if name == field))
-            }))
+            let indexes = live.value_indexes.read();
+            Ok(fields
+                .iter()
+                .all(|field| indexes.contains_key(&ValueIndexKey::Column(field.clone()))))
         };
         prepare().map_err(|error| {
             uqa_execution::storage_errors::storage_error("prepare index-only read", &error)
