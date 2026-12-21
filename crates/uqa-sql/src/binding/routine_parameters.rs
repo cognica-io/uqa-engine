@@ -87,7 +87,6 @@ impl RoutineParameterScope {
     /// The position of the parameter that `expression` names in `schema`, or `None` when it names a column, a relation, or nothing the layer holds.
     fn parameter(&self, expression: &ScalarExpr, schema: &RowSchema) -> Option<usize> {
         match expression {
-            ScalarExpr::QualifiedStar(name) => self.star_parameter(name, schema),
             ScalarExpr::Column(name) => {
                 let position = Self::position_at(schema, schema.column_slot(name)?)?;
                 // A relation of that name makes the name a whole-row reference, which the parser tries before the parameters.

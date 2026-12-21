@@ -63,6 +63,15 @@ fn named_whole_rows_preserve_empty_scopes_and_ordinary_column_precedence() {
 #[test]
 fn relation_row_types_follow_aliases_and_scope_boundaries() {
     let schema = source("t", 20_000, &["n"]);
+    assert!(schema.names_relation_in_schema("public", "t"));
+    assert!(!schema.names_relation_in_schema("other", "t"));
+    let identical = RowSchema::with_relation_qualifier(&schema, "t");
+    let control = uqa_core::memory::ProductionControl::uncontrolled();
+    let admitted = RowSchema::with_relation_qualifier_with_control(&schema, "t", &control).unwrap();
+    for aliased in [&identical, &admitted] {
+        assert_eq!(aliased.whole_row_type("t"), schema.whole_row_type("t"));
+        assert!(!aliased.names_relation_in_schema("public", "t"));
+    }
     let alias = RowSchema::with_relation_qualifier(&schema, "renamed");
     assert_eq!(alias.whole_row_type("renamed"), schema.whole_row_type("t"));
     assert!(!alias.has_qualifier("t"));

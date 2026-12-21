@@ -110,14 +110,7 @@ pub fn prepare_routine_body_inputs_owned(
         bound_condition_queries: None,
         routines,
         scope: &mut scope,
-        parameters: ParameterTypes::with_input_constants_with_control(
-            &declared,
-            Some(aliases),
-            routines.enum_labels(),
-            routines.catalog_input_functions(),
-            control,
-        )?
-        .with_routine_parameter_binding(),
+        parameters: ParameterTypes::routine_inputs(&declared, aliases, routines, control)?,
         schema_expression: None,
     };
     let result =

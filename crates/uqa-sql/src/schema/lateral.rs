@@ -256,14 +256,18 @@ impl RowSchema {
             .as_ref()?
             .unavailable_qualifiers
             .get(qualifier)?;
-        Some(SQLError::Diagnostic {
+        Some(Self::inaccessible_qualifier(qualifier, lateral))
+    }
+
+    pub(crate) fn inaccessible_qualifier(qualifier: &str, lateral: bool) -> SQLError {
+        SQLError::Diagnostic {
             sqlstate: "42P01".into(),
             message: format!("invalid reference to FROM-clause entry for table \"{qualifier}\""),
             detail: Some(unavailable_entry(qualifier)),
             hint: lateral.then(|| {
                 "To reference that table, you must mark this subquery with LATERAL.".into()
             }),
-        })
+        }
     }
 
     pub(crate) fn unavailable_column_error(&self, column: &str) -> Option<SQLError> {

@@ -59,12 +59,10 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 field_selection::composite_qualifier(base, input),
             )
         } else if let ScalarExpr::QualifiedStar(name) = item {
-            let Some(index) = self
-                .scope
-                .routine_parameters
-                .as_ref()
-                .and_then(|parameters| parameters.star_parameter(name, input))
-            else {
+            let Some(parameters) = &self.scope.routine_parameters else {
+                return Ok(None);
+            };
+            let Some(index) = parameters.star_parameter(name, input)? else {
                 return Ok(None);
             };
             let parameter =

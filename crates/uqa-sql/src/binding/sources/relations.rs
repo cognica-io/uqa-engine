@@ -60,6 +60,11 @@ impl SchemaScope {
             unreachable!("relation source")
         };
         let qualifier = alias.as_deref().unwrap_or(qualifier);
+        let relation = super::RelationSource {
+            name,
+            qualifier,
+            aliased: alias.is_some(),
+        };
         let resources = self.production.clone();
         let control = resources.control();
         let cte_name = crate::RelationIdentity::borrowed_reference(name)
@@ -113,7 +118,7 @@ impl SchemaScope {
                 crate::schema::sequences::ROW_COLUMNS.map(|(name, ty)| (name, Some(ty), None)),
                 &control,
             )?;
-            return self.alias_relation_schema(&schema, name, qualifier, column_aliases);
+            return self.alias_relation_schema(&schema, relation, column_aliases);
         }
         let catalog = self.catalog.clone();
         let resolution = self.resolution.copy_with_control(&control)?;
@@ -122,8 +127,7 @@ impl SchemaScope {
             view_schema = Some(self.bind_view_source(
                 routines,
                 view,
-                name,
-                qualifier,
+                relation,
                 column_aliases,
                 params,
                 outer,
@@ -146,14 +150,14 @@ impl SchemaScope {
             // The declaration already has the selected qualifier. Only a
             // stored projection or an alias list can change these columns.
             let schema = if bound_columns.is_none() && column_aliases.is_empty() {
-                self.relation_row_schema(schema, name, qualifier)?
+                self.relation_row_schema(schema, relation)?
             } else {
                 let selected = crate::semantics::bound_source_schema_with_control(
                     &schema,
                     bound_columns.as_deref(),
                     &control,
                 )?;
-                self.alias_relation_schema(&selected, name, qualifier, column_aliases)?
+                self.alias_relation_schema(&selected, relation, column_aliases)?
             };
             let schema = if table.columns.is_empty() && !table.columns_declared {
                 RowSchema::with_open_columns_with_control(&schema, Some(qualifier), &control)?
@@ -184,7 +188,7 @@ impl SchemaScope {
                     &control,
                 )?;
                 foreign_schema =
-                    Some(self.alias_relation_schema(&schema, name, qualifier, column_aliases)?);
+                    Some(self.alias_relation_schema(&schema, relation, column_aliases)?);
                 Ok(())
             },
         )?;
@@ -202,7 +206,7 @@ impl SchemaScope {
                     .map(|(name, ty)| (name.as_str(), Some(ty), None)),
                 &control,
             )?;
-            return self.alias_relation_schema(&schema, name, qualifier, column_aliases);
+            return self.alias_relation_schema(&schema, relation, column_aliases);
         }
         if let Some(relation) =
             catalog.unopenable_relation_with_control(&resolution, name, &control)?
@@ -214,20 +218,18 @@ impl SchemaScope {
         ))
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "retains the original relation binding scope and declaration"
-    )]
     fn bind_view_source(
         &mut self,
         routines: &dyn RoutineResolution,
         view: ViewDefinitionRef<'_>,
-        name: &str,
-        qualifier: &str,
+        relation: super::RelationSource<'_>,
         aliases: &[String],
         params: &[SQLParam],
         outer: Option<&RowSchema>,
     ) -> Result<RowSchema, SQLError> {
+        let super::RelationSource {
+            name, qualifier, ..
+        } = relation;
         self.record_relation_dependency(name)?;
         let resources = self.production.clone();
         let control = resources.control();
@@ -253,7 +255,7 @@ impl SchemaScope {
             )?;
             let schema =
                 RowSchema::with_relation_qualifier_with_control(&schema, qualifier, &control)?;
-            return self.alias_relation_schema(&schema, name, qualifier, aliases);
+            return self.alias_relation_schema(&schema, relation, aliases);
         }
         let (mut key, memory) = control.copy_text(name)?.into_parts();
         key.make_ascii_lowercase();
@@ -267,7 +269,7 @@ impl SchemaScope {
                     columns.iter().map(|column| (column.as_str(), None, None)),
                     &control,
                 )?;
-                return self.alias_relation_schema(&schema, name, qualifier, aliases);
+                return self.alias_relation_schema(&schema, relation, aliases);
             }
             return Err(SQLError::Internal(
                 control
@@ -291,7 +293,7 @@ impl SchemaScope {
                 Some(qualifier),
                 &control,
             )?;
-            self.alias_relation_schema(&schema, name, qualifier, aliases)
+            self.alias_relation_schema(&schema, relation, aliases)
         })();
         self.visiting_views.remove(&key);
         result

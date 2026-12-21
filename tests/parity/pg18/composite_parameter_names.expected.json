@@ -456,6 +456,198 @@
       "id": "value"
     },
     {
+      "sql": "CREATE FUNCTION hidden_field(p payload) RETURNS int LANGUAGE SQL BEGIN ATOMIC SELECT qualified_range.p.f FROM qualified_range.p AS p; END",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"p\"",
+        "detail": "There is an entry for table \"p\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "alias_column"
+    },
+    {
+      "sql": "CREATE FUNCTION hidden_star(p payload) RETURNS TABLE(f int) LANGUAGE SQL BEGIN ATOMIC SELECT qualified_range.p.* FROM qualified_range.p AS p; END",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"p\"",
+        "detail": "There is an entry for table \"p\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "alias_star"
+    },
+    {
+      "sql": "CREATE FUNCTION prefer_table(p payload) RETURNS TABLE(f int) LANGUAGE SQL BEGIN ATOMIC SELECT p.* FROM qualified_range.p AS p; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "plain_star"
+    },
+    {
+      "sql": "SELECT * FROM prefer_table(ROW(7,'arg')::payload)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "f"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "51"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "table_value"
+    },
+    {
+      "sql": "CREATE FUNCTION read_star(p payload) RETURNS TABLE(f int, caption text) LANGUAGE SQL AS $$SELECT read_star.p.* FROM qualified_range.p AS p$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "source_star"
+    },
+    {
+      "sql": "CREATE FUNCTION read_plain(p payload) RETURNS TABLE(f int, caption text) LANGUAGE SQL AS $$SELECT p.*$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "source_plain"
+    },
+    {
+      "sql": "SELECT * FROM read_star(ROW(7,'argument')::payload)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "f",
+            "caption"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "7",
+              "argument"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "source_value"
+    },
+    {
+      "sql": "SELECT * FROM read_plain(ROW(13,'more')::payload)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "f",
+            "caption"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "13",
+              "more"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "plain_value"
+    },
+    {
+      "sql": "CREATE FUNCTION make_row(p payload) RETURNS text LANGUAGE SQL RETURN ROW(p.*)::text",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "record_star"
+    },
+    {
+      "sql": "SELECT make_row(ROW(10,'r')::payload)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "make_row"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "(10,r)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "make_row"
+    },
+    {
       "sql": "SELECT pg_get_functiondef('read_both(payload)'::regprocedure)",
       "command_tags": [
         "SELECT 1"

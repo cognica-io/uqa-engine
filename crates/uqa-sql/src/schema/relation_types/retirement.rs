@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{Arc, ColumnType, RelationRowTypes, RelationRows};
+use super::{Arc, RelationRowTypes, RelationRows, SourceRow};
 use crate::{
     ir::ownership::Retirement,
     plan::retirement::{scalar_fields, Pending, Retire},
@@ -18,7 +18,7 @@ use crate::{
 };
 
 pub(in crate::schema) struct Fields {
-    types: Map<Box<str>, Option<ColumnType>>,
+    types: Map<Box<str>, SourceRow>,
     source: Option<Box<str>>,
     _memory: SchemaMemory,
 }
@@ -36,6 +36,12 @@ impl From<RelationRows> for Fields {
         }
     }
 }
+impl Retire for SourceRow {
+    fn retire_step(&mut self, positions: &mut [usize], scalar: &mut Option<Retirement>) -> bool {
+        self.ty.retire_step(positions, scalar)
+    }
+}
+
 impl Retire for Fields {
     fn retire_step(&mut self, positions: &mut [usize], scalar: &mut Option<Retirement>) -> bool {
         scalar_fields!(positions, scalar; self.types, self.source)

@@ -69,28 +69,43 @@ impl RoutineParameterScope {
             .position(|candidate| !candidate.is_empty() && candidate == name)
     }
 
-    fn names_qualified_relation(schema: &RowSchema, namespace: &str, name: &str) -> bool {
-        matches!(schema.whole_row_type(name),Some(ColumnType::Composite(reference)) if reference.schema == namespace && reference.name == name)
+    /// A relation alias never enters the schema-qualified namespace.
+    /// Resolve a reference in a SQL body against its visible source first.
+    fn qualified_input(
+        &self,
+        owner: &str,
+        name: &str,
+        schema: &RowSchema,
+    ) -> Result<Option<usize>, SQLError> {
+        if schema.names_relation_in_schema(owner, name) {
+            return Ok(None);
+        }
+        if owner == self.data.function && Self::reaches(schema) {
+            if let Some(index) = self.named_index(name) {
+                return Ok(Some(index));
+            }
+        }
+        if self.names_relation(schema, name) {
+            return Err(RowSchema::inaccessible_qualifier(name, false));
+        }
+        Ok(None)
     }
 
     pub(in crate::binding) fn star_parameter(
         &self,
         name: &crate::ast::ReferenceName,
         schema: &RowSchema,
-    ) -> Option<usize> {
-        if !Self::reaches(schema) {
-            return None;
+    ) -> Result<Option<usize>, SQLError> {
+        if let Some(owner) = name.namespace() {
+            return self.qualified_input(owner, name, schema);
         }
-        match name.namespace() {
-            Some(owner)
-                if owner != self.data.function
-                    || Self::names_qualified_relation(schema, owner, name) =>
-            {
+        Ok(
+            if Self::reaches(schema) && !self.names_relation(schema, name) {
+                self.named_index(name)
+            } else {
                 None
-            }
-            None if self.names_relation(schema, name) => None,
-            _ => self.named_index(name),
-        }
+            },
+        )
     }
 
     fn attribute_candidate(
@@ -98,26 +113,18 @@ impl RoutineParameterScope {
         qualifier: &str,
         column: &crate::ast::ReferenceName,
         schema: &RowSchema,
-    ) -> Option<usize> {
-        if !Self::reaches(schema) {
-            return None;
+    ) -> Result<Option<usize>, SQLError> {
+        if let Some(owner) = column.namespace() {
+            return self.qualified_input(owner, qualifier, schema);
         }
-        if let Some(namespace) = column.namespace() {
-            if namespace != self.data.function {
-                return None;
-            }
-            if Self::names_qualified_relation(schema, namespace, qualifier)
-                && schema.has_qualified_column(qualifier, column)
-            {
-                return None;
-            }
-        } else if schema.has_qualified_column(qualifier, column)
+        if !Self::reaches(schema)
+            || schema.has_qualified_column(qualifier, column)
             || schema.qualified_column_is_ambiguous(qualifier, column)
             || schema.columns_are_open(Some(qualifier))
         {
-            return None;
+            return Ok(None);
         }
-        self.named_index(qualifier)
+        Ok(self.named_index(qualifier))
     }
 }
 
@@ -131,13 +138,18 @@ impl SchemaScope {
         let Some(parameters) = &self.routine_parameters else {
             return Ok(None);
         };
+        if let ScalarExpr::QualifiedStar(name) = expression {
+            return Ok(parameters
+                .star_parameter(name, schema)?
+                .map(|index| ParameterReference::Value(index + 1)));
+        }
         if let Some(position) = parameters.parameter(expression, schema) {
             return Ok(Some(ParameterReference::Value(position + 1)));
         }
         let ScalarExpr::QualifiedColumn { qualifier, column } = expression else {
             return Ok(None);
         };
-        let Some(index) = parameters.attribute_candidate(qualifier, column, schema) else {
+        let Some(index) = parameters.attribute_candidate(qualifier, column, schema)? else {
             return Ok(None);
         };
         let Some(ColumnType::Composite(reference)) = parameters

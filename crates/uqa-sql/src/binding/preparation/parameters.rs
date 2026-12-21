@@ -244,6 +244,25 @@ impl<'a> ParameterTypes<'a> {
         .expect("ordinary input analysis")
     }
 
+    /// Validation of a text body and execution of the same statement must
+    /// install the selected positional inputs before distributing fields.
+    pub(super) fn routine_inputs(
+        types: &[Option<ColumnType>],
+        aliases: &'a dyn crate::schema::dependencies::oid_alias::OidAliasInput,
+        routines: &'a dyn crate::routines::RoutineResolution,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        let mut inputs = Self::with_input_constants_with_control(
+            types,
+            Some(aliases),
+            routines.enum_labels(),
+            routines.catalog_input_functions(),
+            control,
+        )?;
+        inputs.canonicalize_parameters = true;
+        Ok(inputs)
+    }
+
     pub(super) fn with_input_constants_with_control(
         types: &[Option<ColumnType>],
         aliases: Option<&'a dyn crate::schema::dependencies::oid_alias::OidAliasInput>,
@@ -641,11 +660,6 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
         self.composite_inputs
             .take()
             .expect("composite observation mode")
-    }
-
-    pub(super) fn with_routine_parameter_binding(mut self) -> Self {
-        self.canonicalize_parameters = true;
-        self
     }
 
     pub(super) fn named_reference(

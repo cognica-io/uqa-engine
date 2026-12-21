@@ -93,6 +93,46 @@
       "sql": "SELECT qualified_range(ROW(11,'v')::payload)"
     },
     {
+      "id": "alias_column",
+      "sql": "CREATE FUNCTION hidden_field(p payload) RETURNS int LANGUAGE SQL BEGIN ATOMIC SELECT qualified_range.p.f FROM qualified_range.p AS p; END"
+    },
+    {
+      "id": "alias_star",
+      "sql": "CREATE FUNCTION hidden_star(p payload) RETURNS TABLE(f int) LANGUAGE SQL BEGIN ATOMIC SELECT qualified_range.p.* FROM qualified_range.p AS p; END"
+    },
+    {
+      "id": "plain_star",
+      "sql": "CREATE FUNCTION prefer_table(p payload) RETURNS TABLE(f int) LANGUAGE SQL BEGIN ATOMIC SELECT p.* FROM qualified_range.p AS p; END"
+    },
+    {
+      "id": "table_value",
+      "sql": "SELECT * FROM prefer_table(ROW(7,'arg')::payload)"
+    },
+    {
+      "id": "source_star",
+      "sql": "CREATE FUNCTION read_star(p payload) RETURNS TABLE(f int, caption text) LANGUAGE SQL AS $$SELECT read_star.p.* FROM qualified_range.p AS p$$"
+    },
+    {
+      "id": "source_plain",
+      "sql": "CREATE FUNCTION read_plain(p payload) RETURNS TABLE(f int, caption text) LANGUAGE SQL AS $$SELECT p.*$$"
+    },
+    {
+      "id": "source_value",
+      "sql": "SELECT * FROM read_star(ROW(7,'argument')::payload)"
+    },
+    {
+      "id": "plain_value",
+      "sql": "SELECT * FROM read_plain(ROW(13,'more')::payload)"
+    },
+    {
+      "id": "record_star",
+      "sql": "CREATE FUNCTION make_row(p payload) RETURNS text LANGUAGE SQL RETURN ROW(p.*)::text"
+    },
+    {
+      "id": "make_row",
+      "sql": "SELECT make_row(ROW(10,'r')::payload)"
+    },
+    {
       "id": "reopen",
       "sql": "SELECT pg_get_functiondef('read_both(payload)'::regprocedure)"
     },
