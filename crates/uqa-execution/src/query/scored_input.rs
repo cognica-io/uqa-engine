@@ -298,6 +298,7 @@ pub struct ScoredDocumentSource {
     input_guarantees_presence: bool,
     /// The table's indexes hold every projected field, so rows are projected from index entries without reading a document.
     index_only: bool,
+    projection_observation: Option<crate::query::diagnostics::executions::IndexProjection>,
     lock_origin: Option<crate::query::local_table::SharedLockOrigin>,
     recheck_pinned: bool,
     recheck_documents: std::collections::BTreeMap<DocId, Arc<uqa_storage::StoredDocument>>,
@@ -636,6 +637,7 @@ impl ScoredDocumentSource {
             ordering,
             input_guarantees_presence,
             index_only: false,
+            projection_observation: None,
             lock_origin: None,
             recheck_pinned: false,
             recheck_documents: std::collections::BTreeMap::new(),
@@ -687,6 +689,14 @@ impl ScoredDocumentSource {
     }
 
     /// Project rows from the index entries the table holds for every projected field. A row-locking read and a pinned recheck still read their documents.
+    pub(super) fn with_projection_observation(
+        mut self,
+        observation: Option<crate::query::diagnostics::executions::IndexProjection>,
+    ) -> Self {
+        self.projection_observation = observation;
+        self
+    }
+
     pub fn with_index_only(mut self, index_only: bool) -> Self {
         self.index_only = index_only;
         self

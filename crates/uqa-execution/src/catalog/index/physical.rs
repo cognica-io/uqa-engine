@@ -331,12 +331,27 @@ impl PhysicalIndexDefinitions {
         columns: &[ColumnDef],
         field: &ValueIndexKey,
     ) -> Option<uqa_core::catalog_identity::CatalogObjectIdentity> {
+        self.field_scan(table, table_id, columns, field)
+            .map(|(owner, _)| owner)
+    }
+
+    /// The selected physical index supplies both its statistics owner and its local name.
+    pub fn field_scan<'a>(
+        &'a self,
+        table: &'a str,
+        table_id: [u8; 16],
+        columns: &[ColumnDef],
+        field: &ValueIndexKey,
+    ) -> Option<(uqa_core::catalog_identity::CatalogObjectIdentity, &'a str)> {
         self.local_indexes(table)
             .filter_map(|binding| {
                 let index = binding.index;
                 let owner = index.scan_owner(table_id)?;
                 let (position, _) = binding.search_keys(columns).find(|(_, key)| key == field)?;
-                Some(((position, index.keys.len(), owner.oid), owner))
+                Some((
+                    (position, index.keys.len(), owner.oid),
+                    (owner, index.name.as_str()),
+                ))
             })
             .min_by_key(|(rank, _)| *rank)
             .map(|(_, identity)| identity)
