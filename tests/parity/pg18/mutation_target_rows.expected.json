@@ -1,0 +1,378 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA sb",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "setup"
+    },
+    {
+      "sql": "CREATE TABLE public.items (id int, data text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "other"
+    },
+    {
+      "sql": "CREATE TABLE sb.items (id int, data text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "items"
+    },
+    {
+      "sql": "INSERT INTO sb.items VALUES (1,'a'),(2,'b')",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "init"
+    },
+    {
+      "sql": "CREATE TABLE events(k int, detail text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "events"
+    },
+    {
+      "sql": "INSERT INTO events VALUES (1,'first'),(2,'second')",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "write"
+    },
+    {
+      "sql": "UPDATE sb.items SET data=events.detail FROM events WHERE sb.items.id=events.k",
+      "command_tags": [
+        "UPDATE 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "no_ret"
+    },
+    {
+      "sql": "UPDATE sb.items SET data=data WHERE sb.items.id=2",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "plain"
+    },
+    {
+      "sql": "UPDATE sb.items SET data=data WHERE id=2 RETURNING sb.items.id",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "simple_ret"
+    },
+    {
+      "sql": "INSERT INTO sb.items VALUES(3, 'third') RETURNING sb.items.id",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ins"
+    },
+    {
+      "sql": "UPDATE sb.items SET data=events.detail FROM events WHERE items.id=events.k RETURNING sb.items.id",
+      "command_tags": [
+        "UPDATE 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ],
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sel_from"
+    },
+    {
+      "sql": "UPDATE sb.items SET data=sb.items.data WHERE id=1",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "setexpr"
+    },
+    {
+      "sql": "UPDATE sb.items AS items SET data=data WHERE sb.items.id=1",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"items\"",
+        "detail": "There is an entry for table \"items\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "self_alias_pred"
+    },
+    {
+      "sql": "UPDATE sb.items AS items SET data=data RETURNING sb.items.id",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"items\"",
+        "detail": "There is an entry for table \"items\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "self_alias_returning"
+    },
+    {
+      "sql": "UPDATE sb.items AS a SET data=data RETURNING sb.items.id",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"items\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"a\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "different_alias"
+    },
+    {
+      "sql": "UPDATE sb.items SET data=data WHERE public.items.id=1",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"items\"",
+        "detail": "There is an entry for table \"items\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "invalid"
+    },
+    {
+      "sql": "UPDATE sb.items SET data=data WHERE id=1 RETURNING sb.items.*",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "data"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "first"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "qualified_star"
+    },
+    {
+      "sql": "UPDATE sb.items SET data=data WHERE id=1 RETURNING pg_typeof(items)::text, items.id",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "id"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "sb.items",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "whole"
+    },
+    {
+      "sql": "DELETE FROM sb.items WHERE sb.items.id=2 RETURNING sb.items.id",
+      "command_tags": [
+        "DELETE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "delete"
+    }
+  ]
+}

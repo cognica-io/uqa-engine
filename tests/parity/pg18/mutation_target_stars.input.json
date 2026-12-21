@@ -1,0 +1,112 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "setup",
+      "sql": "CREATE SCHEMA sb"
+    },
+    {
+      "id": "other",
+      "sql": "CREATE TABLE public.items (id int, data text)"
+    },
+    {
+      "id": "items",
+      "sql": "CREATE TABLE sb.items (id int, data text)"
+    },
+    {
+      "id": "init",
+      "sql": "INSERT INTO sb.items VALUES (1,'a'),(2,'b')"
+    },
+    {
+      "id": "events",
+      "sql": "CREATE TABLE events(k int, detail text)"
+    },
+    {
+      "id": "write",
+      "sql": "INSERT INTO events VALUES (1,'first'),(2,'second')"
+    },
+    {
+      "id": "update_schema",
+      "sql": "UPDATE sb.items AS items SET data=data WHERE id=1 RETURNING sb.items.*"
+    },
+    {
+      "id": "update_other",
+      "sql": "UPDATE sb.items AS items SET data=data WHERE id=1 RETURNING public.items.*"
+    },
+    {
+      "id": "update_old",
+      "sql": "UPDATE sb.items AS items SET data=data WHERE id=1 RETURNING sb.old.*"
+    },
+    {
+      "id": "update_local",
+      "sql": "UPDATE sb.items AS items SET data=data WHERE id=1 RETURNING items.*"
+    },
+    {
+      "id": "plain_schema",
+      "sql": "UPDATE sb.items SET data=data WHERE id=1 RETURNING sb.items.*"
+    },
+    {
+      "id": "plain_other",
+      "sql": "UPDATE sb.items SET data=data WHERE id=1 RETURNING public.items.*"
+    },
+    {
+      "id": "plain_old",
+      "sql": "UPDATE sb.items SET data=data WHERE id=1 RETURNING sb.old.*"
+    },
+    {
+      "id": "plain_local",
+      "sql": "UPDATE sb.items SET data=data WHERE id=1 RETURNING items.*"
+    },
+    {
+      "id": "insert_schema",
+      "sql": "INSERT INTO sb.items AS items VALUES (7,'x') RETURNING sb.items.*"
+    },
+    {
+      "id": "insert_other",
+      "sql": "INSERT INTO sb.items AS items VALUES (7,'x') RETURNING public.items.*"
+    },
+    {
+      "id": "insert_old",
+      "sql": "INSERT INTO sb.items AS items VALUES (7,'x') RETURNING sb.old.*"
+    },
+    {
+      "id": "insert_local",
+      "sql": "INSERT INTO sb.items AS items VALUES (7,'x') RETURNING items.*"
+    },
+    {
+      "id": "merge_schema",
+      "sql": "MERGE INTO sb.items AS items USING events ON items.id=events.k WHEN MATCHED THEN UPDATE SET data=events.detail RETURNING sb.items.*"
+    },
+    {
+      "id": "merge_other",
+      "sql": "MERGE INTO sb.items AS items USING events ON items.id=events.k WHEN MATCHED THEN UPDATE SET data=events.detail RETURNING public.items.*"
+    },
+    {
+      "id": "merge_old",
+      "sql": "MERGE INTO sb.items AS items USING events ON items.id=events.k WHEN MATCHED THEN UPDATE SET data=events.detail RETURNING sb.old.*"
+    },
+    {
+      "id": "merge_local",
+      "sql": "MERGE INTO sb.items AS items USING events ON items.id=events.k WHEN MATCHED THEN UPDATE SET data=events.detail RETURNING items.*"
+    },
+    {
+      "id": "join_schema",
+      "sql": "UPDATE sb.items SET data=events.detail FROM events WHERE items.id=events.k RETURNING sb.items.*"
+    },
+    {
+      "id": "join_other",
+      "sql": "UPDATE sb.items SET data=events.detail FROM events WHERE items.id=events.k RETURNING public.items.*"
+    },
+    {
+      "id": "join_old",
+      "sql": "UPDATE sb.items SET data=events.detail FROM events WHERE items.id=events.k RETURNING sb.old.*"
+    },
+    {
+      "id": "join_local",
+      "sql": "UPDATE sb.items SET data=events.detail FROM events WHERE items.id=events.k RETURNING items.*"
+    }
+  ]
+}

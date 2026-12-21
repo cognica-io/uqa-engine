@@ -94,3 +94,13 @@ fn verify_with_reopen(
     reference["cases"] = durable.into();
     pg18_oracle::verify(&engine, &reference.to_string());
 }
+
+/// Start the second connection at the marker and keep every later
+/// statement on that connection in the transcript's original order.
+fn reopen_at_marker() -> impl FnMut(&serde_json::Value) -> bool {
+    let mut reopened = false;
+    move |case| {
+        reopened |= case["id"] == "reopen";
+        reopened
+    }
+}

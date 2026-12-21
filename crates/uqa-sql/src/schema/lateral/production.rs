@@ -8,7 +8,7 @@
 
 use super::{
     Arc, Denial, DiagnosticNamespace, LateralRestrictions, RowSchema, SQLError, SchemaMap,
-    SchemaSet,
+    SchemaSet, UnavailableQualifier,
 };
 use crate::schema::production::lease::{boxed_text, SchemaMemory};
 use uqa_core::memory::{Produced, ProductionControl, ProductionMap, ProductionVec};
@@ -23,13 +23,43 @@ struct Selection<'a, 'c> {
     namespaces: ProductionVec<'c, Arc<DiagnosticNamespace>>,
     column_namespaces: ProductionVec<'c, Arc<DiagnosticNamespace>>,
     unavailable_ambiguous_columns: ProductionMap<'c, &'a str, ()>,
-    unavailable_qualifiers: ProductionMap<'c, &'a str, bool>,
+    unavailable_qualifiers: ProductionMap<'c, &'a str, UnavailableQualifier<&'a str>>,
     unavailable_counts: ProductionMap<'c, &'a str, usize>,
     unavailable_columns: ProductionMap<'c, (&'a str, usize), (&'a str, bool)>,
 }
 
 fn inline<T>(value: T, control: &ProductionControl<'_>) -> Result<Produced<T>, SQLError> {
     Ok(control.finish(value, control.empty_reservation())?)
+}
+
+impl UnavailableQualifier<&str> {
+    fn produce(
+        self,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<UnavailableQualifier<Box<str>>>, SQLError> {
+        match self {
+            Self::Range { lateral } => inline(UnavailableQualifier::Range { lateral }, control),
+            Self::Aliased {
+                alias,
+                schema,
+                visible,
+                lateral,
+            } => {
+                let (alias, memory) = boxed_text(alias, control)?.into_parts();
+                let (schema, owner) =
+                    crate::schema::production::copy::optional_text(schema, control)?.into_parts();
+                Ok(control.finish(
+                    UnavailableQualifier::Aliased {
+                        alias,
+                        schema,
+                        visible,
+                        lateral,
+                    },
+                    control.combine(memory, owner),
+                )?)
+            }
+        }
+    }
 }
 
 impl<'a, 'c> Selection<'a, 'c> {
@@ -70,7 +100,7 @@ impl<'a, 'c> Selection<'a, 'c> {
             for (key, value) in &input.unavailable_qualifiers {
                 selected
                     .unavailable_qualifiers
-                    .insert_copy(key.as_ref(), *value)?;
+                    .insert_copy(key.as_ref(), value.borrowed())?;
             }
             for (key, values) in &input.unavailable_columns {
                 selected.unavailable_counts.insert_copy(key.as_ref(), 0)?;
@@ -139,8 +169,8 @@ impl<'a, 'c> Selection<'a, 'c> {
                         .insert_copy(name.as_ref(), ())?;
                 }
             }
-            if !shadows {
-                for namespace in &outer.namespaces {
+            for namespace in &outer.namespaces {
+                if !shadows || !input.has_qualifier(&namespace.name) {
                     selected
                         .namespaces
                         .push_produced(inline(namespace.clone(), control)?)?;
@@ -151,11 +181,11 @@ impl<'a, 'c> Selection<'a, 'c> {
                     .unavailable_ambiguous_columns
                     .insert_copy(name.as_ref(), ())?;
             }
-            for (name, hint) in &outer.unavailable_qualifiers {
+            for (name, entry) in &outer.unavailable_qualifiers {
                 if selected.unavailable_qualifiers.get(name.as_ref()).is_none() {
                     selected
                         .unavailable_qualifiers
-                        .insert_copy(name.as_ref(), *hint)?;
+                        .insert_copy(name.as_ref(), entry.borrowed())?;
                 }
             }
             for (name, values) in &outer.unavailable_columns {
@@ -216,7 +246,7 @@ impl<'a, 'c> Selection<'a, 'c> {
         let unavailable_qualifiers = SchemaMap::from_produced(
             self.unavailable_qualifiers
                 .iter()
-                .map(|(name, hint)| Ok((boxed_text(name, control)?, inline(*hint, control)?))),
+                .map(|(name, entry)| Ok((boxed_text(name, control)?, entry.produce(control)?))),
             control,
         )?;
         let unavailable_columns = SchemaMap::from_produced(

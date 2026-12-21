@@ -1,0 +1,84 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "setup",
+      "sql": "CREATE SCHEMA sb"
+    },
+    {
+      "id": "other",
+      "sql": "CREATE TABLE public.items (id int, data text)"
+    },
+    {
+      "id": "items",
+      "sql": "CREATE TABLE sb.items (id int, data text)"
+    },
+    {
+      "id": "init",
+      "sql": "INSERT INTO sb.items VALUES (1,'a'),(2,'b')"
+    },
+    {
+      "id": "events",
+      "sql": "CREATE TABLE events(k int, detail text)"
+    },
+    {
+      "id": "write",
+      "sql": "INSERT INTO events VALUES (1,'first'),(2,'second')"
+    },
+    {
+      "id": "qualified",
+      "sql": "UPDATE sb.items SET data=events.detail FROM events WHERE sb.items.id=events.k AND sb.items.id=1 RETURNING sb.items.id, sb.items.data"
+    },
+    {
+      "id": "alias",
+      "sql": "UPDATE sb.items AS i SET data=e.detail FROM events e WHERE sb.items.id=e.k"
+    },
+    {
+      "id": "identity_alias",
+      "sql": "UPDATE sb.items AS items SET data=e.detail FROM events e WHERE sb.items.id=e.k"
+    },
+    {
+      "id": "shadow",
+      "sql": "UPDATE sb.items SET data=e.detail FROM events e WHERE public.items.id=e.k"
+    },
+    {
+      "id": "alias_ok",
+      "sql": "UPDATE sb.items AS i SET data=e.detail FROM events e WHERE i.id=e.k AND i.id=2 RETURNING i.id, i.data"
+    },
+    {
+      "id": "select",
+      "sql": "SELECT * FROM sb.items ORDER BY id"
+    },
+    {
+      "id": "update_func",
+      "sql": "CREATE FUNCTION u_from(arg int) RETURNS SETOF integer LANGUAGE sql BEGIN ATOMIC UPDATE sb.items SET data=a.detail FROM events a WHERE sb.items.id=a.k AND a.k=arg RETURNING sb.items.id; END"
+    },
+    {
+      "id": "delete_func",
+      "sql": "CREATE FUNCTION d_using(arg int) RETURNS SETOF integer LANGUAGE sql BEGIN ATOMIC DELETE FROM sb.items USING events WHERE sb.items.id=events.k AND events.k=arg RETURNING sb.items.id; END"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM u_from(1)"
+    },
+    {
+      "id": "delete",
+      "sql": "SELECT * FROM d_using(2)"
+    },
+    {
+      "id": "hidden",
+      "sql": "DELETE FROM sb.items AS i USING events WHERE sb.items.id=events.k"
+    },
+    {
+      "id": "removed",
+      "sql": "DELETE FROM sb.items USING events WHERE sb.items.id=events.k RETURNING sb.items.data"
+    },
+    {
+      "id": "final",
+      "sql": "SELECT count(*) FROM sb.items"
+    }
+  ]
+}

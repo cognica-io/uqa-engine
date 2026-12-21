@@ -287,11 +287,7 @@ impl SchemaScope {
             params,
             outer: condition.as_ref(),
         })?;
-        Ok(if scope.retain_names {
-            SourceScope::describe_output_with_control(source, schema, &self.control())?
-        } else {
-            schema
-        })
+        self.describe_source_output(source, schema, scope)
     }
 
     pub(super) fn bind_source(
@@ -341,11 +337,7 @@ impl SchemaScope {
         let schema = self
             .bind_source_inner_with_work(routines, source, subqueries, params, scope, work)
             .await?;
-        if scope.retain_names {
-            SourceScope::describe_output_with_control(source, schema, &self.control())
-        } else {
-            Ok(schema)
-        }
+        self.describe_source_output(source, schema, scope)
     }
 }
 
@@ -404,11 +396,7 @@ impl SchemaScope {
                 routines, source, subqueries, params, scope, work,
             )
             .await?;
-        Ok(if scope.retain_names {
-            SourceScope::describe_output_with_control(source, schema, &self.control())?
-        } else {
-            schema
-        })
+        self.describe_source_output(source, schema, scope)
     }
 
     async fn bind_source_for_execution_in_scope_inner_with_work<

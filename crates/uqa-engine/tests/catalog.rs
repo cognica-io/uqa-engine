@@ -12,6 +12,8 @@ mod active_io;
 mod alter_column_diagnostics;
 #[path = "catalog/analyzer_revisions.rs"]
 mod analyzer_revisions;
+#[path = "catalog/attached_relation.rs"]
+mod attached_relation;
 #[path = "catalog/backend_activity.rs"]
 mod backend_activity;
 #[path = "catalog/backend_memory.rs"]

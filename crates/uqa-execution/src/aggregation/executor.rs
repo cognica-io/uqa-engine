@@ -21,6 +21,25 @@ enum AggregateSet {
 }
 
 impl AggregateSet {
+    /// A mixed aggregate finalizes the global transitions before reading
+    /// the hash tables. A sorted rollup emits those totals at the end.
+    /// Keep the relative order of both sets of transitions, including
+    /// repeated empty sets, without a second output buffer.
+    fn order_for_output(sets: &mut [Self]) {
+        let hashed = sets.iter().all(|set| matches!(set, Self::Adaptive(_)));
+        let mut first_group = 0;
+        for index in 0..sets.len() {
+            let global = match &sets[index] {
+                Self::Adaptive(set) => set.is_global(),
+                Self::Sorted { plan, .. } => plan.statement.group_by.is_empty(),
+            };
+            if global == hashed {
+                sets[first_group..=index].rotate_right(1);
+                first_group += 1;
+            }
+        }
+    }
+
     fn close(&mut self) -> Result<(), SQLError> {
         match self {
             Self::Adaptive(set) => set.close(),
@@ -249,6 +268,7 @@ impl AggregateExecutor for PhysicalAggregateExecutor<'_> {
             return self.finish_set(set).map_err(Into::into);
         }
 
+        AggregateSet::order_for_output(&mut sets);
         let mut output = SpillBuffer::new(self.output_budget);
         let mut expected_output_rows = 0usize;
         let mut remaining = sets.into_iter();

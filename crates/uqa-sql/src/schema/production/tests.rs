@@ -293,3 +293,30 @@ fn both_cancellation_scopes_precede_schema_allocation_and_keep_retained_input() 
     drop(sibling);
     assert_eq!(budget.used(), 0);
 }
+
+#[test]
+fn trailing_identity_lookup_shares_complete_layouts_and_admits_new_slots() {
+    let relation = InternalRelationId::allocate();
+    let types = vec![Some(ColumnType::Text)];
+    let trailing = RowSchema::with_internal_relation_types(relation, types.clone());
+    let visible = RowSchema::with_qualified_types("routine", vec!["value".into()], types);
+    let named = RowSchema::with_trailing_internal_aliases(&visible, &trailing);
+    let budget = MemoryBudget::new(0);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    let apply = |row: &RowSchema, outer: &RowSchema| {
+        RowSchema::with_trailing_internal_aliases_with_control(row, outer, &control)
+    };
+    assert!(apply(&visible, &visible).unwrap().shares_index(&visible));
+    assert!(apply(&named, &trailing).unwrap().shares_index(&named));
+    assert_eq!(
+        apply(&visible, &trailing).unwrap_err().sqlstate(),
+        Some("53200")
+    );
+    token.cancel();
+    assert_eq!(
+        apply(&named, &trailing).unwrap_err().sqlstate(),
+        Some("57014")
+    );
+    assert_eq!(budget.used(), 0);
+}

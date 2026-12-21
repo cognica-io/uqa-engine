@@ -54,11 +54,7 @@ impl SchemaScope {
     ) -> Result<(MutableSourcePlan, RowSchema), SQLError> {
         let (source, schema) =
             self.bind_owned_source_inner(routines, source, subqueries, params, scope)?;
-        let schema = if scope.retain_names {
-            SourceScope::describe_output_with_control(&source, schema, &self.control())?
-        } else {
-            schema
-        };
+        let schema = self.describe_source_output(&source, schema, scope)?;
         Ok((source, schema))
     }
 

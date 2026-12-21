@@ -27,9 +27,7 @@ use uqa_sql::{
     catalog::{
         resolution::{RelationKind, RelationLookupMode},
         roles::{RoleIdentity, RoleReference},
-        row_security::{
-            missing_drop_policy, PolicyDefinitionChange, PolicyRoles, TableRowSecurity,
-        },
+        row_security::{PolicyDefinitionChange, PolicyRoles, TableRowSecurity},
     },
     schema::{
         constraint_metadata::CatalogOidClass, relation_alteration::RelationAlterTarget,
@@ -40,6 +38,7 @@ use uqa_sql::{
 
 use std::collections::BTreeSet;
 use uqa_core::RelationIdentity;
+use uqa_sql::catalog::resolution::{AttachedObject::Policy, AttachmentTarget};
 
 pub fn run<S: Clone + 'static>(
     entry: &TableAlterEntryContext<'_, S>,
@@ -47,31 +46,11 @@ pub fn run<S: Clone + 'static>(
 ) -> Result<SQLResult, SQLError> {
     let notice = |notice| entry.notices.push(notice);
     let roles = bind_policy_roles(entry, &statement.action)?;
-    let Some(target) = bind_target(&entry.binding, statement)? else {
+    let requested = statement.table.local_relation_name()?;
+    let Some(target) = bind_target(&entry.binding, statement, &requested)? else {
         return Ok(SQLResult::empty());
     };
     let dropping = matches!(statement.action, RowPolicyAction::Drop { .. });
-    if let RowPolicyAction::Drop { if_exists, .. } = statement.action {
-        if target.kind != RelationKind::Table
-            || uqa_sql::catalog::SystemRelation::at(&target.relation.schema, &target.relation.name)
-                .is_some()
-        {
-            let kind = entry
-                .binding
-                .authority
-                .catalog
-                .bound_relation_catalog_kind(&target.relation, target.kind)?;
-            if kind.cannot_open_as_table() {
-                return Err(uqa_sql::catalog::analysis::UnopenableRelation {
-                    name: target.relation.name,
-                    kind,
-                }
-                .error());
-            }
-            missing_drop_policy(&target.relation.name, &statement.name, if_exists, notice)?;
-            return Ok(SQLResult::empty());
-        }
-    }
     entry.tables.with_table_write(Box::new(move |tables| {
         let publication = &tables.constraints.publication;
         let tag = statement.action.command_tag();
@@ -115,7 +94,10 @@ pub fn run<S: Clone + 'static>(
         })?;
         lock_roles(tables, roles.as_ref())?;
         let changed = constraints.row_security.change_policy(
-            &target.relation.name,
+            AttachmentTarget {
+                relation: &target.relation,
+                requested: &requested,
+            },
             statement.name.clone(),
             action,
             roles,
@@ -171,25 +153,24 @@ fn bind_policy_roles<S: Clone + 'static>(
 fn bind_target(
     binding: &TableAlterBindingContext<'_>,
     statement: &RowPolicyStmt,
+    requested: &str,
 ) -> Result<Option<RelationAlterTarget>, SQLError> {
-    let requested = statement.table.local_relation_name()?;
     let notice = |notice| binding.notices.push(notice);
     let target = bind_relation(
         binding.locks,
         RelationLockMode::AccessExclusive,
         false,
         || {
-            let mut resolution = binding.names.resolve_relation_kind(&requested)?;
+            let mut resolution = binding.names.resolve_relation_kind(requested)?;
             if let RowPolicyAction::Drop { if_exists, .. } = statement.action {
-                let Some(found) =
-                    resolution.for_attached_object_drop(&requested, if_exists, notice)
+                let Some(found) = resolution.for_attached_object_drop(requested, if_exists, notice)
                 else {
                     return Ok(None);
                 };
                 resolution = found;
             }
             let Some(target) =
-                RelationAlterTarget::resolve(resolution, &requested, false, &mut |message| {
+                RelationAlterTarget::resolve(resolution, requested, false, &mut |message| {
                     notice(SQLNotice::notice(message));
                 })?
             else {
@@ -208,7 +189,38 @@ fn bind_target(
             validate_authority(binding, &target.value)
         },
     )?;
-    Ok(target.map(|target| target.value))
+    let Some(target) = target.map(|target| target.value) else {
+        return Ok(None);
+    };
+    if let RowPolicyAction::Drop { if_exists, .. } = statement.action {
+        if target.kind != RelationKind::Table
+            || uqa_sql::catalog::SystemRelation::at(&target.relation.schema, &target.relation.name)
+                .is_some()
+        {
+            let kind = binding
+                .authority
+                .catalog
+                .bound_relation_catalog_kind(&target.relation, target.kind)?;
+            if kind.cannot_open_as_table() {
+                return Err(uqa_sql::catalog::analysis::UnopenableRelation {
+                    name: target.relation.name,
+                    kind,
+                }
+                .error());
+            }
+            Policy.missing_drop(
+                AttachmentTarget {
+                    relation: &target.relation,
+                    requested,
+                },
+                &statement.name,
+                if_exists,
+                notice,
+            )?;
+            return Ok(None);
+        }
+    }
+    Ok(Some(target))
 }
 
 fn validate_authority(

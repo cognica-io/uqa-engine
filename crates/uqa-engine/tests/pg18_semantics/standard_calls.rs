@@ -15,11 +15,7 @@ fn standard_calls_match_postgresql_across_reopen(
     )]
     transcript: &str,
 ) {
-    let mut reopened = false;
-    crate::verify_with_reopen(provider, transcript, |case| {
-        reopened |= case["id"] == "reopen";
-        reopened
-    });
+    crate::verify_with_reopen(provider, transcript, crate::reopen_at_marker());
 }
 
 #[rstest::rstest]

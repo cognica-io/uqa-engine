@@ -1,0 +1,92 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "create",
+      "sql": "CREATE TABLE products (id INTEGER PRIMARY KEY, category TEXT, name TEXT, price INTEGER, active BOOLEAN)"
+    },
+    {
+      "id": "fill",
+      "sql": "INSERT INTO products (id, category, name, price, active) VALUES (1,'fruit','Apple',3,true),(2,'fruit','Banana',2,true),(3,'fruit','Cherry',5,false),(4,'veggie','Daikon',4,true),(5,'veggie','Eggplant',6,false)"
+    },
+    {
+      "id": "hash_total",
+      "sql": "SELECT total FROM (SELECT category,SUM(price) AS total FROM products GROUP BY ROLLUP(category)) t LIMIT 1"
+    },
+    {
+      "id": "duplicate_empty",
+      "sql": "SELECT total FROM (SELECT category, SUM(price) AS total FROM products GROUP BY GROUPING SETS ((category),(),())) t LIMIT 2"
+    },
+    {
+      "id": "distinct_input",
+      "sql": "SELECT COUNT(DISTINCT id) AS n FROM products GROUP BY ROLLUP(category) LIMIT 1"
+    },
+    {
+      "id": "ordered_input",
+      "sql": "SELECT SUM(price ORDER BY id) AS total FROM products GROUP BY ROLLUP(category) LIMIT 1"
+    },
+    {
+      "id": "inner",
+      "sql": "SELECT category, SUM(price) AS total FROM products GROUP BY ROLLUP(category) ORDER BY category"
+    },
+    {
+      "id": "outer",
+      "sql": "SELECT COUNT(*),COUNT(total), MAX(total), SUM(total) FROM (SELECT category, SUM(price) AS total FROM products GROUP BY ROLLUP(category)) r"
+    },
+    {
+      "id": "post_filter",
+      "sql": "SELECT total FROM (SELECT category, SUM(price) AS total FROM products GROUP BY ROLLUP(category)) r WHERE total>12 ORDER BY total"
+    },
+    {
+      "id": "front",
+      "sql": "SELECT 'fixed' AS k, category, SUM(price) AS total FROM products GROUP BY ROLLUP(category) ORDER BY 2"
+    },
+    {
+      "id": "split",
+      "sql": "SELECT SUM(price)+COUNT(*) AS s, category, MAX(price) AS high FROM products GROUP BY ROLLUP(category) ORDER BY category"
+    },
+    {
+      "id": "split_nested",
+      "sql": "SELECT SUM(s), SUM(high) FROM (SELECT SUM(price)+COUNT(*) AS s, category, MAX(price) AS high FROM products GROUP BY GROUPING SETS ((category),())) t"
+    },
+    {
+      "id": "fold",
+      "sql": "SELECT 7 AS same, 3+4 AS key, COUNT(*) AS n FROM products GROUP BY GROUPING SETS ((2),()) ORDER BY key"
+    },
+    {
+      "id": "create_view",
+      "sql": "CREATE VIEW totals AS SELECT category, SUM(price) AS total FROM products GROUP BY ROLLUP(category)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT MAX(total), SUM(total) FROM totals"
+    },
+    {
+      "id": "alter",
+      "sql": "UPDATE products SET price=12 WHERE id=1"
+    },
+    {
+      "id": "drop_row",
+      "sql": "DELETE FROM products WHERE id=4"
+    },
+    {
+      "id": "add_row",
+      "sql": "INSERT INTO products VALUES(6,'fruit','Kiwi',4,true)"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT MAX(total), SUM(total) FROM totals"
+    },
+    {
+      "id": "prep",
+      "sql": "PREPARE total_over(integer) AS SELECT total FROM (SELECT category, SUM(price) AS total FROM products GROUP BY ROLLUP(category)) t WHERE total>$1 ORDER BY 1"
+    },
+    {
+      "id": "run",
+      "sql": "EXECUTE total_over(20)"
+    }
+  ]
+}

@@ -128,7 +128,8 @@ impl<'a> SourceScope<'a> {
             let namespace = command
                 .target_qualifier()
                 .expect("mutation target qualifier");
-            let target = RowSchema::with_relation_qualifier(target, namespace);
+            let target =
+                RowSchema::with_relation_qualifier(target, namespace).with_target_range(target);
             let target = RowSchema::with_source_diagnostic_namespace(&target, namespace);
             RowSchema::without_target_lateral_access(&target, namespace)
         })

@@ -682,6 +682,8 @@ DROP ROLE catalog_acl_reader;
 
 A table owner can create, alter, rename and drop policies on ordinary and partitioned tables. A policy name is local to its table. `USING` declares a condition on existing rows and `WITH CHECK` declares a condition on proposed rows. A new table starts with row security disabled. Creating a policy records its definition independently of the table's activation setting.
 
+Duplicate and missing policies report `42710` and `42704` respectively and name the table without its schema. The notice for a missing policy in `DROP POLICY IF EXISTS` includes a schema only when the command supplies one.
+
 ```sql execute
 CREATE ROLE project_editor;
 CREATE TABLE projects (project_id integer, archived boolean);
@@ -1075,6 +1077,8 @@ SELECT to_regprocedure('removed_amount_reader()') IS NULL AS reader_removed,
 ```
 
 `ALTER COLUMN name TYPE type [USING expression]` analyzes the transform against the original column definitions before checking the target or resolving the new type, even on an empty table. Missing columns and routines therefore precede target errors. Transforms reject subqueries and set-returning functions with `0A000`, aggregates with `42803`, window functions with `42P20` and parameters with `42P02`, preserving nested argument analysis order. Target checks then reject missing and system columns, `USING` on generated columns (`42611` with DETAIL), inherited columns (`42P16`) and columns referenced by partition keys (`42P16`) before resolving the new type. An identity column's sequence type is checked earlier, as PostgreSQL's preparatory `ALTER SEQUENCE` checks it. An incompatible assignment reports `42804` and PostgreSQL's hint; unknown literals pass through the target input function at analysis. Constant planning follows these checks, so `USING 1 / 0` fails on an empty table while an unreachable constant branch is discarded. Volatile calls run for actual rows, never just to validate an empty table.
+
+A `USING` expression can qualify a column with the table and schema being altered. In `ALTER TABLE sales.items ALTER COLUMN qty TYPE bigint USING sales.items.qty + 1`, the expression reads the original value of `qty` in `sales.items`, even if another schema earlier in the search path also contains a table named `items`.
 
 Multiple `ALTER COLUMN ... TYPE` actions in one statement evaluate every analyzed transform against the same original typed row, in written order within the type-change actions. A transform can read a column dropped by that statement, but cannot read a newly added column. Repeated actions on a column retain PostgreSQL's original-type check: a second action after an actual type change reports `0A000`, while repeated same-type transforms each read the original value. Added defaults follow type transforms for each row, and stored generation expressions use the completed replacement row. Successful rewrites publish the complete relation replacement; self-modifying `USING` callbacks do not add rows to that relation's captured input. A callback's committed changes to a descendant that has not yet been rewritten enter that descendant's input, while rolled-back changes do not.
 

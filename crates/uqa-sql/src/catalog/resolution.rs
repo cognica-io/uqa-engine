@@ -9,6 +9,8 @@
 use crate::catalog::roles::RoleReference;
 use crate::SQLError;
 
+mod attached;
+pub use attached::{AttachedObject, AttachmentTarget};
 mod production;
 mod relkind;
 pub use relkind::{CatalogRelationKind, RelationKindCatalog};
@@ -285,7 +287,8 @@ impl RelationResolution {
             }
             Self::MissingRelation if if_exists => {
                 notice(crate::SQLNotice::notice(format!(
-                    "relation \"{requested}\" does not exist, skipping"
+                    "relation \"{}\" does not exist, skipping",
+                    crate::error::RequestedRelationName(requested)
                 )));
                 None
             }

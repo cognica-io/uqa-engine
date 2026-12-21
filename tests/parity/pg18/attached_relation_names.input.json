@@ -1,0 +1,136 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA site"
+    },
+    {
+      "id": "func",
+      "sql": "CREATE FUNCTION audit_row() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RETURN NEW; END$$"
+    },
+    {
+      "id": "tbl",
+      "sql": "CREATE TABLE site.\"Order.Items\"(id int PRIMARY KEY, qty int NOT NULL CHECK (qty > 0))"
+    },
+    {
+      "id": "shadow",
+      "sql": "CREATE TABLE public.\"Order.Items\"(id int)"
+    },
+    {
+      "id": "tr",
+      "sql": "CREATE TRIGGER \"Audit.Log\" BEFORE INSERT ON site.\"Order.Items\" FOR EACH ROW EXECUTE FUNCTION audit_row()"
+    },
+    {
+      "id": "duplicate",
+      "sql": "CREATE TRIGGER \"Audit.Log\" BEFORE INSERT ON site.\"Order.Items\" FOR EACH ROW EXECUTE FUNCTION audit_row()"
+    },
+    {
+      "id": "rule",
+      "sql": "CREATE RULE \"Rule.one\" AS ON DELETE TO site.\"Order.Items\" DO INSTEAD NOTHING"
+    },
+    {
+      "id": "rule_dup",
+      "sql": "CREATE RULE \"Rule.one\" AS ON DELETE TO site.\"Order.Items\" DO INSTEAD NOTHING"
+    },
+    {
+      "id": "missing_tr",
+      "sql": "DROP TRIGGER absent ON site.\"Order.Items\""
+    },
+    {
+      "id": "missing_ru",
+      "sql": "DROP RULE absent ON site.\"Order.Items\""
+    },
+    {
+      "id": "notice_tr",
+      "sql": "DROP TRIGGER IF EXISTS absent ON site.\"Order.Items\""
+    },
+    {
+      "id": "notice_ru",
+      "sql": "DROP RULE IF EXISTS absent ON site.\"Order.Items\""
+    },
+    {
+      "id": "disable",
+      "sql": "ALTER TABLE site.\"Order.Items\" DISABLE TRIGGER absent"
+    },
+    {
+      "id": "enable_rule",
+      "sql": "ALTER TABLE site.\"Order.Items\" ENABLE RULE absent"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER TRIGGER absent ON site.\"Order.Items\" RENAME TO replaced"
+    },
+    {
+      "id": "rename_rule",
+      "sql": "ALTER RULE absent ON site.\"Order.Items\" RENAME TO replaced"
+    },
+    {
+      "id": "add",
+      "sql": "INSERT INTO site.\"Order.Items\" VALUES(1,1)"
+    },
+    {
+      "id": "check",
+      "sql": "INSERT INTO site.\"Order.Items\" VALUES(2,0)"
+    },
+    {
+      "id": "nn",
+      "sql": "INSERT INTO site.\"Order.Items\" VALUES(3,NULL)"
+    },
+    {
+      "id": "pk",
+      "sql": "INSERT INTO site.\"Order.Items\" VALUES(1,2)"
+    },
+    {
+      "id": "parent",
+      "sql": "CREATE TABLE parent(id int) PARTITION BY RANGE (id)"
+    },
+    {
+      "id": "child",
+      "sql": "CREATE TABLE site.child PARTITION OF parent FOR VALUES FROM (0) TO (10)"
+    },
+    {
+      "id": "childtr",
+      "sql": "CREATE TRIGGER same BEFORE INSERT ON site.child FOR EACH ROW EXECUTE FUNCTION audit_row()"
+    },
+    {
+      "id": "parentdup",
+      "sql": "CREATE TRIGGER same BEFORE INSERT ON parent FOR EACH ROW EXECUTE FUNCTION audit_row()"
+    },
+    {
+      "id": "remove",
+      "sql": "DROP TRIGGER same ON site.child"
+    },
+    {
+      "id": "parenttr",
+      "sql": "CREATE TRIGGER same BEFORE INSERT ON parent FOR EACH ROW EXECUTE FUNCTION audit_row()"
+    },
+    {
+      "id": "childdup",
+      "sql": "CREATE TRIGGER same BEFORE INSERT ON site.child FOR EACH ROW EXECUTE FUNCTION audit_row()"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM site.\"Order.Items\""
+    },
+    {
+      "id": "dup_reopen",
+      "sql": "CREATE TRIGGER \"Audit.Log\" BEFORE INSERT ON site.\"Order.Items\" FOR EACH ROW EXECUTE FUNCTION audit_row()"
+    },
+    {
+      "id": "child_dup_reopen",
+      "sql": "CREATE TRIGGER same BEFORE INSERT ON site.child FOR EACH ROW EXECUTE FUNCTION audit_row()"
+    },
+    {
+      "id": "dup_ru_reopen",
+      "sql": "CREATE RULE \"Rule.one\" AS ON DELETE TO site.\"Order.Items\" DO INSTEAD NOTHING"
+    },
+    {
+      "id": "notice_reopen",
+      "sql": "DROP TRIGGER IF EXISTS absent ON site.\"Order.Items\""
+    }
+  ]
+}

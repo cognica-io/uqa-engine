@@ -99,11 +99,9 @@ impl EventLookupContext<'_> {
                 .get(&source)
                 .is_some_and(|entries| entries.contains_key(name))
             {
-                return Err(super::duplicate_object(
-                    "trigger",
-                    name,
-                    &relation.qualified_name(),
-                ));
+                return Err(
+                    crate::catalog::resolution::AttachedObject::Trigger.duplicate(name, relation)
+                );
             }
         }
         for descendant in descendant_relations {
@@ -111,11 +109,8 @@ impl EventLookupContext<'_> {
                 .get(&descendant)
                 .is_some_and(|entries| entries.contains_key(name))
             {
-                return Err(super::duplicate_object(
-                    "trigger",
-                    name,
-                    &descendant.qualified_name(),
-                ));
+                return Err(crate::catalog::resolution::AttachedObject::Trigger
+                    .duplicate(name, &descendant));
             }
         }
         if !replacing_local
@@ -123,11 +118,9 @@ impl EventLookupContext<'_> {
                 .get(relation)
                 .is_some_and(|entries| entries.contains_key(name))
         {
-            return Err(super::duplicate_object(
-                "trigger",
-                name,
-                &relation.qualified_name(),
-            ));
+            return Err(
+                crate::catalog::resolution::AttachedObject::Trigger.duplicate(name, relation)
+            );
         }
         Ok(())
     }

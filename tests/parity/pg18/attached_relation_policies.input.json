@@ -1,0 +1,68 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA site"
+    },
+    {
+      "id": "func",
+      "sql": "CREATE FUNCTION audit_row() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RETURN NEW; END$$"
+    },
+    {
+      "id": "tbl",
+      "sql": "CREATE TABLE site.\"Order.Items\"(id int PRIMARY KEY, qty int NOT NULL CHECK (qty > 0))"
+    },
+    {
+      "id": "shadow",
+      "sql": "CREATE TABLE public.\"Order.Items\"(id int)"
+    },
+    {
+      "id": "pol",
+      "sql": "CREATE POLICY shown ON site.\"Order.Items\" USING (true)"
+    },
+    {
+      "id": "dup_pol",
+      "sql": "CREATE POLICY shown ON site.\"Order.Items\" USING (true)"
+    },
+    {
+      "id": "drop_pol",
+      "sql": "DROP POLICY missing ON site.\"Order.Items\""
+    },
+    {
+      "id": "skip_pol",
+      "sql": "DROP POLICY IF EXISTS missing ON site.\"Order.Items\""
+    },
+    {
+      "id": "skip_rel",
+      "sql": "DROP POLICY IF EXISTS missing ON site.\"Missing.Table\""
+    },
+    {
+      "id": "set",
+      "sql": "SET search_path = site, public"
+    },
+    {
+      "id": "pol2",
+      "sql": "DROP POLICY IF EXISTS missing ON \"Order.Items\""
+    },
+    {
+      "id": "pol3",
+      "sql": "DROP POLICY missing ON \"Order.Items\""
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT 1"
+    },
+    {
+      "id": "drop_ex",
+      "sql": "DROP POLICY shown ON site.\"Order.Items\""
+    },
+    {
+      "id": "skip_pol2",
+      "sql": "DROP POLICY IF EXISTS shown ON site.\"Order.Items\""
+    }
+  ]
+}

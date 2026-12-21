@@ -18,6 +18,7 @@ mod collations;
 mod identity_lookup;
 mod input_slots;
 mod lateral;
+pub(crate) use lateral::RangeOrigin;
 mod lookup_map;
 mod lookup_set;
 mod name_binding;

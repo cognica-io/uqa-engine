@@ -36,11 +36,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let schema = self
             .source_in_scope_inner(source, subqueries, scope, work)
             .await?;
-        let schema = if scope.retain_names {
-            SourceScope::describe_output_with_control(source, schema, &self.scope.control())?
-        } else {
-            schema
-        };
+        let schema = self.scope.describe_source_output(source, schema, scope)?;
         self.parameters.retain_source_schema(source, &schema)?;
         Ok(schema)
     }
@@ -248,6 +244,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         else {
             unreachable!("join inputs belong to a join source")
         };
+        left.check_peer_names(right, &self.scope.control())?;
         let condition = scope.condition_with_control(&self.scope.control())?;
         let outer = condition.as_ref();
         if let Some(on) = on {

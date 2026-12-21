@@ -60,6 +60,13 @@ pub(super) fn produce(
             } else {
                 cold.row_types.clone()
             };
+        // USING remaps slots within the same FROM item. Keep the range
+        // entries for diagnostics, even when an alias hides their fields.
+        metadata.lateral_restrictions = if source_qualifier.is_some() {
+            RowSchema::requalified_column_names_with_control(input, control)?
+        } else {
+            cold.lateral_restrictions.clone()
+        };
         metadata.row_presence = cold.row_presence.clone();
     }
     Ok(metadata)

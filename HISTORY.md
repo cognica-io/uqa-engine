@@ -32,6 +32,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Preserve subtotals and grand totals when a query reads only the aggregates of a grouped subquery or when one output expression uses multiple aggregates.
+- ALTER COLUMN TYPE accepts schema-qualified references to the original table in USING expressions, including when an earlier schema has a table with the same name.
+- Stored SQL functions retain the target relation of a schema-qualified UPDATE or DELETE when they bind additional sources.
+- Schema-qualified column and star references use the selected relation identity. A hidden table name suggests its visible alias when the name resolves to the same relation.
+- SQL diagnostics distinguish a missing table from an unavailable row in `INSERT` sources and unmatched `MERGE` actions. The error detail identifies the table by its range alias.
+- Trigger, rule and policy errors use the catalog name of the affected relation. Notices from `DROP ... IF EXISTS` preserve explicit schema qualification and decode quoted identifiers.
 - Grouping sets distinguish equal-valued output positions, including the fields of an expanded row. An omitted grouping key becomes NULL while independent constants keep their values.
 - SQL preparation releases parameter and function selection workspace before analyzing nested calls, preventing stack overflow on collated string expressions.
 - SQL preserves duplicate field positions when expanding a record from a subquery or storing a row constructor in a view or SQL function. View definitions preserve the fields selected by `USING` and resolve `ON` against the join inputs even when an enclosing alias hides them.

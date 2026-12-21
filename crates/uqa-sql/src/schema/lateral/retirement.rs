@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{Arc, Denial, DiagnosticNamespace, LateralRestrictions};
+use super::{Arc, Denial, DiagnosticNamespace, LateralRestrictions, UnavailableQualifier};
 use crate::{
     ir::ownership::Retirement,
     plan::retirement::{scalar_fields, Pending, Retire},
@@ -17,6 +17,15 @@ use crate::{
     },
 };
 
+impl Retire for UnavailableQualifier<Box<str>> {
+    fn retire_step(&mut self, positions: &mut [usize], scalar: &mut Option<Retirement>) -> bool {
+        match self {
+            Self::Range { .. } => true,
+            Self::Aliased { alias, schema, .. } => scalar_fields!(positions, scalar; alias, schema),
+        }
+    }
+}
+
 impl Retire for Denial {
     fn retire_step(&mut self, _: &mut [usize], _: &mut Option<Retirement>) -> bool {
         true
@@ -25,6 +34,8 @@ impl Retire for Denial {
 
 pub(in crate::schema) struct NamespaceFields {
     name: Box<str>,
+    original: Option<Box<str>>,
+    schema: Option<Box<str>>,
     columns: Vec<Box<str>>,
     _memory: SchemaMemory,
 }
@@ -32,6 +43,8 @@ impl NamespaceFields {
     fn take(namespace: &mut DiagnosticNamespace) -> Self {
         Self {
             name: std::mem::take(&mut namespace.name),
+            original: namespace.original.take(),
+            schema: namespace.schema.take(),
             columns: std::mem::take(&mut namespace.columns),
             _memory: std::mem::take(&mut namespace.memory),
         }
@@ -39,7 +52,7 @@ impl NamespaceFields {
 }
 impl Retire for NamespaceFields {
     fn retire_step(&mut self, positions: &mut [usize], scalar: &mut Option<Retirement>) -> bool {
-        scalar_fields!(positions, scalar; self.name, self.columns)
+        scalar_fields!(positions, scalar; self.name, self.original, self.schema, self.columns)
     }
 }
 impl Input for Arc<DiagnosticNamespace> {
@@ -61,7 +74,7 @@ pub(in crate::schema) struct Fields {
     namespaces: Sequence<std::vec::IntoIter<Arc<DiagnosticNamespace>>>,
     column_namespaces: Sequence<std::vec::IntoIter<Arc<DiagnosticNamespace>>>,
     unavailable_ambiguous_columns: Map<Box<str>, ()>,
-    unavailable_qualifiers: Map<Box<str>, bool>,
+    unavailable_qualifiers: Map<Box<str>, UnavailableQualifier<Box<str>>>,
     unavailable_columns: Map<Box<str>, Vec<(Box<str>, bool)>>,
     _memory: SchemaMemory,
 }

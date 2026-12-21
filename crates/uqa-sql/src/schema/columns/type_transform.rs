@@ -35,7 +35,7 @@ pub fn analyze_type_transform(
     columns: &[ColumnDef],
     expression: &Expr,
 ) -> Result<AnalyzedTypeTransform, SQLError> {
-    let row_schema = original_row_schema(table, qualifier, columns)?;
+    let row_schema = original_row_schema(context.binding, table, qualifier, columns)?;
     let mut plan = ExpressionPlan::lower(expression.clone());
     let source_type = crate::binding::analyze_column_type_transform(
         context.catalog,
@@ -124,6 +124,7 @@ fn transform_type_compatible(source: &ColumnType, target: &ColumnType) -> bool {
 }
 
 fn original_row_schema(
+    binding: &crate::binding::context::BindingContext<'_>,
     table: &str,
     qualifier: &str,
     columns: &[ColumnDef],
@@ -141,7 +142,16 @@ fn original_row_schema(
             })
         })
         .collect::<Vec<_>>();
-    Ok(RowSchema::with_identity_aliases(&schema, &aliases))
+    let row_type = binding
+        .catalog
+        .relation_row_type(&binding.resolution, &canonical)?;
+    Ok(
+        RowSchema::with_identity_aliases(&schema, &aliases).with_mutation_range(
+            &relation.name,
+            row_type,
+            false,
+        ),
+    )
 }
 
 #[cfg(test)]
