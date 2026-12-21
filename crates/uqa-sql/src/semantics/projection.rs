@@ -86,6 +86,7 @@ pub fn expand_from_star_columns(
                 );
             }
             ScalarExpr::QualifiedStar(qualifier) => {
+                source_schema.resolve_star_namespace(qualifier)?;
                 let qualified_columns = source_schema
                     .qualified_star_position_layout(qualifier)
                     .into_iter()
@@ -265,7 +266,8 @@ pub fn returning_expression_schema(
     let (columns, types) = target_with_system_columns(target);
     let width = columns.len();
     let schema = RowSchema::with_qualified_types(target_qualifier, columns, types)
-        .with_column_collations((0..width).map(|position| target.column_collation(position)));
+        .with_column_collations((0..width).map(|position| target.column_collation(position)))
+        .with_target_range(target);
     let target = returning_schema_for_target(schema, composite_width, aliases);
     supplemental.map_or(target.clone(), |source| {
         RowSchema::join(&target, source, std::iter::empty())
@@ -286,7 +288,8 @@ pub fn mutation_clause_schema(
         &RowSchema::with_qualified_types(target_qualifier, columns, types)
             .with_column_collations((0..width).map(|position| target.column_collation(position))),
         composite_width..width,
-    );
+    )
+    .with_target_range(target);
     supplemental.map_or(target.clone(), |source| {
         RowSchema::join(&target, source, std::iter::empty())
     })

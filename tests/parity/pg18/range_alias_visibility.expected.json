@@ -1,0 +1,694 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE shipments(id int PRIMARY KEY, details text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "CREATE SCHEMA work",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "other_schema"
+    },
+    {
+      "sql": "CREATE TABLE work.shipments(id int, note int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "other_table"
+    },
+    {
+      "sql": "INSERT INTO public.shipments VALUES (1,'public')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rows0"
+    },
+    {
+      "sql": "INSERT INTO work.shipments VALUES (1,12)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rows1"
+    },
+    {
+      "sql": "SET search_path=work,public",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "set_path"
+    },
+    {
+      "sql": "SELECT public.shipments.id FROM public.shipments v",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"shipments\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"v\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "qualified_public"
+    },
+    {
+      "sql": "SELECT work.shipments.id FROM public.shipments v",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"shipments\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "wrong_schema"
+    },
+    {
+      "sql": "SELECT work.shipments.id FROM work.shipments AS shipments",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"shipments\"",
+        "detail": "There is an entry for table \"shipments\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "qualified_same"
+    },
+    {
+      "sql": "SELECT shipments.id FROM work.shipments AS shipments",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "same_spelling"
+    },
+    {
+      "sql": "SELECT test.shipments.id FROM work.shipments v",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"shipments\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "qualified_other"
+    },
+    {
+      "sql": "SELECT public.shipments.id FROM work.shipments",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"shipments\"",
+        "detail": "There is an entry for table \"shipments\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "explicit_none"
+    },
+    {
+      "sql": "SELECT shipments.* FROM shipments AS v",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"shipments\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"v\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_star"
+    },
+    {
+      "sql": "SELECT work.shipments.* FROM work.shipments v",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"shipments\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"v\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "qualified_star"
+    },
+    {
+      "sql": "SELECT shipments.id FROM work.shipments w JOIN public.shipments p USING(id)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"shipments\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"w\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "repeated"
+    },
+    {
+      "sql": "SELECT public.shipments.id FROM work.shipments w JOIN public.shipments p USING(id)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"shipments\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"p\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "repeated_schema"
+    },
+    {
+      "sql": "WITH shipments AS (SELECT 1 AS id) SELECT shipments.id FROM work.shipments w",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"shipments\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "cte_shadow"
+    },
+    {
+      "sql": "WITH shipments AS (SELECT 1 AS id) SELECT shipments.id FROM work.shipments w JOIN shipments s USING(id)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"shipments\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"s\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "cte_double"
+    },
+    {
+      "sql": "SELECT (SELECT shipments.id) FROM shipments x",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"shipments\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"x\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "outer_alias"
+    },
+    {
+      "sql": "SELECT shipments.id FROM (shipments x JOIN public.shipments y USING (id)) AS j",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"shipments\"",
+        "detail": "There is an entry for table \"x\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "hidden_join"
+    },
+    {
+      "sql": "SELECT x.id FROM (shipments x JOIN public.shipments y USING (id)) AS j",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"x\"",
+        "detail": "There is an entry for table \"x\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "hidden_alias"
+    },
+    {
+      "sql": "SELECT v.* FROM shipments v, (SELECT shipments.id) q",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"shipments\"",
+        "detail": "There is an entry for table \"v\", but it cannot be referenced from this part of the query.",
+        "hint": "To reference that table, you must mark this subquery with LATERAL."
+      },
+      "results": [],
+      "notices": [],
+      "id": "invisible"
+    },
+    {
+      "sql": "SELECT shipments.id FROM public.shipments v JOIN work.shipments w USING (id)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"shipments\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"w\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "alias_self"
+    },
+    {
+      "sql": "SELECT shipments.id FROM (SELECT * FROM work.shipments) q",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"shipments\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "aliased_derived"
+    },
+    {
+      "sql": "WITH shipments AS (SELECT 1 AS id) SELECT shipments.id FROM public.shipments AS v",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"shipments\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "cte_scoped"
+    },
+    {
+      "sql": "WITH shipments AS (SELECT 1 AS id) SELECT public.shipments.id FROM shipments s",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"shipments\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "cte_qualified"
+    },
+    {
+      "sql": "SELECT shipments FROM shipments v",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"shipments\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "single_column"
+    },
+    {
+      "sql": "SELECT shipments.no_such FROM shipments v",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"shipments\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"v\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_column"
+    },
+    {
+      "sql": "SELECT public.shipments.* FROM work.shipments",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"shipments\"",
+        "detail": "There is an entry for table \"shipments\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "explicit_star"
+    },
+    {
+      "sql": "SELECT public.shipments.id FROM public.shipments",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "explicit_public"
+    },
+    {
+      "sql": "SELECT work.shipments.* FROM work.shipments",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "note"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "12"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "explicit_work"
+    },
+    {
+      "sql": "SELECT s.n FROM work.shipments AS s(k,n) WHERE s.k=1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "n"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "12"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "alias_columns"
+    },
+    {
+      "sql": "PREPARE qualified AS SELECT work.shipments.id FROM work.shipments AS v",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"shipments\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"v\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "alias_prepared"
+    },
+    {
+      "sql": "SELECT shipments.id FROM work.shipments AS \"a.b\"",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"shipments\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"a.b\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "quoted_alias"
+    },
+    {
+      "sql": "CREATE TABLE work.\"P.q\"(id int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "quoted_table"
+    },
+    {
+      "sql": "SELECT \"P.q\".id FROM work.\"P.q\" AS \"p.q\"",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"P.q\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"p.q\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "quoted_missing"
+    },
+    {
+      "sql": "SELECT work.\"P.q\".* FROM work.\"P.q\" AS \"p.q\"",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"P.q\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"p.q\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "qualified_quoted"
+    },
+    {
+      "sql": "SELECT 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SET search_path = work, public",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "set_again"
+    },
+    {
+      "sql": "SELECT shipments.id FROM work.shipments v",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"shipments\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"v\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "rerun"
+    },
+    {
+      "sql": "SELECT public.shipments.id FROM public.shipments AS q",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"shipments\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"q\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "rerun_schema"
+    },
+    {
+      "sql": "SELECT shipments.id FROM shipments AS a JOIN shipments AS b USING(id)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"shipments\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"a\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "alias_two"
+    },
+    {
+      "sql": "SELECT shipments.id FROM public.shipments v",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"shipments\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "shadowed"
+    },
+    {
+      "sql": "SELECT v.note FROM shipments AS v WHERE v.id = 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "note"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "12"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "correct"
+    }
+  ]
+}

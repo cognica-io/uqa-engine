@@ -9,11 +9,11 @@ use super::context::EventLifecycleContext;
 use uqa_sql::{
     ast::{CreateRule, CreateTrigger, DropRule, DropTrigger, EventEnableMode},
     catalog::{
-        events::{
-            definition::{duplicate_object, undefined_object, undefined_rule},
-            StoredRule, StoredTrigger,
+        events::{StoredRule, StoredTrigger},
+        resolution::{
+            AttachedObject::{Rule, Trigger},
+            AttachmentTarget, RelationLookupMode, RelationResolution,
         },
-        resolution::{RelationLookupMode, RelationResolution},
     },
     schema::constraint_metadata::CatalogOidClass,
     SQLError,
@@ -40,11 +40,7 @@ impl EventLifecycleContext<'_> {
             .validate_rule_definition(&mut definition, RelationLookupMode::Dynamic, None, None)?;
         if definition.event == uqa_sql::ast::RuleEvent::Select {
             if !definition.or_replace {
-                return Err(duplicate_object(
-                    "rule",
-                    &definition.name,
-                    &definition.table,
-                ));
+                return Err(Rule.duplicate(&definition.name, &relation));
             }
             let existing = self
                 .lookup
@@ -89,11 +85,7 @@ impl EventLifecycleContext<'_> {
             .get(&relation)
             .and_then(|entries| entries.get(&definition.name));
         if existing.is_some() && !definition.or_replace {
-            return Err(duplicate_object(
-                "rule",
-                &definition.name,
-                &definition.table,
-            ));
+            return Err(Rule.duplicate(&definition.name, &relation));
         }
         let enabled = existing.map_or(EventEnableMode::Origin, |rule| rule.enabled);
         let catalog_oid = match existing {
@@ -135,20 +127,18 @@ impl EventLifecycleContext<'_> {
             .lookup
             .analysis
             .event_relation_from_resolution(&statement.table, resolution)?;
-        let mut bound = statement.clone();
-        bound.table = relation.qualified_name();
         let rule_exists = self
             .lookup
             .registry
             .read_rules()
             .get(&relation)
-            .is_some_and(|rules| rules.contains_key(&bound.name));
+            .is_some_and(|rules| rules.contains_key(&statement.name));
         if rule_exists {
             self.lookup
                 .analysis
                 .ensure_event_relation_owner(&relation, Some("relation"))?;
         }
-        self.drop_rule(&bound)
+        self.drop_bound_rule(statement, relation)
     }
 
     pub fn drop_rule(&self, statement: &DropRule) -> Result<(), SQLError> {
@@ -156,6 +146,14 @@ impl EventLifecycleContext<'_> {
             .lookup
             .analysis
             .resolve_rule_relation(&statement.table)?;
+        self.drop_bound_rule(statement, relation)
+    }
+
+    fn drop_bound_rule(
+        &self,
+        statement: &DropRule,
+        relation: uqa_core::RelationIdentity,
+    ) -> Result<(), SQLError> {
         let table = relation.qualified_name();
         if statement.name == "_RETURN"
             && self
@@ -182,14 +180,15 @@ impl EventLifecycleContext<'_> {
             .edit(&relation, |entries| entries.remove(&statement.name))?
             .unwrap_or(false);
         if !removed {
-            if statement.if_exists {
-                self.notice(uqa_sql::SQLNotice::notice(format!(
-                    "rule \"{}\" for relation \"{}\" does not exist, skipping",
-                    statement.name, table
-                )));
-                return Ok(());
-            }
-            return Err(undefined_rule(&statement.name, &table));
+            return Rule.missing_drop(
+                AttachmentTarget {
+                    relation: &relation,
+                    requested: &statement.table,
+                },
+                &statement.name,
+                statement.if_exists,
+                |notice| self.notice(notice),
+            );
         }
         if next
             .get(&relation)
@@ -223,19 +222,19 @@ impl EventLifecycleContext<'_> {
             });
         }
         if is_view && to == "_RETURN" {
-            return Err(duplicate_object("rule", to, &relation.qualified_name()));
+            return Err(Rule.duplicate(to, &relation));
         }
         self.writer.prepare_writer()?;
         let mut rules = self.catalog.registry.rules();
         let mut next = rules.clone();
         let mut entries = next.get(&relation).cloned().unwrap_or_default();
         if entries.contains_key(to) {
-            return Err(duplicate_object("rule", to, table));
+            return Err(Rule.duplicate(to, &relation));
         }
         let mut rule = entries
             .get(from)
             .cloned()
-            .ok_or_else(|| undefined_rule(from, table))?;
+            .ok_or_else(|| Rule.undefined(from, &relation))?;
         entries.remove(from)?;
         rule.definition.name = to.to_string();
         entries.insert(to.to_string(), rule)?;
@@ -267,7 +266,7 @@ impl EventLifecycleContext<'_> {
             })
         })?
         .flatten()
-        .ok_or_else(|| undefined_rule(name, table))?;
+        .ok_or_else(|| Rule.undefined(name, &relation))?;
         self.catalog.publication.persist_rules(&next)?;
         **rules = next;
         self.catalog.changes.catalog_registry_changed();
@@ -318,11 +317,7 @@ impl EventLifecycleContext<'_> {
             });
         }
         if existing.is_some() && !definition.or_replace {
-            return Err(duplicate_object(
-                "trigger",
-                &definition.name,
-                &definition.table,
-            ));
+            return Err(Trigger.duplicate(&definition.name, &relation));
         }
         let object_id = match existing {
             Some(trigger) => trigger.object_id,
@@ -369,20 +364,18 @@ impl EventLifecycleContext<'_> {
             .lookup
             .analysis
             .trigger_relation_from_resolution(&statement.table, resolution)?;
-        let mut bound = statement.clone();
-        bound.table = relation.qualified_name();
         let trigger_exists = {
             let triggers = self.lookup.registry.read_triggers();
             triggers
                 .get(&relation)
-                .is_some_and(|triggers| triggers.contains_key(&bound.name))
+                .is_some_and(|triggers| triggers.contains_key(&statement.name))
         };
         if trigger_exists {
             self.lookup
                 .analysis
                 .ensure_event_relation_owner(&relation, Some("relation"))?;
         }
-        self.drop_trigger(&bound)
+        self.drop_bound_trigger(statement, relation)
     }
 
     pub fn drop_trigger(&self, statement: &DropTrigger) -> Result<(), SQLError> {
@@ -390,7 +383,14 @@ impl EventLifecycleContext<'_> {
             .lookup
             .analysis
             .resolve_trigger_table(&statement.table)?;
-        let table = relation.qualified_name();
+        self.drop_bound_trigger(statement, relation)
+    }
+
+    fn drop_bound_trigger(
+        &self,
+        statement: &DropTrigger,
+        relation: uqa_core::RelationIdentity,
+    ) -> Result<(), SQLError> {
         self.writer.prepare_writer()?;
         let mut triggers = self.catalog.registry.triggers();
         let mut next = triggers.clone();
@@ -399,14 +399,15 @@ impl EventLifecycleContext<'_> {
             .and_then(|entries| entries.get(&statement.name))
             .cloned();
         let Some(removed) = removed else {
-            if statement.if_exists {
-                self.notice(uqa_sql::SQLNotice::notice(format!(
-                    "trigger \"{}\" for relation \"{}\" does not exist, skipping",
-                    statement.name, table
-                )));
-                return Ok(());
-            }
-            return Err(undefined_object("trigger", &statement.name, &relation.name));
+            return Trigger.missing_drop(
+                AttachmentTarget {
+                    relation: &relation,
+                    requested: &statement.table,
+                },
+                &statement.name,
+                statement.if_exists,
+                |notice| self.notice(notice),
+            );
         };
         next.edit(&relation, |entries| entries.remove(&statement.name))?;
         if next
@@ -436,12 +437,12 @@ impl EventLifecycleContext<'_> {
         let mut next = triggers.clone();
         let mut entries = next.get(&relation).cloned().unwrap_or_default();
         if entries.contains_key(to) {
-            return Err(duplicate_object("trigger", to, table));
+            return Err(Trigger.duplicate(to, &relation));
         }
         let mut trigger = entries
             .get(from)
             .cloned()
-            .ok_or_else(|| undefined_object("trigger", from, table))?;
+            .ok_or_else(|| Trigger.undefined(from, &relation))?;
         entries.remove(from)?;
         let constraint_identity = trigger
             .definition
@@ -529,7 +530,7 @@ impl EventLifecycleContext<'_> {
                 })
             })?
             .flatten()
-            .ok_or_else(|| undefined_object("trigger", name, table))?;
+            .ok_or_else(|| Trigger.undefined(name, &relation))?;
         } else {
             next.rewrite(|event_relation, _, trigger| {
                 if event_relation != &relation {

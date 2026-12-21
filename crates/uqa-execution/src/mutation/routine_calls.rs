@@ -27,6 +27,7 @@ use uqa_sql::{
 struct Inputs<'a> {
     table: &'a str,
     qualifier: &'a str,
+    aliased: bool,
     aliases: &'a ReturningAliases,
     ctes: &'a [CTEPlan],
     subqueries: &'a [QueryPlan],
@@ -71,6 +72,7 @@ pub fn insert<S: Clone + Send + Sync + 'static>(
             Ok(Inputs {
                 table: &statement.table,
                 qualifier: &statement.target_qualifier,
+                aliased: statement.target_alias.is_some(),
                 aliases: &statement.returning_aliases,
                 ctes: &statement.ctes,
                 subqueries: &statement.subqueries,
@@ -108,6 +110,7 @@ pub fn update<S: Clone + Send + Sync + 'static>(
             Ok(Inputs {
                 table: &statement.table,
                 qualifier: &statement.target_qualifier,
+                aliased: statement.target_alias.is_some(),
                 aliases: &statement.returning_aliases,
                 ctes: &statement.ctes,
                 subqueries: &statement.subqueries,
@@ -149,6 +152,7 @@ pub fn delete<S: Clone + Send + Sync + 'static>(
             Ok(Inputs {
                 table: &statement.table,
                 qualifier: &statement.target_qualifier,
+                aliased: statement.target_alias.is_some(),
                 aliases: &statement.returning_aliases,
                 ctes: &statement.ctes,
                 subqueries: &statement.subqueries,
@@ -190,6 +194,7 @@ pub fn merge<S: Clone + Send + Sync + 'static>(
             Ok(Inputs {
                 table: &statement.target,
                 qualifier: &statement.target_qualifier,
+                aliased: statement.target_alias.is_some(),
                 aliases: &statement.returning_aliases,
                 ctes: &statement.ctes,
                 subqueries: &statement.subqueries,
@@ -341,9 +346,11 @@ fn expression_schemas<S: Clone + Send + Sync + 'static>(
     params: &[SQLParam],
     scope: &CTEScope<S>,
 ) -> Result<(RowSchema, Option<RowSchema>), SQLError> {
-    let target = uqa_sql::semantics::returning::returning_target_schema(
+    let target = uqa_sql::semantics::returning::returning_range_schema(
         context.mutation.preparation.returning.catalog,
         inputs.table,
+        inputs.qualifier,
+        inputs.aliased,
     )?;
     let source = inputs
         .source

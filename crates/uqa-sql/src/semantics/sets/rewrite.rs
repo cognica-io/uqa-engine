@@ -325,6 +325,31 @@ fn aggregate_targets(
     })
 }
 
+/// Grouping analysis addresses SELECT targets. The aggregate reads the
+/// dependencies of those targets, where a scalar can occupy zero or several
+/// slots. Only a complete, captured grouping key names a dependency.
+fn map_grouping_targets(
+    statement: &mut QueryBlockPlan,
+    projections: &[super::PhysicalProjection],
+    control: &ProductionControl<'_>,
+) -> Result<(), SQLError> {
+    for set in &mut statement.grouping_targets {
+        control.check()?;
+        for target in set {
+            control.check()?;
+            let Some(index) = *target else { continue };
+            let (_, expression) = projections.get(index).ok_or_else(|| {
+                SQLError::Internal("grouping target outside the projection".into())
+            })?;
+            *target = match expression {
+                ScalarExpr::Position(slot) => Some(*slot),
+                _ => None,
+            };
+        }
+    }
+    Ok(())
+}
+
 /// Prepare only the grouped inputs evaluated by the physical aggregate. The final ordering operator owns the sort terms and row limits.
 pub fn prepare_aggregate_operator_projection(
     engine: &dyn SetFunctionCatalog,
@@ -333,10 +358,11 @@ pub fn prepare_aggregate_operator_projection(
     control: &ProductionControl<'_>,
 ) -> Result<Produced<AggregateOutputProjectionPlan>, SQLError> {
     let targets = aggregate_targets(engine, statement, internal_targets, control)?;
-    let (statement, aggregate_memory) = statement
+    let (mut statement, aggregate_memory) = statement
         .aggregate_evaluation_with_projections(targets.dependencies, control)?
         .into_parts();
     let (projections, output_memory) = targets.outputs.into_parts();
+    map_grouping_targets(&mut statement, &projections, control)?;
     let memory = control.combine(
         targets.expression_memory,
         control.combine(aggregate_memory, output_memory),
@@ -363,11 +389,14 @@ pub fn prepare_aggregate_output_projection(
         .dependencies
         .into_uncontrolled()
         .expect("ordinary aggregate dependencies");
+    let projections = targets
+        .outputs
+        .into_uncontrolled()
+        .expect("ordinary aggregate output");
+    map_grouping_targets(&mut statement, &projections, &control)
+        .expect("analyzed grouping targets");
     AggregateOutputProjectionPlan {
         statement,
-        projections: targets
-            .outputs
-            .into_uncontrolled()
-            .expect("ordinary aggregate output"),
+        projections,
     }
 }

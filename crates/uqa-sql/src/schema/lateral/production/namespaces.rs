@@ -42,23 +42,44 @@ pub(super) fn append(
             columns.push_produced(boxed_text(name, control)?)?;
             Ok(())
         })?;
-        output.push_produced(inline(produce(name, columns, control)?, control)?)?;
+        output.push_produced(inline(
+            produce(
+                schema,
+                name,
+                columns,
+                super::super::RangeOrigin::default(),
+                control,
+            )?,
+            control,
+        )?)?;
     }
     Ok(())
 }
 
 pub(super) fn produce(
+    input: &RowSchema,
     name: &str,
     columns: ProductionVec<'_, Box<str>>,
+    origin: super::super::RangeOrigin<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Arc<DiagnosticNamespace>, SQLError> {
+    let exposed_relation = input.exposed_relation_oid(name);
     let name = boxed_text(name, control)?;
     let columns = columns.finish()?;
     let header = control.reserve(size_of::<DiagnosticNamespace>())?;
+    let (original, original_memory) =
+        crate::schema::production::copy::optional_text(origin.name, control)?.into_parts();
+    let (schema, schema_memory) =
+        crate::schema::production::copy::optional_text(origin.schema, control)?.into_parts();
+    let header = control.combine(header, control.combine(original_memory, schema_memory));
     let (name, name_memory) = name.into_parts();
     let (columns, columns_memory) = columns.into_parts();
     Ok(Arc::new(DiagnosticNamespace {
         name,
+        original,
+        schema,
+        exposed_relation,
+        visible: origin.visible,
         columns,
         memory: SchemaMemory::new(
             control.combine(header, control.combine(name_memory, columns_memory)),

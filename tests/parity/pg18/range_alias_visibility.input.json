@@ -1,0 +1,184 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE shipments(id int PRIMARY KEY, details text)"
+    },
+    {
+      "id": "other_schema",
+      "sql": "CREATE SCHEMA work"
+    },
+    {
+      "id": "other_table",
+      "sql": "CREATE TABLE work.shipments(id int, note int)"
+    },
+    {
+      "id": "rows0",
+      "sql": "INSERT INTO public.shipments VALUES (1,'public')"
+    },
+    {
+      "id": "rows1",
+      "sql": "INSERT INTO work.shipments VALUES (1,12)"
+    },
+    {
+      "id": "set_path",
+      "sql": "SET search_path=work,public"
+    },
+    {
+      "id": "qualified_public",
+      "sql": "SELECT public.shipments.id FROM public.shipments v"
+    },
+    {
+      "id": "wrong_schema",
+      "sql": "SELECT work.shipments.id FROM public.shipments v"
+    },
+    {
+      "id": "qualified_same",
+      "sql": "SELECT work.shipments.id FROM work.shipments AS shipments"
+    },
+    {
+      "id": "same_spelling",
+      "sql": "SELECT shipments.id FROM work.shipments AS shipments"
+    },
+    {
+      "id": "qualified_other",
+      "sql": "SELECT test.shipments.id FROM work.shipments v"
+    },
+    {
+      "id": "explicit_none",
+      "sql": "SELECT public.shipments.id FROM work.shipments"
+    },
+    {
+      "id": "missing_star",
+      "sql": "SELECT shipments.* FROM shipments AS v"
+    },
+    {
+      "id": "qualified_star",
+      "sql": "SELECT work.shipments.* FROM work.shipments v"
+    },
+    {
+      "id": "repeated",
+      "sql": "SELECT shipments.id FROM work.shipments w JOIN public.shipments p USING(id)"
+    },
+    {
+      "id": "repeated_schema",
+      "sql": "SELECT public.shipments.id FROM work.shipments w JOIN public.shipments p USING(id)"
+    },
+    {
+      "id": "cte_shadow",
+      "sql": "WITH shipments AS (SELECT 1 AS id) SELECT shipments.id FROM work.shipments w"
+    },
+    {
+      "id": "cte_double",
+      "sql": "WITH shipments AS (SELECT 1 AS id) SELECT shipments.id FROM work.shipments w JOIN shipments s USING(id)"
+    },
+    {
+      "id": "outer_alias",
+      "sql": "SELECT (SELECT shipments.id) FROM shipments x"
+    },
+    {
+      "id": "hidden_join",
+      "sql": "SELECT shipments.id FROM (shipments x JOIN public.shipments y USING (id)) AS j"
+    },
+    {
+      "id": "hidden_alias",
+      "sql": "SELECT x.id FROM (shipments x JOIN public.shipments y USING (id)) AS j"
+    },
+    {
+      "id": "invisible",
+      "sql": "SELECT v.* FROM shipments v, (SELECT shipments.id) q"
+    },
+    {
+      "id": "alias_self",
+      "sql": "SELECT shipments.id FROM public.shipments v JOIN work.shipments w USING (id)"
+    },
+    {
+      "id": "aliased_derived",
+      "sql": "SELECT shipments.id FROM (SELECT * FROM work.shipments) q"
+    },
+    {
+      "id": "cte_scoped",
+      "sql": "WITH shipments AS (SELECT 1 AS id) SELECT shipments.id FROM public.shipments AS v"
+    },
+    {
+      "id": "cte_qualified",
+      "sql": "WITH shipments AS (SELECT 1 AS id) SELECT public.shipments.id FROM shipments s"
+    },
+    {
+      "id": "single_column",
+      "sql": "SELECT shipments FROM shipments v"
+    },
+    {
+      "id": "missing_column",
+      "sql": "SELECT shipments.no_such FROM shipments v"
+    },
+    {
+      "id": "explicit_star",
+      "sql": "SELECT public.shipments.* FROM work.shipments"
+    },
+    {
+      "id": "explicit_public",
+      "sql": "SELECT public.shipments.id FROM public.shipments"
+    },
+    {
+      "id": "explicit_work",
+      "sql": "SELECT work.shipments.* FROM work.shipments"
+    },
+    {
+      "id": "alias_columns",
+      "sql": "SELECT s.n FROM work.shipments AS s(k,n) WHERE s.k=1"
+    },
+    {
+      "id": "alias_prepared",
+      "sql": "PREPARE qualified AS SELECT work.shipments.id FROM work.shipments AS v"
+    },
+    {
+      "id": "quoted_alias",
+      "sql": "SELECT shipments.id FROM work.shipments AS \"a.b\""
+    },
+    {
+      "id": "quoted_table",
+      "sql": "CREATE TABLE work.\"P.q\"(id int)"
+    },
+    {
+      "id": "quoted_missing",
+      "sql": "SELECT \"P.q\".id FROM work.\"P.q\" AS \"p.q\""
+    },
+    {
+      "id": "qualified_quoted",
+      "sql": "SELECT work.\"P.q\".* FROM work.\"P.q\" AS \"p.q\""
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT 1"
+    },
+    {
+      "id": "set_again",
+      "sql": "SET search_path = work, public"
+    },
+    {
+      "id": "rerun",
+      "sql": "SELECT shipments.id FROM work.shipments v"
+    },
+    {
+      "id": "rerun_schema",
+      "sql": "SELECT public.shipments.id FROM public.shipments AS q"
+    },
+    {
+      "id": "alias_two",
+      "sql": "SELECT shipments.id FROM shipments AS a JOIN shipments AS b USING(id)"
+    },
+    {
+      "id": "shadowed",
+      "sql": "SELECT shipments.id FROM public.shipments v"
+    },
+    {
+      "id": "correct",
+      "sql": "SELECT v.note FROM shipments AS v WHERE v.id = 1"
+    }
+  ]
+}

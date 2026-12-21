@@ -29,19 +29,7 @@ fn inline<T>(value: T, control: &ProductionControl<'_>) -> Result<Produced<T>, S
     Ok(control.finish(value, control.empty_reservation())?)
 }
 
-fn optional_text(
-    value: Option<&str>,
-    control: &ProductionControl<'_>,
-) -> Result<Produced<Option<Box<str>>>, SQLError> {
-    let (value, memory) = match value {
-        Some(value) => {
-            let (value, memory) = boxed_text(value, control)?.into_parts();
-            (Some(value), memory)
-        }
-        None => (None, control.empty_reservation()),
-    };
-    Ok(control.finish(value, memory)?)
-}
+use super::copy::optional_text;
 
 fn identity_types<'a>(
     entries: impl IntoIterator<Item = (&'a ColumnIdentity, Option<&'a ColumnType>)>,

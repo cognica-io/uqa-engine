@@ -20,6 +20,55 @@ enum Denial {
     MutationTarget,
 }
 
+/// A hidden range can also be found by its original relation name. The
+/// diagnostic still identifies the entry by the alias in the query.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum UnavailableQualifier<T> {
+    Range {
+        lateral: bool,
+    },
+    Aliased {
+        alias: T,
+        schema: Option<T>,
+        visible: bool,
+        lateral: bool,
+    },
+}
+
+impl UnavailableQualifier<Box<str>> {
+    fn borrowed(&self) -> UnavailableQualifier<&str> {
+        match self {
+            Self::Range { lateral } => UnavailableQualifier::Range { lateral: *lateral },
+            Self::Aliased {
+                alias,
+                schema,
+                visible,
+                lateral,
+            } => UnavailableQualifier::Aliased {
+                alias,
+                schema: schema.as_deref(),
+                visible: *visible,
+                lateral: *lateral,
+            },
+        }
+    }
+}
+
+impl uqa_core::memory::ObserveAllocations for UnavailableQualifier<Box<str>> {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        match self {
+            Self::Range { .. } => Ok(()),
+            Self::Aliased { alias, schema, .. } => {
+                alias.observe_allocations(observer)?;
+                schema.observe_allocations(observer)
+            }
+        }
+    }
+}
+
 impl uqa_core::memory::ObserveAllocations for Denial {
     fn observe_allocations<'a>(
         &'a self,
@@ -30,7 +79,11 @@ impl uqa_core::memory::ObserveAllocations for Denial {
         }
     }
 }
-super::observation::fields!(DiagnosticNamespace, [name, columns], [memory]);
+super::observation::fields!(
+    DiagnosticNamespace,
+    [name, columns, original, schema],
+    [memory, visible, exposed_relation]
+);
 super::observation::fields!(
     LateralRestrictions,
     [
@@ -46,9 +99,24 @@ super::observation::fields!(
     [memory]
 );
 
+/// The original range entry and the result of resolving its unqualified name
+/// at this query level. A CTE has no catalog namespace.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct RangeOrigin<'a> {
+    pub name: Option<&'a str>,
+    pub schema: Option<&'a str>,
+    pub visible: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct DiagnosticNamespace {
     name: Box<str>,
+    original: Option<Box<str>>,
+    /// Only unaliased catalog ranges can share their local name. Retain
+    /// each OID through joins even when the whole-row name is ambiguous.
+    exposed_relation: Option<std::num::NonZeroU32>,
+    schema: Option<Box<str>>,
+    visible: bool,
     columns: Vec<Box<str>>,
     memory: super::production::lease::SchemaMemory,
 }
@@ -61,12 +129,46 @@ pub(super) struct LateralRestrictions {
     namespaces: Vec<Arc<DiagnosticNamespace>>,
     column_namespaces: Vec<Arc<DiagnosticNamespace>>,
     unavailable_ambiguous_columns: SchemaSet<Box<str>>,
-    unavailable_qualifiers: SchemaMap<Box<str>, bool>,
+    unavailable_qualifiers: SchemaMap<Box<str>, UnavailableQualifier<Box<str>>>,
     unavailable_columns: SchemaMap<Box<str>, Vec<(Box<str>, bool)>>,
     memory: super::production::lease::SchemaMemory,
 }
 
 impl RowSchema {
+    fn peer_names(&self) -> &[Arc<DiagnosticNamespace>] {
+        self.index
+            .cold
+            .lateral_restrictions
+            .as_deref()
+            .map_or(&[], |scope| &scope.namespaces)
+    }
+
+    /// Check visible ranges in FROM order, before analyzing the join condition.
+    pub(crate) fn check_peer_names(
+        &self,
+        other: &Self,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        for left in self.peer_names() {
+            control.check()?;
+            if !self.has_qualifier(&left.name) || !other.has_qualifier(&left.name) {
+                continue;
+            }
+            for right in other.peer_names() {
+                control.check()?;
+                if left.name == right.name
+                    && left
+                        .exposed_relation
+                        .zip(right.exposed_relation)
+                        .is_none_or(|(a, b)| a == b)
+                {
+                    return Err(SQLError::duplicate_alias(&left.name));
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn lateral_qualifier_is_ambiguous(&self, qualifier: &str) -> bool {
         self.index
             .cold
@@ -167,6 +269,10 @@ impl RowSchema {
         let mut restrictions = input.restrictions();
         restrictions.namespaces = vec![Arc::new(DiagnosticNamespace {
             name: namespace.into(),
+            original: None,
+            exposed_relation: input.exposed_relation_oid(namespace),
+            schema: None,
+            visible: false,
             columns: input
                 .identities()
                 .iter()
@@ -189,36 +295,13 @@ impl RowSchema {
         unavailable: &Self,
         lateral_hint: bool,
     ) -> Self {
-        let mut restrictions = input.restrictions();
-        let denied = unavailable.index.cold.lateral_restrictions.as_deref();
-        for qualifier in unavailable.relation_qualifiers() {
-            let target = denied
-                .is_some_and(|r| r.qualifiers.get(qualifier) == Some(&Denial::MutationTarget));
-            restrictions
-                .unavailable_qualifiers
-                .insert(qualifier.into(), lateral_hint && !target);
-        }
-        if let Some(denied) = denied {
-            for namespace in &denied.namespaces {
-                let target =
-                    denied.qualifiers.get(&namespace.name) == Some(&Denial::MutationTarget);
-                let mut seen = SchemaSet::default();
-                for column in &namespace.columns {
-                    if !seen.insert(column.clone()) {
-                        restrictions
-                            .unavailable_ambiguous_columns
-                            .insert(column.clone());
-                        continue;
-                    }
-                    restrictions
-                        .unavailable_columns
-                        .entry(column.clone())
-                        .or_default()
-                        .push((namespace.name.clone(), lateral_hint && !target));
-                }
-            }
-        }
-        input.with_restrictions(restrictions)
+        Self::with_unavailable_names_with_control(
+            input,
+            unavailable,
+            lateral_hint,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+        .expect("ordinary unavailable names")
     }
 
     pub(crate) fn require_lateral_qualifier(&self, qualifier: &str) -> Result<(), SQLError> {
@@ -248,29 +331,118 @@ impl RowSchema {
         Ok(())
     }
 
-    pub(crate) fn unavailable_qualifier_error(&self, qualifier: &str) -> Option<SQLError> {
-        let lateral = *self
+    fn unavailable_qualifier_error(
+        &self,
+        namespace: Option<&str>,
+        qualifier: &str,
+    ) -> Option<SQLError> {
+        let entry = self
             .index
             .cold
             .lateral_restrictions
             .as_ref()?
             .unavailable_qualifiers
             .get(qualifier)?;
-        Some(Self::inaccessible_qualifier(qualifier, lateral))
+        let (display, lateral) = match entry {
+            UnavailableQualifier::Range { lateral } => (qualifier, *lateral),
+            UnavailableQualifier::Aliased {
+                alias,
+                schema,
+                visible,
+                lateral,
+            } => {
+                if !namespace.map_or(*visible, |owner| schema.as_deref() == Some(owner)) {
+                    return None;
+                }
+                (alias.as_ref(), *lateral)
+            }
+        };
+        Some(Self::inaccessible_reference(qualifier, display, lateral))
     }
 
     pub(crate) fn unknown_qualifier(&self, qualifier: &str, fallback: Option<&Self>) -> SQLError {
-        std::iter::once(self)
-            .chain(fallback)
-            .find_map(|scope| scope.unavailable_qualifier_error(qualifier))
+        self.unknown_range(None, qualifier, fallback)
+    }
+
+    pub(crate) fn has_range(&self, namespace: Option<&str>, qualifier: &str) -> bool {
+        namespace.map_or_else(
+            || self.has_qualifier(qualifier),
+            |owner| self.names_relation_in_schema(owner, qualifier),
+        )
+    }
+
+    pub(crate) fn unknown_range(
+        &self,
+        namespace: Option<&str>,
+        qualifier: &str,
+        fallback: Option<&Self>,
+    ) -> SQLError {
+        self.range_diagnostic(namespace, qualifier, None)
+            .or_else(|| fallback?.range_diagnostic(namespace, qualifier, Some(self)))
             .unwrap_or_else(|| SQLError::missing_from_entry(qualifier))
     }
 
+    fn range_diagnostic(
+        &self,
+        namespace: Option<&str>,
+        qualifier: &str,
+        inner: Option<&Self>,
+    ) -> Option<SQLError> {
+        if let Some(entries) = self.index.cold.lateral_restrictions.as_ref() {
+            // Search the underlying ranges in FROM order, including the
+            // inputs of an aliased join. Only a visible alias can be suggested.
+            for entry in &entries.column_namespaces {
+                if entry.original.as_deref() == Some(qualifier)
+                    && namespace.map_or(entry.visible, |owner| {
+                        entry.schema.as_deref() == Some(owner)
+                    })
+                {
+                    if entry.name.as_ref() != qualifier
+                        && !inner.is_some_and(|scope| scope.has_qualifier(&entry.name))
+                        && entries
+                            .namespaces
+                            .iter()
+                            .find(|visible| visible.name == entry.name)
+                            .is_some_and(|visible| Arc::ptr_eq(visible, entry))
+                    {
+                        return Some(SQLError::Diagnostic {
+                            sqlstate: "42P01".into(),
+                            message: Self::invalid_range_message(qualifier),
+                            detail: None,
+                            hint: Some(format!(
+                                "Perhaps you meant to reference the table alias \"{}\".",
+                                entry.name
+                            )),
+                        });
+                    }
+                    return Some(Self::inaccessible_reference(qualifier, &entry.name, false));
+                }
+                if entry.name.as_ref() == qualifier
+                    && (namespace.is_none() || self.has_qualifier(qualifier))
+                {
+                    return Some(Self::inaccessible_qualifier(qualifier, false));
+                }
+            }
+        }
+        if namespace.is_some() && self.has_qualifier(qualifier) {
+            return Some(Self::inaccessible_qualifier(qualifier, false));
+        }
+        self.unavailable_qualifier_error(namespace, qualifier)
+    }
+
+    fn invalid_range_message(qualifier: &str) -> String {
+        format!("invalid reference to FROM-clause entry for table \"{qualifier}\"")
+    }
+
     pub(crate) fn inaccessible_qualifier(qualifier: &str, lateral: bool) -> SQLError {
+        Self::inaccessible_reference(qualifier, qualifier, lateral)
+    }
+
+    fn inaccessible_reference(qualifier: &str, display: &str, lateral: bool) -> SQLError {
         SQLError::Diagnostic {
             sqlstate: "42P01".into(),
-            message: format!("invalid reference to FROM-clause entry for table \"{qualifier}\""),
-            detail: Some(unavailable_entry(qualifier)),
+            message: Self::invalid_range_message(qualifier),
+            detail: Some(unavailable_entry(display)),
             hint: lateral.then(|| {
                 "To reference that table, you must mark this subquery with LATERAL.".into()
             }),
@@ -365,19 +537,21 @@ impl RowSchema {
                     .filter(|name| !shadows || !input.has_qualifier(name))
                     .cloned(),
             );
-            if !shadows {
-                restrictions
+            restrictions.namespaces.extend(
+                outer
                     .namespaces
-                    .extend(outer.namespaces.iter().cloned());
-            }
+                    .iter()
+                    .filter(|entry| !shadows || !input.has_qualifier(&entry.name))
+                    .cloned(),
+            );
             restrictions
                 .unavailable_ambiguous_columns
                 .extend(outer.unavailable_ambiguous_columns.iter().cloned());
-            for (name, lateral) in &outer.unavailable_qualifiers {
+            for (name, entry) in &outer.unavailable_qualifiers {
                 restrictions
                     .unavailable_qualifiers
                     .entry(name.clone())
-                    .or_insert(*lateral);
+                    .or_insert_with(|| entry.clone());
             }
             for (name, values) in &outer.unavailable_columns {
                 restrictions
@@ -412,7 +586,7 @@ fn unavailable_entry(qualifier: &str) -> String {
 fn forbidden_reference(qualifier: &str, reason: Denial) -> SQLError {
     SQLError::Diagnostic {
         sqlstate: "42P10".into(),
-        message: format!("invalid reference to FROM-clause entry for table \"{qualifier}\""),
+        message: RowSchema::invalid_range_message(qualifier),
         detail: (reason == Denial::Join).then(|| {
             "The combining JOIN type must be INNER or LEFT for a LATERAL reference.".into()
         }),

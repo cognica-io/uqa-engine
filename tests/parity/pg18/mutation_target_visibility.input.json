@@ -1,0 +1,160 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "target",
+      "sql": "CREATE TABLE tv (id integer PRIMARY KEY, payload text)"
+    },
+    {
+      "id": "source",
+      "sql": "CREATE TABLE sv (sid integer PRIMARY KEY, data text)"
+    },
+    {
+      "id": "absent",
+      "sql": "SELECT absent.id"
+    },
+    {
+      "id": "values_0",
+      "sql": "INSERT INTO tv VALUES (id)"
+    },
+    {
+      "id": "values_1",
+      "sql": "INSERT INTO tv VALUES (tv.id)"
+    },
+    {
+      "id": "values_2",
+      "sql": "INSERT INTO tv VALUES (public.tv.id)"
+    },
+    {
+      "id": "values_3",
+      "sql": "INSERT INTO tv VALUES ((SELECT id))"
+    },
+    {
+      "id": "values_4",
+      "sql": "INSERT INTO tv VALUES ((SELECT tv.id))"
+    },
+    {
+      "id": "values_5",
+      "sql": "INSERT INTO tv VALUES ((SELECT tv.id FROM tv))"
+    },
+    {
+      "id": "values_6",
+      "sql": "INSERT INTO tv VALUES (absent.id)"
+    },
+    {
+      "id": "values_7",
+      "sql": "INSERT INTO tv VALUES (lower(payload)::integer)"
+    },
+    {
+      "id": "multi",
+      "sql": "INSERT INTO tv VALUES (1), (id)"
+    },
+    {
+      "id": "multi_qualified",
+      "sql": "INSERT INTO tv VALUES (1), (tv.id)"
+    },
+    {
+      "id": "select",
+      "sql": "INSERT INTO tv SELECT id"
+    },
+    {
+      "id": "select_qualified",
+      "sql": "INSERT INTO tv SELECT tv.id"
+    },
+    {
+      "id": "alias",
+      "sql": "INSERT INTO tv AS dst VALUES (dst.id)"
+    },
+    {
+      "id": "alias_old",
+      "sql": "INSERT INTO tv AS dst VALUES (tv.id)"
+    },
+    {
+      "id": "alias_col",
+      "sql": "INSERT INTO tv AS dst VALUES (id)"
+    },
+    {
+      "id": "unknown_col",
+      "sql": "INSERT INTO tv VALUES (tv.other)"
+    },
+    {
+      "id": "extra",
+      "sql": "INSERT INTO tv(id) VALUES (1, payload)"
+    },
+    {
+      "id": "from_own_row",
+      "sql": "INSERT INTO tv VALUES (tv)"
+    },
+    {
+      "id": "add",
+      "sql": "INSERT INTO tv VALUES (1,'one') RETURNING tv.id"
+    },
+    {
+      "id": "update",
+      "sql": "INSERT INTO tv VALUES (1,'change') ON CONFLICT (id) DO UPDATE SET payload = tv.payload || excluded.payload RETURNING id, payload"
+    },
+    {
+      "id": "load",
+      "sql": "INSERT INTO sv VALUES (2,'two')"
+    },
+    {
+      "id": "merge_target_0",
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN NOT MATCHED THEN INSERT VALUES (id)"
+    },
+    {
+      "id": "merge_target_1",
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN NOT MATCHED THEN INSERT VALUES (tv.id)"
+    },
+    {
+      "id": "merge_target_2",
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN NOT MATCHED THEN INSERT VALUES ((SELECT tv.id))"
+    },
+    {
+      "id": "merge_target_3",
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN NOT MATCHED THEN INSERT VALUES (payload::integer)"
+    },
+    {
+      "id": "merge_target_4",
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN NOT MATCHED THEN INSERT VALUES (sv.sid)"
+    },
+    {
+      "id": "merge_source_0",
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN NOT MATCHED BY SOURCE THEN UPDATE SET payload = data"
+    },
+    {
+      "id": "merge_source_1",
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN NOT MATCHED BY SOURCE THEN UPDATE SET payload = sv.data"
+    },
+    {
+      "id": "merge_source_2",
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN NOT MATCHED BY SOURCE THEN UPDATE SET payload = (SELECT sv.data)"
+    },
+    {
+      "id": "merge_source_3",
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN NOT MATCHED BY SOURCE THEN UPDATE SET payload = tv.payload"
+    },
+    {
+      "id": "merge_target_condition",
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN NOT MATCHED AND tv.id>0 THEN DO NOTHING"
+    },
+    {
+      "id": "merge_source_condition",
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN NOT MATCHED BY SOURCE AND sv.sid>0 THEN DELETE"
+    },
+    {
+      "id": "merge_alias",
+      "sql": "MERGE INTO tv AS dest USING sv AS src ON dest.id=src.sid WHEN NOT MATCHED THEN INSERT VALUES (dest.id)"
+    },
+    {
+      "id": "valid",
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN MATCHED THEN UPDATE SET payload=sv.data WHEN NOT MATCHED THEN INSERT VALUES (sv.sid,sv.data)"
+    },
+    {
+      "id": "final",
+      "sql": "SELECT * FROM tv ORDER BY id"
+    }
+  ]
+}

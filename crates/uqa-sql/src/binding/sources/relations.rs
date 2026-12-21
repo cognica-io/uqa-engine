@@ -18,6 +18,70 @@ type CTERead<'a> =
     dyn FnMut(&str, &str, &uqa_core::memory::ProductionControl<'_>) -> Result<(), SQLError> + 'a;
 
 impl SchemaScope {
+    /// Retain the selected range identity for diagnostics. Original names do
+    /// not participate in successful lookup through a table or CTE alias.
+    pub(in crate::binding) fn describe_source_output(
+        &self,
+        source: &SourcePlan,
+        schema: RowSchema,
+        scope: super::SourceScope<'_>,
+    ) -> Result<RowSchema, SQLError> {
+        use crate::schema::{RangeOrigin, ScalarTypeSchema};
+        let control = self.control();
+        let SourcePlan::Table {
+            name,
+            alias: Some(alias),
+            ..
+        } = source
+        else {
+            if !scope.retain_names {
+                return Ok(schema);
+            }
+            return crate::binding::SourceScope::describe_output_with_control(
+                source, schema, &control,
+            );
+        };
+        let original = crate::RelationIdentity::borrowed_reference(name)
+            .filter(|reference| reference.schema.is_none())
+            .map(|reference| control.format(format_args!("{}", reference.name)))
+            .transpose()?;
+        let is_cte =
+            |local: &str| self.ctes.get(local).is_some() || self.deferred_ctes.contains_key(local);
+        let origin = if let Some(local) = original.as_ref().filter(|local| is_cte(local)) {
+            RangeOrigin {
+                name: Some(local),
+                schema: None,
+                visible: true,
+            }
+        } else if let Some(crate::ColumnType::Composite(ty)) = schema.whole_row_type(alias) {
+            let visible = if original.is_some() {
+                true
+            } else if is_cte(&ty.name)
+                || self.resolution.lookup_mode()
+                    == crate::catalog::resolution::RelationLookupMode::Bound
+            {
+                false
+            } else {
+                let local = crate::expr::quote_ident_with_control(&ty.name, &control)?;
+                self.catalog
+                    .relation_row_type_with_control(&self.resolution, &local, &control)?
+                    .is_some_and(|selected| selected.oid == ty.oid)
+            };
+            RangeOrigin {
+                name: Some(&ty.name),
+                schema: Some(&ty.schema),
+                visible,
+            }
+        } else {
+            RangeOrigin {
+                name: original.as_deref().map(String::as_str),
+                schema: None,
+                visible: original.is_some(),
+            }
+        };
+        RowSchema::with_relation_diagnostic_namespace(&schema, alias, origin, &control)
+    }
+
     pub(in crate::binding) fn bind_relation_source(
         &mut self,
         routines: &dyn RoutineResolution,

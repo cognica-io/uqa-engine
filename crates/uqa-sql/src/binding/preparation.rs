@@ -484,57 +484,63 @@ pub(crate) async fn validate_stored_rule_condition_with_work<
     control: &uqa_core::memory::ProductionControl<'_>,
     work: &mut W,
 ) -> Result<(), SQLError> {
-    let mut scope = SchemaScope::for_analysis_with_control(binding, control)?;
-    scope.scalar_binding = super::ScalarBindingMode::References;
-    scope.preserve_syntax_shape = true;
-    scope.stored_expression_outer = Some(input.clone());
-    scope.stored_whole_rows = whole_rows;
-    let mut outputs = crate::production::Buffer::new(control);
-    let mut analysis = Preparation {
-        routines,
-        scope: &mut scope,
-        parameters: ParameterTypes::fixed_with_control(&[], control)?.with_reference_retention(),
-        schema_expression: (),
-        bound_condition_queries: None,
-    };
-    for query in &expression.subqueries {
-        outputs.push(
-            Some(analysis.query_with_work(query, Some(input), work).await?),
-            control,
-        )?;
-    }
-    let queries = super::type_resolution::BoundConditionQueries {
-        plans: &expression.subqueries,
-        input,
-        schemas: Some(&outputs),
-    };
-    analysis.bound_condition_queries = Some(&queries);
-    analysis
-        .boolean_expression_with_work(
-            &expression.scalar,
+    // Subquery outputs outlive lexical binding. Release the analysis scope
+    // before consuming their fields so cleanup can reuse its coroutine frame.
+    let outputs = {
+        let mut scope = SchemaScope::for_analysis_with_control(binding, control)?;
+        scope.scalar_binding = super::ScalarBindingMode::References;
+        scope.preserve_syntax_shape = true;
+        scope.stored_expression_outer = Some(input.clone());
+        scope.stored_whole_rows = whole_rows;
+        let mut outputs = crate::production::Buffer::new(control);
+        let mut analysis = Preparation {
+            routines,
+            scope: &mut scope,
+            parameters: ParameterTypes::fixed_with_control(&[], control)?
+                .with_reference_retention(),
+            schema_expression: (),
+            bound_condition_queries: None,
+        };
+        for query in &expression.subqueries {
+            outputs.push(
+                Some(analysis.query_with_work(query, Some(input), work).await?),
+                control,
+            )?;
+        }
+        let queries = super::type_resolution::BoundConditionQueries {
+            plans: &expression.subqueries,
             input,
-            &expression.subqueries,
-            "WHERE",
-            work,
-        )
-        .await?;
-    analysis
-        .parameters
-        .collations
-        .validate_expression_with_work(&expression.scalar, work)
-        .await?;
-    control.check()?;
-    drop(analysis);
-    for row in scope.stored_whole_rows.into_iter().flatten() {
-        let mut input = crate::catalog::work::ReferenceWork { control, work };
-        crate::catalog::work::nested!(
-            W::MAY_SUSPEND,
-            control,
-            row.retire_from(control, &mut input)
-        )?;
-    }
+            schemas: Some(&outputs),
+        };
+        analysis.bound_condition_queries = Some(&queries);
+        analysis
+            .boolean_expression_with_work(
+                &expression.scalar,
+                input,
+                &expression.subqueries,
+                "WHERE",
+                work,
+            )
+            .await?;
+        analysis
+            .parameters
+            .collations
+            .validate_expression_with_work(&expression.scalar, work)
+            .await?;
+        control.check()?;
+        drop(analysis);
+        for row in scope.stored_whole_rows.into_iter().flatten() {
+            let mut input = crate::catalog::work::ReferenceWork { control, work };
+            crate::catalog::work::nested!(
+                W::MAY_SUSPEND,
+                control,
+                row.retire_from(control, &mut input)
+            )?;
+        }
+        outputs
+    };
     for output in outputs.into_iter().flatten() {
-        crate::catalog::work::nested!(W::MAY_SUSPEND, control, output.retire_from(control, work))?;
+        output.retire_from(control, work).await?;
     }
     Ok(())
 }

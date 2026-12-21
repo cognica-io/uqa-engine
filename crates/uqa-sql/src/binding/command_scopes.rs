@@ -285,6 +285,7 @@ impl SchemaScope {
         outer: Option<&RowSchema>,
         work: &mut W,
     ) -> Result<(), SQLError> {
+        let values = insert.value_scope(&scopes.target, outer, &self.control())?;
         let InsertPlan {
             columns,
             rows,
@@ -301,7 +302,11 @@ impl SchemaScope {
                 W::MAY_SUSPEND,
                 control,
                 self.bind_query_routines_for_storage_with_work(
-                    routines, source, params, outer, work
+                    routines,
+                    source,
+                    params,
+                    Some(&values),
+                    work
                 )
             )?;
         }
@@ -342,7 +347,7 @@ impl SchemaScope {
         }
         let clauses = [
             ClauseScope::from_expressions(
-                outer.cloned().unwrap_or_default(),
+                values,
                 columns
                     .iter_mut()
                     .flat_map(AssignmentTarget::expressions_mut)

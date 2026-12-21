@@ -21,7 +21,7 @@ use uqa_sql::{
     routines::RoutineResolution,
     semantics::{
         doc_id_value,
-        returning::{expanded_returning_projections, returning_target_schema, ReturningCatalog},
+        returning::{expanded_returning_projections, returning_range_schema, ReturningCatalog},
         returning_expression_schema, returning_schema_for_target, DOC_ID_COLUMN, TABLE_OID_COLUMN,
     },
     SQLError, SQLParam,
@@ -186,7 +186,8 @@ pub fn returning_value_context<S: Clone + 'static>(
     services: ReturningExecutionContext<'_, S>,
     input: ReturningValueProjectionRow<'_>,
 ) -> Result<OwnedPhysicalRow, SQLError> {
-    let target = returning_target_schema(services.catalog, input.table)?;
+    let target =
+        returning_range_schema(services.catalog, input.table, input.target_qualifier, false)?;
     let width = target.len();
     if input.current.len() != width
         || input.old.is_some_and(|row| row.len() != width)
@@ -218,7 +219,8 @@ pub fn returning_value_context<S: Clone + 'static>(
         .with_column_collations(
             (0..columns.len()).map(|position| target.column_collation(position)),
         );
-    let schema = returning_schema_for_target(schema, width, input.aliases);
+    let schema =
+        returning_schema_for_target(schema.with_target_range(&target), width, input.aliases);
     let values = current
         .into_iter()
         .chain(image(input.old))
@@ -276,7 +278,8 @@ pub fn dml_returning_result_with_projections<S: Clone + 'static>(
     rows: ReturningRows,
     affected_rows: u64,
 ) -> Result<crate::mutation::output::MutationOutput, SQLError> {
-    let star_schema = returning_target_schema(services.catalog, shape.table)?;
+    let star_schema =
+        returning_range_schema(services.catalog, shape.table, shape.target_qualifier, false)?;
     let expression_schema = returning_expression_schema(
         &star_schema,
         shape.target_qualifier,
@@ -324,14 +327,9 @@ pub fn returning_row_context<S: Clone + 'static>(
         .column_definitions(table)
         .map_err(|error| dml_storage_error("RETURNING schema lookup", error))?
         .ok_or_else(|| SQLError::UnknownTable(table.to_string()))?;
-    let target = returning_target_schema(services.catalog, table)?;
-    let composite_width = target.len();
-    let (columns, types) = uqa_sql::semantics::target_with_system_columns(&target);
-    let schema = RowSchema::with_qualified_types(target_qualifier, columns.clone(), types)
-        .with_column_collations(
-            (0..columns.len()).map(|position| target.column_collation(position)),
-        );
-    let schema = returning_schema_for_target(schema, composite_width, aliases);
+    let target = returning_range_schema(services.catalog, table, target_qualifier, false)?;
+    let (columns, _) = uqa_sql::semantics::target_with_system_columns(&target);
+    let schema = returning_expression_schema(&target, target_qualifier, aliases, None);
     let current_values = returning_image_values(services, Some(current), &columns, &definitions)?;
     let old_values = returning_image_values(services, images.old.as_ref(), &columns, &definitions)?;
     let new_values = returning_image_values(services, images.new.as_ref(), &columns, &definitions)?;

@@ -338,3 +338,16 @@ fn row_locking_distinguishes_a_join_alias_from_its_inputs() {
     assert_eq!(error.sqlstate(), Some("0A000"));
     assert_eq!(error.to_string(), "FOR UPDATE cannot be applied to a join");
 }
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn range_alias_visibility_matches_postgresql(#[case] provider: usize) {
+    crate::verify_with_reopen(
+        provider,
+        include_str!("../../../../tests/parity/pg18/range_alias_visibility.expected.json"),
+        crate::reopen_at_marker(),
+    );
+}

@@ -285,6 +285,16 @@ impl CommandPlan {
         }
     }
 
+    pub fn target_alias(&self) -> Option<&str> {
+        match self {
+            Self::Insert(plan) => plan.target_alias.as_deref(),
+            Self::Update(plan) => plan.target_alias.as_deref(),
+            Self::Delete(plan) => plan.target_alias.as_deref(),
+            Self::Merge(plan) => plan.target_alias.as_deref(),
+            _ => None,
+        }
+    }
+
     pub fn target_qualifier(&self) -> Option<&str> {
         match self {
             Self::Insert(plan) => Some(&plan.target_qualifier),

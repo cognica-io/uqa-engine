@@ -23,10 +23,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let subqueries = command.scalar_subqueries();
         match command {
             CommandPlan::Insert(insert) => {
-                let empty = RowSchema::default();
-                let values = outer.unwrap_or(&empty);
+                let values = insert.value_scope(target, outer, &self.scope.control())?;
                 if let Some(query) = &insert.source {
-                    self.query(query, outer)?;
+                    self.query(query, Some(&values))?;
                 }
                 self.operand_references(
                     insert
@@ -34,7 +33,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                         .iter()
                         .flat_map(AssignmentTarget::expressions)
                         .chain(insert.rows.iter().flatten()),
-                    values,
+                    &values,
                     subqueries,
                 )?;
                 if let Some(conflict) = &insert.on_conflict {

@@ -4,12 +4,92 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
+use super::super::RangeOrigin;
 use super::{
     boxed_text, inline, namespaces, Arc, Denial, LateralRestrictions, ProductionControl,
-    ProductionMap, ProductionVec, RowSchema, SQLError, Selection,
+    ProductionMap, ProductionVec, RowSchema, SQLError, Selection, UnavailableQualifier,
 };
 
+impl<'a, 'c> Selection<'a, 'c> {
+    fn hide_alias(
+        &mut self,
+        entry: &'a super::DiagnosticNamespace,
+        lateral: bool,
+    ) -> Result<(), SQLError> {
+        if let Some(original) = entry.original.as_deref() {
+            if self.unavailable_qualifiers.get(original).is_none() {
+                self.unavailable_qualifiers.insert_copy(
+                    original,
+                    UnavailableQualifier::Aliased {
+                        alias: &entry.name,
+                        schema: entry.schema.as_deref(),
+                        visible: entry.visible,
+                        lateral,
+                    },
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    fn hide_columns(
+        &mut self,
+        namespace: &'a str,
+        columns: impl Iterator<Item = &'a str>,
+        hint: bool,
+        control: &ProductionControl<'c>,
+    ) -> Result<(), SQLError> {
+        let mut seen = ProductionMap::new(*control);
+        for column in columns {
+            if seen.insert_copy(column, ())?.is_some() {
+                self.unavailable_ambiguous_columns.insert_copy(column, ())?;
+            } else {
+                self.append_unavailable(column, namespace, hint)?;
+            }
+        }
+        Ok(())
+    }
+}
+
 impl RowSchema {
+    /// Preserve a hidden relation's names without adding value slots, including
+    /// its original name when a diagnostic must point to its range alias.
+    pub(crate) fn with_unavailable_relation(
+        input: &Self,
+        relation: &Self,
+        qualifier: &str,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        let original = relation
+            .index
+            .cold
+            .lateral_restrictions
+            .as_deref()
+            .and_then(|scope| {
+                scope
+                    .namespaces
+                    .iter()
+                    .find(|entry| entry.name.as_ref() == qualifier)
+            });
+        let mut selected = Selection::new(input, control)?;
+        selected
+            .unavailable_qualifiers
+            .insert_copy(qualifier, UnavailableQualifier::Range { lateral: false })?;
+        if let Some(entry) = original {
+            selected.hide_alias(entry, false)?;
+        }
+        selected.hide_columns(
+            qualifier,
+            relation
+                .identities()
+                .iter()
+                .map(|identity| identity.column()),
+            false,
+            control,
+        )?;
+        input.with_restrictions_with_control(selected.finish(control)?, control)
+    }
+
     pub(in crate::schema) fn joined_diagnostic_names_with_control(
         left: &Self,
         right: &Self,
@@ -123,28 +203,24 @@ impl RowSchema {
             let target = denied.is_some_and(|denied| {
                 denied.qualifiers.get(qualifier) == Some(&Denial::MutationTarget)
             });
-            selected
-                .unavailable_qualifiers
-                .insert_copy(qualifier, lateral_hint && !target)?;
+            selected.unavailable_qualifiers.insert_copy(
+                qualifier,
+                UnavailableQualifier::Range {
+                    lateral: lateral_hint && !target,
+                },
+            )?;
         }
         if let Some(denied) = denied {
             for namespace in &denied.namespaces {
                 let target =
                     denied.qualifiers.get(&namespace.name) == Some(&Denial::MutationTarget);
-                let mut seen = ProductionMap::new(*control);
-                for column in &namespace.columns {
-                    if seen.insert_copy(column.as_ref(), ())?.is_some() {
-                        selected
-                            .unavailable_ambiguous_columns
-                            .insert_copy(column.as_ref(), ())?;
-                    } else {
-                        selected.append_unavailable(
-                            column,
-                            &namespace.name,
-                            lateral_hint && !target,
-                        )?;
-                    }
-                }
+                selected.hide_alias(namespace, lateral_hint && !target)?;
+                selected.hide_columns(
+                    &namespace.name,
+                    namespace.columns.iter().map(AsRef::as_ref),
+                    lateral_hint && !target,
+                    control,
+                )?;
             }
         }
         input.with_restrictions_with_control(selected.finish(control)?, control)
@@ -154,19 +230,34 @@ impl RowSchema {
         namespace: &str,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
-        Self::with_named_diagnostic_namespace_with_control(input, namespace, false, control)
+        Self::with_relation_diagnostic_namespace(input, namespace, RangeOrigin::default(), control)
+    }
+    pub(crate) fn with_relation_diagnostic_namespace(
+        input: &Self,
+        namespace: &str,
+        origin: RangeOrigin<'_>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        Self::with_named_diagnostic_namespace_with_control(input, namespace, false, origin, control)
     }
     pub(crate) fn with_join_diagnostic_namespace_with_control(
         input: &Self,
         namespace: &str,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
-        Self::with_named_diagnostic_namespace_with_control(input, namespace, true, control)
+        Self::with_named_diagnostic_namespace_with_control(
+            input,
+            namespace,
+            true,
+            RangeOrigin::default(),
+            control,
+        )
     }
     fn with_named_diagnostic_namespace_with_control(
         input: &Self,
         namespace: &str,
         joined: bool,
+        origin: RangeOrigin<'_>,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
         let mut selected = Selection::new(input, control)?;
@@ -174,7 +265,7 @@ impl RowSchema {
         for identity in input.identities() {
             columns.push_produced(boxed_text(identity.column(), control)?)?;
         }
-        let namespace = namespaces::produce(namespace, columns, control)?;
+        let namespace = namespaces::produce(input, namespace, columns, origin, control)?;
         selected.namespaces = ProductionVec::new(*control);
         selected
             .namespaces

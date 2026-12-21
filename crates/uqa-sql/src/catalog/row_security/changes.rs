@@ -7,13 +7,17 @@
 use super::{
     PolicyDefinitionChange, PolicyRoles, StoredPolicyPredicate, StoredRowPolicy, TableRowSecurity,
 };
-use crate::{ast::RowPolicyAction, SQLError, SQLNotice};
+use crate::{
+    ast::RowPolicyAction,
+    catalog::resolution::{AttachedObject::Policy, AttachmentTarget},
+    SQLError, SQLNotice,
+};
 
 impl TableRowSecurity {
     /// Change a locked table's definitions after its predicates and recipients have been bound.
     pub fn change_policy(
         &mut self,
-        table: &str,
+        target: AttachmentTarget<'_>,
         name: String,
         action: RowPolicyAction<StoredPolicyPredicate>,
         roles: Option<PolicyRoles>,
@@ -21,7 +25,7 @@ impl TableRowSecurity {
         notice: impl FnOnce(SQLNotice),
     ) -> Result<bool, SQLError> {
         let position = self.policies.iter().position(|policy| policy.name == name);
-        let missing = || missing_policy(table, &name);
+        let missing = || Policy.undefined(&name, target.relation);
         match action {
             RowPolicyAction::Create {
                 command,
@@ -29,7 +33,7 @@ impl TableRowSecurity {
                 clauses,
             } => {
                 if position.is_some() {
-                    return Err(duplicate_policy(table, &name));
+                    return Err(Policy.duplicate(&name, target.relation));
                 }
                 self.policies.push(StoredRowPolicy {
                     oid: allocate()?,
@@ -56,46 +60,19 @@ impl TableRowSecurity {
             }
             RowPolicyAction::Rename(new) => {
                 if self.policies.iter().any(|policy| policy.name == new) {
-                    return Err(duplicate_policy(table, &new));
+                    return Err(Policy.duplicate(&new, target.relation));
                 }
                 self.policies[position.ok_or_else(missing)?].name = new;
             }
             RowPolicyAction::Drop { if_exists, .. } => {
                 let Some(position) = position else {
-                    return missing_drop_policy(table, &name, if_exists, notice).map(|()| false);
+                    return Policy
+                        .missing_drop(target, &name, if_exists, notice)
+                        .map(|()| false);
                 };
                 self.policies.remove(position);
             }
         }
         Ok(true)
-    }
-}
-
-pub fn missing_drop_policy(
-    table: &str,
-    name: &str,
-    if_exists: bool,
-    notice: impl FnOnce(SQLNotice),
-) -> Result<(), SQLError> {
-    if !if_exists {
-        return Err(missing_policy(table, name));
-    }
-    notice(SQLNotice::notice(format!(
-        "policy \"{name}\" for relation \"{table}\" does not exist, skipping"
-    )));
-    Ok(())
-}
-
-fn duplicate_policy(table: &str, name: &str) -> SQLError {
-    SQLError::Routine {
-        sqlstate: "42710".into(),
-        message: format!("policy \"{name}\" for table \"{table}\" already exists"),
-    }
-}
-
-fn missing_policy(table: &str, name: &str) -> SQLError {
-    SQLError::Routine {
-        sqlstate: "42704".into(),
-        message: format!("policy \"{name}\" for table \"{table}\" does not exist"),
     }
 }

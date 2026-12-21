@@ -184,7 +184,11 @@ pub fn target_row_for_storage_optional_with_metadata(
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(OwnedPhysicalRow::new(
-        RowSchema::with_qualified_types(qualifier, columns, types),
+        RowSchema::with_qualified_types(qualifier, columns, types).with_mutation_range(
+            qualifier,
+            context.relations.target_row_type(table)?,
+            false,
+        ),
         PhysicalRow::from_values(values),
     ))
 }

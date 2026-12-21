@@ -48,3 +48,16 @@ fn grouped_predicates_and_case_expressions_match_postgresql(#[case] provider: us
         include_str!("../../../../tests/parity/pg18/grouped_predicates.expected.json"),
     );
 }
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_key_value(2)]
+#[case::redb(3)]
+fn aggregate_dependencies_keep_their_grouping_targets(#[case] provider: usize) {
+    crate::verify_with_reopen(
+        provider,
+        include_str!("../../../../tests/parity/pg18/grouping_dependencies.expected.json"),
+        crate::reopen_at_marker(),
+    );
+}

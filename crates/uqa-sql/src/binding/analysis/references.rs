@@ -82,13 +82,14 @@ fn validate_expression_inner(
             validate_qualified_column(schema, fallback, qualifier, column)
         }
         ScalarExpr::QualifiedStar(qualifier) => {
-            if schema.has_qualifier(qualifier) {
+            if schema.has_range(qualifier.namespace(), qualifier) {
                 schema.require_lateral_qualifier(qualifier)?;
             } else if let Some(fallback) = fallback {
                 fallback.require_lateral_qualifier(qualifier)?;
             }
-            if schema.has_qualifier(qualifier)
-                || fallback.is_some_and(|fallback| fallback.has_qualifier(qualifier))
+            if schema.has_range(qualifier.namespace(), qualifier)
+                || fallback
+                    .is_some_and(|fallback| fallback.has_range(qualifier.namespace(), qualifier))
             {
                 Ok(())
             } else if rule_event.is_some_and(|event| {
@@ -100,7 +101,7 @@ fn validate_expression_inner(
                     ),
                 )
             } else {
-                Err(schema.unknown_qualifier(qualifier, fallback))
+                Err(schema.unknown_range(qualifier.namespace(), qualifier, fallback))
             }
         }
         ScalarExpr::Func {

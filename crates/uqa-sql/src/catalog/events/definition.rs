@@ -110,27 +110,6 @@ impl EventAnalysisContext<'_> {
 #[cfg(test)]
 mod tests;
 
-pub fn duplicate_object(kind: &str, name: &str, table: &str) -> SQLError {
-    SQLError::Routine {
-        sqlstate: "42710".into(),
-        message: format!("{kind} \"{name}\" for relation \"{table}\" already exists"),
-    }
-}
-
-pub fn undefined_object(kind: &str, name: &str, table: &str) -> SQLError {
-    SQLError::Routine {
-        sqlstate: "42704".into(),
-        message: format!("{kind} \"{name}\" for table \"{table}\" does not exist"),
-    }
-}
-
-pub fn undefined_rule(name: &str, relation: &str) -> SQLError {
-    SQLError::Routine {
-        sqlstate: "42704".into(),
-        message: format!("rule \"{name}\" for relation \"{relation}\" does not exist"),
-    }
-}
-
 pub mod lookup;
 
 pub mod dependents;

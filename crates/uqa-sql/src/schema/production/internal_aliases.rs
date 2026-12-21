@@ -23,24 +23,10 @@ impl RowSchema {
             .physical_width()
             .checked_sub(trailing.physical_width())
             .expect("trailing internal-alias scope exceeds input row width");
-        for (column, slot) in &trailing.index.executor_attributes {
-            control.check()?;
-            if let Some(previous) = input.index.executor_attributes.get(column) {
-                assert_eq!(
-                    *previous,
-                    shifted(*slot, offset),
-                    "structural identity moved between row scopes"
-                );
-            }
-        }
-        for (column, ty) in &trailing.index.cold.executor_attribute_types {
-            control.check()?;
-            if let Some(previous) = input.index.cold.executor_attribute_types.get(column) {
-                assert_eq!(
-                    previous, ty,
-                    "structural identity type changed between row scopes"
-                );
-            }
+        // A nested lookup often receives the same outer identities already
+        // installed by the enclosing scope. Share their admitted layout.
+        if !aliases_change_layout(input, trailing, offset, control)? {
+            return Ok(input.clone());
         }
         let mut metadata = super::copy::metadata(input, control)?;
         metadata.internal = SchemaMap::from_produced(
@@ -116,6 +102,40 @@ impl RowSchema {
         }
         super::copy::with_metadata(input, metadata, control)
     }
+}
+
+fn aliases_change_layout(
+    input: &RowSchema,
+    trailing: &RowSchema,
+    offset: usize,
+    control: &ProductionControl<'_>,
+) -> Result<bool, SQLError> {
+    let mut changed = false;
+    for (column, slot) in &trailing.index.executor_attributes {
+        control.check()?;
+        if let Some(previous) = input.index.executor_attributes.get(column) {
+            assert_eq!(
+                *previous,
+                shifted(*slot, offset),
+                "structural identity moved between row scopes"
+            );
+        } else {
+            changed = true;
+        }
+    }
+    for (column, ty) in &trailing.index.cold.executor_attribute_types {
+        control.check()?;
+        if let Some(previous) = input.index.cold.executor_attribute_types.get(column) {
+            assert_eq!(
+                previous, ty,
+                "structural identity type changed between row scopes"
+            );
+            changed |= input.internal_collation(*column) != trailing.internal_collation(*column);
+        } else {
+            changed = true;
+        }
+    }
+    Ok(changed)
 }
 
 fn shifted(slot: usize, offset: usize) -> usize {
