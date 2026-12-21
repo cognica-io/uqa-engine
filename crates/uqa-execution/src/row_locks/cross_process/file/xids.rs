@@ -86,6 +86,10 @@ impl FileLockCoordinator {
         assigned
     }
 
+    pub(in crate::row_locks) fn read_next_xid(&self) -> Result<u32, String> {
+        self.with_xid_allocator(|xids| self.read_xid_cursor(xids).map(|(next, _)| next))
+    }
+
     pub(in crate::row_locks) fn transaction_snapshot_xmin(&self) -> Result<u32, String> {
         self.with_xid_allocator(|xids| {
             let (next, _) = self.read_xid_cursor(xids)?;

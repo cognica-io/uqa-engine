@@ -10,6 +10,7 @@ use std::fmt::Write as _;
 
 use uqa_core::Value;
 use uqa_sql::ast::{BinaryOp, ColumnType, Expr, FunctionBinding, FunctionDispatch};
+use uqa_sql::catalog::operators::OperatorGrouping;
 use uqa_sql::ir::ScalarExpr;
 use uqa_sql::plan::QueryPlan;
 
@@ -50,6 +51,9 @@ impl Deparser<'_> {
             ScalarExpr::InternalColumn(_) => Err(SQLError::Internal(
                 "executor-only column reached view SQL reconstruction".into(),
             )),
+            ScalarExpr::Literal(value @ Value::BitString(_)) => {
+                self.resolved_literal(value, &ColumnType::Bit(None))
+            }
             ScalarExpr::Literal(value) => literal(value),
             ScalarExpr::TypedLiteral { value, ty, .. } => self.typed_literal(value, ty),
             ScalarExpr::Collated { expr, .. } => self.expression(expr, scope, subqueries),
@@ -61,7 +65,7 @@ impl Deparser<'_> {
             ScalarExpr::UnaryMinus(inner) => self.unary_minus(inner, scope, subqueries),
             ScalarExpr::IsNull { expr, negated } => Ok(self.parenthesize(format!(
                 "{} IS {}NULL",
-                self.operand(expr, 80, false, scope, subqueries)?,
+                self.operand(expr, Grouping::Nested, false, scope, subqueries)?,
                 if *negated { "NOT " } else { "" }
             ))),
             ScalarExpr::Between { expr, low, high } => {
@@ -188,7 +192,7 @@ impl Deparser<'_> {
         };
         Ok(self.parenthesize(format!(
             "{} COLLATE {name}",
-            self.operand(clause.argument, 75, false, scope, subqueries)?
+            self.operand(clause.argument, Grouping::Nested, false, scope, subqueries)?
         )))
     }
 
@@ -200,9 +204,9 @@ impl Deparser<'_> {
         subqueries: &[QueryPlan],
     ) -> Result<String, SQLError> {
         let (operator, precedence) = if conjunction {
-            (" AND ", 20)
+            (" AND ", Grouping::And)
         } else {
-            (" OR ", 10)
+            (" OR ", Grouping::Or)
         };
         let expressions = items
             .iter()
@@ -222,7 +226,7 @@ impl Deparser<'_> {
         }
         Ok(self.parenthesize(format!(
             "- {}",
-            self.operand(inner, 70, false, scope, subqueries)?
+            self.operand(inner, Grouping::Nested, false, scope, subqueries)?
         )))
     }
 
@@ -250,22 +254,60 @@ impl Deparser<'_> {
     fn operand(
         &self,
         expression: &ScalarExpr,
-        parent: u8,
+        parent: Grouping,
         right: bool,
         scope: &Scope,
         subqueries: &[QueryPlan],
     ) -> Result<String, SQLError> {
         let rendered = self.expression(expression, scope, subqueries)?;
-        let precedence = precedence(expression);
         Ok(
-            if self.pretty
-                && (precedence < parent || (right && precedence == parent && parent >= 40))
-            {
+            if self.pretty && !self.grouping(expression)?.simple_under(parent, right) {
                 format!("({rendered})")
             } else {
                 rendered
             },
         )
+    }
+
+    fn grouping(&self, expression: &ScalarExpr) -> Result<Grouping, SQLError> {
+        use FunctionDispatch as D;
+        Ok(match expression {
+            ScalarExpr::Collated { expr, .. } => return self.grouping(expr),
+            ScalarExpr::Func {
+                binding: Some(binding),
+                ..
+            } => {
+                if let Some((row, visible)) = self.operator_form(binding)? {
+                    if !matches!(binding.dispatch, Some(D::AnyOperator | D::AllOperator)) {
+                        return Ok(Self::operator_grouping(row, visible));
+                    }
+                }
+                match binding.dispatch {
+                    Some(D::NumericOperator(op)) => Grouping::Operator(op.into()),
+                    Some(D::Collate { .. } | D::AnyOperator | D::AllOperator) => Grouping::Nested,
+                    Some(
+                        D::ValueNullTest { .. }
+                        | D::BooleanTest(_)
+                        | D::IsDistinct
+                        | D::ValueIsDistinct
+                        | D::JSONExtract { .. },
+                    ) => Grouping::GENERIC,
+                    Some(D::RowDistinct) => Grouping::Or,
+                    Some(D::DistinctNot) => Grouping::Not,
+                    _ if binary_function_operator(Some(binding)).is_some() => Grouping::GENERIC,
+                    _ => Grouping::Atom,
+                }
+            }
+            ScalarExpr::Or(_) => Grouping::Or,
+            ScalarExpr::And(_) | ScalarExpr::Between { .. } => Grouping::And,
+            ScalarExpr::Not(_) => Grouping::Not,
+            ScalarExpr::Binary { op, .. } => Grouping::Operator((*op).into()),
+            ScalarExpr::InList { list, .. } if list.len() != 1 => Grouping::Nested,
+            ScalarExpr::UnaryMinus(_) | ScalarExpr::IsNull { .. } | ScalarExpr::InList { .. } => {
+                Grouping::GENERIC
+            }
+            _ => Grouping::Atom,
+        })
     }
 
     fn binary(
@@ -276,7 +318,7 @@ impl Deparser<'_> {
         scope: &Scope,
         subqueries: &[QueryPlan],
     ) -> Result<String, SQLError> {
-        let precedence = operator_precedence(op);
+        let precedence = Grouping::Operator(op.into());
         let left = self.operand(lhs, precedence, false, scope, subqueries)?;
         let right = self.operand(rhs, precedence, true, scope, subqueries)?;
         Ok(self.parenthesize(format!("{left} {} {right}", op.sql())))
@@ -303,7 +345,7 @@ impl Deparser<'_> {
                 subqueries,
             );
         }
-        let left = self.operand(expr, 40, false, scope, subqueries)?;
+        let left = self.operand(expr, Grouping::Nested, false, scope, subqueries)?;
         Ok(self.parenthesize(format!(
             "{left} {} (ARRAY[{}])",
             if negated { "<> ALL" } else { "= ANY" },
@@ -376,7 +418,7 @@ impl Deparser<'_> {
         if self.pretty {
             Ok(format!(
                 "{}::{display}",
-                self.operand(expr, 80, false, scope, subqueries)?
+                self.operand(expr, Grouping::Nested, false, scope, subqueries)?
             ))
         } else {
             Ok(format!("({value})::{display}"))
@@ -434,7 +476,7 @@ impl Deparser<'_> {
         };
         Ok(self.parenthesize(format!(
             "{} {operator}",
-            self.operand(argument, 80, false, scope, subqueries)?
+            self.operand(argument, Grouping::Nested, false, scope, subqueries)?
         )))
     }
 
@@ -450,7 +492,7 @@ impl Deparser<'_> {
         };
         Ok(self.parenthesize(format!(
             "{} {}",
-            self.operand(argument, 80, false, scope, subqueries)?,
+            self.operand(argument, Grouping::Nested, false, scope, subqueries)?,
             test.label(),
         )))
     }
@@ -522,11 +564,11 @@ impl Deparser<'_> {
             _ => {}
         }
         if let [left, right] = args {
-            if let Some((operator, precedence)) = binary_function_operator(binding) {
+            if let Some(operator) = binary_function_operator(binding) {
                 return Ok(self.parenthesize(format!(
                     "{} {operator} {}",
-                    self.operand(left, precedence, false, scope, subqueries)?,
-                    self.operand(right, precedence, true, scope, subqueries)?
+                    self.operand(left, Grouping::GENERIC, false, scope, subqueries)?,
+                    self.operand(right, Grouping::GENERIC, true, scope, subqueries)?
                 )));
             }
         }
@@ -678,7 +720,7 @@ impl Deparser<'_> {
     ) -> Result<String, SQLError> {
         Ok(self.parenthesize(format!(
             "NOT {}",
-            self.operand(inner, 30, false, scope, subqueries)?
+            self.operand(inner, Grouping::Not, false, scope, subqueries)?
         )))
     }
 
@@ -700,28 +742,36 @@ impl Deparser<'_> {
         else {
             unreachable!()
         };
-        if *order_syntax == uqa_sql::ast::FunctionCallSyntax::Extract {
-            let [field, source] = args.as_slice() else {
-                return Err(SQLError::Internal("EXTRACT requires two operands".into()));
-            };
-            let mut field = field;
-            while let ScalarExpr::Cast { expr, .. } = field {
-                field = expr;
-            }
-            let (ScalarExpr::Literal(Value::Str(field))
-            | ScalarExpr::TypedLiteral {
-                value: Value::Str(field),
-                ..
-            }) = field
-            else {
-                return Err(SQLError::Internal(
-                    "EXTRACT field is not a text constant".into(),
-                ));
-            };
-            return Ok(format!(
-                "EXTRACT({field} FROM {})",
-                self.expression(source, scope, subqueries)?
-            ));
+        let spelling = order_syntax.rendering(binding.as_ref());
+        if spelling.is_sql_syntax() {
+            return uqa_sql::render::standard_function_sql(
+                spelling,
+                args,
+                |source| {
+                    use uqa_sql::ast::FunctionCallSyntax as S;
+                    if matches!(spelling, S::IsNormalized | S::TimeZone) {
+                        self.operand(source, Grouping::Nested, false, scope, subqueries)
+                    } else {
+                        self.expression(source, scope, subqueries)
+                    }
+                },
+                |mut field| {
+                    while let ScalarExpr::Cast { expr, .. } = field {
+                        field = expr;
+                    }
+                    match field {
+                        ScalarExpr::Literal(Value::Str(value))
+                        | ScalarExpr::TypedLiteral {
+                            value: Value::Str(value),
+                            ..
+                        } => Ok(value.as_str()),
+                        _ => Err(SQLError::Internal(
+                            "SQL syntax operand is not a text constant".into(),
+                        )),
+                    }
+                },
+                false,
+            );
         }
         let mut rendered = self.function(name, binding.as_ref(), args, scope, subqueries)?;
         if *distinct {
@@ -892,119 +942,44 @@ pub(super) fn type_name(ty: &str) -> String {
     ColumnType::from_sql_name(ty).map_or_else(|_| ty.to_string(), |resolved| resolved.sql_name())
 }
 
-fn precedence(expression: &ScalarExpr) -> u8 {
-    if let ScalarExpr::Collated { expr, .. } = expression {
-        return precedence(expr);
-    }
-    // IS predicates bind below comparison operators and above NOT.
-    match expression {
-        ScalarExpr::Func {
-            binding: Some(binding),
-            ..
-        } if binding.operator_oid().is_some() => 0,
-        // PostgreSQL's isSimpleNode keeps a CollateExpr parenthesized when used as an operand.
-        ScalarExpr::Func {
-            binding: Some(binding),
-            ..
-        } if matches!(binding.dispatch, Some(FunctionDispatch::Collate { .. })) => 0,
-        ScalarExpr::Func {
-            binding: Some(binding),
-            ..
-        } if matches!(
-            binding.dispatch,
-            Some(uqa_sql::ast::FunctionDispatch::NumericOperator(_))
-        ) =>
-        {
-            let Some(uqa_sql::ast::FunctionDispatch::NumericOperator(operator)) = binding.dispatch
-            else {
-                unreachable!()
-            };
-            numeric_operator_precedence(operator)
+#[derive(Clone, Copy)]
+enum Grouping {
+    Atom,
+    Operator(OperatorGrouping),
+    Or,
+    And,
+    Not,
+    Nested,
+}
+
+impl Grouping {
+    const GENERIC: Self = Self::Operator(OperatorGrouping::Other);
+
+    /// `PostgreSQL` treats operators and Boolean expressions as separate
+    /// families. A comparison never inherits arithmetic precedence.
+    fn simple_under(self, parent: Self, right: bool) -> bool {
+        match (self, parent) {
+            (Self::Atom, _)
+            | (Self::Operator(_), Self::Or | Self::And | Self::Not)
+            | (Self::Or, Self::Or)
+            | (Self::And | Self::Not, Self::And | Self::Or) => true,
+            (Self::Operator(child), Self::Operator(parent)) => parent.permits(child, right),
+            _ => false,
         }
-        ScalarExpr::Func {
-            binding: Some(binding),
-            ..
-        } if matches!(
-            binding.dispatch,
-            Some(
-                uqa_sql::ast::FunctionDispatch::IsDistinct
-                    | uqa_sql::ast::FunctionDispatch::ValueIsDistinct
-                    | uqa_sql::ast::FunctionDispatch::ValueNullTest { .. }
-                    | uqa_sql::ast::FunctionDispatch::BooleanTest(_)
-            )
-        ) =>
-        {
-            35
-        }
-        // `isSimpleNode` retains operand parentheses around quantified comparisons and non-arithmetic JSON operators.
-        ScalarExpr::Func {
-            binding: Some(binding),
-            ..
-        } if matches!(
-            binding.dispatch,
-            Some(
-                uqa_sql::ast::FunctionDispatch::AnyOperator
-                    | uqa_sql::ast::FunctionDispatch::AllOperator
-                    | uqa_sql::ast::FunctionDispatch::JSONExtract { .. }
-            )
-        ) =>
-        {
-            0
-        }
-        ScalarExpr::Func {
-            binding: Some(binding),
-            ..
-        } if binding.dispatch == Some(FunctionDispatch::RowDistinct) => 10,
-        ScalarExpr::Func {
-            binding: Some(binding),
-            ..
-        } if binding.dispatch == Some(FunctionDispatch::DistinctNot) => 30,
-        ScalarExpr::Func { binding, args, .. } if args.len() == 2 => {
-            binary_function_operator(binding.as_ref()).map_or(100, |(_, precedence)| precedence)
-        }
-        ScalarExpr::InList { list, .. } if list.len() > 1 => 0,
-        ScalarExpr::Or(_) => 10,
-        ScalarExpr::And(_) | ScalarExpr::Between { .. } => 20,
-        ScalarExpr::Not(_) => 30,
-        ScalarExpr::Binary { op, .. } => operator_precedence(*op),
-        ScalarExpr::IsNull { .. } => 35,
-        ScalarExpr::InList { .. } => 40,
-        ScalarExpr::UnaryMinus(_) => 0,
-        ScalarExpr::Cast { .. } => 80,
-        _ => 100,
     }
 }
 
-fn numeric_operator_precedence(operator: uqa_sql::ast::NumericOperator) -> u8 {
-    // PostgreSQL only simplifies nested binary +, -, *, / and % operators.
-    // Prefix, power and bitwise operators retain parentheses as operands.
-    if operator == uqa_sql::ast::NumericOperator::Modulo {
-        60
-    } else {
-        0
-    }
-}
-
-fn operator_precedence(op: BinaryOp) -> u8 {
-    match op {
-        BinaryOp::Add | BinaryOp::Subtract => 50,
-        BinaryOp::Multiply | BinaryOp::Divide => 60,
-        _ => 40,
-    }
-}
-
-/// The operator and its precedence that a function of two arguments prints as.
-fn binary_function_operator(binding: Option<&FunctionBinding>) -> Option<(&'static str, u8)> {
+fn binary_function_operator(binding: Option<&FunctionBinding>) -> Option<&'static str> {
     if let Some(FunctionDispatch::Pattern { operator, .. }) =
         binding.and_then(|binding| binding.dispatch)
     {
-        return Some((operator.symbol(), 40));
+        return Some(operator.symbol());
     }
     if binding
         .and_then(|binding| binding.dispatch)
         .is_some_and(FunctionDispatch::is_concatenation)
     {
-        return Some(("||", 45));
+        return Some("||");
     }
     None
 }

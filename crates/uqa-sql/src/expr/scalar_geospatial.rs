@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Point, distance, containment, and temporal-overlap built-ins.
+//! Point, distance and containment built-ins.
 
 use super::conversion::to_f64_with_control;
 use super::{point_xy, Result, SQLError, Value};
@@ -18,13 +18,7 @@ pub(super) fn eval_geospatial_functions_with_control(
     args: &[Value],
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>>> {
-    const NAMES: &[&str] = &[
-        POINT_NAME,
-        "st_distance",
-        "st_within",
-        "st_dwithin",
-        "overlaps",
-    ];
+    const NAMES: &[&str] = &[POINT_NAME, "st_distance", "st_within", "st_dwithin"];
     if !NAMES.contains(&name) {
         return None;
     }
@@ -73,7 +67,6 @@ pub(super) fn eval_geospatial_functions_with_control(
                 };
                 Value::Bool(d <= radius)
             }
-            "overlaps" => return super::time::overlaps(args, None, control),
             _ => unreachable!("function family membership was checked before dispatch"),
         };
         Ok(control.finish(value, control.empty_reservation())?)

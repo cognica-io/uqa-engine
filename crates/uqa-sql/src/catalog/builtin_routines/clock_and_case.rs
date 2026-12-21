@@ -27,12 +27,6 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(870, "lower", "i", 25, &[25], "lower"),
     routine(871, "upper", "i", 25, &[25], "upper"),
     routine(872, "initcap", "i", 25, &[25], "initcap"),
-    routine(875, "ltrim", "i", 25, &[25, 25], "ltrim"),
-    routine(876, "rtrim", "i", 25, &[25, 25], "rtrim"),
-    routine(881, "ltrim", "i", 25, &[25], "ltrim1"),
-    routine(882, "rtrim", "i", 25, &[25], "rtrim1"),
-    routine(884, "btrim", "i", 25, &[25, 25], "btrim"),
-    routine(885, "btrim", "i", 25, &[25], "btrim1"),
     routine(1610, "pi", "i", 701, &[], "dpi"),
     routine(
         320,

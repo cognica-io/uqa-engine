@@ -8,9 +8,13 @@ use super::*;
 use uqa_core::{memory::MemoryBudget, CancellationToken, DecimalValue, TemporalValue};
 
 fn evaluate(name: &str, args: &[Value], control: &ProductionControl<'_>) -> Produced<Value> {
-    eval_geospatial_functions_with_control(name, args, control)
-        .unwrap()
-        .unwrap()
+    crate::expr::scalar_dispatch::eval_generated_scalar_function(
+        name,
+        args,
+        control,
+        crate::ast::FunctionBinding::selected_input_collation(None),
+    )
+    .unwrap()
 }
 
 #[test]
@@ -127,16 +131,26 @@ fn geospatial_producers_observe_original_and_invoking_cancellation() {
             "st_dwithin",
             "overlaps",
         ] {
-            let error = eval_geospatial_functions_with_control(
+            let error = crate::expr::scalar_dispatch::eval_generated_scalar_function(
                 name,
                 &[Value::Int(0), Value::Int(0)],
                 &control,
+                crate::ast::FunctionBinding::selected_input_collation(None),
             )
-            .unwrap()
             .unwrap_err();
             assert_eq!(error.sqlstate(), Some("57014"));
             assert_eq!(budget.used(), 0);
         }
+        let endpoints = [Value::Null, Value::Null, Value::Null, Value::Null];
+        let error = crate::expr::scalar_dispatch::eval_generated_scalar_function(
+            "overlaps",
+            &endpoints,
+            &control,
+            crate::ast::FunctionBinding::selected_input_collation(None),
+        )
+        .unwrap_err();
+        assert_eq!(error.sqlstate(), Some("57014"));
+        assert_eq!(budget.used(), 0);
         assert!(eval_geospatial_functions_with_control("unrelated", &[], &control).is_none());
     }
 }

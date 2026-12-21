@@ -274,6 +274,68 @@ SELECT length('é') AS characters,
        bit_length(decode('00ff10', 'hex')) AS raw_bits;
 ```
 
+### SQL function notation
+
+```sql
+POSITION(needle IN source)
+OVERLAY(source PLACING replacement FROM start [FOR count])
+TRIM([BOTH | LEADING | TRAILING] [characters] FROM source)
+SUBSTRING(source FROM start [FOR count])
+```
+
+Positions start at one. Use matching text, byte strings or bit strings with `POSITION` and `OVERLAY`. Positions count characters, bytes or bits respectively. `POSITION` returns the first matching position as an integer, or zero when the value is absent. `OVERLAY` replaces `count` units, defaulting to the length of the replacement, and returns `text`, `bytea` or `bit`. A start past the end appends the replacement.
+
+`TRIM` removes any run of characters from the specified set at both ends unless you select one end. The default set contains only a space. Character inputs return `text`. For `bytea`, supply the set of bytes explicitly. The result is `bytea`. These string operations return NULL for a NULL argument. An `OVERLAY` start below one raises `22011`. Overflow in the ending position raises `22003`.
+
+A stored expression retains its call notation. For example, `TRIM(LEADING '0' FROM code)` and `ltrim(code, '0')` use the same text overload. The view definition shows which form you wrote. This distinction also applies to `AT TIME ZONE`, `AT LOCAL`, `OVERLAPS`, `COLLATION FOR`, `EXTRACT` and the normalization forms below. The selected `SUBSTRING` overload determines whether the definition shows integer offsets, a regular expression call or `SIMILAR ... ESCAPE`. Changing the display form in a catalog query leaves stored values and dependencies unchanged.
+
+```sql execute
+SELECT POSITION('b' IN 'abc') AS pos,
+       OVERLAY(B'1011' PLACING B'00' FROM 2) AS bits,
+       encode(TRIM(LEADING '\x00'::bytea FROM '\x00004100'::bytea), 'hex') AS payload;
+```
+
+The result is `2`, `1001` and `4100`.
+
+`time with time zone AT LOCAL` converts a time to the session time zone. `AT TIME ZONE` accepts a zone name or an interval offset. The result is a `time with time zone` at the requested offset, wrapping across midnight. A named zone uses its offset at the transaction timestamp. An interval must be finite and have no month or day fields, otherwise the call raises `22023`. A NULL argument yields NULL. These conversions leave the session time zone unchanged.
+
+```sql execute
+SELECT time with time zone '23:30:00-02' AT TIME ZONE INTERVAL '+03:00' AS shifted, time with time zone '23:30:00-02' AT LOCAL AS local_time;
+```
+
+`SYSTEM_USER` returns the authentication identity as text. An embedded session has no external authentication exchange and returns NULL. Use `SESSION_USER` for the session role.
+
+```sql execute
+SELECT SYSTEM_USER IS NULL AS no_external_identity;
+```
+
+### Unicode normalization
+
+Use `normalize(text [, form])` to convert a string and `text IS [NOT] [form] NORMALIZED` to test its current representation. In this syntax the form is an unquoted keyword. The ordinary calls `pg_catalog.normalize(text [, text])` and `pg_catalog.is_normalized(text [, text])` take the form as a case-insensitive text value, so it can come from a parameter or column.
+
+| Form | Conversion |
+|---|---|
+| `NFC` (default) | Canonical decomposition followed by composition |
+| `NFD` | Canonical decomposition |
+| `NFKC` | Compatibility decomposition followed by composition |
+| `NFKD` | Compatibility decomposition |
+
+`normalize` returns text. The predicate and `is_normalized` return a boolean. `unicode_assigned(text)` is true if every character has an assigned Unicode general category, including private-use characters. It is true for empty text. A NULL argument produces NULL, including in the negated predicate. `unicode_version()` and `icu_unicode_version()` return the Unicode data version as text. Both report `16.0`.
+
+Normalization uses the same character data in every collation. It leaves the input unchanged in storage. Use the normalized result in a generated column or a check constraint to enforce a particular representation. An invalid text form raises `22023`. A quoted form in the SQL keyword syntax raises `42601`.
+
+```sql execute
+SELECT normalize('e' || chr(769)) = 'é' AS same,
+       'é' IS NFD NORMALIZED AS decomposed,
+       normalize('ﬁ', NFKC) AS letters;
+```
+
+This returns true, false and `fi`.
+
+```sql execute
+SELECT unicode_assigned('é') AS assigned, unicode_version() AS unicode_data, icu_unicode_version() AS icu_data;
+```
+
 ### Regular expressions
 
 The operators `~`, `~*`, `!~` and `!~*`, `SIMILAR TO`, the functions `regexp_like`, `regexp_match`, `regexp_matches`, `regexp_count`, `regexp_instr`, `regexp_substr`, `regexp_replace`, `regexp_split_to_table` and `regexp_split_to_array`, and the pattern forms of `substring` evaluate patterns with PostgreSQL 18.4's own Advanced Regular Expression engine, Henry Spencer's library from PostgreSQL's `src/backend/regex`, which the `uqa-pg-regex` crate builds from unchanged, checksummed sources. Patterns therefore have PostgreSQL's syntax and select PostgreSQL's matches: the whole match is the longest or the shortest at the earliest position, as the expression's first quantified atom prefers, and the engine supports back-references, lookahead and lookbehind constraints, the escapes `\d`, `\s`, `\w`, `\m`, `\M`, `\y`, `\Y`, `\A` and `\Z`, bracket expressions with character classes, bounds such as `{2,5}`, non-greedy quantifiers, embedded options such as `(?i)`, and the `***=` and `***:` directors.
@@ -571,6 +633,17 @@ SELECT age(TIMESTAMP '2025-03-15 10:30:00', TIMESTAMP '2024-01-10 09:00:00') AS 
 ```
 
 The result is `1 year 2 mons 5 days 01:30:00`.
+
+Use `age(transaction_id)` with an `xid`, such as a row's `xmin`, to measure transaction ID distance. It returns an `integer` or NULL for a NULL input. The difference uses signed 32-bit arithmetic across wraparound. The reserved IDs 0, 1 and 2 have age 2147483647.
+
+The first call with a non-NULL ID uses the current top-level transaction's assigned ID, or the next unassigned ID if the transaction has none. This observation does not consume an ID. The reference stays fixed until the outer transaction ends, including across savepoints. Cast a string literal to `xid` to select this overload explicitly.
+
+```sql execute
+SELECT age('3'::xid) - age('4'::xid) AS distance,
+       age('2'::xid) AS frozen_age;
+```
+
+The result is `1` and `2147483647`.
 
 `now()` and `transaction_timestamp()` return the current transaction's start time. The SQL current date/time expressions use the same transaction clock, which survives subsequent statements, savepoints, rollback to a savepoint, and nested execution. `statement_timestamp()` returns the start time of the outer SQL message; statements in one Simple Query message share it. `clock_timestamp()` and `timeofday()` read the wall clock when evaluated. These expressions do not change transaction state.
 

@@ -47,6 +47,11 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         return (argument_count == signature.entry.argument_types.len())
             .then_some(signature.entry.strict);
     }
+    if let Some(signature) =
+        crate::catalog::builtin_routines::StandardFunction::for_call(&folded, None, argument_count)
+    {
+        return Some(signature.entry.strict);
+    }
     if let Some(signature) = crate::catalog::builtin_routines::datetime::DateTimeSignature::for_call(
         &folded,
         None,
@@ -115,7 +120,6 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         "current_setting" if matches!(argument_count, 1 | 2) => Some(true),
         "set_config" if argument_count == 3 => Some(false),
         "pg_sleep" | "pg_sleep_for" | "pg_sleep_until" if argument_count == 1 => Some(true),
-        "overlaps" if argument_count == 4 => Some(false),
         "abs"
         | "acos"
         | "array_dims"
@@ -175,8 +179,7 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
             Some(true)
         }
         "random" if argument_count == 2 => Some(true),
-        "timezone" | "btrim" | "ltrim" | "rtrim" | "trim" | "log" | "round" | "trunc"
-        | "json_strip_nulls" | "jsonb_strip_nulls"
+        "log" | "round" | "trunc" | "json_strip_nulls" | "jsonb_strip_nulls"
             if matches!(argument_count, 1 | 2) =>
         {
             Some(true)
@@ -185,8 +188,8 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         "date_trunc" if matches!(argument_count, 2 | 3) => Some(true),
         "array_length" | "array_lower" | "array_upper" | "atan2" | "date_part" | "decode"
         | "encode" | "extract" | "get_byte" | "hashtextextended" | "hashbpcharextended"
-        | "left" | "mod" | "power" | "pow" | "repeat" | "right" | "starts_with" | "position"
-        | "strpos" | "to_char" | "to_number" | "trim_array" | "st_distance" | "st_within"
+        | "left" | "mod" | "power" | "pow" | "repeat" | "right" | "starts_with" | "strpos"
+        | "to_char" | "to_number" | "trim_array" | "st_distance" | "st_within"
             if argument_count == 2 =>
         {
             Some(true)
@@ -199,7 +202,7 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
             Some(true)
         }
         "like" | "ilike" | "similar_to" if argument_count == 3 => Some(false),
-        "substring" | "substr" | "lpad" | "rpad" if matches!(argument_count, 2 | 3) => Some(true),
+        "substr" | "lpad" | "rpad" if matches!(argument_count, 2 | 3) => Some(true),
         "regexp_count" if matches!(argument_count, 2..=4) => Some(true),
         "regexp_instr" if matches!(argument_count, 2..=7) => Some(true),
         "regexp_like" | "regexp_match" | "regexp_matches" | "regexp_split_to_array"
@@ -210,7 +213,7 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         "regexp_replace" if matches!(argument_count, 3..=6) => Some(true),
         "regexp_substr" if matches!(argument_count, 2..=6) => Some(true),
         "replace" | "split_part" | "translate" | "make_date" if argument_count == 3 => Some(true),
-        "overlay" | "jsonb_set" | "jsonb_insert" if matches!(argument_count, 3 | 4) => Some(true),
+        "jsonb_set" | "jsonb_insert" if matches!(argument_count, 3 | 4) => Some(true),
         "json_extract_path"
         | "jsonb_extract_path"
         | "json_extract_path_text"

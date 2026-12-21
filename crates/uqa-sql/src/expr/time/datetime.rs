@@ -31,6 +31,16 @@ pub(in crate::expr) fn datetime(
         Value::Null
     } else {
         match (operation, args) {
+            (Op::TransactionAge, [Value::Int(id)]) => {
+                let xid = u32::try_from(*id)
+                    .map_err(|_| SQLError::Internal("invalid XID datum".into()))?;
+                let latest = engine
+                    .ok_or_else(|| {
+                        SQLError::Unsupported("transaction IDs require a database session".into())
+                    })?
+                    .stable_latest_xid()?;
+                Value::Int(i64::from(transaction_age(latest, xid)))
+            }
             (Op::AgeBetween, [later, earlier]) => super::age_between(
                 &super::coerce_temporal_with_control(later, control)?,
                 &super::coerce_temporal_with_control(earlier, control)?,
@@ -70,6 +80,14 @@ pub(in crate::expr) fn datetime(
         }
     };
     Ok(control.finish(result, control.empty_reservation())?)
+}
+
+fn transaction_age(latest: u32, xid: u32) -> i32 {
+    if xid < crate::catalog::type_metadata::FIRST_TRANSACTION_XID {
+        i32::MAX
+    } else {
+        latest.wrapping_sub(xid).cast_signed()
+    }
 }
 
 fn epoch(secs: f64) -> Result<TemporalValue> {
@@ -158,6 +176,19 @@ fn bin(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transaction_age_uses_signed_distance_and_permanent_ids() {
+        use crate::catalog::type_metadata::FIRST_TRANSACTION_XID as first;
+        for special in 0..first {
+            assert_eq!(transaction_age(first, special), i32::MAX);
+        }
+        assert_eq!(transaction_age(first, first), 0);
+        assert_eq!(transaction_age(first, first + 1), -1);
+        assert_eq!(transaction_age(first, u32::MAX), first.cast_signed() + 1);
+        assert_eq!(transaction_age(u32::MAX, first), -first.cast_signed() - 1);
+        assert_eq!(transaction_age(first + (1 << 31), first), i32::MIN);
+    }
 
     #[test]
     fn date_bin_floors_signed_offsets_and_preserves_timestamp_types() {

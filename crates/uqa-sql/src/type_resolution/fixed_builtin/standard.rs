@@ -38,11 +38,6 @@ declarations! { pub(super) static DECLARATIONS;
         ],
         "lower" | "upper" | "initcap" => &[Signature::new(const { &[T::Text] }, T::Text)],
         "strpos" => &[Signature::new(const { &[T::Text, T::Text] }, T::Integer)],
-        "position" => &[
-            Signature::new(const { &[T::Text, T::Text] }, T::Integer),
-            Signature::new(const { &[T::Bytea, T::Bytea] }, T::Integer),
-            Signature::new(const { &[T::Bit(None), T::Bit(None)] }, T::Integer),
-        ],
         "replace" => &[Signature::new(const { &[T::Text, T::Text, T::Text] }, T::Text)],
         "factorial" => &[Signature::new(const { &[T::BigInteger] }, numeric_type())],
         "mod" => &[
@@ -71,31 +66,6 @@ declarations! { pub(super) static DECLARATIONS;
             Signature::new(const { &[T::Bytea, T::Integer] }, T::Bytea),
             Signature::new(const { &[T::Bytea, T::Integer, T::Integer] }, T::Bytea),
         ],
-        "substring" => &[
-            Signature::new(const { &[T::Bit(None), T::Integer] }, T::Bit(None)),
-            Signature::new(const { &[T::Bit(None), T::Integer, T::Integer] }, T::Bit(None)),
-            Signature::new(const { &[T::Text, T::Integer] }, T::Text),
-            Signature::new(const { &[T::Text, T::Integer, T::Integer] }, T::Text),
-            Signature::new(const { &[T::Bytea, T::Integer] }, T::Bytea),
-            Signature::new(const { &[T::Bytea, T::Integer, T::Integer] }, T::Bytea),
-            Signature::new(const { &[T::Text, T::Text] }, T::Text).with_dispatch(crate::ast::FunctionDispatch::RegexSubstring),
-            Signature::new(const { &[T::Text, T::Text, T::Text] }, T::Text).with_dispatch(crate::ast::FunctionDispatch::SimilarSubstring),
-        ],
-        "overlaps" => &[
-            Signature::new(const { &[T::TimeTz, T::TimeTz, T::TimeTz, T::TimeTz] }, T::Boolean),
-            Signature::new(const { &[T::TimestampTz, T::TimestampTz, T::TimestampTz, T::TimestampTz] }, T::Boolean),
-            Signature::new(const { &[T::TimestampTz, T::Interval, T::TimestampTz, T::Interval] }, T::Boolean),
-            Signature::new(const { &[T::TimestampTz, T::TimestampTz, T::TimestampTz, T::Interval] }, T::Boolean),
-            Signature::new(const { &[T::TimestampTz, T::Interval, T::TimestampTz, T::TimestampTz] }, T::Boolean),
-            Signature::new(const { &[T::Time, T::Time, T::Time, T::Time] }, T::Boolean),
-            Signature::new(const { &[T::Time, T::Interval, T::Time, T::Interval] }, T::Boolean),
-            Signature::new(const { &[T::Time, T::Time, T::Time, T::Interval] }, T::Boolean),
-            Signature::new(const { &[T::Time, T::Interval, T::Time, T::Time] }, T::Boolean),
-            Signature::new(const { &[T::Timestamp, T::Timestamp, T::Timestamp, T::Timestamp] }, T::Boolean),
-            Signature::new(const { &[T::Timestamp, T::Interval, T::Timestamp, T::Interval] }, T::Boolean),
-            Signature::new(const { &[T::Timestamp, T::Timestamp, T::Timestamp, T::Interval] }, T::Boolean),
-            Signature::new(const { &[T::Timestamp, T::Interval, T::Timestamp, T::Timestamp] }, T::Boolean),
-        ],
         "extract" => &[
             Signature::new(const { &[T::Text, T::Date] }, numeric_type()),
             Signature::new(const { &[T::Text, T::Time] }, numeric_type()),
@@ -118,12 +88,5 @@ declarations! { pub(super) static DECLARATIONS;
             Signature::new(const { &[T::Text, T::TimestampTz, T::Text] }, T::TimestampTz),
             Signature::new(const { &[T::Text, T::Interval] }, T::Interval),
         ],
-        "timezone" => &[
-            Signature::new(const { &[T::Text, T::Timestamp] }, T::TimestampTz),
-            Signature::new(const { &[T::Text, T::TimestampTz] }, T::Timestamp),
-            Signature::new(const { &[T::Interval, T::Timestamp] }, T::TimestampTz),
-            Signature::new(const { &[T::Interval, T::TimestampTz] }, T::Timestamp),
-            Signature::new(const { &[T::Timestamp] }, T::TimestampTz),
-            Signature::new(const { &[T::TimestampTz] }, T::Timestamp),
-        ],
+
 }

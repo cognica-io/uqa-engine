@@ -20,15 +20,22 @@ use uqa_core::{
 mod numeric;
 pub(super) use numeric::exact;
 mod text;
-pub(super) use text::concatenate_text;
+pub(super) use text::{concatenate_text, standard};
 
 /// Whether a built-in call by this name reads its input collation without a registered catalog signature that would bind it. Analysis keeps such a call bound by name, so its selection reaches execution; the case-mapping functions and pattern operators already keep their selected bindings.
 pub(crate) fn binds_input_collation_by_name(name: &str) -> bool {
+    if matches!(
+        crate::catalog::builtin_routines::StandardFunction::parsed(
+            name.strip_prefix("pg_catalog.").unwrap_or(name)
+        ),
+        Some(crate::ast::FunctionCallSyntax::Position)
+    ) {
+        return true;
+    }
     matches!(
         name.strip_prefix("pg_catalog.").unwrap_or(name),
         "starts_with"
             | "replace"
-            | "position"
             | "strpos"
             | "split_part"
             | "string_to_array"
@@ -52,6 +59,12 @@ pub(super) fn eval_collated_functions_with_control<'a>(
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>>> {
     let collation = collation.into();
+    if let Some(call) =
+        crate::catalog::builtin_routines::StandardFunction::native(name, None, args.len())
+            .filter(|call| call.syntax == crate::ast::FunctionCallSyntax::Position)
+    {
+        return Some(standard(call, args, None, collation.oid, control));
+    }
     if matches!(
         name,
         "hashtext" | "hashtextextended" | "hashbpchar" | "hashbpcharextended"
@@ -68,7 +81,6 @@ pub(super) fn eval_collated_functions_with_control<'a>(
             | "ilike"
             | "starts_with"
             | "replace"
-            | "position"
             | "strpos"
             | "split_part"
             | "string_to_array"
@@ -88,6 +100,20 @@ pub(super) fn eval_core_functions_with_control(
     args: &[Value],
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>>> {
+    if let Some(result) = super::collation::unicode_call(name, None, args.iter(), control) {
+        return Some(result);
+    }
+    if let Some(call) =
+        crate::catalog::builtin_routines::StandardFunction::native(name, None, args.len())
+    {
+        return Some(standard(
+            call,
+            args,
+            None,
+            crate::ast::FunctionBinding::selected_input_collation(None),
+            control,
+        ));
+    }
     let integral = matches!(args, [Value::Int(_), Value::Int(_)]);
     if let Some(signature) =
         crate::catalog::builtin_routines::exact::ExactSignature::lookup(name, integral)
@@ -102,10 +128,9 @@ pub(super) fn eval_core_functions_with_control(
         "abs" | "round" | "ceil" | "ceiling" | "floor" | "power" | "pow" | "sqrt" | "mod" => {
             numeric::evaluate
         }
-        "length" | "char_length" | "character_length" | "octet_length" | "trim" | "btrim"
-        | "ltrim" | "rtrim" | "reverse" | "concat_op" | "replace" | "substring" | "substr"
-        | "left" | "right" | "starts_with" | "position" | "strpos" | "ascii" | "chr"
-        | "like_escape" | "similar_to_escape" => text::evaluate,
+        "length" | "char_length" | "character_length" | "octet_length" | "reverse"
+        | "concat_op" | "replace" | "substr" | "left" | "right" | "starts_with" | "strpos"
+        | "ascii" | "chr" | "like_escape" | "similar_to_escape" => text::evaluate,
         _ => return None,
     };
     Some(

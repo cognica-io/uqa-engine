@@ -112,9 +112,13 @@ fn controlled_math_preserves_unicode_decimal_encoding_split_and_checksum_results
     let invoking = CancellationToken::new();
     let control = ProductionControl::new(&budget, &original, &invoking);
     for (name, args, expected) in controlled_result_cases() {
-        let output = eval_math_functions_with_control(name, &args, &control)
-            .unwrap()
-            .unwrap();
+        let output = crate::expr::scalar_dispatch::eval_generated_scalar_function(
+            name,
+            &args,
+            &control,
+            crate::ast::FunctionBinding::selected_input_collation(None),
+        )
+        .unwrap();
         assert_eq!(&*output, &expected, "{name}");
         assert_eq!(
             crate::expr::tests::eval_scalar_function(name, &args).unwrap(),

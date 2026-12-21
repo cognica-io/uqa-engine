@@ -128,19 +128,6 @@ pub(super) fn eval_scalar_function_with_context(
         .map(|value| value.into_uncontrolled().expect("ordinary scalar result"))
 }
 
-fn session_temporal(
-    name: &str,
-    args: &[Value],
-    context: &EvalContext<'_>,
-    control: &ProductionControl<'_>,
-) -> Option<Result<Produced<Value>>> {
-    match name {
-        "timezone" => Some(super::time::eval_timezone(args, Some(context), control)),
-        "overlaps" => Some(super::time::overlaps(args, Some(context), control)),
-        _ => None,
-    }
-}
-
 fn eval_array_comparison_with_context(
     name: &str,
     args: &[Value],
@@ -200,8 +187,10 @@ pub(super) fn evaluate_with_context(
     if session_functions && name == "uuidv7" {
         return Ok(control.retain_external_value(super::uuid::eval_uuid_v7(args, Some(context))?)?);
     }
-    if let Some(result) = session_temporal(name, args, context, control) {
-        return result;
+    if let Some(call) =
+        crate::catalog::builtin_routines::StandardFunction::native(name, None, args.len())
+    {
+        return super::scalar_core::standard(call, args, Some(context), collation, control);
     }
     if let Some(result) = eval_array_comparison_with_context(name, args, control, context) {
         return result;

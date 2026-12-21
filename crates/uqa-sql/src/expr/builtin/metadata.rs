@@ -42,8 +42,22 @@ impl BuiltinCallMetadata {
         self.returns_set
     }
 
+    pub(in crate::expr) fn coerce_result(
+        site: Option<&Self>,
+        binding: Option<&FunctionBinding>,
+        value: Produced<Value>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Value>> {
+        if let (Some(binding), Value::Int(_) | Value::Float(_)) = (binding, &*value) {
+            if let Some(width) = Self::numeric_result(site, binding, control)? {
+                return width.coerce(&value, control);
+            }
+        }
+        Ok(value)
+    }
+
     /// Resolve the signature only after this call produces a numeric value. Failed or cancelled type resolution never publishes a result.
-    pub(in crate::expr) fn numeric_result(
+    fn numeric_result(
         site: Option<&Self>,
         binding: &FunctionBinding,
         control: &ProductionControl<'_>,
@@ -66,18 +80,14 @@ impl BuiltinCallMetadata {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::expr) enum NumericWidth {
+enum NumericWidth {
     SmallInteger,
     Integer,
     Real,
 }
 
 impl NumericWidth {
-    pub(in crate::expr) fn coerce(
-        self,
-        value: &Value,
-        control: &ProductionControl<'_>,
-    ) -> Result<Produced<Value>> {
+    fn coerce(self, value: &Value, control: &ProductionControl<'_>) -> Result<Produced<Value>> {
         let value = match self {
             Self::SmallInteger => {
                 crate::expr::casting::cast_integer(value, IntegerWidth::SmallInt, control)?

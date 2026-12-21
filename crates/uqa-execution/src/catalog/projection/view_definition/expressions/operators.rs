@@ -4,22 +4,29 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{numeric_operator_precedence, Deparser, QueryPlan, SQLError, ScalarExpr, Scope};
+use super::{Deparser, Grouping, QueryPlan, SQLError, ScalarExpr, Scope};
 use uqa_core::Value;
 
 impl Deparser<'_> {
-    pub(super) fn selected_operator(
+    /// The grammar assigns OPERATOR(schema.op) the generic operator
+    /// precedence, independent of the unqualified token's spelling.
+    pub(super) fn operator_grouping(
+        row: uqa_sql::catalog::operators::OperatorRow<'_>,
+        visible: bool,
+    ) -> Grouping {
+        if visible {
+            Grouping::Operator(row.grouping())
+        } else {
+            Grouping::GENERIC
+        }
+    }
+
+    pub(super) fn operator_form(
         &self,
-        binding: Option<&uqa_sql::ast::FunctionBinding>,
-        args: &[ScalarExpr],
-        scope: &Scope,
-        subqueries: &[QueryPlan],
-    ) -> Result<Option<String>, SQLError> {
+        binding: &uqa_sql::ast::FunctionBinding,
+    ) -> Result<Option<(uqa_sql::catalog::operators::OperatorRow<'_>, bool)>, SQLError> {
         use crate::catalog::namespaces;
         use uqa_sql::ast::FunctionDispatch;
-        let Some(binding) = binding else {
-            return Ok(None);
-        };
         if matches!(
             binding.dispatch,
             Some(
@@ -46,8 +53,26 @@ impl Deparser<'_> {
             &self.dynamic.current_user,
             true,
         );
+        Ok(Some((row, self.catalog.operator_visible(row, &path))))
+    }
+
+    pub(super) fn selected_operator(
+        &self,
+        binding: Option<&uqa_sql::ast::FunctionBinding>,
+        args: &[ScalarExpr],
+        scope: &Scope,
+        subqueries: &[QueryPlan],
+    ) -> Result<Option<String>, SQLError> {
+        use crate::catalog::namespaces;
+        use uqa_sql::ast::FunctionDispatch;
+        let Some(binding) = binding else {
+            return Ok(None);
+        };
+        let Some((row, visible)) = self.operator_form(binding)? else {
+            return Ok(None);
+        };
         let qualified;
-        let token = if self.catalog.operator_visible(row, &path) {
+        let token = if visible {
             // Native syntax keeps its ordinary precedence when no qualification is necessary.
             if matches!(
                 binding.dispatch,
@@ -80,10 +105,15 @@ impl Deparser<'_> {
                 .quantified_operator(dispatch, args, Some(token), scope, subqueries)
                 .map(Some);
         }
-        let operand = |input| self.operand(input, 80, false, scope, subqueries);
+        let parent = Self::operator_grouping(row, visible);
+        let operand = |input, right| self.operand(input, parent, right, scope, subqueries);
         Ok(Some(self.parenthesize(match args {
-            [right] => format!("{token} {}", operand(right)?),
-            [left, right] => format!("{} {token} {}", operand(left)?, operand(right)?),
+            [right] => format!("{token} {}", operand(right, true)?),
+            [left, right] => format!(
+                "{} {token} {}",
+                operand(left, false)?,
+                operand(right, true)?
+            ),
             _ => return Err(SQLError::Internal("invalid operator operands".into())),
         })))
     }
@@ -106,7 +136,7 @@ impl Deparser<'_> {
         // The array stands inside the parentheses `ANY` and `ALL` write, so it needs none of its own.
         Ok(self.parenthesize(format!(
             "{} {operator} {} ({})",
-            self.operand(left, 80, false, scope, subqueries)?,
+            self.operand(left, Grouping::Nested, false, scope, subqueries)?,
             if dispatch == FunctionDispatch::AnyOperator {
                 "ANY"
             } else {
@@ -127,8 +157,8 @@ impl Deparser<'_> {
         };
         Ok(self.parenthesize(format!(
             "{} IS DISTINCT FROM {}",
-            self.operand(left, 80, false, scope, subqueries)?,
-            self.operand(right, 80, false, scope, subqueries)?
+            self.operand(left, Grouping::Nested, false, scope, subqueries)?,
+            self.operand(right, Grouping::Nested, false, scope, subqueries)?
         )))
     }
 
@@ -158,11 +188,7 @@ impl Deparser<'_> {
         scope: &Scope,
         subqueries: &[QueryPlan],
     ) -> Result<String, SQLError> {
-        let priority = numeric_operator_precedence(operator);
-        let arithmetic = priority != 0;
-        // Generic numeric operators keep nested operator expressions parenthesized;
-        // casts and self-delimiting expressions retain their existing syntax.
-        let priority = if arithmetic { priority } else { 80 };
+        let priority = Grouping::Operator(operator.into());
         let separator = |operand: &str| if operand.starts_with('\n') { "" } else { " " };
         let text = match args {
             [argument] if operator.arity() == 1 => {
@@ -171,7 +197,7 @@ impl Deparser<'_> {
             }
             [left, right] if operator.arity() == 2 => {
                 let left = self.operand(left, priority, false, scope, subqueries)?;
-                let right = self.operand(right, priority, arithmetic, scope, subqueries)?;
+                let right = self.operand(right, priority, true, scope, subqueries)?;
                 format!("{left} {}{}{right}", operator.symbol(), separator(&right))
             }
             _ => {
@@ -197,8 +223,8 @@ impl Deparser<'_> {
         };
         Ok(self.parenthesize(format!(
             "{} {symbol} {}",
-            self.operand(left, 80, false, scope, subqueries)?,
-            self.operand(right, 80, false, scope, subqueries)?,
+            self.operand(left, Grouping::Nested, false, scope, subqueries)?,
+            self.operand(right, Grouping::Nested, false, scope, subqueries)?,
         )))
     }
 }

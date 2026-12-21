@@ -466,6 +466,10 @@ mod fallback {
             ))
         }
 
+        pub(in crate::row_locks) fn read_next_xid(&self) -> Result<u32, String> {
+            Err("native transaction IDs are unavailable for this target".into())
+        }
+
         pub(in crate::row_locks) fn transaction_snapshot_xmin(&self) -> Result<u32, String> {
             Err("native transaction snapshots are unavailable for this target".into())
         }

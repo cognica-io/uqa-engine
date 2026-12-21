@@ -1,0 +1,1402 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TEMP VIEW v_syn AS SELECT position('o' in x) AS p, overlay(x placing 'Z' from 2 for 1) AS o, trim(both 'T' from x) AS t, extract(year from d) AS e, substring(x from 2) AS s FROM (VALUES ('Thomas'::text, date '2020-01-02')) t(x, d)",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "example"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('v_syn'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT POSITION(('o'::text) IN (x)) AS p,\n    OVERLAY(x PLACING 'Z'::text FROM 2 FOR 1) AS o,\n    TRIM(BOTH 'T'::text FROM x) AS t,\n    EXTRACT(year FROM d) AS e,\n    SUBSTRING(x FROM 2) AS s\n   FROM ( VALUES ('Thomas'::text,'2020-01-02'::date)) t(x, d);"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "example_text"
+    },
+    {
+      "sql": "CREATE TABLE syntax_input(x text,d date,t timestamp,z timestamptz,b bytea,r bit(4))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "base"
+    },
+    {
+      "sql": "INSERT INTO syntax_input VALUES('Thomas','2020-01-02','2024-01-01 03:00','2024-01-01 00:00+00','\\x00010200',B'1101')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "CREATE VIEW syn_mix AS SELECT position('o' in x) AS p,overlay(x placing 'Z' from 2) AS o,trim(both 'T' from x) AS t,extract(year from d) AS e,substring(x from 2) AS s FROM syntax_input",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('syn_mix'::regclass), pg_get_viewdef('syn_mix'::regclass,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef",
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              " SELECT POSITION(('o'::text) IN (x)) AS p,\n    OVERLAY(x PLACING 'Z'::text FROM 2) AS o,\n    TRIM(BOTH 'T'::text FROM x) AS t,\n    EXTRACT(year FROM d) AS e,\n    SUBSTRING(x FROM 2) AS s\n   FROM syntax_input;",
+              " SELECT POSITION(('o'::text) IN (x)) AS p,\n    OVERLAY(x PLACING 'Z'::text FROM 2) AS o,\n    TRIM(BOTH 'T'::text FROM x) AS t,\n    EXTRACT(year FROM d) AS e,\n    SUBSTRING(x FROM 2) AS s\n   FROM syntax_input;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "mix_print"
+    },
+    {
+      "sql": "SELECT * FROM syn_mix",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "p",
+            "o",
+            "t",
+            "e",
+            "s"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            1700,
+            25
+          ],
+          "rows": [
+            [
+              "3",
+              "TZomas",
+              "homas",
+              "2020",
+              "homas"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "mix_eval"
+    },
+    {
+      "sql": "CREATE VIEW syn_ordinary AS SELECT pg_catalog.position(x,'o') AS p,pg_catalog.overlay(x,'X',2,1) AS o,btrim(x,'T') AS b,pg_catalog.extract('year', d) AS e,substring(x,2,1) AS s FROM syntax_input",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ordinary"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('syn_ordinary'::regclass), pg_get_viewdef('syn_ordinary'::regclass,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef",
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              " SELECT \"position\"(x, 'o'::text) AS p,\n    \"overlay\"(x, 'X'::text, 2, 1) AS o,\n    btrim(x, 'T'::text) AS b,\n    \"extract\"('year'::text, d) AS e,\n    \"substring\"(x, 2, 1) AS s\n   FROM syntax_input;",
+              " SELECT \"position\"(x, 'o'::text) AS p,\n    \"overlay\"(x, 'X'::text, 2, 1) AS o,\n    btrim(x, 'T'::text) AS b,\n    \"extract\"('year'::text, d) AS e,\n    \"substring\"(x, 2, 1) AS s\n   FROM syntax_input;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ordinary_print"
+    },
+    {
+      "sql": "SELECT * FROM syn_ordinary",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "p",
+            "o",
+            "b",
+            "e",
+            "s"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            1700,
+            25
+          ],
+          "rows": [
+            [
+              "3",
+              "TXomas",
+              "homas",
+              "2020",
+              "h"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ordinary_eval"
+    },
+    {
+      "sql": "CREATE VIEW syn_trim AS SELECT trim(x) AS t,trim(leading from x) AS l,trim(trailing from x) AS r,trim('T' from x) AS b,trim(trailing 's' from x) AS e,trim(leading 'T' from x) AS s,ltrim(x) AS lx,rtrim(x,'s') AS rx FROM syntax_input",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "trim"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('syn_trim'::regclass), pg_get_viewdef('syn_trim'::regclass,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef",
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              " SELECT TRIM(BOTH FROM x) AS t,\n    TRIM(LEADING FROM x) AS l,\n    TRIM(TRAILING FROM x) AS r,\n    TRIM(BOTH 'T'::text FROM x) AS b,\n    TRIM(TRAILING 's'::text FROM x) AS e,\n    TRIM(LEADING 'T'::text FROM x) AS s,\n    ltrim(x) AS lx,\n    rtrim(x, 's'::text) AS rx\n   FROM syntax_input;",
+              " SELECT TRIM(BOTH FROM x) AS t,\n    TRIM(LEADING FROM x) AS l,\n    TRIM(TRAILING FROM x) AS r,\n    TRIM(BOTH 'T'::text FROM x) AS b,\n    TRIM(TRAILING 's'::text FROM x) AS e,\n    TRIM(LEADING 'T'::text FROM x) AS s,\n    ltrim(x) AS lx,\n    rtrim(x, 's'::text) AS rx\n   FROM syntax_input;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "trim_print"
+    },
+    {
+      "sql": "SELECT * FROM syn_trim",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "t",
+            "l",
+            "r",
+            "b",
+            "e",
+            "s",
+            "lx",
+            "rx"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "Thomas",
+              "Thomas",
+              "Thomas",
+              "homas",
+              "Thoma",
+              "homas",
+              "Thomas",
+              "Thoma"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "trim_eval"
+    },
+    {
+      "sql": "CREATE VIEW syn_subs AS SELECT substring(x similar 'T%' escape '#') AS sim,substring(x from 'T%' for '#') AS esc,substring(x from 'T.') AS posix,substring(x for 2) AS f,substring(x from 2 for 3) AS s,substring(x,2,3) AS a,pg_catalog.substring(x,'T%','#') AS b FROM syntax_input",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "subs"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('syn_subs'::regclass), pg_get_viewdef('syn_subs'::regclass,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef",
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              " SELECT SUBSTRING(x SIMILAR 'T%'::text ESCAPE '#'::text) AS sim,\n    SUBSTRING(x SIMILAR 'T%'::text ESCAPE '#'::text) AS esc,\n    \"substring\"(x, 'T.'::text) AS posix,\n    SUBSTRING(x FROM 1 FOR 2) AS f,\n    SUBSTRING(x FROM 2 FOR 3) AS s,\n    \"substring\"(x, 2, 3) AS a,\n    \"substring\"(x, 'T%'::text, '#'::text) AS b\n   FROM syntax_input;",
+              " SELECT SUBSTRING(x SIMILAR 'T%'::text ESCAPE '#'::text) AS sim,\n    SUBSTRING(x SIMILAR 'T%'::text ESCAPE '#'::text) AS esc,\n    \"substring\"(x, 'T.'::text) AS posix,\n    SUBSTRING(x FROM 1 FOR 2) AS f,\n    SUBSTRING(x FROM 2 FOR 3) AS s,\n    \"substring\"(x, 2, 3) AS a,\n    \"substring\"(x, 'T%'::text, '#'::text) AS b\n   FROM syntax_input;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "subs_print"
+    },
+    {
+      "sql": "SELECT * FROM syn_subs",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "sim",
+            "esc",
+            "posix",
+            "f",
+            "s",
+            "a",
+            "b"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "Thomas",
+              "Thomas",
+              "Th",
+              "Th",
+              "hom",
+              "hom",
+              "Thomas"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "subs_eval"
+    },
+    {
+      "sql": "CREATE VIEW syn_binary AS SELECT trim(both '\\x00'::bytea from b) AS m,trim(leading '\\x00'::bytea from b) AS l,trim(trailing '\\x00'::bytea from b) AS r,btrim(b,'\\x00'::bytea) AS a,position('\\x02'::bytea in b) AS p,overlay(b placing '\\xff'::bytea from 2 for 1) AS o,substring(b from 2 for 2) AS s FROM syntax_input",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "binary"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('syn_binary'::regclass), pg_get_viewdef('syn_binary'::regclass,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef",
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              " SELECT TRIM(BOTH '\\x00'::bytea FROM b) AS m,\n    TRIM(LEADING '\\x00'::bytea FROM b) AS l,\n    TRIM(TRAILING '\\x00'::bytea FROM b) AS r,\n    btrim(b, '\\x00'::bytea) AS a,\n    POSITION(('\\x02'::bytea) IN (b)) AS p,\n    OVERLAY(b PLACING '\\xff'::bytea FROM 2 FOR 1) AS o,\n    SUBSTRING(b FROM 2 FOR 2) AS s\n   FROM syntax_input;",
+              " SELECT TRIM(BOTH '\\x00'::bytea FROM b) AS m,\n    TRIM(LEADING '\\x00'::bytea FROM b) AS l,\n    TRIM(TRAILING '\\x00'::bytea FROM b) AS r,\n    btrim(b, '\\x00'::bytea) AS a,\n    POSITION(('\\x02'::bytea) IN (b)) AS p,\n    OVERLAY(b PLACING '\\xff'::bytea FROM 2 FOR 1) AS o,\n    SUBSTRING(b FROM 2 FOR 2) AS s\n   FROM syntax_input;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "binary_print"
+    },
+    {
+      "sql": "SELECT * FROM syn_binary",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "m",
+            "l",
+            "r",
+            "a",
+            "p",
+            "o",
+            "s"
+          ],
+          "type_oids": [
+            17,
+            17,
+            17,
+            17,
+            23,
+            17,
+            17
+          ],
+          "rows": [
+            [
+              "\\x0102",
+              "\\x010200",
+              "\\x000102",
+              "\\x0102",
+              "3",
+              "\\x00ff0200",
+              "\\x0102"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "binary_eval"
+    },
+    {
+      "sql": "CREATE VIEW syn_bits AS SELECT position(B'1' in r) AS p,overlay(r placing B'0' from 1 for 2) AS o,substring(r from 2 for 2) AS s FROM syntax_input",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "bits"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('syn_bits'::regclass), pg_get_viewdef('syn_bits'::regclass,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef",
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              " SELECT POSITION(('1'::\"bit\") IN (r)) AS p,\n    OVERLAY(r PLACING '0'::\"bit\" FROM 1 FOR 2) AS o,\n    SUBSTRING(r FROM 2 FOR 2) AS s\n   FROM syntax_input;",
+              " SELECT POSITION(('1'::\"bit\") IN (r)) AS p,\n    OVERLAY(r PLACING '0'::\"bit\" FROM 1 FOR 2) AS o,\n    SUBSTRING(r FROM 2 FOR 2) AS s\n   FROM syntax_input;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "bits_print"
+    },
+    {
+      "sql": "SELECT * FROM syn_bits",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "p",
+            "o",
+            "s"
+          ],
+          "type_oids": [
+            23,
+            1560,
+            1560
+          ],
+          "rows": [
+            [
+              "1",
+              "001",
+              "10"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "bits_eval"
+    },
+    {
+      "sql": "CREATE VIEW syn_clock AS SELECT t AT TIME ZONE 'UTC' AS a,z AT LOCAL AS l,timezone('UTC',t) AS c,(t,t) OVERLAPS (t, t+interval '1 day') AS ov FROM syntax_input",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "clock"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('syn_clock'::regclass), pg_get_viewdef('syn_clock'::regclass,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef",
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              " SELECT (t AT TIME ZONE 'UTC'::text) AS a,\n    (z AT LOCAL) AS l,\n    timezone('UTC'::text, t) AS c,\n    ((t, t) OVERLAPS (t, (t + '1 day'::interval))) AS ov\n   FROM syntax_input;",
+              " SELECT (t AT TIME ZONE 'UTC'::text) AS a,\n    (z AT LOCAL) AS l,\n    timezone('UTC'::text, t) AS c,\n    ((t, t) OVERLAPS (t, t + '1 day'::interval)) AS ov\n   FROM syntax_input;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "clock_print"
+    },
+    {
+      "sql": "SELECT * FROM syn_clock",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "l",
+            "c",
+            "ov"
+          ],
+          "type_oids": [
+            1184,
+            1114,
+            1184,
+            16
+          ],
+          "rows": [
+            [
+              "2024-01-01 03:00:00+00",
+              "2024-01-01 00:00:00",
+              "2024-01-01 03:00:00+00",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "clock_eval"
+    },
+    {
+      "sql": "CREATE VIEW syn_coll AS SELECT COLLATION FOR (x) AS c, pg_collation_for(x) AS f FROM syntax_input",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "coll"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('syn_coll'::regclass), pg_get_viewdef('syn_coll'::regclass,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef",
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              " SELECT COLLATION FOR (x) AS c,\n    pg_collation_for(x) AS f\n   FROM syntax_input;",
+              " SELECT COLLATION FOR (x) AS c,\n    pg_collation_for(x) AS f\n   FROM syntax_input;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "coll_print"
+    },
+    {
+      "sql": "SELECT * FROM syn_coll",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "c",
+            "f"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "\"default\"",
+              "\"default\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "coll_eval"
+    },
+    {
+      "sql": "CREATE VIEW syn_sys AS SELECT SYSTEM_USER AS u FROM syntax_input",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sys"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('syn_sys'::regclass), pg_get_viewdef('syn_sys'::regclass,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef",
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              " SELECT SYSTEM_USER AS u\n   FROM syntax_input;",
+              " SELECT SYSTEM_USER AS u\n   FROM syntax_input;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sys_print"
+    },
+    {
+      "sql": "CREATE VIEW syn_unicode AS SELECT normalize(x) AS n,normalize(x,nfkc) AS k,x IS NORMALIZED AS i,x IS NOT NFD NORMALIZED AS d FROM syntax_input",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "unicode"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('syn_unicode'::regclass), pg_get_viewdef('syn_unicode'::regclass,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef",
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              " SELECT NORMALIZE(x) AS n,\n    NORMALIZE(x, NFKC) AS k,\n    (x IS NORMALIZED) AS i,\n    (NOT (x IS NFD NORMALIZED)) AS d\n   FROM syntax_input;",
+              " SELECT NORMALIZE(x) AS n,\n    NORMALIZE(x, NFKC) AS k,\n    (x IS NORMALIZED) AS i,\n    NOT (x IS NFD NORMALIZED) AS d\n   FROM syntax_input;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unicode_print"
+    },
+    {
+      "sql": "CREATE TABLE syntax_expr (x text DEFAULT trim('a' from 'aaXYZaa'),gen text GENERATED ALWAYS AS (substring(x from 1 for 2)) STORED,CONSTRAINT sx_len CHECK (position('Y' in x)>0))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "default"
+    },
+    {
+      "sql": "SELECT adnum,pg_get_expr(adbin,adrelid) FROM pg_attrdef WHERE adrelid='syntax_expr'::regclass ORDER BY adnum",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "adnum",
+            "pg_get_expr"
+          ],
+          "type_oids": [
+            21,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "TRIM(BOTH 'a'::text FROM 'aaXYZaa'::text)"
+            ],
+            [
+              "2",
+              "SUBSTRING(x FROM 1 FOR 2)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "defs"
+    },
+    {
+      "sql": "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='syntax_expr'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_constraintdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CHECK ((POSITION(('Y'::text) IN (x)) > 0))"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "check"
+    },
+    {
+      "sql": "CREATE RULE syntax_replace AS ON INSERT TO syntax_expr DO ALSO INSERT INTO syntax_input(x) VALUES (overlay(NEW.x placing 'X' from 2 for 1))",
+      "command_tags": [
+        "CREATE RULE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rule"
+    },
+    {
+      "sql": "SELECT pg_get_ruledef(oid) FROM pg_rewrite WHERE rulename='syntax_replace'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_ruledef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE RULE syntax_replace AS\n    ON INSERT TO public.syntax_expr DO  INSERT INTO syntax_input (x)\n  VALUES (OVERLAY(new.x PLACING 'X'::text FROM 2 FOR 1));"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "rule_def"
+    },
+    {
+      "sql": "CREATE FUNCTION syntax_cut(x text) RETURNS text LANGUAGE SQL IMMUTABLE RETURN substring(trim(trailing from x) from 2)",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "function"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('syntax_cut(text)'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.syntax_cut(x text)\n RETURNS text\n LANGUAGE sql\n IMMUTABLE\nRETURN SUBSTRING(TRIM(TRAILING FROM x) FROM 2)\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "body"
+    },
+    {
+      "sql": "CREATE VIEW syn_time AS SELECT (TIME WITH TIME ZONE '03:05:06+04' AT LOCAL) AS a,(TIME WITH TIME ZONE '18:10:04-02' AT TIME ZONE 'Asia/Seoul') AS b",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "time_input"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('syn_time'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT ('03:05:06+04'::time with time zone AT LOCAL) AS a,\n    ('18:10:04-02'::time with time zone AT TIME ZONE 'Asia/Seoul'::text) AS b;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "time_print"
+    },
+    {
+      "sql": "CREATE SCHEMA usr_syntax",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow"
+    },
+    {
+      "sql": "CREATE FUNCTION usr_syntax.btrim(text) RETURNS text LANGUAGE sql IMMUTABLE AS $$ SELECT 'shadow'::text $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_shadow"
+    },
+    {
+      "sql": "SET search_path = usr_syntax, pg_catalog, public",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "path"
+    },
+    {
+      "sql": "CREATE VIEW public.syn_selection AS SELECT trim(x) AS builtin,btrim(x) AS local,pg_catalog.btrim(x) AS qualified FROM public.syntax_input",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_view"
+    },
+    {
+      "sql": "SELECT * FROM public.syn_selection",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "builtin",
+            "local",
+            "qualified"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "Thomas",
+              "shadow",
+              "Thomas"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "selection"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('public.syn_selection'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT TRIM(BOTH FROM x) AS builtin,\n    btrim(x) AS local,\n    pg_catalog.btrim(x) AS qualified\n   FROM syntax_input;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "selection_print"
+    },
+    {
+      "sql": "RESET search_path",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "ALTER FUNCTION usr_syntax.btrim(text) RENAME TO cut_name",
+      "command_tags": [
+        "ALTER FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_rename"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('public.syn_selection'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT TRIM(BOTH FROM x) AS builtin,\n    usr_syntax.cut_name(x) AS local,\n    btrim(x) AS qualified\n   FROM syntax_input;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shadow_print"
+    },
+    {
+      "sql": "SELECT * FROM public.syn_selection",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "builtin",
+            "local",
+            "qualified"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "Thomas",
+              "shadow",
+              "Thomas"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shadow_eval"
+    },
+    {
+      "sql": "DROP VIEW public.syn_selection",
+      "command_tags": [
+        "DROP VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "clear"
+    },
+    {
+      "sql": "ALTER TABLE syntax_input RENAME COLUMN x TO label",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rename"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('syn_mix'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT POSITION(('o'::text) IN (label)) AS p,\n    OVERLAY(label PLACING 'Z'::text FROM 2) AS o,\n    TRIM(BOTH 'T'::text FROM label) AS t,\n    EXTRACT(year FROM d) AS e,\n    SUBSTRING(label FROM 2) AS s\n   FROM syntax_input;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT * FROM syn_mix",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "p",
+            "o",
+            "t",
+            "e",
+            "s"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            1700,
+            25
+          ],
+          "rows": [
+            [
+              "3",
+              "TZomas",
+              "homas",
+              "2020",
+              "homas"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after"
+    },
+    {
+      "sql": "SELECT * FROM syn_binary",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "m",
+            "l",
+            "r",
+            "a",
+            "p",
+            "o",
+            "s"
+          ],
+          "type_oids": [
+            17,
+            17,
+            17,
+            17,
+            23,
+            17,
+            17
+          ],
+          "rows": [
+            [
+              "\\x0102",
+              "\\x010200",
+              "\\x000102",
+              "\\x0102",
+              "3",
+              "\\x00ff0200",
+              "\\x0102"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "binary_again"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('syn_subs'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT SUBSTRING(label SIMILAR 'T%'::text ESCAPE '#'::text) AS sim,\n    SUBSTRING(label SIMILAR 'T%'::text ESCAPE '#'::text) AS esc,\n    \"substring\"(label, 'T.'::text) AS posix,\n    SUBSTRING(label FROM 1 FOR 2) AS f,\n    SUBSTRING(label FROM 2 FOR 3) AS s,\n    \"substring\"(label, 2, 3) AS a,\n    \"substring\"(label, 'T%'::text, '#'::text) AS b\n   FROM syntax_input;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pattern_again"
+    },
+    {
+      "sql": "SELECT * FROM syn_time",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b"
+          ],
+          "type_oids": [
+            1266,
+            1266
+          ],
+          "rows": [
+            [
+              "23:05:06+00",
+              "05:10:04+09"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "time_again"
+    }
+  ]
+}

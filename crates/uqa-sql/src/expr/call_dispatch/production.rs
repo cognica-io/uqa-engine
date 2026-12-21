@@ -153,6 +153,19 @@ fn evaluate(
         );
     }
     let collation = FunctionBinding::selected_input_collation(binding);
+    if let Some(call) =
+        crate::catalog::builtin_routines::StandardFunction::native(name, binding, arguments.len())
+            .filter(|_| !named)
+    {
+        let moved = MovedArguments::new(arguments, control)?;
+        return super::super::scalar_core::standard(
+            call,
+            &moved.values,
+            Some(context),
+            collation,
+            control,
+        );
+    }
     let selected = selected_scalar(name, binding, &arguments, control, context);
     let value = if let Some(selected) = selected {
         selected?
@@ -197,16 +210,7 @@ fn evaluate(
             }
         }
     };
-    if matches!(*value, Value::Int(_) | Value::Float(_)) {
-        if let Some(binding) = binding {
-            if let Some(width) =
-                super::super::BuiltinCallMetadata::numeric_result(metadata, binding, control)?
-            {
-                return width.coerce(&value, control);
-            }
-        }
-    }
-    Ok(value)
+    super::super::BuiltinCallMetadata::coerce_result(metadata, binding, value, control)
 }
 
 pub(super) fn type_output(
@@ -237,6 +241,14 @@ fn selected_scalar(
         .and_then(|operation| super::super::current_time::clock_value(operation, Some(context)))
     {
         return Some(result.and_then(|value| Ok(control.retain_external_value(value)?)));
+    }
+    if let Some(value) = super::super::collation::unicode_call(
+        name,
+        binding,
+        arguments.iter().map(|(_, value)| value),
+        control,
+    ) {
+        return Some(value);
     }
     if let Some(operation) = crate::catalog::builtin_routines::NullCount::for_call(name, binding) {
         return Some(super::super::scalar_postgres::count_nulls(

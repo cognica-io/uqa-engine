@@ -340,9 +340,13 @@ fn function_may_mutate_engine(
 ) -> Result<bool, SQLError> {
     use crate::catalog::builtin_routines::{BackendFunction, CatalogScalar, SequenceFunction};
 
-    // Scans hold a model definition lock for the statement, including read-only calls.
+    // Model scans retain a definition lock. Transaction age retains one
+    // observation of the XID allocator even for a read-only memory query.
+    use crate::catalog::builtin_routines::datetime::{DateTimeOperation, DateTimeSignature};
     if classification.include_transaction_scopes
-        && crate::catalog::extensions::ModelSignature::selected(name, binding)
+        && (crate::catalog::extensions::ModelSignature::selected(name, binding)
+            || DateTimeSignature::for_call(name, binding, args.len())
+                .is_some_and(|signature| signature.operation == DateTimeOperation::TransactionAge))
     {
         return Ok(true);
     }

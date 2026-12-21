@@ -34,7 +34,15 @@ pub(super) fn decompose(
     reorder: bool,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<char>>, SQLError> {
-    let normalizer = DecomposingNormalizer::new_nfd();
+    ordered_decomposition(text, DecomposingNormalizer::new_nfd(), reorder, control)
+}
+
+pub(super) fn ordered_decomposition(
+    text: &str,
+    normalizer: icu_normalizer::DecomposingNormalizerBorrowed<'_>,
+    reorder: bool,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Vec<char>>, SQLError> {
     let classes = CanonicalCombiningClassMap::new();
     let class = |c: char| CanonicalCombiningClass::from_icu4c_value(classes.get_u8(c));
     let mut result = ProductionVec::new(*control);

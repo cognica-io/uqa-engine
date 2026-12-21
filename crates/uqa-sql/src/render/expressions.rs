@@ -128,13 +128,15 @@ pub(super) fn render_expr_in(
             filter,
             ..
         } => {
-            if *order_syntax == crate::ast::FunctionCallSyntax::Extract {
-                let (field, source) = super::function_syntax::extract_fields(args)?;
-                return Ok(format!(
-                    "EXTRACT({} FROM {})",
-                    super::string_literal(field),
-                    render_expr(source)?
-                ));
+            let spelling = order_syntax.rendering(binding.as_ref());
+            if spelling.is_sql_syntax() {
+                return crate::render::standard_function_sql(
+                    spelling,
+                    args,
+                    render_expr,
+                    crate::render::function_syntax::syntax_literal,
+                    true,
+                );
             }
             if let Some(crate::ast::FunctionDispatch::NumericOperator(operator)) =
                 binding.as_ref().and_then(|binding| binding.dispatch)
@@ -162,7 +164,7 @@ pub(super) fn render_expr_in(
                 .then(|| order_by_sql(order_by))
                 .transpose()?;
             super::function_syntax::call_sql(
-                super::function_syntax::ordinary_function_name(name),
+                super::function_syntax::ordinary_function_name(name, binding.as_ref()).as_ref(),
                 arguments,
                 *distinct,
                 order.as_deref(),

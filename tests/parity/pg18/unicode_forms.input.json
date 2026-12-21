@@ -1,0 +1,144 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "default",
+      "sql": "SELECT normalize('a'),normalize(chr(101)||chr(769))=chr(233), 'a' IS NORMALIZED, 'a' IS NFKC NORMALIZED, 'a' IS NOT NFC NORMALIZED,(chr(101)||chr(769)) IS NFC NORMALIZED,pg_catalog.is_normalized('a','nfd')"
+    },
+    {
+      "id": "versions",
+      "sql": "SELECT unicode_version(),icu_unicode_version(),pg_typeof(unicode_version()),pg_typeof(icu_unicode_version()),unicode_assigned('a')"
+    },
+    {
+      "id": "classes",
+      "sql": "SELECT unicode_assigned(''),unicode_assigned(chr(888)),unicode_assigned(chr(57344)),unicode_assigned(chr(65534)),unicode_assigned(chr(129769)),unicode_assigned(chr(129770)),unicode_assigned('abc'||chr(888)),unicode_assigned(chr(1))"
+    },
+    {
+      "id": "nulls",
+      "sql": "SELECT normalize(NULL), NULL IS NORMALIZED, NULL IS NOT NFD NORMALIZED, pg_catalog.normalize(NULL,'bogus'), pg_catalog.is_normalized('a',NULL),unicode_assigned(NULL)"
+    },
+    {
+      "id": "nfc",
+      "sql": "SELECT s,normalize(s,NFC) AS converted,s IS NFC NORMALIZED AS orig,s IS NOT NFC NORMALIZED AS changed,pg_catalog.normalize(s,'nfc') AS ordinary,pg_catalog.is_normalized(s,'nfc') AS checked FROM (VALUES ('é'),('é'),('ﬁ'),('㍿'),('각'),('각'),('𝟘'),('Ǻ'),('가각'),(''),('á̧̀'),('̧̀'),('x'||chr(888))) t(s)"
+    },
+    {
+      "id": "nfd",
+      "sql": "SELECT s,normalize(s,NFD) AS converted,s IS NFD NORMALIZED AS orig,s IS NOT NFD NORMALIZED AS changed,pg_catalog.normalize(s,'nfd') AS ordinary,pg_catalog.is_normalized(s,'nfd') AS checked FROM (VALUES ('é'),('é'),('ﬁ'),('㍿'),('각'),('각'),('𝟘'),('Ǻ'),('가각'),(''),('á̧̀'),('̧̀'),('x'||chr(888))) t(s)"
+    },
+    {
+      "id": "nfkc",
+      "sql": "SELECT s,normalize(s,NFKC) AS converted,s IS NFKC NORMALIZED AS orig,s IS NOT NFKC NORMALIZED AS changed,pg_catalog.normalize(s,'nfkc') AS ordinary,pg_catalog.is_normalized(s,'nfkc') AS checked FROM (VALUES ('é'),('é'),('ﬁ'),('㍿'),('각'),('각'),('𝟘'),('Ǻ'),('가각'),(''),('á̧̀'),('̧̀'),('x'||chr(888))) t(s)"
+    },
+    {
+      "id": "nfkd",
+      "sql": "SELECT s,normalize(s,NFKD) AS converted,s IS NFKD NORMALIZED AS orig,s IS NOT NFKD NORMALIZED AS changed,pg_catalog.normalize(s,'nfkd') AS ordinary,pg_catalog.is_normalized(s,'nfkd') AS checked FROM (VALUES ('é'),('é'),('ﬁ'),('㍿'),('각'),('각'),('𝟘'),('Ǻ'),('가각'),(''),('á̧̀'),('̧̀'),('x'||chr(888))) t(s)"
+    },
+    {
+      "id": "mixed",
+      "sql": "SELECT pg_catalog.normalize('ﬁ','nFkC'), pg_catalog.is_normalized('ﬁ','nfKd'), pg_catalog.normalize(chr(119134),'nFD'),pg_catalog.normalize('x','nfC')"
+    },
+    {
+      "id": "unicode16",
+      "sql": "SELECT normalize(chr(67017),NFD),normalize(chr(67017),NFKD),normalize(chr(42994),NFKC),normalize(chr(0x1ccd6), NFKD),unicode_assigned(chr(0x1ccf9)),unicode_assigned(chr(0x1faea))"
+    },
+    {
+      "id": "invalid_form",
+      "sql": "SELECT pg_catalog.normalize('a','XYZ')"
+    },
+    {
+      "id": "invalid_test",
+      "sql": "SELECT pg_catalog.is_normalized('a','nfc ')"
+    },
+    {
+      "id": "empty_form",
+      "sql": "SELECT pg_catalog.normalize('a','')"
+    },
+    {
+      "id": "invalid_keyword",
+      "sql": "SELECT normalize('a','XYZ')"
+    },
+    {
+      "id": "invalid_predicate",
+      "sql": "SELECT 'a' IS XYZZY NORMALIZED"
+    },
+    {
+      "id": "bad_type",
+      "sql": "SELECT normalize(1)"
+    },
+    {
+      "id": "bad_arity",
+      "sql": "SELECT pg_catalog.normalize()"
+    },
+    {
+      "id": "catalog",
+      "sql": "SELECT oid,proname,prosrc,prorettype,proargtypes,provolatile,proisstrict,proparallel,pronargdefaults,pg_get_expr(proargdefaults,0),pg_get_function_arguments(oid) FROM pg_proc WHERE proname IN ('normalize','is_normalized','unicode_assigned','icu_unicode_version','unicode_version') ORDER BY oid"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE unicode_inputs (s text DEFAULT normalize('é',NFC), d text GENERATED ALWAYS AS (normalize(s,NFKD)) STORED, CONSTRAINT normalized CHECK (s IS NFC NORMALIZED))"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO unicode_inputs VALUES(DEFAULT),('각'),('ﬁ')"
+    },
+    {
+      "id": "bad_insert",
+      "sql": "INSERT INTO unicode_inputs VALUES ('é')"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW unicode_view AS SELECT normalize(s) AS n,normalize(s,NFD) AS d, s IS NORMALIZED AS x, s IS NOT nfkc NORMALIZED AS y, pg_catalog.is_normalized(s,'nfkc') AS z,pg_catalog.normalize(s) AS other FROM unicode_inputs"
+    },
+    {
+      "id": "source",
+      "sql": "SELECT * FROM pg_catalog.normalize('é','NFC') WITH ORDINALITY"
+    },
+    {
+      "id": "shadowdef",
+      "sql": "CREATE FUNCTION public.normalize(text) RETURNS text LANGUAGE SQL IMMUTABLE RETURN 'owned'::text"
+    },
+    {
+      "id": "shadowpath",
+      "sql": "SET search_path = public, pg_catalog"
+    },
+    {
+      "id": "shadow",
+      "sql": "SELECT public.normalize('é'),normalize('é'),pg_catalog.normalize('é')"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT pg_get_viewdef('unicode_view'::regclass)"
+    },
+    {
+      "id": "read",
+      "sql": "SELECT * FROM unicode_view ORDER BY n COLLATE \"C\""
+    },
+    {
+      "id": "default_text",
+      "sql": "SELECT pg_get_expr(adbin,adrelid) FROM pg_attrdef WHERE adrelid='unicode_inputs'::regclass ORDER BY adnum"
+    },
+    {
+      "id": "check_text",
+      "sql": "SELECT pg_get_constraintdef(oid),pg_get_expr(conbin,conrelid) FROM pg_constraint WHERE conrelid='unicode_inputs'::regclass AND conname='normalized'"
+    },
+    {
+      "id": "routine",
+      "sql": "CREATE FUNCTION apply_forms(text) RETURNS boolean LANGUAGE SQL IMMUTABLE RETURN normalize($1,NFKC) IS NFC NORMALIZED"
+    },
+    {
+      "id": "body",
+      "sql": "SELECT pg_get_functiondef('apply_forms(text)'::regprocedure)"
+    },
+    {
+      "id": "evalbody",
+      "sql": "SELECT apply_forms('ﬁ')"
+    }
+  ]
+}

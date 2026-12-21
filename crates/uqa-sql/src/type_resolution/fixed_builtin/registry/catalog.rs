@@ -56,13 +56,13 @@ macro_rules! declaration {
             },
         }
     };
-    (Signatures, $first:expr $(, $other:expr)*) => {
+    (Signatures, $first:expr $(, $other:expr $(=> $dispatch:expr)?)*) => {
         Declaration {
             names: &[$first.entry.name],
             overloads: || {
                 const COUNT:usize = [$first $(, $other)*].len();
                 static SIGNATURES: LazyLock<[Signature; COUNT]> = LazyLock::new(|| {
-                    [declaration!(@signature $first.entry, &[]) $(, declaration!(@signature $other.entry, &[]))*]
+                    [declaration!(@signature $first.entry, &[]) $(, declaration!(@signature $other.entry, &[] $(, $dispatch)?))*]
                 });
                 overloads!(&*SIGNATURES, COUNT)
             },
@@ -87,7 +87,7 @@ macro_rules! declaration {
         declaration!(@signature $operation.entry(), $operation.default_arguments(), FunctionDispatch::CatalogRecord($operation))
     };
 }
-use crate::catalog::builtin_routines::{datetime, definitions, exact, json, namespaces};
+use crate::catalog::builtin_routines::{datetime, definitions, exact, json, namespaces, standard};
 
 pub(super) const DECLARATIONS: &[Declaration] = &[
     declaration!(
@@ -104,10 +104,74 @@ pub(super) const DECLARATIONS: &[Declaration] = &[
     ),
     declaration!(
         Signatures,
+        standard::TRIM_TEXT_TEXT,
+        standard::TRIM_TEXT,
+        standard::TRIM_BYTEA_BYTEA
+    ),
+    declaration!(
+        Signatures,
+        standard::TRIM_LEADING_TEXT_TEXT,
+        standard::TRIM_LEADING_TEXT,
+        standard::TRIM_LEADING_BYTEA_BYTEA
+    ),
+    declaration!(
+        Signatures,
+        standard::OVERLAPS_TIMETZ_TIMETZ_TIMETZ_TIMETZ,
+        standard::OVERLAPS_TIMESTAMPTZ_TIMESTAMPTZ_TIMESTAMPTZ_TIMESTAMPTZ,
+        standard::OVERLAPS_TIMESTAMPTZ_INTERVAL_TIMESTAMPTZ_INTERVAL,
+        standard::OVERLAPS_TIMESTAMPTZ_TIMESTAMPTZ_TIMESTAMPTZ_INTERVAL,
+        standard::OVERLAPS_TIMESTAMPTZ_INTERVAL_TIMESTAMPTZ_TIMESTAMPTZ,
+        standard::OVERLAPS_TIME_TIME_TIME_TIME,
+        standard::OVERLAPS_TIME_INTERVAL_TIME_INTERVAL,
+        standard::OVERLAPS_TIME_TIME_TIME_INTERVAL,
+        standard::OVERLAPS_TIME_INTERVAL_TIME_TIME,
+        standard::OVERLAPS_TIMESTAMP_TIMESTAMP_TIMESTAMP_TIMESTAMP,
+        standard::OVERLAPS_TIMESTAMP_INTERVAL_TIMESTAMP_INTERVAL,
+        standard::OVERLAPS_TIMESTAMP_TIMESTAMP_TIMESTAMP_INTERVAL,
+        standard::OVERLAPS_TIMESTAMP_INTERVAL_TIMESTAMP_TIMESTAMP
+    ),
+    declaration!(
+        Signatures,
+        standard::OVERLAY_BYTEA_BYTEA_INT_INT,
+        standard::OVERLAY_BYTEA_BYTEA_INT,
+        standard::OVERLAY_TEXT_TEXT_INT_INT,
+        standard::OVERLAY_TEXT_TEXT_INT,
+        standard::OVERLAY_BIT_BIT_INT_INT,
+        standard::OVERLAY_BIT_BIT_INT
+    ),
+    declaration!(
+        Signatures,
+        standard::POSITION_TEXT_TEXT,
+        standard::POSITION_BIT_BIT,
+        standard::POSITION_BYTEA_BYTEA
+    ),
+    declaration!(
+        Signatures,
+        standard::TRIM_TRAILING_TEXT_TEXT,
+        standard::TRIM_TRAILING_TEXT,
+        standard::TRIM_TRAILING_BYTEA_BYTEA
+    ),
+    declaration!(Signatures, standard::SUBSTRING_TEXT_INT_INT, standard::SUBSTRING_TEXT_INT, standard::SUBSTRING_BIT_INT_INT, standard::SUBSTRING_BIT_INT, standard::SUBSTRING_BYTEA_INT_INT, standard::SUBSTRING_BYTEA_INT, standard::SUBSTRING_PATTERN => FunctionDispatch::RegexSubstring, standard::SUBSTRING_SIMILAR => FunctionDispatch::SimilarSubstring),
+    declaration!(Signatures, standard::SYSTEM_USER),
+    declaration!(
+        Signatures,
+        standard::TIME_ZONE_INTERVAL_TIMESTAMPTZ,
+        standard::TIME_ZONE_TEXT_TIMESTAMPTZ,
+        standard::TIME_ZONE_TEXT_TIMETZ,
+        standard::TIME_ZONE_INTERVAL_TIMETZ,
+        standard::TIME_ZONE_TEXT_TIMESTAMP,
+        standard::TIME_ZONE_INTERVAL_TIMESTAMP,
+        standard::TIME_ZONE_TIMESTAMPTZ,
+        standard::TIME_ZONE_TIMESTAMP,
+        standard::TIME_ZONE_TIMETZ
+    ),
+    declaration!(
+        Signatures,
         datetime::AGE,
         datetime::AGE_ZONED,
         datetime::AGE_TODAY,
-        datetime::AGE_TODAY_ZONED
+        datetime::AGE_TODAY_ZONED,
+        datetime::AGE_XID
     ),
     declaration!(Signatures, datetime::BIN, datetime::BIN_ZONED),
     declaration!(Signatures, datetime::EPOCH, datetime::PARSE_TIMESTAMP),

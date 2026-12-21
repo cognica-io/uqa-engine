@@ -235,3 +235,12 @@ mod generated_concatenation;
 
 #[path = "pg18_semantics/constraint_expressions.rs"]
 mod constraint_expressions;
+
+#[path = "pg18_semantics/unicode_forms.rs"]
+mod unicode_forms;
+
+#[path = "pg18_semantics/standard_calls.rs"]
+mod standard_calls;
+
+#[path = "pg18_semantics/transaction_age.rs"]
+mod transaction_age;

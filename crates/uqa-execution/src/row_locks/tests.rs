@@ -1082,3 +1082,27 @@ impl RowLockManager {
             .is_none_or(|coordinator| !coordinator.has_local_waits())
     }
 }
+
+#[test]
+fn transaction_age_samples_once_without_claiming_an_id() {
+    let manager = Arc::new(RowLockManager::new());
+    let owner = manager.allocate_backend_session(401).unwrap();
+    let sibling = manager.allocate_backend_session(402).unwrap();
+    let frame = manager.begin_virtual_transaction(owner).unwrap();
+    let read = || manager.stable_latest_xid(owner).unwrap();
+    let next = read();
+    let peer = manager.assign_transaction_id(sibling).unwrap();
+    assert_eq!(peer.assigned_xid(), Some(next));
+    assert_eq!(read(), next);
+    let own = manager.assign_transaction_id(owner).unwrap();
+    assert_ne!(own.assigned_xid(), Some(next));
+    assert_eq!(read(), next);
+    drop((peer, own, frame));
+
+    let _frame = manager.begin_virtual_transaction(owner).unwrap();
+    let top = manager.assign_transaction_id(owner).unwrap();
+    let _sub = manager
+        .assign_transaction_id_with_parent(owner, top.assigned_xid())
+        .unwrap();
+    assert_eq!(Some(read()), top.assigned_xid());
+}

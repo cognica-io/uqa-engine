@@ -1,0 +1,76 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "input",
+      "sql": "CREATE TABLE parens(a int,b int,c int,t text,p bool,q bool,r bool,d date)"
+    },
+    {
+      "id": "data",
+      "sql": "INSERT INTO parens VALUES (2,3,4,'x',true,false,true,'2024-01-01')"
+    },
+    {
+      "id": "original",
+      "sql": "CREATE VIEW p_original AS SELECT a*2=3 AS e1, a=b*2 AS e2, t||'x'||t AS e3, -a+1 AS e4 FROM parens"
+    },
+    {
+      "id": "original_print",
+      "sql": "SELECT pg_get_viewdef('p_original'::regclass),pg_get_viewdef('p_original'::regclass,true)"
+    },
+    {
+      "id": "arithmetic",
+      "sql": "CREATE VIEW p_arithmetic AS SELECT (a+b)*c AS e1, a*(b+c) AS e2, a+b*c AS e3, a*b+c AS e4, (a-b)+c AS e5, a-(b-c) AS e6, (a/b)*c AS e7, a/(b*c) AS e8, (a%b)/c AS e9, a%(b%c) AS e10, a+(b+c) AS e11, (a+b)%c AS e12, a%(b+c) AS e13 FROM parens"
+    },
+    {
+      "id": "arithmetic_print",
+      "sql": "SELECT pg_get_viewdef('p_arithmetic'::regclass),pg_get_viewdef('p_arithmetic'::regclass,true)"
+    },
+    {
+      "id": "generic",
+      "sql": "CREATE VIEW p_generic AS SELECT (a+b)=(c-a) AS e1, (a*c)>(b+c) AS e2, (a=b)=p AS e3, p=(q=r) AS e4, (a*b)=(c/b) AS e5, (a+b)::text AS e6, t||('x'||t) AS e7, -(a+b) AS e8, -(-a) AS e9, (-a)*b AS e10, a*(-b) AS e11, a % -b AS e12, (a+b)&c AS e13, (a<<1)+1 AS e14 FROM parens"
+    },
+    {
+      "id": "generic_print",
+      "sql": "SELECT pg_get_viewdef('p_generic'::regclass),pg_get_viewdef('p_generic'::regclass,true)"
+    },
+    {
+      "id": "logic",
+      "sql": "CREATE VIEW p_logic AS SELECT p AND (q OR r) AS e1, p OR q AND r AS e2, NOT (p OR q) AS e3, p AND NOT q AS e4, NOT NOT p AS e5, (a+b) IS NULL AS e6, (a=b) IS TRUE AS e7, NOT(a=b) AS e8, a+b IN (1,2) AS e9, (a=b) IS DISTINCT FROM p AS e10 FROM parens"
+    },
+    {
+      "id": "logic_print",
+      "sql": "SELECT pg_get_viewdef('p_logic'::regclass),pg_get_viewdef('p_logic'::regclass,true)"
+    },
+    {
+      "id": "functions",
+      "sql": "CREATE VIEW p_functions AS SELECT length(t||t) AS e1, abs(a+b) AS e2, position((t||t) in t) AS e3, substring(t from a+1 for b*2) AS e4, overlay(t placing (t||t) from a+1) AS e5, t||trim(t) AS e6, trim(t||t) AS e7, (t||t) IS NORMALIZED AS e8, (t||t) IS NOT NFC NORMALIZED AS e9, (d+1)::timestamp AT TIME ZONE 'UTC' AS e10 FROM parens"
+    },
+    {
+      "id": "functions_print",
+      "sql": "SELECT pg_get_viewdef('p_functions'::regclass),pg_get_viewdef('p_functions'::regclass,true)"
+    },
+    {
+      "id": "mixed",
+      "sql": "CREATE VIEW p_mixed AS SELECT a + b * c = a - c AS e1, t||t='abc' AS e2, (a=b) AND (b=c) AS e3, (a<b) OR p AS e4, (a <> b) IS NOT FALSE AS e5, ((a+1)*3)::int AS e6, (p AND q) = r AS e7 FROM parens"
+    },
+    {
+      "id": "mixed_print",
+      "sql": "SELECT pg_get_viewdef('p_mixed'::regclass),pg_get_viewdef('p_mixed'::regclass,true)"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER TABLE parens RENAME COLUMN a TO x"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT pg_get_viewdef('p_original'::regclass,true)"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT * FROM p_original"
+    }
+  ]
+}

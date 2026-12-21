@@ -150,6 +150,13 @@ impl RowLockManager {
         self.next_session.fetch_add(1, Ordering::Relaxed)
     }
 
+    pub(super) fn read_next_xid(&self) -> Result<u32, SQLError> {
+        if let Some(coordinator) = self.coordinator()? {
+            return coordinator.read_next_xid().map_err(SQLError::Internal);
+        }
+        Ok(self.next_transaction_xid.load(Ordering::Relaxed))
+    }
+
     pub fn allocate_transaction_xid(&self) -> Result<u32, SQLError> {
         match self.cross.as_ref() {
             Some(CrossAttachment::Active(coordinator)) => {

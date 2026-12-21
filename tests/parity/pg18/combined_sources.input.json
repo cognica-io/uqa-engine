@@ -1,0 +1,88 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "source",
+      "sql": "CREATE TABLE notes(i integer, txt text, obj jsonb)"
+    },
+    {
+      "id": "rows",
+      "sql": "INSERT INTO notes VALUES (1,' ab ', '{\"a\":\"C\",\"b\":2}'),(2,' xy ', '{\"a\":null}'),(3,NULL,NULL)"
+    },
+    {
+      "id": "trim",
+      "sql": "SELECT * FROM trim(BOTH FROM ' ab ') WITH ORDINALITY"
+    },
+    {
+      "id": "pos",
+      "sql": "SELECT * FROM position('x' IN 'abcx')"
+    },
+    {
+      "id": "overlay",
+      "sql": "SELECT * FROM overlay(B'0110' PLACING B'11' FROM 2)"
+    },
+    {
+      "id": "norm",
+      "sql": "SELECT * FROM normalize('e' || chr(769), NFC) AS n(value)"
+    },
+    {
+      "id": "lateral",
+      "sql": "SELECT i, s.* FROM notes CROSS JOIN LATERAL ROWS FROM (trim(txt),substring(txt FROM 2 FOR 1),generate_series(1,2)) WITH ORDINALITY s ORDER BY i,ordinality"
+    },
+    {
+      "id": "rec",
+      "sql": "SELECT i, r.* FROM notes CROSS JOIN LATERAL ROWS FROM (upper(txt),jsonb_to_record(obj) AS (a text,b int),generate_series(1,2)) WITH ORDINALITY r ORDER BY i,ordinality"
+    },
+    {
+      "id": "mixed",
+      "sql": "SELECT * FROM ROWS FROM (json_to_record('{\"a\":4}') AS (a integer), pg_catalog.btrim('xyx','x'), generate_series(1,2)) AS f(n,t,z)"
+    },
+    {
+      "id": "null_cast",
+      "sql": "SELECT * FROM ROWS FROM (pg_catalog.\"position\"(NULL::bytea, '\\x74'::bytea),jsonb_to_record(NULL) AS (a text),now()::text)"
+    },
+    {
+      "id": "null_row",
+      "sql": "SELECT * FROM ROWS FROM (pg_catalog.\"position\"(NULL::bytea, '\\x74'::bytea),jsonb_to_record(NULL) AS (a text)) WITH ORDINALITY"
+    },
+    {
+      "id": "overload",
+      "sql": "CREATE FUNCTION public.btrim(integer) RETURNS integer LANGUAGE SQL IMMUTABLE RETURN $1 + 1"
+    },
+    {
+      "id": "aliases",
+      "sql": "SELECT * FROM ROWS FROM (btrim(2),pg_catalog.btrim(' ab '),public.btrim(NULL)) AS a(n,m,k)"
+    },
+    {
+      "id": "error_record",
+      "sql": "SELECT * FROM ROWS FROM (btrim('ab') AS (a text), upper('a'))"
+    },
+    {
+      "id": "error_columns",
+      "sql": "SELECT * FROM ROWS FROM (btrim('ab'), upper('a')) AS f(first,second,third)"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW mixed_sources AS SELECT i, s.* FROM notes, LATERAL ROWS FROM (lower(txt),jsonb_to_record(obj) AS (a text,b int),generate_series(1,2)) WITH ORDINALITY s(word, av, bv, k, seq)"
+    },
+    {
+      "id": "before",
+      "sql": "SELECT * FROM mixed_sources ORDER BY i,seq"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER TABLE notes RENAME COLUMN txt TO content"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM mixed_sources ORDER BY i,seq"
+    },
+    {
+      "id": "definition",
+      "sql": "SELECT pg_get_viewdef('mixed_sources'::regclass,true)"
+    }
+  ]
+}

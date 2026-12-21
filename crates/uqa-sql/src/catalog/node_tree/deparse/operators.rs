@@ -7,6 +7,7 @@
 //! Operator grouping and explicit or implicit function notation.
 
 use super::{atom, invalid, list, parentheses, values, Field, Node, Renderer, SQLError};
+use crate::catalog::operators::{builtin_operator, OperatorGrouping};
 use pg_query::protobuf::CoercionForm;
 
 impl Renderer<'_> {
@@ -50,19 +51,24 @@ impl Renderer<'_> {
         }
         let operator = crate::type_resolution::binary_operator_by_oid(node.integer("opno")?)
             .ok_or_else(|| invalid("unknown catalog expression operator"))?;
+        let grouping = if node.kind == "DISTINCTEXPR" {
+            OperatorGrouping::Other
+        } else {
+            operator_grouping(node)?
+        };
         let [left, right] = list(node, "args")? else {
             return Err(invalid("invalid binary operator operands"));
         };
         Ok(parentheses(
             format!(
                 "{} {} {}",
-                self.arithmetic_operand(left, operator.name, true)?,
+                self.arithmetic_operand(left, grouping, false)?,
                 if node.kind == "DISTINCTEXPR" {
                     "IS DISTINCT FROM"
                 } else {
                     operator.name
                 },
-                self.arithmetic_operand(right, operator.name, false)?
+                self.arithmetic_operand(right, grouping, true)?
             ),
             !outer,
         ))
@@ -71,17 +77,12 @@ impl Renderer<'_> {
     fn arithmetic_operand(
         &self,
         argument: &Field,
-        parent: &str,
-        left: bool,
+        parent: OperatorGrouping,
+        right: bool,
     ) -> Result<String, SQLError> {
-        // PostgreSQL's isSimpleNode removes parentheses only for basic binary arithmetic, retaining a right operand of the same priority.
-        let simple = match (arithmetic_priority(parent), argument) {
-            (Some(parent), Field::Node(node))
-                if node.kind == "OPEXPR" && list(node, "args")?.len() == 2 =>
-            {
-                crate::type_resolution::binary_operator_by_oid(node.integer("opno")?)
-                    .and_then(|operator| arithmetic_priority(operator.name))
-                    .is_some_and(|child| child > parent || (left && child == parent))
+        let simple = match argument {
+            Field::Node(node) if node.kind == "OPEXPR" => {
+                parent.permits(operator_grouping(node)?, right)
             }
             _ => false,
         };
@@ -102,17 +103,23 @@ impl Renderer<'_> {
             return self.cast(arg, node.integer("funcresulttype")?, modifier);
         }
         if format == CoercionForm::CoerceSqlSyntax {
-            if crate::catalog::function_syntax::stored_call(node.integer("funcid")?)
-                == Some(crate::ast::FunctionCallSyntax::Extract)
-            {
-                return self.extract(args);
+            let syntax = crate::catalog::function_syntax::stored_call(node.integer("funcid")?)
+                .ok_or_else(|| {
+                    SQLError::Unsupported(format!(
+                        "catalog function syntax format {}",
+                        format as i32
+                    ))
+                })?;
+            if syntax.is_sql_syntax() {
+                return crate::render::standard_function_sql(
+                    syntax,
+                    args,
+                    |item| self.field(item, false),
+                    Self::syntax_literal,
+                    false,
+                );
             }
-            return Err(SQLError::Unsupported(format!(
-                "catalog function syntax format {}",
-                node.integer("funcformat")?
-            )));
-        }
-        if format != CoercionForm::CoerceExplicitCall {
+        } else if format != CoercionForm::CoerceExplicitCall {
             return Err(invalid("invalid function coercion format"));
         }
         let name = self.routine_name(node.integer("funcid")?)?;
@@ -147,26 +154,22 @@ impl Renderer<'_> {
         Ok(())
     }
 
-    fn extract(&self, arguments: &[Field]) -> Result<String, SQLError> {
-        let [Field::Node(field), source] = arguments else {
-            return Err(invalid("invalid EXTRACT operands"));
+    fn syntax_literal(item: &Field) -> Result<&str, SQLError> {
+        let Field::Node(field) = item else {
+            return Err(invalid("invalid SQL syntax operand"));
         };
         if field.kind != "CONST"
             || field.integer("consttype")? != 25
             || field.boolean("constisnull")?
             || field.boolean("constbyval")?
         {
-            return Err(invalid("EXTRACT field is not a text constant"));
+            return Err(invalid("SQL syntax operand is not a text constant"));
         }
         let Field::Datum { length, bytes } = field.field("constvalue")? else {
-            return Err(invalid("EXTRACT field has no Datum"));
+            return Err(invalid("SQL syntax operand has no Datum"));
         };
-        let field = std::str::from_utf8(values::varlena_payload(*length, bytes)?)
-            .map_err(|_| invalid("invalid UTF-8 in EXTRACT field"))?;
-        Ok(format!(
-            "EXTRACT({field} FROM {})",
-            self.field(source, false)?
-        ))
+        std::str::from_utf8(values::varlena_payload(*length, bytes)?)
+            .map_err(|_| invalid("invalid UTF-8 in SQL syntax operand"))
     }
 
     pub(super) fn boolean(&self, node: &Node, outer: bool) -> Result<String, SQLError> {
@@ -204,10 +207,9 @@ impl Renderer<'_> {
     }
 }
 
-fn arithmetic_priority(operator: &str) -> Option<u8> {
-    match operator {
-        "+" | "-" => Some(1),
-        "*" | "/" | "%" => Some(2),
-        _ => None,
-    }
+fn operator_grouping(node: &Node) -> Result<OperatorGrouping, SQLError> {
+    let oid = u32::try_from(node.integer("opno")?).map_err(|_| invalid("invalid operator OID"))?;
+    builtin_operator(oid)
+        .map(|operator| operator.grouping())
+        .ok_or_else(|| invalid("unknown operator"))
 }

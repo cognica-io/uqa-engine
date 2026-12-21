@@ -8,7 +8,7 @@
 
 use super::{invalid, DefinitionImageReader, Frame, SQLError};
 use crate::{
-    ast::{FrameExclusion, FrameMode, FunctionCallSyntax, NullsOrder},
+    ast::{FrameExclusion, FrameMode, NullsOrder},
     catalog::collations::derivation::Derivation,
     ir::{ResultCollation, ScalarExpr, ScalarFrameBound, ScalarOrder, ScalarWindowSpec},
 };
@@ -151,12 +151,7 @@ impl<'a> DefinitionImageReader<'a> {
                 self.fields.text(name);
                 self.fields.flag(binding.is_some());
                 self.fields.flag(*distinct);
-                self.fields.scalar([match order_syntax {
-                    FunctionCallSyntax::Legacy => 0,
-                    FunctionCallSyntax::Ordinary => 1,
-                    FunctionCallSyntax::WithinGroup => 2,
-                    FunctionCallSyntax::Extract => 3,
-                }]);
+                self.fields.scalar([order_syntax.image_tag()]);
                 self.fields.count(args.len());
                 self.fields.count(order_by.len());
                 self.fields.flag(filter.is_some());

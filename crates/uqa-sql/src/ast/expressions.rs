@@ -231,12 +231,64 @@ pub enum FunctionCallSyntax {
     Ordinary,
     WithinGroup,
     Extract,
+    Normalize,
+    IsNormalized,
+    Position,
+    Overlay,
+    TrimBoth,
+    TrimLeading,
+    TrimTrailing,
+    Substring,
+    SimilarSubstring,
+    TimeZone,
+    Overlaps,
+    CollationFor,
+    SystemUser,
 }
 
 /// The original public name, preserved for callers and stored ordering metadata.
 pub type FunctionOrderSyntax = FunctionCallSyntax;
 
 impl FunctionCallSyntax {
+    /// Stable image tags shared by stored syntax and executable expressions.
+    /// New forms append to the existing sequence.
+    const IMAGE: &'static [Self] = &[
+        Self::Legacy,
+        Self::Ordinary,
+        Self::WithinGroup,
+        Self::Extract,
+        Self::Normalize,
+        Self::IsNormalized,
+        Self::Position,
+        Self::Overlay,
+        Self::TrimBoth,
+        Self::TrimLeading,
+        Self::TrimTrailing,
+        Self::Substring,
+        Self::SimilarSubstring,
+        Self::TimeZone,
+        Self::Overlaps,
+        Self::CollationFor,
+        Self::SystemUser,
+    ];
+
+    pub(crate) fn image_tag(self) -> u8 {
+        let tag = Self::IMAGE
+            .iter()
+            .position(|&syntax| syntax == self)
+            .expect("registered call syntax");
+        u8::try_from(tag).expect("one-byte function syntax")
+    }
+
+    pub(crate) fn from_image(tag: u8) -> Option<Self> {
+        Self::IMAGE.get(usize::from(tag)).copied()
+    }
+
+    #[must_use]
+    pub const fn is_sql_syntax(self) -> bool {
+        !matches!(self, Self::Legacy | Self::Ordinary | Self::WithinGroup)
+    }
+
     #[must_use]
     pub const fn is_legacy(&self) -> bool {
         matches!(self, Self::Legacy)
