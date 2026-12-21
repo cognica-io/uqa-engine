@@ -59,9 +59,8 @@ impl MergePlan {
             .target_alias
             .as_deref()
             .unwrap_or(&self.target_qualifier);
-        let qualified =
-            RowSchema::with_relation_qualifier_with_control(target, qualifier, control)?;
-        let target = qualified.with_target_range(target);
+        let target = RowSchema::with_relation_qualifier_with_control(target, qualifier, control)?
+            .with_target_range(target);
         let target_input = if target_only {
             let visible =
                 RowSchema::with_unavailable_names_with_control(&target, source, false, control)?;
