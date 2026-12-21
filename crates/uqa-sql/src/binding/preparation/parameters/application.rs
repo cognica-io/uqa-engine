@@ -55,10 +55,12 @@ impl InputConstants {
         if self.is_consumed() {
             return Ok(plan);
         }
-        let (plan, applied) = plan
+        let (mut plan, applied) = plan
             .edit_scalars_from_input(super::constants::input::Selected::new(self), control, input)
             .await?;
-        if !applied.into_constants().is_consumed() {
+        let mut constants = applied.into_constants();
+        constants.14.install_from(&mut plan, control, input).await?;
+        if !constants.is_consumed() {
             return Err(SQLError::Internal(
                 "prepared input constant did not belong to the analyzed plan".into(),
             ));
@@ -137,6 +139,7 @@ impl InputConstants {
             },
             &mut |query| groupings.metadata(query, routines, params, control),
         )?;
+        self.14.install(plan, control)?;
         if !self.is_consumed() || !groupings.is_empty() {
             return Err(SQLError::Internal(
                 "prepared input constant did not belong to the analyzed plan".into(),

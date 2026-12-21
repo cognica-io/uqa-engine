@@ -45,6 +45,16 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let mut output = QueryOutput::new(&control);
         for projection in projections {
             input_work.checkpoint().await?;
+            if let Some(fields) = self
+                .expand_list_item(&projection.expr, input, subqueries, input_work.work)
+                .await?
+            {
+                for (name, value) in fields {
+                    output.columns.push(name, &control)?;
+                    output.types.push(value, &control)?;
+                }
+                continue;
+            }
             let expansion = if matches!(projection.expr, ScalarExpr::QualifiedStar(_)) {
                 input
             } else {

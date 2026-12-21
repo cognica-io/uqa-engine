@@ -169,15 +169,27 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                     return Ok(None);
                 }
             };
-        let mut result = ExpressionType::independent_owned(ty, &arguments.values);
-        result.derivation = result
-            .derivation
-            .error_only()
-            .combine(Derivation::implicit(i64::from(collation)));
-        result.initial_collation = collation;
-        if sql_unknown {
-            result.mark_unknown_expression();
-        }
+        let result = field_result(ty, collation, sql_unknown, &arguments.values);
         Ok(Some(result))
     }
 }
+
+fn field_result(
+    ty: Option<super::ownership::AnalysisType>,
+    collation: u32,
+    sql_unknown: bool,
+    inputs: &[ExpressionType],
+) -> ExpressionType {
+    let mut result = ExpressionType::independent_owned(ty, inputs);
+    result.derivation = result
+        .derivation
+        .error_only()
+        .combine(Derivation::implicit(i64::from(collation)));
+    result.initial_collation = collation;
+    if sql_unknown {
+        result.mark_unknown_expression();
+    }
+    result
+}
+
+mod expansion;

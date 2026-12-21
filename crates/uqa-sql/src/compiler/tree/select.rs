@@ -387,7 +387,7 @@ pub(in crate::compiler) fn compile_values_lists(nodes: &[Node]) -> Result<Vec<Ve
             let Some(NodeEnum::List(list)) = node.node.as_ref() else {
                 return Err(SQLError::Internal("VALUES contains a malformed row".into()));
             };
-            list.items.iter().map(compile_expr).collect()
+            list.items.iter().map(super::compile_list_item).collect()
         })
         .collect()
 }
@@ -614,7 +614,7 @@ pub(in crate::compiler) fn compile_projections(
             Some(res_target.name.clone())
         };
         let expr = match &res_target.val {
-            Some(node) => compile_expr(node)?,
+            Some(node) => super::compile_list_item(node)?,
             None => return Err(SQLError::Internal("ResTarget without value".into())),
         };
         let alias = match (alias, res_target.val.as_deref()) {

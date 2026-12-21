@@ -138,7 +138,7 @@ pub(super) fn compile_merge(stmt: &pg_query::protobuf::MergeStmt) -> Result<crat
                 let values: Vec<Expr> = w
                     .values
                     .iter()
-                    .map(compile_expr)
+                    .map(super::tree::compile_list_item)
                     .collect::<Result<Vec<_>>>()?;
                 when_clauses.push(MergeWhen::InsertNotMatched {
                     condition,

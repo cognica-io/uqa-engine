@@ -55,7 +55,7 @@ where
                 field.edit_retained_from(control, work, edit).await?;
             }
             let fields = control.finish(fields.0, fields.1)?;
-            for field in super::super::ownership::AnalysisItems::from_produced(fields) {
+            for field in crate::construction::ProducedItems::from_produced(fields) {
                 control.check()?;
                 work.checkpoint().await.map_err(Into::into)?;
                 control.check()?;

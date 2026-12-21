@@ -164,11 +164,11 @@ pub(in crate::compiler) fn compile_expr(node: &Node) -> Result<Expr> {
             let elements: Vec<Expr> = row
                 .args
                 .iter()
-                .map(compile_expr)
+                .map(compile_list_item)
                 .collect::<Result<Vec<_>>>()?;
             Ok(Expr::Row(elements))
         }
-        NodeEnum::AIndirection(ind) => compile_indirection(ind),
+        NodeEnum::AIndirection(ind) => compile_indirection(ind, false),
         other => Err(SQLError::Unsupported(format!("expression form: {other:?}"))),
     }
 }
@@ -204,9 +204,16 @@ fn compile_boolean_test(test: &pg_query::protobuf::BooleanTest) -> Result<Expr> 
     clippy::too_many_lines,
     reason = "ordered PostgreSQL lowering preserves syntax and error precedence"
 )]
-pub(in crate::compiler) fn compile_indirection(
-    ind: &pg_query::protobuf::AIndirection,
-) -> Result<Expr> {
+/// Only an entire target or list element can contribute multiple fields.
+pub(in crate::compiler) fn compile_list_item(node: &Node) -> Result<Expr> {
+    if let Some(NodeEnum::AIndirection(ind)) = node.node.as_ref() {
+        compile_indirection(ind, true)
+    } else {
+        compile_expr(node)
+    }
+}
+
+fn compile_indirection(ind: &pg_query::protobuf::AIndirection, list_item: bool) -> Result<Expr> {
     let base = ind
         .arg
         .as_deref()
@@ -294,6 +301,14 @@ pub(in crate::compiler) fn compile_indirection(
                     args,
                 );
                 continue;
+            }
+            NodeEnum::AStar(_) => {
+                if !list_item || position + 1 != ind.indirection.len() {
+                    return Err(SQLError::Unsupported(
+                        "row expansion via \"*\" is not supported here".into(),
+                    ));
+                }
+                current = dispatched_call(FunctionDispatch::FieldSelect, vec![current, Expr::Star]);
             }
             NodeEnum::String(field) => {
                 if field.sval.is_empty() {

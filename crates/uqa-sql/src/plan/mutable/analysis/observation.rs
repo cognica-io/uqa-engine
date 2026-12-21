@@ -16,6 +16,19 @@ use std::future::{ready, Future};
 use uqa_core::memory::ProductionControl;
 
 pub(crate) trait MetadataObserver<W: Work> {
+    fn expands_fields(&self) -> bool {
+        false
+    }
+
+    fn expanded_fields(
+        &mut self,
+        _: &crate::ScalarExpr,
+        _: &ProductionControl<'_>,
+    ) -> Result<Option<uqa_core::memory::Produced<Vec<crate::plan::OwnedProjection>>>, SQLError>
+    {
+        Ok(None)
+    }
+
     fn mark_relations(&self) -> bool {
         false
     }

@@ -670,7 +670,14 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let mut expanded = self.parameters.take_row_expansion(expression);
         let mut expansion = 0;
         for (position, item) in items.iter().enumerate() {
-            if matches!(item, ScalarExpr::QualifiedStar(_)) {
+            if let Some(base) = crate::type_resolution::field_selection::expansion_base(item) {
+                let columns = self.expand_fields(base, input, subqueries, work).await?;
+                self.parameters
+                    .retain_row_fields(expression, position, &columns)?;
+                for (_, field) in columns {
+                    fields.push(field, &control)?;
+                }
+            } else if matches!(item, ScalarExpr::QualifiedStar(_)) {
                 if expansion == expanded.len() {
                     let columns =
                         crate::semantics::row_star_fields_with_control(item, input, &control)?

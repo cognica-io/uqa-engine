@@ -731,13 +731,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             control: &control,
             work,
         };
-        let width = rows.first().map_or(0, Vec::len);
         let mut columns = AnalysisVec::new(&control);
-        columns.reserve(width, &control)?;
-        for _ in 0..width {
-            input_work.checkpoint().await?;
-            columns.push(AnalysisVec::new(&control), &control)?;
-        }
         let empty;
         let input = if let Some(row) = outer {
             row
@@ -745,13 +739,13 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             empty = RowSchema::empty_with_control(&control)?;
             &empty
         };
-        for row in rows {
+        for (row_number, row) in rows.iter().enumerate() {
             input_work.checkpoint().await?;
-            for (position, expression) in row.iter().enumerate() {
-                input_work.checkpoint().await?;
-                let value = self.in_placement(SetPlacement::Values, |analysis| {
-                    analysis.expression(expression, input, subqueries)
-                })?;
+            let mut position = 0;
+            let mut push = |value: ExpressionType| -> Result<(), SQLError> {
+                if row_number == 0 {
+                    columns.push(AnalysisVec::new(&control), &control)?;
+                }
                 if let Some(column) = columns.get_mut(position) {
                     if !column.last().is_some_and(|previous: &ExpressionType| {
                         previous.same_resolved_values_input(&value)
@@ -759,14 +753,32 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                         column.push(value, &control)?;
                     }
                 }
+                position += 1;
+                Ok(())
+            };
+            for expression in row {
+                input_work.checkpoint().await?;
+                self.in_placement(SetPlacement::Values, |analysis| {
+                    if let Some(fields) =
+                        inline(analysis.expand_list_item(expression, input, subqueries, &mut ()))?
+                    {
+                        for (_, field) in fields {
+                            push(field)?;
+                        }
+                    } else {
+                        push(analysis.expression(expression, input, subqueries)?)?;
+                    }
+                    Ok(())
+                })?;
             }
-            if row.len() != width {
+            if position != columns.len() {
                 return Err(error(
                     "42601",
                     "VALUES lists must all be the same length".into(),
                 ));
             }
         }
+        let width = columns.len();
         let mut output = QueryOutput::new(&control);
         output.types.reserve(width, &control)?;
         output.columns.reserve(width, &control)?;

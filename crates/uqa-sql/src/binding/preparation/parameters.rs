@@ -16,6 +16,8 @@ use uqa_core::memory::{OwnedProductionControl, Produced, ProductionControl, Prod
 use uqa_core::Value;
 
 mod application;
+mod expansion;
+use expansion::FieldExpansions;
 mod callbacks;
 pub(super) use callbacks::{InputCatalogs, LiteralInput};
 mod call_collations;
@@ -72,6 +74,7 @@ pub(super) struct ParameterTypes<'a, I = InputCatalogs<'a>> {
     query_schemas: Option<QuerySchemas>,
     /// Generated field references remain at stable addresses throughout analysis, including inference that does not retain an executable plan.
     row_expansions: RowExpansions,
+    field_expansions: FieldExpansions,
     rewritten_blocks: RewrittenBlocks,
     canonicalize_parameters: bool,
     composite_inputs: Option<AnalysisMap<AnalysisIdentity<ScalarExpr>, OwnedScalarExpr>>,
@@ -118,6 +121,7 @@ pub(super) struct InputConstants(
     /// Stored type names are rebound after successful analysis, in the existing scalar visitor's child-first order.
     bool,
     AnalysisMap<AnalysisIdentity<ScalarExpr>, Produced<crate::ir::BoundSubqueryTest>>,
+    FieldExpansions,
 );
 
 impl Default for InputConstants {
@@ -143,6 +147,7 @@ impl InputConstants {
             AnalysisMap::new(control),
             false,
             AnalysisMap::new(control),
+            FieldExpansions::new(control),
         )
     }
 }
@@ -548,6 +553,7 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
             call_collations: None,
             query_schemas: None,
             row_expansions: RowExpansions::new(control),
+            field_expansions: FieldExpansions::new(control),
             rewritten_blocks: RewrittenBlocks::new(control),
             canonicalize_parameters: false,
             composite_inputs: None,
@@ -584,6 +590,7 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
             .expect("reference input observation mode");
         references.9 = std::mem::take(&mut self.row_expansions);
         references.10 = std::mem::take(&mut self.rewritten_blocks);
+        references.14 = std::mem::take(&mut self.field_expansions);
         references.11 = self
             .reference_sites
             .take()
@@ -849,6 +856,7 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
             .unwrap_or_default();
         constants.9 = std::mem::take(&mut self.row_expansions);
         constants.10 = std::mem::take(&mut self.rewritten_blocks);
+        constants.14 = std::mem::take(&mut self.field_expansions);
         constants
     }
 

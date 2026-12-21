@@ -294,3 +294,35 @@ pub(crate) async fn receive<T>(output: Output<T>) -> T {
 
 #[cfg(test)]
 mod tests;
+
+pub(crate) struct ProducedItems<T> {
+    items: std::vec::IntoIter<T>,
+    // The iterator owns the allocation until it is exhausted or dropped.
+    _memory: Option<MemoryReservation>,
+}
+
+impl<T> ProducedItems<T> {
+    pub(crate) fn from_produced(values: Produced<Vec<T>>) -> Self {
+        Self::from_parts(values.into_parts())
+    }
+
+    pub(crate) fn from_parts((items, memory): (Vec<T>, Option<MemoryReservation>)) -> Self {
+        Self {
+            items: items.into_iter(),
+            _memory: memory,
+        }
+    }
+}
+
+impl<T> Iterator for ProducedItems<T> {
+    type Item = T;
+    fn next(&mut self) -> Option<T> {
+        self.items.next()
+    }
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.items.size_hint()
+    }
+}
+
+impl<T> ExactSizeIterator for ProducedItems<T> {}
+impl<T> std::iter::FusedIterator for ProducedItems<T> {}

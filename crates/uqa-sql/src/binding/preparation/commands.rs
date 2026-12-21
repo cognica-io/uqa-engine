@@ -630,15 +630,33 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         subqueries: &[QueryPlan],
     ) -> Result<(), SQLError> {
         let mut values = self.in_placement(placement, |analysis| {
-            row.iter()
-                .map(|expression| analysis.expression(expression, input, subqueries))
-                .collect::<Result<Vec<_>, _>>()
-        })?;
-        for (expression, target) in row.iter().zip(columns) {
-            if matches!(expression, ScalarExpr::Default) {
-                targets::validate_assignment_default(target)?;
+            let control = analysis.scope.control().capture();
+            let control = control.control();
+            let mut values = super::ownership::AnalysisVec::new(&control);
+            for expression in row {
+                if let Some(fields) = crate::catalog::work::inline(analysis.expand_list_item(
+                    expression,
+                    input,
+                    subqueries,
+                    &mut (),
+                ))? {
+                    for (_, field) in fields {
+                        values.push(field, &control)?;
+                    }
+                } else {
+                    if matches!(expression, ScalarExpr::Default) {
+                        if let Some(column) = columns.get(values.len()) {
+                            targets::validate_assignment_default(column)?;
+                        }
+                    }
+                    values.push(
+                        analysis.expression(expression, input, subqueries)?,
+                        &control,
+                    )?;
+                }
             }
-        }
+            Ok(values)
+        })?;
         self.insert_values(&mut values, columns, target, input, subqueries)
     }
 
