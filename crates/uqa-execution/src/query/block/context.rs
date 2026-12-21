@@ -115,14 +115,14 @@ pub trait RelationRetrieval: Sync {
         params: &[SQLParam],
         output: RetrievalOutput,
     ) -> Result<Option<uqa_operators::OperatorTree>, SQLError>;
-    fn prepare_accelerated<'a>(
+    fn accelerated_entries<'a>(
         &'a self,
         table: &'a str,
         signal_table: &'a str,
-        predicate: Option<&ScalarExpr>,
+        tree: uqa_operators::OperatorTree,
         params: &'a [SQLParam],
         output: RetrievalOutput,
-    ) -> Result<Option<crate::query::scored_input::ScoredEntriesProducer<'a>>, SQLError>;
+    ) -> crate::query::scored_input::ScoredEntriesProducer<'a>;
     fn optimized(
         &self,
         table: &str,

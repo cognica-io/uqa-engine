@@ -206,6 +206,155 @@
         "Alias": "shipments",
         "Filter": "(details = 'item-12'::text)"
       }
+    },
+    {
+      "sql": "CREATE TABLE heap_keys(id integer PRIMARY KEY, qty integer)"
+    },
+    {
+      "sql": "INSERT INTO heap_keys VALUES (3,30),(1,10),(8,80),(7,70),(9,90)"
+    },
+    {
+      "sql": "BEGIN"
+    },
+    {
+      "sql": "UPDATE heap_keys SET qty=-1 WHERE id=8"
+    },
+    {
+      "sql": "ROLLBACK"
+    },
+    {
+      "sql": "UPDATE heap_keys SET id=id+2 WHERE qty < 50"
+    },
+    {
+      "sql": "DELETE FROM heap_keys WHERE id=7"
+    },
+    {
+      "sql": "UPDATE heap_keys SET qty=81 WHERE id=8"
+    },
+    {
+      "sql": "UPDATE heap_keys SET qty=82 WHERE id=8"
+    },
+    {
+      "sql": "INSERT INTO heap_keys VALUES (2,20)"
+    },
+    {
+      "sql": "EXPLAIN (COSTS OFF, FORMAT JSON) SELECT id,qty FROM heap_keys WHERE id>0",
+      "plan": {
+        "Node Type": "Bitmap Heap Scan",
+        "Relation Name": "heap_keys",
+        "Alias": "heap_keys",
+        "Recheck Cond": "(id > 0)",
+        "Plans": [
+          {
+            "Node Type": "Bitmap Index Scan",
+            "Index Name": "heap_keys_pkey",
+            "Index Cond": "(id > 0)",
+            "Parent Relationship": "Outer"
+          }
+        ]
+      }
+    },
+    {
+      "sql": "EXPLAIN (COSTS OFF, FORMAT JSON) SELECT id,qty FROM heap_keys WHERE id>0 LIMIT 2",
+      "plan": {
+        "Node Type": "Limit",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Relation Name": "heap_keys",
+            "Alias": "heap_keys",
+            "Filter": "(id > 0)",
+            "Parent Relationship": "Outer"
+          }
+        ]
+      }
+    },
+    {
+      "sql": "EXPLAIN (COSTS OFF, FORMAT JSON) SELECT id,qty FROM heap_keys WHERE id>0 LIMIT 1000",
+      "plan": {
+        "Node Type": "Limit",
+        "Plans": [
+          {
+            "Node Type": "Bitmap Heap Scan",
+            "Relation Name": "heap_keys",
+            "Alias": "heap_keys",
+            "Recheck Cond": "(id > 0)",
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Bitmap Index Scan",
+                "Index Name": "heap_keys_pkey",
+                "Index Cond": "(id > 0)",
+                "Parent Relationship": "Outer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "sql": "EXPLAIN (COSTS OFF, FORMAT JSON) SELECT id,qty FROM heap_keys WHERE id>0 ORDER BY id LIMIT 2",
+      "plan": {
+        "Node Type": "Limit",
+        "Plans": [
+          {
+            "Node Type": "Index Scan",
+            "Relation Name": "heap_keys",
+            "Alias": "heap_keys",
+            "Index Name": "heap_keys_pkey",
+            "Index Cond": "(id > 0)",
+            "Parent Relationship": "Outer"
+          }
+        ]
+      }
+    },
+    {
+      "sql": "EXPLAIN (COSTS OFF, FORMAT JSON) SELECT k.id AS chosen,k.qty FROM heap_keys k WHERE k.id>0 ORDER BY chosen LIMIT 2",
+      "plan": {
+        "Node Type": "Limit",
+        "Plans": [
+          {
+            "Node Type": "Index Scan",
+            "Relation Name": "heap_keys",
+            "Alias": "k",
+            "Index Name": "heap_keys_pkey",
+            "Index Cond": "(id > 0)",
+            "Parent Relationship": "Outer"
+          }
+        ]
+      }
+    },
+    {
+      "sql": "EXPLAIN (COSTS OFF, FORMAT JSON) SELECT k.* FROM heap_keys k WHERE k.id>0 ORDER BY 1 LIMIT 2",
+      "plan": {
+        "Node Type": "Limit",
+        "Plans": [
+          {
+            "Node Type": "Index Scan",
+            "Relation Name": "heap_keys",
+            "Alias": "k",
+            "Index Name": "heap_keys_pkey",
+            "Index Cond": "(id > 0)",
+            "Parent Relationship": "Outer"
+          }
+        ]
+      }
+    },
+    {
+      "sql": "EXPLAIN (COSTS OFF, FORMAT JSON) SELECT k.qty, k.id FROM heap_keys AS k WHERE k.id>0 ORDER BY k.id LIMIT 2",
+      "plan": {
+        "Node Type": "Limit",
+        "Plans": [
+          {
+            "Node Type": "Index Scan",
+            "Relation Name": "heap_keys",
+            "Alias": "k",
+            "Index Name": "heap_keys_pkey",
+            "Index Cond": "(id > 0)",
+            "Parent Relationship": "Outer"
+          }
+        ]
+      }
     }
   ]
 }

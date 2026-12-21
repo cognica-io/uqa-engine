@@ -110,22 +110,20 @@ impl<'a> RetrievalQueryContext<'a> {
         self.planner.accelerated_tree(table, expression, tree)
     }
 
-    pub fn prepare_accelerated<'b>(
+    /// Defer execution of the exact tree selected by `plan_accelerated`.
+    pub fn accelerated_entries<'b>(
         &self,
         table: &'b str,
         signal_table: &'b str,
-        where_expr: Option<&ScalarExpr>,
+        optimized: OperatorTree,
         params: &'b [SQLParam],
         output: RetrievalOutput,
-    ) -> Result<Option<crate::query::scored_input::ScoredEntriesProducer<'b>>, SQLError>
+    ) -> crate::query::scored_input::ScoredEntriesProducer<'b>
     where
         'a: 'b,
     {
-        let Some(optimized) = self.plan_accelerated(table, where_expr, params, output)? else {
-            return Ok(None);
-        };
         let trees = self.trees;
-        Ok(Some(Box::new(move || {
+        Box::new(move || {
             execute_preoptimized_scored_entries(
                 &trees,
                 table,
@@ -134,7 +132,7 @@ impl<'a> RetrievalQueryContext<'a> {
                 &optimized,
                 output.top_k().is_none(),
             )
-        })))
+        })
     }
 
     /// Preserve the ordinary predicate's lowering and optimizer boundary while retaining complete text scores in bounded storage.

@@ -57,6 +57,13 @@ pub trait PlannerStatisticsCatalog {
     fn measured_relation_rows(&self, _table: &str) -> Result<Option<u64>, SQLError> {
         Ok(None)
     }
+    fn heap_estimate(
+        &self,
+        _table: &str,
+        _current: u64,
+    ) -> Result<Option<crate::cardinality::HeapEstimate>, SQLError> {
+        Ok(None)
+    }
     fn table_row_count(&self, table: &str) -> Result<u64, SQLError>;
     fn column_statistics(&self, table: &str) -> Result<ColumnStatistics, SQLError>;
     fn resolved_table_name(&self, table: &str) -> Result<Option<String>, SQLError>;
@@ -133,6 +140,14 @@ impl crate::SourceStatistics for CatalogSourceStatistics<'_, '_> {
                 None
             })
     }
+    fn heap_estimate(
+        &self,
+        table: &str,
+        current: u64,
+    ) -> Result<Option<crate::cardinality::HeapEstimate>, SQLError> {
+        self.context.catalog.heap_estimate(table, current)
+    }
+
     fn relation_statistics(&self, table: &str) -> Option<crate::RelationStats> {
         match self.context.catalog.storage_table(table) {
             Ok(None) => None,

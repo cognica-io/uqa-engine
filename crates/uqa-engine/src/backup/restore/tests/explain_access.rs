@@ -8,7 +8,7 @@ use super::providers::compare_full_and_incremental_restores;
 use crate::{tests::providers::Provider, Engine};
 use uqa_core::Value;
 
-fn scan(db: &Engine, query: &str) -> Vec<String> {
+pub(super) fn scan(db: &Engine, query: &str) -> Vec<String> {
     db.sql(&format!("EXPLAIN (COSTS OFF) {query}"), &[])
         .unwrap()
         .rows

@@ -1,0 +1,160 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "t",
+      "sql": "CREATE TABLE shuffled (n integer)"
+    },
+    {
+      "id": "rows0",
+      "sql": "INSERT INTO shuffled VALUES (2),(1),(1),(3),(2),(5),(7)"
+    },
+    {
+      "id": "build0",
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n)"
+    },
+    {
+      "id": "reset1",
+      "sql": "TRUNCATE shuffled"
+    },
+    {
+      "id": "rows1",
+      "sql": "INSERT INTO shuffled VALUES (5),(4),(2),(3),(4),(2),(5)"
+    },
+    {
+      "id": "build1",
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n DESC)"
+    },
+    {
+      "id": "reset2",
+      "sql": "TRUNCATE shuffled"
+    },
+    {
+      "id": "rows2",
+      "sql": "INSERT INTO shuffled VALUES (2),(3),(1),(4),(1),(4),(3)"
+    },
+    {
+      "id": "build2",
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n)"
+    },
+    {
+      "id": "reset3",
+      "sql": "TRUNCATE shuffled"
+    },
+    {
+      "id": "rows3",
+      "sql": "INSERT INTO shuffled VALUES (1),(2),(3),(1),(3),(4),(4),(2)"
+    },
+    {
+      "id": "build3",
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n DESC)"
+    },
+    {
+      "id": "reset4",
+      "sql": "TRUNCATE shuffled"
+    },
+    {
+      "id": "rows4",
+      "sql": "INSERT INTO shuffled VALUES (9),(8),(7),(1),(5),(1),(8),(6),(4),(7)"
+    },
+    {
+      "id": "build4",
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n)"
+    },
+    {
+      "id": "reset5",
+      "sql": "TRUNCATE shuffled"
+    },
+    {
+      "id": "rows5",
+      "sql": "INSERT INTO shuffled VALUES (1),(2),(3),(3),(4),(4),(5)"
+    },
+    {
+      "id": "build5",
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n DESC)"
+    },
+    {
+      "id": "reset6",
+      "sql": "TRUNCATE shuffled"
+    },
+    {
+      "id": "rows6",
+      "sql": "INSERT INTO shuffled VALUES (3),(2),(3),(1),(2),(1)"
+    },
+    {
+      "id": "build6",
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n)"
+    },
+    {
+      "id": "reset7",
+      "sql": "TRUNCATE shuffled"
+    },
+    {
+      "id": "rows7",
+      "sql": "INSERT INTO shuffled VALUES (4),(7),(9),(NULL),(4),(9),(NULL),(5)"
+    },
+    {
+      "id": "build7",
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n DESC)"
+    },
+    {
+      "id": "reset8",
+      "sql": "TRUNCATE shuffled"
+    },
+    {
+      "id": "rows8",
+      "sql": "INSERT INTO shuffled VALUES (3),(4),(NULL),(8),(3),(NULL),(4),(7)"
+    },
+    {
+      "id": "build8",
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n) NULLS NOT DISTINCT"
+    },
+    {
+      "id": "reset9",
+      "sql": "TRUNCATE shuffled"
+    },
+    {
+      "id": "rows9",
+      "sql": "INSERT INTO shuffled VALUES (3),(11),(-4),(4),(12),(-3),(5),(13),(-2),(6),(14),(-1),(7),(15),(0),(8),(16),(1),(9),(17),(2),(10),(18),(3),(11),(-4),(4),(12),(-3),(5),(13),(-2),(6),(14),(-1),(7),(15),(0),(8),(16)"
+    },
+    {
+      "id": "build9",
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n DESC)"
+    },
+    {
+      "id": "reset10",
+      "sql": "TRUNCATE shuffled"
+    },
+    {
+      "id": "rows10",
+      "sql": "INSERT INTO shuffled VALUES (3),(11),(-4),(4),(12),(-3),(5),(13),(-2),(6),(14),(-1),(7),(15),(0),(8),(16),(1),(9),(17),(2),(10),(18),(3),(11),(-4),(4),(12),(-3),(5),(13),(-2),(6),(14),(-1),(7),(15),(0),(8),(16),(1)"
+    },
+    {
+      "id": "build10",
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n)"
+    },
+    {
+      "id": "reset11",
+      "sql": "TRUNCATE shuffled"
+    },
+    {
+      "id": "rows11",
+      "sql": "INSERT INTO shuffled VALUES (3),(11),(-4),(4),(12),(-3),(5),(13),(-2),(6),(14),(-1),(7),(15),(0),(8),(16),(1),(9),(17),(2),(10),(18),(3),(11),(-4),(4),(12),(-3),(5),(13),(-2),(6),(14),(-1),(7),(15),(0),(8),(16),(1),(9),(17),(2),(10),(18),(3),(11),(-4),(4),(12),(-3),(5),(13),(-2),(6),(14),(-1),(7),(15),(0),(8),(16),(1),(9),(17),(2)"
+    },
+    {
+      "id": "build11",
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n DESC)"
+    },
+    {
+      "id": "reopen",
+      "sql": "ALTER TABLE shuffled ADD CONSTRAINT added UNIQUE(n)"
+    },
+    {
+      "id": "distinct",
+      "sql": "SELECT count(*) AS installed FROM pg_indexes WHERE tablename = 'shuffled'"
+    }
+  ]
+}

@@ -92,19 +92,18 @@ impl uqa_execution::query::block::context::RelationRetrieval for Engine {
         self.retrieval_query_context()
             .plan_accelerated(table, predicate, params, output)
     }
-    fn prepare_accelerated<'a>(
+    fn accelerated_entries<'a>(
         &'a self,
         table: &'a str,
         signal_table: &'a str,
-        predicate: Option<&ScalarExpr>,
+        tree: uqa_operators::OperatorTree,
         params: &'a [SQLParam],
         output: RetrievalOutput,
-    ) -> Result<Option<uqa_execution::query::scored_input::ScoredEntriesProducer<'a>>, SQLError>
-    {
-        self.retrieval_query_context().prepare_accelerated(
+    ) -> uqa_execution::query::scored_input::ScoredEntriesProducer<'a> {
+        self.retrieval_query_context().accelerated_entries(
             table,
             signal_table,
-            predicate,
+            tree,
             params,
             output,
         )

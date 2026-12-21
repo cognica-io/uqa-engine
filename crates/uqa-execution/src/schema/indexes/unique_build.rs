@@ -112,9 +112,7 @@ impl UniqueIndexBuild<'_> {
             keys.read_table(context, table, self, progress, &mut capture)?;
         }
         keys.finish_scan(progress);
-        if let Some(values) =
-            keys.first_duplicate(unique, self.nulls_not_distinct, context.expressions.values)?
-        {
+        if let Some(values) = keys.first_duplicate(unique, self.nulls_not_distinct)? {
             return Err(duplicated_index_key(
                 self.name,
                 context.description.describe_index_key(

@@ -16,6 +16,10 @@ use uqa_storage::{DocumentStore, MemoryDocumentStore, StorageBackendResult, Stor
 struct CursorDocuments(MemoryDocumentStore, bool);
 
 impl DocumentStore for CursorDocuments {
+    fn ids_follow_tuple_order(&self) -> bool {
+        self.0.ids_follow_tuple_order()
+    }
+
     fn put_stored(&mut self, _: DocId, _: StoredDocument) -> StorageBackendResult<()> {
         unreachable!()
     }

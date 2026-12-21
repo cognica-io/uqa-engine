@@ -28,6 +28,14 @@ pub trait MutationRead {
         control: &uqa_storage::read_control::StorageReadControl,
     ) -> Result<uqa_core::memory::BudgetedVec<DocId>, SQLError>;
     fn live_table_doc_ids(&self, table: &str) -> Result<Vec<DocId>, SQLError>;
+    /// A physical source lends version metadata while candidate identities
+    /// are captured. Identity-only inputs already publish their scan order.
+    fn live_heap_source(
+        &self,
+        _table: &str,
+    ) -> Result<Option<std::sync::Arc<dyn crate::query::table_read::TableRead>>, SQLError> {
+        Ok(None)
+    }
     fn live_table_doc_id_page(
         &self,
         table: &str,

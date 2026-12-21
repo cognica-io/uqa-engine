@@ -181,7 +181,7 @@ fn plan_text(
         UnifiedPlan::Query(query) => match &physical.scan {
             Some(scan) => {
                 let mut output = ProductionString::new(control);
-                for (depth, parent) in scans::parents(body).enumerate() {
+                for (depth, parent) in scans::parents(body, scan).enumerate() {
                     output.push_str(parent)?;
                     output.push_str("\n")?;
                     for _ in 0..depth {
@@ -202,19 +202,23 @@ fn plan_text(
     if settings.verbose {
         let _ = write!(text, "\n  verbose=true\n  physical_plan={body:#?}");
     }
+    if let (UnifiedPlan::Query(query), Some(scan)) = (body, &physical.scan) {
+        let depth = scans::parents(body, scan).count();
+        if settings.format == uqa_sql::explain::ExplainFormat::Text {
+            scans::append_details(&mut text, scan, depth, control)?;
+        }
+        if depth > 0
+            || matches!(
+                scan.access,
+                uqa_sql::result::explain::ScanAccess::Index { ordered: true, .. }
+            )
+        {
+            text.push_str("\nUQA Plan:\n")?;
+            text.push_str(&text::query(query, control)?)?;
+        }
+    }
     if settings.format != uqa_sql::explain::ExplainFormat::Text {
         return Ok(text.finish()?);
-    }
-    if let Some(scan) = &physical.scan {
-        if let Some(condition) = &scan.condition {
-            text.push_str("\n  ")?;
-            for _ in scans::parents(body) {
-                text.push_str("      ")?;
-            }
-            text.push_str(scan.access.condition_label())?;
-            text.push_str(": ")?;
-            text.push_str(condition)?;
-        }
     }
     if let Some(estimate) = physical.estimate.filter(|_| settings.costs) {
         let _ = write!(
@@ -226,12 +230,6 @@ fn plan_text(
             let _ = write!(text, " width={width}");
         }
         estimates::append_text(&mut text, &physical.estimates, control)?;
-        if let UnifiedPlan::Query(query) = body {
-            if physical.scan.is_some() && scans::parents(body).next().is_some() {
-                text.push_str("\nUQA Plan:\n")?;
-                text.push_str(&text::query(query, control)?)?;
-            }
-        }
     }
     for node in &physical.nodes {
         let rendered = formats::json(&properties::Property::Captured(node), control)?;
