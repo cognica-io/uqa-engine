@@ -208,9 +208,22 @@ fn builtin_result_class(
     if super::FixedRecordOutput::for_call(builtin.as_str(), request.binding).is_some() {
         return Ok(ResultClass::OutParameters);
     }
-    if crate::catalog::builtin_routines::JSONFunction::table(request.name, request.binding)
-        .is_some()
+    if let Some(function) =
+        crate::catalog::builtin_routines::JSONFunction::source(request.name, request.binding)
     {
+        if function.returns_record() {
+            return Ok(
+                if request
+                    .binding
+                    .and_then(FunctionBinding::composite_element_oid)
+                    .is_some()
+                {
+                    ResultClass::NamedComposite
+                } else {
+                    ResultClass::Record
+                },
+            );
+        }
         return Ok(ResultClass::Scalar);
     }
     Ok(match builtin.as_str() {

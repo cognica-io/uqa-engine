@@ -1,0 +1,116 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "hash_doc",
+      "sql": "SELECT jsonb_hash('1'::jsonb) = jsonb_hash('1.00'::jsonb) AS equal_hash"
+    },
+    {
+      "id": "record_doc",
+      "sql": "SELECT * FROM jsonb_to_recordset('[{\"a\": 1}, {\"a\": 2}]') AS r(a int)"
+    },
+    {
+      "id": "type",
+      "sql": "CREATE TYPE typed_event AS (a int,b text)"
+    },
+    {
+      "id": "targets",
+      "sql": "SELECT jsonb_populate_recordset(NULL::typed_event,'[{\"a\":1},{\"b\":2}]') AS v"
+    },
+    {
+      "id": "missing",
+      "sql": "SELECT json_to_recordset('[{\"a\":1}]')"
+    },
+    {
+      "id": "prop",
+      "sql": "SELECT (json_populate_record(NULL::typed_event,'{\"b\":\"ok\"}')).b"
+    },
+    {
+      "id": "scalar_as_source",
+      "sql": "SELECT * FROM jsonb_populate_record_valid(NULL::typed_event, '{\"a\":\"bad\"}') WITH ORDINALITY"
+    },
+    {
+      "id": "renamed",
+      "sql": "CREATE VIEW typed_event_view AS SELECT jsonb_populate_record(NULL::typed_event,'{\"a\":12}') AS event"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER TYPE typed_event RENAME TO named_event"
+    },
+    {
+      "id": "read",
+      "sql": "SELECT * FROM typed_event_view"
+    },
+    {
+      "id": "name",
+      "sql": "SELECT pg_typeof(event) AS name FROM typed_event_view"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA other"
+    },
+    {
+      "id": "new_type",
+      "sql": "CREATE TYPE other.named_event AS (b integer)"
+    },
+    {
+      "id": "path",
+      "sql": "SET search_path=other,public"
+    },
+    {
+      "id": "visible",
+      "sql": "SELECT pg_typeof(event) AS name,event FROM typed_event_view"
+    },
+    {
+      "id": "qualified",
+      "sql": "SELECT pg_catalog.jsonb_populate_record(NULL::public.named_event,'{\"a\":3}') AS r"
+    },
+    {
+      "id": "shadow",
+      "sql": "SELECT pg_catalog.jsonb_populate_record(NULL::named_event,'{\"b\":1}') AS r"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "single",
+      "sql": "CREATE TYPE one_label AS (tag text)"
+    },
+    {
+      "id": "one_set",
+      "sql": "SELECT json_populate_recordset(NULL::one_label,'[{\"tag\":\"A\"},{\"tag\":\"B\"}]') AS label"
+    },
+    {
+      "id": "one_type",
+      "sql": "SELECT pg_typeof(label),label FROM (SELECT jsonb_populate_recordset(NULL::one_label,'[{\"tag\":\"C\"}]') AS label) s"
+    },
+    {
+      "id": "array_element",
+      "sql": "SELECT unnest(ARRAY[ROW('A')::one_label,ROW('B')::one_label]) AS label"
+    },
+    {
+      "id": "srf_null",
+      "sql": "SELECT jsonb_populate_recordset(NULL::one_label,NULL)"
+    },
+    {
+      "id": "wrong_base",
+      "sql": "SELECT jsonb_populate_record(NULL::bigint,'{}')"
+    },
+    {
+      "id": "missing_null",
+      "sql": "SELECT jsonb_to_recordset(NULL)"
+    },
+    {
+      "id": "missing_empty",
+      "sql": "SELECT jsonb_to_recordset('[]')"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM typed_event_view"
+    }
+  ]
+}

@@ -1,0 +1,360 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[[[[[[[1]]]]]]]}') t(x int[])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "54000",
+        "message": "number of array dimensions (7) exceeds the maximum allowed (6)",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "shape0"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[[1],null]}') t(x int[])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "expected JSON array",
+        "detail": null,
+        "hint": "See the array element [1] of key \"x\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "shape1"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[1,[2]]}') t(x int[])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type integer: \"[2]\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "shape2"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[[1],2]}') t(x int[])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "expected JSON array",
+        "detail": null,
+        "hint": "See the array element [1] of key \"x\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "shape3"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[[],[]]}') t(x int[])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shape4"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[]}') t(x int[])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shape5"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[[1,2],[3]]}') t(x int[])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "malformed JSON array",
+        "detail": "Multidimensional arrays must have sub-arrays with matching dimensions.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "shape6"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[[null]]}') t(x int[])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{{NULL}}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shape7"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[[1],[null]]}') t(x int[])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{{1},{NULL}}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shape8"
+    },
+    {
+      "sql": "SELECT * FROM json_to_record('{\"unused\":\"\\u0000\",\"a\":\"abc\"}') AS t(a text)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P05",
+        "message": "unsupported Unicode escape sequence",
+        "detail": "\\u0000 cannot be converted to text.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "nuls"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_populate_record(1,'{}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "first argument of jsonb_populate_record must be a row type",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "nonrow"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_populate_recordset(1,'[]')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "first argument of jsonb_populate_recordset must be a row type",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "nonrowset"
+    },
+    {
+      "sql": "SELECT jsonb_populate_record(ROW(1,2),'{\"f1\":4}')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_populate_record"
+          ],
+          "type_oids": [
+            2249
+          ],
+          "rows": [
+            [
+              "(4,2)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "row"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_populate_record(ROW(1,2),'{\"f1\":4}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "a column definition list is required for functions returning \"record\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "row_from"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_populate_record(ROW(1,2),'{\"f1\":4}') AS t(a int,b int)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "4",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "row_def"
+    },
+    {
+      "sql": "SELECT jsonb_populate_record(NULL::record,NULL::jsonb)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "could not determine row type for result of jsonb_populate_record",
+        "detail": null,
+        "hint": "Provide a non-null record argument, or call the function in the FROM clause using a column definition list."
+      },
+      "results": [],
+      "notices": [],
+      "id": "null_base"
+    },
+    {
+      "sql": "SELECT json_to_record(NULL::json)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "json_to_record"
+          ],
+          "type_oids": [
+            2249
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "no_base"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_to_record('{\"a\":1,\"s\":\"abc\",\"n\":null}') t(a json, s jsonb, n json)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "s",
+            "n"
+          ],
+          "type_oids": [
+            114,
+            3802,
+            114
+          ],
+          "rows": [
+            [
+              "1",
+              "\"abc\"",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "text_cast"
+    }
+  ]
+}

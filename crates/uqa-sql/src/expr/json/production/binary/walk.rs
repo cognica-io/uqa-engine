@@ -63,6 +63,14 @@ pub(super) enum Number<'a> {
 }
 
 impl Number<'_> {
+    pub fn decimal(
+        &self,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<uqa_core::DecimalValue>> {
+        let text = self.text(control)?;
+        uqa_core::DecimalValue::parse_with_control(&text, control)?.ok_or_else(corrupt)
+    }
+
     pub fn text(&self, control: &ProductionControl<'_>) -> Result<Produced<String>> {
         match self {
             Self::Text(text) => Ok(control.copy_text(text)?),

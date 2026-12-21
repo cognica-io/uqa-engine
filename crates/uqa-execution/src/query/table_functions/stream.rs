@@ -166,7 +166,7 @@ fn streaming_builtin<'a>(
             UnnestFunction::NAME,
         )));
     }
-    if let Some(function) = JSONFunction::table(call.name, call.binding) {
+    if let Some(function) = JSONFunction::source(call.name, call.binding) {
         return Ok(Some(uqa_sql::semantics::FunctionName::Borrowed(
             function.entry.name,
         )));
@@ -408,9 +408,15 @@ fn stream_catalog_overload(
         context.routines.lookup.composite_types(),
         &names.control,
     )?;
-    if let Some(function) = JSONFunction::table(call.name, binding) {
-        let rows =
-            uqa_sql::expr::json_function_rows(function, binding, &call_args, &names.control)?;
+    if let Some(function) = JSONFunction::source(call.name, binding) {
+        let rows = uqa_sql::expr::json_source_rows(
+            function,
+            binding,
+            &call_args,
+            (call.column_aliases, call.column_types),
+            context.eval_hook,
+            &names.control,
+        )?;
         return Ok(TableFunctionRows::new(
             columns,
             crate::SQLRowStream::new(

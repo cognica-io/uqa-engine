@@ -179,7 +179,7 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
             Some(true)
         }
         "random" if argument_count == 2 => Some(true),
-        "age" | "log" | "round" | "trunc" | "json_strip_nulls" | "jsonb_strip_nulls"
+        "log" | "round" | "trunc" | "json_strip_nulls" | "jsonb_strip_nulls"
             if matches!(argument_count, 1 | 2) =>
         {
             Some(true)

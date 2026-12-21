@@ -1,0 +1,491 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TYPE point_row AS (x int,y int)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "type"
+    },
+    {
+      "sql": "SELECT * FROM json_populate_record(ROW(2,3)::point_row,'{\"x\":4}') AS q(one,two)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "one",
+            "two"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "4",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "base"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_populate_record(NULL::record,'{}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "a column definition list is required for functions returning \"record\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_populate_record(NULL,'{}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "could not determine polymorphic type because input has type unknown",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "null"
+    },
+    {
+      "sql": "SELECT * FROM json_to_recordset('1') r(a int)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot call json_to_recordset on a scalar",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "shape"
+    },
+    {
+      "sql": "SELECT * FROM json_populate_recordset(NULL::point_row,'{}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot call json_populate_recordset on an object",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "wrong"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_populate_recordset(NULL::point_row,'[\"abc\"]')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "argument of jsonb_populate_recordset must be an array of objects",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "invalid"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_populate_recordset(NULL::point_row,NULL)",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "y"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "empty"
+    },
+    {
+      "sql": "SELECT * FROM json_populate_recordset(ROW(9,2)::point_row,NULL)",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "y"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "empty_base"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_to_record('{\"X\":7,\"a\":5}') r(\"X\" int,\"x\" int)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "X",
+            "x"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "7",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "no_fields"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_to_record('{}') r(a int,a text)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42701",
+        "message": "column name \"a\" specified more than once",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "arity"
+    },
+    {
+      "sql": "SELECT jsonb_populate_record_valid(NULL::point_row, '{\"x\":4.2}')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_populate_record_valid"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "valid"
+    },
+    {
+      "sql": "SELECT * FROM json_to_record('{\"x\":123.4567}') AS t(x numeric(5,2))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": [
+            [
+              "123.46"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "base_typmod"
+    },
+    {
+      "sql": "SELECT * FROM json_to_record('{\"n\":\"(1,2)\",\"a\":\"{a,b}\"}') t(n point_row,a text[])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "n",
+            "a"
+          ],
+          "type_oids": [
+            18623,
+            1009
+          ],
+          "rows": [
+            [
+              "(1,2)",
+              "{a,b}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "composite"
+    },
+    {
+      "sql": "SELECT * FROM json_to_record('{\"v\":1,\"v\":true}') AS r(v jsonb)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            3802
+          ],
+          "rows": [
+            [
+              "true"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "index"
+    },
+    {
+      "sql": "CREATE FUNCTION public.jsonb_to_record(jsonb) RETURNS int LANGUAGE SQL AS $$ SELECT 42 $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow"
+    },
+    {
+      "sql": "SET search_path=public,pg_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "local"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_to_record('{}'::jsonb)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_to_record"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "42"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unqualified"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.jsonb_to_record('{\"v\":4}') AS r(v int)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "qualified"
+    },
+    {
+      "sql": "SELECT jsonb_to_record('{}'::jsonb)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_to_record"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "42"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "scalar"
+    },
+    {
+      "sql": "CREATE FUNCTION public.jsonb_populate_record(text, text) RETURNS text LANGUAGE SQL AS $$ SELECT $2 $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "overload"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_populate_record('a'::text,'b'::text)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_populate_record"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "b"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "user"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.json_populate_record(use_json_as_text=>true,base=>NULL::point_row,from_json=>'{\"x\":4}')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "y"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "4",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "named"
+    }
+  ]
+}

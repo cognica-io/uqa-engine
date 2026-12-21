@@ -46,15 +46,7 @@ pub(crate) fn encode_with_control(
     let (integer, fraction) = text.split_once('.').unwrap_or((text, ""));
     let scale = u16::try_from(fraction.len()).map_err(|_| invalid("numeric scale overflow"))?;
     let groups = DecimalGroups::new(integer, fraction);
-    let (first, end) = groups.nonzero_bounds(control)?;
-    let weight = if first == end {
-        0
-    } else {
-        i32::try_from(groups.integer_groups).unwrap_or(i32::MAX)
-            - i32::try_from(first).unwrap_or(i32::MAX)
-            - 1
-    };
-    let weight = i16::try_from(weight).map_err(|_| invalid("numeric weight overflow"))?;
+    let (first, end, weight) = groups.normalized(control)?;
     if (-64..=63).contains(&weight) && scale <= 63 {
         let header = 0x8000
             | if value.is_negative() { 0x2000 } else { 0 }
@@ -69,12 +61,34 @@ pub(crate) fn encode_with_control(
         push_word(&mut bytes, header)?;
         push_word(&mut bytes, u16::from_le_bytes(weight.to_le_bytes()))?;
     }
-    bytes.reserve((end - first).saturating_mul(2))?;
-    for index in first..end {
-        control.check()?;
-        push_word(&mut bytes, groups.at(index))?;
-    }
+    groups.write_digits(first, end, &mut bytes, control)?;
     Ok(bytes.finish()?)
+}
+
+/// `PostgreSQL` hashes only the significant base-10000 groups and the signed
+/// weight. Scale and sign do not contribute, including for JSONB numbers.
+pub(crate) fn hash_with_control(
+    value: &DecimalValue,
+    seed: u64,
+    control: &ProductionControl<'_>,
+) -> Result<u64, SQLError> {
+    control.check()?;
+    if value.is_nan() || value.is_positive_infinity() || value.is_negative_infinity() {
+        return Ok(seed);
+    }
+    let text = value.to_sql_string_with_control(control)?;
+    let text = text.strip_prefix('-').unwrap_or(&text);
+    let (integer, fraction) = text.split_once('.').unwrap_or((text, ""));
+
+    let groups = DecimalGroups::new(integer, fraction);
+    let (first, end, weight) = groups.normalized(control)?;
+    if first == end {
+        return Ok(seed.wrapping_sub(1));
+    }
+    let mut bytes = ProductionVec::new(*control);
+    groups.write_digits(first, end, &mut bytes, control)?;
+    let hash = crate::expr::hashing::hash_bytes_with_check(&bytes, seed, || control.check())?;
+    Ok(hash ^ i64::from(weight).cast_unsigned())
 }
 
 fn push_word(bytes: &mut ProductionVec<'_, u8>, value: u16) -> Result<(), SQLError> {
@@ -111,6 +125,36 @@ impl<'a> DecimalGroups<'a> {
             });
             group * 10 + u16::from(digit)
         })
+    }
+
+    fn normalized(&self, control: &ProductionControl<'_>) -> Result<(usize, usize, i16), SQLError> {
+        let (first, end) = self.nonzero_bounds(control)?;
+        let weight = if first == end {
+            0
+        } else {
+            i32::try_from(self.integer_groups).unwrap_or(i32::MAX)
+                - i32::try_from(first).unwrap_or(i32::MAX)
+                - 1
+        };
+        let weight = i16::try_from(weight).map_err(|_| invalid("numeric weight overflow"))?;
+
+        Ok((first, end, weight))
+    }
+
+    fn write_digits(
+        &self,
+        first: usize,
+        end: usize,
+        bytes: &mut ProductionVec<'_, u8>,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        bytes.reserve((end - first).saturating_mul(2))?;
+        for index in first..end {
+            control.check()?;
+            push_word(bytes, self.at(index))?;
+        }
+
+        Ok(())
     }
 
     fn nonzero_bounds(&self, control: &ProductionControl<'_>) -> Result<(usize, usize), SQLError> {

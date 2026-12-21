@@ -178,7 +178,11 @@ fn normalized_builtin_volatility(
     {
         return operation.volatility();
     }
-    use crate::catalog::builtin_routines::{SessionFunction, SessionValue};
+    use crate::catalog::builtin_routines::{JSONFunction, SessionFunction, SessionValue};
+    if let Some(function) = JSONFunction::for_call(identity, binding) {
+        return FunctionVolatility::from_catalog_code(function.entry.volatility)
+            .expect("bootstrap JSON procedure volatility");
+    }
     if let Some(entry) = SessionFunction::signature(identity, binding, argument_count)
         .map(|(_, entry)| entry)
         .or_else(|| SessionValue::signature(identity, binding).map(|(_, entry)| entry))
@@ -300,9 +304,8 @@ fn builtin_overload_is_stable(
     binding: Option<&FunctionBinding>,
     argument_count: usize,
 ) -> bool {
-    (name == "age" && argument_count == 1)
-        || (name == "ts_token_type"
-            && binding.is_none_or(|binding| binding.argument_types.as_slice() != ["oid"]))
+    (name == "ts_token_type"
+        && binding.is_none_or(|binding| binding.argument_types.as_slice() != ["oid"]))
         || (matches!(name, "date_part" | "extract" | "date_trunc")
             && argument_count == 2
             && binding.is_none_or(|binding| {

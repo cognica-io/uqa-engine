@@ -1,0 +1,96 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "row_type",
+      "sql": "CREATE TYPE json_output AS (v jsonb)"
+    },
+    {
+      "id": "storage",
+      "sql": "CREATE TABLE produced (source text,v jsonb)"
+    },
+    {
+      "id": "json_to_record",
+      "sql": "INSERT INTO produced SELECT 'json_to_record',r.v FROM json_array_elements('[{\"v\":1},{\"v\":1.0},{\"v\":\"s\"},{\"v\":true},{\"v\":[1]},{\"v\":{\"a\":1}}]') AS src(elem) CROSS JOIN LATERAL json_to_record(src.elem::json) AS r(v jsonb)"
+    },
+    {
+      "id": "json_populate_record",
+      "sql": "INSERT INTO produced SELECT 'json_populate_record',r.v FROM json_array_elements('[{\"v\":1},{\"v\":1.0},{\"v\":\"s\"},{\"v\":true},{\"v\":[1]},{\"v\":{\"a\":1}}]') AS src(elem) CROSS JOIN LATERAL json_populate_record(NULL::json_output,src.elem::json) AS r"
+    },
+    {
+      "id": "json_to_recordset",
+      "sql": "INSERT INTO produced SELECT 'json_to_recordset',r.v FROM json_to_recordset('[{\"v\":1},{\"v\":1.0},{\"v\":\"s\"},{\"v\":true},{\"v\":[1]},{\"v\":{\"a\":1}}]') AS r(v jsonb)"
+    },
+    {
+      "id": "json_populate_recordset",
+      "sql": "INSERT INTO produced SELECT 'json_populate_recordset',r.v FROM json_populate_recordset(NULL::json_output,'[{\"v\":1},{\"v\":1.0},{\"v\":\"s\"},{\"v\":true},{\"v\":[1]},{\"v\":{\"a\":1}}]') AS r"
+    },
+    {
+      "id": "jsonb_to_record",
+      "sql": "INSERT INTO produced SELECT 'jsonb_to_record',r.v FROM json_array_elements('[{\"v\":1},{\"v\":1.0},{\"v\":\"s\"},{\"v\":true},{\"v\":[1]},{\"v\":{\"a\":1}}]') AS src(elem) CROSS JOIN LATERAL jsonb_to_record(src.elem::jsonb) AS r(v jsonb)"
+    },
+    {
+      "id": "jsonb_populate_record",
+      "sql": "INSERT INTO produced SELECT 'jsonb_populate_record',r.v FROM json_array_elements('[{\"v\":1},{\"v\":1.0},{\"v\":\"s\"},{\"v\":true},{\"v\":[1]},{\"v\":{\"a\":1}}]') AS src(elem) CROSS JOIN LATERAL jsonb_populate_record(NULL::json_output,src.elem::jsonb) AS r"
+    },
+    {
+      "id": "jsonb_to_recordset",
+      "sql": "INSERT INTO produced SELECT 'jsonb_to_recordset',r.v FROM jsonb_to_recordset('[{\"v\":1},{\"v\":1.0},{\"v\":\"s\"},{\"v\":true},{\"v\":[1]},{\"v\":{\"a\":1}}]') AS r(v jsonb)"
+    },
+    {
+      "id": "jsonb_populate_recordset",
+      "sql": "INSERT INTO produced SELECT 'jsonb_populate_recordset',r.v FROM jsonb_populate_recordset(NULL::json_output,'[{\"v\":1},{\"v\":1.0},{\"v\":\"s\"},{\"v\":true},{\"v\":[1]},{\"v\":{\"a\":1}}]') AS r"
+    },
+    {
+      "id": "each",
+      "sql": "INSERT INTO produced SELECT 'each',value FROM jsonb_each('{\"a\":1,\"b\":1.0,\"c\":\"s\",\"d\":true,\"e\":[1],\"f\":{\"a\":1}}')"
+    },
+    {
+      "id": "path",
+      "sql": "INSERT INTO produced SELECT 'path',v FROM jsonb_path_query('[1,1.0,\"s\",true,[1],{\"a\":1}]','$[*]') AS q(v)"
+    },
+    {
+      "id": "array",
+      "sql": "INSERT INTO produced SELECT 'array',value FROM jsonb_array_elements('[1,1.0,\"s\",true,[1],{\"a\":1}]')"
+    },
+    {
+      "id": "groups",
+      "sql": "SELECT source,count(*),count(DISTINCT v) FROM produced GROUP BY source ORDER BY source"
+    },
+    {
+      "id": "join",
+      "sql": "SELECT a.source,count(*) FROM produced a JOIN produced b ON a.v=b.v WHERE b.source='path' GROUP BY a.source ORDER BY a.source"
+    },
+    {
+      "id": "ordered",
+      "sql": "SELECT v,count(*) FROM produced WHERE v <> '1'::jsonb GROUP BY v ORDER BY v"
+    },
+    {
+      "id": "index",
+      "sql": "CREATE INDEX value_lookup ON produced(v)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT source,count(*) FROM produced WHERE v='1.0'::jsonb GROUP BY source ORDER BY source"
+    },
+    {
+      "id": "ordered_index",
+      "sql": "SELECT DISTINCT v FROM produced WHERE v>'1'::jsonb ORDER BY v"
+    },
+    {
+      "id": "scale",
+      "sql": "SELECT source,v::text,jsonb_hash(v),jsonb_hash_extended(v,123456789::bigint) FROM produced WHERE v='1'::jsonb ORDER BY source,v::text COLLATE \"C\""
+    },
+    {
+      "id": "hash",
+      "sql": "SELECT source,min(v::text COLLATE \"C\") AS representative,jsonb_hash(v),jsonb_hash_extended(v,123456789::bigint),count(*) FROM produced GROUP BY source,v ORDER BY source,v"
+    },
+    {
+      "id": "matching",
+      "sql": "SELECT source,count(*) FROM produced WHERE jsonb_hash(v)=jsonb_hash('1'::jsonb) AND jsonb_hash_extended(v,7)=jsonb_hash_extended('1.00'::jsonb,7) GROUP BY source ORDER BY source"
+    }
+  ]
+}

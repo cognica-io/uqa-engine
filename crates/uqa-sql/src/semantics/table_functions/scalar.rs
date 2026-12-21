@@ -28,6 +28,8 @@ impl FunctionBinding {
 fn scalar(entry: &BuiltinRoutineCatalogEntry) -> bool {
     entry.kind == "f"
         && !entry.returns_set()
+        && !crate::catalog::builtin_routines::JSONFunction::by_oid(entry.oid)
+            .is_some_and(crate::catalog::builtin_routines::JSONFunction::returns_record)
         && entry.return_type != crate::catalog::type_metadata::pg_type_oid(&ColumnType::Record)
 }
 

@@ -131,53 +131,71 @@ pub fn validate_sql_function_record(
     source: &[Option<ColumnType>],
     target: &[ColumnType],
 ) -> Result<(), SQLError> {
-    if source.len() != target.len() {
-        return Err(record_mismatch(format!(
-            "Returned row contains {} attribute{}, but query expects {}.",
-            source.len(),
-            if source.len() == 1 { "" } else { "s" },
-            target.len()
-        )));
-    }
+    validate_record_width(source.len(), target.len())?;
     for (index, (source, target)) in source.iter().zip(target).enumerate() {
-        let Some(source) = source else {
-            return Err(record_mismatch(format!(
-                "Returned type unknown at ordinal position {}, but query expects {}.",
-                index + 1,
-                types.format_type(target)?
-            )));
-        };
-        if !compatible_record_field(types, source, target)? {
-            return Err(record_mismatch(format!(
-                "Returned type {} at ordinal position {}, but query expects {}.",
-                types.format_type(source)?,
-                index + 1,
-                types.format_type(target)?
-            )));
-        }
+        validate_record_field(
+            index,
+            source.as_ref(),
+            target,
+            types.routine_cast_catalog(),
+            |ty| types.format_type(ty),
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )?;
     }
     Ok(())
 }
 
+/// A whole row uses the caller's tuple descriptor, including its exact width.
+pub fn validate_record_width(actual: usize, expected: usize) -> Result<(), SQLError> {
+    if actual != expected {
+        return Err(record_mismatch(format!(
+            "Returned row contains {actual} attribute{}, but query expects {expected}.",
+            if actual == 1 { "" } else { "s" },
+        )));
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_record_field(
+    index: usize,
+    source: Option<&ColumnType>,
+    target: &ColumnType,
+    catalog: Option<&dyn crate::expr::SQLValueCatalog>,
+    format: impl Fn(&ColumnType) -> Result<String, SQLError>,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<(), SQLError> {
+    control.check()?;
+    let name = if let Some(source) = source {
+        if compatible_record_field(catalog, source, target, control)? {
+            return Ok(());
+        }
+        format(source)?
+    } else {
+        crate::ast::ExpressionPseudoType::Unknown.name().to_owned()
+    };
+    Err(record_mismatch(format!(
+        "Returned type {name} at ordinal position {}, but query expects {}.",
+        index + 1,
+        format(target)?
+    )))
+}
+
 /// The `PostgreSQL` function `tupledesc_match` checks binary compatibility without imposing the caller's type modifiers on a returned datum.
 fn compatible_record_field(
-    types: &dyn RoutineTypeCatalog,
+    catalog: Option<&dyn crate::expr::SQLValueCatalog>,
     source: &ColumnType,
     target: &ColumnType,
+    control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
     let oid = u32::try_from(crate::catalog::type_metadata::pg_type_oid(target))
         .map_err(|_| SQLError::Internal("record field OID outside the catalog range".into()))?;
-    if crate::type_resolution::binary_coercible_to_oid(
-        oid,
-        source,
-        &uqa_core::memory::ProductionControl::uncontrolled(),
-    )? {
+    if crate::type_resolution::binary_coercible_to_oid(oid, source, control)? {
         return Ok(true);
     }
     Ok(crate::type_resolution::declared_cast(
         crate::type_resolution::base_type(source),
         target,
-        types.routine_cast_catalog(),
+        catalog,
         crate::ast::CastContext::Implicit,
     )
     .is_some_and(|cast| cast.conversion == crate::catalog::casts::CastConversion::Binary))
@@ -247,14 +265,7 @@ pub fn validate_sql_function_record_identity(
     source: &[uqa_core::RecordFieldType],
     target: &[ColumnType],
 ) -> Result<(), SQLError> {
-    if source.len() != target.len() {
-        return Err(record_mismatch(format!(
-            "Returned row contains {} attribute{}, but query expects {}.",
-            source.len(),
-            if source.len() == 1 { "" } else { "s" },
-            target.len(),
-        )));
-    }
+    validate_record_width(source.len(), target.len())?;
     for (index, (source, target)) in source.iter().zip(target).enumerate() {
         if i64::from(source.oid) == crate::catalog::type_metadata::pg_type_oid(target) {
             continue;
@@ -263,7 +274,12 @@ pub fn validate_sql_function_record_identity(
             .cloned()
             .or_else(|| types.resolve_catalog_user_type_by_oid(source.oid))
         {
-            if compatible_record_field(types, &ty, target)? {
+            if compatible_record_field(
+                types.routine_cast_catalog(),
+                &ty,
+                target,
+                &uqa_core::memory::ProductionControl::uncontrolled(),
+            )? {
                 continue;
             }
         }

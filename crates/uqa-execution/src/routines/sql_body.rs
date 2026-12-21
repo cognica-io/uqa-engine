@@ -392,20 +392,8 @@ pub(crate) fn row_fields(
             ));
         }
     };
-    if fields.len() == expected {
-        Ok(fields)
-    } else {
-        Err(SQLError::Diagnostic {
-            sqlstate: "42804".into(),
-            message: "function return row and query-specified return row do not match".into(),
-            detail: Some(format!(
-                "Returned row contains {} attribute{}, but query expects {expected}.",
-                fields.len(),
-                if fields.len() == 1 { "" } else { "s" }
-            )),
-            hint: None,
-        })
-    }
+    uqa_sql::routines::result_check::validate_record_width(fields.len(), expected)?;
+    Ok(fields)
 }
 
 #[cfg(test)]

@@ -1,0 +1,312 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "original1",
+      "sql": "SELECT * FROM jsonb_to_record('{\"a\": 1, \"b\": \"x\"}') AS r(a int, b text)"
+    },
+    {
+      "id": "original2",
+      "sql": "SELECT * FROM json_to_record('{\"a\": 1, \"b\": \"x\"}') AS r(a int, b text)"
+    },
+    {
+      "id": "original3",
+      "sql": "SELECT * FROM jsonb_to_recordset('[{\"a\": 1}, {\"a\": 2}]') AS r(a int)"
+    },
+    {
+      "id": "original4",
+      "sql": "SELECT * FROM json_to_recordset('[{\"a\": 1}, {\"a\": 2}]') AS r(a int)"
+    },
+    {
+      "id": "original5",
+      "sql": "SELECT * FROM jsonb_populate_record(NULL::record, '{}') AS r(a int)"
+    },
+    {
+      "id": "domain",
+      "sql": "CREATE DOMAIN positive AS int CHECK (VALUE > 0)"
+    },
+    {
+      "id": "not_null",
+      "sql": "CREATE DOMAIN required_text AS text NOT NULL"
+    },
+    {
+      "id": "type",
+      "sql": "CREATE TYPE inner_t AS (a positive, b text)"
+    },
+    {
+      "id": "outer",
+      "sql": "CREATE TYPE outer_t AS (z int, nested inner_t, a int[], m jsonb)"
+    },
+    {
+      "id": "type_base",
+      "sql": "CREATE TYPE rec AS (a integer, b text)"
+    },
+    {
+      "id": "meta",
+      "sql": "SELECT oid,proname,proisstrict,provolatile,proretset,prorettype,proargtypes,proargnames,pronargdefaults,prosrc FROM pg_catalog.pg_proc WHERE proname IN ('json_to_record','json_to_recordset','jsonb_to_record','jsonb_to_recordset','json_populate_record','json_populate_recordset','jsonb_populate_record','jsonb_populate_recordset','jsonb_populate_record_valid') ORDER BY oid"
+    },
+    {
+      "id": "json_zipped",
+      "sql": "SELECT * FROM ROWS FROM (json_to_recordset('[{\"a\":1},{\"b\":3}]') AS (a int,b text),generate_series(1,3)) WITH ORDINALITY"
+    },
+    {
+      "id": "json_typed",
+      "sql": "SELECT * FROM pg_catalog.json_populate_record(NULL::outer_t,'{\"nested\":{\"a\":1,\"b\":\"X\"},\"a\":[2,null,3],\"m\":true}')"
+    },
+    {
+      "id": "json_defaults",
+      "sql": "SELECT * FROM json_populate_record(ROW(7, 'prev')::rec,'{\"b\":null,\"extra\":4}')"
+    },
+    {
+      "id": "json_base_set",
+      "sql": "SELECT * FROM json_populate_recordset(ROW(7,'prev')::rec,'[{},{\"a\":1},{\"a\":null},{\"b\":\"new\"}]') WITH ORDINALITY"
+    },
+    {
+      "id": "json_object",
+      "sql": "SELECT json_populate_record(NULL::rec,'{\"b\":\"x\",\"a\":2}') AS r, pg_typeof(json_populate_record(NULL::rec,'{}'))"
+    },
+    {
+      "id": "json_sorted",
+      "sql": "SELECT * FROM json_to_record('{\"num\":1,\"num\":-2,\"s\":\"hi\",\"b\":true,\"ns\":\"null\",\"z\":null}') AS r(s text,num int,b boolean,z text,ns text,extra int)"
+    },
+    {
+      "id": "json_nested",
+      "sql": "SELECT * FROM json_to_record('{\"a\":[[1,2],[3,null]],\"q\":[{\"a\":2},{\"a\":3}],\"t\":{\"b\":\"s\"},\"s\":\"[null]\"}') AS r(a int[],q inner_t[], t inner_t,s json)"
+    },
+    {
+      "id": "json_base_nested",
+      "sql": "SELECT * FROM json_populate_record(ROW(1,ROW(3,'keep')::inner_t,ARRAY[2],NULL)::outer_t,'{\"nested\":{\"a\":7}}')"
+    },
+    {
+      "id": "json_json_scalar",
+      "sql": "SELECT * FROM json_to_record('{\"s\":\"hello\",\"q\":2.0,\"arr\":[ 1,2 ],\"obj\":{ \"b\": 2, \"a\":1 }}') AS r(s jsonb, q text, arr json,obj text)"
+    },
+    {
+      "id": "json_json_group",
+      "sql": "SELECT v,count(*) FROM json_to_recordset('[{\"v\":1},{\"v\":1.0},{\"v\":\"1\"},{\"v\":true}]') r(v jsonb) GROUP BY v ORDER BY v"
+    },
+    {
+      "id": "json_null_record",
+      "sql": "SELECT * FROM json_to_record(NULL) r(a int,b int)"
+    },
+    {
+      "id": "json_null_set",
+      "sql": "SELECT * FROM json_to_recordset(NULL) r(a int,b int)"
+    },
+    {
+      "id": "json_null_base",
+      "sql": "SELECT * FROM json_populate_record(ROW(1,'original')::rec,NULL)"
+    },
+    {
+      "id": "json_nonnull_base",
+      "sql": "SELECT * FROM json_populate_record(NULL::rec,NULL)"
+    },
+    {
+      "id": "json_anon_null",
+      "sql": "SELECT * FROM json_populate_record(NULL::record,'{\"a\":2}') r(a int)"
+    },
+    {
+      "id": "json_scalar_unknown",
+      "sql": "SELECT json_to_record('{}')"
+    },
+    {
+      "id": "json_missing",
+      "sql": "SELECT * FROM json_to_record('{}')"
+    },
+    {
+      "id": "json_invalid_array",
+      "sql": "SELECT * FROM json_to_record('[1]') r(a int)"
+    },
+    {
+      "id": "json_invalid_json",
+      "sql": "SELECT * FROM json_to_record('null') r(a int)"
+    },
+    {
+      "id": "json_invalid_object",
+      "sql": "SELECT * FROM json_to_recordset('{}') r(a int)"
+    },
+    {
+      "id": "json_invalid_item",
+      "sql": "SELECT * FROM json_to_recordset('[{},null]') r(a int)"
+    },
+    {
+      "id": "json_jagged",
+      "sql": "SELECT * FROM json_to_record('{\"a\":[[1],[1,2]]}') r(a int[])"
+    },
+    {
+      "id": "json_nested_invalid",
+      "sql": "SELECT * FROM json_to_record('{\"a\":42}') r(a int[])"
+    },
+    {
+      "id": "json_invalid_number",
+      "sql": "SELECT * FROM json_to_record('{\"a\":\"bad\"}') r(a int)"
+    },
+    {
+      "id": "json_invalid_domain",
+      "sql": "SELECT * FROM json_to_record('{\"a\":-1}') r(a positive)"
+    },
+    {
+      "id": "json_invalid_null_domain",
+      "sql": "SELECT * FROM json_to_record('{}') r(a required_text)"
+    },
+    {
+      "id": "json_invalid_base",
+      "sql": "SELECT * FROM json_populate_record(1,'{}')"
+    },
+    {
+      "id": "json_invalid_names",
+      "sql": "SELECT * FROM json_populate_record(NULL::rec,'{}') r(a int, b text)"
+    },
+    {
+      "id": "json_lateral",
+      "sql": "SELECT t.id,r.a FROM (VALUES(1,'{\"a\":10}'),(2,'{}')) t(id,doc) CROSS JOIN LATERAL json_to_record(t.doc::json) r(a int) ORDER BY t.id"
+    },
+    {
+      "id": "jsonb_zipped",
+      "sql": "SELECT * FROM ROWS FROM (jsonb_to_recordset('[{\"a\":1},{\"b\":3}]') AS (a int,b text),generate_series(1,3)) WITH ORDINALITY"
+    },
+    {
+      "id": "jsonb_typed",
+      "sql": "SELECT * FROM pg_catalog.jsonb_populate_record(NULL::outer_t,'{\"nested\":{\"a\":1,\"b\":\"X\"},\"a\":[2,null,3],\"m\":true}')"
+    },
+    {
+      "id": "jsonb_defaults",
+      "sql": "SELECT * FROM jsonb_populate_record(ROW(7, 'prev')::rec,'{\"b\":null,\"extra\":4}')"
+    },
+    {
+      "id": "jsonb_base_set",
+      "sql": "SELECT * FROM jsonb_populate_recordset(ROW(7,'prev')::rec,'[{},{\"a\":1},{\"a\":null},{\"b\":\"new\"}]') WITH ORDINALITY"
+    },
+    {
+      "id": "jsonb_object",
+      "sql": "SELECT jsonb_populate_record(NULL::rec,'{\"b\":\"x\",\"a\":2}') AS r, pg_typeof(jsonb_populate_record(NULL::rec,'{}'))"
+    },
+    {
+      "id": "jsonb_sorted",
+      "sql": "SELECT * FROM jsonb_to_record('{\"num\":1,\"num\":-2,\"s\":\"hi\",\"b\":true,\"ns\":\"null\",\"z\":null}') AS r(s text,num int,b boolean,z text,ns text,extra int)"
+    },
+    {
+      "id": "jsonb_nested",
+      "sql": "SELECT * FROM jsonb_to_record('{\"a\":[[1,2],[3,null]],\"q\":[{\"a\":2},{\"a\":3}],\"t\":{\"b\":\"s\"},\"s\":\"[null]\"}') AS r(a int[],q inner_t[], t inner_t,s json)"
+    },
+    {
+      "id": "jsonb_base_nested",
+      "sql": "SELECT * FROM jsonb_populate_record(ROW(1,ROW(3,'keep')::inner_t,ARRAY[2],NULL)::outer_t,'{\"nested\":{\"a\":7}}')"
+    },
+    {
+      "id": "jsonb_json_scalar",
+      "sql": "SELECT * FROM jsonb_to_record('{\"s\":\"hello\",\"q\":2.0,\"arr\":[ 1,2 ],\"obj\":{ \"b\": 2, \"a\":1 }}') AS r(s jsonb, q text, arr json,obj text)"
+    },
+    {
+      "id": "jsonb_json_group",
+      "sql": "SELECT v,count(*) FROM jsonb_to_recordset('[{\"v\":1},{\"v\":1.0},{\"v\":\"1\"},{\"v\":true}]') r(v jsonb) GROUP BY v ORDER BY v"
+    },
+    {
+      "id": "jsonb_null_record",
+      "sql": "SELECT * FROM jsonb_to_record(NULL) r(a int,b int)"
+    },
+    {
+      "id": "jsonb_null_set",
+      "sql": "SELECT * FROM jsonb_to_recordset(NULL) r(a int,b int)"
+    },
+    {
+      "id": "jsonb_null_base",
+      "sql": "SELECT * FROM jsonb_populate_record(ROW(1,'original')::rec,NULL)"
+    },
+    {
+      "id": "jsonb_nonnull_base",
+      "sql": "SELECT * FROM jsonb_populate_record(NULL::rec,NULL)"
+    },
+    {
+      "id": "jsonb_anon_null",
+      "sql": "SELECT * FROM jsonb_populate_record(NULL::record,'{\"a\":2}') r(a int)"
+    },
+    {
+      "id": "jsonb_scalar_unknown",
+      "sql": "SELECT jsonb_to_record('{}')"
+    },
+    {
+      "id": "jsonb_missing",
+      "sql": "SELECT * FROM jsonb_to_record('{}')"
+    },
+    {
+      "id": "jsonb_invalid_array",
+      "sql": "SELECT * FROM jsonb_to_record('[1]') r(a int)"
+    },
+    {
+      "id": "jsonb_invalid_json",
+      "sql": "SELECT * FROM jsonb_to_record('null') r(a int)"
+    },
+    {
+      "id": "jsonb_invalid_object",
+      "sql": "SELECT * FROM jsonb_to_recordset('{}') r(a int)"
+    },
+    {
+      "id": "jsonb_invalid_item",
+      "sql": "SELECT * FROM jsonb_to_recordset('[{},null]') r(a int)"
+    },
+    {
+      "id": "jsonb_jagged",
+      "sql": "SELECT * FROM jsonb_to_record('{\"a\":[[1],[1,2]]}') r(a int[])"
+    },
+    {
+      "id": "jsonb_nested_invalid",
+      "sql": "SELECT * FROM jsonb_to_record('{\"a\":42}') r(a int[])"
+    },
+    {
+      "id": "jsonb_invalid_number",
+      "sql": "SELECT * FROM jsonb_to_record('{\"a\":\"bad\"}') r(a int)"
+    },
+    {
+      "id": "jsonb_invalid_domain",
+      "sql": "SELECT * FROM jsonb_to_record('{\"a\":-1}') r(a positive)"
+    },
+    {
+      "id": "jsonb_invalid_null_domain",
+      "sql": "SELECT * FROM jsonb_to_record('{}') r(a required_text)"
+    },
+    {
+      "id": "jsonb_invalid_base",
+      "sql": "SELECT * FROM jsonb_populate_record(1,'{}')"
+    },
+    {
+      "id": "jsonb_invalid_names",
+      "sql": "SELECT * FROM jsonb_populate_record(NULL::rec,'{}') r(a int, b text)"
+    },
+    {
+      "id": "jsonb_lateral",
+      "sql": "SELECT t.id,r.a FROM (VALUES(1,'{\"a\":10}'),(2,'{}')) t(id,doc) CROSS JOIN LATERAL jsonb_to_record(t.doc::jsonb) r(a int) ORDER BY t.id"
+    },
+    {
+      "id": "valid",
+      "sql": "SELECT jsonb_populate_record_valid(NULL::inner_t,'{\"a\":2}'),jsonb_populate_record_valid(NULL::inner_t,'{\"a\":-1}'),jsonb_populate_record_valid(NULL::inner_t,'{\"a\":\"bad\"}')"
+    },
+    {
+      "id": "valid_scalar",
+      "sql": "SELECT jsonb_populate_record_valid(NULL::inner_t,'1')"
+    },
+    {
+      "id": "valid_null",
+      "sql": "SELECT jsonb_populate_record_valid(NULL::rec,NULL)"
+    },
+    {
+      "id": "named",
+      "sql": "SELECT * FROM json_populate_record(from_json=>'{\"a\":4}',base=>NULL::rec)"
+    },
+    {
+      "id": "third",
+      "sql": "SELECT * FROM json_populate_record(NULL::rec,'{\"b\":{\"q\":2}}',true)"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW paired AS SELECT * FROM jsonb_to_recordset('[{\"a\":2},{\"a\":3}]') AS r(a positive)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM paired ORDER BY a"
+    }
+  ]
+}

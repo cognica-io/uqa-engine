@@ -21,18 +21,58 @@ pub(crate) use jsonpath::datum::{
     decode as decode_jsonpath_datum, encode as encode_jsonpath_datum,
 };
 pub use jsonpath::json_function_rows;
-pub(in crate::expr) use jsonpath::{cast_path, path_scalar, positional as path_positional};
+pub(in crate::expr) use jsonpath::{cast_path, positional as path_positional};
 mod lexical_access;
 mod members;
 pub(in crate::expr) use members::inspect;
 pub use members::json_member_rows;
 mod mutation;
 mod parsed;
+mod records;
+/// Project selected JSON sources against the call's declared record fields.
+pub fn json_source_rows(
+    function: crate::catalog::builtin_routines::JSONFunction,
+    binding: Option<&crate::ast::FunctionBinding>,
+    args: &[(Option<String>, Value)],
+    columns: (&[String], &[String]),
+    engine: &dyn crate::expr::EngineHook,
+    control: &ProductionControl<'_>,
+) -> Result<impl Iterator<Item = Produced<Vec<Value>>> + Send + 'static> {
+    let rows = if function.returns_record() {
+        records::rows(function, binding, args, columns, engine, control)?
+    } else {
+        jsonpath::rows(function, binding, args, control)?
+    };
+    Ok(rows.into_owned_iter())
+}
 pub(super) use parsed::parse_json_value;
+/// Resolve one signature before caller-specific argument handling can lose
+/// parameter identities, names or the composite descriptor.
+pub(in crate::expr) fn selected_scalar(
+    name: &str,
+    binding: Option<&crate::ast::FunctionBinding>,
+    args: &[(Option<String>, Value)],
+    engine: Option<&dyn crate::expr::EngineHook>,
+    control: &ProductionControl<'_>,
+) -> Option<Result<Produced<Value>>> {
+    use crate::catalog::builtin_routines::{JSONFunction, JSONOperation};
+    let function = JSONFunction::for_call(name, binding)?;
+    match function.operation {
+        JSONOperation::Path(op) => {
+            Some(jsonpath::path_scalar(function, op, binding, args, control))
+        }
+        JSONOperation::Record(op) if !op.returns_set() => Some(records::record_scalar(
+            function, binding, args, engine?, control,
+        )),
+        _ => None,
+    }
+}
 mod pretty;
 mod values;
 mod writer;
-pub(in crate::expr) use binary::{compare_jsonb_datums_with_control, JsonbInput};
+pub(in crate::expr) use binary::{
+    compare_jsonb_datums_with_control, hash_jsonb_with_control, JSONBInput,
+};
 pub(crate) use binary::{
     decode_jsonb_datum_with_control, encode_jsonb_datum, encode_jsonb_datum_with_control,
 };
@@ -474,3 +514,45 @@ pub(in crate::expr) use functions::{evaluate, exists};
 pub(in crate::expr) use mutation::json_delete_with_control;
 pub(in crate::expr) use mutation::{json_concat_with_control, json_delete_values_with_control};
 pub(in crate::expr) use writer::quote_with_control;
+
+/// Place written inputs into declared parameter order. Retained invocations
+/// already own that mapping, including named calls in stored definitions.
+fn argument_slots<'a, const N: usize>(
+    function: crate::catalog::builtin_routines::JSONFunction,
+    binding: Option<&crate::ast::FunctionBinding>,
+    args: &'a [(Option<String>, Value)],
+    control: &ProductionControl<'_>,
+) -> Result<[Option<&'a Value>; N]> {
+    let entry = function.entry;
+    let bad_call = || crate::expr::unknown_function_error(entry.name, args);
+    if !((entry.argument_types.len() - entry.default_arguments)..=entry.argument_types.len())
+        .contains(&args.len())
+    {
+        return Err(bad_call());
+    }
+    let mut slots = [None; N];
+    if let Some(invocation) = binding.and_then(|b| b.invocation.as_deref()) {
+        if invocation.argument_positions.len() != args.len() {
+            return Err(bad_call());
+        }
+        for (&slot, (_, value)) in invocation.argument_positions.iter().zip(args) {
+            *slots.get_mut(slot).ok_or_else(bad_call)? = Some(value);
+        }
+    } else if entry.argument_names.is_empty() {
+        for (index, (name, value)) in args.iter().enumerate() {
+            if name.is_some() {
+                return Err(bad_call());
+            }
+            *slots.get_mut(index).ok_or_else(bad_call)? = Some(value);
+        }
+    } else {
+        let selected =
+            crate::expr::call_dispatch::select_slots(args, entry.argument_names, control)?
+                .ok_or_else(bad_call)?;
+        slots
+            .get_mut(..selected.len())
+            .ok_or_else(bad_call)?
+            .copy_from_slice(&selected);
+    }
+    Ok(slots)
+}

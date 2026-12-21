@@ -1,0 +1,298 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT json_populate_record(ROW(1,2),'{\"f2\":4}')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "json_populate_record"
+          ],
+          "type_oids": [
+            2249
+          ],
+          "rows": [
+            [
+              "(1,4)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "anonymous"
+    },
+    {
+      "sql": "SELECT * FROM json_populate_record(ROW(1,2),'{\"a\":4,\"b\":5}') AS t(a int,b int)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "anon_key"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_populate_record(ROW(1,2),'{\"f1\":4}') AS t(a int)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "function return row and query-specified return row do not match",
+        "detail": "Returned row contains 2 attributes, but query expects 1.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "anon_arity"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_populate_record(ROW(1,2),'{\"f2\":4}') AS t(a int,b text)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "function return row and query-specified return row do not match",
+        "detail": "Returned type integer at ordinal position 2, but query expects text.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "anon_mismatch"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_populate_recordset(ROW(1,2),'[{\"f2\":4},{\"a\":5}]') AS t(a int,b int)",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "4"
+            ],
+            [
+              "1",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "anon_set"
+    },
+    {
+      "sql": "SELECT jsonb_populate_record(ROW(NULL::varchar(4),2),'{\"f1\":\"abc\"}')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_populate_record"
+          ],
+          "type_oids": [
+            2249
+          ],
+          "rows": [
+            [
+              "(abc,2)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "typed_null"
+    },
+    {
+      "sql": "SELECT json_populate_record(ROW(1,2),NULL)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "json_populate_record"
+          ],
+          "type_oids": [
+            2249
+          ],
+          "rows": [
+            [
+              "(1,2)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "anon_empty"
+    },
+    {
+      "sql": "SELECT jsonb_populate_record_valid(ROW(1,2),'{\"f1\":\"abc\"}')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_populate_record_valid"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "anon_valid"
+    },
+    {
+      "sql": "SELECT jsonb_populate_record(NULL,'{}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "could not determine polymorphic type because input has type unknown",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "anon_unknown"
+    },
+    {
+      "sql": "SELECT jsonb_populate_record(1,'{}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "first argument of jsonb_populate_record must be a row type",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "anon_invalid"
+    },
+    {
+      "sql": "SELECT * FROM json_to_record('{\"x\":[[[1]],2]}') AS t(x int[])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "expected JSON array",
+        "detail": null,
+        "hint": "See the array element [1] of key \"x\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "json_dims"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[[[1]],[[2],3]]}') AS t(x int[])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "expected JSON array",
+        "detail": null,
+        "hint": "See the array element [1][1] of key \"x\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "jsonb_dims"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[[],[1]]}') AS t(x int[])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "malformed JSON array",
+        "detail": "Multidimensional arrays must have sub-arrays with matching dimensions.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "jsonb_dims_empty"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[1,[2]]}') AS t(x jsonb[])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x"
+          ],
+          "type_oids": [
+            3807
+          ],
+          "rows": [
+            [
+              "{1,[2]}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "json_json"
+    }
+  ]
+}

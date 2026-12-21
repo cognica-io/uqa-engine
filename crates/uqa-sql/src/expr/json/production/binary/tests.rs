@@ -232,14 +232,14 @@ fn jsonb_physical_comparisons_keep_numeric_order_and_delayed_reads() {
 
 #[test]
 fn jsonb_physical_comparison_reports_only_reached_invalid_containers() {
-    use super::compare::{compare_jsonb_datums_with_control, JsonbInput};
+    use super::compare::{compare_jsonb_datums_with_control, JSONBInput};
     let physical = bytes("02000040000000b00400005000000000");
     let memory = MemoryBudget::new(4096);
     let token = CancellationToken::new();
     let control = ProductionControl::new(&memory, &token, &token);
     let error = compare_jsonb_datums_with_control(
-        JsonbInput::Bytes(&physical),
-        JsonbInput::Text("[true, []]"),
+        JSONBInput::Bytes(&physical),
+        JSONBInput::Text("[true, []]"),
         &control,
     )
     .unwrap_err();
@@ -251,6 +251,56 @@ fn jsonb_physical_comparison_reports_only_reached_invalid_containers() {
     let error = decode_jsonb_datum_with_control(&wrong_key, &control).unwrap_err();
     assert!(
         matches!(error, SQLError::Routine { sqlstate, message } if sqlstate == "XX000" && message == "unexpected jsonb type as object key")
+    );
+    assert_eq!(memory.used(), 0);
+}
+
+#[test]
+fn jsonb_hash_uses_retained_entries_and_canonical_numeric_digits() {
+    use crate::catalog::operators::OperandType;
+    use uqa_core::{DatumValue, Value};
+    let memory = MemoryBudget::new(128 * 1024);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &token, &token);
+    for (original, other) in [
+        (
+            OBJECT_TEXT,
+            r#"{"long":[null,true,false,12.34,"é"],"a":{"b":-3.00}}"#,
+        ),
+        ("0", "0.0"),
+        ("1.00", "1"),
+        ("false", "false"),
+        ("[]", "[]"),
+        ("{}", "{}"),
+    ] {
+        let payload = encode_jsonb_datum(original).unwrap();
+        let mut encoded = ((payload.len() as u32 + 4) << 2).to_le_bytes().to_vec();
+        encoded.extend_from_slice(&payload);
+        let retained = Value::Datum(DatumValue::new(OperandType::JSONB as u32, 0, encoded));
+        let fresh = Value::JsonB(other.to_owned());
+        for seed in [0, 1, u64::MAX] {
+            assert_eq!(
+                hash_jsonb_with_control(&retained, seed, &control).unwrap(),
+                hash_jsonb_with_control(&fresh, seed, &control).unwrap()
+            );
+            assert_eq!(memory.used(), 0);
+        }
+    }
+    let data = Value::JsonB(OBJECT_TEXT.to_owned());
+    let empty = MemoryBudget::new(0);
+    let denied = ProductionControl::new(&empty, &token, &token);
+    assert_eq!(
+        hash_jsonb_with_control(&data, 0, &denied)
+            .unwrap_err()
+            .sqlstate(),
+        Some("53200")
+    );
+    token.cancel();
+    assert_eq!(
+        hash_jsonb_with_control(&data, 1, &control)
+            .unwrap_err()
+            .sqlstate(),
+        Some("57014")
     );
     assert_eq!(memory.used(), 0);
 }

@@ -10,7 +10,7 @@ use std::cell::Cell;
 use std::marker::PhantomData;
 use std::rc::Rc;
 
-use super::{coerce_temporal, EvalContext, Result, SQLError, TemporalValue, Value};
+use super::{EngineHook, EvalContext, Result, SQLError, TemporalValue, Value};
 
 thread_local! {
     /// The start of the transaction whose statement the current thread executes, in Unix microseconds, while a [`TransactionClockScope`] is entered.
@@ -56,9 +56,8 @@ impl Drop for TransactionClockScope {
 
 use crate::catalog::builtin_routines::SessionValue;
 
-fn timestamp_micros(context: Option<&EvalContext<'_>>, statement: bool) -> i64 {
-    context
-        .and_then(|context| context.engine)
+fn timestamp_micros(engine: Option<&dyn EngineHook>, statement: bool) -> i64 {
+    engine
         .and_then(|engine| {
             if statement {
                 engine.statement_timestamp_micros()
@@ -88,9 +87,10 @@ pub(super) fn session_value(
             })());
         }
         SessionValue::Clock => clock_timestamp_micros(),
-        SessionValue::Statement | SessionValue::Transaction => {
-            timestamp_micros(context, op == SessionValue::Statement)
-        }
+        SessionValue::Statement | SessionValue::Transaction => timestamp_micros(
+            context.and_then(|ctx| ctx.engine),
+            op == SessionValue::Statement,
+        ),
     };
     Some(Ok(Value::Temporal(TemporalValue::TimestampTz {
         postgres_micros: micros - uqa_core::POSTGRES_EPOCH_MICROS,
@@ -102,18 +102,6 @@ pub(super) fn eval_current_time(
     args: &[Value],
     context: Option<&EvalContext<'_>>,
 ) -> Option<Result<Value>> {
-    if let ("age", [argument]) = (name, args) {
-        return Some((|| {
-            if matches!(argument, Value::Null) {
-                return Ok(Value::Null);
-            }
-            let (_, local, _) = clock_parts(context)?;
-            super::time::age_at_midnight(
-                local.div_euclid(MICROS_PER_DAY) * MICROS_PER_DAY - uqa_core::POSTGRES_EPOCH_MICROS,
-                &coerce_temporal(argument)?,
-            )
-        })());
-    }
     let operation = crate::ast::SQLValueExpression::keyword(name)?;
     let result = clock_value(operation, context)?;
     if args.is_empty() {
@@ -129,8 +117,13 @@ pub(super) fn eval_current_time(
 
 const MICROS_PER_DAY: i64 = 86_400_000_000;
 
-fn clock_parts(context: Option<&EvalContext<'_>>) -> Result<(i64, i64, i32)> {
-    let utc = timestamp_micros(context, false);
+pub(super) fn transaction_midnight(engine: Option<&dyn EngineHook>) -> Result<i64> {
+    let (_, local, _) = clock_parts(engine)?;
+    Ok(local.div_euclid(MICROS_PER_DAY) * MICROS_PER_DAY - uqa_core::POSTGRES_EPOCH_MICROS)
+}
+
+fn clock_parts(engine: Option<&dyn EngineHook>) -> Result<(i64, i64, i32)> {
+    let utc = timestamp_micros(engine, false);
     let offset = super::temporal_input::temporal_time_zone()
         .offset_at_micros(utc)
         .ok_or_else(|| SQLError::Internal("unavailable transaction time zone offset".into()))?;
@@ -157,7 +150,7 @@ pub(super) fn clock_value(
         return None;
     }
     Some((|| {
-        let (utc, local, offset) = clock_parts(context)?;
+        let (utc, local, offset) = clock_parts(context.and_then(|ctx| ctx.engine))?;
         let (time, precision) = match operation {
             F::CurrentDate => (
                 TemporalValue::Date {
@@ -268,7 +261,7 @@ mod tests {
             ("yesterday", 0),
         ] {
             assert_eq!(
-                coerce_temporal(&Value::Str(input.into())).unwrap(),
+                crate::expr::coerce_temporal(&Value::Str(input.into())).unwrap(),
                 TemporalValue::Timestamp {
                     postgres_micros: (micros) - uqa_core::POSTGRES_EPOCH_MICROS
                 },

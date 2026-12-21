@@ -108,10 +108,12 @@ fn eval_function_call_inner(
     }
     let named = call_args.iter().any(|(name, _)| name.is_some());
     let control = uqa_core::memory::ProductionControl::uncontrolled();
-    if let Some(value) = super::json::path_scalar(name, binding, &call_args, &control) {
+    if let Some(value) =
+        super::json::selected_scalar(name, binding, &call_args, ctx.engine, &control)
+    {
         return Ok(value?
             .into_uncontrolled()
-            .expect("ordinary JSON path result"));
+            .expect("ordinary selected JSON result"));
     }
     let moved = MovedArguments::new(
         control.finish(call_args, control.empty_reservation())?,
@@ -143,6 +145,20 @@ fn eval_function_call_inner(
         }
     }
 
+    if let Some(signature) =
+        crate::catalog::builtin_routines::datetime::DateTimeSignature::for_call(
+            name,
+            binding,
+            evaluated.len(),
+        )
+        .filter(|_| !named)
+    {
+        return Ok(
+            super::time::datetime(signature.operation, evaluated, ctx.engine, &control)?
+                .into_uncontrolled()
+                .expect("ordinary date and time result"),
+        );
+    }
     if let Some(result) = super::current_time::eval_current_time(lower, evaluated, Some(ctx)) {
         return result;
     }

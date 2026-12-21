@@ -468,14 +468,14 @@ pub use text::TextOutputFunction;
 pub(crate) mod datetime;
 pub(crate) mod exact;
 pub(crate) mod json;
-pub use json::{JSONFunction, JSONOperation, JSONPathOperation};
+pub use json::{JSONFunction, JSONOperation, JSONPathOperation, JSONRecordOperation};
 mod text_search;
 mod type_io;
 mod unary;
 pub(crate) use operator_support::{
-    CID_EQUAL, JSONB_EXISTS, JSONB_EXISTS_ALL, JSONB_EXISTS_ANY, TID_COMPARE, TID_EQUAL,
-    TID_GREATER, TID_GREATER_EQUAL, TID_HASH, TID_HASH_EXTENDED, TID_LARGER, TID_LESS,
-    TID_LESS_EQUAL, TID_NOT_EQUAL, TID_SMALLER,
+    CID_EQUAL, JSONB_EXISTS, JSONB_EXISTS_ALL, JSONB_EXISTS_ANY, JSONB_HASH, JSONB_HASH_EXTENDED,
+    NUMERIC_HASH, NUMERIC_HASH_EXTENDED, TID_COMPARE, TID_EQUAL, TID_GREATER, TID_GREATER_EQUAL,
+    TID_HASH, TID_HASH_EXTENDED, TID_LARGER, TID_LESS, TID_LESS_EQUAL, TID_NOT_EQUAL, TID_SMALLER,
 };
 pub(crate) use type_io::{
     BYTEA_SEND, CID_INPUT, CID_IO, CID_OUTPUT, CID_SEND, INT4_SEND, TID_INPUT, TID_IO, TID_OUTPUT,
@@ -624,6 +624,7 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     exact::ROUTINES,
     json::ROUTINES,
     json::PATH_ROUTINES,
+    json::RECORD_ROUTINES,
     unary::ROUTINES,
     &routine_entries!(unicode::ROUTINES, UnicodeFunction::entry),
     &routine_entries!(

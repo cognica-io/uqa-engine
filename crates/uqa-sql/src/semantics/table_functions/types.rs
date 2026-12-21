@@ -118,17 +118,33 @@ pub(crate) fn table_function_columns(
         .binding
         .and_then(crate::ast::FunctionBinding::composite_element_oid)
     {
-        let [argument] = request.args else {
-            return Err(SQLError::Internal("invalid composite element call".into()));
-        };
-        let ty = element_type(argument, input, params, resolver, control)?
-            .filter(|ty| {
-                ty.composite_reference()
-                    .is_some_and(|reference| reference.oid == oid)
-            })
-            .ok_or_else(|| {
-                SQLError::Internal("array element and selected tuple descriptor differ".into())
-            })?;
+        let json_base = request.binding.and_then(|binding| {
+            crate::catalog::builtin_routines::JSONFunction::source(request.name, Some(binding))?
+                .base_argument(binding)
+        });
+        let ty = if let Some(index) = json_base {
+            let base = request
+                .args
+                .get(index)
+                .ok_or_else(|| SQLError::Internal("missing JSON base argument".into()))?;
+            crate::type_resolution::scalar_type_with_resolver_and_control(
+                crate::scalar_call_argument(base)?.value,
+                input,
+                params,
+                Some(resolver),
+                control,
+            )?
+        } else {
+            let [argument] = request.args else {
+                return Err(SQLError::Internal("invalid composite element call".into()));
+            };
+            element_type(argument, input, params, resolver, control)?
+        }
+        .filter(|ty| {
+            ty.composite_reference()
+                .is_some_and(|reference| reference.oid == oid)
+        })
+        .ok_or_else(|| SQLError::Internal("result and selected tuple descriptor differ".into()))?;
         let selected = super::production::tuple_for_type(routines, ty, control)?;
         let types = tuple_types(&selected, control)?;
         tuple = Some(selected);

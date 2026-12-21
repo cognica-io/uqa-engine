@@ -323,12 +323,12 @@ pub(super) fn compare_jsonb_with_control(
         _ => None,
     };
     let left = match left {
-        Value::JsonB(text) => super::json::JsonbInput::Text(text),
-        _ => super::json::JsonbInput::Bytes(left_bytes.as_ref().expect("physical JSONB").bytes()),
+        Value::JsonB(text) => super::json::JSONBInput::Text(text),
+        _ => super::json::JSONBInput::Bytes(left_bytes.as_ref().expect("physical JSONB").bytes()),
     };
     let right = match right {
-        Value::JsonB(text) => super::json::JsonbInput::Text(text),
-        _ => super::json::JsonbInput::Bytes(right_bytes.as_ref().expect("physical JSONB").bytes()),
+        Value::JsonB(text) => super::json::JSONBInput::Text(text),
+        _ => super::json::JSONBInput::Bytes(right_bytes.as_ref().expect("physical JSONB").bytes()),
     };
     super::json::compare_jsonb_datums_with_control(left, right, control).map(Some)
 }

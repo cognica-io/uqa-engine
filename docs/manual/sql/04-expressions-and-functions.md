@@ -419,6 +419,7 @@ The six dimension, bound and element-count routines expose PostgreSQL builtin id
 | SQL/JSON path | `jsonb_path_exists`, `jsonb_path_match`, `jsonb_path_query`, `jsonb_path_query_array`, `jsonb_path_query_first`, their `_tz` forms, `jsonpath_exists`, `jsonpath_match` |
 | Mutation | `jsonb_set`, `jsonb_insert`, `json_delete_path` |
 | Formatting | `jsonb_pretty`, `json_strip_nulls`, `jsonb_strip_nulls` |
+| Records | [Record conversion](#json-record-conversion) |
 | Expansion | `json_each`, `jsonb_each`, `json_each_text`, `jsonb_each_text`, `json_array_elements`, `jsonb_array_elements`, `json_array_elements_text`, `jsonb_array_elements_text`, `json_object_keys`, `jsonb_object_keys` |
 
 The SQL/JSON path functions take `(target jsonb, path jsonpath [, vars jsonb [, silent boolean]])`. The operators `target @? path` and `target @@ path` test existence and a predicate respectively. Use `::jsonpath` to supply a typed path from a text expression. A column of type `jsonpath` holds a path for later use with any target document. You can use a path in a table or domain `CHECK` constraint. For example, `CHECK (body @? '$.field')` requires a non-NULL document to contain a matching field.
@@ -500,6 +501,48 @@ The results are `true`, `true`, `true`, SQL NULL, JSONB `7` and text `UQA`.
 
 The selected operator determines both operand types before execution: field keys are `text`, positional keys are `integer`, and paths are `text[]`. Applicable implicit casts, including `smallint` to `integer` and `varchar[]` to `text[]`, follow the shared operator rules. A `bigint` or Boolean key, an integer-array path or an explicitly typed scalar-text path is not accepted merely because a value is NULL or the relation is empty. Unknown path literals are read as arrays during analysis. Textual `json` extraction preserves the selected value's original spelling and internal whitespace; `jsonb` uses canonical output. Object extraction selects the last matching duplicate key, and text extraction decodes selected strings.
 
+### JSON record conversion
+
+```sql
+json_to_record(document) AS alias (column_name type [, ...])
+jsonb_to_record(document) AS alias (column_name type [, ...])
+json_to_recordset(document) AS alias (column_name type [, ...])
+jsonb_to_recordset(document) AS alias (column_name type [, ...])
+json_populate_record(base, from_json [, use_json_as_text])
+jsonb_populate_record(base, document)
+json_populate_recordset(base, from_json [, use_json_as_text])
+jsonb_populate_recordset(base, document)
+jsonb_populate_record_valid(base, document)
+```
+
+Pass a `json` value to the `json_` functions and a `jsonb` value to the `jsonb_` functions. The single-row forms take an object. The set forms take an array of objects. In a `FROM` item, the alias, column names and type names are SQL syntax. The base and document are values. A typed base such as `NULL::address` supplies the row type. The optional Boolean `use_json_as_text` defaults to false.
+
+Each output field takes the value of the matching key. Extra keys are ignored. Missing keys retain the base field, or yield SQL NULL when there is no base value. An explicit JSON null yields SQL NULL even if the base provides a value. Array and composite fields are converted recursively. JSON fields preserve JSON values, including the quotes around strings. JSONB fields use the same equality, grouping and ordering rules as other JSONB expressions.
+
+A record set returns one row per array element in input order. Each conversion starts with the same base. A SQL NULL document yields no rows for a set, a NULL record for the single-row conversion or the base for the single-row population function. In `FROM`, a NULL record supplies one row of NULL fields. The functions read the current type definitions and leave database state unchanged.
+
+A function returning anonymous `record` needs a column definition list in `FROM`. A named composite already defines the columns. Missing or redundant definitions raise `42601`. The set forms reject non-object elements with `22023`. Field conversions enforce the declared types and domain constraints. `jsonb_populate_record_valid` reports whether conversion succeeds and returns SQL NULL for a SQL NULL document.
+
+```sql
+SELECT * FROM jsonb_to_recordset('[{"a": 1}, {"a": 2}]') AS r(a int);
+```
+
+The result has one integer column `a` with values 1 and 2.
+
+### JSONB and numeric hashes
+
+`jsonb_hash(value jsonb)` and `hash_numeric(value numeric)` return `integer`. `jsonb_hash_extended(value jsonb, seed bigint)` and `hash_numeric_extended(value numeric, seed bigint)` return `bigint`. All arguments are values.
+
+For a given seed, equal values have equal hashes. A numeric value's scale does not affect its hash, including inside a JSONB object or array. The low 32 bits of an extended hash with seed zero give the ordinary hash. Distinct inputs can have the same hash. Compare the original values to test equality.
+
+A SQL NULL argument produces SQL NULL. JSON null is a JSONB value and has its own hash. These immutable functions read their arguments without changing database state. The input types enforce their usual syntax and range checks.
+
+```sql
+SELECT jsonb_hash('1'::jsonb) = jsonb_hash('1.00'::jsonb) AS equal_hash;
+```
+
+The result is one row with `equal_hash` set to true.
+
 ### JSON path functions
 
 `json_extract_path(from_json json, VARIADIC path_elems text[])` returns `json`, and `jsonb_extract_path(from_json jsonb, VARIADIC path_elems text[])` returns `jsonb`. Their `_text` variants accept the same arguments and return `text`.
@@ -538,9 +581,21 @@ SELECT json_strip_nulls(strip_in_arrays => true, target => '{"keep":1,"drop":nul
 
 Table and domain `CHECK` constraints retain the SQL value expression and its specified precision. For example, `CHECK (created_on <= CURRENT_DATE)` compares a new or changed row with the date at the start of the transaction. A later transaction evaluates the expression using its own start time.
 
-`age(later, earlier)` returns the difference in calendar years, months, days and time. For `timestamp with time zone`, each input uses its own offset in the session time zone. The one-argument form `age(earlier)` uses midnight on `CURRENT_DATE` as the later argument. Either form returns NULL for a NULL input.
+Use `age(later, earlier)` or `age(earlier)` with timestamp values. Both forms accept `timestamp without time zone` and `timestamp with time zone`. With mixed types, the session time zone determines which instant the unzoned timestamp represents.
 
-`now()` and `transaction_timestamp()` return the current transaction's start time. The SQL current date/time expressions use the same transaction clock, which survives subsequent statements, savepoints, rollback to a savepoint, and nested execution. `statement_timestamp()` returns the start time of the outer SQL message; statements in one Simple Query message share it. `clock_timestamp()` and `timeofday()` read the wall clock when evaluated. These expressions do not change transaction state. One-argument `age(timestamp)` subtracts its argument from midnight on the transaction's current date, while `age(a, b)` computes `a - b`.
+The result is an `interval` in calendar years, months, days and time. For zoned timestamps, each input uses its own offset in the session time zone. Either form returns NULL for a NULL input.
+
+The one-argument form uses midnight on the transaction's `CURRENT_DATE` as the later argument. Neither form changes session or transaction state.
+
+An argument list that matches no visible overload raises `42883`. Subtracting two infinities of the same sign raises `22008`. A single infinite operand or two infinities of opposite signs yield a signed infinite interval.
+
+```sql execute
+SELECT age(TIMESTAMP '2025-03-15 10:30:00', TIMESTAMP '2024-01-10 09:00:00') AS elapsed;
+```
+
+The result is `1 year 2 mons 5 days 01:30:00`.
+
+`now()` and `transaction_timestamp()` return the current transaction's start time. The SQL current date/time expressions use the same transaction clock, which survives subsequent statements, savepoints, rollback to a savepoint, and nested execution. `statement_timestamp()` returns the start time of the outer SQL message; statements in one Simple Query message share it. `clock_timestamp()` and `timeofday()` read the wall clock when evaluated. These expressions do not change transaction state.
 
 ```sql execute
 SET TIME ZONE 'UTC';

@@ -111,7 +111,7 @@ impl TypeReferences<'_> {
                 self.stored_name_with_work(ty, work).await?;
             }
         }
-        if let Some(oid) = binding.composite_element_oid() {
+        if let Some(oid) = binding.composite_input_oid() {
             self.type_oid(oid)?;
         }
         match binding.dispatch {

@@ -7,39 +7,37 @@
 //! Compare physical JSONB entries in `PostgreSQL` iterator order, stopping at the first difference.
 
 use super::{
-    corrupt,
     walk::{Event, Input, Scalar, Stream},
     ProductionControl, Result,
 };
 use crate::expr::json::production::parsed;
 use std::cmp::Ordering;
-use uqa_core::DecimalValue;
 
-pub(in crate::expr) enum JsonbInput<'a> {
+pub(in crate::expr) enum JSONBInput<'a> {
     Bytes(&'a [u8]),
     Text(&'a str),
 }
 
 pub(in crate::expr) fn compare_jsonb_datums_with_control(
-    left: JsonbInput<'_>,
-    right: JsonbInput<'_>,
+    left: JSONBInput<'_>,
+    right: JSONBInput<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Ordering> {
     let left_node = match &left {
-        JsonbInput::Text(text) => Some(parsed::parse(text, control)?),
+        JSONBInput::Text(text) => Some(parsed::parse(text, control)?),
         _ => None,
     };
     let right_node = match &right {
-        JsonbInput::Text(text) => Some(parsed::parse(text, control)?),
+        JSONBInput::Text(text) => Some(parsed::parse(text, control)?),
         _ => None,
     };
     let left = match left {
-        JsonbInput::Bytes(bytes) => Input::Bytes(bytes),
-        JsonbInput::Text(_) => Input::Node(left_node.as_ref().expect("parsed text")),
+        JSONBInput::Bytes(bytes) => Input::Bytes(bytes),
+        JSONBInput::Text(_) => Input::Node(left_node.as_ref().expect("parsed text")),
     };
     let right = match right {
-        JsonbInput::Bytes(bytes) => Input::Bytes(bytes),
-        JsonbInput::Text(_) => Input::Node(right_node.as_ref().expect("parsed text")),
+        JSONBInput::Bytes(bytes) => Input::Bytes(bytes),
+        JSONBInput::Text(_) => Input::Node(right_node.as_ref().expect("parsed text")),
     };
     let mut left = Stream::new(left, control)?;
     let mut right = Stream::new(right, control)?;
@@ -90,12 +88,8 @@ fn compare_event(
             compare_bytes(left.bytes()?, right.bytes()?, control)?
         }
         (Event::Scalar(Scalar::Number(left), _), Event::Scalar(Scalar::Number(right), _)) => {
-            let left_text = left.text(control)?;
-            let right_text = right.text(control)?;
-            let left =
-                DecimalValue::parse_with_control(&left_text, control)?.ok_or_else(corrupt)?;
-            let right =
-                DecimalValue::parse_with_control(&right_text, control)?.ok_or_else(corrupt)?;
+            let left = left.decimal(control)?;
+            let right = right.decimal(control)?;
             left.cmp_with_control(&right, control)?
         }
         _ => Ordering::Equal,
