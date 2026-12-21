@@ -164,7 +164,7 @@ pub(super) fn render_expr_in(
                 .then(|| order_by_sql(order_by))
                 .transpose()?;
             super::function_syntax::call_sql(
-                super::function_syntax::ordinary_function_name(name).as_ref(),
+                super::function_syntax::ordinary_function_name(name, binding.as_ref()).as_ref(),
                 arguments,
                 *distinct,
                 order.as_deref(),

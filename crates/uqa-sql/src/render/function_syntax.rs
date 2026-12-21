@@ -27,8 +27,13 @@ pub(crate) fn syntax_literal(mut field: &Expr) -> Result<&str, SQLError> {
     Ok(field)
 }
 
-pub(crate) fn ordinary_function_name(name: &str) -> std::borrow::Cow<'_, str> {
-    if name.contains('.') || name.starts_with('"') {
+pub(crate) fn ordinary_function_name<'a>(
+    name: &'a str,
+    binding: Option<&crate::ast::FunctionBinding>,
+) -> std::borrow::Cow<'a, str> {
+    if let Some(kind) = binding.and_then(crate::ast::FunctionBinding::conditional_expression) {
+        kind.name().to_ascii_uppercase().into()
+    } else if name.contains('.') || name.starts_with('"') {
         name.into()
     } else {
         crate::expr::quote_ident(name).into()
