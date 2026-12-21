@@ -21,6 +21,7 @@ use crate::{
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 
 mod procedural;
+pub(crate) use procedural::bind_definition_parameters;
 pub(in crate::binding) use procedural::bind_routine_parameter_references;
 pub(crate) use procedural::bind_routine_parameter_references_from;
 pub use procedural::{

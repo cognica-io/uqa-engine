@@ -758,18 +758,31 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             };
             for expression in row {
                 input_work.checkpoint().await?;
-                self.in_placement(SetPlacement::Values, |analysis| {
-                    if let Some(fields) =
-                        inline(analysis.expand_list_item(expression, input, subqueries, &mut ()))?
+                let previous = self.enter_placement(SetPlacement::Values);
+                let result = async {
+                    if let Some(fields) = self
+                        .expand_list_item(expression, input, subqueries, input_work.work)
+                        .await?
                     {
-                        for (_, field) in fields {
+                        for (_, field, _) in fields {
                             push(field)?;
                         }
                     } else {
-                        push(analysis.expression(expression, input, subqueries)?)?;
+                        push(
+                            self.expression_with_work(
+                                expression,
+                                input,
+                                subqueries,
+                                input_work.work,
+                            )
+                            .await?,
+                        )?;
                     }
-                    Ok(())
-                })?;
+                    Ok::<_, SQLError>(())
+                }
+                .await;
+                self.restore_placement(previous);
+                result?;
             }
             if position != columns.len() {
                 return Err(error(

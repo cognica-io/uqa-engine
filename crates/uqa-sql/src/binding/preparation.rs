@@ -24,6 +24,7 @@ mod membership;
 mod ownership;
 mod parameters;
 mod production;
+pub(crate) use production::bind_definition_parameters;
 pub(crate) use production::bind_expression_plan_routines_for_storage_with_work;
 pub(in crate::binding) use production::bind_routine_parameter_references;
 pub(crate) use production::bind_routine_parameter_references_from;

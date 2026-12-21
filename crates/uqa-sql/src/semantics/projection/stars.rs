@@ -62,7 +62,7 @@ pub(crate) fn row_star_fields_with_control(
     Ok(Some(fields.finish()?))
 }
 
-pub(super) fn star_field_expression(
+pub(crate) fn star_field_expression(
     schema: &RowSchema,
     column: &str,
     position: Option<usize>,

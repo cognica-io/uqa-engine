@@ -667,14 +667,20 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let control_owner = self.scope.control().capture();
         let control = control_owner.control();
         let mut fields = super::ownership::AnalysisVec::new(&control);
+        use super::parameters::RowSelection;
         let mut expanded = self.parameters.take_row_expansion(expression);
         let mut expansion = 0;
         for (position, item) in items.iter().enumerate() {
             if let Some(base) = crate::type_resolution::field_selection::expansion_base(item) {
-                let columns = self.expand_fields(base, input, subqueries, work).await?;
-                self.parameters
-                    .retain_row_fields(expression, position, &columns)?;
-                for (_, field) in columns {
+                let mut columns = self.expand_fields(base, input, subqueries, work).await?;
+                if expansion == expanded.len() {
+                    expanded.push(
+                        (position, RowSelection::fields(&mut columns, &control)?),
+                        &control,
+                    )?;
+                }
+                expansion += 1;
+                for (_, field, _) in columns {
                     fields.push(field, &control)?;
                 }
             } else if matches!(item, ScalarExpr::QualifiedStar(_)) {
@@ -682,9 +688,14 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                     let columns =
                         crate::semantics::row_star_fields_with_control(item, input, &control)?
                             .expect("qualified row star");
-                    expanded.push((position, columns), &control)?;
+                    expanded.push((position, RowSelection::Columns(columns)), &control)?;
                 }
-                for column in expanded[expansion].1.iter() {
+                let RowSelection::Columns(columns) = &expanded[expansion].1 else {
+                    return Err(SQLError::Internal(
+                        "ROW expansion changed its input kind".into(),
+                    ));
+                };
+                for column in columns.iter() {
                     fields.push(
                         self.expression_with_work(column, input, subqueries, work)
                             .await?,

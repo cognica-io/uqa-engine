@@ -192,4 +192,25 @@ fn field_result(
     result
 }
 
-mod expansion;
+pub(super) mod expansion;
+
+impl ExpressionType {
+    pub(super) fn star(
+        field: crate::semantics::ProjectionStarMetadata<'_>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        let field_type = field
+            .ty
+            .map(|ty| ty.clone_with_control(control))
+            .transpose()?;
+        let mut value = Self::resolved_produced(field_type, control)?;
+        if let Some(oid) = field.collation {
+            value.derivation = Derivation::column(oid, value.ty.as_deref());
+        }
+        if let Some(record) = field.record {
+            value.record_fields.clone_from(&record.types);
+            value.record_descriptor.clone_from(&record.descriptor);
+        }
+        Ok(value)
+    }
+}

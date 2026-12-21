@@ -215,13 +215,14 @@ pub fn bind_routine_parameter_references_owned(
     super::normalize_windows(plan, control)
 }
 
-pub(in crate::binding) fn bind_routine_parameter_references(
+pub(crate) fn bind_definition_parameters(
     routines: &dyn RoutineResolution,
     plan: &mut crate::plan::UnifiedPlan,
     params: &[SQLParam],
     binding: &crate::binding::BindingContext<'_>,
     parameters: &RoutineParameterScope,
-) -> Result<(), SQLError> {
+    statement: Option<&mut crate::ast::Statement>,
+) -> Result<bool, SQLError> {
     let control = ProductionControl::uncontrolled();
     let scope = SchemaScope::for_analysis(binding)?;
     let references = routine_parameter_references(
@@ -232,8 +233,26 @@ pub(in crate::binding) fn bind_routine_parameter_references(
         parameters,
         &control,
     )?;
+    if let Some(statement) = statement {
+        let fields = references.stored_fields(PlanRef::from(&*plan))?;
+        if !fields.is_empty() {
+            crate::catalog::stored_ast::expand_fields(statement, fields)?;
+            return Ok(true);
+        }
+    }
     references.apply(plan, routines, params)?;
-    plan.normalize_window_definitions()
+    plan.normalize_window_definitions()?;
+    Ok(false)
+}
+
+pub(in crate::binding) fn bind_routine_parameter_references(
+    routines: &dyn RoutineResolution,
+    plan: &mut crate::plan::UnifiedPlan,
+    params: &[SQLParam],
+    binding: &crate::binding::BindingContext<'_>,
+    parameters: &RoutineParameterScope,
+) -> Result<(), SQLError> {
+    bind_definition_parameters(routines, plan, params, binding, parameters, None).map(|_| ())
 }
 
 fn routine_parameter_references(

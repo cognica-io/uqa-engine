@@ -48,8 +48,12 @@ fn nested_fixture(control: &ProductionControl<'_>) -> Fixture {
         )
         .unwrap();
     let mut nested = RowExpansion::new(control);
-    nested.push((0, fields), control).unwrap();
-    let fields = &expanded[0].1;
+    nested
+        .push((0, RowSelection::Columns(fields)), control)
+        .unwrap();
+    let RowSelection::Columns(fields) = &expanded[0].1 else {
+        unreachable!()
+    };
     constants
         .9
         .insert(AnalysisIdentity::from(&*fields[2]), nested)
@@ -142,7 +146,9 @@ fn retained_nested_row_application_uses_independent_constructor_tasks_on_small_s
                 row = OwnedScalarExpr::row([scalar("discarded", &control)].into_iter(), &control)
                     .unwrap();
                 let mut selected = RowExpansion::new(&control);
-                selected.push((0, fields), &control).unwrap();
+                selected
+                    .push((0, RowSelection::Columns(fields)), &control)
+                    .unwrap();
                 expansion = Some(selected);
             }
             let (output, polls) = complete(&mut input(

@@ -7,74 +7,61 @@
 //! Stable target and constructor identities keep field labels until scalar selection is complete.
 
 use super::{
-    AnalysisIdentity, AnalysisMap, AnalysisVec, ExpressionType, LiteralInput, ParameterTypes,
-    Produced, ProductionControl, SQLError, ScalarExpr,
+    AnalysisIdentity, AnalysisMap, AnalysisVec, LiteralInput, ParameterTypes, Produced,
+    ProductionControl, SQLError, ScalarExpr,
 };
 
-type Names = AnalysisVec<Produced<String>>;
-type RowFields = AnalysisVec<(usize, Names)>;
+pub(in crate::binding::preparation) type Names =
+    AnalysisVec<(Produced<String>, Option<OwnedScalarExpr>)>;
 
 #[derive(Default)]
 pub(super) struct FieldExpansions {
     items: AnalysisMap<AnalysisIdentity<ScalarExpr>, Names>,
-    rows: AnalysisMap<AnalysisIdentity<ScalarExpr>, RowFields>,
 }
 
 impl FieldExpansions {
     pub(super) fn new(control: &ProductionControl<'_>) -> Self {
         Self {
             items: AnalysisMap::new(control),
-            rows: AnalysisMap::new(control),
         }
     }
 
     pub(super) fn is_empty(&self) -> bool {
-        self.items.is_empty() && self.rows.is_empty()
+        self.items.is_empty()
     }
 }
 
 fn names(
-    fields: &[(Produced<String>, ExpressionType)],
+    fields: &mut [super::super::fields::expansion::Field],
     control: &ProductionControl<'_>,
 ) -> Result<Names, SQLError> {
     let mut names = AnalysisVec::new(control);
     names.reserve(fields.len(), control)?;
-    for (name, _) in fields {
-        names.push(control.copy_text(name)?, control)?;
+    for (name, _, direct) in fields {
+        names.push((control.copy_text(name)?, direct.take()), control)?;
     }
     Ok(names)
+}
+
+impl super::RowSelection {
+    pub(in crate::binding::preparation) fn fields(
+        fields: &mut [super::super::fields::expansion::Field],
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        Ok(Self::Fields(names(fields, control)?))
+    }
 }
 
 impl<I: LiteralInput> ParameterTypes<'_, I> {
     pub(in crate::binding::preparation) fn retain_fields(
         &mut self,
         expression: &ScalarExpr,
-        fields: &[(Produced<String>, ExpressionType)],
+        fields: &mut [super::super::fields::expansion::Field],
     ) -> Result<(), SQLError> {
         let names = names(fields, &self.control())?;
         self.field_expansions
             .items
             .insert(AnalysisIdentity::from(expression), names)?;
-        Ok(())
-    }
-
-    pub(in crate::binding::preparation) fn retain_row_fields(
-        &mut self,
-        row: &ScalarExpr,
-        position: usize,
-        fields: &[(Produced<String>, ExpressionType)],
-    ) -> Result<(), SQLError> {
-        let control = self.control().capture();
-        let control = control.control();
-        let key = AnalysisIdentity::from(row);
-        let mut selected = self
-            .field_expansions
-            .rows
-            .remove(&key)
-            .unwrap_or_else(|| AnalysisVec::new(&control));
-        selected.truncate(selected.partition_point(|(i, _)| *i < position));
-        selected.push((position, names(fields, &control)?), &control)?;
-        self.field_expansions.rows.insert(key, selected)?;
         Ok(())
     }
 }
@@ -89,7 +76,7 @@ use uqa_core::{memory::ProductionVec, Value};
 
 /// Distribute an already analyzed input to each attribute, as in the parser's
 /// field selection. In particular a volatile source is evaluated per field.
-fn select(
+pub(super) fn select(
     expression: &ScalarExpr,
     fields: Names,
     control: &ProductionControl<'_>,
@@ -97,8 +84,12 @@ fn select(
 ) -> Result<(), SQLError> {
     let base = field_selection::expansion_base(expression)
         .ok_or_else(|| SQLError::Internal("row expansion lost its field selector".into()))?;
-    for name in fields {
+    for (name, direct) in fields {
         control.check()?;
+        if let Some(column) = direct {
+            emit(column, name)?;
+            continue;
+        }
         let binding =
             FunctionBinding::dispatched_with_control(FunctionDispatch::FieldSelect, control)?;
         let (text, memory) = control.copy_text(&name)?.into_parts();
@@ -134,32 +125,6 @@ impl FieldExpansions {
         }
         Ok(())
     }
-
-    pub(super) fn constructor(
-        &mut self,
-        key: AnalysisIdentity<ScalarExpr>,
-        expression: &ScalarExpr,
-        columns: &mut Option<super::RowExpansion>,
-        control: &ProductionControl<'_>,
-    ) -> Result<(), SQLError> {
-        let Some(selected) = self.rows.remove(&key) else {
-            return Ok(());
-        };
-        let ScalarExpr::Row(items) = expression else {
-            return Err(SQLError::Internal("expected a row constructor".into()));
-        };
-        let columns = columns.get_or_insert_with(|| AnalysisVec::new(control));
-        for (position, names) in selected {
-            let mut values = ProductionVec::new(*control);
-            select(&items[position], names, control, |field, _| {
-                values.push_produced(control.finish(field, control.empty_reservation())?)?;
-                Ok(())
-            })?;
-            columns.push((position, values.finish()?), control)?;
-        }
-        columns.sort_unstable_by_key(|(position, _)| *position);
-        Ok(())
-    }
 }
 
 impl<W: Work> MetadataObserver<W> for FieldExpansions {
@@ -189,5 +154,51 @@ impl<W: Work> MetadataObserver<W> for FieldExpansions {
             Ok(())
         })?;
         Ok(Some(fields.finish()?))
+    }
+}
+
+impl super::InputConstants {
+    /// Map only the original syntax occurrences. Repeated analysis of one
+    /// expression cannot turn it into multiple stored stars.
+    pub(in crate::binding::preparation) fn stored_fields(
+        &self,
+        plan: crate::plan::PlanRef<'_>,
+    ) -> Result<Vec<Vec<String>>, SQLError> {
+        if self.14.is_empty() && self.9.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut ordered = Vec::new();
+        let mut children = std::collections::BTreeMap::new();
+        let labels = |names: &Names| {
+            names
+                .iter()
+                .map(|(name, _)| name.to_string())
+                .collect::<Vec<String>>()
+        };
+        crate::binding::syntax_sites::visit_definition(plan, &mut |expression| {
+            let key = AnalysisIdentity::from(expression);
+            if let ScalarExpr::Row(items) = expression {
+                if let Some(columns) = self.9.get(&key) {
+                    for (position, selection) in columns {
+                        if let super::RowSelection::Fields(names) = selection {
+                            children
+                                .insert(AnalysisIdentity::from(&items[*position]), labels(names));
+                        }
+                    }
+                }
+            }
+            if field_selection::expansion_base(expression).is_some() {
+                let fields = self
+                    .14
+                    .items
+                    .get(&key)
+                    .map(labels)
+                    .or_else(|| children.remove(&key))
+                    .ok_or_else(|| SQLError::Internal("missing stored field expansion".into()))?;
+                ordered.push(fields);
+            }
+            Ok(())
+        })?;
+        Ok(ordered)
     }
 }

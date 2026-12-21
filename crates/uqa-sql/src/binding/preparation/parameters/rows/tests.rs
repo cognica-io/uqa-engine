@@ -98,9 +98,17 @@ fn fixture(control: &ProductionControl<'_>) -> Fixture {
         )
         .unwrap();
     let mut expansion = RowExpansion::new(control);
-    expansion.push((1, fields), control).unwrap();
     expansion
-        .push((3, selected_fields([].into_iter(), control)), control)
+        .push((1, super::RowSelection::Columns(fields)), control)
+        .unwrap();
+    expansion
+        .push(
+            (
+                3,
+                super::RowSelection::Columns(selected_fields([].into_iter(), control)),
+            ),
+            control,
+        )
         .unwrap();
     (row, expansion, constants)
 }
@@ -323,7 +331,9 @@ fn retained_row_expansion_bounds_wide_fields_and_deep_field_edits() {
                     selected_fields((0..4096).map(|_| scalar("retained", &control)), &control)
                 };
                 let mut expanded = RowExpansion::new(&control);
-                expanded.push((0, fields), &control).unwrap();
+                expanded
+                    .push((0, super::RowSelection::Columns(fields)), &control)
+                    .unwrap();
                 let (output, polls) = complete(&mut input(
                     (row, expanded, InputConstants::new(&control)),
                     &native,

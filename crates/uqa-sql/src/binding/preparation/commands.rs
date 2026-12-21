@@ -449,6 +449,14 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             crate::semantics::returning::command_returning_projections(command, target)?;
         let star =
             crate::semantics::returning::command_returning_star_schema(command, target, source)?;
+        let control = self.scope.control();
+        let aliases = command.returning_aliases().expect("returning mutation");
+        let images = super::super::ReturningImages {
+            target: control.copy_text(command.target_qualifier().expect("returning target"))?,
+            old: control.copy_text(&aliases.old)?,
+            new: control.copy_text(&aliases.new)?,
+        };
+        let previous_images = self.scope.returning_images.replace(images);
         let previous = self.scope.merge_returning;
         self.scope.merge_returning |= matches!(command, CommandPlan::Merge(_));
         let result = self.in_placement(SetPlacement::Returning, |analysis| {
@@ -460,6 +468,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             )
         });
         self.scope.merge_returning = previous;
+        self.scope.returning_images = previous_images;
         let mut output = result?;
         crate::semantics::returning::validate_returning_width(
             command.returning().unwrap_or_default(),
@@ -640,7 +649,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                     subqueries,
                     &mut (),
                 ))? {
-                    for (_, field) in fields {
+                    for (_, field, _) in fields {
                         values.push(field, &control)?;
                     }
                 } else {

@@ -75,9 +75,7 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
                         self.bind_expr(condition, &ctes).await?;
                     }
                     self.bind_targets(columns, &ctes).await?;
-                    for expression in values {
-                        self.bind_expr(expression, &ctes).await?;
-                    }
+                    self.bind_items(values, &ctes).await?;
                 }
                 crate::ast::MergeWhen::DeleteMatched { condition }
                 | crate::ast::MergeWhen::DeleteNotMatchedBySource { condition }
@@ -90,9 +88,7 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
                 }
             }
         }
-        for projection in &mut merge.returning {
-            self.bind_projection(projection, &ctes).await?;
-        }
+        self.bind_items(&mut merge.returning, &ctes).await?;
         Ok(())
     }
 }

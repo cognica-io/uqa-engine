@@ -92,11 +92,7 @@ impl MutableCommandPlan {
 }
 
 fn returning(command: &mut CommandPlan) -> Result<&mut Vec<crate::plan::ProjectionPlan>, SQLError> {
-    match command {
-        CommandPlan::Insert(plan) => Ok(&mut plan.returning),
-        CommandPlan::Update(plan) => Ok(&mut plan.returning),
-        CommandPlan::Delete(plan) => Ok(&mut plan.returning),
-        CommandPlan::Merge(plan) => Ok(&mut plan.returning),
-        _ => Err(SQLError::Internal("RETURNING requires a mutation".into())),
-    }
+    command
+        .returning_projections_mut()
+        .ok_or_else(|| SQLError::Internal("RETURNING requires a mutation".into()))
 }

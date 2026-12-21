@@ -19,7 +19,11 @@ use crate::{
 };
 use uqa_core::memory::{Produced, ProductionControl};
 
-type Field = (Produced<String>, ExpressionType);
+pub(in crate::binding::preparation) type Field = (
+    Produced<String>,
+    ExpressionType,
+    Option<crate::plan::OwnedScalarExpr>,
+);
 
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     pub(in crate::binding::preparation) async fn expand_list_item<W: Work + Send>(
@@ -32,8 +36,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let Some(base) = field_selection::expansion_base(expression) else {
             return Ok(None);
         };
-        let fields = self.expand_fields(base, input, subqueries, work).await?;
-        self.parameters.retain_fields(expression, &fields)?;
+        let mut fields = self.expand_fields(base, input, subqueries, work).await?;
+        self.parameters.retain_fields(expression, &mut fields)?;
         Ok(Some(fields))
     }
 
@@ -50,6 +54,36 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let source = self
             .expression_with_work(base, input, subqueries, work)
             .await?;
+        if let Some(qualifier) = field_selection::composite_qualifier(base, input) {
+            let qualifier = self
+                .scope
+                .returning_images
+                .as_ref()
+                .map_or(qualifier, |images| images.range(qualifier, input));
+            let (name, _memory) = control.copy_text(qualifier)?.into_parts();
+            let star = ScalarExpr::QualifiedStar(name.into());
+            crate::semantics::visit_bound_projection_star_metadata_from(
+                &star,
+                input,
+                input,
+                &control,
+                work,
+                &mut |field| {
+                    let label = control.copy_text(field.name)?;
+                    let column = crate::semantics::star_field_expression(
+                        input,
+                        field.name,
+                        field.logical,
+                        field.qualifier,
+                        &control,
+                    )?;
+                    let value = ExpressionType::star(field, &control)?;
+                    fields.push((label, value, Some(column)), &control)
+                },
+            )
+            .await?;
+            return Ok(fields);
+        }
         let mut work = ReferenceWork {
             control: &control,
             work,
@@ -57,18 +91,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let mut push = |name, ty: Option<&ColumnType>, collation, unknown| {
             let ty = ty.map(|ty| copy_type(ty, &control)).transpose()?;
             let field = super::field_result(ty, collation, unknown, std::slice::from_ref(&source));
-            fields.push((name, field), &control)
+            fields.push((name, field, None), &control)
         };
-        if let Some(qualifier) = field_selection::composite_qualifier(base, input) {
-            input.visit_qualified_star_positions(qualifier, &control, |name, _, _, ty| {
-                push(
-                    control.copy_text(name)?,
-                    ty,
-                    input.qualified_collation(qualifier, name).unwrap_or(0),
-                    false,
-                )
-            })?;
-        } else if let Some(ColumnType::Composite(reference)) = source.ty.as_deref().map(base_type) {
+        if let Some(ColumnType::Composite(reference)) = source.ty.as_deref().map(base_type) {
             let descriptor =
                 descriptor_with_control(self.routines.composite_types(), reference.oid, &control)?;
             for attribute in &descriptor.attributes {

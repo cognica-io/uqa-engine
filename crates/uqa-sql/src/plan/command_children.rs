@@ -258,6 +258,12 @@ impl CommandPlan {
     }
 
     pub fn returning_mut(&mut self) -> Option<&mut [ProjectionPlan]> {
+        self.returning_projections_mut().map(Vec::as_mut_slice)
+    }
+
+    pub(in crate::plan) fn returning_projections_mut(
+        &mut self,
+    ) -> Option<&mut Vec<ProjectionPlan>> {
         match self {
             Self::Insert(plan) => Some(&mut plan.returning),
             Self::Update(plan) => Some(&mut plan.returning),

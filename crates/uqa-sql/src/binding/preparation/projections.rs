@@ -49,7 +49,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 .expand_list_item(&projection.expr, input, subqueries, input_work.work)
                 .await?
             {
-                for (name, value) in fields {
+                for (name, value, _) in fields {
                     output.columns.push(name, &control)?;
                     output.types.push(value, &control)?;
                 }
@@ -137,18 +137,7 @@ impl QueryOutput {
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         self.columns.push(control.copy_text(field.name)?, control)?;
-        let field_type = field
-            .ty
-            .map(|ty| ty.clone_with_control(control))
-            .transpose()?;
-        let mut value = ExpressionType::resolved_produced(field_type, control)?;
-        if let Some(oid) = field.collation {
-            value.derivation = Derivation::column(oid, value.ty.as_deref());
-        }
-        if let Some(record) = field.record {
-            value.record_fields.clone_from(&record.types);
-            value.record_descriptor.clone_from(&record.descriptor);
-        }
+        let value = ExpressionType::star(field, control)?;
         self.types.push(value, control)?;
         Ok(())
     }

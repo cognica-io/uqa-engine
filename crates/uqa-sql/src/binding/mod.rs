@@ -56,6 +56,7 @@ pub use execution::{
     ControlledExecutionBlock, ExecutionBindingOptions, ExecutionQueryBlock,
     ExecutionSourceBindings, SharedExecutionSourceBindings,
 };
+pub(crate) use preparation::bind_definition_parameters;
 pub(crate) use preparation::bind_expression_plan_routines_for_storage_with_work;
 pub(crate) use preparation::bind_routine_parameter_references_from;
 pub use preparation::{
@@ -168,6 +169,7 @@ struct SchemaScope {
     rule_condition_event: Option<crate::ast::RuleEvent>,
     /// Native MERGE action syntax is legal in a RETURNING expression and its descendant queries.
     merge_returning: bool,
+    returning_images: Option<ReturningImages>,
     /// The kind of expression under analysis at this query level, which decides where a set-returning call may appear, as `PostgreSQL`'s `p_expr_kind` does.
     set_placement: crate::semantics::sets::placement::SetPlacement,
     /// The set-returning calls analyzed so far at this query level. Two readings differ exactly when an expression analyzed between them contains one, as `PostgreSQL` compares `p_last_srf`.
@@ -698,3 +700,27 @@ pub mod snapshot;
 pub mod view_dependencies;
 
 pub mod portals;
+
+/// Parenthesized whole-row stars select the range table entry shared
+/// by the target and its OLD and NEW aliases. Qualified stars and explicit
+/// field selections use the addressed image as written.
+struct ReturningImages {
+    target: uqa_core::memory::Produced<String>,
+    old: uqa_core::memory::Produced<String>,
+    new: uqa_core::memory::Produced<String>,
+}
+
+impl ReturningImages {
+    fn range<'a>(&'a self, qualifier: &'a str, input: &RowSchema) -> &'a str {
+        if (qualifier == self.old.as_str() || qualifier == self.new.as_str())
+            && !input
+                .identities()
+                .iter()
+                .any(|name| name.qualifier() == Some(qualifier))
+        {
+            self.target.as_str()
+        } else {
+            qualifier
+        }
+    }
+}

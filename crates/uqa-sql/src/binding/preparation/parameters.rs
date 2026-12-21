@@ -152,7 +152,13 @@ impl InputConstants {
     }
 }
 
-type RowExpansion = AnalysisVec<(usize, Produced<Vec<OwnedScalarExpr>>)>;
+/// Qualified stars hold expressions analyzed at their own addresses. Composite
+/// stars select fields from the constructor child after its input edits.
+pub(super) enum RowSelection {
+    Columns(Produced<Vec<OwnedScalarExpr>>),
+    Fields(expansion::Names),
+}
+type RowExpansion = AnalysisVec<(usize, RowSelection)>;
 type RowExpansions = AnalysisMap<AnalysisIdentity<ScalarExpr>, RowExpansion>;
 mod rewritten_blocks;
 mod sources;

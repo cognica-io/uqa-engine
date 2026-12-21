@@ -13,6 +13,8 @@ use crate::{
 use std::collections::BTreeSet;
 use uqa_core::RelationIdentity;
 mod expressions;
+mod fields;
+pub(crate) use fields::expand_fields;
 mod input;
 mod literals;
 mod merge;
@@ -158,8 +160,8 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
             )?;
         }
         self.bind_targets(&mut insert.columns, &visible).await?;
-        for expression in insert.rows.iter_mut().flatten() {
-            self.bind_expr(expression, &visible).await?;
+        for row in &mut insert.rows {
+            self.bind_items(row, &visible).await?;
         }
         if let Some(conflict) = &mut insert.on_conflict {
             for expression in &mut conflict.expressions {
@@ -179,9 +181,7 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
                 }
             }
         }
-        for projection in &mut insert.returning {
-            self.bind_projection(projection, &visible).await?;
-        }
+        self.bind_items(&mut insert.returning, &visible).await?;
         Ok(())
     }
 
@@ -200,9 +200,7 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
         if let Some(expression) = &mut update.r#where {
             self.bind_expr(expression, &visible).await?;
         }
-        for projection in &mut update.returning {
-            self.bind_projection(projection, &visible).await?;
-        }
+        self.bind_items(&mut update.returning, &visible).await?;
         Ok(())
     }
 
@@ -219,9 +217,7 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
         if let Some(expression) = &mut delete.r#where {
             self.bind_expr(expression, &visible).await?;
         }
-        for projection in &mut delete.returning {
-            self.bind_projection(projection, &visible).await?;
-        }
+        self.bind_items(&mut delete.returning, &visible).await?;
         Ok(())
     }
 
@@ -306,11 +302,9 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
         if let Some(source) = &mut select.from {
             self.bind_from(source, &visible).await?;
         }
-        for projection in &mut select.projections {
-            self.bind_projection(projection, &visible).await?;
-        }
-        for expression in select.values.iter_mut().flatten() {
-            self.bind_expr(expression, &visible).await?;
+        self.bind_items(&mut select.projections, &visible).await?;
+        for row in &mut select.values {
+            self.bind_items(row, &visible).await?;
         }
         if let Some(expression) = &mut select.r#where {
             self.bind_expr(expression, &visible).await?;
@@ -543,15 +537,6 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
         Ok(())
     }
 
-    async fn bind_projection(
-        &mut self,
-        projection: &mut crate::ast::Projection,
-        visible_ctes: &BTreeSet<String>,
-    ) -> Result<(), SQLError> {
-        self.actions.projection(projection)?;
-        self.bind_expr(&mut projection.expr, visible_ctes).await
-    }
-
     pub(super) async fn bind_expr(
         &mut self,
         expression: &mut Expr,
@@ -621,8 +606,8 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
                     .routine(name, Some(binding), self.control, self.work)
                     .await?;
             }
+            Expr::Row(items) => self.bind_items(items, visible_ctes).await?,
             Expr::Array(items)
-            | Expr::Row(items)
             | Expr::CompositeRow { items, .. }
             | Expr::And(items)
             | Expr::Or(items) => {

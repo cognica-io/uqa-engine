@@ -48,23 +48,15 @@ pub(super) fn command<W: Work>(
     observer: &mut impl MetadataObserver<W>,
     control: &ProductionControl<'_>,
 ) -> Result<()> {
-    let mut body;
-    let returning = match command {
+    if command.mutation_target().is_none() {
+        return Ok(());
+    }
+    let mut body = field(memory, "value0");
+    match command {
         CommandPlan::Insert(plan) => {
-            body = field(memory, "value0");
-            values(&mut plan.rows, body.as_deref_mut(), observer, control)?;
-            &mut plan.returning
-        }
-        CommandPlan::Delete(plan) => {
-            body = field(memory, "value0");
-            &mut plan.returning
-        }
-        CommandPlan::Update(plan) => {
-            body = field(memory, "value0");
-            &mut plan.returning
+            values(&mut plan.rows, body.as_deref_mut(), observer, control)?
         }
         CommandPlan::Merge(plan) => {
-            body = field(memory, "value0");
             for (index, clause) in plan.when_clauses.iter_mut().enumerate() {
                 control.check()?;
                 if let crate::plan::MergeWhenPlan::InsertNotMatched { values, .. } = clause {
@@ -73,11 +65,13 @@ pub(super) fn command<W: Work>(
                     merge_values(values, memory, observer, control)?;
                 }
             }
-            &mut plan.returning
         }
-        _ => return Ok(()),
-    };
-    projections(returning, body, "returning", observer, control)
+        _ => {}
+    }
+    if let Some(returning) = command.returning_projections_mut() {
+        projections(returning, body, "returning", observer, control)?;
+    }
+    Ok(())
 }
 
 fn projections<W: Work>(

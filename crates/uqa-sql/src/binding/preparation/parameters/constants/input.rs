@@ -45,11 +45,7 @@ where
             .map_err(Into::into)?;
         expression = ScalarExpr::Param(index).copy_for_rewrite(control)?;
     }
-    let mut expansion = edit.constants().9.remove(&identity);
-    edit.constants()
-        .14
-        .constructor(identity, &expression, &mut expansion, control)?;
-    if let Some(expanded) = expansion {
+    if let Some(expanded) = edit.constants().9.remove(&identity) {
         expression =
             super::super::rows::expand_from(expression, expanded, control, work, edit).await?;
     }

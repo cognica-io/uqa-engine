@@ -147,12 +147,40 @@ where
     W::Error: Into<SQLError>,
 {
     let mut walk = Walk::new(*control, work);
-    match (lowered, bound) {
-        (PlanRef::Query(before), PlanRef::Query(after)) => walk.query(before, after).await?,
-        (PlanRef::Command(before), PlanRef::Command(after)) => walk.command(before, after).await?,
-        _ => return Err(shape_error("statement")),
-    }
+    walk.statement(lowered, bound).await?;
     walk.finish()
+}
+
+/// Keep original scalar addresses in the same syntax order used for bound sites.
+/// This runs on the plain definition before list expansion changes arities.
+pub(super) fn visit_definition(
+    plan: PlanRef<'_>,
+    visit: &mut (dyn FnMut(&ScalarExpr) -> Result<(), SQLError> + Send),
+) -> Result<(), SQLError> {
+    let mut work = ();
+    let mut walk = Walk::new(ProductionControl::uncontrolled(), &mut work);
+    walk.observer = Some(visit);
+    crate::catalog::work::inline(walk.statement(plan, plan))
+}
+
+impl<W: SiteInput> Walk<'_, '_, W>
+where
+    W::Error: Into<SQLError>,
+{
+    async fn statement(
+        &mut self,
+        lowered: PlanRef<'_>,
+        bound: PlanRef<'_>,
+    ) -> Result<(), SQLError> {
+        match (lowered, bound) {
+            (PlanRef::Query(before), PlanRef::Query(after)) => self.query(before, after).await?,
+            (PlanRef::Command(before), PlanRef::Command(after)) => {
+                self.command(before, after).await?
+            }
+            _ => return Err(shape_error("statement")),
+        }
+        Ok(())
+    }
 }
 
 type Subqueries<'a> = (&'a [QueryPlan], &'a [QueryPlan]);
@@ -516,6 +544,9 @@ where
         subqueries: Subqueries<'_>,
     ) -> Result<(), SQLError> {
         self.checkpoint().await?;
+        if let Some(visit) = &mut self.observer {
+            visit(lowered)?;
+        }
         let mut bound = bound;
         while let ScalarExpr::Collated { expr, .. } = bound {
             bound = expr;
