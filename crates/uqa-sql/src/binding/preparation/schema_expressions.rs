@@ -21,6 +21,8 @@ pub(super) enum SchemaExpressionKind {
     DomainCheck,
     TableCheck,
     RowPolicy,
+    TriggerWhen,
+    RuleWhere,
     Default,
 }
 
@@ -30,6 +32,8 @@ impl SchemaExpressionKind {
             Self::TypeTransform => "transform expression",
             Self::DomainCheck | Self::TableCheck => "check constraint",
             Self::RowPolicy => "policy expression",
+            Self::TriggerWhen => "trigger WHEN condition",
+            Self::RuleWhere => "WHERE",
             Self::Default => "DEFAULT expression",
         }
     }
@@ -39,6 +43,8 @@ impl SchemaExpressionKind {
             Self::TypeTransform => "transform expressions",
             Self::DomainCheck | Self::TableCheck => "check constraints",
             Self::RowPolicy => "policy expressions",
+            Self::TriggerWhen => "trigger WHEN conditions",
+            Self::RuleWhere => "WHERE",
             Self::Default => "DEFAULT expressions",
         }
     }
@@ -64,8 +70,11 @@ impl<'a> SchemaAnalysis<'a> {
         Self {
             context,
             nested: false,
-            levels: matches!(context.kind, SchemaExpressionKind::RowPolicy)
-                .then(|| Box::new(AggregateLevels::new(control))),
+            levels: matches!(
+                context.kind,
+                SchemaExpressionKind::RowPolicy | SchemaExpressionKind::RuleWhere
+            )
+            .then(|| Box::new(AggregateLevels::new(control))),
         }
     }
 }
@@ -132,15 +141,16 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let Some(context) = self.schema_expression.schema_expression() else {
             return Ok(());
         };
-        if !matches!(context.kind, SchemaExpressionKind::RowPolicy)
-            && matches!(
-                expression,
-                ScalarExpr::ScalarSubquery(_)
-                    | ScalarExpr::Exists { .. }
-                    | ScalarExpr::InSubquery { .. }
-                    | ScalarExpr::QuantifiedSubquery { .. }
-            )
-        {
+        if !matches!(
+            context.kind,
+            SchemaExpressionKind::RowPolicy | SchemaExpressionKind::RuleWhere
+        ) && matches!(
+            expression,
+            ScalarExpr::ScalarSubquery(_)
+                | ScalarExpr::Exists { .. }
+                | ScalarExpr::InSubquery { .. }
+                | ScalarExpr::QuantifiedSubquery { .. }
+        ) {
             return Err(error(
                 "0A000",
                 format!("cannot use subquery in {}", context.kind.singular()),

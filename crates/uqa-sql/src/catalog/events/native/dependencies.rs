@@ -80,6 +80,9 @@ pub fn validate(
             root.try_visit(&mut |expression| {
                 control.check()?;
                 if let ScalarExpr::InternalColumn(column) = expression {
+                    if binding.system_attribute(*column).is_some() {
+                        return Ok(true);
+                    }
                     if let Some(name) = binding.column_name(*column) {
                         expected.column(&owner, name)?;
                     }
@@ -123,6 +126,13 @@ pub fn rule_attributes(
     let owner = &rule.definition.table;
     let mut attributes = Vec::new();
     if let Some(condition) = &rule.condition_plan {
+        if let Some(binding) = &rule.condition_binding {
+            for column in binding.referenced_columns(condition) {
+                if let Some(attribute) = binding.system_attribute(column) {
+                    system(owner, attribute);
+                }
+            }
+        }
         columns::stored_expression_columns(
             &condition.scalar,
             &condition.subqueries,

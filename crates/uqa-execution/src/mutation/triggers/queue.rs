@@ -63,6 +63,7 @@ enum QueueEntry {
     },
     Statement {
         statement: StatementEvent,
+        triggers: Vec<super::StoredTrigger>,
         table: usize,
     },
 }
@@ -209,6 +210,20 @@ impl AfterTriggerQueue {
         statements: &[StatementEvent],
         mut rows: AfterRowEvents,
     ) -> Result<()> {
+        // AFTER STATEMENT predicates see the completed command before any of
+        // its queued row handlers run. Their expressions can themselves run SQL.
+        let selected = statements
+            .iter()
+            .map(|statement| {
+                super::select_statement_triggers(
+                    context,
+                    &statement.relation,
+                    TriggerTiming::After,
+                    statement.event,
+                    &statement.columns,
+                )
+            })
+            .collect::<Result<Vec<_>>>()?;
         let mut state = self.state.lock();
         let tables = statements
             .iter()
@@ -250,11 +265,12 @@ impl AfterTriggerQueue {
                 context.runtime.cancellation,
             )?;
         }
-        for (statement, table) in statements.iter().zip(tables) {
+        for ((statement, table), triggers) in statements.iter().zip(tables).zip(selected) {
             let position = state.entries.len();
             state.entries.push(
                 &QueueEntry::Statement {
                     statement: statement.clone(),
+                    triggers,
                     table,
                 },
                 || context.runtime.work_mem_bytes(),
@@ -275,8 +291,12 @@ impl AfterTriggerQueue {
                 QueueEntry::Row { event, table } => {
                     super::fire_after_row_trigger(context, &event, table, self)?;
                 }
-                QueueEntry::Statement { statement, table } => {
-                    self.fire_after_statement(context, &statement, table)?;
+                QueueEntry::Statement {
+                    statement,
+                    triggers,
+                    table,
+                } => {
+                    self.fire_after_statement(context, &statement, triggers, table)?;
                 }
             }
         }
@@ -286,15 +306,9 @@ impl AfterTriggerQueue {
         &self,
         context: &TriggerContext<'_>,
         statement: &StatementEvent,
+        triggers: Vec<super::StoredTrigger>,
         table: usize,
     ) -> Result<()> {
-        let triggers = context.catalog.triggers_for(
-            &statement.relation,
-            TriggerTiming::After,
-            statement.event,
-            false,
-            &statement.columns,
-        )?;
         if triggers.is_empty() {
             return Ok(());
         }
@@ -311,7 +325,7 @@ impl AfterTriggerQueue {
             &statement.relation,
             TriggerTiming::After,
             statement.event,
-            &statement.columns,
+            triggers,
             transitions.as_deref(),
         )
     }

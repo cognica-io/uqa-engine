@@ -14,7 +14,7 @@ use super::ColumnDependencies;
 use crate::schema::columns::SystemAttribute;
 
 /// Persisted summaries enumerate declared fields. System attributes are fixed
-/// by the relation kind, so pg_depend derives their numbers from the same
+/// by the relation kind, so `pg_depend` derives their numbers from the same
 /// bound scopes without extending the serialized summary.
 pub(crate) struct StoredColumns(Required);
 

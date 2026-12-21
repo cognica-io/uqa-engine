@@ -95,6 +95,7 @@ fn after_statement_replacement_skips_only_superseded_events_and_accepts_later_ro
                 .push(
                     &QueueEntry::Statement {
                         statement: statement.clone(),
+                        triggers: Vec::new(),
                         table,
                     },
                     || Ok(bytes),
@@ -121,6 +122,7 @@ fn after_statement_replacement_skips_only_superseded_events_and_accepts_later_ro
                     QueueEntry::Statement {
                         table,
                         statement: actual,
+                        ..
                     },
                     Some(expected),
                 ) => {
@@ -157,6 +159,7 @@ fn after_event_queue_rejects_invalid_relation_state() {
     for entry in [
         QueueEntry::Statement {
             statement: StatementEvent::new("public.events", TriggerEvent::Update, &[]),
+            triggers: Vec::new(),
             table: usize::MAX,
         },
         QueueEntry::Row {

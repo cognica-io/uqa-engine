@@ -6,6 +6,7 @@
 
 //! Creation-time expansion of rewrite-rule OLD/NEW row stars.
 
+use crate::catalog::events::TriggerInput;
 use std::collections::BTreeSet;
 
 use crate::ast::{ColumnType, Expr, RuleEvent, Statement};
@@ -35,23 +36,6 @@ struct RuleRowStarExpander<'a> {
     event: RuleEvent,
 }
 
-impl RuleRowStarExpander<'_> {
-    fn invalid_reference(&self, qualifier: &str) -> Option<SQLError> {
-        let invalid = qualifier.eq_ignore_ascii_case("old")
-            && matches!(self.event, RuleEvent::Select | RuleEvent::Insert)
-            || qualifier.eq_ignore_ascii_case("new")
-                && matches!(self.event, RuleEvent::Select | RuleEvent::Delete);
-        invalid.then(|| SQLError::Routine {
-            sqlstate: "42P17".into(),
-            message: format!(
-                "ON {} rule cannot use {}",
-                self.event.sql_name(),
-                qualifier.to_ascii_uppercase()
-            ),
-        })
-    }
-}
-
 impl VariableResolver for RuleRowStarExpander<'_> {
     fn expand_with_control(
         &mut self,
@@ -59,12 +43,10 @@ impl VariableResolver for RuleRowStarExpander<'_> {
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<Option<uqa_core::memory::Produced<Vec<Expr>>>, SQLError> {
         control.check()?;
-        if !qualifier.eq_ignore_ascii_case("old") && !qualifier.eq_ignore_ascii_case("new") {
+        let Some(input) = TriggerInput::resolve(qualifier) else {
             return Ok(None);
-        }
-        if let Some(error) = self.invalid_reference(qualifier) {
-            return Err(error);
-        }
+        };
+        input.check_rule(self.event)?;
         let production = crate::plan::copy::SyntaxProduction::new(*control);
         let mut values = production.vector(self.columns.len())?;
         for (column, _) in self.columns {
@@ -78,8 +60,8 @@ impl VariableResolver for RuleRowStarExpander<'_> {
     }
 
     fn resolve_name(&mut self, name: &str) -> Result<Option<ResolvedVariable>, SQLError> {
-        if let Some(error) = self.invalid_reference(name) {
-            return Err(error);
+        if let Some(input) = TriggerInput::resolve(name) {
+            input.check_rule(self.event)?;
         }
         Ok(None)
     }
@@ -97,12 +79,10 @@ impl VariableResolver for RuleRowStarExpander<'_> {
     }
 
     fn rewrite_qualified_star(&mut self, qualifier: &str) -> Result<Option<Vec<Expr>>, SQLError> {
-        if !qualifier.eq_ignore_ascii_case("old") && !qualifier.eq_ignore_ascii_case("new") {
+        let Some(input) = TriggerInput::resolve(qualifier) else {
             return Ok(None);
-        }
-        if let Some(error) = self.invalid_reference(qualifier) {
-            return Err(error);
-        }
+        };
+        input.check_rule(self.event)?;
         Ok(Some(
             self.columns
                 .iter()
@@ -112,8 +92,8 @@ impl VariableResolver for RuleRowStarExpander<'_> {
     }
 
     fn rewrite_qualified_whole_row(&mut self, qualifier: &str) -> Result<Option<Expr>, SQLError> {
-        if let Some(error) = self.invalid_reference(qualifier) {
-            return Err(error);
+        if let Some(input) = TriggerInput::resolve(qualifier) {
+            input.check_rule(self.event)?;
         }
         Ok(None)
     }

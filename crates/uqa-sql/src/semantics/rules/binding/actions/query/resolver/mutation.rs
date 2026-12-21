@@ -110,6 +110,7 @@ impl OwnedRuleQueryResolver {
         let columns = columns.finish()?;
         Ok(Self {
             table: control.copy_text(statement.table())?,
+            system: super::SystemInputs::target(statement.target_qualifier(), rewrite, control)?,
             columns: output.finish(columns)?,
             expressions,
         })

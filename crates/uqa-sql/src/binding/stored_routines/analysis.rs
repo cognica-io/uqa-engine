@@ -25,7 +25,7 @@ pub struct CatalogRoutineAnalysisContext<'a> {
     pub routines: &'a dyn RoutineResolution,
 }
 impl CatalogRoutineAnalysisContext<'_> {
-    fn with_scope_result<T>(
+    pub(crate) fn with_scope_result<T>(
         &self,
         mut analyze: impl FnMut(&dyn StatementBindingScope) -> Result<T, SQLError>,
     ) -> Result<T, SQLError> {

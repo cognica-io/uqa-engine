@@ -8,7 +8,9 @@
 
 use super::{BindingContext, ScalarBindingMode, SchemaScope};
 use crate::{
-    catalog::events::RuleConditionBinding, plan::ExpressionPlan, routines::RoutineResolution,
+    catalog::events::{RuleConditionBinding, TriggerInput},
+    plan::ExpressionPlan,
+    routines::RoutineResolution,
     RowSchema, SQLError, ScalarExpr,
 };
 
@@ -25,8 +27,16 @@ pub(super) fn expand(
     scope.preserve_syntax_shape = true;
     scope.stored_expression_outer = Some(schema.clone());
     scope.stored_whole_rows = [
-        binding.whole_row_expression_with_control("old", table, &scope.control())?,
-        binding.whole_row_expression_with_control("new", table, &scope.control())?,
+        binding.whole_row_expression_with_control(
+            TriggerInput::Old.qualifier(),
+            table,
+            &scope.control(),
+        )?,
+        binding.whole_row_expression_with_control(
+            TriggerInput::New.qualifier(),
+            table,
+            &scope.control(),
+        )?,
     ];
     for query in &mut plan.subqueries {
         scope.bind_query_routines_for_storage(routines, query, &[], Some(schema))?;
@@ -58,12 +68,9 @@ impl SchemaScope {
         if schema.has_qualified_slot_before(name, boundary) {
             return None;
         }
-        let index = if name.eq_ignore_ascii_case("old") {
-            0
-        } else if name.eq_ignore_ascii_case("new") {
-            1
-        } else {
-            return None;
+        let index = match TriggerInput::resolve(name)? {
+            TriggerInput::Old => 0,
+            TriggerInput::New => 1,
         };
         self.stored_whole_rows[index].as_ref()
     }

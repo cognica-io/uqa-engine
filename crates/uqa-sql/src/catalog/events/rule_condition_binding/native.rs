@@ -24,6 +24,16 @@ impl RuleConditionBinding {
         work: &mut W,
     ) -> Result<RowSchema, SQLError> {
         let mut positions = ProductionMap::new(*control);
+        // Only a table owner exposes fixed attributes. The declared descriptor
+        // remains the source of whole-row expansion, including for an empty table.
+        let mut fixed = uqa_core::memory::ProductionVec::new(*control);
+        for (identity, _) in row.typed_virtual_identities() {
+            if identity.qualifier().is_none() {
+                if let Some(attribute) = super::SystemAttribute::row_attribute(identity.column()) {
+                    fixed.push_copy((attribute, Self::system_position(attribute)))?;
+                }
+            }
+        }
         for (position, name) in self.columns.iter().enumerate() {
             positions
                 .insert_copy_from(
@@ -43,13 +53,8 @@ impl RuleConditionBinding {
             surviving.push_copy(position.copied())?;
         }
         retire_entries(positions.into_iter(), control, work).await?;
-        row.with_captured_row_images(
-            [("old", self.old_relation), ("new", self.new_relation)],
-            &surviving,
-            control,
-            work,
-        )
-        .await
+        row.with_captured_row_images(self.inputs(), &surviving, &fixed, control, work)
+            .await
     }
 
     pub(crate) async fn current_whole_row_with_work<W: Work + Send>(
@@ -60,12 +65,7 @@ impl RuleConditionBinding {
         control: &ProductionControl<'_>,
         work: &mut W,
     ) -> Result<Option<OwnedScalarExpr>, SQLError> {
-        let present = match side {
-            "old" => self.old_relation.is_some(),
-            "new" => self.new_relation.is_some(),
-            _ => false,
-        };
-        if !present {
+        if self.relation_for(side).is_none() {
             return Ok(None);
         }
         let mut columns = crate::production::Buffer::new(control);

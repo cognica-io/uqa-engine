@@ -46,7 +46,14 @@ fn rule_condition_row_metadata_matches_postgresql_event_variables() {
         let names: Vec<String> = columns.iter().map(|column| column.name.clone()).collect();
         let mut condition = rule.condition.unwrap();
         let (plan, binding) = context
-            .validate_rule_condition(&mut condition, &columns, rule.event, None, None, created)
+            .validate_rule_condition(
+                &mut condition,
+                &columns,
+                (&rule.table, rule.event, RelationKind::Table),
+                None,
+                None,
+                created,
+            )
             .unwrap();
         assert_eq!(
             binding.referenced_columns(&plan).len(),
@@ -59,7 +66,7 @@ fn rule_condition_row_metadata_matches_postgresql_event_variables() {
             .validate_rule_condition(
                 &mut condition,
                 &columns,
-                rule.event,
+                (&rule.table, rule.event, RelationKind::Table),
                 Some(&plan),
                 Some(&binding),
                 RelationLookupMode::Bound,
@@ -89,7 +96,7 @@ fn rule_condition_row_metadata_matches_postgresql_event_variables() {
                 collation_oid, ty, ..
             } = &bind_expr(
                 &Expr::qualified_column(&variable.side, name),
-                &mut RuleRowTypeResolver::for_condition(&columns, rule.event),
+                &mut RuleRowTypeResolver::for_action(&columns, rule.event),
             )
             .unwrap()
             else {

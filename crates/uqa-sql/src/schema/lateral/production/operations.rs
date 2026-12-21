@@ -70,6 +70,27 @@ impl RowSchema {
         input.with_restrictions_with_control(selected.finish(control)?, control)
     }
 
+    /// The range table can contain entries excluded from name resolution.
+    /// Diagnose references to the underlying relations in range table order.
+    pub(crate) fn with_diagnostic_range_order(
+        &self,
+        ranges: &[&Self],
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        let mut selected = Selection::new(self, control)?;
+        selected.column_namespaces = ProductionVec::new(*control);
+        for range in ranges {
+            if let Some(names) = &range.index.cold.lateral_restrictions {
+                for namespace in &names.column_namespaces {
+                    selected
+                        .column_namespaces
+                        .push_produced(inline(namespace.clone(), control)?)?;
+                }
+            }
+        }
+        self.with_restrictions_with_control(selected.finish(control)?, control)
+    }
+
     pub(in crate::schema) fn joined_diagnostic_names_with_control(
         left: &Self,
         right: &Self,

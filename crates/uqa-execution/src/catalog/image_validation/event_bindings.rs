@@ -57,12 +57,19 @@ pub(super) async fn validate_with_work(
         work.checkpoint().await?;
         control.check()?;
         let row = if let Some(table) = snapshot.tables.get(owner) {
-            RowSchema::with_column_metadata_with_control(
+            let row = RowSchema::with_column_metadata_with_control(
                 None,
                 table
                     .columns
                     .iter()
                     .map(|column| (column.name.as_str(), Some(&column.ty), column.collation_oid)),
+                &control,
+            )?;
+            RowSchema::with_virtual_columns_with_control(
+                &row,
+                uqa_sql::schema::columns::SystemAttribute::ROW_ATTRIBUTES
+                    .into_iter()
+                    .map(|attr| (None, attr.name(), Some(attr.column_type()))),
                 &control,
             )?
         } else if let Some(view) = snapshot.definitions.views.get(owner) {

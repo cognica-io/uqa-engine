@@ -43,7 +43,7 @@ pub fn check_row_schema_with_control(
     )
 }
 
-fn predicate_row_schema(
+pub(crate) fn predicate_row_schema(
     qualifier: &str,
     columns: &[ColumnDef],
     row_type: Option<&ColumnType>,
@@ -230,7 +230,7 @@ fn bind_table_predicate(
     };
     let sites = crate::binding::syntax_sites::expression_syntax_sites(&original, &plan)?;
     crate::catalog::stored_ast::bind_stored_expression_sites(expression, &sites)?;
-    require_boolean(context, expression, ty.as_ref(), construct)?;
+    require_boolean(context.catalog, expression, ty.as_ref(), construct)?;
     use crate::schema::dependencies::oid_alias::StoredExpressionScope;
     let scope = match kind {
         TablePredicate::Check => StoredExpressionScope::ScalarDeclaration,
@@ -276,8 +276,8 @@ fn bind_whole_row_fields(expression: &mut Expr, schema: &RowSchema) -> Result<()
     })
 }
 
-fn require_boolean(
-    context: &SchemaBindingContext<'_, '_>,
+pub(crate) fn require_boolean(
+    catalog: &dyn crate::FunctionTypeResolver,
     expression: &mut Expr,
     ty: Option<&ColumnType>,
     construct: &str,
@@ -297,8 +297,8 @@ fn require_boolean(
         }
     } else if matches!(expression, Expr::Literal(Value::Null | Value::Str(_))) {
         crate::catalog::stored_ast::read_unknown_stored_literal(
-            crate::FunctionTypeResolver::enum_labels(context.catalog),
-            crate::FunctionTypeResolver::catalog_input_functions(context.catalog),
+            crate::FunctionTypeResolver::enum_labels(catalog),
+            crate::FunctionTypeResolver::catalog_input_functions(catalog),
             expression,
             &ColumnType::Boolean,
             false,

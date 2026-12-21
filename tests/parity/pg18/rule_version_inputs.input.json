@@ -1,0 +1,76 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "create_table",
+      "sql": "CREATE TABLE booked(id int PRIMARY KEY, val int);"
+    },
+    {
+      "id": "audit",
+      "sql": "CREATE TABLE changes(kind text, entity int);"
+    },
+    {
+      "id": "update_xmin",
+      "sql": "CREATE RULE update_xmin AS ON UPDATE TO booked WHERE NEW.xmin IS NOT NULL DO ALSO INSERT INTO changes VALUES ('update_xmin',NEW.id);"
+    },
+    {
+      "id": "match_xmin",
+      "sql": "CREATE RULE match_xmin AS ON UPDATE TO booked WHERE OLD.xmin = NEW.xmin DO ALSO INSERT INTO changes VALUES ('match_xmin',NEW.id);"
+    },
+    {
+      "id": "old_rel",
+      "sql": "CREATE RULE old_rel AS ON UPDATE TO booked WHERE OLD.tableoid IS NOT NULL DO ALSO INSERT INTO changes VALUES ('old_rel',NEW.id);"
+    },
+    {
+      "id": "match_ctid",
+      "sql": "CREATE RULE match_ctid AS ON UPDATE TO booked WHERE OLD.ctid = NEW.ctid DO ALSO INSERT INTO changes VALUES ('match_ctid',NEW.id);"
+    },
+    {
+      "id": "match_oid",
+      "sql": "CREATE RULE match_oid AS ON UPDATE TO booked WHERE OLD.tableoid = NEW.tableoid DO ALSO INSERT INTO changes VALUES ('match_oid',NEW.id);"
+    },
+    {
+      "id": "old_field",
+      "sql": "CREATE RULE old_field AS ON UPDATE TO booked WHERE OLD IS DISTINCT FROM NEW DO ALSO INSERT INTO changes VALUES ('old_field',NEW.id);"
+    },
+    {
+      "id": "change",
+      "sql": "CREATE RULE change AS ON UPDATE TO booked WHERE NEW.* IS DISTINCT FROM OLD.* DO ALSO INSERT INTO changes VALUES ('change',NEW.id);"
+    },
+    {
+      "id": "delete_rule",
+      "sql": "CREATE RULE deleted AS ON DELETE TO booked DO ALSO INSERT INTO changes SELECT 'deleted',OLD.id WHERE OLD.xmin IS NOT NULL;"
+    },
+    {
+      "id": "ins_rule",
+      "sql": "CREATE RULE inserted AS ON INSERT TO booked WHERE NEW.xmin IS NOT NULL DO ALSO INSERT INTO changes VALUES ('inserted',NEW.id);"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO booked VALUES (1,2),(3,4),(5,NULL);"
+    },
+    {
+      "id": "modify",
+      "sql": "UPDATE booked SET val = 2;"
+    },
+    {
+      "id": "observed",
+      "sql": "SELECT kind,entity FROM changes ORDER BY kind,entity;"
+    },
+    {
+      "id": "clear",
+      "sql": "DELETE FROM changes;"
+    },
+    {
+      "id": "reopen",
+      "sql": "DELETE FROM booked WHERE id=3;"
+    },
+    {
+      "id": "again",
+      "sql": "SELECT kind,entity FROM changes ORDER BY kind,entity;"
+    }
+  ]
+}

@@ -170,7 +170,14 @@ async fn condition(
                 plan,
                 control,
                 work,
-                &mut |column| live_column(catalog, owner, column, control),
+                &mut |column| {
+                    if crate::schema::columns::SystemAttribute::row_attribute(column).is_some()
+                        && relation(catalog, owner, control)?.has_system_columns()
+                    {
+                        return Ok(());
+                    }
+                    live_column(catalog, owner, column, control)
+                },
             )
             .await?;
     }

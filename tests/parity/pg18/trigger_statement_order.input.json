@@ -1,0 +1,84 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "objects",
+      "sql": "CREATE TABLE source_rows(i int PRIMARY KEY);"
+    },
+    {
+      "id": "audit",
+      "sql": "CREATE TABLE calls(trigger_name text);"
+    },
+    {
+      "id": "handler",
+      "sql": "CREATE FUNCTION on_statement() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO calls VALUES (TG_NAME); RETURN NULL; END $$;"
+    },
+    {
+      "id": "rowaudit",
+      "sql": "CREATE TRIGGER a_effect BEFORE INSERT ON source_rows FOR EACH STATEMENT EXECUTE FUNCTION on_statement();"
+    },
+    {
+      "id": "test",
+      "sql": "CREATE FUNCTION not_yet_fired() RETURNS boolean LANGUAGE plpgsql AS $$ BEGIN RETURN NOT EXISTS (SELECT 1 FROM calls WHERE trigger_name='a_effect'); END $$;"
+    },
+    {
+      "id": "early",
+      "sql": "CREATE TRIGGER b_before BEFORE INSERT ON source_rows FOR EACH STATEMENT WHEN (not_yet_fired()) EXECUTE FUNCTION on_statement();"
+    },
+    {
+      "id": "late",
+      "sql": "CREATE TRIGGER c_after BEFORE INSERT ON source_rows FOR EACH STATEMENT WHEN (NOT not_yet_fired()) EXECUTE FUNCTION on_statement();"
+    },
+    {
+      "id": "first",
+      "sql": "INSERT INTO source_rows VALUES (1),(2);"
+    },
+    {
+      "id": "calls",
+      "sql": "SELECT trigger_name, count(*) FROM calls GROUP BY trigger_name ORDER BY 1;"
+    },
+    {
+      "id": "clean",
+      "sql": "DELETE FROM calls;"
+    },
+    {
+      "id": "reopen",
+      "sql": "INSERT INTO source_rows SELECT 3 WHERE false;"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT trigger_name, count(*) FROM calls GROUP BY trigger_name ORDER BY 1;"
+    },
+    {
+      "id": "clear",
+      "sql": "TRUNCATE calls"
+    },
+    {
+      "id": "disable",
+      "sql": "CREATE FUNCTION change_role() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN SET LOCAL session_replication_role=replica; RETURN NULL; END $$"
+    },
+    {
+      "id": "early_role",
+      "sql": "CREATE TRIGGER a_change BEFORE INSERT ON source_rows FOR EACH STATEMENT EXECUTE FUNCTION change_role()"
+    },
+    {
+      "id": "replica",
+      "sql": "CREATE TRIGGER z_rep BEFORE INSERT ON source_rows FOR EACH STATEMENT WHEN (not_yet_fired()) EXECUTE FUNCTION on_statement()"
+    },
+    {
+      "id": "enable",
+      "sql": "ALTER TABLE source_rows ENABLE REPLICA TRIGGER z_rep"
+    },
+    {
+      "id": "change",
+      "sql": "INSERT INTO source_rows VALUES(4)"
+    },
+    {
+      "id": "role",
+      "sql": "SELECT trigger_name FROM calls ORDER BY 1"
+    }
+  ]
+}
