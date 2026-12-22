@@ -319,33 +319,12 @@ pub(crate) async fn same_index_from(
     work: &mut impl crate::catalog::work::Work,
 ) -> Result<bool, crate::SQLError> {
     control.check()?;
-    for (left, right) in [
-        (&left.columns, &right.columns),
-        (&left.included_columns, &right.included_columns),
-    ] {
-        if left.len() != right.len() {
-            return Ok(false);
-        }
-        for (left, right) in left.iter().zip(right) {
-            work.checkpoint().await?;
-            control.check()?;
-            if left.len() != right.len() {
-                return Ok(false);
-            }
-            for (left, right) in left
-                .as_bytes()
-                .chunks(4096)
-                .zip(right.as_bytes().chunks(4096))
-            {
-                work.checkpoint().await?;
-                control.check()?;
-                if left != right {
-                    return Ok(false);
-                }
-            }
-        }
-    }
-    Ok(left.nulls_not_distinct == right.nulls_not_distinct
+    let mut input = crate::catalog::work::ReferenceWork { control, work };
+    Ok(input.same_columns(&left.columns, &right.columns).await?
+        && input
+            .same_columns(&left.included_columns, &right.included_columns)
+            .await?
+        && left.nulls_not_distinct == right.nulls_not_distinct
         && left.without_overlaps == right.without_overlaps)
 }
 
