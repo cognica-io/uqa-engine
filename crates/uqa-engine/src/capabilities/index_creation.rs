@@ -118,16 +118,15 @@ impl IndexRegistryPublication for Engine {
                 catalog.save_catalog_index_row(row)?;
                 // Renames and partition attachments can change pg_constraint
                 // while retaining the owning table's declaration and data.
-                if uqa_execution::catalog::index::index_definition(row)?
+                if let Some(constraint) = uqa_execution::catalog::index::index_definition(row)?
                     .relationships
                     .owning_constraint
-                    .is_some()
                 {
-                    uqa_execution::catalog::tuples::publication::queue_relation(
+                    uqa_execution::catalog::tuples::publication::queue_owned_index(
                         catalog.as_ref(),
                         &relation,
                         table.object_id(),
-                        true,
+                        constraint,
                     )?;
                 }
                 self.note_table_catalog_changed();
