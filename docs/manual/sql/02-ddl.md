@@ -728,6 +728,15 @@ A new table's columns merge with its parents' as PostgreSQL's `MergeAttributes` 
 
 A partition key uses the collation of its column or expression unless the key declares `COLLATE`. For example, `PARTITION BY RANGE (name COLLATE "POSIX")` orders the bounds and routes rows using `"POSIX"`. The column keeps its own collation for ordinary queries. A unique index must compare each partition column using the partition key's collation. This includes the index for a primary key. `pg_partitioned_table.partcollation` stores the selected OIDs in key order. `pg_get_partkeydef` prints `COLLATE` when the selection differs from the input's collation.
 
+The bounds below compare names using `"POSIX"`. The query returns `directory_am` and `Grace`. A key can also contain a collated expression. Each inner clause must resolve before the key can select its final collation.
+
+```sql
+CREATE TABLE directory (name text COLLATE "C") PARTITION BY RANGE (name COLLATE "POSIX");
+CREATE TABLE directory_am PARTITION OF directory FOR VALUES FROM ('A') TO ('N');
+INSERT INTO directory VALUES ('Grace');
+SELECT tableoid::regclass::text AS partition_name, name FROM directory;
+```
+
 Each bound value is analyzed as a partition bound expression, coerced to its partition key's type in assignment context and evaluated once when the partition is created or attached, as PostgreSQL's `transformPartitionBound` does. A column reference or subquery reports `0A000`, an aggregate `42803`, a window function `42P20`, and a set-returning function `0A000`; a value with no assignment cast to the key type reports `42804` naming the key, invalid input reports the key type's input error, and a NULL range bound reports `42P17`. The stored bound holds the resulting typed constants: routing compares keys in the key type's order, a repeated list value is stored once, `pg_get_expr` spells each constant as PostgreSQL's constant deparser does for the key type, and an enum bound keeps its label identity when the label is renamed. Overlap, empty-range, default-conflict and hash modulus diagnostics name the partitions PostgreSQL names, and a row that no partition accepts reports `23514` with the failing row's partition key in DETAIL when the current role can read that key. Partition key expressions must be immutable and reference a column of the table; system columns, generated columns and constant keys report `42P17`. `HASH` keys use PostgreSQL's extended hash functions for `smallint`, `integer`, `bigint`, `text`, `name`, `varchar`, `character`, `uuid`, `date`, enum types, and domains over them, so rows reach the same remainders as in PostgreSQL; an enum key hashes its label OID, and other key types report `0A000`.
 
 ```sql execute

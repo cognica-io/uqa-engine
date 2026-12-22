@@ -254,6 +254,59 @@ mod tests {
     }
 
     #[test]
+    fn hash_keys_without_a_recorded_selection_preserve_base_type_placement() {
+        use super::super::key::KeyType;
+        use crate::ast::{Expr, PartitionKeyCollation};
+
+        // No provider is installed for the domain. Legacy hashing must still
+        // reproduce the original byte hash without consulting the provider.
+        let provider = 20_001;
+        let domain = ColumnType::Domain {
+            collation_oid: Some(provider),
+            schema: "public".into(),
+            name: "alias".into(),
+            oid: 20_002,
+            array_oid: None,
+            base: Box::new(ColumnType::Text),
+        };
+        let mut spec = PartitionSpec {
+            strategy: PartitionStrategy::Hash,
+            keys: vec![Expr::Column("k".into())],
+            collations: Vec::new(),
+        };
+        assert_eq!(spec.key_collation(0, &domain).unwrap(), provider);
+        let legacy = KeyType::select(&spec, 0, domain.clone()).unwrap();
+        for text in ["alpha", "ALPHA", "bravo", "BRAVO"] {
+            let value = Value::Str(text.into());
+            let hash = hash_value(
+                &value,
+                &legacy.ty,
+                None,
+                legacy.collation.into(),
+                &uqa_core::memory::ProductionControl::uncontrolled(),
+            )
+            .unwrap();
+            assert_eq!(hash, hash_by_type(&value, &ColumnType::Text).unwrap());
+        }
+        for strategy in [PartitionStrategy::List, PartitionStrategy::Range] {
+            spec.strategy = strategy;
+            assert_eq!(
+                KeyType::select(&spec, 0, domain.clone()).unwrap().collation,
+                provider
+            );
+        }
+        spec.strategy = PartitionStrategy::Hash;
+        spec.collations.push(PartitionKeyCollation {
+            oid: provider,
+            overrides_collation: false,
+        });
+        assert_eq!(
+            KeyType::select(&spec, 0, domain).unwrap().collation,
+            provider
+        );
+    }
+
+    #[test]
     fn postgres_extended_hash_vectors_match() {
         assert_eq!(
             hash_by_type(&Value::Int(-1), &ColumnType::SmallInteger).unwrap(),

@@ -90,14 +90,21 @@ impl KeyType {
         position: usize,
         ty: ColumnType,
     ) -> Result<Self, SQLError> {
-        let collation = spec.key_collation(position, &ty)?;
+        // Early HASH declarations used the base datum's bytes for placement
+        // even when the catalog projected the domain's own collation.
+        let comparison_type = match spec.strategy {
+            crate::ast::PartitionStrategy::Hash if spec.collations.is_empty() => {
+                crate::type_resolution::base_type(&ty)
+            }
+            _ => &ty,
+        };
+        let collation = spec.key_collation(position, comparison_type)?;
         Ok(Self { ty, collation })
     }
 }
 
 impl PartitionSpec {
-    /// Raw specifications and older declarations without a selection used
-    /// the comparison supplied by the type.
+    /// Older declarations project the collation of the declared key type.
     pub fn key_collation(&self, position: usize, ty: &ColumnType) -> Result<u32, SQLError> {
         if self.collations.is_empty() {
             return u32::try_from(crate::catalog::type_metadata::pg_type_collation_oid(ty))

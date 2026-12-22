@@ -89,6 +89,7 @@ stored_struct!(CreateTable {
     checks: required,
     foreign_keys: required,
     foreign_key_order: defaulted,
+    partition_key_collations: defaulted,
     key_constraints: defaulted,
     persistence: defaulted,
     on_commit: defaulted,

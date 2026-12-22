@@ -97,7 +97,8 @@ fn partition_key_collations_match_postgresql(
     #[values(
         include_str!("../../../../tests/parity/pg18/partition_collation_declarations.expected.json"),
         include_str!("../../../../tests/parity/pg18/partition_collation_providers.expected.json"),
-        include_str!("../../../../tests/parity/pg18/partition_collation_constraints.expected.json")
+        include_str!("../../../../tests/parity/pg18/partition_collation_constraints.expected.json"),
+        include_str!("../../../../tests/parity/pg18/partition_collation_clauses.expected.json")
     )]
     transcript: &str,
 ) {
