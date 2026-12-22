@@ -6,10 +6,7 @@
 
 //! Iterate the same heap snapshots or reservoir rows for every derived statistic.
 
-use super::{
-    reservoir::ReservoirSample,
-    values::{AnalyzeSource, ROW_BATCH},
-};
+use super::{reservoir::ReservoirSample, values::AnalyzeSource};
 use crate::mutation::constraints::index_keys::IndexExpressionContext;
 use std::sync::Arc;
 use uqa_core::{memory::OwnedMap, DocId, Value};
@@ -39,8 +36,8 @@ impl AnalyzeSample<'_> {
                         store: Arc::clone(store),
                         sample: None,
                     };
-                    source.visit_id_batches(
-                        ROW_BATCH,
+                    source.visit_heap_batches(
+                        reads.memory().available(),
                         reads.cancellation(),
                         reads.production_control(),
                         |ids| {

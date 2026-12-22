@@ -117,9 +117,9 @@ fn maximum_and_losing_common_values_release_their_individual_leases() {
         },
         control,
     );
-    distribution.observe(&first).unwrap();
+    distribution.observe(&first, None).unwrap();
     let original = budget.used();
-    distribution.observe(&Value::Str("z".into())).unwrap();
+    distribution.observe(&Value::Str("z".into()), None).unwrap();
     assert!(budget.used() + 1024 * 1024 < original);
     drop(distribution);
     assert_eq!(budget.used(), 0);
@@ -138,13 +138,13 @@ fn maximum_and_losing_common_values_release_their_individual_leases() {
         control,
     );
     for _ in 0..2 {
-        distribution.observe(&first).unwrap();
+        distribution.observe(&first, None).unwrap();
     }
     for _ in 0..3 {
-        distribution.observe(&second).unwrap();
+        distribution.observe(&second, None).unwrap();
     }
     assert!(budget.used() >= 1024 * 1024);
-    distribution.observe(&third).unwrap();
+    distribution.observe(&third, None).unwrap();
     assert!(budget.used() < 8192);
     let output = distribution.finish().unwrap();
     assert_eq!(output.mcv_values, [second]);

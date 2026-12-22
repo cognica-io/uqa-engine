@@ -238,7 +238,6 @@ type SessionPortalSQLFunctionSnapshots =
 type SessionPortalCatalogSnapshot = Arc<session::RetainedCatalogSnapshot>;
 type SessionPortalTransactionOverlay =
     Arc<BTreeMap<String, uqa_execution::query::document_changes::DocumentChanges>>;
-type ColumnStatsMap = BTreeMap<String, uqa_planner::ColumnStats>;
 type FixedTransactionCatalogBaseline = BTreeMap<[u8; 16], (RelationIdentity, Vec<u8>)>;
 type NontransactionalSequenceValues =
     uqa_execution::catalog::sequence::session::NontransactionalSequenceValues;

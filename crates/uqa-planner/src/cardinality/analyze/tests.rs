@@ -64,6 +64,7 @@ fn reference(values: &[Value], nulls: u64, omitted: u64, mcv_limit: usize) -> Co
         avg_width: None,
         inherited: None,
         pg_stadistinct: None,
+        correlation: None,
         histogram,
         mcv_values: common,
         mcv_frequencies: frequencies,

@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- `ANALYZE` records physical order correlation and its ordering operator for table columns and index expressions. The statistics survive reopening and full or incremental restore.
+
 - `EXPLAIN` identifies sequential, index and index-only scans for direct table reads, including the selected relation, index and condition. `EXPLAIN ANALYZE` shows how many rows an index-only reader served from index entries and how many required fetching the underlying row.
 - Partition keys accept `COLLATE` on columns and expressions. Range comparisons, list membership, hash routing and unique index checks use the selected collation after reopening and restoring a database.
 - `PRIMARY KEY` and `UNIQUE` support `DEFERRABLE` and `INITIALLY DEFERRED`. Key swaps can complete in one statement, and `SET CONSTRAINTS` can postpone or force transaction checks.
