@@ -40,20 +40,22 @@ pub(super) fn validate_partition_keys(
         ));
     }
     let mut regroles = crate::catalog::regrole_dependencies::StoredRegroleConstants::default();
-    for key in &spec.keys {
-        let key = crate::catalog::collations::expression::ast_clause(key)?
-            .map_or(key, |clause| clause.argument);
+    let declarations = std::mem::take(&mut table.partition_key_collations);
+    let mut expressions = Vec::with_capacity(spec.keys.len());
+    for key in &mut spec.keys {
         if !matches!(key, Expr::Column(_)) {
             let plan = crate::plan::ExpressionPlan::lower(key.clone());
             analyze_key_expression(context, &plan.scalar, &table.columns)?;
             regroles.collect_scalar_expression(&plan.scalar);
         }
+        expressions.push(crate::catalog::collations::expression::take_key_collation(
+            key,
+            context.partitions.types,
+            |operand| partition_key_type(context.partitions.types, operand, &table.columns),
+        )?);
     }
     let mut collations = Vec::with_capacity(spec.keys.len());
-    for (position, key) in spec.keys.iter_mut().enumerate() {
-        let clause = crate::catalog::collations::expression::ast_clause(key)?
-            .map(|clause| (clause.name.to_owned(), clause.oid));
-        while crate::catalog::collations::expression::discard_ast_clause(key)? {}
+    for (position, (key, expression)) in spec.keys.iter_mut().zip(expressions).enumerate() {
         let natural = match &mut *key {
             Expr::Column(name) => {
                 let column = check_column_key(&table.columns, name)?;
@@ -67,23 +69,21 @@ pub(super) fn validate_partition_keys(
             }
         };
         let ty = partition_key_type(context.partitions.types, key, &table.columns)?;
-        let oid = match clause {
-            Some((name, Some(oid))) => crate::catalog::collations::expression::select(
-                &name,
-                Some(oid),
-                Some(&ty),
-                Some(context.partitions.types),
-            )?,
-            Some((name, None)) => crate::catalog::collations::declarations::select(
+        let oid = if let Some(Some(name)) = declarations.get(position) {
+            crate::catalog::collations::declarations::select(
                 context.partitions.types,
                 &ty,
-                Some(&name),
-            )?,
-            None => spec
-                .collations
-                .get(position)
-                .filter(|selection| selection.overrides_collation)
-                .map_or(natural, |selection| selection.oid),
+                Some(name),
+            )?
+        } else {
+            expression
+                .or_else(|| {
+                    spec.collations
+                        .get(position)
+                        .filter(|selection| selection.overrides_collation)
+                        .map(|selection| selection.oid)
+                })
+                .unwrap_or(natural)
         };
         collations.push(crate::ast::PartitionKeyCollation {
             oid,

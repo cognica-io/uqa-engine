@@ -26,8 +26,11 @@ fn restored_partition_keys_select_the_same_collation_and_route_new_rows(
                     CREATE TABLE buckets(k text) PARTITION BY HASH(k COLLATE folded);
                     CREATE TABLE even_keys PARTITION OF buckets FOR VALUES WITH (modulus 2,remainder 0);
                     CREATE TABLE odd_keys PARTITION OF buckets FOR VALUES WITH (modulus 2,remainder 1);
+                    CREATE TABLE nested_keys(k text) PARTITION BY HASH ((k COLLATE \"C\") COLLATE folded);
+                    CREATE TABLE nested_even PARTITION OF nested_keys FOR VALUES WITH (modulus 2,remainder 0);
+                    CREATE TABLE nested_odd PARTITION OF nested_keys FOR VALUES WITH (modulus 2,remainder 1);
                     INSERT INTO fruit VALUES ('apple'),('Pear'),('Apple');
-                    INSERT INTO buckets SELECT k FROM fruit", &[]).unwrap();
+                    INSERT INTO buckets SELECT k FROM fruit; INSERT INTO nested_keys SELECT k FROM buckets", &[]).unwrap();
         },
         |db| {
             db.sql(
@@ -37,25 +40,28 @@ fn restored_partition_keys_select_the_same_collation_and_route_new_rows(
                     INSERT INTO fruit VALUES ('LEMON');
                     UPDATE fruit SET k='APPLE' WHERE k='Apple';
                     DELETE FROM buckets WHERE k='Pear';
-                    INSERT INTO buckets VALUES ('Orange'),('ORANGE')",
+                    INSERT INTO buckets VALUES ('Orange'),('ORANGE');
+                    DELETE FROM nested_keys WHERE k='Pear';
+                    INSERT INTO nested_keys VALUES ('Orange'),('ORANGE')",
                 &[],
             )
             .unwrap();
         },
         |db| {
             db.sql(
-                "BEGIN; INSERT INTO fruit VALUES ('aPpLe'); INSERT INTO buckets VALUES ('aPpLe')",
+                "BEGIN; INSERT INTO fruit VALUES ('aPpLe'); INSERT INTO buckets VALUES ('aPpLe'); INSERT INTO nested_keys VALUES ('aPpLe')",
                 &[],
             )
             .unwrap();
             let rows=db.sql(r#"SELECT k,tableoid::regclass::text AS leaf,pg_get_partkeydef('fruit'::regclass) AS definition
                                  FROM fruit ORDER BY k COLLATE "C""#,&[]).unwrap().rows;
             let hashes=db.sql(r#"SELECT k, tableoid::regclass::text AS leaf FROM buckets ORDER BY k COLLATE "C""#,&[]).unwrap().rows;
+            let nested=db.sql(r#"SELECT k, tableoid::regclass::text AS leaf, pg_get_partkeydef('nested_keys'::regclass) AS definition FROM nested_keys ORDER BY k COLLATE "C""#,&[]).unwrap().rows;
             db.sql("ROLLBACK", &[]).unwrap();
-            (rows, hashes)
+            (rows, hashes, nested)
         },
     );
-    for ((rows, hashes), collation, other) in [
+    for ((rows, hashes, nested), collation, other) in [
         (before, "folded", "obsolete"),
         (after, "insensitive", "citrus"),
     ] {
@@ -74,6 +80,18 @@ fn restored_partition_keys_select_the_same_collation_and_route_new_rows(
             if row["leaf"] != Value::Str(other.into()) {
                 assert_eq!(row["leaf"], Value::Str("apples".into()));
             }
+        }
+        assert_eq!(nested.len(), hashes.len());
+        for (direct, expression) in hashes.iter().zip(&nested) {
+            assert_eq!(expression["k"], direct["k"]);
+            assert_eq!(
+                expression["definition"],
+                Value::Str(format!("HASH (k COLLATE {collation})"))
+            );
+            assert_eq!(
+                expression["leaf"] == Value::Str("nested_even".into()),
+                direct["leaf"] == Value::Str("even_keys".into())
+            );
         }
         let variants = hashes
             .iter()

@@ -247,6 +247,9 @@ pub struct CreateTable {
     /// Foreign keys in the statement's written order, before inheritance adds any constraints. Only the statement carries this order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub foreign_key_order: Vec<DeclaredForeignKey>,
+    /// Declaration clauses on partition elements, separate from COLLATE inside each expression.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub partition_key_collations: Vec<Option<String>>,
     /// Every declared `PRIMARY KEY` / `UNIQUE` constraint, including
     /// column-level declarations. Keeping the typed key (rather than only
     /// setting per-column flags) preserves composite-key and `NULLS NOT

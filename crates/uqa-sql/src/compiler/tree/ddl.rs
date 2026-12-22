@@ -32,7 +32,7 @@ pub(in crate::compiler) fn compile_create_table(
         .ok_or_else(|| SQLError::Internal("CREATE TABLE without relation".into()))?;
     let persistence = crate::compiler::relation_persistence(relation, "CREATE TABLE")?;
     let on_commit = crate::compiler::compile_on_commit(stmt.oncommit(), persistence)?;
-    let hierarchy = crate::compiler::compile_table_hierarchy(stmt)?;
+    let (hierarchy, partition_key_collations) = crate::compiler::compile_table_hierarchy(stmt)?;
     let name = range_var_name(relation)?;
     if name.is_empty() {
         return Err(SQLError::Internal("CREATE TABLE without name".into()));
@@ -248,6 +248,7 @@ pub(in crate::compiler) fn compile_create_table(
         checks,
         foreign_keys,
         foreign_key_order,
+        partition_key_collations,
         key_constraints,
         persistence,
         on_commit,

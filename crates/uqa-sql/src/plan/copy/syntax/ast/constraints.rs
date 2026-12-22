@@ -95,6 +95,7 @@ syntax_struct!(observe crate::ast::CreateTable {
     checks,
     foreign_keys,
     foreign_key_order,
+    partition_key_collations,
     key_constraints,
     persistence,
     on_commit,

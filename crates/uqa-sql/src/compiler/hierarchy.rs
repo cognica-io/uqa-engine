@@ -13,16 +13,17 @@ use crate::ast::{
 
 pub(in crate::compiler) fn compile_table_hierarchy(
     statement: &pg_query::protobuf::CreateStmt,
-) -> Result<TableHierarchy> {
+) -> Result<(TableHierarchy, Vec<Option<String>>)> {
     let parents = statement
         .inh_relations
         .iter()
         .map(compile_parent)
         .collect::<Result<Vec<_>>>()?;
+    let mut collations = Vec::new();
     let partition_spec = statement
         .partspec
         .as_ref()
-        .map(compile_partition_spec)
+        .map(|spec| compile_partition_spec(spec, &mut collations))
         .transpose()?;
     let partition_bound = statement
         .partbound
@@ -34,17 +35,20 @@ pub(in crate::compiler) fn compile_table_hierarchy(
             "PARTITION OF must identify exactly one parent relation".into(),
         ));
     }
-    Ok(TableHierarchy {
-        parents,
-        parent_sequence_numbers: Vec::new(),
-        partition_spec,
-        partition_access_method: None,
-        partition_bound,
-        local_columns: Vec::new(),
-        partition_identity_overrides: Vec::new(),
-        partition_inherited_key_constraints: Vec::new(),
-        partition_inherited_foreign_keys: Vec::new(),
-    })
+    Ok((
+        TableHierarchy {
+            parents,
+            parent_sequence_numbers: Vec::new(),
+            partition_spec,
+            partition_access_method: None,
+            partition_bound,
+            local_columns: Vec::new(),
+            partition_identity_overrides: Vec::new(),
+            partition_inherited_key_constraints: Vec::new(),
+            partition_inherited_foreign_keys: Vec::new(),
+        },
+        collations,
+    ))
 }
 
 fn compile_parent(node: &Node) -> Result<String> {
@@ -56,7 +60,10 @@ fn compile_parent(node: &Node) -> Result<String> {
     }
 }
 
-fn compile_partition_spec(raw: &pg_query::protobuf::PartitionSpec) -> Result<PartitionSpec> {
+fn compile_partition_spec(
+    raw: &pg_query::protobuf::PartitionSpec,
+    collations: &mut Vec<Option<String>>,
+) -> Result<PartitionSpec> {
     let strategy = match raw.strategy() {
         pg_query::protobuf::PartitionStrategy::List => PartitionStrategy::List,
         pg_query::protobuf::PartitionStrategy::Range => PartitionStrategy::Range,
@@ -70,7 +77,8 @@ fn compile_partition_spec(raw: &pg_query::protobuf::PartitionSpec) -> Result<Par
     let keys = raw
         .part_params
         .iter()
-        .map(compile_partition_key)
+        .enumerate()
+        .map(|(position, node)| compile_partition_key(node, position, collations))
         .collect::<Result<Vec<_>>>()?;
     if keys.is_empty() {
         return Err(SQLError::Internal(
@@ -84,7 +92,11 @@ fn compile_partition_spec(raw: &pg_query::protobuf::PartitionSpec) -> Result<Par
     })
 }
 
-fn compile_partition_key(node: &Node) -> Result<crate::ast::Expr> {
+fn compile_partition_key(
+    node: &Node,
+    position: usize,
+    collations: &mut Vec<Option<String>>,
+) -> Result<crate::ast::Expr> {
     let Some(NodeEnum::PartitionElem(element)) = node.node.as_ref() else {
         return Err(SQLError::Internal(format!(
             "partition key has unexpected node {:?}",
@@ -107,11 +119,13 @@ fn compile_partition_key(node: &Node) -> Result<crate::ast::Expr> {
     } else {
         crate::ast::Expr::Column(element.name.clone().into())
     };
-    if element.collation.is_empty() {
-        Ok(operand)
-    } else {
-        super::tree::collated_operand(operand, &element.collation)
+    if !element.collation.is_empty() {
+        collations.resize(position, None);
+        collations.push(Some(super::tree::compile_collation_name(
+            &element.collation,
+        )?));
     }
+    Ok(operand)
 }
 
 pub(super) fn compile_partition_bound(
