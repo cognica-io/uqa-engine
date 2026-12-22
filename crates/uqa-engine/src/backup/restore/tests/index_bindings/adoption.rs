@@ -79,3 +79,44 @@ fn index_adoption_keeps_the_existing_storage_and_foreign_key(#[case] provider: P
     assert_eq!(after.0[1]["pk"], Value::Bool(true));
     assert_eq!(after.0[2]["name"], Value::Str("unchanged".into()));
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_references_require_each_key_column_once(#[case] provider: Provider) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE TABLE parent(a integer,b integer);
+                    CREATE UNIQUE INDEX repeated ON parent(a,a);
+                    CREATE UNIQUE INDEX reversed ON parent(b,a);
+                    CREATE TABLE child(x integer, y integer, CONSTRAINT link FOREIGN KEY(x,y) REFERENCES parent(a,b));
+                    INSERT INTO parent VALUES(1,2);
+                    INSERT INTO child VALUES(1,2)",&[]).unwrap();
+        },
+        |db| {
+            db.sql(
+                "ALTER TABLE parent ADD CONSTRAINT adopted UNIQUE USING INDEX reversed;
+                    DROP INDEX repeated;
+                    CREATE UNIQUE INDEX repeated_second ON parent(b,b);
+                    INSERT INTO parent VALUES(3,4);
+                    INSERT INTO child VALUES(3,4)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let selected=db.sql("SELECT conindid::regclass::text AS idx FROM pg_constraint WHERE conname='link'", &[]).unwrap();
+            let rows = db.sql("SELECT x,y FROM child ORDER BY x", &[]).unwrap();
+            let error = db.sql("INSERT INTO child VALUES(2,1)", &[]).unwrap_err();
+            assert_eq!(error.sqlstate(), Some("23503"));
+            (selected.rows, rows.rows)
+        },
+    );
+    assert_eq!(before.0[0]["idx"], Value::Str("reversed".into()));
+    assert_eq!(after.0[0]["idx"], Value::Str("adopted".into()));
+    assert_eq!(before.1.len(), 1);
+    assert_eq!(after.1.len(), 2);
+}

@@ -546,10 +546,7 @@ pub fn add_key_constraint(
         .map_err(SQLError::Internal)?
         .partition_spec;
     let adopting = constraint.index_identity.is_some();
-    if let Some(index) = constraint.index_identity {
-        super::adoption::prepare(context, table, index, &constraint)?;
-    }
-    uqa_sql::schema::keys::validate_added_key(
+    uqa_sql::schema::keys::validate_added_key_with_index(
         &uqa_sql::schema::keys::AddedKeyRelation {
             table,
             columns: &columns,
@@ -557,6 +554,7 @@ pub fn add_key_constraint(
             partition: partition.as_ref(),
         },
         &constraint,
+        |index| super::adoption::prepare(context, table, index, &constraint),
     )?;
     if !adopting {
         uqa_sql::schema::indexes::names::name_constraint_indexes(

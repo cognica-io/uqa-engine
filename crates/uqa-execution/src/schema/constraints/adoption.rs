@@ -13,9 +13,7 @@ use crate::{
 use uqa_core::RelationIdentity;
 use uqa_sql::{
     ast::{ConstraintCatalogIdentity, TableKeyConstraint},
-    schema::{
-        constraint_changes::names::duplicate_relation_name, keys::adoption::validate_primary_key,
-    },
+    schema::constraint_changes::names::duplicate_relation_name,
     SQLError, SQLNotice,
 };
 
@@ -59,7 +57,6 @@ pub(super) fn prepare(
             ));
         }
     }
-    validate_primary_key(constraint)?;
     let target = RelationIdentity::from_legacy_name(table).map_err(SQLError::Internal)?;
     let owner = names
         .catalog
