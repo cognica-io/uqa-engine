@@ -36,6 +36,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Concurrent transactions can rename different constraint indexes on one table independently. A conflicting relation name reports a duplicate name after the competing transaction commits.
+
 - A partition can supply an existing UNIQUE index for a primary key added to its parent. The child keeps its constraint name and kind. `pg_constraint` and `pg_depend` link each partition key and foreign key to its direct parent.
 
 - `ALTER COLUMN TYPE` reports dependent views, rules, triggers, policies, SQL routines and generated columns before rewriting data. Collation changes rebind CHECK constraints and index expressions and reject conflicting existing rows atomically.

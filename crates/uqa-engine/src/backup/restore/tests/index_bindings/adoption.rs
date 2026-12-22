@@ -120,3 +120,68 @@ fn restored_references_require_each_key_column_once(#[case] provider: Provider) 
     assert_eq!(before.1.len(), 1);
     assert_eq!(after.1.len(), 2);
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn constraint_membership_follows_key_replacement_and_rename(#[case] provider: Provider) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE pairs(a int, b int, c int, d int,
+                    CONSTRAINT first_key UNIQUE(a), CONSTRAINT second_key UNIQUE(b),
+                    CONSTRAINT retained UNIQUE(c), CONSTRAINT removed UNIQUE(d));
+                 INSERT INTO pairs VALUES (1,2,3,4)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "BEGIN;
+                 ALTER INDEX first_key RENAME TO first_new;
+                 SAVEPOINT s;
+                 ALTER INDEX second_key RENAME TO discarded;
+                 ROLLBACK TO s;
+                 ALTER TABLE pairs RENAME CONSTRAINT second_key TO second_new;
+                 COMMIT;
+                 ALTER TABLE pairs DROP CONSTRAINT removed, ADD CONSTRAINT added UNIQUE(a,d)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let keys = db.sql(
+                "SELECT c.conname::text AS name, c.oid, c.conindid, i.relname::text AS index_name
+                 FROM pg_constraint AS c JOIN pg_class AS i ON i.oid=c.conindid
+                 WHERE c.conrelid='pairs'::regclass ORDER BY c.conname",
+                &[],
+            ).unwrap().rows;
+            for row in &keys {
+                assert_eq!(row["name"], row["index_name"]);
+            }
+            let conflict = db
+                .sql("INSERT INTO pairs VALUES (5,2,6,7)", &[])
+                .unwrap_err();
+            assert_eq!(conflict.sqlstate(), Some("23505"));
+            keys
+        },
+    );
+    for (rows, names) in [
+        (&before, ["first_key", "removed", "retained", "second_key"]),
+        (&after, ["added", "first_new", "retained", "second_new"]),
+    ] {
+        assert_eq!(rows.len(), names.len());
+        for (row, name) in rows.iter().zip(names) {
+            assert_eq!(row["name"], Value::Str(name.into()));
+        }
+    }
+    for (old, new) in [(0, 1), (2, 2), (3, 3)] {
+        for id in ["oid", "conindid"] {
+            assert_eq!(before[old][id], after[new][id]);
+        }
+    }
+}
