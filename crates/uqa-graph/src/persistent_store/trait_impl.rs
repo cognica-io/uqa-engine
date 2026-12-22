@@ -124,6 +124,7 @@ impl GraphStore for PersistentGraphStore {
                 if registry.observe(&vertex.label, logical, LabelKind::Vertex) {
                     store.save_registry(&owner, &registry)?;
                 }
+                store.append_version(&owner, &registry, GraphEntityKind::Vertex, logical)?;
             }
             Ok(())
         })
@@ -179,6 +180,7 @@ impl GraphStore for PersistentGraphStore {
                 if registry.observe(&edge.label, logical, LabelKind::Edge) {
                     store.save_registry(&owner, &registry)?;
                 }
+                store.append_version(&owner, &registry, GraphEntityKind::Edge, logical)?;
             }
             Ok(())
         })
@@ -262,6 +264,14 @@ impl GraphStore for PersistentGraphStore {
             Ok(())
         })?;
         Ok(result)
+    }
+    fn row_version(&self, graph: &str, kind: LabelKind, id: u64) -> GraphStoreResult<u64> {
+        if self.relation.as_deref() == Some(graph) {
+            if let Some(index) = self.graph_addresses(super::identifiers::entity_kind(kind)) {
+                return Ok(index.version(id)?.unwrap_or_default());
+            }
+        }
+        Ok(0)
     }
     fn vertex_ids_by_label(&self, label: &str, graph: &str) -> GraphStoreResult<Vec<u64>> {
         self.require_graph(graph)?;

@@ -12,6 +12,8 @@ use uqa_core::memory::{MemoryBudget, MemoryError};
 #[derive(Debug, Clone)]
 pub(super) struct Partition {
     pub(super) vertex_ids: NativeSet<VertexId>,
+    pub(super) versions: NativeMap<(super::LabelKind, u64), u64>,
+    pub(super) last_version: u64,
     pub(super) edge_ids: NativeSet<EdgeId>,
     pub(super) adj_out: NativeMap<VertexId, NativeSet<EdgeId>>,
     pub(super) adj_in: NativeMap<VertexId, NativeSet<EdgeId>>,
@@ -23,6 +25,8 @@ impl Partition {
     pub(super) fn into_mutation_budget(self, memory: &MemoryBudget) -> Self {
         Self {
             vertex_ids: self.vertex_ids.into_mutation_budget(memory),
+            versions: self.versions.into_mutation_budget(memory),
+            last_version: self.last_version,
             edge_ids: self.edge_ids.into_mutation_budget(memory),
             adj_out: self.adj_out.into_mutation_budget(memory),
             adj_in: self.adj_in.into_mutation_budget(memory),
@@ -34,6 +38,8 @@ impl Partition {
     pub(super) fn new(memory: &MemoryBudget) -> Self {
         Self {
             vertex_ids: NativeSet::new(memory),
+            versions: NativeMap::new(memory),
+            last_version: 0,
             edge_ids: NativeSet::new(memory),
             adj_out: NativeMap::new(memory),
             adj_in: NativeMap::new(memory),
@@ -45,6 +51,7 @@ impl Partition {
     pub(super) fn retained_bytes(&self) -> Result<usize, MemoryError> {
         [
             self.vertex_ids.retained_bytes()?,
+            self.versions.retained_bytes()?,
             self.edge_ids.retained_bytes()?,
             self.adj_out.retained_bytes()?,
             self.adj_in.retained_bytes()?,
@@ -57,7 +64,25 @@ impl Partition {
         })
     }
 
+    fn append_version(&mut self, kind: super::LabelKind, id: u64) -> Result<(), MemoryError> {
+        // Until the first out-of-order append the ID index is already
+        // in version order. Keep that prefix implicit, including on restore.
+        let ids = match kind {
+            super::LabelKind::Vertex => &self.vertex_ids,
+            super::LabelKind::Edge => &self.edge_ids,
+        };
+        if !self.versions.is_empty() || ids.last().is_some_and(|last| *last > id) {
+            self.last_version = self
+                .last_version
+                .checked_add(1)
+                .ok_or(MemoryError::SizeOverflow)?;
+            self.versions.insert((kind, id), self.last_version, 0, 0)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn add_vertex(&mut self, vertex: &Vertex) -> Result<(), MemoryError> {
+        self.append_version(super::LabelKind::Vertex, vertex.vertex_id)?;
         crate::image_work::inline(self.add_vertex_with(vertex, &mut ()))
     }
 
@@ -79,6 +104,8 @@ impl Partition {
 
     pub(super) fn remove_vertex(&mut self, vertex: &Vertex) -> Result<(), MemoryError> {
         self.vertex_ids.remove(&vertex.vertex_id)?;
+        self.versions
+            .remove(&(super::LabelKind::Vertex, vertex.vertex_id))?;
         update_label_index(
             &mut self.vertex_label_index,
             &vertex.label,
@@ -88,6 +115,7 @@ impl Partition {
     }
 
     pub(super) fn add_edge(&mut self, edge: &Edge) -> Result<(), MemoryError> {
+        self.append_version(super::LabelKind::Edge, edge.edge_id)?;
         crate::image_work::inline(self.add_edge_with(edge, &mut ()))
     }
 
@@ -104,6 +132,8 @@ impl Partition {
 
     pub(super) fn remove_edge(&mut self, edge: &Edge) -> Result<(), MemoryError> {
         self.edge_ids.remove(&edge.edge_id)?;
+        self.versions
+            .remove(&(super::LabelKind::Edge, edge.edge_id))?;
         update_index(&mut self.adj_out, edge.source_id, edge.edge_id, false)?;
         update_index(&mut self.adj_in, edge.target_id, edge.edge_id, false)?;
         update_label_index(&mut self.label_index, &edge.label, edge.edge_id, false)

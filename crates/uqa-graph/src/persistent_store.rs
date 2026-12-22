@@ -280,9 +280,14 @@ impl PersistentGraphStore {
     }
 
     fn detach_entity(&self, kind: GraphEntityKind, id: u64, graph: &str) -> GraphStoreResult<()> {
-        let Some(id) = self.member_address(kind, id, graph)? else {
+        let logical = id;
+        let Some(id) = self.member_address(kind, logical, graph)? else {
             return Ok(());
         };
+        if self.relation.as_deref() == Some(graph) && self.graph_addresses(kind).is_some() {
+            self.storage
+                .update_addresses(graph, kind, &mut |index| index.set_version(logical, None))?;
+        }
         self.storage.detach(kind, id, graph)?;
         if self.storage.memberships(kind, id)?.is_empty() {
             match kind {

@@ -354,6 +354,15 @@ impl GraphStore for MemoryGraphStore {
             .collect()
     }
 
+    fn row_version(&self, graph: &str, kind: crate::LabelKind, id: u64) -> GraphStoreResult<u64> {
+        Ok(self
+            .require_partition(graph)?
+            .versions
+            .get(&(kind, id))
+            .copied()
+            .unwrap_or_default())
+    }
+
     fn vertex_ids_by_label(&self, label: &str, graph: &str) -> GraphStoreResult<Vec<VertexId>> {
         let partition = self.require_partition(graph)?;
         partition

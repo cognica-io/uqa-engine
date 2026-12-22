@@ -172,9 +172,10 @@ impl PersistentGraphStore {
         Ok(next.into_iter().collect())
     }
     pub(super) fn transfer_addresses(&self, graph: &str, to: Option<&str>) -> GraphStoreResult<()> {
-        if let Some(catalog) = self.storage.address_catalog(graph) {
+        if self.storage.address_catalog(graph).is_some() {
             for kind in [GraphEntityKind::Vertex, GraphEntityKind::Edge] {
-                GraphAddresses::new(catalog, graph, kind).remove_or_rename(to)?;
+                self.storage
+                    .update_addresses(graph, kind, &mut |index| index.remove_or_rename(to))?;
             }
         }
         Ok(())

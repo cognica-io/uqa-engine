@@ -357,6 +357,12 @@ impl GraphStore for GraphStoreHandle {
             Self::Persistent(store) => GraphStore::vertices_by_label(store, label, graph),
         }
     }
+    fn row_version(&self, graph: &str, kind: crate::LabelKind, id: u64) -> GraphStoreResult<u64> {
+        match self {
+            Self::Memory(store) => store.row_version(graph, kind, id),
+            Self::Persistent(store) => store.row_version(graph, kind, id),
+        }
+    }
     fn vertex_ids_by_label(&self, label: &str, graph: &str) -> GraphStoreResult<Vec<u64>> {
         match self {
             Self::Memory(store) => GraphStore::vertex_ids_by_label(store, label, graph),

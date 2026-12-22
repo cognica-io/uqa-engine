@@ -42,44 +42,7 @@ pub(super) async fn read_from(
         )
         .await?;
         let mut partition = Partition::new(control.memory());
-        let vertices = item_count::<u64>(input).await?;
-        for _ in 0..vertices {
-            let id = u64::from_le_bytes(input.array().await?);
-            if partition.vertex_ids.last().is_some_and(|last| *last >= id) {
-                return Err(invalid());
-            }
-            let vertex = store.vertices.get(&id).ok_or_else(invalid)?;
-            partition
-                .add_vertex_with::<StorageBackendError>(vertex, input)
-                .await?;
-            membership_with::<StorageBackendError>(
-                &mut store.vertex_membership,
-                id,
-                &name,
-                true,
-                input,
-            )
-            .await?;
-        }
-        let edges = item_count::<u64>(input).await?;
-        for _ in 0..edges {
-            let id = u64::from_le_bytes(input.array().await?);
-            if partition.edge_ids.last().is_some_and(|last| *last >= id) {
-                return Err(invalid());
-            }
-            let edge = store.edges.get(&id).ok_or_else(invalid)?;
-            partition
-                .add_edge_with::<StorageBackendError>(edge, input)
-                .await?;
-            membership_with::<StorageBackendError>(
-                &mut store.edge_membership,
-                id,
-                &name,
-                true,
-                input,
-            )
-            .await?;
-        }
+        read_members(input, &mut store, &name, &mut partition).await?;
         let bytes = name
             .capacity()
             .checked_add(partition.retained_bytes()?)
@@ -329,4 +292,78 @@ fn checked_item_count<T>(count: usize) -> StorageBackendResult<usize> {
         .checked_mul(size_of::<T>())
         .ok_or(MemoryError::SizeOverflow)?;
     Ok(count)
+}
+
+async fn read_members(
+    input: &mut AsyncImageInput<'_>,
+    store: &mut MemoryGraphStore,
+    name: &str,
+    partition: &mut Partition,
+) -> StorageBackendResult<()> {
+    let count = u64::from_le_bytes(input.array().await?);
+    let versioned = count == super::VERSIONED_MEMBERS;
+    let vertices = if versioned {
+        item_count::<(u64, u64)>(input).await?
+    } else {
+        checked_item_count::<u64>(usize::try_from(count).map_err(|_| MemoryError::SizeOverflow)?)?
+    };
+    let mut positions = super::super::NativeSet::new(input.memory);
+    for _ in 0..vertices {
+        let id = u64::from_le_bytes(input.array().await?);
+        if partition.vertex_ids.last().is_some_and(|last| *last >= id) {
+            return Err(invalid());
+        }
+        if versioned {
+            read_version(input, partition, &mut positions, LabelKind::Vertex, id).await?;
+        }
+        let vertex = store.vertices.get(&id).ok_or_else(invalid)?;
+        partition
+            .add_vertex_with::<StorageBackendError>(vertex, input)
+            .await?;
+        membership_with::<StorageBackendError>(&mut store.vertex_membership, id, name, true, input)
+            .await?;
+    }
+    let edges = if versioned {
+        item_count::<(u64, u64)>(input).await?
+    } else {
+        item_count::<u64>(input).await?
+    };
+    for _ in 0..edges {
+        let id = u64::from_le_bytes(input.array().await?);
+        if partition.edge_ids.last().is_some_and(|last| *last >= id) {
+            return Err(invalid());
+        }
+        if versioned {
+            read_version(input, partition, &mut positions, LabelKind::Edge, id).await?;
+        }
+        let edge = store.edges.get(&id).ok_or_else(invalid)?;
+        partition
+            .add_edge_with::<StorageBackendError>(edge, input)
+            .await?;
+        membership_with::<StorageBackendError>(&mut store.edge_membership, id, name, true, input)
+            .await?;
+    }
+    if versioned && positions.is_empty() {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+async fn read_version(
+    input: &mut AsyncImageInput<'_>,
+    partition: &mut Partition,
+    positions: &mut super::super::NativeSet<u64>,
+    kind: LabelKind,
+    id: u64,
+) -> StorageBackendResult<()> {
+    let position = u64::from_le_bytes(input.array().await?);
+    if position != 0 {
+        if positions.contains(&position) {
+            return Err(invalid());
+        }
+        positions.insert(position, 0)?;
+        partition.versions.insert((kind, id), position, 0, 0)?;
+        partition.last_version = partition.last_version.max(position);
+    }
+    Ok(())
 }

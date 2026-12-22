@@ -28,6 +28,8 @@ mod validation;
 // positions of labels assigned after the cycling sequence wrapped. The
 // ordinary sequence count and records follow that map.
 const LABEL_METADATA: u64 = u64::MAX;
+/// An impossible membership count indicates (entity ID, row position) pairs.
+const VERSIONED_MEMBERS: u64 = u64::MAX;
 
 const MAGIC: &[u8; 8] = b"UQAGRA01";
 

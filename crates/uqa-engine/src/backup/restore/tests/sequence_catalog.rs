@@ -590,3 +590,67 @@ fn direct_graph_writes_resolve_both_endpoints_in_the_selected_graph(#[case] prov
         ]
     );
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn label_row_versions_survive_rollback_rename_and_restore(#[case] provider: Provider) {
+    let (initial, current) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("SELECT ag_catalog.create_graph('versions')", &[])
+                .unwrap();
+            db.sql("SELECT * FROM ag_catalog.cypher('versions', $$CREATE (a:Item {k:1}), (b:Item {k:2}), (c:Item {k:3}), (a)-[:Link]->(c), (a)-[:Link]->(c)$$) AS (v ag_catalog.agtype)",&[]).unwrap();
+        },
+        |db| {
+            let update="SELECT * FROM ag_catalog.cypher('versions', $$MATCH(n:Item) SET n.k=7 RETURN id(n)$$) AS (v ag_catalog.agtype) LIMIT 1";
+            db.sql(update, &[]).unwrap();
+            db.sql("BEGIN", &[]).unwrap();
+            db.sql(update, &[]).unwrap();
+            db.sql("ROLLBACK", &[]).unwrap();
+            db.sql("SELECT * FROM ag_catalog.cypher('versions', $$MATCH (n:Item {k:2}) DELETE n$$) AS (v ag_catalog.agtype)",&[]).unwrap();
+            db.sql("SELECT * FROM ag_catalog.cypher('versions', $$CREATE (:Item {k:4})$$) AS (v ag_catalog.agtype)",&[]).unwrap();
+            db.sql("SELECT * FROM ag_catalog.cypher('versions', $$MATCH (a)-[r:Link]->(c) SET r.k=3 RETURN id(r)$$) AS (v ag_catalog.agtype) LIMIT 1",&[]).unwrap();
+            db.sql(
+                "SELECT ag_catalog.alter_graph('versions','RENAME','moved')",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let graph = if db.has_graph("moved").unwrap() {
+                "moved"
+            } else {
+                "versions"
+            };
+            let scan = |label: &str| {
+                db.sql(&format!(r#"SELECT id FROM "{graph}"."{label}""#), &[])
+                    .unwrap()
+                    .rows
+                    .into_iter()
+                    .map(|row| {
+                        let Value::Int(value) = row["id"] else {
+                            panic!("invalid graphid")
+                        };
+                        uqa_graph::graphid_sequence(value.cast_unsigned())
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let matched = |pattern: &str, target: &str| {
+                db.sql(&format!("SELECT * FROM ag_catalog.cypher('{graph}', $$MATCH {pattern} RETURN id({target})$$) AS (v ag_catalog.agtype)"),&[]).unwrap().rows.into_iter()
+                .map(|row|{
+                    let Value::Str(value)=&row["v"] else{panic!("invalid agtype")};
+                    uqa_graph::graphid_sequence(value.parse().unwrap())
+                }).collect::<Vec<_>>()
+            };
+            let vertices = scan("Item");
+            assert_eq!(matched("(n:Item)", "n"), vertices);
+            assert_eq!(matched("(a)-[r:Link]->(c)", "r"), [1, 2]);
+            (vertices, scan("Link"))
+        },
+    );
+    assert_eq!(initial, (vec![1, 2, 3], vec![1, 2]));
+    assert_eq!(current, (vec![3, 1, 4], vec![2, 1]));
+}

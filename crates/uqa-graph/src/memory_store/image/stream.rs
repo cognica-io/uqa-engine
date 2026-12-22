@@ -39,6 +39,12 @@ impl Piece<'_> {
             length: input.len(),
         }
     }
+    fn pair(first: u64, second: u64) -> Self {
+        let mut bytes = [0; 16];
+        bytes[..8].copy_from_slice(&first.to_le_bytes());
+        bytes[8..].copy_from_slice(&second.to_le_bytes());
+        Self::fixed(&bytes)
+    }
     fn count(value: usize) -> StorageBackendResult<Self> {
         Ok(Self::fixed(
             &u64::try_from(value)
@@ -285,26 +291,45 @@ impl<'a> Encoder<'a> {
                 Piece::Borrowed(self.name.as_bytes())
             }
             Stage::VertexMemberCount => {
-                let ids = &self.partition.ok_or_else(invalid)?.vertex_ids;
+                let partition = self.partition.ok_or_else(invalid)?;
+                let ids = &partition.vertex_ids;
                 self.ids = Some(ids.iter());
                 self.stage = Stage::VertexMembers;
-                Piece::count(ids.len())?
+                if partition.versions.is_empty() {
+                    Piece::count(ids.len())?
+                } else {
+                    Piece::pair(
+                        super::VERSIONED_MEMBERS,
+                        u64::try_from(ids.len()).map_err(|_| invalid())?,
+                    )
+                }
             }
             Stage::VertexMembers | Stage::EdgeMembers => {
                 if let Some(id) = self.ids.as_mut().and_then(Iterator::next) {
-                    Piece::fixed(&id.to_le_bytes())
+                    let versions = &self.partition.ok_or_else(invalid)?.versions;
+                    if versions.is_empty() {
+                        Piece::fixed(&id.to_le_bytes())
+                    } else {
+                        let kind = if matches!(self.stage, Stage::VertexMembers) {
+                            crate::LabelKind::Vertex
+                        } else {
+                            crate::LabelKind::Edge
+                        };
+                        Piece::pair(*id, versions.get(&(kind, *id)).copied().unwrap_or_default())
+                    }
                 } else {
                     self.ids = None;
                     self.stage = if matches!(self.stage, Stage::VertexMembers) {
                         Stage::EdgeMemberCount
                     } else {
+                        self.partition = None;
                         Stage::Graphs
                     };
                     return Ok(None);
                 }
             }
             Stage::EdgeMemberCount => {
-                let ids = &self.partition.take().ok_or_else(invalid)?.edge_ids;
+                let ids = &self.partition.ok_or_else(invalid)?.edge_ids;
                 self.ids = Some(ids.iter());
                 self.stage = Stage::EdgeMembers;
                 Piece::count(ids.len())?

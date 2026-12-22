@@ -314,16 +314,15 @@ impl GraphStorage for OverlayGraphStorage {
             self.registry_source(graph).address_catalog(graph)
         }
     }
-    fn insert_address(
+    fn update_addresses(
         &self,
         graph: &str,
         kind: GraphEntityKind,
-        logical: u64,
-        physical: u64,
+        update: &mut dyn FnMut(
+            uqa_storage::catalog::graph_addresses::GraphAddresses<'_>,
+        ) -> uqa_storage::StorageBackendResult<()>,
     ) -> GraphStoreResult<()> {
-        self.write
-            .storage
-            .insert_address(graph, kind, logical, physical)?;
+        self.write.storage.update_addresses(graph, kind, update)?;
         self.state.lock().changes.addresses.insert(graph.to_owned());
         Ok(())
     }

@@ -132,7 +132,7 @@ impl<'a> GraphIdentifierScope<'a> {
     }
 }
 
-fn entity_kind(kind: LabelKind) -> GraphEntityKind {
+pub(super) fn entity_kind(kind: LabelKind) -> GraphEntityKind {
     match kind {
         LabelKind::Vertex => GraphEntityKind::Vertex,
         LabelKind::Edge => GraphEntityKind::Edge,
@@ -271,6 +271,40 @@ impl PersistentGraphStore {
         Ok(id)
     }
 
+    pub(super) fn append_version(
+        &self,
+        graph: &str,
+        registry: &GraphLabelRegistry,
+        kind: GraphEntityKind,
+        logical: u64,
+    ) -> GraphStoreResult<()> {
+        if self.relation.as_deref() != Some(graph) {
+            return Ok(());
+        }
+        let Some(index) = self.graph_addresses(kind) else {
+            return Ok(());
+        };
+        let Some(identifiers) = self.storage.identifiers()? else {
+            return Ok(());
+        };
+        let key = identifiers
+            .namespace
+            .version_key(kind, registry.allocation_id());
+        // Metadata from a restored snapshot can predate a local allocator.
+        // Concurrent writers reserve independent positions before publication.
+        let minimum = if identifiers.watermark(&key)?.is_some() {
+            1
+        } else {
+            index.last_version()?.checked_add(1).ok_or_else(|| {
+                GraphStoreError::IdExhausted("graph row version space is exhausted".into())
+            })?
+        };
+        let version = NonZeroU64::new(identifiers.reserve(&key, minimum, u64::MAX)?);
+        self.storage.update_addresses(graph, kind, &mut |index| {
+            index.set_version(logical, version)
+        })
+    }
+
     /// The Engine can supply an ID directly or use the label allocator.
     /// A raw store retains shared memberships. A named handle must distinguish
     /// an occupied key from the same public ID in its own label relation.
@@ -316,7 +350,7 @@ impl PersistentGraphStore {
         )?;
         if logical != physical {
             self.storage
-                .insert_address(graph, kind, logical, physical)?;
+                .update_addresses(graph, kind, &mut |index| index.insert(logical, physical))?;
         }
         Ok(physical)
     }

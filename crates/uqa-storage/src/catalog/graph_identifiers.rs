@@ -78,6 +78,11 @@ impl GraphIdentifierNamespace {
         identity
     }
 
+    /// Row append order belongs to a graph incarnation and is independent of public entry sequences.
+    pub fn version_key(&self, kind: GraphEntityKind, graph: [u8; 16]) -> [u8; IDENTIFIER_KEY_LEN] {
+        self.key(b'o', kind, 0, graph)
+    }
+
     pub fn label_key(&self, graph: [u8; 16]) -> [u8; IDENTIFIER_KEY_LEN] {
         self.key(b'l', GraphEntityKind::Vertex, 0, graph)
     }

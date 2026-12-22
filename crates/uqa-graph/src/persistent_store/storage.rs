@@ -89,18 +89,20 @@ pub trait GraphStorage: Send + Sync {
     }
 
     /// The write view owns address changes until commit or savepoint rollback.
-    fn insert_address(
+    fn update_addresses(
         &self,
         graph: &str,
         kind: GraphEntityKind,
-        logical: u64,
-        physical: u64,
+        update: &mut dyn FnMut(
+            uqa_storage::catalog::graph_addresses::GraphAddresses<'_>,
+        ) -> uqa_storage::StorageBackendResult<()>,
     ) -> GraphStoreResult<()> {
         let catalog = self.address_catalog(graph).ok_or_else(|| {
             crate::GraphStoreError::Storage("graph address catalog unavailable".into())
         })?;
-        uqa_storage::catalog::graph_addresses::GraphAddresses::new(catalog, graph, kind)
-            .insert(logical, physical)?;
+        update(uqa_storage::catalog::graph_addresses::GraphAddresses::new(
+            catalog, graph, kind,
+        ))?;
         Ok(())
     }
 
