@@ -238,7 +238,7 @@ impl RowSchema {
             .is_some_and(|ty| ty.schema == namespace && ty.name == name)
     }
 
-    pub(super) fn relation_qualifiers(&self) -> impl Iterator<Item = &str> {
+    pub(crate) fn relation_qualifiers(&self) -> impl Iterator<Item = &str> {
         self.index
             .qualified
             .keys()
