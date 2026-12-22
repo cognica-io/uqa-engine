@@ -14,6 +14,7 @@ use uqa_core::Value;
 
 fn partition(key: Expr) -> PartitionSpec {
     PartitionSpec {
+        collations: Vec::new(),
         strategy: PartitionStrategy::List,
         keys: vec![key],
     }

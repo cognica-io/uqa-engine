@@ -909,14 +909,8 @@ fn hash_partition_bound_validation_matches_postgresql_error_order() {
 }
 
 #[test]
-fn partition_keys_reject_unimplemented_collations_and_operator_classes() {
-    let collation =
-        compile("CREATE TABLE hash_text (value TEXT) PARTITION BY HASH (value COLLATE \"C\")")
-            .unwrap_err();
-    assert_eq!(collation.sqlstate(), Some("0A000"));
-    assert!(collation
-        .to_string()
-        .contains("non-default partition key collations"));
+fn partition_keys_preserve_collations_and_reject_unimplemented_operator_classes() {
+    compile("CREATE TABLE hash_text (value TEXT) PARTITION BY HASH (value COLLATE \"C\")").unwrap();
 
     let opclass =
         compile("CREATE TABLE hash_integer (value INTEGER) PARTITION BY HASH (value int4_ops)")

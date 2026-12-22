@@ -103,6 +103,15 @@ impl AnalyzeCatalog for Engine {
         })
     }
 
+    fn inheritance_parents(&self, relation: &uqa_core::RelationIdentity) -> Vec<String> {
+        self.storage
+            .tables
+            .read()
+            .get(relation)
+            .map(|state| state.hierarchy.read().parents.clone())
+            .unwrap_or_default()
+    }
+
     fn descendants(&self, name: &str) -> Result<Vec<AnalyzeTarget>, SQLError> {
         let root =
             uqa_core::RelationIdentity::from_legacy_name(name).map_err(SQLError::Internal)?;

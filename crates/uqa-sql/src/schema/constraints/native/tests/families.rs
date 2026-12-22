@@ -9,6 +9,7 @@ use super::*;
 fn family(column_parent: bool) -> (Vec<Table>, Vec<CatalogIndexRow>) {
     let (mut tables, indexes) = fixture();
     tables[1].hierarchy.as_mut().unwrap().partition_spec = Some(PartitionSpec {
+        collations: Vec::new(),
         strategy: PartitionStrategy::Range,
         keys: vec![Expr::Column("id".into())],
     });

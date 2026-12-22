@@ -12,7 +12,7 @@ use crate::{
     ScalarSubqueryRunner,
 };
 use uqa_core::Value;
-use uqa_sql::{ColumnType, SQLError, SQLParam, ScalarExpr};
+use uqa_sql::{SQLError, SQLParam, ScalarExpr};
 
 /// Rows read most recently; the frame and peer-group pointers revisit a few neighboring positions for every current row.
 const CACHED_ROWS: usize = 8;
@@ -23,12 +23,17 @@ struct CachedRow {
     order_key: Option<Vec<Value>>,
 }
 
+pub(super) type PeerKeys<'a> = (
+    &'a [crate::relational::SortKeyType],
+    uqa_core::memory::ProductionControl<'a>,
+);
+
 pub(super) struct PartitionRows<'a> {
     rows: &'a mut BufferedIndexedSpill,
     schema: RowSchema,
     len: i64,
     order_by: &'a [ScalarOrder],
-    order_types: &'a [Option<ColumnType>],
+    order_types: PeerKeys<'a>,
     params: &'a [SQLParam],
     hook: &'a dyn uqa_sql::expr::EngineHook,
     subqueries: &'a dyn ScalarSubqueryRunner,
@@ -40,7 +45,7 @@ impl<'a> PartitionRows<'a> {
     pub(super) fn new(
         rows: &'a mut BufferedIndexedSpill,
         order_by: &'a [ScalarOrder],
-        order_types: &'a [Option<ColumnType>],
+        order_types: PeerKeys<'a>,
         params: &'a [SQLParam],
         hook: &'a dyn uqa_sql::expr::EngineHook,
         subqueries: &'a dyn ScalarSubqueryRunner,
@@ -186,10 +191,11 @@ impl<'a> PartitionRows<'a> {
         }
         let left = self.order_key(left)?;
         let right = self.order_key(right)?;
-        crate::relational::equal_typed_sort_key_values(
+        crate::relational::equal_bound_sort_key_values(
             &left,
             &right,
-            self.order_types,
+            self.order_types.0,
+            &self.order_types.1,
             self.enum_labels(),
         )
         .map_err(super::exec_to_sql_error)

@@ -155,17 +155,43 @@ pub(crate) fn discard_scalar_clause(expression: &mut ScalarExpr) -> Result<bool,
 }
 
 pub(crate) fn discard_ast_clause(expression: &mut Expr) -> Result<bool, SQLError> {
-    if ast_clause(expression)?.is_none() {
-        return Ok(false);
-    }
+    Ok(take_ast_clause(expression)?.is_some())
+}
+
+fn take_ast_clause(expression: &mut Expr) -> Result<Option<(String, Option<u32>)>, SQLError> {
+    let Some(Clause { oid, .. }) = ast_clause(expression)? else {
+        return Ok(None);
+    };
     let Expr::Func { args, .. } = expression else {
         unreachable!("validated collation clause");
     };
-    *expression = std::mem::take(args)
-        .into_iter()
-        .next()
-        .expect("validated collation argument");
-    Ok(true)
+    let [argument, Expr::Literal(Value::Str(name))] = args.as_mut_slice() else {
+        unreachable!("validated collation operands");
+    };
+    let name = std::mem::take(name);
+    *expression = std::mem::replace(argument, Expr::Literal(Value::Null));
+    Ok(Some((name, oid)))
+}
+
+/// A key stores only the outer selection. Resolve its operands from the inside out before folding the chain into the key's comparison identity.
+pub(crate) fn take_key_collation<T: std::borrow::Borrow<ColumnType>>(
+    key: &mut Expr,
+    catalog: &dyn FunctionTypeResolver,
+    key_type: impl FnOnce(&Expr) -> Result<T, SQLError>,
+) -> Result<Option<u32>, SQLError> {
+    let mut clauses = Vec::new();
+    while let Some(clause) = take_ast_clause(key)? {
+        clauses.push(clause);
+    }
+    if clauses.is_empty() {
+        return Ok(None);
+    }
+    let ty = key_type(key)?;
+    let mut selected = None;
+    for (name, oid) in clauses.into_iter().rev() {
+        selected = Some(select(&name, oid, Some(ty.borrow()), Some(catalog))?);
+    }
+    Ok(selected)
 }
 
 pub fn select(

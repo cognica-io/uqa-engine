@@ -306,11 +306,6 @@ fn execute_window_pass(
     let evaluator = context.expression_evaluator(params)?;
     let scan: Box<dyn PhysicalOperator + '_> = Box::new(SpillScan::new(schema.clone(), input));
     let keys = pass.sort_keys();
-    let key_types = keys
-        .iter()
-        .map(|key| evaluator.expression_type(&key.expr, schema))
-        .collect::<Result<Vec<_>, _>>()?;
-    let (partition_types, order_types) = key_types.split_at(pass.partition_by.len());
     let resources = context.aggregate_comparison_resources()?;
     let mut sorted = ExternalSort::new_with_control(
         scan,
@@ -333,6 +328,10 @@ fn execute_window_pass(
         let mut partition = BufferedIndexedSpill::new(partition_schema.clone(), phase_budget);
         let mut partition_key: Option<Vec<Value>> = None;
         while let Some(batch) = sorted.next().map_err(exec_to_sql_error)? {
+            let (partition_types, order_types) = sorted
+                .key_types()
+                .as_slice()
+                .split_at(pass.partition_by.len());
             for row in batch.rows {
                 let key = evaluate_all(
                     &pass.partition_by,
@@ -343,10 +342,11 @@ fn execute_window_pass(
                     &subquery_arena,
                 )?;
                 let same_partition = match &partition_key {
-                    Some(current) => crate::relational::equal_typed_sort_key_values(
+                    Some(current) => crate::relational::equal_bound_sort_key_values(
                         current,
                         &key,
                         partition_types,
+                        &resources.control(),
                         uqa_sql::expr::EngineHook::enum_labels(hook),
                     )
                     .map_err(exec_to_sql_error)?,
@@ -355,7 +355,7 @@ fn execute_window_pass(
                 if !same_partition {
                     emit_partition(
                         pass,
-                        order_types,
+                        (order_types, resources.control()),
                         &mut slots,
                         &mut partition,
                         (&output_schema, &mut output),
@@ -369,7 +369,10 @@ fn execute_window_pass(
         }
         emit_partition(
             pass,
-            order_types,
+            (
+                &sorted.key_types().as_slice()[pass.partition_by.len()..],
+                resources.control(),
+            ),
             &mut slots,
             &mut partition,
             (&output_schema, &mut output),
@@ -575,7 +578,7 @@ fn frame_offset_value(
 /// Evaluate every window call of a pass for each row of one sorted partition and append the results to the row.
 fn emit_partition(
     pass: &WindowPass,
-    order_types: &[Option<ColumnType>],
+    order_types: partition::PeerKeys<'_>,
     slots: &mut [WindowFunctionState],
     partition: &mut BufferedIndexedSpill,
     (schema, output): (&RowSchema, &mut SpillBuffer),

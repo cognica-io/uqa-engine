@@ -455,3 +455,32 @@ fn relation_drop_rechecks_view_dependencies_after_a_fixed_data_snapshot() {
         }
     }
 }
+
+#[rstest::rstest]
+#[case::sqlite_native(0)]
+#[case::sqlite_kv(1)]
+#[case::redb(2)]
+fn deleting_a_collation_takes_the_hierarchy_root_before_its_dependents(#[case] provider: usize) {
+    let (_directory, collector, remover) = sessions(provider);
+    sql(
+        &collector,
+        "CREATE COLLATION custom (provider=icu,locale='und-u-ks-level2',deterministic=false);
+        CREATE TABLE z_root (k text) PARTITION BY LIST(k COLLATE custom);
+        CREATE TABLE a_child PARTITION OF z_root DEFAULT",
+    );
+    sql(
+        &collector,
+        "BEGIN; LOCK TABLE ONLY z_root IN SHARE UPDATE EXCLUSIVE MODE",
+    );
+    // ANALYZE takes SHARE UPDATE EXCLUSIVE on its target before requesting ACCESS SHARE on its sources.
+    let (_, dropped) = after_wait(
+        &collector,
+        remover,
+        "DROP COLLATION custom",
+        "public.z_root",
+        "LOCK TABLE ONLY a_child IN ACCESS SHARE MODE NOWAIT; COMMIT",
+    );
+    let error = dropped.unwrap_err();
+    assert_eq!(error.sqlstate(), Some("2BP01"), "{error}");
+    sql(&collector, "INSERT INTO z_root VALUES ('still present')");
+}

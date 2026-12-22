@@ -14,7 +14,7 @@ use crate::schema::constraint_metadata::{
 };
 use crate::schema::indexes::names::{ConstraintIndexNamer, IndexNameCatalog};
 use crate::schema::indexes::unique::{
-    validate_partitioned_key_constraint, validate_partitioned_unique_key, PartitionedUniqueKey,
+    validate_partitioned_key_constraint, validate_unique_partition_keys, InheritedUniqueIndex,
 };
 use crate::schema::inheritance::InheritanceContext;
 use crate::schema::keys::definition::{
@@ -38,7 +38,7 @@ pub struct InheritedDefinitions {
     /// The parent's foreign keys, which precede the declared foreign keys of the table.
     pub foreign_keys: usize,
     /// The key attributes of the parent's unique indexes that no key constraint owns.
-    pub unique_indexes: Vec<Vec<crate::ast::IndexKey>>,
+    pub unique_indexes: Vec<InheritedUniqueIndex>,
 }
 
 /// Validate the keys a CREATE TABLE declares, in declaration order, then order them as `transformIndexConstraints` does: the primary key first, and a key whose index would repeat an earlier key's index dropped, giving its name to that key when the earlier key has none.
@@ -201,20 +201,8 @@ pub fn clone_parent_keys<'a>(
         .map_err(ConstraintMetadataError::into_sql_error)?;
     }
     if let Some(partition) = partition {
-        for keys in &inherited.unique_indexes {
-            let columns = keys
-                .iter()
-                .map(crate::ast::IndexKey::column)
-                .collect::<Vec<_>>();
-            validate_partitioned_unique_key(
-                &table.name,
-                &PartitionedUniqueKey {
-                    constraint_type: TableKeyConstraintKind::Unique,
-                    columns: &columns,
-                    without_overlaps: false,
-                },
-                partition,
-            )?;
+        for index in &inherited.unique_indexes {
+            validate_unique_partition_keys(&table.name, &index.keys, &index.order, partition)?;
         }
     }
     Ok(indexes)

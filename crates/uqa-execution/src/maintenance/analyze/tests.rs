@@ -18,6 +18,7 @@ struct Fixture {
     tables: RefCell<Vec<AnalyzeTarget>>,
     changes: RefCell<VecDeque<Option<Vec<AnalyzeTarget>>>>,
     children: RefCell<Vec<AnalyzeTarget>>,
+    parents: std::collections::BTreeMap<String, Vec<String>>,
     descendant_changes: RefCell<VecDeque<Vec<AnalyzeTarget>>>,
     acquired: RefCell<Vec<(String, RelationLockMode)>>,
     notices: RefCell<Vec<uqa_sql::SQLNotice>>,
@@ -67,6 +68,12 @@ impl AnalyzeCatalog for Fixture {
             .iter()
             .find(|table| table.object_id == object_id)
             .cloned()
+    }
+    fn inheritance_parents(&self, relation: &uqa_core::RelationIdentity) -> Vec<String> {
+        self.parents
+            .get(&relation.name)
+            .cloned()
+            .unwrap_or_default()
     }
     fn descendants(&self, _name: &str) -> Result<Vec<AnalyzeTarget>, SQLError> {
         if let Some(next) = self.descendant_changes.borrow_mut().pop_front() {
@@ -340,4 +347,31 @@ fn a_denied_root_keeps_its_descendants_and_a_replaced_descendant_is_skipped_sile
     .unwrap()
     .is_none());
     assert_eq!(fixture.notices.borrow().len(), 1);
+}
+
+#[test]
+fn inherited_sampling_retains_its_source_order_while_locks_follow_all_parent_paths() {
+    let source = vec![
+        target("root", 1),
+        target("middle", 2),
+        target("a_leaf", 3),
+        target("z_other", 4),
+        target("a_leaf", 3),
+    ];
+    let fixture = Fixture {
+        tables: RefCell::new(source.clone()),
+        children: RefCell::new(source),
+        parents: std::collections::BTreeMap::from([
+            ("a_leaf".into(), vec!["middle".into(), "z_other".into()]),
+            ("middle".into(), vec!["root".into()]),
+            ("z_other".into(), vec!["root".into()]),
+        ]),
+        ..Fixture::default()
+    };
+    let members = lock_descendants(&fixture.context(), "root").unwrap();
+    assert_eq!(members, ["root", "middle", "a_leaf", "z_other", "a_leaf"]);
+    assert_eq!(
+        *fixture.acquired.borrow(),
+        ["middle", "z_other", "a_leaf"].map(|name| (name.into(), RelationLockMode::AccessShare))
+    );
 }

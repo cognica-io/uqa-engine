@@ -183,7 +183,10 @@ impl uqa_sql::schema::inheritance::InheritanceCatalog for Engine {
         self.check_constraint_definitions_in_execution(table)
             .map_err(|error| error.to_string())
     }
-    fn unique_index_keys(&self, table: &str) -> Result<Vec<Vec<uqa_sql::ast::IndexKey>>, String> {
+    fn unique_index_keys(
+        &self,
+        table: &str,
+    ) -> Result<Vec<uqa_sql::schema::indexes::unique::InheritedUniqueIndex>, String> {
         uqa_execution::schema::indexes::registry::lifecycle::standalone_unique_index_keys(
             &self
                 .catalog_read_view()

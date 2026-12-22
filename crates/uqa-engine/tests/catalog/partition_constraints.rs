@@ -86,3 +86,21 @@ fn partition_constraint_shape_matches_postgresql(#[case] provider: usize) {
         crate::reopen_at_marker(),
     );
 }
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn partition_key_collations_match_postgresql(
+    #[case] provider: usize,
+    #[values(
+        include_str!("../../../../tests/parity/pg18/partition_collation_declarations.expected.json"),
+        include_str!("../../../../tests/parity/pg18/partition_collation_providers.expected.json"),
+        include_str!("../../../../tests/parity/pg18/partition_collation_constraints.expected.json"),
+        include_str!("../../../../tests/parity/pg18/partition_collation_clauses.expected.json")
+    )]
+    transcript: &str,
+) {
+    crate::verify_with_reopen(provider, transcript, crate::reopen_at_marker());
+}

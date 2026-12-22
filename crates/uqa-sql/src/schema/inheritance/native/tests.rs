@@ -62,6 +62,7 @@ fn partition_access_method_requires_a_partitioned_relation_and_a_table_method() 
         .unwrap_err()
         .contains("partition access method"));
     parent.1.partition_spec = Some(PartitionSpec {
+        collations: Vec::new(),
         strategy: PartitionStrategy::Range,
         keys: vec![crate::ast::Expr::Star],
     });
@@ -135,6 +136,7 @@ fn native_hierarchy_requires_matching_partition_parent_kind() {
     ] {
         let mut tables = [table("parent", &[]), table("child", &["public.parent"])];
         tables[0].1.partition_spec = Some(PartitionSpec {
+            collations: Vec::new(),
             strategy,
             keys: vec![],
         });
@@ -156,6 +158,7 @@ fn native_hierarchy_requires_matching_partition_parent_kind() {
 fn native_hierarchy_rejects_partition_strategy_mismatch_and_invalid_temporary_edges() {
     let mut tables = [table("parent", &[]), table("child", &["public.parent"])];
     tables[0].1.partition_spec = Some(PartitionSpec {
+        collations: Vec::new(),
         strategy: PartitionStrategy::List,
         keys: vec![],
     });

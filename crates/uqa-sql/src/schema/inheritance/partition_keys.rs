@@ -40,21 +40,58 @@ pub(super) fn validate_partition_keys(
         ));
     }
     let mut regroles = crate::catalog::regrole_dependencies::StoredRegroleConstants::default();
-    for key in &spec.keys {
+    let declarations = std::mem::take(&mut table.partition_key_collations);
+    let mut expressions = Vec::with_capacity(spec.keys.len());
+    for key in &mut spec.keys {
         if !matches!(key, Expr::Column(_)) {
             let plan = crate::plan::ExpressionPlan::lower(key.clone());
             analyze_key_expression(context, &plan.scalar, &table.columns)?;
             regroles.collect_scalar_expression(&plan.scalar);
         }
+        expressions.push(crate::catalog::collations::expression::take_key_collation(
+            key,
+            context.partitions.types,
+            |operand| partition_key_type(context.partitions.types, operand, &table.columns),
+        )?);
     }
-    for key in &mut spec.keys {
-        match &mut *key {
-            Expr::Column(name) => check_column_key(&table.columns, name)?,
-            expression => *expression = check_expression_key(context, &table.columns, expression)?,
-        }
+    let mut collations = Vec::with_capacity(spec.keys.len());
+    for (position, (key, expression)) in spec.keys.iter_mut().zip(expressions).enumerate() {
+        let natural = match &mut *key {
+            Expr::Column(name) => {
+                let column = check_column_key(&table.columns, name)?;
+                u32::try_from(crate::catalog::collations::declarations::column_oid(column))
+                    .map_err(|_| SQLError::Internal("invalid partition column collation".into()))?
+            }
+            expression => {
+                let planned = check_expression_key(context, &table.columns, expression)?;
+                *expression = planned.expression;
+                planned.collation
+            }
+        };
         let ty = partition_key_type(context.partitions.types, key, &table.columns)?;
+        let oid = if let Some(Some(name)) = declarations.get(position) {
+            crate::catalog::collations::declarations::select(
+                context.partitions.types,
+                &ty,
+                Some(name),
+            )?
+        } else {
+            expression
+                .or_else(|| {
+                    spec.collations
+                        .get(position)
+                        .filter(|selection| selection.overrides_collation)
+                        .map(|selection| selection.oid)
+                })
+                .unwrap_or(natural)
+        };
+        collations.push(crate::ast::PartitionKeyCollation {
+            oid,
+            overrides_collation: oid != natural,
+        });
         validate_partition_key_type(spec.strategy, &ty)?;
     }
+    spec.collations = collations;
     regroles.reject(context.roles)
 }
 
@@ -122,7 +159,7 @@ fn analyze_key_expression(
     }
 }
 
-fn check_column_key(columns: &[ColumnDef], name: &str) -> Result<(), SQLError> {
+fn check_column_key<'a>(columns: &'a [ColumnDef], name: &str) -> Result<&'a ColumnDef, SQLError> {
     crate::catalog::work::inline(check_column_key_with_work(
         columns,
         name,
@@ -133,11 +170,11 @@ fn check_column_key(columns: &[ColumnDef], name: &str) -> Result<(), SQLError> {
     ))
 }
 
-async fn check_column_key_with_work<W: CatalogWork + Send>(
-    columns: &[ColumnDef],
+async fn check_column_key_with_work<'a, W: CatalogWork + Send>(
+    columns: &'a [ColumnDef],
     name: &str,
     input: &mut ReferenceWork<'_, '_, W>,
-) -> Result<(), SQLError> {
+) -> Result<&'a ColumnDef, SQLError> {
     input.control.check()?;
     if POSTGRES_SYSTEM_COLUMNS.contains(&name) {
         return Err(error(
@@ -156,7 +193,7 @@ async fn check_column_key_with_work<W: CatalogWork + Send>(
     if column.generated.is_some() {
         return Err(generated_column_key(name));
     }
-    Ok(())
+    Ok(column)
 }
 
 /// Captured keys retain structural column restrictions without reapplying the declaration-time volatility of their selected functions.
@@ -213,7 +250,7 @@ fn check_expression_key(
     context: &InheritanceContext<'_>,
     columns: &[ColumnDef],
     expression: &Expr,
-) -> Result<Expr, SQLError> {
+) -> Result<crate::schema::expressions::PlannedSchemaExpression, SQLError> {
     let scalar = crate::plan::ExpressionPlan::lower(expression.clone()).scalar;
     let mut referenced = BTreeSet::new();
     scalar.collect_columns(&mut referenced);
@@ -250,7 +287,7 @@ fn check_expression_key(
             "cannot use constant expression as partition key",
         ));
     }
-    Ok(planned.expression)
+    Ok(planned)
 }
 
 fn generated_column_key(name: &str) -> SQLError {

@@ -310,3 +310,21 @@ fn regcollation_matches_postgresql(#[case] provider: usize) {
         .retain(|case| case["reopen"] == true);
     crate::pg18_oracle::verify(&engine, &durable.to_string());
 }
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn row_comparisons_retain_selected_collations(
+    #[case] provider: usize,
+    #[values(
+        include_str!("../../../../tests/parity/pg18/collation_distinct_outputs.expected.json"),
+        include_str!("../../../../tests/parity/pg18/collation_window_set_keys.expected.json"),
+        include_str!("../../../../tests/parity/pg18/collation_set_operands.expected.json"),
+        include_str!("../../../../tests/parity/pg18/collation_conflict_names.expected.json"),
+    )]
+    transcript: &str,
+) {
+    crate::verify_with_reopen(provider, transcript, crate::reopen_at_marker());
+}

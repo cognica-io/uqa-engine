@@ -204,7 +204,7 @@ fn list_partitions_follow_their_smallest_value_then_null_then_default() {
             ("five".into(), list(vec![int(20), int(5)])),
             ("ten".into(), list(vec![int(10)])),
         ],
-        &[ColumnType::Integer],
+        &[test_key_type(ColumnType::Integer)],
     )
     .unwrap();
     assert_eq!(order, ["five", "ten", "fifty", "null", "default"]);
@@ -238,7 +238,7 @@ fn range_and_hash_partitions_follow_their_bounds() {
                 ),
             ),
         ],
-        &[ColumnType::Integer],
+        &[test_key_type(ColumnType::Integer)],
     )
     .unwrap();
     assert_eq!(ranges, ["first", "second", "third"]);
@@ -253,7 +253,7 @@ fn range_and_hash_partitions_follow_their_bounds() {
                 )
             })
             .collect(),
-        &[ColumnType::Integer],
+        &[test_key_type(ColumnType::Integer)],
     )
     .unwrap();
     assert_eq!(hashes, ["2_0", "2_1", "4_1", "4_3"]);
@@ -266,7 +266,7 @@ fn range_key_partition_order_retains_selected_types() {
         ("int4range", "[2,3)", "[10,11)"),
         ("int4multirange", "{[2,3)}", "{[10,11)}"),
     ] {
-        let ty = ColumnType::from_sql_name(name).unwrap();
+        let ty = test_key_type(ColumnType::from_sql_name(name).unwrap());
         for strategy in [PartitionStrategy::List, PartitionStrategy::Range] {
             let bound = |text: &str| {
                 let value = Expr::Literal(Value::Str(text.into()));
@@ -296,6 +296,7 @@ fn range_key_partition_order_retains_selected_types() {
 #[test]
 fn a_partition_tree_lists_parents_before_their_partitions_in_partition_order() {
     let partitioned = |strategy| PartitionSpec {
+        collations: Vec::new(),
         strategy,
         keys: vec![Expr::Column("a".into())],
     };
@@ -362,4 +363,10 @@ fn a_partition_tree_lists_parents_before_their_partitions_in_partition_order() {
             .collect::<Vec<_>>(),
         ["ranged", "ranged_low", "ranged_high"]
     );
+}
+
+fn test_key_type(ty: ColumnType) -> super::KeyType {
+    let collation =
+        u32::try_from(crate::catalog::type_metadata::pg_type_collation_oid(&ty)).unwrap();
+    super::KeyType { ty, collation }
 }

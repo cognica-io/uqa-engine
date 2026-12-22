@@ -121,6 +121,7 @@ fn check() -> TableCheck {
         no_inherit: true,
         partition_constraint: Some(DetachedPartitionConstraint {
             spec: PartitionSpec {
+                collations: Vec::new(),
                 strategy: PartitionStrategy::Range,
                 keys: vec![Expr::Star],
             },
@@ -200,9 +201,10 @@ fn text(bytes: &mut Vec<u8>, value: &str) {
 
 #[test]
 fn native_table_metadata_images_match_independent_wire_records() {
-    let mut checked = header(*b"UQATCK01");
+    let mut checked = header(*b"UQATCK02");
     checked.extend([0, 0, 0, 0, 1, 0, 1, 1, 15, 0, 1]);
     checked.extend(1u64.to_le_bytes());
+    checked.extend(0u64.to_le_bytes());
     checked.extend([0, 2]);
     checked.extend(1u64.to_le_bytes());
     checked.extend(1u64.to_le_bytes());
@@ -216,7 +218,7 @@ fn native_table_metadata_images_match_independent_wire_records() {
     for name in ["k", "v", "v"] {
         text(&mut keyed, name);
     }
-    let mut referenced = header(*b"UQAFKY02");
+    let mut referenced = header(*b"UQAFKY03");
     referenced.extend([0; 5]);
     text(&mut referenced, "p");
     referenced.extend([2, 3, 1, 1, 0, 1, 0, 1, 1]);
@@ -226,7 +228,7 @@ fn native_table_metadata_images_match_independent_wire_records() {
     for name in ["k", "v", "k"] {
         text(&mut referenced, name);
     }
-    let mut hierarchy = header(*b"UQATHR04");
+    let mut hierarchy = header(*b"UQATHR05");
     hierarchy.extend(1u64.to_le_bytes());
     hierarchy.extend(1u64.to_le_bytes());
     hierarchy.extend([1, 1]);
@@ -239,7 +241,14 @@ fn native_table_metadata_images_match_independent_wire_records() {
     hierarchy.extend(7i32.to_le_bytes());
     hierarchy.push(2);
     hierarchy.extend(1u64.to_le_bytes());
-    hierarchy.extend([0, 3]);
+    hierarchy.extend(1u64.to_le_bytes());
+    hierarchy.push(0);
+    hierarchy.extend(
+        u32::try_from(crate::catalog::collations::DEFAULT_COLLATION_OID)
+            .unwrap()
+            .to_le_bytes(),
+    );
+    hierarchy.extend([1, 3]);
     hierarchy.extend(8i32.to_le_bytes());
     hierarchy.extend(3i32.to_le_bytes());
     let mut removed = header(*b"UQADAT01");
@@ -264,6 +273,11 @@ fn native_table_metadata_images_match_independent_wire_records() {
                 parent_sequence_numbers: vec![7],
                 partition_access_method: Some(crate::catalog::access_methods::HEAP.oid.0),
                 partition_spec: Some(PartitionSpec {
+                    collations: vec![crate::ast::PartitionKeyCollation {
+                        oid: u32::try_from(crate::catalog::collations::DEFAULT_COLLATION_OID)
+                            .unwrap(),
+                        overrides_collation: true,
+                    }],
                     strategy: PartitionStrategy::Hash,
                     keys: vec![Expr::Star],
                 }),
@@ -315,6 +329,7 @@ fn complete_components() -> Vec<Component> {
         parent_sequence_numbers: vec![7, 3],
         partition_access_method: Some(crate::catalog::access_methods::HEAP.oid.0),
         partition_spec: Some(PartitionSpec {
+            collations: Vec::new(),
             strategy: PartitionStrategy::Range,
             keys: vec![Expr::Star, Expr::Default],
         }),
@@ -384,6 +399,7 @@ fn native_table_metadata_images_preserve_constraints_and_partition_variants() {
         ] {
             Component::Hierarchy(Box::new(TableHierarchy {
                 partition_spec: Some(PartitionSpec {
+                    collations: Vec::new(),
                     strategy,
                     keys: vec![],
                 }),

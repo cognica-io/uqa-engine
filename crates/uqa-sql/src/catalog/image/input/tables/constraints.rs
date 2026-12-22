@@ -38,7 +38,12 @@ pub fn read_table_checks_image_with_footprint(
     memory: &MemoryBudget,
     cancellation: &CancellationToken,
 ) -> Result<(Budgeted<Vec<TableCheck>>, usize), SQLError> {
-    read_list_with_footprint(reader, memory, cancellation, *b"UQATCK01")
+    read_list_with_footprint(
+        reader,
+        memory,
+        cancellation,
+        crate::catalog::image::TABLE_CHECK_MAGIC,
+    )
 }
 
 /// Reconstruct native key metadata; relation-wide key/index validation belongs to the enclosing restore.
@@ -223,7 +228,7 @@ impl ImageValue for ForeignKey {
 pub async fn read_table_checks_image_from(
     input: AsyncImageInput<'_>,
 ) -> Result<(Budgeted<Vec<TableCheck>>, usize), SQLError> {
-    read_list_from(input, *b"UQATCK01").await
+    read_list_from(input, crate::catalog::image::TABLE_CHECK_MAGIC).await
 }
 
 /// Resume ordered foreign keys on the enclosing native input without rebinding references.
