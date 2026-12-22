@@ -30,7 +30,21 @@ pub fn validate_added_key(
     relation: &AddedKeyRelation<'_>,
     key: &TableKeyConstraint,
 ) -> Result<(), SQLError> {
+    validate_added_key_with_index(relation, key, |_| Ok(()))
+}
+
+/// Resolve an adopted index name after checking the key declaration. The
+/// rename notice precedes physical index checks, including the primary
+/// key count and the index's null treatment.
+pub fn validate_added_key_with_index(
+    relation: &AddedKeyRelation<'_>,
+    key: &TableKeyConstraint,
+    prepare: impl FnOnce(crate::ast::ConstraintCatalogIdentity) -> Result<(), SQLError>,
+) -> Result<(), SQLError> {
     validate_added_key_declaration(relation.columns, key)?;
+    if let Some(index) = key.index_identity {
+        prepare(index)?;
+    }
     if key.kind == TableKeyConstraintKind::PrimaryKey {
         for name in &key.columns {
             validate_primary_key_not_null_target(relation.table, relation.columns, name)?;
@@ -47,7 +61,8 @@ pub fn validate_added_key(
                 .any(|existing| existing.kind == TableKeyConstraintKind::PrimaryKey),
         },
         key,
-    )
+    )?;
+    adoption::validate_primary_key(key)
 }
 
 /// Validate the key declaration before executing its generated NOT NULL constraints.

@@ -18,7 +18,8 @@ fn deferrable_keys_match_postgresql_through_reopen(
         include_str!("../../../../tests/parity/pg18/deferrable_key_ddl.expected.json"),
         include_str!("../../../../tests/parity/pg18/deferrable_key_conflicts.expected.json"),
         include_str!("../../../../tests/parity/pg18/deferrable_key_recovery.expected.json"),
-        include_str!("../../../../tests/parity/pg18/deferrable_key_partitions.expected.json")
+        include_str!("../../../../tests/parity/pg18/deferrable_key_partitions.expected.json"),
+        include_str!("../../../../tests/parity/pg18/foreign_key_index_columns.expected.json")
     )]
     transcript: &str,
 ) {

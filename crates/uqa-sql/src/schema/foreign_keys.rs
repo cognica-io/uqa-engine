@@ -181,6 +181,31 @@ pub fn validate_bound_foreign_key_definition_with_local_state(
     Ok(())
 }
 
+/// The referenced side of a foreign key must name each column once.
+/// Index order can differ, but expressions and included columns cannot
+/// supply a missing key attribute.
+pub struct ReferencedColumns<'a>(std::collections::BTreeSet<&'a str>);
+
+impl<'a> ReferencedColumns<'a> {
+    pub fn new(columns: &'a [String]) -> Result<Self, SQLError> {
+        let names = Self(columns.iter().map(String::as_str).collect());
+        if names.0.len() != columns.len() {
+            return Err(constraint_error(
+                "42830",
+                "foreign key referenced-columns list must not contain duplicates",
+            ));
+        }
+        Ok(names)
+    }
+
+    pub fn matches<'key>(&self, keys: impl ExactSizeIterator<Item = Option<&'key str>>) -> bool {
+        keys.len() == self.0.len()
+            && keys
+                .collect::<Option<std::collections::BTreeSet<_>>>()
+                .is_some_and(|names| names == self.0)
+    }
+}
+
 /// Match the written columns against all unique keys before diagnosing a
 /// deferrable match. A second index on the same columns can be immediate.
 fn foreign_key_target<'a>(
@@ -188,24 +213,18 @@ fn foreign_key_target<'a>(
     foreign_key: &crate::ast::ForeignKey,
     table: &str,
 ) -> Result<&'a TableKeyConstraint, SQLError> {
-    let columns = foreign_key
-        .ref_columns
-        .iter()
-        .collect::<std::collections::BTreeSet<_>>();
+    let columns = ReferencedColumns::new(&foreign_key.ref_columns)?;
     let mut deferrable = false;
-    if columns.len() == foreign_key.ref_columns.len() {
-        for key in keys {
-            if key.columns.len() != columns.len()
-                || !key.columns.iter().all(|column| columns.contains(column))
-                || (foreign_key.period && !key.without_overlaps)
-            {
-                continue;
-            }
-            if !key.deferrability.is_deferrable() {
-                return Ok(key);
-            }
-            deferrable = true;
+    for key in keys {
+        if (foreign_key.period && !key.without_overlaps)
+            || !columns.matches(key.columns.iter().map(|column| Some(column.as_str())))
+        {
+            continue;
         }
+        if !key.deferrability.is_deferrable() {
+            return Ok(key);
+        }
+        deferrable = true;
     }
     if deferrable {
         Err(constraint_error(
