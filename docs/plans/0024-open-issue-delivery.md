@@ -59,6 +59,8 @@ The final diagnostic-origin correction passes 29 independently captured PostgreS
 
 ## Validation batches
 
+The event predicate and active relation group (#1024, #1025 and #288) builds on the range and stored reference changes in [PR #1701](https://github.com/cognica-io/uqa-engine/pull/1701). The integrated source passed 518 local integration tests. All 8,168 observations across 64 PostgreSQL 18.4 transcripts matched on memory, native SQLite, SQLite KV and redb. Completion requires the owner suites, restore comparisons, review and merged checks.
+
 Keep implementation PRs in draft during local validation. A ready transition runs formatting, policy, HTTP client checks and any affected manifest audit. After a correction, verify the combined source before returning the PR to review. The push to main runs the full workspace and affected product, binding and performance checks. Confirm actual Linux and macOS work, memory and output results. For affected FDW changes verify all six configurations on the merged input.
 
 ## Additional open reports at the review
@@ -136,7 +138,7 @@ These titles preserve the initial inventory for reconciliation; the linked issue
 | [#285](https://github.com/cognica-io/uqa-engine/issues/285) | Name relations in diagnostics as PostgreSQL does instead of schema-qualified | Closed. [PR #1700](https://github.com/cognica-io/uqa-engine/pull/1700). |
 | [#286](https://github.com/cognica-io/uqa-engine/issues/286) | Implement the pg_sequence catalog | Closed. [PR #1538](https://github.com/cognica-io/uqa-engine/pull/1538). |
 | [#287](https://github.com/cognica-io/uqa-engine/issues/287) | Support CREATE TABLE ... (LIKE source ...) | Open. |
-| [#288](https://github.com/cognica-io/uqa-engine/issues/288) | Reject ALTER TABLE on a table the running statement is writing (55006) | Open. |
+| [#288](https://github.com/cognica-io/uqa-engine/issues/288) | Reject ALTER TABLE on a table the running statement is writing (55006) | Relation ownership through nested commands and trigger delivery covered by the local event tests. Delivery and merged verification remain open. |
 | [#289](https://github.com/cognica-io/uqa-engine/issues/289) | Read every datetime input form of PostgreSQL's DecodeDateTime | Open. |
 | [#290](https://github.com/cognica-io/uqa-engine/issues/290) | Stream data-modifying WITH queries to their reader as PostgreSQL does | Open. |
 | [#291](https://github.com/cognica-io/uqa-engine/issues/291) | Reject WITH on statements that rules rewrite into several queries | Closed. [PR #1266](https://github.com/cognica-io/uqa-engine/pull/1266). |
@@ -166,7 +168,7 @@ These titles preserve the initial inventory for reconciliation; the linked issue
 | [#323](https://github.com/cognica-io/uqa-engine/issues/323) | Support RAISE ... USING options | Open. |
 | [#325](https://github.com/cognica-io/uqa-engine/issues/325) | Allocate catalog OIDs in creation order | Open. |
 | [#327](https://github.com/cognica-io/uqa-engine/issues/327) | Implement event triggers | Open. |
-| [#333](https://github.com/cognica-io/uqa-engine/issues/333) | Report missing and invisible FROM-clause entries as PostgreSQL does | [PR #1700](https://github.com/cognica-io/uqa-engine/pull/1700) covers missing and invisible targets. [PR #1701](https://github.com/cognica-io/uqa-engine/pull/1701) covers same-named relations in distinct schemas, nested scopes and projected names. Open through delivery and the merged Linux and macOS checks. |
+| [#333](https://github.com/cognica-io/uqa-engine/issues/333) | Report missing and invisible FROM-clause entries as PostgreSQL does | [PR #1700](https://github.com/cognica-io/uqa-engine/pull/1700) covers missing and invisible targets. [PR #1701](https://github.com/cognica-io/uqa-engine/pull/1701) covers same-named relations in distinct schemas, nested scopes and projected names. Both changes have merged. The [Linux and macOS checks](https://github.com/cognica-io/uqa-engine/actions/runs/50894966333) are in progress. |
 | [#334](https://github.com/cognica-io/uqa-engine/issues/334) | Resolve fields of composite parameters in SQL routine bodies | Closed. [PR #1696](https://github.com/cognica-io/uqa-engine/pull/1696). |
 | [#335](https://github.com/cognica-io/uqa-engine/issues/335) | Scope PL/pgSQL declarations to their block and qualify variables by block labels | Open. |
 | [#653](https://github.com/cognica-io/uqa-engine/issues/653) | Investigate inconclusive analytical qualification on the controlled runner | Closed. The [controlled report](https://github.com/cognica-io/uqa-engine/blob/29ef9b78f/docs/design/performance.md) records all 20 comparisons. |
@@ -197,8 +199,8 @@ These titles preserve the initial inventory for reconciliation; the linked issue
 | [#1020](https://github.com/cognica-io/uqa-engine/issues/1020) | Report statement positions for analysis errors | Open. |
 | [#1021](https://github.com/cognica-io/uqa-engine/issues/1021) | Type whole-row references to scalar function sources as their scalar value | Closed. [PR #1686](https://github.com/cognica-io/uqa-engine/pull/1686). |
 | [#1023](https://github.com/cognica-io/uqa-engine/issues/1023) | Run INSERT rule actions once for a single-row VALUES list that a set-returning function expands | Closed. [PR #1266](https://github.com/cognica-io/uqa-engine/pull/1266). |
-| [#1024](https://github.com/cognica-io/uqa-engine/issues/1024) | Analyze trigger WHEN conditions in PostgreSQL's OLD and NEW namespace | Open. |
-| [#1025](https://github.com/cognica-io/uqa-engine/issues/1025) | Report PostgreSQL's diagnostics for rule WHERE conditions and resolve OLD and NEW system columns in rules | Open. |
+| [#1024](https://github.com/cognica-io/uqa-engine/issues/1024) | Analyze trigger WHEN conditions in PostgreSQL's OLD and NEW namespace | Trigger predicates and firing order covered by the local event tests. Delivery and merged verification remain open. |
+| [#1025](https://github.com/cognica-io/uqa-engine/issues/1025) | Report PostgreSQL's diagnostics for rule WHERE conditions and resolve OLD and NEW system columns in rules | Rule conditions, system attributes and dependencies covered by the local event tests. Delivery and merged verification remain open. |
 | [#1026](https://github.com/cognica-io/uqa-engine/issues/1026) | Expand function results of domains over composite types into columns in FROM | Closed. [PR #1688](https://github.com/cognica-io/uqa-engine/pull/1688). |
 | [#1027](https://github.com/cognica-io/uqa-engine/issues/1027) | Expand unnest of composite and record arrays into columns in FROM | Closed. [PR #1688](https://github.com/cognica-io/uqa-engine/pull/1688). |
 | [#1028](https://github.com/cognica-io/uqa-engine/issues/1028) | Report PostgreSQL's errors for invalid and wrongly shaped json and jsonb function arguments | Closed. [PR #1686](https://github.com/cognica-io/uqa-engine/pull/1686). |

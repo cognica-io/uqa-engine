@@ -695,14 +695,24 @@ impl Engine {
             })
     }
 
-    pub(crate) fn ensure_no_pending_trigger_events(
-        &self,
-        table: &str,
-        command: &str,
-    ) -> Result<(), SQLError> {
+    pub(crate) fn check_relation_use(&self, table: &str, command: &str) -> Result<(), SQLError> {
         let relation = RelationIdentity::from_legacy_name(table).map_err(|error| {
-            SQLError::Internal(format!("decode pending-event relation '{table}': {error}"))
+            SQLError::Internal(format!("decode relation for DDL '{table}': {error}"))
         })?;
+        if let Some(transaction) = self.current_command_counter() {
+            let (_, oid) = self.relation_lock_identity(table)?;
+            if oid.is_some_and(|oid| {
+                uqa_execution::mutation::statement_end::relation_in_use(&transaction, oid)
+            }) {
+                return Err(SQLError::Routine {
+                    sqlstate: "55006".into(),
+                    message: format!(
+                        "cannot {command} \"{}\" because it is being used by active queries in this session",
+                        relation.name
+                    ),
+                });
+            }
+        }
         if self.relation_has_pending_trigger_events(&relation) {
             return Err(SQLError::Routine {
                 sqlstate: "55006".into(),

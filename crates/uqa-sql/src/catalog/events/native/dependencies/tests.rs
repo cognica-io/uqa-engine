@@ -426,3 +426,41 @@ fn native_rule_dependencies_match_selected_routine_identity_name_and_signature()
         }
     }
 }
+
+#[test]
+fn fixed_attributes_resolve_from_the_nearest_range_without_changing_the_summary() {
+    use crate::schema::columns::SystemAttribute;
+    let resolution = namespace();
+    let inherited = EmptyCTEs(&resolution.current_user);
+    let scope = PrivilegeScope::borrowed(&Catalog, resolution.clone(), &inherited, &[]);
+    let control = ProductionControl::uncontrolled();
+    let statement = rule(
+        "SELECT s.tableoid, s.xmin, (SELECT ctid FROM public.inner_source) FROM public.source s(tableoid)",
+        None, &["public.source", "public.inner_source"], &[("public.source", "id")],
+    );
+    let plan = UnifiedPlan::lower_borrowed_for_rewrite(
+        &statement.definition.actions[0],
+        &|_: &str| false,
+        &control,
+    )
+    .unwrap();
+    let selected =
+        columns::stored_plan_columns(plan.as_plan_ref(), &statement.definition.table, &scope)
+            .unwrap();
+    let mut sources = Vec::new();
+    selected.visit_system(&mut |table, attribute| sources.push((table.to_owned(), attribute)));
+    assert_eq!(
+        sources,
+        [
+            (
+                "public.inner_source".to_owned(),
+                SystemAttribute::TupleLocation
+            ),
+            (
+                "public.source".to_owned(),
+                SystemAttribute::InsertingTransaction
+            ),
+        ]
+    );
+    validate(&statement, &Catalog, &resolution, &control).unwrap();
+}

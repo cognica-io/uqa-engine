@@ -1,0 +1,40 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "base",
+      "sql": "CREATE TABLE events (a int)"
+    },
+    {
+      "id": "sink",
+      "sql": "CREATE TABLE sink (x int)"
+    },
+    {
+      "id": "upper",
+      "sql": "CREATE RULE r1 AS ON INSERT TO events DO ALSO INSERT INTO sink SELECT \"NEW\".a"
+    },
+    {
+      "id": "upperwhen",
+      "sql": "CREATE RULE r2 AS ON INSERT TO events WHERE (\"NEW\".a > 3) DO ALSO NOTHING"
+    },
+    {
+      "id": "lower",
+      "sql": "CREATE RULE r3 AS ON INSERT TO events DO ALSO INSERT INTO sink SELECT \"new\".a"
+    },
+    {
+      "id": "quoted",
+      "sql": "CREATE RULE r4 AS ON INSERT TO events DO ALSO INSERT INTO sink SELECT \"NEW\".a FROM (VALUES (9)) AS \"NEW\"(a)"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO events VALUES (7)"
+    },
+    {
+      "id": "rows",
+      "sql": "SELECT x FROM sink ORDER BY x"
+    }
+  ]
+}

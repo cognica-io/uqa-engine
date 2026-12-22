@@ -333,9 +333,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             return Ok(Some(value));
         }
         if self.schema_expression.schema_expression().is_some() {
-            if let Some(qualifier) = expression.reference_qualifier() {
-                if !input.has_qualifier(qualifier) {
-                    return Err(input.unknown_qualifier(qualifier, None));
+            if let Some((namespace, qualifier)) = expression.reference_range() {
+                if !input.has_range(namespace, qualifier) {
+                    return Err(input.unknown_range(namespace, qualifier, None));
                 }
             }
         }

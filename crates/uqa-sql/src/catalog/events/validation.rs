@@ -54,14 +54,10 @@ pub(crate) async fn validate_trigger_function_with_work(
     Ok(())
 }
 
-pub struct TriggerConditionTypeResolver<'a> {
-    pub columns: &'a [crate::ast::ColumnDef],
-}
-
 pub struct RuleRowTypeResolver<'a> {
     pub columns: &'a [crate::ast::ColumnDef],
     pub event: RuleEvent,
-    condition: bool,
+    system_columns: bool,
     referenced_rows: (bool, bool),
 }
 
@@ -88,15 +84,17 @@ impl VariableResolver for RuleConditionNameResolver<'_> {
     }
 
     fn rewrite_name(&mut self, name: &str) -> Result<Option<Expr>, SQLError> {
-        if !self.columns.iter().any(|column| column.name == name) {
-            if name.eq_ignore_ascii_case("old") || name.eq_ignore_ascii_case("new") {
+        if !self.columns.iter().any(|column| column.name == name)
+            && crate::schema::columns::SystemAttribute::row_attribute(name).is_none()
+        {
+            if super::TriggerInput::resolve(name).is_some() {
                 return Ok(None);
             }
             return Err(SQLError::UnknownColumn(name.to_string()));
         }
         let qualifier = match self.event {
-            RuleEvent::Insert => "new",
-            RuleEvent::Delete => "old",
+            RuleEvent::Insert => super::TriggerInput::New.qualifier(),
+            RuleEvent::Delete => super::TriggerInput::Old.qualifier(),
             RuleEvent::Update => return Err(SQLError::AmbiguousColumn(name.to_string())),
             RuleEvent::Select => return Ok(None),
         };
@@ -105,85 +103,51 @@ impl VariableResolver for RuleConditionNameResolver<'_> {
 }
 
 pub(crate) fn unavailable_rule_row(event: RuleEvent, qualifier: &str) -> bool {
-    match qualifier {
-        "old" => matches!(event, RuleEvent::Insert | RuleEvent::Select),
-        "new" => matches!(event, RuleEvent::Delete | RuleEvent::Select),
-        _ => false,
-    }
+    super::TriggerInput::resolve(qualifier).is_some_and(|input| !input.visible(event))
 }
 
 impl<'a> RuleRowTypeResolver<'a> {
-    pub fn for_condition(columns: &'a [crate::ast::ColumnDef], event: RuleEvent) -> Self {
+    pub fn for_action(columns: &'a [crate::ast::ColumnDef], event: RuleEvent) -> Self {
         Self {
             columns,
             event,
-            condition: true,
+            system_columns: false,
             referenced_rows: (false, false),
         }
     }
 
-    pub fn for_action(columns: &'a [crate::ast::ColumnDef], event: RuleEvent) -> Self {
-        Self {
-            condition: false,
-            ..Self::for_condition(columns, event)
-        }
+    pub(crate) fn on_relation(mut self, kind: crate::catalog::resolution::RelationKind) -> Self {
+        self.system_columns = kind.has_system_columns();
+        self
     }
 
     pub fn validate_event_references(&self) -> Result<(), SQLError> {
         let (old, new) = self.referenced_rows;
-        for (referenced, qualifier) in [(old, "old"), (new, "new")] {
-            if referenced && unavailable_rule_row(self.event, qualifier) {
-                return Err(SQLError::Routine {
-                    sqlstate: "42P17".into(),
-                    message: format!(
-                        "ON {} rule cannot use {}",
-                        self.event.sql_name(),
-                        qualifier.to_ascii_uppercase()
-                    ),
-                });
+        for (referenced, input) in [
+            (old, super::TriggerInput::Old),
+            (new, super::TriggerInput::New),
+        ] {
+            if referenced {
+                input.check_rule(self.event)?;
             }
         }
         Ok(())
     }
 
-    fn validate_row_qualifier(&mut self, qualifier: &str) -> Result<bool, SQLError> {
-        if !matches!(qualifier, "old" | "new") {
-            return Ok(false);
+    fn reference_row(&mut self, qualifier: &str) -> bool {
+        match super::TriggerInput::resolve(qualifier) {
+            Some(super::TriggerInput::Old) => self.referenced_rows.0 = true,
+            Some(super::TriggerInput::New) => self.referenced_rows.1 = true,
+            None => return false,
         }
-        if self.condition && unavailable_rule_row(self.event, qualifier) {
-            return Err(
-                crate::semantics::rules::action_binding::invalid_rule_relation_reference(qualifier),
-            );
-        }
-        self.referenced_rows.0 |= qualifier == "old";
-        self.referenced_rows.1 |= qualifier == "new";
-        Ok(true)
-    }
-
-    fn record_definition(
-        &mut self,
-        qualifier: &str,
-        column: &str,
-    ) -> Result<Option<&crate::ast::ColumnDef>, SQLError> {
-        if !self.validate_row_qualifier(qualifier)? {
-            return Ok(None);
-        }
-        let definition = self
-            .columns
-            .iter()
-            .find(|definition| definition.name == column)
-            .ok_or_else(|| SQLError::unknown_qualified_column(qualifier, column))?;
-        Ok(Some(definition))
+        true
     }
 }
 
 impl VariableResolver for RuleRowTypeResolver<'_> {
     fn resolve_name(&mut self, name: &str) -> Result<Option<ResolvedVariable>, SQLError> {
-        if self.condition && unavailable_rule_row(self.event, name) {
-            return Err(SQLError::UnknownColumn(name.into()));
-        }
         Ok(self
-            .validate_row_qualifier(name)?
+            .reference_row(name)
             .then(|| ResolvedVariable::untyped(Value::Record(Vec::new().into()))))
     }
 
@@ -192,13 +156,25 @@ impl VariableResolver for RuleRowTypeResolver<'_> {
         qualifier: &str,
         column: &str,
     ) -> Result<Option<ResolvedVariable>, SQLError> {
-        Ok(self
-            .record_definition(qualifier, column)?
-            .map(|definition| ResolvedVariable {
-                collation_oid: definition.collation_oid,
-                value: Value::Null,
-                declared_type: Some(definition.ty.catalog_name()),
-            }))
+        if !self.reference_row(qualifier) {
+            return Ok(None);
+        }
+        let (ty, collation_oid) =
+            if let Some(definition) = self.columns.iter().find(|c| c.name == column) {
+                (&definition.ty, definition.collation_oid)
+            } else if let Some(attribute) =
+                crate::schema::columns::SystemAttribute::row_attribute(column)
+                    .filter(|_| self.system_columns)
+            {
+                (attribute.column_type(), None)
+            } else {
+                return Err(SQLError::unknown_qualified_column(qualifier, column));
+            };
+        Ok(Some(ResolvedVariable {
+            collation_oid,
+            value: Value::Null,
+            declared_type: Some(ty.catalog_name()),
+        }))
     }
 
     fn resolve_param(&mut self, _index: usize) -> Result<Option<ResolvedVariable>, SQLError> {
@@ -207,45 +183,8 @@ impl VariableResolver for RuleRowTypeResolver<'_> {
 
     fn rewrite_qualified_whole_row(&mut self, qualifier: &str) -> Result<Option<Expr>, SQLError> {
         Ok(self
-            .validate_row_qualifier(qualifier)?
+            .reference_row(qualifier)
             .then(|| Expr::Literal(Value::Record(Vec::new().into()))))
-    }
-}
-
-impl VariableResolver for TriggerConditionTypeResolver<'_> {
-    fn resolve_name(&mut self, _name: &str) -> Result<Option<ResolvedVariable>, SQLError> {
-        Ok(None)
-    }
-
-    fn resolve_qualified(
-        &mut self,
-        qualifier: &str,
-        column: &str,
-    ) -> Result<Option<ResolvedVariable>, SQLError> {
-        if !qualifier.eq_ignore_ascii_case("old") && !qualifier.eq_ignore_ascii_case("new") {
-            return Ok(None);
-        }
-        Ok(self
-            .columns
-            .iter()
-            .find(|definition| definition.name == column)
-            .map(|definition| ResolvedVariable {
-                collation_oid: definition.collation_oid,
-                value: Value::Null,
-                declared_type: Some(definition.ty.catalog_name()),
-            }))
-    }
-
-    fn resolve_param(&mut self, _index: usize) -> Result<Option<ResolvedVariable>, SQLError> {
-        Ok(None)
-    }
-}
-
-pub fn is_boolean_type(ty: &ColumnType) -> bool {
-    match ty {
-        ColumnType::Boolean => true,
-        ColumnType::Domain { base, .. } => is_boolean_type(base),
-        _ => false,
     }
 }
 
@@ -322,119 +261,66 @@ pub fn validate_rule_returning_shape(
     Ok(())
 }
 
-/// Reject the references `PostgreSQL` reports while it analyzes a trigger WHEN condition: subqueries, unqualified columns and names that are not columns of OLD or NEW.
-pub fn validate_trigger_condition_names(
-    columns: &[crate::ast::ColumnDef],
-    condition: &Expr,
-) -> Result<(), SQLError> {
-    if condition.any_node(&|node| {
-        matches!(
-            node,
-            Expr::ScalarSubquery(_)
-                | Expr::Exists { .. }
-                | Expr::InSubquery { .. }
-                | Expr::QuantifiedSubquery { .. }
-        )
-    }) {
-        return Err(SQLError::Routine {
-            sqlstate: "0A000".into(),
-            message: "cannot use subquery in trigger WHEN condition".into(),
-        });
-    }
-    if condition.any_node(&|node| matches!(node, Expr::Column(_))) {
-        return Err(SQLError::Routine {
-            sqlstate: "42P01".into(),
-            message: "trigger WHEN condition must qualify row columns with OLD or NEW".into(),
-        });
-    }
-    let invalid_qualified_reference = std::cell::RefCell::new(None);
-    let _ = condition.any_node(&|node| {
-        let Expr::QualifiedColumn { qualifier, column } = node else {
-            return false;
-        };
-        if !qualifier.eq_ignore_ascii_case("old") && !qualifier.eq_ignore_ascii_case("new") {
-            *invalid_qualified_reference.borrow_mut() = Some(format!("{qualifier}.{column}"));
-            return true;
-        }
-        if !columns.iter().any(|definition| definition.name == *column) {
-            *invalid_qualified_reference.borrow_mut() = Some(column.to_string());
-            return true;
-        }
-        false
-    });
-    if let Some(reference) = invalid_qualified_reference.into_inner() {
-        return Err(SQLError::UnknownColumn(reference));
-    }
-    Ok(())
-}
-
-/// Reject the OLD and NEW references a trigger cannot supply, which `PostgreSQL` checks after it has analyzed the whole WHEN condition.
+/// Check the bound variables only after the entire predicate has a Boolean type.
 pub fn validate_trigger_condition_rows(
     definition: &CreateTrigger,
     columns: &[crate::ast::ColumnDef],
     condition: &Expr,
 ) -> Result<(), SQLError> {
-    let references_old = condition.any_node(&|node| {
-        matches!(node, Expr::QualifiedColumn { qualifier, .. } if qualifier.eq_ignore_ascii_case("old"))
-    });
-    let references_new = condition.any_node(&|node| {
-        matches!(node, Expr::QualifiedColumn { qualifier, .. } if qualifier.eq_ignore_ascii_case("new"))
-    });
-    if !definition.row && (references_old || references_new) {
-        return Err(SQLError::Routine {
-            sqlstate: "42P17".into(),
-            message: "statement trigger's WHEN condition cannot reference column values".into(),
-        });
-    }
-    if references_old && definition.events.contains(&TriggerEvent::Insert) {
-        return Err(SQLError::Routine {
-            sqlstate: "42P17".into(),
-            message: "INSERT trigger's WHEN condition cannot reference OLD values".into(),
-        });
-    }
-    if references_new && definition.events.contains(&TriggerEvent::Delete) {
-        return Err(SQLError::Routine {
-            sqlstate: "42P17".into(),
-            message: "DELETE trigger's WHEN condition cannot reference NEW values".into(),
-        });
-    }
-    if definition.timing == TriggerTiming::Before && references_new {
-        let generated = columns
-            .iter()
-            .filter(|column| column.generated.is_some())
-            .map(|column| column.name.as_str())
-            .collect::<std::collections::BTreeSet<_>>();
-        if condition.any_node(&|node| {
-            matches!(
-                node,
-                Expr::QualifiedColumn { qualifier, column }
-                    if qualifier.eq_ignore_ascii_case("new")
-                        && generated.contains(column.as_str())
-            )
-        }) {
+    use super::{TriggerField, TriggerInput, TriggerPredicate};
+    for reference in TriggerPredicate::bind(condition)?.references() {
+        let forbidden = if !definition.row {
+            Some("statement trigger's WHEN condition cannot reference column values")
+        } else if reference.input == TriggerInput::Old
+            && definition.events.contains(&TriggerEvent::Insert)
+        {
+            Some("INSERT trigger's WHEN condition cannot reference OLD values")
+        } else if reference.input == TriggerInput::New
+            && definition.events.contains(&TriggerEvent::Delete)
+        {
+            Some("DELETE trigger's WHEN condition cannot reference NEW values")
+        } else {
+            None
+        };
+        if let Some(message) = forbidden {
             return Err(SQLError::Routine {
                 sqlstate: "42P17".into(),
-                message: "BEFORE trigger's WHEN condition cannot reference NEW generated columns"
-                    .into(),
+                message: message.into(),
             });
         }
+        if definition.timing != TriggerTiming::Before || reference.input != TriggerInput::New {
+            continue;
+        }
+        let detail = match &reference.field {
+            TriggerField::System(_) => {
+                return Err(SQLError::Routine {
+                    sqlstate: "0A000".into(),
+                    message: "BEFORE trigger's WHEN condition cannot reference NEW system columns"
+                        .into(),
+                })
+            }
+            TriggerField::Whole if columns.iter().any(|column| column.generated.is_some()) => {
+                "A whole-row reference is used and the table contains generated columns."
+                    .to_string()
+            }
+            TriggerField::Declared(name)
+                if columns
+                    .iter()
+                    .any(|column| column.name == *name && column.generated.is_some()) =>
+            {
+                format!("Column \"{name}\" is a generated column.")
+            }
+            _ => continue,
+        };
+        return Err(SQLError::Diagnostic {
+            sqlstate: "42P17".into(),
+            message: "BEFORE trigger's WHEN condition cannot reference NEW generated columns"
+                .into(),
+            detail: Some(detail),
+            hint: None,
+        });
     }
     Ok(())
-}
-
-pub fn first_invalid_rule_condition_qualifier(condition: &Expr) -> Option<String> {
-    let invalid = std::cell::RefCell::new(None);
-    let _ = condition.any_node(&|node| {
-        let Expr::QualifiedColumn { qualifier, .. } = node else {
-            return false;
-        };
-        if qualifier.eq_ignore_ascii_case("old") || qualifier.eq_ignore_ascii_case("new") {
-            return false;
-        }
-        *invalid.borrow_mut() = Some(qualifier.clone());
-        true
-    });
-    invalid.into_inner()
 }
 
 fn invalid_rule_cte_reference(qualifier: &str) -> SQLError {
@@ -459,8 +345,7 @@ fn invalid_rule_set_operation_reference() -> SQLError {
 pub(super) use crate::semantics::rules::action_binding::invalid_rule_relation_reference;
 
 fn rule_pseudo_relation_name(name: &str) -> Option<String> {
-    (name.eq_ignore_ascii_case("old") || name.eq_ignore_ascii_case("new"))
-        .then(|| name.to_ascii_lowercase())
+    super::TriggerInput::resolve(name).map(|input| input.qualifier().to_owned())
 }
 
 fn first_rule_pseudo_relation_in_from(from: &FromClause) -> Option<String> {

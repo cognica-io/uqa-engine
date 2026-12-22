@@ -284,7 +284,7 @@ fn reads_mark(attribute: SystemAttribute) -> bool {
     )
 }
 
-fn tuple_value(attribute: SystemAttribute, metadata: DocumentMetadata) -> Value {
+pub(crate) fn tuple_value(attribute: SystemAttribute, metadata: DocumentMetadata) -> Value {
     match attribute {
         SystemAttribute::InsertingTransaction => metadata
             .tuple_xmin()

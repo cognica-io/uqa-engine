@@ -136,7 +136,7 @@ impl TypeRewrites {
             context
                 .constraints
                 .access
-                .ensure_no_pending_events(&relation.table, "ALTER TABLE")?;
+                .check_relation_use(&relation.table, "ALTER TABLE")?;
             let prepared = relation
                 .prepared
                 .remove(&position)

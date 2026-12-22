@@ -11,6 +11,29 @@ use super::super::{
     lineage::relation_lineage, ownership::Columns, CTEScope, QueryPlan, Required, SourceLineage,
 };
 use super::ColumnDependencies;
+use crate::schema::columns::SystemAttribute;
+
+/// Persisted summaries enumerate declared fields. System attributes are fixed
+/// by the relation kind, so `pg_depend` derives their numbers from the same
+/// bound scopes without extending the serialized summary.
+pub(crate) struct StoredColumns(Required);
+
+impl StoredColumns {
+    fn declared(
+        self,
+        scope: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
+    ) -> Result<ColumnDependencies, SQLError> {
+        super::by_relation(self.0, scope, |column| column.attribute.is_none())
+    }
+
+    pub(crate) fn visit_system(&self, visit: &mut impl FnMut(&str, SystemAttribute)) {
+        for source in &self.0.columns {
+            if let Some(attribute) = source.attribute {
+                visit(&source.table, attribute);
+            }
+        }
+    }
+}
 use crate::{
     plan::{CTEPlan, CTEPlanBody, PlanRef, ProjectionPlan},
     SQLError, ScalarExpr,
@@ -24,6 +47,15 @@ pub fn stored_plan(
     event_relation: &str,
     scope: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
 ) -> Result<ColumnDependencies, SQLError> {
+    let selected = stored_plan_columns(plan, event_relation, scope)?;
+    selected.declared(scope)
+}
+
+pub(crate) fn stored_plan_columns(
+    plan: PlanRef<'_>,
+    event_relation: &str,
+    scope: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
+) -> Result<StoredColumns, SQLError> {
     let mut scope = scope.reborrow()?;
     scope.purpose = AnalysisPurpose::StoredDependencies;
     scope
@@ -38,7 +70,7 @@ pub fn stored_plan(
         &mut SourceLineage::default(),
         &mut required,
     )?;
-    super::by_relation(required, &scope)
+    Ok(StoredColumns(required))
 }
 
 /// Analyze captured source syntax without binding constants, functions or row identities again.
@@ -48,6 +80,16 @@ pub fn stored_expression(
     event_relation: &str,
     scope: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
 ) -> Result<ColumnDependencies, SQLError> {
+    let selected = stored_expression_columns(expression, subqueries, event_relation, scope)?;
+    selected.declared(scope)
+}
+
+pub(crate) fn stored_expression_columns(
+    expression: &ScalarExpr,
+    subqueries: &[QueryPlan],
+    event_relation: &str,
+    scope: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
+) -> Result<StoredColumns, SQLError> {
     let mut scope = scope.reborrow()?;
     scope.purpose = AnalysisPurpose::StoredDependencies;
     scope
@@ -64,7 +106,7 @@ pub fn stored_expression(
         &mut SourceLineage::default(),
         &mut required,
     )?;
-    super::by_relation(required, &scope)
+    Ok(StoredColumns(required))
 }
 
 fn event_scope(

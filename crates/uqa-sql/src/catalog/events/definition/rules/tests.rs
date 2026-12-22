@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::catalog::events::definition::tests::fixtures::Catalog;
+use uqa_core::Value;
 
 fn collated_catalog() -> Catalog {
     let mut table = crate::binding::fixture::builtin_table(
@@ -78,7 +79,7 @@ fn rule_conditions_reject_set_returning_calls_only_when_created() {
             .validate_rule_condition(
                 &mut condition,
                 columns,
-                rule.event,
+                (&rule.table, rule.event, RelationKind::Table),
                 None,
                 None,
                 RelationLookupMode::Dynamic,
@@ -96,7 +97,7 @@ fn rule_conditions_reject_set_returning_calls_only_when_created() {
             .validate_rule_condition(
                 &mut condition,
                 columns,
-                rule.event,
+                (&rule.table, rule.event, RelationKind::Table),
                 None,
                 None,
                 RelationLookupMode::Bound,

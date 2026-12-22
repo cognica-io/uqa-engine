@@ -33,7 +33,7 @@ fn rule_event_namespaces_match_postgresql_diagnostics() {
                 .validate_rule_condition(
                     &mut condition,
                     columns,
-                    rule.event,
+                    (&rule.table, rule.event, RelationKind::Table),
                     None,
                     None,
                     RelationLookupMode::Dynamic,
@@ -46,6 +46,7 @@ fn rule_event_namespaces_match_postgresql_diagnostics() {
                     &mut action,
                     columns,
                     rule.event,
+                    RelationKind::Table,
                     RelationLookupMode::Dynamic,
                 )
                 .map(drop)

@@ -7,6 +7,7 @@
 //! Scope-aware checks for rule-action target aliases that collide with OLD or NEW.
 
 use crate::ast::{Expr, Statement};
+use crate::catalog::events::TriggerInput;
 use crate::plpgsql::{ResolvedVariable, VariableResolver};
 use crate::SQLError;
 
@@ -31,7 +32,7 @@ pub(super) fn event_field_reference<'a>(
     let (Expr::Column(qualifier) | Expr::QualifiedStar(qualifier)) = row else {
         return None;
     };
-    if !matches!(qualifier.as_str(), "old" | "new")
+    if TriggerInput::resolve(qualifier).is_none()
         || scope.qualifier_is_shadowed(qualifier)
         || matches!(row, Expr::Column(_)) && scope.column_is_shadowed(qualifier)
     {

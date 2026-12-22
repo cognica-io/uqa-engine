@@ -165,7 +165,7 @@ pub(super) fn prepare(
     for target in subtree {
         context
             .constraint_access
-            .ensure_no_pending_events(target, "ALTER TABLE")?;
+            .check_relation_use(target, "ALTER TABLE")?;
     }
     let child_ids: BTreeSet<_> = context
         .catalog

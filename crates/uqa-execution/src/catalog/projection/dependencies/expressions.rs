@@ -184,11 +184,10 @@ impl ExpressionReferences<'_> {
                     }
                 }
                 ColumnScope::Trigger(oid, relation) => {
-                    let transition = qualifier.as_deref().is_some_and(|qualifier| {
-                        qualifier.eq_ignore_ascii_case("new")
-                            || qualifier.eq_ignore_ascii_case("old")
-                    });
-                    if let (true, Some(column)) = (transition, relation.column_number(&name)) {
+                    let input = qualifier
+                        .as_deref()
+                        .and_then(uqa_sql::catalog::events::TriggerInput::resolve);
+                    if let (Some(_), Some(column)) = (input, relation.column_number(&name)) {
                         references.add_column(oid, column);
                     }
                 }

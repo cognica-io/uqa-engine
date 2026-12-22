@@ -20,6 +20,9 @@ use uqa_core::memory::{OwnedMap, Produced, ProductionControl};
 
 mod conditions;
 mod mutation;
+mod system;
+use crate::catalog::events::TriggerInput;
+pub(super) use system::SystemInputs;
 
 struct RuleColumnTemplate {
     name: String,
@@ -35,6 +38,7 @@ pub struct RuleInputColumns {
 pub struct OwnedRuleQueryResolver {
     table: Produced<String>,
     columns: Produced<Vec<RuleColumnTemplate>>,
+    system: SystemInputs,
     pub expressions: OwnedInputProjections,
 }
 
@@ -46,6 +50,7 @@ impl OwnedRuleQueryResolver {
     pub fn reserved_bytes(&self) -> usize {
         self.table.reserved_bytes()
             + self.columns.reserved_bytes()
+            + self.system.reserved_bytes()
             + self.expressions.allocated_bytes()
             + self
                 .expressions
@@ -175,6 +180,7 @@ impl OwnedRuleQueryResolver {
         let columns = output.finish(columns)?;
         Ok(Self {
             table: control.copy_text(&insert.table)?,
+            system: SystemInputs::Insert,
             columns,
             expressions,
         })
@@ -358,10 +364,10 @@ impl VariableResolver for OwnedRuleQueryResolver {
         };
         let expression = match reference {
             RewriteReference::Name(name) | RewriteReference::WholeRow(name) => {
-                let new = name.eq_ignore_ascii_case("new");
-                if !new && !name.eq_ignore_ascii_case("old") {
+                let Some(input) = TriggerInput::resolve(name) else {
                     return Ok(None);
-                }
+                };
+                let new = input == TriggerInput::New;
                 let mut items = output.vector(self.columns.len())?;
                 for column in &*self.columns {
                     items.push(selected(column, new)?)?;
@@ -373,15 +379,18 @@ impl VariableResolver for OwnedRuleQueryResolver {
                 }
             }
             RewriteReference::Qualified { qualifier, column } => {
-                let new = qualifier.eq_ignore_ascii_case("new");
-                if !new && !qualifier.eq_ignore_ascii_case("old") {
+                let Some(input) = TriggerInput::resolve(qualifier) else {
                     return Ok(None);
-                }
-                let selected_column = self
-                    .columns
-                    .iter()
-                    .find(|value| value.name == column)
-                    .ok_or_else(|| SQLError::UnknownColumn(format!("{qualifier}.{column}")))?;
+                };
+                let new = input == TriggerInput::New;
+                let Some(selected_column) = self.columns.iter().find(|value| value.name == column)
+                else {
+                    return self
+                        .system
+                        .expression(column, control)?
+                        .map(Some)
+                        .ok_or_else(|| SQLError::unknown_qualified_column(qualifier, column));
+                };
                 selected(selected_column, new)?
             }
             RewriteReference::Parameter(_) | RewriteReference::Internal(_) => return Ok(None),

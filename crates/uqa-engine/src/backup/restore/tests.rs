@@ -450,6 +450,7 @@ mod routine_bodies;
 mod routine_declarations;
 mod routine_types;
 mod row_security;
+mod rule_attributes;
 mod rule_bindings;
 mod scalar_overloads;
 mod scalar_sources;

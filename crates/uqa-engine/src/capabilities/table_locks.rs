@@ -27,13 +27,20 @@ use uqa_sql::{
 
 impl Engine {
     pub(crate) fn sql_relation_lock_key(&self, name: &str) -> Result<u64, SQLError> {
+        self.relation_lock_identity(name).map(|(key, _)| key)
+    }
+
+    pub(crate) fn relation_lock_identity(
+        &self,
+        name: &str,
+    ) -> Result<(u64, Option<u32>), SQLError> {
         let relation =
             uqa_core::RelationIdentity::from_legacy_name(name).map_err(SQLError::Internal)?;
         if let Some(oid) = self
             .table_relation_oid(&relation)
             .or_else(|| uqa_sql::catalog::system_relation_oid(&relation.schema, &relation.name))
         {
-            return Ok(self.row_locks.relation_oid_key(oid));
+            return Ok((self.row_locks.relation_oid_key(oid), Some(oid)));
         }
         let catalog = self.catalog_execution();
         let mut resolution = catalog.session.relation_name_resolution();
@@ -44,10 +51,11 @@ impl Engine {
             &relation.qualified_name(),
             &ProductionControl::uncontrolled(),
         )?;
-        Ok(oid.map_or_else(
+        let key = oid.map_or_else(
             || self.row_locks.table_key(name),
             |oid| self.row_locks.relation_oid_key(oid),
-        ))
+        );
+        Ok((key, oid))
     }
 
     fn table_relation_oid(&self, relation: &uqa_core::RelationIdentity) -> Option<u32> {

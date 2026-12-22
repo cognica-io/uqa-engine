@@ -1,0 +1,395 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE booked(id int PRIMARY KEY, val int);",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_table"
+    },
+    {
+      "sql": "CREATE TABLE changes(kind text, entity int);",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "audit"
+    },
+    {
+      "sql": "CREATE RULE update_xmin AS ON UPDATE TO booked WHERE NEW.xmin IS NOT NULL DO ALSO INSERT INTO changes VALUES ('update_xmin',NEW.id);",
+      "command_tags": [
+        "CREATE RULE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "update_xmin"
+    },
+    {
+      "sql": "CREATE RULE match_xmin AS ON UPDATE TO booked WHERE OLD.xmin = NEW.xmin DO ALSO INSERT INTO changes VALUES ('match_xmin',NEW.id);",
+      "command_tags": [
+        "CREATE RULE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "match_xmin"
+    },
+    {
+      "sql": "CREATE RULE old_rel AS ON UPDATE TO booked WHERE OLD.tableoid IS NOT NULL DO ALSO INSERT INTO changes VALUES ('old_rel',NEW.id);",
+      "command_tags": [
+        "CREATE RULE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "old_rel"
+    },
+    {
+      "sql": "CREATE RULE match_ctid AS ON UPDATE TO booked WHERE OLD.ctid = NEW.ctid DO ALSO INSERT INTO changes VALUES ('match_ctid',NEW.id);",
+      "command_tags": [
+        "CREATE RULE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "match_ctid"
+    },
+    {
+      "sql": "CREATE RULE match_oid AS ON UPDATE TO booked WHERE OLD.tableoid = NEW.tableoid DO ALSO INSERT INTO changes VALUES ('match_oid',NEW.id);",
+      "command_tags": [
+        "CREATE RULE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "match_oid"
+    },
+    {
+      "sql": "CREATE RULE old_field AS ON UPDATE TO booked WHERE OLD IS DISTINCT FROM NEW DO ALSO INSERT INTO changes VALUES ('old_field',NEW.id);",
+      "command_tags": [
+        "CREATE RULE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "old_field"
+    },
+    {
+      "sql": "CREATE RULE change AS ON UPDATE TO booked WHERE NEW.* IS DISTINCT FROM OLD.* DO ALSO INSERT INTO changes VALUES ('change',NEW.id);",
+      "command_tags": [
+        "CREATE RULE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "change"
+    },
+    {
+      "sql": "CREATE RULE deleted AS ON DELETE TO booked DO ALSO INSERT INTO changes SELECT 'deleted',OLD.id WHERE OLD.xmin IS NOT NULL;",
+      "command_tags": [
+        "CREATE RULE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "delete_rule"
+    },
+    {
+      "sql": "CREATE RULE inserted AS ON INSERT TO booked WHERE NEW.xmin IS NOT NULL DO ALSO INSERT INTO changes VALUES ('inserted',NEW.id);",
+      "command_tags": [
+        "CREATE RULE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ins_rule"
+    },
+    {
+      "sql": "INSERT INTO booked VALUES (1,2),(3,4),(5,NULL);",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "UPDATE booked SET val = 2;",
+      "command_tags": [
+        "UPDATE 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "modify"
+    },
+    {
+      "sql": "SELECT kind,entity FROM changes ORDER BY kind,entity;",
+      "command_tags": [
+        "SELECT 19"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "kind",
+            "entity"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "change",
+              "3"
+            ],
+            [
+              "change",
+              "5"
+            ],
+            [
+              "match_ctid",
+              "1"
+            ],
+            [
+              "match_ctid",
+              "3"
+            ],
+            [
+              "match_ctid",
+              "5"
+            ],
+            [
+              "match_oid",
+              "1"
+            ],
+            [
+              "match_oid",
+              "3"
+            ],
+            [
+              "match_oid",
+              "5"
+            ],
+            [
+              "match_xmin",
+              "1"
+            ],
+            [
+              "match_xmin",
+              "3"
+            ],
+            [
+              "match_xmin",
+              "5"
+            ],
+            [
+              "old_field",
+              "3"
+            ],
+            [
+              "old_field",
+              "5"
+            ],
+            [
+              "old_rel",
+              "1"
+            ],
+            [
+              "old_rel",
+              "3"
+            ],
+            [
+              "old_rel",
+              "5"
+            ],
+            [
+              "update_xmin",
+              "1"
+            ],
+            [
+              "update_xmin",
+              "3"
+            ],
+            [
+              "update_xmin",
+              "5"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "observed"
+    },
+    {
+      "sql": "DELETE FROM changes;",
+      "command_tags": [
+        "DELETE 19"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "clear"
+    },
+    {
+      "sql": "DELETE FROM booked WHERE id=3;",
+      "command_tags": [
+        "DELETE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT kind,entity FROM changes ORDER BY kind,entity;",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "kind",
+            "entity"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "deleted",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "again"
+    }
+  ]
+}

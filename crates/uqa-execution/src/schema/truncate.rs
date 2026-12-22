@@ -19,11 +19,7 @@ pub trait TruncateAccess {
     fn ensure_truncate_privilege(&self, table: &str) -> Result<(), SQLError>;
 }
 pub trait TruncateTriggers {
-    fn ensure_no_pending_trigger_events(
-        &self,
-        table: &str,
-        operation: &str,
-    ) -> Result<(), SQLError>;
+    fn check_relation_use(&self, table: &str, operation: &str) -> Result<(), SQLError>;
     fn fire_statement_trigger(&self, table: &str, timing: TriggerTiming) -> Result<(), SQLError>;
 }
 pub trait TruncateStorage {
@@ -35,6 +31,10 @@ pub trait TruncateStorage {
 }
 pub type TruncateWrite<'a> = Box<dyn FnOnce(&TruncateContext<'_>) -> Result<(), SQLError> + 'a>;
 pub trait TruncateTransactions {
+    fn open_targets(
+        &self,
+        tables: &[String],
+    ) -> Result<crate::mutation::statement_end::RunningStatement, SQLError>;
     fn transaction_depth(&self) -> usize;
     fn with_transaction(&self, operation: TruncateWrite<'_>) -> Result<(), SQLError>;
 }
@@ -68,9 +68,7 @@ pub fn execute(
         context.access.ensure_truncate_privilege(table)?;
     }
     for table in &targets.trigger_order {
-        context
-            .triggers
-            .ensure_no_pending_trigger_events(table, "TRUNCATE")?;
+        context.triggers.check_relation_use(table, "TRUNCATE")?;
     }
     if !cascade {
         validate_truncate_references(context.catalog, &targets)?;
@@ -90,6 +88,7 @@ fn run_truncate(
     targets: &TruncateTargets,
     restart_identity: bool,
 ) -> Result<(), SQLError> {
+    let _statement = context.transactions.open_targets(&targets.trigger_order)?;
     for table in &targets.trigger_order {
         context
             .triggers

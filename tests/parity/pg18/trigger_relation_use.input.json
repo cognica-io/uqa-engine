@@ -1,0 +1,108 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "t",
+      "sql": "CREATE TABLE t(id integer PRIMARY KEY)"
+    },
+    {
+      "id": "rows",
+      "sql": "INSERT INTO t VALUES(1)"
+    },
+    {
+      "id": "fn",
+      "sql": "CREATE FUNCTION change_table() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ALTER TABLE t ADD COLUMN b int; RETURN NEW; END $$"
+    },
+    {
+      "id": "s0",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "tr0",
+      "sql": "CREATE TRIGGER run BEFORE INSERT ON t FOR EACH ROW EXECUTE FUNCTION change_table()"
+    },
+    {
+      "id": "try0",
+      "sql": "INSERT INTO t VALUES (2)"
+    },
+    {
+      "id": "undo0",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "s1",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "tr1",
+      "sql": "CREATE TRIGGER run AFTER INSERT ON t FOR EACH ROW EXECUTE FUNCTION change_table()"
+    },
+    {
+      "id": "try1",
+      "sql": "INSERT INTO t VALUES (3)"
+    },
+    {
+      "id": "undo1",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "s2",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "tr2",
+      "sql": "CREATE TRIGGER run BEFORE UPDATE ON t FOR EACH STATEMENT EXECUTE FUNCTION change_table()"
+    },
+    {
+      "id": "try2",
+      "sql": "UPDATE t SET id=4 WHERE false"
+    },
+    {
+      "id": "undo2",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "s3",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "tr3",
+      "sql": "CREATE TRIGGER run AFTER DELETE ON t FOR EACH STATEMENT EXECUTE FUNCTION change_table()"
+    },
+    {
+      "id": "try3",
+      "sql": "DELETE FROM t"
+    },
+    {
+      "id": "undo3",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "s4",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "tr4",
+      "sql": "CREATE TRIGGER run BEFORE TRUNCATE ON t FOR EACH STATEMENT EXECUTE FUNCTION change_table()"
+    },
+    {
+      "id": "try4",
+      "sql": "TRUNCATE t"
+    },
+    {
+      "id": "undo4",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "alter",
+      "sql": "ALTER TABLE t ADD COLUMN b int"
+    },
+    {
+      "id": "out",
+      "sql": "SELECT * FROM t"
+    }
+  ]
+}

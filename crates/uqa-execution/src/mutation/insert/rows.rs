@@ -297,7 +297,7 @@ fn stage_insert_effects<'a, S: Clone + 'static>(
                     old_doc_id: *doc_id,
                     new_doc_id: *doc_id,
                     old_document: None,
-                    new_document: Some(document),
+                    new_document: Some((document, *metadata)),
                     updated_columns: &[],
                     foreign_key_checks: crate::mutation::referential::checks::referencing_checks(
                         services.referential.constraints,
