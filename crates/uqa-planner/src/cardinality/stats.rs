@@ -127,6 +127,8 @@ pub struct ColumnStats {
     pub inherited: Option<bool>,
     /// `PostgreSQL` 18 `stadistinct` estimate computed from the analyzed sample and estimated population size (`pg_statistic.stadistinct`).
     pub pg_stadistinct: Option<f32>,
+    /// Rank correlation of retained values with their physical sample order.
+    pub correlation: Option<f32>,
     /// Equi-depth histogram bucket boundaries over the non-MCV residual population, sorted ascending.
     /// `b+1` boundaries describe `b` buckets.
     pub histogram: Vec<Value>,

@@ -43,6 +43,8 @@ struct LocalPayload<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     sd: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    correlation: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     dr: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     min: Option<&'a Value>,
@@ -61,6 +63,8 @@ struct ColumnExtensionPayload<'a> {
     i: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     sd: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    correlation: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     dr: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -89,6 +93,7 @@ impl<'a> From<&'a ColumnStats> for LocalPayload<'a> {
             r: stats.row_count,
             w: stats.avg_width,
             sd: stats.pg_stadistinct,
+            correlation: stats.correlation,
             dr: stats.distribution_row_count,
             min: stats.min_value.as_ref(),
             max: stats.max_value.as_ref(),
@@ -103,6 +108,7 @@ fn has_extensions(stats: &ColumnStats) -> bool {
     stats.avg_width.is_some()
         || stats.inherited.is_some()
         || stats.pg_stadistinct.is_some()
+        || stats.correlation.is_some()
         || stats.distribution_row_count.is_some()
         || stats.local_stats.is_some()
 }
@@ -125,6 +131,7 @@ pub fn encode_table_extensions(
                 w: cs.avg_width,
                 i: cs.inherited,
                 sd: cs.pg_stadistinct,
+                correlation: cs.correlation,
                 dr: cs.distribution_row_count,
                 l: local,
             },
@@ -302,6 +309,7 @@ fn apply_column_extension(
     let mut width: Option<i32> = None;
     let mut inherited: Option<bool> = None;
     let mut pg_stadistinct: Option<f32> = None;
+    let mut correlation: Option<f32> = None;
     let mut distribution_row_count: Option<u64> = None;
     let mut local_json: Option<&str> = None;
     decoder.object_fields(ext_json, |key, value| {
@@ -309,6 +317,7 @@ fn apply_column_extension(
             "w" if value != "null" => width = Some(serde_json::from_str(value)?),
             "i" if value != "null" => inherited = Some(serde_json::from_str(value)?),
             "sd" if value != "null" => pg_stadistinct = Some(serde_json::from_str(value)?),
+            "correlation" if value != "null" => correlation = Some(serde_json::from_str(value)?),
             "dr" if value != "null" => {
                 let rows = serde_json::from_str::<u64>(value)?;
                 if rows == 0 {
@@ -326,6 +335,7 @@ fn apply_column_extension(
     target.avg_width = width;
     target.inherited = inherited;
     target.pg_stadistinct = pg_stadistinct;
+    target.correlation = correlation;
     target.distribution_row_count = distribution_row_count;
     if let Some(local_json) = local_json {
         if target.local_stats.is_some() {
@@ -353,6 +363,7 @@ fn read_local_object(
     let mut rows = None;
     let mut width: Option<i32> = None;
     let mut pg_stadistinct: Option<f32> = None;
+    let mut correlation: Option<f32> = None;
     let mut distribution_row_count = None;
     let mut min: Option<&str> = None;
     let mut max: Option<&str> = None;
@@ -367,6 +378,9 @@ fn read_local_object(
             "dr" if value != "null" => distribution_row_count = Some(serde_json::from_str(value)?),
             "w" if value != "null" => width = Some(serde_json::from_str::<i32>(value)?),
             "sd" if value != "null" => pg_stadistinct = Some(serde_json::from_str::<f32>(value)?),
+            "correlation" if value != "null" => {
+                correlation = Some(serde_json::from_str::<f32>(value)?);
+            }
             "min" if value != "null" => min = Some(value),
             "max" if value != "null" => max = Some(value),
             "h" => histogram = Some(value),
@@ -404,6 +418,7 @@ fn read_local_object(
     stats.inherited = Some(false);
     stats.distribution_row_count = distribution_row_count;
     stats.pg_stadistinct = pg_stadistinct;
+    stats.correlation = correlation;
     stats.local_stats = None;
     Ok(decoder.control().finish(stats, memory)?)
 }

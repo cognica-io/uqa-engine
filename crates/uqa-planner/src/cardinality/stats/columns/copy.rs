@@ -67,6 +67,7 @@ pub(super) fn column(
             avg_width: stats.avg_width,
             inherited: stats.inherited,
             pg_stadistinct: stats.pg_stadistinct,
+            correlation: stats.correlation,
             min_value,
             max_value,
             histogram,

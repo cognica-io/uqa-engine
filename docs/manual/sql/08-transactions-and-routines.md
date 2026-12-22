@@ -128,6 +128,8 @@ FROM pg_catalog.pg_stat_progress_copy;
 
 During `computing extended statistics`, `ext_stats_total` counts the statistics objects on the target table and `ext_stats_computed` counts the objects computed for the current sample. A disabled object or an object missing a required column can leave the computed count below the total.
 
+`pg_stats.correlation` measures how closely the physical order of sampled rows follows the column's sort order. An ascending sample gives 1 and a descending sample with distinct values gives −1. Equal values keep their sample order. For an ordered column with at least two retained non-null values, the corresponding `pg_statistic` slot has kind 3 and records the less-than operator and its collation. Local and inherited samples have separate coefficients.
+
 During `computing statistics`, a full-table `ANALYZE` evaluates index expressions on its local sample. For a partial index, only rows that satisfy its predicate contribute. The resulting distributions appear under the index name in `pg_stats` and under the index OID in `pg_statistic`. Naming individual table columns in `ANALYZE` preserves the index’s expression distributions. After `ALTER TABLE index_name RENAME COLUMN old_name TO new_name`, `pg_stats` shows the existing distribution under the new column name.
 
 ```sql execute

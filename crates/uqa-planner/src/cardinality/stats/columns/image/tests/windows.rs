@@ -83,6 +83,7 @@ fn statistics_tagged_input_resumes_extended_distributions_and_local_stats_across
         avg_width: Some(4),
         inherited: Some(false),
         pg_stadistinct: Some(-1.0),
+        correlation: Some(1.0),
         min_value: Some(Value::Int(1)),
         max_value: Some(Value::Int(2)),
         histogram: vec![Value::Int(1), Value::Int(2)],
@@ -96,6 +97,7 @@ fn statistics_tagged_input_resumes_extended_distributions_and_local_stats_across
         avg_width: Some(12),
         inherited: Some(true),
         pg_stadistinct: Some(-0.833_333_3),
+        correlation: Some(-0.5),
         min_value: Some(Value::Str("한글".repeat(64))),
         max_value: Some(Value::Str("통계".repeat(64))),
         histogram: vec![Value::Int(1), Value::Int(2), Value::Int(30)],
@@ -136,6 +138,7 @@ fn statistics_tagged_input_resumes_extended_distributions_and_local_stats_across
         assert_eq!(col.avg_width, Some(12));
         assert_eq!(col.inherited, Some(true));
         assert_eq!(col.pg_stadistinct, Some(-0.833_333_3));
+        assert_eq!(col.correlation, Some(-0.5));
         let restored_local = col.local_stats.as_deref().expect("local population");
         assert_eq!(restored_local.row_count, 2);
         assert_eq!(restored_local.inherited, Some(false));
