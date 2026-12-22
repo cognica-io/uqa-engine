@@ -66,6 +66,8 @@ impl ProjectionCache {
 
 impl ProjectionPage<'_> {
     pub(super) fn layout(&mut self, id: usize) -> &ProjectedLayout {
+        #[cfg(test)]
+        SELECTIONS.with(|count| count.set(count.get() + 1));
         // Zero-column rows share the same empty mapping regardless of shape.
         let id = if self.projection.fields.is_empty() {
             0
@@ -94,6 +96,7 @@ impl ProjectionPage<'_> {
 
 #[cfg(test)]
 thread_local! {
+    static SELECTIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static COMPILED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 

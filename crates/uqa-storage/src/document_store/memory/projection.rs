@@ -40,15 +40,26 @@ impl MemoryDocumentStore {
         let mut projection = self.projections.page(&self.state, fields);
         let null = Value::Null;
         let mut values = vec![&null; fields.len()];
-        self.state
-            .documents
-            .range_from(lower)
-            .visit_page(limit, |id, stored| {
-                projection
-                    .layout(stored.layout_id)
-                    .project(stored, &null, &mut values);
-                visitor(id, &values)
-            })
+        let mut visit = |id, stored, layout: &ProjectedLayout| {
+            layout.project(stored, &null, &mut values);
+            visitor(id, &values)
+        };
+        let mut rows = self.state.documents.range_from(lower);
+        if self.state.layouts.is_uniform() {
+            // Resolve only after the first row. Empty and exhausted pages must
+            // not compile a layout. The immutable state pins it across reentry.
+            let Some((&id, first)) = rows.next() else {
+                return 0;
+            };
+            let layout = projection.layout(first.layout_id);
+            if !visit(id, first, layout) {
+                return 1;
+            }
+            return 1 + rows.visit_page(limit - 1, |id, stored| visit(id, stored, layout));
+        }
+        rows.visit_page(limit, |id, stored| {
+            visit(id, stored, projection.layout(stored.layout_id))
+        })
     }
 
     pub(super) fn next_shared_rows(

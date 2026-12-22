@@ -91,11 +91,15 @@ impl TextPair {
     ) -> Result<Option<u64>, uqa_sql::SQLError> {
         let first = row.positional_column(self.first);
         let second = row.positional_column(self.second);
-        // Stored and expanded representations of a SQL value must select the same index.
+        // The compact encoder already classifies both inputs. Inspect their
+        // storage representation only when that encoder declines the pair.
+        if let Some(key) = crate::distinct::compact_text_pair_key(first, second) {
+            return Ok(Some(key));
+        }
         if matches!(first, Some(Value::Datum(_))) || matches!(second, Some(Value::Datum(_))) {
             return Self::stored_key(first, second, catalog);
         }
-        Ok(crate::distinct::compact_text_pair_key(first, second))
+        Ok(None)
     }
 
     fn stored_key(

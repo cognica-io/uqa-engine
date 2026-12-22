@@ -644,6 +644,10 @@ Owned columnar transfer resolves output positions once per batch and moves exclu
 
 Stored scored-document sources [prepare projection properties](../../../crates/uqa-execution/src/query/scored_input/projection.rs) once from their captured column definitions, selected fields and positional mapping. Shared rows reuse the identity decision; page and aggregate paths reuse the generated-column/tuple-xmin decision. Locking, pinned rechecks and the current candidate-input variant remain dynamic, and structural metadata still follows its original append and error boundaries.
 
+A borrowed page from the [memory document store](../../../crates/uqa-storage/src/document_store/memory/projection.rs) holds its immutable snapshot for the entire visit. If the snapshot has a single field layout, the first row selects the projection for the page. Empty pages select nothing. A snapshot with several layouts selects by each row’s layout identity. Early termination includes the last row visited and leaves the next row available to the next page.
+
+[Projected grouping](../../../crates/uqa-execution/src/aggregation/projected.rs) can encode two text values with bytewise equality in one key. Each component distinguishes NULL from the empty string and includes the length of a short UTF-8 value. A stored datum passes through the SQL value reader before the same encoding. Wider values and collations with different equality rules follow the general grouping path.
+
 ## Pull execution and blocking operators
 
 Physical relational operators are pull-based and exchange batches of dynamic `Value` instances. Filters can compile projected predicates once and evaluate positions directly. Aggregates use streaming state and adaptive grouping where possible. Finalized expressions read their aggregate/group slots through a borrowed output lookup, including expressions simplified to constants before slot binding; an external group row is built only when the expression still needs one.

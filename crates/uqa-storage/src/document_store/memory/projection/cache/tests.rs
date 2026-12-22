@@ -218,3 +218,60 @@ fn empty_memory_projections_keep_cardinality_without_per_layout_mapping_work() {
     assert_eq!(selected.iter().filter(|row| row.is_some()).count(), 3);
     assert_eq!(COMPILED.get(), 1);
 }
+
+#[test]
+fn borrowed_pages_select_one_uniform_layout_and_respect_stop_positions() {
+    let mut store = MemoryDocumentStore::new();
+    for id in 1..=40 {
+        store
+            .put(id, Document::from([("a".into(), Value::Int(id as i64))]))
+            .unwrap();
+    }
+    let fields = ["a", "b", "a"];
+    for (after, limit, stop, expected) in [
+        (0, 0, 10, 0),
+        (40, 10, 50, 0),
+        (0, 1, 5, 1),
+        (1, 20, 2, 1),
+        (5, 20, 8, 3),
+        (0, 40, 40, 40),
+        (36, 10, 50, 4),
+    ] {
+        SELECTIONS.set(0);
+        let mut last = after;
+        let visited = store
+            .for_each_next_fields_borrowed(Some(after), limit, &fields, &mut |id, values| {
+                assert_eq!(id, last + 1);
+                assert_eq!(
+                    values,
+                    [&Value::Int(id as i64), &Value::Null, &Value::Int(id as i64)]
+                );
+                last = id;
+                id < stop
+            })
+            .unwrap();
+        assert_eq!(visited, Some(expected));
+        assert_eq!(last - after, expected as u64);
+        assert_eq!(SELECTIONS.get(), usize::from(expected > 0));
+    }
+    store
+        .put(39, Document::from([("b".into(), Value::Int(5))]))
+        .unwrap();
+    let mut ids = Vec::new();
+    let visited = store
+        .for_each_next_fields_borrowed(Some(37), 3, &fields, &mut |id, values| {
+            if id == 39 {
+                assert_eq!(values, [&Value::Null, &Value::Int(5), &Value::Null]);
+            } else {
+                assert_eq!(
+                    values,
+                    [&Value::Int(id as i64), &Value::Null, &Value::Int(id as i64)]
+                );
+            }
+            ids.push(id);
+            true
+        })
+        .unwrap();
+    assert_eq!(visited, Some(3));
+    assert_eq!(ids, [38, 39, 40]);
+}

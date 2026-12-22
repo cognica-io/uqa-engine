@@ -25,6 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- In-memory scans reuse the field layout across a page when all rows share it. Grouping on two short text columns can encode both values directly from the projected row.
 - Rust callers constructing `TableKeyConstraint` or `ForeignKey` directly set `partition_copy` to false for local declarations. The catalog image records the origin of copied keys across detach and restore.
 
 - Rust `FunctionCallSyntax` adds `Normalize`, `IsNormalized`, `Position`, `Overlay`, `TrimBoth`, `TrimLeading`, `TrimTrailing`, `Substring`, `SimilarSubstring`, `TimeZone`, `Overlaps`, `CollationFor` and `SystemUser`. Exhaustive matches must cover these forms.
