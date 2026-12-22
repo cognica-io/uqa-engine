@@ -74,6 +74,7 @@ impl Tables {
             parents: parent.into_iter().map(str::to_owned).collect(),
             partition_bound: parent.map(|_| PartitionBound::Default),
             partition_spec: partitioned.then(|| PartitionSpec {
+                collations: Vec::new(),
                 strategy: PartitionStrategy::Range,
                 keys: Vec::new(),
             }),

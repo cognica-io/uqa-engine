@@ -1,0 +1,96 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "lab0",
+      "sql": "CREATE TABLE p(f int)"
+    },
+    {
+      "id": "lab1",
+      "sql": "INSERT INTO p VALUES (5)"
+    },
+    {
+      "id": "lab2",
+      "sql": "SELECT (SELECT * FROM p)"
+    },
+    {
+      "id": "lab3",
+      "sql": "SELECT (SELECT p.* FROM p)"
+    },
+    {
+      "id": "lab4",
+      "sql": "SELECT (SELECT * FROM (VALUES(5)) d(x))"
+    },
+    {
+      "id": "lab5",
+      "sql": "SELECT (SELECT d.* FROM (SELECT 5 AS id) d)"
+    },
+    {
+      "id": "lab6",
+      "sql": "SELECT (SELECT d.x FROM (VALUES(5)) d(x))"
+    },
+    {
+      "id": "lab7",
+      "sql": "SELECT (SELECT * FROM p UNION ALL SELECT 5 LIMIT 1)"
+    },
+    {
+      "id": "lab8",
+      "sql": "SELECT (SELECT (SELECT * FROM p))"
+    },
+    {
+      "id": "lab9",
+      "sql": "SELECT (SELECT * FROM p) AS chosen"
+    },
+    {
+      "id": "lab10",
+      "sql": "SELECT (VALUES(1))"
+    },
+    {
+      "id": "lab11",
+      "sql": "SELECT (SELECT * FROM (SELECT 1+2) d)"
+    },
+    {
+      "id": "lab12",
+      "sql": "SELECT (SELECT * FROM (SELECT 1+2 AS \"?column?\") d)"
+    },
+    {
+      "id": "lab13",
+      "sql": "SELECT (SELECT * FROM p)::integer"
+    },
+    {
+      "id": "lab14",
+      "sql": "SELECT CASE WHEN true THEN 5 ELSE (SELECT * FROM p) END"
+    },
+    {
+      "id": "lab15",
+      "sql": "SELECT (SELECT * FROM p) AS \"p\""
+    },
+    {
+      "id": "lab16",
+      "sql": "SELECT (SELECT * FROM (SELECT count(*) FROM p) d)"
+    },
+    {
+      "id": "lab17",
+      "sql": "SELECT * FROM (SELECT (SELECT * FROM p)) t"
+    },
+    {
+      "id": "lab18",
+      "sql": "SELECT y.f FROM (SELECT (SELECT * FROM p)) y"
+    },
+    {
+      "id": "lab19",
+      "sql": "CREATE VIEW v AS SELECT (SELECT * FROM p)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM v"
+    },
+    {
+      "id": "lab21",
+      "sql": "SELECT pg_get_viewdef('v'::regclass,true)"
+    }
+  ]
+}

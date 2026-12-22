@@ -198,10 +198,13 @@ impl ConstraintNameContext<'_> {
         )?;
         self.locks.refresh_shared_catalog()?;
         if self.in_use(object_id, name)? {
-            return Err(SQLError::Routine {
-                sqlstate: "23505".into(),
-                message: "duplicate key value violates unique constraint \"pg_constraint_conrelid_contypid_conname_index\"".into(),
-            });
+            let (_, table) = owner(self.catalog, object_id)?;
+            return Err(
+                uqa_sql::schema::constraint_changes::names::duplicate_relation_name(
+                    table.relation_oid,
+                    name,
+                ),
+            );
         }
         guard.retain();
         Ok(())

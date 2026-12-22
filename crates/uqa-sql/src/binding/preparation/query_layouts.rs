@@ -19,12 +19,13 @@ pub fn restore_query_layouts(
     binding: &BindingContext<'_>,
     outer: Option<&RowSchema>,
 ) -> Result<(), SQLError> {
+    let mut layouts = super::parameters::QuerySchemas::default();
     let mut scope = SchemaScope::for_analysis(binding)?;
     let mut analysis = Preparation {
         bound_condition_queries: None,
         routines,
         scope: &mut scope,
-        parameters: ParameterTypes::fixed(params).with_query_schemas(),
+        parameters: ParameterTypes::fixed(params).with_query_schemas(&mut layouts),
         schema_expression: (),
     };
     analysis.query(query, outer)?;
@@ -43,12 +44,14 @@ pub fn restore_query_layouts_owned(
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<crate::plan::MutableQueryPlan, SQLError> {
     use crate::plan::MutableExecutablePlan;
+    let mut layouts = super::parameters::QuerySchemas::new(control);
     let mut scope = SchemaScope::for_analysis_with_control(binding, control)?;
     let mut analysis = Preparation {
         bound_condition_queries: None,
         routines,
         scope: &mut scope,
-        parameters: ParameterTypes::fixed_with_control(params, control)?.with_query_schemas(),
+        parameters: ParameterTypes::fixed_with_control(params, control)?
+            .with_query_schemas(&mut layouts),
         schema_expression: (),
     };
     let mut plan = MutableExecutablePlan::Query(query);

@@ -107,9 +107,9 @@ fn validated_addresses<'a>(
                 || definition.included_columns != key.included_columns
                 || row.index_type
                     != if key.without_overlaps {
-                        "gist"
+                        uqa_sql::catalog::access_methods::GIST.name
                     } else {
-                        "btree"
+                        uqa_sql::catalog::access_methods::BTREE.name
                     }
             {
                 return Err(invalid("owned index disagrees with its constraint"));

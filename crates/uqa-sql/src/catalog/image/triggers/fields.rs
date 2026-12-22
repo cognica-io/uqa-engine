@@ -6,7 +6,7 @@
 
 use super::Fields;
 use crate::{
-    ast::{CreateTrigger, EventEnableMode, TriggerDeferrability, TriggerTiming},
+    ast::{CreateTrigger, EventEnableMode, TriggerTiming},
     catalog::events::StoredTrigger,
 };
 
@@ -60,11 +60,7 @@ impl<'a> Fields<'a> {
         self.text(function);
         self.flag(*constraint);
         self.optional_text(referenced_table.as_deref());
-        self.scalar([match deferrability {
-            TriggerDeferrability::NotDeferrable => 0,
-            TriggerDeferrability::InitiallyImmediate => 1,
-            TriggerDeferrability::InitiallyDeferred => 2,
-        }]);
+        self.scalar([deferrability.image_tag()]);
         self.flag(*row);
         self.scalar([match timing {
             TriggerTiming::Before => 0,

@@ -90,9 +90,7 @@ fn drop_branch(
         else {
             continue;
         };
-        context
-            .access
-            .ensure_no_pending_events(&child, "ALTER TABLE")?;
+        context.access.check_relation_use(&child, "ALTER TABLE")?;
         let (mut columns, mut constraints) = table_constraint_state(context, &child)?;
         let inherited = target.key.require(&child, &columns, &constraints)?;
         let remaining = parent_count(context, &child, inherited.key)?;

@@ -77,6 +77,29 @@ impl OwnedScalarExpr {
         Ok(self)
     }
 
+    /// The selected range now supplies the complete lookup identity.
+    pub(crate) fn select_range(
+        mut self,
+        qualifier: &str,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self> {
+        self.assert_owner(control);
+        let name = match &mut self.expression {
+            ScalarExpr::QualifiedColumn { column, .. } | ScalarExpr::QualifiedStar(column) => {
+                column
+            }
+            _ => unreachable!("only a qualified reference selects a range"),
+        };
+        if let Some(namespace) = name.take_namespace() {
+            let bytes = namespace.capacity();
+            drop(namespace);
+            if let Some(memory) = &mut self.memory {
+                drop(memory.direct.split(bytes));
+            }
+        }
+        self.replace_qualifier(qualifier, control)
+    }
+
     /// Replace only a reference's qualifier. Existing capacity is reused; growth admits a replacement buffer while the original is still live.
     pub fn replace_qualifier(
         mut self,

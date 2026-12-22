@@ -54,7 +54,14 @@ pub(super) fn prepare<S: Clone + 'static>(
         actions,
         false,
         |columns, position, action| {
-            if let AlterTableAction::AddKeyConstraint { constraint } = action {
+            if let AlterTableAction::AddKeyConstraint {
+                constraint,
+                using_index,
+            } = action
+            {
+                if let Some(name) = using_index.take() {
+                    super::index_constraint::bind(context, table, columns, constraint, &name)?;
+                }
                 if constraint.kind == TableKeyConstraintKind::PrimaryKey {
                     primary_keys.insert(
                         position,
@@ -91,12 +98,12 @@ fn prepare_actions<S: Clone + 'static>(
     qualifier: &str,
     actions: &mut [AlterTableAction],
     recursing: bool,
-    mut prepare_key: impl FnMut(&[ColumnDef], usize, &AlterTableAction) -> Result<(), SQLError>,
+    mut prepare_key: impl FnMut(&[ColumnDef], usize, &mut AlterTableAction) -> Result<(), SQLError>,
 ) -> Result<BTreeMap<usize, PreparedTypeChange>, SQLError> {
     let mut prepared = BTreeMap::new();
     if !actions.iter().any(|action| {
         matches!(action, AlterTableAction::AlterColumnType { .. })
-            || (!recursing && matches!(action, AlterTableAction::AddKeyConstraint { constraint } if constraint.kind == TableKeyConstraintKind::PrimaryKey))
+            || (!recursing && matches!(action, AlterTableAction::AddKeyConstraint { constraint, using_index } if using_index.is_some() || constraint.kind == TableKeyConstraintKind::PrimaryKey))
     }) {
         return Ok(prepared);
     }
@@ -112,7 +119,7 @@ fn prepare_actions<S: Clone + 'static>(
         .unwrap_or(actions.len());
     let (preceding, remaining) = actions.split_at_mut(first_type);
     if !recursing {
-        for (position, action) in preceding.iter().enumerate() {
+        for (position, action) in preceding.iter_mut().enumerate() {
             prepare_key(&columns, position, action)?;
         }
     }

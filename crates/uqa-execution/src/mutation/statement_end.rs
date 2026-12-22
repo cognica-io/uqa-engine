@@ -12,7 +12,7 @@ use crate::mutation::statement::context::MutationStatementContext;
 use crate::mutation::triggers::context::TriggerContext;
 use crate::mutation::triggers::events::AfterRowEvents;
 use crate::mutation::triggers::queue::StatementEvent;
-use crate::query::scope::StatementCommands;
+use crate::query::scope::{StatementCommands, TransactionCommandCounter};
 use crate::query::CTEScope;
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -48,22 +48,57 @@ pub fn statement_commands<S: Clone>(
     if let Some(statement) = inherited.and_then(CTEScope::statement_commands) {
         return Ok((Arc::clone(statement), None));
     }
-    let statement = context.start_statement()?;
-    let running = enter_statement(Arc::clone(&statement));
+    let (statement, running) = start_writing_statement(context)?;
     Ok((statement, Some(running)))
 }
 
-/// Return the writing statement's output command, including when a nested call on another database is running on this thread. A direct row write starts its own command in the target transaction.
-pub fn tuple_write_command(
-    transaction: &Arc<crate::query::scope::TransactionCommandCounter>,
-) -> Result<u32, SQLError> {
-    let running = RUNNING_STATEMENTS.with(|statements| {
+/// A command outside a data-modifying WITH owns its own relation references.
+pub fn start_writing_statement<S: Clone>(
+    context: crate::query::cte::CTEExecutionContext<'_, S>,
+) -> Result<(Arc<StatementCommands>, RunningStatement), SQLError> {
+    let statement = context.start_statement()?;
+    let running = enter_statement(Arc::clone(&statement));
+    Ok((statement, running))
+}
+
+fn with_current_statement<T>(
+    transaction: &Arc<TransactionCommandCounter>,
+    apply: impl FnOnce(&StatementCommands, u32) -> T,
+) -> Option<T> {
+    RUNNING_STATEMENTS.with(|statements| {
         statements
             .borrow()
             .iter()
             .rev()
-            .find_map(|owner| owner.output_command_for(transaction))
-    });
+            .find_map(|owner| {
+                owner
+                    .output_command_for(transaction)
+                    .map(|number| (owner, number))
+            })
+            .map(|(owner, number)| apply(owner, number))
+    })
+}
+
+/// Match both the transaction and the bound OID. A reentrant call can
+/// execute on another connection with the same catalog numbers.
+pub fn open_relation(
+    transaction: &Arc<TransactionCommandCounter>,
+    oid: u32,
+) -> Result<(), SQLError> {
+    with_current_statement(transaction, |owner, _| owner.open_relation(oid)).unwrap_or(Ok(()))
+}
+
+pub fn relation_in_use(transaction: &Arc<TransactionCommandCounter>, oid: u32) -> bool {
+    RUNNING_STATEMENTS.with(|statements| {
+        statements.borrow().iter().rev().any(|owner| {
+            owner.output_command_for(transaction).is_some() && owner.uses_relation(oid)
+        })
+    })
+}
+
+/// Return the writing statement's output command, including when a nested call on another database is running on this thread. A direct row write starts its own command in the target transaction.
+pub fn tuple_write_command(transaction: &Arc<TransactionCommandCounter>) -> Result<u32, SQLError> {
+    let running = with_current_statement(transaction, |_, number| number);
     match running {
         Some(number) => Ok(number),
         None => transaction.allocate().map(|command| command.number()),

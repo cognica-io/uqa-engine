@@ -18,6 +18,7 @@ use crate::{
     plan::UnifiedPlan,
 };
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 
 struct Roles {
     definitions: RefCell<RoleDefinitions>,

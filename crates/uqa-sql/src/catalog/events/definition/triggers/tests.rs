@@ -77,6 +77,7 @@ fn trigger_condition_input_collations_match_postgresql_event_variables() {
             .context()
             .validate_trigger_condition(
                 &trigger,
+                RelationKind::Table,
                 &columns,
                 &mut condition,
                 RelationLookupMode::Dynamic,
@@ -88,26 +89,27 @@ fn trigger_condition_input_collations_match_postgresql_event_variables() {
                 2 => "new",
                 _ => panic!("event relation"),
             };
-            let expression = Expr::qualified_column(side, &columns[variable.attribute - 1].name);
-            let Expr::TypedLiteral {
-                ty, collation_oid, ..
-            } = &bind_expr(
-                &expression,
-                &mut TriggerConditionTypeResolver { columns: &columns },
-            )
-            .unwrap()
-            else {
-                panic!("typed event field")
-            };
-            let ty = ColumnType::from_sql_name(ty).unwrap();
+            let input = crate::catalog::events::EventPredicate::Trigger
+                .input(
+                    &catalog.context(),
+                    &trigger.table,
+                    &columns,
+                    crate::catalog::resolution::RelationKind::Table,
+                )
+                .unwrap();
+            let position = input
+                .qualified_slot(side, &columns[variable.attribute - 1].name)
+                .unwrap();
+            let ty = input.column_type(position).unwrap();
+            let collation_oid = input.column_collation(position);
             assert_eq!(
-                crate::catalog::type_metadata::pg_type_oid(&ty),
+                crate::catalog::type_metadata::pg_type_oid(ty),
                 i64::from(variable.type_oid)
             );
             assert_eq!(
                 collation_oid
                     .map(i64::from)
-                    .unwrap_or_else(|| crate::catalog::type_metadata::pg_type_collation_oid(&ty)),
+                    .unwrap_or_else(|| crate::catalog::type_metadata::pg_type_collation_oid(ty)),
                 i64::from(variable.collation),
                 "{}",
                 case.sql
@@ -151,7 +153,7 @@ fn trigger_conditions_reject_set_returning_calls_before_row_checks() {
     ] {
         let (trigger, mut when) = condition(sql);
         let error = context
-            .validate_trigger_condition(&trigger, &columns, &mut when, RelationLookupMode::Dynamic)
+            .validate_trigger_condition(&trigger, RelationKind::Table, &columns, &mut when, RelationLookupMode::Dynamic)
             .unwrap_err();
         assert_eq!(error.sqlstate(), Some("0A000"), "{sql}");
         assert_eq!(
@@ -161,7 +163,7 @@ fn trigger_conditions_reject_set_returning_calls_before_row_checks() {
         );
         let (trigger, mut when) = condition(sql);
         let stored = context.validate_trigger_condition(
-            &trigger,
+            &trigger, RelationKind::Table,
             &columns,
             &mut when,
             RelationLookupMode::Bound,
@@ -171,5 +173,59 @@ fn trigger_conditions_reject_set_returning_calls_before_row_checks() {
             stored_error,
             "{sql}"
         );
+    }
+}
+
+#[test]
+fn trigger_predicates_report_the_first_invalid_expression_before_row_restrictions() {
+    let columns = [ColumnDef::nullable("id", ColumnType::Integer)];
+    let catalog = Catalog {
+        columns: Some(columns.to_vec()),
+        ..Catalog::default()
+    };
+    for (predicate, state, expected) in [
+        (
+            "missing AND EXISTS (SELECT OLD.missing)",
+            "42703",
+            r#"column "missing" does not exist"#,
+        ),
+        (
+            "EXISTS (SELECT OLD.missing) AND missing",
+            "0A000",
+            "cannot use subquery in trigger WHEN condition",
+        ),
+        ("id > 0", "42702", r#"column reference "id" is ambiguous"#),
+        (
+            "OLD.id",
+            "42804",
+            "argument of WHEN must be type boolean, not type integer",
+        ),
+        (
+            "NEW.missing > 0",
+            "42703",
+            "column new.missing does not exist",
+        ),
+        (
+            "generate_series(1,2) > NEW.missing",
+            "0A000",
+            "set-returning functions are not allowed in trigger WHEN conditions",
+        ),
+    ] {
+        let sql = format!("CREATE TRIGGER t BEFORE INSERT ON items FOR EACH ROW WHEN ({predicate}) EXECUTE FUNCTION f()");
+        let Statement::CreateTrigger(trigger) = crate::compile(&sql).unwrap().remove(0) else {
+            panic!("trigger")
+        };
+        let error = catalog
+            .context()
+            .validate_trigger_condition(
+                &trigger,
+                RelationKind::Table,
+                &columns,
+                &mut trigger.when.clone().unwrap(),
+                RelationLookupMode::Dynamic,
+            )
+            .unwrap_err();
+        assert_eq!(error.sqlstate(), Some(state), "{predicate}");
+        assert_eq!(error.to_string(), expected, "{predicate}");
     }
 }

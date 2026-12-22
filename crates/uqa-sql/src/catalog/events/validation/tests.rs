@@ -17,12 +17,6 @@ fn trigger() -> CreateTrigger {
     };
     definition
 }
-fn expression(sql: &str) -> Expr {
-    let Statement::Select(select) = crate::compile(sql).unwrap().remove(0) else {
-        panic!("expected SELECT")
-    };
-    select.projections[0].expr.clone()
-}
 fn routine_error(error: SQLError, expected_state: &str, expected_message: &str) {
     let SQLError::Routine { sqlstate, message } = error else {
         panic!("expected SQL routine error")
@@ -59,19 +53,27 @@ fn unqualified_rule_conditions_bind_to_the_available_event_row() {
 }
 
 #[test]
-fn unavailable_condition_rows_are_rejected_before_column_lookup() {
-    let mut resolver = RuleRowTypeResolver::for_condition(&[], RuleEvent::Insert);
-    let error = resolver.resolve_qualified("old", "missing").unwrap_err();
-    assert_eq!(error.sqlstate(), Some("42P01"));
+fn action_rows_require_declared_fields_or_a_table_attribute() {
+    let mut resolver = RuleRowTypeResolver::for_action(&[], RuleEvent::Insert);
+    assert!(resolver.resolve_qualified("new", "xmin").is_err());
+    let mut resolver = resolver.on_relation(crate::catalog::resolution::RelationKind::Table);
     assert_eq!(
-        error.to_string(),
-        "invalid reference to FROM-clause entry for table \"old\""
+        resolver
+            .resolve_qualified("new", "xmin")
+            .unwrap()
+            .unwrap()
+            .declared_type,
+        Some(
+            crate::schema::columns::SystemAttribute::InsertingTransaction
+                .column_type()
+                .catalog_name()
+        )
     );
     let error = resolver.resolve_qualified("new", "missing").unwrap_err();
     assert_eq!(error.sqlstate(), Some("42703"));
     assert_eq!(error.to_string(), "column new.missing does not exist");
     let columns = vec![crate::ast::ColumnDef::nullable("id", ColumnType::Integer)];
-    let typed_row = RuleRowTypeResolver::for_condition(&columns, RuleEvent::Update)
+    let typed_row = RuleRowTypeResolver::for_action(&columns, RuleEvent::Update)
         .resolve_qualified("old", "id")
         .unwrap()
         .unwrap();
@@ -110,24 +112,11 @@ fn returning_checks_width_before_types_and_preserves_unknown_literal_slots() {
 }
 
 #[test]
-fn trigger_subquery_restrictions_precede_unqualified_or_unavailable_row_errors() {
+fn trigger_post_analysis_checks_the_selected_input() {
     let definition = trigger();
-    let condition = expression("SELECT missing AND EXISTS (SELECT OLD.missing)");
-    routine_error(
-        validate_trigger_condition_names(&[], &condition).unwrap_err(),
-        "0A000",
-        "cannot use subquery in trigger WHEN condition",
-    );
-    let condition = expression("SELECT missing AND OLD.missing");
-    routine_error(
-        validate_trigger_condition_names(&[], &condition).unwrap_err(),
-        "42P01",
-        "trigger WHEN condition must qualify row columns with OLD or NEW",
-    );
     // A row the trigger cannot supply is rejected once the names resolve, after the condition is analyzed.
     let columns = [crate::ast::ColumnDef::nullable("id", ColumnType::Integer)];
     let old = Expr::qualified_column("old", "id");
-    validate_trigger_condition_names(&columns, &old).unwrap();
     routine_error(
         validate_trigger_condition_rows(&definition, &columns, &old).unwrap_err(),
         "42P17",

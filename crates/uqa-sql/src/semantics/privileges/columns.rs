@@ -16,6 +16,7 @@ use uqa_core::memory::{OwnedMap, OwnedSet, Produced};
 
 pub(super) mod stored;
 pub use stored::{stored_expression, stored_plan};
+pub(crate) use stored::{stored_expression_columns, stored_plan_columns};
 
 pub type ColumnDependencies = OwnedMap<Produced<String>, OwnedSet<Produced<String>>>;
 
@@ -35,16 +36,17 @@ pub fn required(
         &mut universe,
         &mut required,
     )?;
-    by_relation(required, &scope)
+    by_relation(required, &scope, |_| true)
 }
 
 fn by_relation(
     required: Required,
     scope: &CTEScope<'_, impl AsRef<[crate::plan::QueryPlan]>>,
+    include: impl Fn(&ownership::BaseColumn) -> bool,
 ) -> Result<ColumnDependencies, SQLError> {
     let control = scope.control();
     let mut result = ColumnDependencies::new();
-    for column in required.columns {
+    for column in required.columns.into_iter().filter(include) {
         let mut names = OwnedSet::new();
         ownership::insert_set(&mut names, column.column, &control)?;
         merge_entry(&mut result, column.table, names, &control)?;
@@ -94,7 +96,7 @@ pub fn for_source_expressions(
     let mut scope = scope.reborrow()?;
     scope.purpose = super::context::AnalysisPurpose::References;
     let (_, required) = super::source_expression_dependencies(source, expressions, &scope)?;
-    by_relation(required, &scope)
+    by_relation(required, &scope, |_| true)
 }
 
 /// Columns read from a mutation target, including RETURNING's OLD/NEW aliases and correlated subqueries.
@@ -114,5 +116,5 @@ pub fn for_target_expressions(
         &[],
         &scope,
     )?;
-    by_relation(required, &scope)
+    by_relation(required, &scope, |_| true)
 }

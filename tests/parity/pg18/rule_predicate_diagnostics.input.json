@@ -1,0 +1,116 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "t",
+      "sql": "CREATE TABLE t (a int, b int);"
+    },
+    {
+      "id": "u",
+      "sql": "CREATE TABLE u (a int);"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE RULE q1 AS ON INSERT TO t WHERE generate_series(1, 2) > NEW.zz DO ALSO INSERT INTO u VALUES (1);"
+    },
+    {
+      "id": "q2",
+      "sql": "CREATE RULE q2 AS ON INSERT TO t WHERE u.a > 0 DO ALSO INSERT INTO u VALUES (1);"
+    },
+    {
+      "id": "q3",
+      "sql": "CREATE RULE q3 AS ON INSERT TO t WHERE t.a > 0 DO ALSO INSERT INTO u VALUES (1);"
+    },
+    {
+      "id": "q4",
+      "sql": "CREATE RULE q4 AS ON INSERT TO t WHERE NEW > 0 DO ALSO INSERT INTO u VALUES (1);"
+    },
+    {
+      "id": "q5",
+      "sql": "CREATE RULE q5 AS ON INSERT TO t WHERE $1 > 0 DO ALSO INSERT INTO u VALUES (1);"
+    },
+    {
+      "id": "q6",
+      "sql": "CREATE RULE q6 AS ON INSERT TO t WHERE NEW.a DO ALSO INSERT INTO u VALUES (1);"
+    },
+    {
+      "id": "q7",
+      "sql": "CREATE RULE q7 AS ON UPDATE TO t WHERE NEW.xmin IS NOT NULL DO ALSO INSERT INTO u VALUES (1);"
+    },
+    {
+      "id": "q8",
+      "sql": "CREATE RULE q8 AS ON DELETE TO t DO ALSO INSERT INTO u SELECT 1 WHERE OLD.xmin IS NOT NULL;"
+    },
+    {
+      "id": "unqual",
+      "sql": "CREATE RULE r_unqual AS ON INSERT TO t WHERE a > 0 DO ALSO INSERT INTO u VALUES (2)"
+    },
+    {
+      "id": "unknown",
+      "sql": "CREATE RULE r_unknown AS ON INSERT TO t WHERE zz > 0 DO ALSO INSERT INTO u VALUES (2)"
+    },
+    {
+      "id": "bad_old",
+      "sql": "CREATE RULE r_bad_old AS ON INSERT TO t WHERE old.a > 0 DO ALSO INSERT INTO u VALUES (2)"
+    },
+    {
+      "id": "bad_new",
+      "sql": "CREATE RULE r_bad_new AS ON DELETE TO t WHERE new.a > 0 DO ALSO INSERT INTO u VALUES (2)"
+    },
+    {
+      "id": "ambiguous",
+      "sql": "CREATE RULE r_ambiguous AS ON UPDATE TO t WHERE a > 0 DO ALSO INSERT INTO u VALUES (2)"
+    },
+    {
+      "id": "wrong",
+      "sql": "CREATE RULE r_wrong AS ON UPDATE TO t WHERE NEW.zz > 0 DO ALSO INSERT INTO u VALUES (2)"
+    },
+    {
+      "id": "field_seq",
+      "sql": "CREATE RULE r_field_seq AS ON UPDATE TO t WHERE NEW.zz > generate_series(1,2) DO ALSO INSERT INTO u VALUES (2)"
+    },
+    {
+      "id": "srf",
+      "sql": "CREATE RULE r_srf AS ON UPDATE TO t WHERE generate_series(1,2) > NEW.a DO ALSO INSERT INTO u VALUES (2)"
+    },
+    {
+      "id": "replace",
+      "sql": "CREATE RULE r_replace AS ON UPDATE TO t WHERE OLD IS DISTINCT FROM NEW DO ALSO INSERT INTO u VALUES (2)"
+    },
+    {
+      "id": "wrongtype",
+      "sql": "CREATE RULE r_wrongtype AS ON INSERT TO t WHERE new.a = 'x' DO ALSO INSERT INTO u VALUES (2)"
+    },
+    {
+      "id": "event",
+      "sql": "CREATE RULE r_event AS ON UPDATE TO t WHERE t.a > 0 DO ALSO INSERT INTO u VALUES (2)"
+    },
+    {
+      "id": "eventdel",
+      "sql": "CREATE RULE r_eventdel AS ON DELETE TO t WHERE t.a > 0 DO ALSO INSERT INTO u VALUES (2)"
+    },
+    {
+      "id": "ctid",
+      "sql": "CREATE RULE r_ctid AS ON UPDATE TO t WHERE old.ctid IS NOT NULL DO ALSO INSERT INTO u VALUES (2)"
+    },
+    {
+      "id": "tableoid",
+      "sql": "CREATE RULE r_tableoid AS ON DELETE TO t WHERE old.tableoid IS NOT NULL DO ALSO INSERT INTO u VALUES (2)"
+    },
+    {
+      "id": "quoted",
+      "sql": "CREATE RULE r_quoted AS ON DELETE TO t WHERE \"OLD\".a > 0 DO ALSO INSERT INTO u VALUES (2)"
+    },
+    {
+      "id": "shadow",
+      "sql": "CREATE RULE r_shadow AS ON DELETE TO t WHERE EXISTS (SELECT 1 FROM u AS old WHERE old.a = 0) DO ALSO INSERT INTO u VALUES (2)"
+    },
+    {
+      "id": "generated",
+      "sql": "CREATE RULE r_generated AS ON INSERT TO t WHERE new.a IS NULL DO ALSO INSERT INTO u VALUES (2)"
+    }
+  ]
+}

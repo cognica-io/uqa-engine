@@ -545,7 +545,8 @@ pub fn add_key_constraint(
         .try_table_hierarchy(table)
         .map_err(SQLError::Internal)?
         .partition_spec;
-    uqa_sql::schema::keys::validate_added_key(
+    let adopting = constraint.index_identity.is_some();
+    uqa_sql::schema::keys::validate_added_key_with_index(
         &uqa_sql::schema::keys::AddedKeyRelation {
             table,
             columns: &columns,
@@ -553,22 +554,25 @@ pub fn add_key_constraint(
             partition: partition.as_ref(),
         },
         &constraint,
+        |index| super::adoption::prepare(context, table, index, &constraint),
     )?;
-    uqa_sql::schema::indexes::names::name_constraint_indexes(
-        context.names,
-        table,
-        std::slice::from_mut(&mut constraint),
-    )?;
-    context
-        .publication
-        .constraint_names()
-        .ensure_available(table, constraint.name.as_deref())?;
+    if !adopting {
+        uqa_sql::schema::indexes::names::name_constraint_indexes(
+            context.names,
+            table,
+            std::slice::from_mut(&mut constraint),
+        )?;
+        context
+            .publication
+            .constraint_names()
+            .ensure_available(table, constraint.name.as_deref())?;
+    }
     let validation = crate::schema::keys::KeyValidationContext {
         catalog: context.catalog,
         constraints: context.rows,
     };
     let partitions = partition_keys(context, table)?;
-    if !context.deferred_rows.is_deferred() && partition.is_none() {
+    if !adopting && !context.deferred_rows.is_deferred() && partition.is_none() {
         crate::schema::keys::validate_key_index_rows(&validation, table, &constraint)?;
     }
     context

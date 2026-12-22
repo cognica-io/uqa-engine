@@ -30,9 +30,9 @@ impl<I: super::LiteralInput> ParameterTypes<'_, I> {
         params: &[SQLParam],
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
-        let mut schemas = self.query_schemas.take().expect("query layout observation");
+        let schemas = self.query_schemas.take().expect("query layout observation");
         inline(plan.apply_metadata_from(
-            &mut QueryLayouts(&mut schemas, &mut self.rewritten_blocks),
+            &mut QueryLayouts(schemas, &mut self.rewritten_blocks),
             control,
             &mut (),
         ))?;
@@ -175,9 +175,9 @@ impl InputConstants {
             .await
     }
 
-    /// Parameters and type-name calls can both lose their output name when rewritten.
+    /// Keep the name selected before rewriting parameters, coercions or scalar subqueries.
     pub(super) fn needs_projection_aliases(&self) -> bool {
-        !self.11.is_empty() || !self.1.is_empty()
+        !self.11.is_empty() || !self.1.is_empty() || !self.8.subquery_labels.is_empty()
     }
 
     pub(super) fn projection_aliases(
@@ -220,7 +220,12 @@ impl InputConstants {
                         Ok(control.copy_text(name)?)
                     })?
                 }
-                _ => continue,
+                expr => {
+                    let Some(name) = super::subquery_label(&self.8.subquery_labels, expr) else {
+                        continue;
+                    };
+                    work.text(name, control).await?
+                }
             };
             aliases.push_produced(control.finish((index, name), control.empty_reservation())?)?;
         }

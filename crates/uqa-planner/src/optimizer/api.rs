@@ -178,6 +178,15 @@ pub trait SourceStatistics {
 
     fn relation_statistics(&self, table: &str) -> Option<RelationStats>;
 
+    /// A physical heap, if the source resolves to one in the current scope.
+    fn heap_estimate(
+        &self,
+        _table: &str,
+        _current: u64,
+    ) -> Result<Option<crate::cardinality::HeapEstimate>, uqa_sql::SQLError> {
+        Ok(None)
+    }
+
     /// Equality semantics and full unique-key access for a physical table attribute.
     fn lookup_column(
         &self,

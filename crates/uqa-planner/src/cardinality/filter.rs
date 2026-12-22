@@ -134,7 +134,7 @@ impl CardinalityEstimator {
                 }
             }
         }
-        1.0 / 3.0
+        super::INEQUALITY_SELECTIVITY
     }
 
     fn lt_selectivity(&self, cs: &ColumnStats, target: &Value) -> f64 {
@@ -153,6 +153,6 @@ impl CardinalityEstimator {
                 }
             }
         }
-        1.0 / 3.0
+        super::INEQUALITY_SELECTIVITY
     }
 }

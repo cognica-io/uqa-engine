@@ -1,0 +1,889 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE COLLATION ci (provider=icu, locale='und-u-ks-level2', deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "d0"
+    },
+    {
+      "sql": "CREATE TABLE plain(k text, v int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "d1"
+    },
+    {
+      "sql": "INSERT INTO plain VALUES ('ABC',1),('abc',2),('X',3),('x',4),('p',5),('ä',6)",
+      "command_tags": [
+        "INSERT 0 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "d2"
+    },
+    {
+      "sql": "CREATE TABLE typed(k text COLLATE ci, v int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "d3"
+    },
+    {
+      "sql": "INSERT INTO typed SELECT * FROM plain",
+      "command_tags": [
+        "INSERT 0 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "d4"
+    },
+    {
+      "sql": "SELECT DISTINCT k COLLATE ci FROM plain ORDER BY 1",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "ä"
+            ],
+            [
+              "ABC"
+            ],
+            [
+              "p"
+            ],
+            [
+              "X"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d5"
+    },
+    {
+      "sql": "SELECT DISTINCT k FROM typed ORDER BY 1",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "ä"
+            ],
+            [
+              "ABC"
+            ],
+            [
+              "p"
+            ],
+            [
+              "X"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d6"
+    },
+    {
+      "sql": "SELECT DISTINCT k COLLATE \"C\" FROM typed ORDER BY 1",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "ABC"
+            ],
+            [
+              "X"
+            ],
+            [
+              "abc"
+            ],
+            [
+              "p"
+            ],
+            [
+              "x"
+            ],
+            [
+              "ä"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d7"
+    },
+    {
+      "sql": "SELECT COUNT(*) FROM (SELECT DISTINCT k COLLATE ci FROM plain) t",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d8"
+    },
+    {
+      "sql": "SELECT COUNT(*) FROM (SELECT DISTINCT k FROM typed) t",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d9"
+    },
+    {
+      "sql": "SELECT COUNT(DISTINCT k COLLATE ci) FROM plain",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d10"
+    },
+    {
+      "sql": "SELECT COUNT(DISTINCT k) FROM typed",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d11"
+    },
+    {
+      "sql": "SELECT DISTINCT ON(k COLLATE ci) k, v FROM plain ORDER BY k COLLATE ci,v",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "v"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "ä",
+              "6"
+            ],
+            [
+              "ABC",
+              "1"
+            ],
+            [
+              "p",
+              "5"
+            ],
+            [
+              "X",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d12"
+    },
+    {
+      "sql": "SELECT DISTINCT ON(k) k, v FROM typed ORDER BY k,v",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "v"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "ä",
+              "6"
+            ],
+            [
+              "ABC",
+              "1"
+            ],
+            [
+              "p",
+              "5"
+            ],
+            [
+              "X",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d13"
+    },
+    {
+      "sql": "SELECT k COLLATE ci,count(*) FROM plain GROUP BY 1 ORDER BY 1",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "count"
+          ],
+          "type_oids": [
+            25,
+            20
+          ],
+          "rows": [
+            [
+              "ä",
+              "1"
+            ],
+            [
+              "ABC",
+              "2"
+            ],
+            [
+              "p",
+              "1"
+            ],
+            [
+              "X",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d14"
+    },
+    {
+      "sql": "SELECT k,count(*) FROM typed GROUP BY 1 ORDER BY 1",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "count"
+          ],
+          "type_oids": [
+            25,
+            20
+          ],
+          "rows": [
+            [
+              "ä",
+              "1"
+            ],
+            [
+              "ABC",
+              "2"
+            ],
+            [
+              "p",
+              "1"
+            ],
+            [
+              "X",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d15"
+    },
+    {
+      "sql": "SELECT DISTINCT k COLLATE ci AS word FROM plain ORDER BY word",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "word"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "ä"
+            ],
+            [
+              "ABC"
+            ],
+            [
+              "p"
+            ],
+            [
+              "X"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d16"
+    },
+    {
+      "sql": "SELECT DISTINCT k COLLATE ci AS word FROM plain ORDER BY k COLLATE ci",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "word"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "ä"
+            ],
+            [
+              "ABC"
+            ],
+            [
+              "p"
+            ],
+            [
+              "X"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d17"
+    },
+    {
+      "sql": "SELECT DISTINCT v / 10, k COLLATE ci FROM plain ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "k"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "0",
+              "ä"
+            ],
+            [
+              "0",
+              "ABC"
+            ],
+            [
+              "0",
+              "p"
+            ],
+            [
+              "0",
+              "X"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d18"
+    },
+    {
+      "sql": "SELECT DISTINCT k COLLATE ci, k FROM plain ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "k"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "ä",
+              "ä"
+            ],
+            [
+              "ABC",
+              "ABC"
+            ],
+            [
+              "abc",
+              "abc"
+            ],
+            [
+              "p",
+              "p"
+            ],
+            [
+              "X",
+              "X"
+            ],
+            [
+              "x",
+              "x"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d19"
+    },
+    {
+      "sql": "SELECT DISTINCT k COLLATE ci FROM plain ORDER BY 1 DESC",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "X"
+            ],
+            [
+              "p"
+            ],
+            [
+              "ABC"
+            ],
+            [
+              "ä"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d20"
+    },
+    {
+      "sql": "SELECT DISTINCT k COLLATE ci FROM plain ORDER BY 1 LIMIT 10",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "ä"
+            ],
+            [
+              "ABC"
+            ],
+            [
+              "p"
+            ],
+            [
+              "X"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d21"
+    },
+    {
+      "sql": "SELECT DISTINCT k FROM (SELECT k COLLATE ci AS k FROM plain) t ORDER BY 1",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "ä"
+            ],
+            [
+              "ABC"
+            ],
+            [
+              "p"
+            ],
+            [
+              "X"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d22"
+    },
+    {
+      "sql": "ALTER COLLATION ci RENAME TO ignore_case",
+      "command_tags": [
+        "ALTER COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "d23"
+    },
+    {
+      "sql": "SELECT DISTINCT k COLLATE ignore_case FROM plain ORDER BY 1",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "ä"
+            ],
+            [
+              "ABC"
+            ],
+            [
+              "p"
+            ],
+            [
+              "X"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d24"
+    },
+    {
+      "sql": "SELECT DISTINCT k FROM typed ORDER BY 1",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "ä"
+            ],
+            [
+              "ABC"
+            ],
+            [
+              "p"
+            ],
+            [
+              "X"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d25"
+    },
+    {
+      "sql": "SELECT DISTINCT k COLLATE ignore_case FROM plain ORDER BY 1",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "ä"
+            ],
+            [
+              "ABC"
+            ],
+            [
+              "p"
+            ],
+            [
+              "X"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT DISTINCT k FROM typed ORDER BY 1",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "ä"
+            ],
+            [
+              "ABC"
+            ],
+            [
+              "p"
+            ],
+            [
+              "X"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d27"
+    },
+    {
+      "sql": "SELECT COUNT(*) FROM (SELECT DISTINCT k COLLATE ignore_case FROM plain) t",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d28"
+    }
+  ]
+}

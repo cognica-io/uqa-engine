@@ -197,11 +197,15 @@ impl Restriction<'_> {
             }
             for value in values {
                 self.control.check()?;
-                if !self.compatible(key, value)? {
+                if !self.compatible(0, key, value)? {
                     return Ok(true);
                 }
             }
-            let ty = super::partition_key_type(self.context.types, key, self.candidate.columns)?;
+            let ty = super::key::KeyType::select(
+                self.candidate.spec,
+                0,
+                super::partition_key_type(self.context.types, key, self.candidate.columns)?,
+            )?;
             for item in items {
                 self.control.check()?;
                 let key_value = stored_datum(item)?;
@@ -263,7 +267,7 @@ impl Restriction<'_> {
         partition_bound_matches(self.context, candidate.bound, &key, &[])
     }
 
-    fn compatible(&self, key: &Expr, value: &Value) -> Result<bool, SQLError> {
+    fn compatible(&self, position: usize, key: &Expr, value: &Value) -> Result<bool, SQLError> {
         let (Expr::Column(name) | Expr::QualifiedColumn { column: name, .. }) = key else {
             return Ok(false);
         };
@@ -275,7 +279,16 @@ impl Restriction<'_> {
         {
             return Ok(true);
         }
-        if column.collation_oid.is_some() {
+        // The predicate uses the source column's comparison. An override
+        // may order or equate those inputs differently from the predicate.
+        if self
+            .candidate
+            .spec
+            .collations
+            .get(position)
+            .is_some_and(|selected| selected.overrides_collation)
+            || column.collation_oid.is_some()
+        {
             return Ok(false);
         }
         let ty = crate::type_resolution::runtime_value_type_with_control(
@@ -292,7 +305,7 @@ impl Restriction<'_> {
             return Ok(true);
         }
         let mut values = ProductionVec::new(*self.control);
-        for key in keys {
+        for (position, key) in keys.iter().enumerate() {
             self.control.check()?;
             for term in terms {
                 self.control.check()?;
@@ -308,7 +321,7 @@ impl Restriction<'_> {
                         let Some(value) = literal_value_with_control(operand, self.control)? else {
                             continue;
                         };
-                        if !self.compatible(key, &value)? {
+                        if !self.compatible(position, key, &value)? {
                             return Ok(true);
                         }
                         values.push_produced(self.control.copy_value(&value)?)?;
@@ -337,13 +350,17 @@ impl Restriction<'_> {
         let [key] = self.candidate.spec.keys.as_slice() else {
             return Ok(true);
         };
-        if !self.is_key(key, expr) || !self.compatible(key, value)? {
+        if !self.is_key(key, expr) || !self.compatible(0, key, value)? {
             return Ok(true);
         }
         if op == Op::Equal {
             return self.point(value);
         }
-        let ty = super::partition_key_type(self.context.types, key, self.candidate.columns)?;
+        let ty = super::key::KeyType::select(
+            self.candidate.spec,
+            0,
+            super::partition_key_type(self.context.types, key, self.candidate.columns)?,
+        )?;
         let compare = |e: &Expr| compare_values(self.context, stored_datum(e)?, value, &ty);
         match self.candidate.bound {
             PartitionBound::List(items) => {

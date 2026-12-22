@@ -152,3 +152,15 @@ fn derived_entries(
             location: ConstraintLocation::ReferencedPartition(foreign_key, index),
         })
 }
+
+/// A relation-scoped name collided when inserting the catalog row.
+pub fn duplicate_relation_name(relation_oid: u32, name: &str) -> crate::SQLError {
+    crate::SQLError::Diagnostic {
+        sqlstate: "23505".into(),
+        message: r#"duplicate key value violates unique constraint "pg_constraint_conrelid_contypid_conname_index""#.into(),
+        detail: Some(format!(
+            "Key (conrelid, contypid, conname)=({relation_oid}, 0, {name}) already exists."
+        )),
+        hint: None,
+    }
+}

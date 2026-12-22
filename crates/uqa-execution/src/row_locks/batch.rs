@@ -39,21 +39,17 @@ impl RowLockManager {
             return Ok(None);
         }
         let coordinator = self.coordinator()?;
-        let retained = requests
+        let rows = requests
             .iter()
-            .map(|request| self.identities.retain(request.key.table))
-            .collect::<Vec<_>>();
-        let relations = requests
-            .iter()
-            .map(|request| self.relation_bytes(request.key.table))
+            .map(|request| self.identities.row_input(request.key.table))
             .collect::<Vec<_>>();
         let mut identities = Vec::with_capacity(requests.len());
-        for (request, relation) in requests.iter().zip(&relations) {
+        for (request, row) in requests.iter().zip(&rows) {
             request.cancel.check()?;
             identities.push(
                 coordinator
                     .map(|coordinator| {
-                        coordinator.pin_row(relation, request.key.doc_id, request.cancel)
+                        coordinator.pin_row(&row.relation, request.key.doc_id, request.cancel)
                     })
                     .transpose()?,
             );
@@ -63,13 +59,13 @@ impl RowLockManager {
         let mut acquisitions = Vec::with_capacity(requests.len());
         let mut claims = Vec::with_capacity(requests.len() * 2);
         let attempt = (|| {
-            for ((request, identity), retained) in requests.iter().zip(&identities).zip(&retained) {
+            for ((request, identity), row) in requests.iter().zip(&identities).zip(&rows) {
                 request.cancel.check()?;
                 match try_grant(
                     &mut state,
                     request,
                     &self.next_acquisition,
-                    retained.as_ref(),
+                    row.retained.as_ref(),
                     None,
                 ) {
                     GrantAttempt::Conflict => return Ok(false),

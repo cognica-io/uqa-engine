@@ -1,0 +1,806 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE tickets (k bigint PRIMARY KEY, note text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "t"
+    },
+    {
+      "sql": "INSERT INTO tickets VALUES (6,'a'),(2,'b'),(4,'c'),(7,'d')",
+      "command_tags": [
+        "INSERT 0 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "setup"
+    },
+    {
+      "sql": "SELECT k FROM tickets WHERE k < 10 LIMIT 2",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "6"
+            ],
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pre_range"
+    },
+    {
+      "sql": "SELECT k FROM tickets WHERE k IN (2,4,6) LIMIT 2",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "6"
+            ],
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "key_in"
+    },
+    {
+      "sql": "SELECT k,note FROM tickets ORDER BY k",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "note"
+          ],
+          "type_oids": [
+            20,
+            25
+          ],
+          "rows": [
+            [
+              "2",
+              "b"
+            ],
+            [
+              "4",
+              "c"
+            ],
+            [
+              "6",
+              "a"
+            ],
+            [
+              "7",
+              "d"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sort"
+    },
+    {
+      "sql": "SELECT k FROM tickets ORDER BY k DESC LIMIT 3",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "7"
+            ],
+            [
+              "6"
+            ],
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reverse"
+    },
+    {
+      "sql": "SELECT k FROM tickets LIMIT 2 OFFSET 1",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "2"
+            ],
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "slice"
+    },
+    {
+      "sql": "SELECT k FROM tickets AS t WHERE t.note <> 'b'",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "6"
+            ],
+            [
+              "4"
+            ],
+            [
+              "7"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "filtered"
+    },
+    {
+      "sql": "SELECT array_agg(k) FROM tickets",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array_agg"
+          ],
+          "type_oids": [
+            1016
+          ],
+          "rows": [
+            [
+              "{6,2,4,7}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "agg"
+    },
+    {
+      "sql": "SELECT * FROM (SELECT k FROM tickets LIMIT 2) AS selected",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "6"
+            ],
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sub"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin"
+    },
+    {
+      "sql": "UPDATE tickets SET note=upper(note) WHERE note='b' RETURNING k,note",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "note"
+          ],
+          "type_oids": [
+            20,
+            25
+          ],
+          "rows": [
+            [
+              "2",
+              "B"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "delta"
+    },
+    {
+      "sql": "SELECT k,note FROM tickets WHERE k >= 2 LIMIT 3",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "note"
+          ],
+          "type_oids": [
+            20,
+            25
+          ],
+          "rows": [
+            [
+              "6",
+              "a"
+            ],
+            [
+              "4",
+              "c"
+            ],
+            [
+              "7",
+              "d"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "range_write"
+    },
+    {
+      "sql": "SELECT k,note FROM tickets",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "note"
+          ],
+          "type_oids": [
+            20,
+            25
+          ],
+          "rows": [
+            [
+              "6",
+              "a"
+            ],
+            [
+              "4",
+              "c"
+            ],
+            [
+              "7",
+              "d"
+            ],
+            [
+              "2",
+              "B"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reread"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "undo"
+    },
+    {
+      "sql": "SELECT k,note FROM tickets",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "note"
+          ],
+          "type_oids": [
+            20,
+            25
+          ],
+          "rows": [
+            [
+              "6",
+              "a"
+            ],
+            [
+              "2",
+              "b"
+            ],
+            [
+              "4",
+              "c"
+            ],
+            [
+              "7",
+              "d"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "rolled"
+    },
+    {
+      "sql": "UPDATE tickets SET note='x' WHERE k=6",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "move"
+    },
+    {
+      "sql": "SELECT k,note FROM tickets",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "note"
+          ],
+          "type_oids": [
+            20,
+            25
+          ],
+          "rows": [
+            [
+              "2",
+              "b"
+            ],
+            [
+              "4",
+              "c"
+            ],
+            [
+              "7",
+              "d"
+            ],
+            [
+              "6",
+              "x"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT k,note FROM tickets WHERE k < 10",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "note"
+          ],
+          "type_oids": [
+            20,
+            25
+          ],
+          "rows": [
+            [
+              "6",
+              "x"
+            ],
+            [
+              "2",
+              "b"
+            ],
+            [
+              "4",
+              "c"
+            ],
+            [
+              "7",
+              "d"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "key_filter"
+    },
+    {
+      "sql": "SELECT k FROM tickets WHERE k IN (2,4,6) LIMIT 2",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "6"
+            ],
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "in_list"
+    },
+    {
+      "sql": "SELECT k FROM tickets WHERE k = 4 OR k=2",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "2"
+            ],
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "disjunction"
+    },
+    {
+      "sql": "SELECT k FROM tickets WHERE k < 10 ORDER BY k",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "2"
+            ],
+            [
+              "4"
+            ],
+            [
+              "6"
+            ],
+            [
+              "7"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sorted_range"
+    },
+    {
+      "sql": "SELECT k, row_number() OVER () FROM tickets",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "row_number"
+          ],
+          "type_oids": [
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "1"
+            ],
+            [
+              "4",
+              "2"
+            ],
+            [
+              "7",
+              "3"
+            ],
+            [
+              "6",
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "report"
+    },
+    {
+      "sql": "UPDATE tickets SET note=note||'!' WHERE note <> 'd' RETURNING k,note",
+      "command_tags": [
+        "UPDATE 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "note"
+          ],
+          "type_oids": [
+            20,
+            25
+          ],
+          "rows": [
+            [
+              "2",
+              "b!"
+            ],
+            [
+              "4",
+              "c!"
+            ],
+            [
+              "6",
+              "x!"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "more"
+    },
+    {
+      "sql": "SELECT k FROM tickets WHERE note <> '' LIMIT 3",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "7"
+            ],
+            [
+              "2"
+            ],
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cursor"
+    },
+    {
+      "sql": "DELETE FROM tickets WHERE note <> 'x!' RETURNING k",
+      "command_tags": [
+        "DELETE 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "7"
+            ],
+            [
+              "2"
+            ],
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "delete"
+    },
+    {
+      "sql": "SELECT k,note FROM tickets",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "note"
+          ],
+          "type_oids": [
+            20,
+            25
+          ],
+          "rows": [
+            [
+              "6",
+              "x!"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "out"
+    }
+  ]
+}

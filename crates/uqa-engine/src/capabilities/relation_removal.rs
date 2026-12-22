@@ -106,8 +106,8 @@ impl RelationRemovalPrivileges for Engine {
     }
 }
 impl RelationRemovalEvents for Engine {
-    fn ensure_no_pending_trigger_events(&self, table: &str, action: &str) -> Result<(), SQLError> {
-        Engine::ensure_no_pending_trigger_events(self, table, action)
+    fn check_relation_use(&self, table: &str, action: &str) -> Result<(), SQLError> {
+        Engine::check_relation_use(self, table, action)
     }
 }
 impl RelationRemovalViews for Engine {

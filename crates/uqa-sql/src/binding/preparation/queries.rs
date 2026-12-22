@@ -143,9 +143,11 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 .await;
             self.scope.restore_cte_schemas(previous);
             let output = result?;
-            self.parameters.collations.validate_query(plan)?;
+            self.parameters
+                .collations
+                .validate_query(plan, self.routines)?;
             for value in &output.types {
-                value.derivation.validate()?;
+                value.derivation.validate_in(self.routines.enum_labels())?;
             }
             self.parameters.retain_query_output(plan, &output)?;
             Ok(output)
@@ -276,7 +278,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 }
             }
             let mut result = ExpressionType::combined_owned(ty, &values);
-            let oid = result.derivation.common_oid(allow_indeterminate)?;
+            let oid = result
+                .derivation
+                .common_oid(allow_indeterminate, self.routines.enum_labels())?;
             if !allow_indeterminate {
                 if let Some(ty) = &result.ty {
                     crate::type_resolution::ComparisonSupport::Equality
@@ -320,9 +324,22 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             })
             .transpose()?;
         let outer = captured_outer.as_deref();
-        if !block.deferred_outer_rewrites.is_empty() || grouped_targets::expands(block) {
+        let repeated = block
+            .from
+            .as_ref()
+            .map(|source| {
+                crate::semantics::view_rewrite::ranges::repeated(
+                    source,
+                    outer,
+                    &self.scope.control(),
+                )
+            })
+            .transpose()?
+            .unwrap_or(false);
+        if !block.deferred_outer_rewrites.is_empty() || grouped_targets::expands(block) || repeated
+        {
             return self
-                .rewritten_block(block, outer, preserve_unknown, work)
+                .rewritten_block(block, outer, preserve_unknown, repeated, work)
                 .await;
         }
         self.analyzed_block(block, outer, preserve_unknown, work)
@@ -369,6 +386,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         original: &QueryBlockPlan,
         outer: Option<&RowSchema>,
         preserve_unknown: bool,
+        repeated: bool,
         work: &mut W,
     ) -> Result<QueryOutput, SQLError> {
         if let Some(block) = self.parameters.take_rewritten_block(original) {
@@ -386,6 +404,34 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let owner = self.scope.control().capture();
         let control = owner.control();
         let (block, workspace) = original.copy_for_replacement(&control)?;
+        let block = if repeated {
+            crate::semantics::view_rewrite::ranges::select(
+                block,
+                outer,
+                &mut |source| {
+                    let crate::plan::SourcePlan::Table { name, .. } = source else {
+                        unreachable!()
+                    };
+                    if self.scope.ctes.get(name).is_some()
+                        || self.scope.deferred_ctes.contains_key(name)
+                    {
+                        return Ok(None);
+                    }
+                    let mode = source.relation_lookup_mode(self.scope.resolution.lookup_mode());
+                    let previous = self.scope.resolution.set_lookup_mode(mode);
+                    let result = self.scope.catalog.relation_row_type_with_control(
+                        &self.scope.resolution,
+                        name,
+                        &control,
+                    );
+                    self.scope.resolution.set_lookup_mode(previous);
+                    result
+                },
+                &control,
+            )?
+        } else {
+            block
+        };
         let block = crate::semantics::view_rewrite::resolve_outer_sources_owned(
             block,
             outer,
@@ -407,6 +453,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             })
             .transpose()?
             .unwrap_or_default();
+        let block = crate::semantics::view_rewrite::ranges::whole_rows(block, &source, &control)?;
         let block =
             crate::semantics::view_rewrite::resolve_outer_rewrites_owned(block, &source, &control)?;
         let block = self.grouped_targets(block, &source, outer, work).await?;
@@ -812,7 +859,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 .await?;
             let mut value = ExpressionType::combined_owned(ty, column);
             // Resolve each column after all row expressions, retaining the relation's implicit output selection.
-            let oid = value.derivation.common_oid(true)?;
+            let oid = value
+                .derivation
+                .common_oid(true, self.routines.enum_labels())?;
             value.derivation = crate::catalog::collations::derivation::Derivation::implicit(oid);
             value.record_fields = super::super::record_fields::common_fields(
                 column.iter().map(|item| item.record_fields.as_ref()),

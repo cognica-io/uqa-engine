@@ -384,6 +384,17 @@ fn resolver(
         old: BTreeMap::new(),
         expressions: BTreeMap::new(),
     };
+    let control = uqa_core::memory::ProductionControl::uncontrolled();
+    let system =
+        super::resolver::SystemInputs::target(statement.target_qualifier(), rewrite, &control)?;
+    for attribute in crate::schema::columns::SystemAttribute::ROW_ATTRIBUTES {
+        if let Some(expr) = system.expression(attribute.name(), &control)? {
+            resolver.old.insert(
+                attribute.name().into(),
+                expr.into_uncontrolled().expect("ordinary rule input"),
+            );
+        }
+    }
     for (position, column) in definitions.iter().enumerate() {
         let old = relation.map_or_else(
             || ScalarExpr::qualified_column(statement.target_qualifier(), &column.name),

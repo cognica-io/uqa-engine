@@ -115,7 +115,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             let result = self.in_query_level(|analysis| analysis.command_inner(command, outer));
             self.scope.restore_cte_schemas(previous);
             let result = result?;
-            self.parameters.collations.validate_command(command)?;
+            self.parameters
+                .collations
+                .validate_command(command, self.routines)?;
             Ok(result)
         })();
         self.scope.resolution.set_lookup_mode(lookup);

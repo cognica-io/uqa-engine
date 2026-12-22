@@ -492,7 +492,7 @@ pub(super) fn eval_operand_borrowed<'a>(
                 .row_lookup()?
                 .qualified_column_is_ambiguous(qualifier, column)
             {
-                return Err(SQLError::AmbiguousColumn(format!("{qualifier}.{column}")));
+                return Err(SQLError::AmbiguousColumn(column.to_string()));
             }
             Ok(Some(
                 match ctx.row_lookup()?.qualified_column(qualifier, column) {

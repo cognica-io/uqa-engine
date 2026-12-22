@@ -21,7 +21,7 @@ use crate::{RowSchema, SQLError, SQLParam, ScalarExpr};
 #[cfg(test)]
 mod production_tests;
 
-pub(super) fn join_condition_input(
+pub(crate) fn join_condition_input(
     left: &RowSchema,
     right: &RowSchema,
     control: &uqa_core::memory::ProductionControl<'_>,

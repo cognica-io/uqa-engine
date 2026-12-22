@@ -41,7 +41,7 @@ fn after_event_spill_preserves_opaque_images_and_cancellation() {
                         new: value.clone(),
                         captured: true,
                         triggers: Vec::new(),
-                        foreign_keys: Vec::new(),
+                        checks: Vec::new(),
                     },
                     || Ok(bytes),
                     &token,

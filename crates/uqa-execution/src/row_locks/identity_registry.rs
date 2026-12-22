@@ -14,6 +14,17 @@ struct Record {
     retained: Weak<Retained>,
 }
 
+impl Record {
+    fn retained_identity(&self) -> Option<KeyReservationIdentity> {
+        self.retained.upgrade().map(KeyReservationIdentity)
+    }
+}
+
+pub(super) struct RowInput {
+    pub(super) retained: Option<KeyReservationIdentity>,
+    pub(super) relation: super::cross_process::RowRelation,
+}
+
 struct State {
     next: u64,
     by_identity: HashMap<LockRelationIdentity, u64>,
@@ -157,13 +168,23 @@ impl IdentityRegistry {
     }
 
     pub(super) fn retain(&self, table: u64) -> Option<KeyReservationIdentity> {
-        self.0
-            .lock()
-            .by_id
-            .get(&table)?
-            .retained
-            .upgrade()
-            .map(KeyReservationIdentity)
+        self.0.lock().by_id.get(&table)?.retained_identity()
+    }
+
+    /// Resolve the reservation and its owner under the same registry lock.
+    pub(super) fn row_input(&self, table: u64) -> RowInput {
+        let (retained, identity) = {
+            let state = self.0.lock();
+            let record = state
+                .by_id
+                .get(&table)
+                .expect("registered row lock identity");
+            (record.retained_identity(), record.identity.clone())
+        };
+        RowInput {
+            retained,
+            relation: identity.into(),
+        }
     }
 
     pub(super) fn identity(&self, table: u64) -> Option<LockRelationIdentity> {

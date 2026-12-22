@@ -1,0 +1,84 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "miss",
+      "sql": "CREATE TABLE nested(k text) PARTITION BY LIST (((k COLLATE missing_collation) COLLATE \"C\"))"
+    },
+    {
+      "id": "two",
+      "sql": "CREATE TABLE two(k text) PARTITION BY LIST (((k COLLATE first_missing) COLLATE second_missing))"
+    },
+    {
+      "id": "type",
+      "sql": "CREATE TABLE bad(k int) PARTITION BY LIST (((k COLLATE missing_collation) COLLATE \"C\"))"
+    },
+    {
+      "id": "col",
+      "sql": "CREATE TABLE bad2(k text) PARTITION BY LIST (((z COLLATE missing_collation) COLLATE \"C\"))"
+    },
+    {
+      "id": "explicit",
+      "sql": "CREATE TABLE nested_ok(k text) PARTITION BY LIST (((k COLLATE pg_catalog.\"POSIX\") COLLATE \"C\"))"
+    },
+    {
+      "id": "def",
+      "sql": "SELECT pg_get_partkeydef('nested_ok'::regclass)"
+    },
+    {
+      "id": "ix",
+      "sql": "CREATE TABLE src(k text)"
+    },
+    {
+      "id": "ix_miss",
+      "sql": "CREATE INDEX ix ON src (((k COLLATE missing_collation) COLLATE \"C\"))"
+    },
+    {
+      "id": "parent",
+      "sql": "CREATE TABLE directory (name text COLLATE \"C\") PARTITION BY RANGE (name COLLATE \"POSIX\")"
+    },
+    {
+      "id": "part",
+      "sql": "CREATE TABLE directory_am PARTITION OF directory FOR VALUES FROM ('A') TO ('N')"
+    },
+    {
+      "id": "add",
+      "sql": "INSERT INTO directory VALUES ('Grace')"
+    },
+    {
+      "id": "scan",
+      "sql": "SELECT tableoid::regclass::text AS partition_name, name FROM directory"
+    },
+    {
+      "id": "outer_miss",
+      "sql": "CREATE TABLE bad_pair(k text) PARTITION BY LIST ((k COLLATE inner_missing) COLLATE outer_missing)"
+    },
+    {
+      "id": "expr_type",
+      "sql": "CREATE TABLE bad_expr(k int) PARTITION BY LIST ((k COLLATE missing_collation))"
+    },
+    {
+      "id": "decl_type",
+      "sql": "CREATE TABLE bad_decl(k int) PARTITION BY LIST (k COLLATE missing_collation)"
+    },
+    {
+      "id": "order",
+      "sql": "CREATE TABLE two_keys(k text) PARTITION BY RANGE (z, (k COLLATE missing_collation))"
+    },
+    {
+      "id": "hash_key",
+      "sql": "CREATE TABLE both_valid(k text) PARTITION BY HASH ((k COLLATE \"C\") COLLATE \"POSIX\")"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT 1"
+    },
+    {
+      "id": "def2",
+      "sql": "SELECT pg_get_partkeydef('both_valid'::regclass)"
+    }
+  ]
+}

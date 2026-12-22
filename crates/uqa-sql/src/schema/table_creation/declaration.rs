@@ -71,7 +71,6 @@ pub fn transform_create_table(
     let lost =
         || SQLError::Internal("the written order of CREATE TABLE elements lost a column".into());
     let mut columns = c.columns.iter_mut();
-    let mut deferrable_key = false;
     let mut declarations = Vec::new();
     let mut primary_keys = Vec::new();
     for element in &c.element_order {
@@ -88,7 +87,7 @@ pub fn transform_create_table(
                         declaration.collation.as_deref(),
                     )?);
                 }
-                deferrable_key |= super::column_declarations::check_column_declaration(
+                super::column_declarations::check_column_declaration(
                     declaration,
                     &column.name,
                     target,
@@ -114,16 +113,10 @@ pub fn transform_create_table(
                 declarations.push(declaration.clone());
             }
             DeclaredElement::PrimaryKey { columns } => primary_keys.push(columns.clone()),
-            DeclaredElement::DeferrableKey => deferrable_key = true,
         }
     }
     if columns.next().is_some() {
         return Err(lost());
-    }
-    if deferrable_key {
-        return Err(SQLError::Unsupported(
-            "CREATE TABLE: DEFERRABLE PRIMARY KEY and UNIQUE constraints are not supported".into(),
-        ));
     }
     c.element_order.clear();
     super::keys::transform_declared_keys(&context.inheritance, c)?;

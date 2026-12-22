@@ -6,9 +6,10 @@
 
 use super::{
     invalid, value_error, ColumnStatistics, ColumnStats, IndexColumnStatistics, SQLError,
-    INDEX_MAGIC, MAGIC, TAG_AVG_WIDTH, TAG_DISTINCT_COUNT, TAG_DISTRIBUTION_ROW_COUNT,
-    TAG_HISTOGRAM, TAG_INHERITED, TAG_LOCAL_STATS, TAG_MAX_VALUE, TAG_MCV_FREQUENCIES,
-    TAG_MCV_VALUES, TAG_MIN_VALUE, TAG_NULL_COUNT, TAG_PG_STADISTINCT, TAG_ROW_COUNT,
+    INDEX_MAGIC, MAGIC, TAG_AVG_WIDTH, TAG_CORRELATION, TAG_DISTINCT_COUNT,
+    TAG_DISTRIBUTION_ROW_COUNT, TAG_HISTOGRAM, TAG_INHERITED, TAG_LOCAL_STATS, TAG_MAX_VALUE,
+    TAG_MCV_FREQUENCIES, TAG_MCV_VALUES, TAG_MIN_VALUE, TAG_NULL_COUNT, TAG_PG_STADISTINCT,
+    TAG_ROW_COUNT,
 };
 use crate::cardinality::stats::columns::Builder;
 use std::{cmp::Ordering, io::Read};
@@ -94,6 +95,7 @@ struct PartialDistribution {
     avg_width: Option<i32>,
     inherited: Option<bool>,
     pg_stadistinct: Option<f32>,
+    correlation: Option<f32>,
     distribution_row_count: Option<u64>,
     local_stats: Option<Box<ColumnStats>>,
 }
@@ -112,6 +114,7 @@ impl PartialDistribution {
             avg_width: None,
             inherited: None,
             pg_stadistinct: None,
+            correlation: None,
             distribution_row_count: None,
             local_stats: None,
         }
@@ -134,6 +137,7 @@ impl PartialDistribution {
                 avg_width: self.avg_width,
                 inherited: self.inherited,
                 pg_stadistinct: self.pg_stadistinct,
+                correlation: self.correlation,
                 histogram: self.histogram,
                 mcv_values: self.mcv_values,
                 mcv_frequencies: self.mcv_frequencies,
@@ -168,6 +172,7 @@ async fn apply_common_field(
         TAG_AVG_WIDTH => partial.avg_width = Some(read_i32(input, header).await?),
         TAG_INHERITED => partial.inherited = Some(read_bool(input, header).await?),
         TAG_PG_STADISTINCT => partial.pg_stadistinct = Some(read_f32(input, header).await?),
+        TAG_CORRELATION => partial.correlation = Some(read_f32(input, header).await?),
         TAG_DISTRIBUTION_ROW_COUNT => {
             let value = read_u64(input, header).await?;
             if value == 0 {

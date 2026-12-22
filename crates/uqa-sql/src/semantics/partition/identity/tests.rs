@@ -17,6 +17,7 @@ impl Catalog {
     fn new() -> Self {
         let partitioned = || TableHierarchy {
             partition_spec: Some(PartitionSpec {
+                collations: Vec::new(),
                 strategy: PartitionStrategy::Range,
                 keys: Vec::new(),
             }),

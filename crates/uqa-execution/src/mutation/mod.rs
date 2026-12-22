@@ -61,7 +61,7 @@ pub mod statement_end;
 
 pub mod delete;
 mod row_membership;
-pub(crate) use row_membership::PhysicalRowBuffer;
+pub(crate) use row_membership::{HeapPositions, PhysicalRowBuffer};
 
 pub mod dispatch;
 

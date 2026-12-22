@@ -281,7 +281,27 @@ pub(crate) struct ReferenceWork<'a, 'c, W> {
     pub(crate) work: &'a mut W,
 }
 
-impl<W: Work + Send> ReferenceWork<'_, '_, W> {
+impl<W: Work> ReferenceWork<'_, '_, W> {
+    pub(crate) async fn same_columns(
+        &mut self,
+        left: &[String],
+        right: &[String],
+    ) -> Result<bool, SQLError> {
+        if left.len() != right.len() {
+            return Ok(false);
+        }
+        for (left, right) in left.iter().zip(right) {
+            self.checkpoint().await?;
+            if compare_text(self.work, left, right, self.control)
+                .await?
+                .is_ne()
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     pub(crate) async fn checkpoint(&mut self) -> Result<(), SQLError> {
         self.control.check()?;
         self.work.checkpoint().await?;

@@ -1,0 +1,188 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "scope0",
+      "sql": "CREATE SCHEMA alt"
+    },
+    {
+      "id": "scope1",
+      "sql": "CREATE SCHEMA third"
+    },
+    {
+      "id": "scope2",
+      "sql": "CREATE TABLE t(i int,a text)"
+    },
+    {
+      "id": "scope3",
+      "sql": "CREATE TABLE alt.t(i int,b text)"
+    },
+    {
+      "id": "scope4",
+      "sql": "CREATE TABLE third.t(i int,c text)"
+    },
+    {
+      "id": "scope5",
+      "sql": "INSERT INTO t VALUES(1,'first')"
+    },
+    {
+      "id": "scope6",
+      "sql": "INSERT INTO alt.t VALUES(2,'other')"
+    },
+    {
+      "id": "scope7",
+      "sql": "INSERT INTO third.t VALUES(3,'last')"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT (SELECT t.i FROM alt.t) FROM t"
+    },
+    {
+      "id": "scope9",
+      "sql": "SELECT (SELECT public.t.i FROM alt.t) FROM t"
+    },
+    {
+      "id": "scope10",
+      "sql": "SELECT public.t.i,(SELECT alt.t.i+public.t.i FROM alt.t) FROM t"
+    },
+    {
+      "id": "scope11",
+      "sql": "SELECT (SELECT alt.t.i FROM alt.t) FROM t,alt.t"
+    },
+    {
+      "id": "scope12",
+      "sql": "SELECT (SELECT public.t.i FROM public.t) FROM t,alt.t"
+    },
+    {
+      "id": "scope13",
+      "sql": "SELECT (SELECT t.i FROM alt.t t) FROM t"
+    },
+    {
+      "id": "scope14",
+      "sql": "SELECT (SELECT t.i FROM public.t) FROM alt.t"
+    },
+    {
+      "id": "scope15",
+      "sql": "SELECT (SELECT alt.t.i FROM public.t) FROM t,alt.t"
+    },
+    {
+      "id": "scope16",
+      "sql": "SELECT (SELECT t.* IS NULL FROM alt.t) FROM t"
+    },
+    {
+      "id": "scope17",
+      "sql": "SELECT (SELECT t FROM alt.t) FROM t"
+    },
+    {
+      "id": "scope18",
+      "sql": "SELECT (SELECT t FROM alt.t) FROM t,alt.t"
+    },
+    {
+      "id": "scope19",
+      "sql": "SELECT (SELECT alt.t.i FROM t) FROM public.t,alt.t"
+    },
+    {
+      "id": "scope20",
+      "sql": "SELECT (SELECT third.t.i FROM t,alt.t) FROM third.t"
+    },
+    {
+      "id": "scope21",
+      "sql": "SELECT (SELECT public.t.i FROM t,alt.t) FROM third.t"
+    },
+    {
+      "id": "scope22",
+      "sql": "SELECT (SELECT t.i FROM t,alt.t) FROM third.t"
+    },
+    {
+      "id": "scope23",
+      "sql": "SELECT (SELECT (SELECT public.t.i FROM third.t) FROM alt.t) FROM t"
+    },
+    {
+      "id": "scope24",
+      "sql": "SELECT (SELECT (SELECT t.i FROM third.t) FROM alt.t) FROM t"
+    },
+    {
+      "id": "scope25",
+      "sql": "SELECT * FROM t, LATERAL (SELECT t.i FROM alt.t) x"
+    },
+    {
+      "id": "scope26",
+      "sql": "SELECT * FROM public.t, LATERAL (SELECT t.i+public.t.i FROM alt.t) x"
+    },
+    {
+      "id": "scope27",
+      "sql": "SELECT * FROM public.t, LATERAL (SELECT i FROM alt.t) x"
+    },
+    {
+      "id": "scope28",
+      "sql": "SELECT * FROM t, LATERAL (SELECT t.i+public.t.i FROM alt.t) x, alt.t"
+    },
+    {
+      "id": "scope29",
+      "sql": "SELECT * FROM t JOIN alt.t ON t.i=alt.t.i"
+    },
+    {
+      "id": "scope30",
+      "sql": "SELECT * FROM t JOIN alt.t ON public.t.i=alt.t.i JOIN third.t ON t.i=third.t.i"
+    },
+    {
+      "id": "scope31",
+      "sql": "SELECT 1 FROM (public.t JOIN alt.t ON public.t.i<alt.t.i) x JOIN third.t ON x.a='first'"
+    },
+    {
+      "id": "scope32",
+      "sql": "SELECT x.i FROM (t JOIN alt.t ON public.t.i<alt.t.i) x"
+    },
+    {
+      "id": "scope33",
+      "sql": "SELECT public.t.i FROM (t JOIN alt.t ON public.t.i<alt.t.i) x"
+    },
+    {
+      "id": "scope34",
+      "sql": "SELECT public.t.i FROM t,alt.t,third.t t"
+    },
+    {
+      "id": "scope35",
+      "sql": "SELECT public.t.i FROM t,alt.t,(VALUES(1)) t(i)"
+    },
+    {
+      "id": "scope36",
+      "sql": "SELECT 1 FROM t x,alt.t,public.t"
+    },
+    {
+      "id": "scope37",
+      "sql": "SELECT t.i FROM t,alt.t,public.t x"
+    },
+    {
+      "id": "scope38",
+      "sql": "SELECT 1 FROM public.t,alt.t,(public.t JOIN alt.t ON true) j"
+    },
+    {
+      "id": "scope39",
+      "sql": "SELECT * FROM t, alt.t, (SELECT public.t.i) j"
+    },
+    {
+      "id": "scope40",
+      "sql": "SELECT * FROM public.t JOIN third.t c ON t.i<c.i JOIN alt.t ON public.t.i<alt.t.i"
+    },
+    {
+      "id": "scope41",
+      "sql": "SELECT * FROM public.t JOIN third.t c ON public.t.i<c.i JOIN alt.t ON t.i<alt.t.i"
+    },
+    {
+      "id": "scope42",
+      "sql": "SELECT * FROM t,t AS x JOIN alt.t ON t.i>x.i"
+    },
+    {
+      "id": "scope43",
+      "sql": "SELECT * FROM t,t AS x JOIN alt.t ON public.t.i>x.i"
+    },
+    {
+      "id": "scope44",
+      "sql": "SELECT * FROM t,t AS x JOIN alt.t ON alt.t.i>x.i"
+    }
+  ]
+}

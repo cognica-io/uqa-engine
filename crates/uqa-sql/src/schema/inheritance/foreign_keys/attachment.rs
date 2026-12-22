@@ -85,37 +85,17 @@ impl<'a> Attachment<'a> {
     ) -> Result<bool, SQLError> {
         let left = self.reference;
         let right = other.reference;
-        Ok(same_columns(left.local, right.local, input).await?
+        Ok(input.same_columns(left.local, right.local).await?
             && compare_text(input.work, left.target, right.target, input.control)
                 .await?
                 .is_eq()
-            && same_columns(left.columns, right.columns, input).await?
+            && input.same_columns(left.columns, right.columns).await?
             && left.period == right.period)
     }
 
     pub(crate) fn same_options(self, other: Self) -> bool {
         self.options == other.options
     }
-}
-
-pub(crate) async fn same_columns(
-    left: &[String],
-    right: &[String],
-    input: &mut ReferenceWork<'_, '_, impl CatalogWork + Send>,
-) -> Result<bool, SQLError> {
-    if left.len() != right.len() {
-        return Ok(false);
-    }
-    for (left, right) in left.iter().zip(right) {
-        input.checkpoint().await?;
-        if compare_text(input.work, left, right, input.control)
-            .await?
-            .is_ne()
-        {
-            return Ok(false);
-        }
-    }
-    Ok(true)
 }
 
 /// Catalog identities, names, validation flags, selected indexes and SET column subsets are not attachment-equivalence fields. Their independent validity remains with their native owners.

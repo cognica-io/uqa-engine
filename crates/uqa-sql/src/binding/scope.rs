@@ -163,7 +163,7 @@ impl<'a> SourceScope<'a> {
             RowSchema::with_unavailable_names(
                 &self.outer.cloned().unwrap_or_default(),
                 preceding,
-                true,
+                crate::schema::UnavailableSource::NonLateral,
             )
         })
     }
@@ -188,7 +188,7 @@ impl<'a> SourceScope<'a> {
                 Some(RowSchema::with_unavailable_names(
                     &self.outer.cloned().unwrap_or_default(),
                     preceding,
-                    false,
+                    crate::schema::UnavailableSource::EarlierFrom,
                 ))
             },
         )

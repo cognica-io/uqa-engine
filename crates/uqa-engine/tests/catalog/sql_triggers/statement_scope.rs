@@ -107,3 +107,22 @@ fn the_replication_role_is_read_at_each_firing() {
     );
     assert_eq!(logged(&engine), ["later 33", "later 33"]);
 }
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn active_relations_follow_the_outer_statement(
+    #[case] provider: usize,
+    #[values(
+        include_str!("../../../../../tests/parity/pg18/trigger_relation_use.expected.json"),
+        include_str!("../../../../../tests/parity/pg18/nested_relation_use.expected.json"),
+        include_str!("../../../../../tests/parity/pg18/command_relation_use.expected.json")
+    )]
+    transcript: &str,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::open_test_provider(provider, &directory.path().join("relations.db"));
+    crate::pg18_oracle::verify(&db, transcript);
+}

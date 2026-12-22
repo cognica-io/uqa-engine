@@ -319,6 +319,33 @@ pub(crate) fn analyze_row_policy(
     )
 }
 
+/// Resolve references, calls and literal inputs in the event namespace in
+/// evaluation order, with the placement rules of the declaring construct.
+pub(crate) fn analyze_event_predicate(
+    catalog: &crate::catalog::events::definition::EventAnalysisContext<'_>,
+    expression: &mut crate::plan::ExpressionPlan,
+    input: &RowSchema,
+    binding: &BindingContext<'_>,
+    predicate: crate::catalog::events::EventPredicate,
+) -> Result<Option<ColumnType>, SQLError> {
+    use crate::catalog::events::EventPredicate;
+    analyze_expression_inputs(
+        catalog.routines,
+        catalog.namespaces,
+        expression,
+        input,
+        binding,
+        Some(SchemaExpressionContext {
+            aggregates: catalog.returning.aggregates,
+            kind: match predicate {
+                EventPredicate::Trigger => SchemaExpressionKind::TriggerWhen,
+                EventPredicate::Rule(_) => SchemaExpressionKind::RuleWhere,
+            },
+        }),
+    )
+    .map(|(ty, _)| ty)
+}
+
 fn analyze_schema_expression(
     catalog: &dyn crate::schema::SchemaExpressionCatalog,
     expression: &mut crate::plan::ExpressionPlan,
@@ -400,7 +427,7 @@ fn analyze_expression_inputs<'a>(
     analysis
         .parameters
         .collations
-        .validate_expression(&expression.scalar)?;
+        .validate_expression(&expression.scalar, routines)?;
     analysis
         .parameters
         .take_input_constants()
@@ -466,7 +493,7 @@ pub(crate) async fn analyze_stored_scalar_with_work<W: crate::catalog::work::Wor
     analysis
         .parameters
         .collations
-        .validate_expression_with_work(expression, work)
+        .validate_expression_with_work(expression, routines, work)
         .await?;
     control.check()?;
     value.ty.map(|ty| ty.into_produced(control)).transpose()
@@ -525,7 +552,7 @@ pub(crate) async fn validate_stored_rule_condition_with_work<
         analysis
             .parameters
             .collations
-            .validate_expression_with_work(&expression.scalar, work)
+            .validate_expression_with_work(&expression.scalar, routines, work)
             .await?;
         control.check()?;
         drop(analysis);

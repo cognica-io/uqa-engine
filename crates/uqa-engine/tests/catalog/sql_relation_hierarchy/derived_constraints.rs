@@ -114,8 +114,11 @@ fn a_foreign_key_derives_a_constraint_on_each_referenced_partition() {
             ("fk_a_fkey_3", "pk21", "fk_a_fkey_2"),
         ])
     );
-    // The partitions' copies of the foreign key derive none.
-    assert_eq!(derived(&engine, "fk1"), triples(&[("fk_a_fkey", "pk", "")]));
+    // A referencing partition points to its parent key and has no separate referenced-side children.
+    assert_eq!(
+        derived(&engine, "fk1"),
+        triples(&[("fk_a_fkey", "pk", "fk_a_fkey")])
+    );
     let row = &engine
         .sql(
             "SELECT conislocal, coninhcount, connoinherit, conindid::regclass::text AS idx FROM pg_constraint WHERE conname = 'fk_a_fkey_3'",
@@ -258,7 +261,10 @@ fn a_detached_referencing_partition_derives_constraints_and_an_attached_one_drop
         &engine,
         "ALTER TABLE fk ATTACH PARTITION fk1 FOR VALUES FROM (0) TO (10)",
     );
-    assert_eq!(derived(&engine, "fk1"), triples(&[("fk_a_fkey", "pk", "")]));
+    assert_eq!(
+        derived(&engine, "fk1"),
+        triples(&[("fk_a_fkey", "pk", "fk_a_fkey")])
+    );
 }
 
 #[test]

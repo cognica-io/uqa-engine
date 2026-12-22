@@ -167,7 +167,7 @@ pub mod native;
 mod relationships;
 pub use relationships::{
     can_attach_index, same_index_keys, same_index_predicate, IndexAttachmentShape,
-    IndexRelationships,
+    IndexRelationships, PartitionIndexMatch,
 };
 
 mod enforced_key;

@@ -94,8 +94,8 @@ impl ConstraintAlterAccess for Engine {
     fn ensure_table_owner(&self, table: &str) -> Result<(), SQLError> {
         Engine::ensure_table_owner(self, table).map(|_| ())
     }
-    fn ensure_no_pending_events(&self, table: &str, action: &str) -> Result<(), SQLError> {
-        self.ensure_no_pending_trigger_events(table, action)
+    fn check_relation_use(&self, table: &str, action: &str) -> Result<(), SQLError> {
+        self.check_relation_use(table, action)
     }
     fn constraint_trigger_name(&self, table: &str, name: &str) -> Result<Option<String>, SQLError> {
         self.event_lookup_context()

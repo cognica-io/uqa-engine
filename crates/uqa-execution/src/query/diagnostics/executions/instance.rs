@@ -18,16 +18,17 @@ use uqa_sql::SQLError;
 pub(super) struct Instance<'a> {
     diagnostics: &'a QueryDiagnostics,
     id: u64,
-    kind: &'static str,
+    kind: super::ExecutionKind,
     _memory: MemoryReservation,
 }
 
 impl QueryDiagnostics {
     pub(super) fn instance(
         &self,
-        kind: &'static str,
+        kind: impl Into<super::ExecutionKind>,
         bytes: usize,
     ) -> Result<Option<Instance<'_>>, SQLError> {
+        let kind = kind.into();
         let collector = self
             .capture()
             .filter(|collector| collector.has_execution_scope());
@@ -66,6 +67,13 @@ impl QueryDiagnostics {
 }
 
 impl Instance<'_> {
+    pub(super) fn index_projection(&self) -> super::IndexProjection {
+        super::IndexProjection {
+            owner: self.diagnostics.invocation_source(),
+            id: self.id,
+        }
+    }
+
     pub(super) fn perform<I: ?Sized, T>(
         &self,
         input: &mut I,

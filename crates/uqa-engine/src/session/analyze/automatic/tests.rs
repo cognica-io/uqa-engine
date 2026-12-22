@@ -619,6 +619,7 @@ fn full_and_automatic_analysis_bound_wide_values_without_changing_rows() {
         assert_eq!(body.distinct_count, 5);
         assert_eq!(body.mcv_values, [Value::Str("common".into())]);
         assert_eq!(body.mcv_frequencies, [3.0 / 8.0]);
+        assert_eq!(body.correlation, Some(1.0));
         assert!(body
             .histogram
             .iter()

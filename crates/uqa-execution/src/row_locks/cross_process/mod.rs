@@ -26,9 +26,9 @@ use uqa_sql::ast::LockStrength;
     allow(dead_code)
 )]
 mod claim_identity;
-pub(super) use claim_identity::ClaimIdentity;
+pub(super) use claim_identity::{ClaimIdentity, RowRelation};
 
-use super::{PhysicalRowChangeTarget, RelationLockMode, RowChangeTarget};
+use super::{LockRelationIdentity, PhysicalRowChangeTarget, RelationLockMode, RowChangeTarget};
 
 impl FileLockCoordinator {
     pub(super) fn claim_transaction(
@@ -486,7 +486,7 @@ mod fallback {
         pub(in crate::row_locks) fn bind_row_member(
             &self,
             _session: u64,
-            _relation: &[u8],
+            _relation: &super::RowRelation,
             _doc_id: u64,
             _strength: super::LockStrength,
             _xid: u32,
@@ -521,7 +521,7 @@ mod fallback {
 
         pub(in crate::row_locks) fn pin_row<'a>(
             &'a self,
-            _relation: &'a [u8],
+            _relation: &'a super::RowRelation,
             _doc_id: u64,
             cancel: &uqa_core::CancellationToken,
         ) -> Result<RowIdentityLease, uqa_sql::SQLError> {

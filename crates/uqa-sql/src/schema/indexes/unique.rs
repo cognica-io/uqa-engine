@@ -43,12 +43,18 @@ pub fn validate_unique_index_partition_key(
     statement: &CreateIndex,
     partition: &PartitionSpec,
 ) -> Result<(), SQLError> {
-    validate_unique_partition_keys(&statement.table, &statement.columns, partition)
+    validate_unique_partition_keys(
+        &statement.table,
+        &statement.columns,
+        &statement.column_order,
+        partition,
+    )
 }
 
 pub fn validate_unique_partition_keys(
     table: &str,
     keys: &[crate::ast::IndexKey],
+    order: &[crate::ast::IndexColumnOrder],
     partition: &PartitionSpec,
 ) -> Result<(), SQLError> {
     let columns = keys
@@ -60,6 +66,7 @@ pub fn validate_unique_partition_keys(
         &PartitionedUniqueKey {
             constraint_type: TableKeyConstraintKind::Unique,
             columns: &columns,
+            order,
             without_overlaps: false,
         },
         partition,
@@ -82,10 +89,18 @@ pub fn validate_partitioned_key_constraint(
         &PartitionedUniqueKey {
             constraint_type: constraint.kind,
             columns: &columns,
+            order: &[],
             without_overlaps: constraint.without_overlaps,
         },
         partition,
     )
+}
+
+/// The selected key attributes of a standalone index cloned by a new partition.
+#[derive(Debug, Clone, PartialEq)]
+pub struct InheritedUniqueIndex {
+    pub keys: Vec<crate::ast::IndexKey>,
+    pub order: Vec<crate::ast::IndexColumnOrder>,
 }
 
 /// A unique key as `PostgreSQL`'s `DefineIndex` matches it against a partition key.
@@ -94,6 +109,8 @@ pub struct PartitionedUniqueKey<'a> {
     pub constraint_type: TableKeyConstraintKind,
     /// The key columns in key order without `INCLUDE` columns, `None` for an expression key.
     pub columns: &'a [Option<&'a str>],
+    /// Per-key overrides. A key constraint uses its source columns' collations.
+    pub order: &'a [crate::ast::IndexColumnOrder],
     /// The final key column is compared by overlap rather than equality.
     pub without_overlaps: bool,
 }
@@ -105,7 +122,7 @@ pub fn validate_partitioned_unique_key(
     partition: &PartitionSpec,
 ) -> Result<(), SQLError> {
     let constraint_type = key.constraint_type.sql_label();
-    for partition_key in &partition.keys {
+    for (ordinal, partition_key) in partition.keys.iter().enumerate() {
         let crate::ast::Expr::Column(column) = partition_key else {
             return Err(SQLError::Diagnostic {
                 sqlstate: "0A000".into(),
@@ -121,8 +138,28 @@ pub fn validate_partitioned_unique_key(
         match key
             .columns
             .iter()
-            .position(|candidate| *candidate == Some(column.as_str()))
-        {
+            .enumerate()
+            .position(|(position, candidate)| {
+                if *candidate != Some(column.as_str()) {
+                    return false;
+                }
+                // Matching names identify the same column, so an omitted
+                // override on both sides selects the same natural collation.
+                match key
+                    .order
+                    .get(position)
+                    .and_then(|order| order.collation_oid)
+                {
+                    Some(oid) => partition
+                        .collations
+                        .get(ordinal)
+                        .is_some_and(|selected| selected.oid == oid),
+                    None => !partition
+                        .collations
+                        .get(ordinal)
+                        .is_some_and(|selected| selected.overrides_collation),
+                }
+            }) {
             Some(position) if key.without_overlaps && position + 1 == key.columns.len() => {
                 return Err(SQLError::Routine {
                     sqlstate: "0A000".into(),

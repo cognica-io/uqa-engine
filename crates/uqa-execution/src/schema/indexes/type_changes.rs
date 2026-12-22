@@ -9,9 +9,40 @@
 use super::{references::PreparedIndexMetadata, registry::IndexRegistryContext};
 use uqa_sql::catalog::access_methods::{stored_index_method, BTREE, HASH};
 use uqa_sql::{
-    catalog::index::stored, schema::dependencies::registration::SchemaDependencyBindingContext,
+    ast::{ColumnType, CreateIndex},
+    catalog::index::stored,
+    schema::dependencies::registration::SchemaDependencyBindingContext,
     SQLError,
 };
+
+/// Keep the bound expression trees until all child tables have been rewritten.
+/// Row validation must see the same definitions that were published privately.
+pub(crate) struct ReboundIndex {
+    declaration: CreateIndex,
+    key_types: Vec<ColumnType>,
+}
+
+impl ReboundIndex {
+    pub(crate) fn validate(
+        &self,
+        catalog: &dyn super::IndexBuildCatalog,
+        rows: super::unique_build::UniqueBuildContext<'_>,
+    ) -> Result<(), SQLError> {
+        let name = self
+            .declaration
+            .name
+            .as_deref()
+            .ok_or_else(|| SQLError::Internal("stored index has no name".into()))?;
+        super::validate_index_rows(
+            catalog,
+            rows,
+            &self.declaration,
+            name,
+            &self.key_types,
+            None,
+        )
+    }
+}
 
 /// The ALTER scheduler holds the table's definition lock and enclosing statement transaction. Read the current private schema, so a failure rolls back every type change in the statement; included values are not key attributes.
 pub(crate) fn rebind(
@@ -19,7 +50,8 @@ pub(crate) fn rebind(
     bindings: &SchemaDependencyBindingContext<'_>,
     table: &str,
     changed_columns: &[&str],
-) -> Result<(), SQLError> {
+) -> Result<Vec<ReboundIndex>, SQLError> {
+    let mut rebuilt = Vec::new();
     let catalog = context.identities.catalog.current_catalog_snapshot();
     let definitions = &catalog.snapshot().definitions;
     let mut updates = Vec::new();
@@ -75,11 +107,17 @@ pub(crate) fn rebind(
                 .map_err(|error| SQLError::Internal(error.to_string()))?,
         );
         updates.push(updated);
+        if super::build_compares_keys(&declaration, &rebound.key_types)? {
+            rebuilt.push(ReboundIndex {
+                declaration,
+                key_types: rebound.key_types,
+            });
+        }
     }
     if !updates.is_empty() {
         PreparedIndexMetadata::from_updates(&definitions.catalog_indexes, updates)
             .and_then(|changes| changes.publish(context.publication))
             .map_err(|error| crate::storage_errors::storage_error("ALTER COLUMN TYPE", &error))?;
     }
-    Ok(())
+    Ok(rebuilt)
 }

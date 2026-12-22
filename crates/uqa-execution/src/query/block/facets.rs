@@ -84,7 +84,12 @@ pub fn build_facet_output<'a, S: Clone + Send + Sync + 'static>(
         &context.catalog,
         table,
     )?);
-    let source = crate::query::scored_input::defer_entries(source, pending, None, None)?;
+    let source = crate::query::scored_input::defer_entries(
+        source,
+        pending,
+        crate::query::scored_input::DeferredOrder::Retrieval(None),
+        None,
+    )?;
     let mut source = context
         .scans
         .runtime

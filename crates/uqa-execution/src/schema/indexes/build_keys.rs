@@ -4,88 +4,35 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Index builds compare SQL keys in bounded sorted runs before checking uniqueness.
+//! Sort index keys in the comparison order of a `PostgreSQL` B-tree build.
+//! Duplicate diagnostics belong to the comparison, including its left
+//! operand's original spelling, so an adjacent scan of sorted rows is too late.
 
-use crate::catalog::index::ordered::comparison_order;
+use crate::catalog::index::ordered::IndexOrder;
 use crate::mutation::constraints::index_keys::IndexExpressionContext;
-use crate::{
-    physical::physical_exec_error, Batch, PhysicalOperator, PhysicalRow, RowSchema, ScalarExpr,
-    Sort, SortKey, SpillBuffer, SpillScan,
-};
 use uqa_core::Value;
-use uqa_sql::ast::{ColumnType, IndexColumnOrder};
-use uqa_sql::catalog::index::IndexKeyMetadata;
-use uqa_sql::SQLError;
+use uqa_sql::{
+    ast::{ColumnType, IndexColumnOrder},
+    catalog::index::IndexKeyMetadata,
+    expr::SQLValueCatalog,
+    SQLError,
+};
 use uqa_storage::read_control::StorageReadControl;
 
-mod evaluator;
-
-mod tree;
+mod comparison;
+mod rows;
+mod sort;
 
 pub(crate) struct IndexBuildKeys<'a> {
-    input: Input<'a>,
-    budget: usize,
-    width: usize,
+    name: &'a str,
+    order: IndexOrder,
+    catalog: Option<&'a dyn SQLValueCatalog>,
+    rows: rows::Keys,
     pushed: i64,
-}
-
-enum Input<'a> {
-    Runs(Box<Runs>),
-    Tree(Box<tree::Tree<'a>>),
-}
-
-struct Runs {
-    rows: SpillBuffer,
-    schema: RowSchema,
-    relation: uqa_sql::ast::InternalRelationId,
-}
-
-struct Duplicates {
-    unique: bool,
-    nulls_not_distinct: bool,
-    repeated: bool,
-    first: Option<(i64, Vec<Value>)>,
-}
-
-impl Duplicates {
-    fn observe(
-        &mut self,
-        ordering: std::cmp::Ordering,
-        position: i64,
-        previous: &[Value],
-        current: &[Value],
-    ) {
-        if !ordering.is_eq() {
-            self.repeated = false;
-        } else if self.unique
-            && !self.repeated
-            && (self.nulls_not_distinct || !current.iter().any(|v| matches!(v, Value::Null)))
-        {
-            // Report the second row's position and the first operand's original spelling.
-            self.repeated = true;
-            if self
-                .first
-                .as_ref()
-                .is_none_or(|(earliest, _)| position < *earliest)
-            {
-                self.first = Some((position, previous.to_vec()));
-            }
-        }
-    }
-
-    fn finish(self) -> Option<Vec<Value>> {
-        self.first.map(|(_, key)| key)
-    }
-}
-
-struct OrderedKeys<'a> {
-    sorted: Sort<'a>,
-    keys: Vec<SortKey>,
-    types: crate::relational::SortKeyTypes,
+    control: StorageReadControl,
 }
 
 impl<'c> IndexBuildKeys<'c> {
-    /// Preserve the index declaration through both run sorting and duplicate comparison.
     pub(crate) fn for_index<'a>(
         expressions: IndexExpressionContext<'c>,
         name: &'c str,
@@ -95,7 +42,6 @@ impl<'c> IndexBuildKeys<'c> {
         order: &[IndexColumnOrder],
         control: &StorageReadControl,
     ) -> Result<Self, SQLError> {
-        let budget = control.memory().limit();
         let columns = expressions
             .catalog
             .try_describe_table(table)
@@ -109,58 +55,47 @@ impl<'c> IndexBuildKeys<'c> {
                 &columns,
             )
         });
-        if comparison_order(order, types) {
-            return Ok(Self {
-                width: metadata.len(),
-                pushed: 0,
-                budget,
-                input: Input::Tree(Box::new(tree::Tree::new(
-                    name,
-                    order,
-                    metadata,
-                    expressions
-                        .values
-                        .map(|values| values as &dyn uqa_sql::expr::SQLValueCatalog),
-                    control.clone(),
-                )?)),
-            });
-        }
-        Ok(Self::new(metadata, budget))
-    }
-
-    fn new<'a>(keys: impl ExactSizeIterator<Item = IndexKeyMetadata<'a>>, budget: usize) -> Self {
-        let width = keys.len();
-        let relation = uqa_sql::ast::InternalRelationId::allocate();
-        let columns = keys
-            .map(|key| (key.ty.cloned(), key.collation_oid))
-            .chain([(Some(ColumnType::BigInteger), None)]);
-        Self {
-            input: Input::Runs(Box::new(Runs {
-                rows: SpillBuffer::new(budget),
-                schema: RowSchema::with_internal_relation_metadata(relation, columns),
-                relation,
-            })),
-            budget,
-            width,
+        let catalog = expressions
+            .values
+            .map(|values| values as &dyn SQLValueCatalog);
+        let rows = rows::Keys::new(control.memory());
+        let order = IndexOrder::select(order, metadata, catalog, &control.production_control())?;
+        Ok(Self {
+            name,
+            order,
+            catalog,
+            rows,
             pushed: 0,
-        }
+            control: control.clone(),
+        })
     }
 
-    pub(crate) fn push(&mut self, mut values: Vec<Value>) -> Result<(), SQLError> {
-        match &mut self.input {
-            Input::Tree(tree) => tree.push(self.pushed, values)?,
-            Input::Runs(runs) => {
-                values.push(Value::Int(self.pushed));
-                runs.rows
-                    .push(Batch::from_physical_rows(
-                        runs.schema.clone(),
-                        vec![PhysicalRow::from_values(values)],
-                    ))
-                    .map_err(physical_exec_error)?;
-            }
-        }
+    pub(crate) fn push(&mut self, values: Vec<Value>) -> Result<(), SQLError> {
+        self.control.cancellation().check()?;
+        self.rows.push(self.pushed, values, &self.control)?;
         self.pushed += 1;
         Ok(())
+    }
+
+    /// Equal keys retain input order when clustering the heap.
+    pub(crate) fn visit_order(
+        mut self,
+        mut visit: impl FnMut(usize) -> Result<(), SQLError>,
+    ) -> Result<(), SQLError> {
+        self.sort_keys(None)?;
+        for index in 0..self.pushed {
+            self.control.cancellation().check()?;
+            visit(self.rows.ordinal(index as u64)?)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn first_duplicate(
+        mut self,
+        unique: bool,
+        nulls_not_distinct: bool,
+    ) -> Result<Option<Vec<Value>>, SQLError> {
+        self.sort_keys(unique.then_some(nulls_not_distinct))
     }
 
     /// Feed one source relation into the sorted build, ignoring rows rejected by the index predicate.
@@ -177,14 +112,11 @@ impl<'c> IndexBuildKeys<'c> {
         let mut scan =
             super::progress::IndexHeapScan::begin(progress, table).map_err(scan_error)?;
         // Freeze the owning command's visible identities before SQL expressions run, including when the capture spills.
-        let ids = crate::mutation::candidate_ids::CandidateIds::from_pages(
-            self.budget / 4,
+        let ids = crate::mutation::candidate_ids::CandidateIds::from_live_heap(
+            context.reads,
+            table,
+            self.control.memory().limit() / 4,
             context.cancellation,
-            |after, limit, control| {
-                context
-                    .reads
-                    .live_table_doc_id_page(table, after, limit, control)
-            },
         )?;
         let expressions = context.expressions;
         for item in ids.read_rows()? {
@@ -216,141 +148,34 @@ impl<'c> IndexBuildKeys<'c> {
     }
 }
 
-impl Runs {
-    fn ordered<'a>(
-        self,
-        width: usize,
-        budget: usize,
-        declared: &[IndexColumnOrder],
-        catalog: Option<&'a (dyn uqa_sql::expr::SQLValueCatalog + Send + Sync)>,
-    ) -> Result<OrderedKeys<'a>, SQLError> {
-        let column = |index| SortKey {
-            expr: ScalarExpr::InternalColumn(self.relation.column(index)),
-            descending: declared.get(index).is_some_and(|key| key.descending),
-            nulls_first: Some(declared.get(index).is_some_and(|key| key.nulls_first)),
-        };
-        let keys = (0..width).map(column).collect::<Vec<_>>();
-        let evaluator = std::sync::Arc::new(evaluator::IndexKeyEvaluator(catalog));
-        let mut types = crate::relational::SortKeyTypes::new(
-            &uqa_core::memory::ProductionControl::uncontrolled(),
-        );
-        types.resolve(&keys, &self.schema, evaluator.as_ref())?;
-        // Rows with equal keys follow one another in the order they were pushed.
-        let order = (0..=width).map(column).collect::<Vec<_>>();
-        let mut sorted = Sort::with_evaluator_and_work_mem(
-            Box::new(SpillScan::new(self.schema, self.rows)),
-            order,
-            evaluator,
-            budget,
-        );
-        sorted.open().map_err(physical_exec_error)?;
-        Ok(OrderedKeys {
-            sorted,
-            keys,
-            types,
-        })
-    }
-}
-
-impl IndexBuildKeys<'_> {
-    /// Consume heap offsets in the selected index's SQL order, retaining input order for ties.
-    pub(crate) fn visit_order(
-        self,
-        declared: &[IndexColumnOrder],
-        catalog: Option<&(dyn uqa_sql::expr::SQLValueCatalog + Send + Sync)>,
-        mut visit: impl FnMut(usize) -> Result<(), SQLError>,
-    ) -> Result<(), SQLError> {
-        let width = self.width;
-        let runs = match self.input {
-            Input::Tree(tree) => return tree.visit(visit),
-            Input::Runs(runs) => runs,
-        };
-        let mut sorted = runs.ordered(width, self.budget, declared, catalog)?.sorted;
-        while let Some(batch) = sorted.next().map_err(physical_exec_error)? {
-            for row in batch.rows {
-                let Some(Value::Int(position)) = row.value(width) else {
-                    return Err(SQLError::Internal(
-                        "index build key lost its position".into(),
-                    ));
-                };
-                visit(
-                    usize::try_from(*position)
-                        .map_err(|error| SQLError::Internal(error.to_string()))?,
-                )?;
-            }
-        }
-        sorted.close().map_err(physical_exec_error)
-    }
-
-    /// Sort the keys, which fails on a comparison that fails, and find the key a unique build reports as duplicated: the key of the first row, in the order the rows were pushed, that repeats the key of an earlier row. A key holding a NULL repeats nothing unless NULLs are not distinct.
-    pub(crate) fn first_duplicate(
-        self,
-        unique: bool,
-        nulls_not_distinct: bool,
-        catalog: Option<&(dyn uqa_sql::expr::SQLValueCatalog + Send + Sync)>,
-    ) -> Result<Option<Vec<Value>>, SQLError> {
-        let width = self.width;
-        let mut duplicates = Duplicates {
-            unique,
-            nulls_not_distinct,
-            repeated: false,
-            first: None,
-        };
-        let runs = match self.input {
-            Input::Tree(tree) => return tree.first_duplicate(duplicates),
-            Input::Runs(runs) => runs,
-        };
-        let OrderedKeys {
-            mut sorted,
-            keys,
-            types,
-        } = runs.ordered(width, self.budget, &[], catalog)?;
-        let mut previous: Option<Vec<Value>> = None;
-        while let Some(batch) = sorted.next().map_err(physical_exec_error)? {
-            for row in batch.rows {
-                let mut row = row.into_physical_values();
-                let Some(Value::Int(position)) = row.pop() else {
-                    return Err(SQLError::Internal("missing index build position".into()));
-                };
-                if let Some(previous) = &previous {
-                    let ordering = crate::relational::SortComparison {
-                        keys: &keys,
-                        types: types.as_slice(),
-                        control: uqa_core::memory::ProductionControl::uncontrolled(),
-                        enums: catalog
-                            .map(|catalog| catalog as &dyn uqa_sql::expr::SQLValueCatalog),
-                        states: &[],
-                        domain: crate::relational::SortComparisonDomain::SQLOrdering,
-                        cancellation: None,
-                    }
-                    .compare_by(|index| (&previous[index], &row[index]))
-                    .map_err(physical_exec_error)?;
-                    duplicates.observe(ordering, position, previous, &row);
-                }
-                previous = Some(row);
-            }
-        }
-        sorted.close().map_err(physical_exec_error)?;
-        Ok(duplicates.finish())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use uqa_core::{ArrayValue, LegacyVectorKind, LegacyVectorValue};
 
     fn untyped_keys(width: usize, budget: usize) -> IndexBuildKeys<'static> {
-        IndexBuildKeys::new(
-            std::iter::repeat_n(
-                IndexKeyMetadata {
-                    ty: None,
-                    collation_oid: None,
-                },
-                width,
-            ),
-            budget,
-        )
+        let control = StorageReadControl::with_limit(budget);
+        let metadata = std::iter::repeat_n(
+            IndexKeyMetadata {
+                ty: None,
+                collation_oid: None,
+            },
+            width,
+        );
+        IndexBuildKeys {
+            name: "test",
+            order: IndexOrder::select(
+                &[],
+                metadata,
+                None,
+                &uqa_core::memory::ProductionControl::uncontrolled(),
+            )
+            .unwrap(),
+            rows: rows::Keys::new(control.memory()),
+            pushed: 0,
+            control,
+            catalog: None,
+        }
     }
 
     #[test]
@@ -369,8 +194,7 @@ mod tests {
                 }
                 let first = values.first().cloned();
                 assert_eq!(
-                    keys.first_duplicate(unique, nulls_not_distinct, None)
-                        .unwrap(),
+                    keys.first_duplicate(unique, nulls_not_distinct).unwrap(),
                     expected.then(|| vec![first.expect("duplicated key")])
                 );
             }
@@ -389,7 +213,7 @@ mod tests {
         for budget in [1, 1 << 20] {
             let mut single = untyped_keys(1, budget);
             single.push(vec![invalid.clone()]).unwrap();
-            assert_eq!(single.first_duplicate(true, false, None).unwrap(), None);
+            assert_eq!(single.first_duplicate(true, false).unwrap(), None);
             for unique in [false, true] {
                 for null_prefix in [false, true] {
                     let key = if null_prefix {
@@ -400,7 +224,7 @@ mod tests {
                     let mut duplicate = untyped_keys(key.len(), budget);
                     duplicate.push(key.clone()).unwrap();
                     duplicate.push(key).unwrap();
-                    let error = duplicate.first_duplicate(unique, false, None).unwrap_err();
+                    let error = duplicate.first_duplicate(unique, false).unwrap_err();
                     assert_eq!(error.sqlstate(), Some("42804"));
                     assert_eq!(error.to_string(), "array is not a valid oidvector");
                 }
@@ -411,15 +235,12 @@ mod tests {
                     .push(vec![Value::Int(prefix), invalid.clone()])
                     .unwrap();
             }
-            assert_eq!(
-                distinct_prefix.first_duplicate(true, false, None).unwrap(),
-                None
-            );
+            assert_eq!(distinct_prefix.first_duplicate(true, false).unwrap(), None);
         }
     }
 
     #[test]
-    fn a_unique_build_reports_the_first_row_that_repeats_an_earlier_key() {
+    fn insertion_sort_reports_the_first_row_that_repeats_an_earlier_key() {
         for budget in [1, 1 << 20] {
             for (values, nulls_not_distinct, expected) in [
                 (vec![Some(2), Some(2), Some(1), Some(1)], false, Some(2)),
@@ -438,8 +259,7 @@ mod tests {
                         .unwrap();
                 }
                 assert_eq!(
-                    keys.first_duplicate(true, nulls_not_distinct, None)
-                        .unwrap(),
+                    keys.first_duplicate(true, nulls_not_distinct).unwrap(),
                     expected.map(|value| vec![Value::Int(value)])
                 );
             }
@@ -448,9 +268,55 @@ mod tests {
                 keys.push(vec![value]).unwrap();
             }
             assert_eq!(
-                keys.first_duplicate(true, true, None).unwrap(),
+                keys.first_duplicate(true, true).unwrap(),
                 Some(vec![Value::Null])
             );
+        }
+    }
+
+    #[test]
+    fn repeated_keys_follow_partition_comparisons_on_disk_and_in_memory() {
+        for budget in [1, 1 << 20] {
+            for (input, expected) in [
+                ([5, 4, 2, 3, 4, 2, 5], 2),
+                ([2, 3, 1, 4, 1, 4, 3], 4),
+                ([1, 2, 3, 3, 4, 4, 5], 3),
+            ] {
+                let mut keys = untyped_keys(1, budget);
+                for n in input {
+                    keys.push(vec![Value::Int(n)]).unwrap();
+                }
+                assert_eq!(
+                    keys.first_duplicate(true, false).unwrap(),
+                    Some(vec![Value::Int(expected)])
+                );
+            }
+            let mut keys = untyped_keys(1, budget);
+            for i in 0..67 {
+                keys.push(vec![Value::Int(((i * 31 + 7) % 23) - 4)])
+                    .unwrap();
+            }
+            assert_eq!(
+                keys.first_duplicate(true, false).unwrap(),
+                Some(vec![Value::Int(7)])
+            );
+        }
+    }
+
+    #[test]
+    fn equal_cluster_keys_keep_their_heap_order_across_partition_exchanges() {
+        for budget in [1, 1 << 20] {
+            let mut keys = untyped_keys(1, budget);
+            for n in [5, 4, 2, 3, 4, 2, 5] {
+                keys.push(vec![Value::Int(n)]).unwrap();
+            }
+            let mut positions = Vec::new();
+            keys.visit_order(|i| {
+                positions.push(i);
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(positions, [2, 5, 3, 1, 4, 0, 6]);
         }
     }
 }

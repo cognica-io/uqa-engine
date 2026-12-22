@@ -1,0 +1,296 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE source_rows(i int PRIMARY KEY);",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "objects"
+    },
+    {
+      "sql": "CREATE TABLE calls(trigger_name text);",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "audit"
+    },
+    {
+      "sql": "CREATE FUNCTION on_statement() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO calls VALUES (TG_NAME); RETURN NULL; END $$;",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "handler"
+    },
+    {
+      "sql": "CREATE TRIGGER before_false BEFORE INSERT ON source_rows FOR EACH STATEMENT WHEN (false) EXECUTE FUNCTION on_statement();",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "before_false"
+    },
+    {
+      "sql": "CREATE TRIGGER before_true BEFORE INSERT ON source_rows FOR EACH STATEMENT WHEN (true) EXECUTE FUNCTION on_statement();",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "before_true"
+    },
+    {
+      "sql": "CREATE TRIGGER before_null BEFORE INSERT ON source_rows FOR EACH STATEMENT WHEN (null) EXECUTE FUNCTION on_statement();",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "before_null"
+    },
+    {
+      "sql": "CREATE TRIGGER after_false AFTER INSERT ON source_rows FOR EACH STATEMENT WHEN (false) EXECUTE FUNCTION on_statement();",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "after_false"
+    },
+    {
+      "sql": "CREATE TRIGGER after_true AFTER INSERT ON source_rows FOR EACH STATEMENT WHEN (true) EXECUTE FUNCTION on_statement();",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "after_true"
+    },
+    {
+      "sql": "CREATE TRIGGER after_null AFTER INSERT ON source_rows FOR EACH STATEMENT WHEN (null) EXECUTE FUNCTION on_statement();",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "after_null"
+    },
+    {
+      "sql": "CREATE TRIGGER fails BEFORE INSERT ON source_rows FOR EACH STATEMENT WHEN (new.i IS NOT NULL) EXECUTE FUNCTION on_statement();",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P17",
+        "message": "statement trigger's WHEN condition cannot reference column values",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "not_row"
+    },
+    {
+      "sql": "INSERT INTO source_rows VALUES (1),(2);",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "first"
+    },
+    {
+      "sql": "SELECT trigger_name, count(*) FROM calls GROUP BY trigger_name ORDER BY 1;",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "trigger_name",
+            "count"
+          ],
+          "type_oids": [
+            25,
+            20
+          ],
+          "rows": [
+            [
+              "after_true",
+              "1"
+            ],
+            [
+              "before_true",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "calls"
+    },
+    {
+      "sql": "DELETE FROM calls;",
+      "command_tags": [
+        "DELETE 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "clean"
+    },
+    {
+      "sql": "INSERT INTO source_rows SELECT 3 WHERE false;",
+      "command_tags": [
+        "INSERT 0 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT trigger_name, count(*) FROM calls GROUP BY trigger_name ORDER BY 1;",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "trigger_name",
+            "count"
+          ],
+          "type_oids": [
+            25,
+            20
+          ],
+          "rows": [
+            [
+              "after_true",
+              "1"
+            ],
+            [
+              "before_true",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after"
+    }
+  ]
+}

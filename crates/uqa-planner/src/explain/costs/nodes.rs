@@ -9,10 +9,7 @@
 use super::{ExplainNodeEstimate, ExplainPlanEstimate};
 use crate::plan_cost::nodes::{PlanCostInput, PlanCostNode};
 use uqa_core::memory::{Produced, ProductionControl};
-use uqa_sql::{
-    plan::{RelationalPlan, SourcePlan},
-    RowSchema, SQLError,
-};
+use uqa_sql::{plan::SourcePlan, RowSchema, SQLError};
 
 pub(super) fn capture(
     node: &PlanCostNode<'_>,
@@ -20,14 +17,7 @@ pub(super) fn capture(
     control: ProductionControl<'_>,
 ) -> Result<Produced<ExplainNodeEstimate>, SQLError> {
     let (kind, relation) = match node.input {
-        PlanCostInput::Query(query) => (
-            match query.root {
-                RelationalPlan::QueryBlock(_) => "Select",
-                RelationalPlan::SetOp { .. } => "SetOp",
-                RelationalPlan::Values { .. } => "Values",
-            },
-            None,
-        ),
+        PlanCostInput::Query(query) => (crate::explain::query_node_type(query), None),
         PlanCostInput::Command(command) => (command.name(), None),
         PlanCostInput::Source(source) => match source {
             SourcePlan::Table {

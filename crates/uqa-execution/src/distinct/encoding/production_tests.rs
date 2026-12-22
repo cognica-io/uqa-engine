@@ -209,7 +209,7 @@ fn typed_range_keys_preserve_equality_and_controlled_allowances() {
         .unwrap();
         assert_eq!(budget.used(), key.capacity());
         let equal_key =
-            encode_sql_key_with_types_and_catalog(std::iter::once((Some(&right), Some(&ty))), None)
+            encode_sql_key_with_collations(std::iter::once((Some(&right), Some(&ty), None)), None)
                 .unwrap();
         assert_eq!(&*key, &equal_key);
         let hasher = ahash::RandomState::new();

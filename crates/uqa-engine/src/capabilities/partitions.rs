@@ -56,6 +56,10 @@ impl PartitionCatalog for Engine {
 }
 
 impl PartitionExpressions for Engine {
+    fn comparison_control(&self) -> Result<uqa_core::memory::OwnedProductionControl, SQLError> {
+        uqa_sql::binding::statements::StatementAnalysisScopes::planning_control(self)
+    }
+
     fn expression_text(&self, expression: &Expr) -> Result<String, SQLError> {
         uqa_execution::catalog::projection::partition_key_expression(
             &self.catalog_execution(),

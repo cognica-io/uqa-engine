@@ -126,9 +126,9 @@ impl EventAnalysisContext<'_> {
         };
         let referenced_by_rule = rules.values().any(|entries| {
             entries.values().any(|rule| {
-                rule.dependencies
-                    .as_ref()
-                    .is_some_and(|dependencies| dependencies.columns.contains(&dependency))
+                rule.dependencies.as_ref().is_some_and(|deps| {
+                    deps.columns.contains(&dependency) || deps.relations.contains(relation)
+                })
             })
         });
         if !triggers.contains_key(relation) && !rules.contains_key(relation) && !referenced_by_rule
@@ -179,7 +179,9 @@ impl EventAnalysisContext<'_> {
                         event_relation.qualified_name()
                     )
                 })?;
-                if dependencies.columns.contains(dependency) {
+                if dependencies.columns.contains(dependency)
+                    || dependencies.relations.contains(relation)
+                {
                     let mut rule = rule.clone();
                     self.rewrite_stored_rule_column(&mut rule, event_relation, relation, from, to)?;
                     next.insert(name.clone(), rule)?;

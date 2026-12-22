@@ -1,0 +1,68 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "s",
+      "sql": "CREATE SCHEMA hidden"
+    },
+    {
+      "id": "t",
+      "sql": "CREATE TABLE hidden.t(i int)"
+    },
+    {
+      "id": "f",
+      "sql": "CREATE FUNCTION public.guard_row() RETURNS trigger AS $$ BEGIN RETURN NEW; END $$ LANGUAGE plpgsql"
+    },
+    {
+      "id": "t00",
+      "sql": "CREATE TRIGGER g BEFORE UPDATE ON hidden.t FOR EACH ROW WHEN (t.i>0) EXECUTE FUNCTION public.guard_row()"
+    },
+    {
+      "id": "r00",
+      "sql": "CREATE RULE r AS ON INSERT TO hidden.t WHERE t.i>0 DO NOTHING"
+    },
+    {
+      "id": "u00",
+      "sql": "CREATE RULE r AS ON UPDATE TO hidden.t WHERE t.i>0 DO NOTHING"
+    },
+    {
+      "id": "path1",
+      "sql": "SET search_path=hidden,public"
+    },
+    {
+      "id": "t10",
+      "sql": "CREATE TRIGGER g BEFORE UPDATE ON hidden.t FOR EACH ROW WHEN (t.i>0) EXECUTE FUNCTION public.guard_row()"
+    },
+    {
+      "id": "r10",
+      "sql": "CREATE RULE r AS ON INSERT TO hidden.t WHERE t.i>0 DO NOTHING"
+    },
+    {
+      "id": "path2",
+      "sql": "CREATE TABLE public.t(i int); SET search_path=public,hidden"
+    },
+    {
+      "id": "t20",
+      "sql": "CREATE TRIGGER g BEFORE UPDATE ON hidden.t FOR EACH ROW WHEN (t.i>0) EXECUTE FUNCTION public.guard_row()"
+    },
+    {
+      "id": "r20",
+      "sql": "CREATE RULE r AS ON INSERT TO hidden.t WHERE t.i>0 DO NOTHING"
+    },
+    {
+      "id": "r21",
+      "sql": "CREATE RULE r AS ON INSERT TO hidden.t WHERE hidden.t.i>0 DO NOTHING"
+    },
+    {
+      "id": "u21",
+      "sql": "CREATE RULE r AS ON UPDATE TO hidden.t WHERE hidden.t.i>0 DO NOTHING"
+    },
+    {
+      "id": "t22",
+      "sql": "CREATE TRIGGER g BEFORE UPDATE ON hidden.t FOR EACH ROW WHEN (public.t.i>0) EXECUTE FUNCTION public.guard_row()"
+    }
+  ]
+}

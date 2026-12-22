@@ -98,7 +98,7 @@ pub(super) fn validate_qualified_column(
         }
         candidate.require_lateral_qualifier(qualifier)?;
         if candidate.qualified_column_is_ambiguous(qualifier, column) {
-            return Err(SQLError::AmbiguousColumn(format!("{qualifier}.{column}")));
+            return Err(SQLError::AmbiguousColumn(column.to_string()));
         }
         if candidate.has_qualified_column(qualifier, column)
             || candidate.columns_are_open(Some(qualifier))

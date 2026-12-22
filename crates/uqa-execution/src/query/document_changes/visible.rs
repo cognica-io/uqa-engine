@@ -7,6 +7,7 @@
 //! Merge base and command-visible identity pages without materializing the complete relation.
 
 use super::DocumentChanges;
+use crate::mutation::candidate_ids::visit_identity_pages;
 use uqa_core::{memory::BudgetedVec, DocId};
 use uqa_storage::{
     document_store::read_document_ids, read_control::StorageReadControl, DocumentStore,
@@ -150,5 +151,61 @@ impl VisibleDocumentIds<'_> {
                 "query document cursor reports a count inconsistent with its callbacks".into(),
             )),
         }
+    }
+}
+
+impl VisibleDocumentIds<'_> {
+    /// An overlay may replace a document at a different physical location.
+    pub(crate) fn in_heap_order(&self) -> bool {
+        !self.changes.has_changes() && self.source.ids_follow_tuple_order()
+    }
+
+    /// Retain the selected snapshot's headers only. A physical directory can
+    /// also contain aborted, retired and later versions of these identities.
+    pub fn visit_heap(
+        &self,
+        bytes: usize,
+        visit: &mut dyn FnMut(DocId) -> Result<(), uqa_sql::SQLError>,
+    ) -> Result<(), uqa_sql::SQLError> {
+        let cancellation = self.control.cancellation();
+        let error = |error| crate::storage_errors::storage_error("read heap positions", &error);
+        let page = |after, limit, control: &StorageReadControl| {
+            self.page(after, limit, control, true).map_err(error)
+        };
+        if self.in_heap_order() {
+            return visit_identity_pages(cancellation, page, visit);
+        }
+        self.visit_in_tuple_order(
+            uqa_storage::document_store::TupleScan::Heap,
+            bytes,
+            |take| visit_identity_pages(cancellation, page, take),
+            visit,
+        )
+    }
+
+    /// Keep point probes and heap pages on the same version ordering. A key
+    /// may be absent. Its observer still owns the required serializable read.
+    pub(crate) fn visit_in_tuple_order(
+        &self,
+        scan: uqa_storage::document_store::TupleScan,
+        bytes: usize,
+        capture: impl FnOnce(
+            &mut dyn FnMut(DocId) -> Result<(), uqa_sql::SQLError>,
+        ) -> Result<(), uqa_sql::SQLError>,
+        visit: &mut dyn FnMut(DocId) -> Result<(), uqa_sql::SQLError>,
+    ) -> Result<(), uqa_sql::SQLError> {
+        let error = |error| crate::storage_errors::storage_error("read heap positions", &error);
+        let mut positions =
+            crate::mutation::HeapPositions::new(bytes, self.control.cancellation().clone());
+        capture(&mut |id| {
+            self.control.check().map_err(error)?;
+            let source = if self.changes.contains_change(id).map_err(error)? {
+                self.changes as &dyn DocumentStore
+            } else {
+                self.source
+            };
+            positions.insert(id, source.visible_tuple_location(id, scan).map_err(error)?)
+        })?;
+        positions.visit(visit)
     }
 }

@@ -66,6 +66,17 @@ impl LocalTableRowSource {
             return self.next_pinned_physical_rows_batch(max_rows);
         }
         self.statistics.begin();
+        if self.after.is_none() && self.candidates.is_none() {
+            self.candidates = crate::query::SelectedIds::heap(
+                self.table.as_ref(),
+                self.command_changes.as_ref(),
+                self.scan_batch_bytes,
+                &self.cancellation,
+            )?;
+            if self.candidates.is_some() {
+                self.serializable.observe_relation()?;
+            }
+        }
         if self.candidates.is_some() {
             return self.next_candidate_physical_rows_batch(max_rows);
         }

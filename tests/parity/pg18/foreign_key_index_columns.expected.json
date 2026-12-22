@@ -1,0 +1,556 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE p(a integer,b integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "parent"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX repeated ON p (a,a)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "unique"
+    },
+    {
+      "sql": "CREATE TABLE diff (x integer,y integer, FOREIGN KEY (x,y) REFERENCES p (a,b))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42830",
+        "message": "there is no unique constraint matching given keys for referenced table \"p\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "different"
+    },
+    {
+      "sql": "CREATE TABLE dup (x integer,y integer, FOREIGN KEY (x,y) REFERENCES p (a,a))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42830",
+        "message": "foreign key referenced-columns list must not contain duplicates",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "duplicate"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX covered ON p (a) INCLUDE (b)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "part"
+    },
+    {
+      "sql": "CREATE TABLE cover (x integer,y integer, FOREIGN KEY (x,y) REFERENCES p (a,b))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42830",
+        "message": "there is no unique constraint matching given keys for referenced table \"p\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "include"
+    },
+    {
+      "sql": "ALTER INDEX repeated RENAME TO repeated_cols",
+      "command_tags": [
+        "ALTER INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rename"
+    },
+    {
+      "sql": "CREATE TABLE child (x integer,y integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "child"
+    },
+    {
+      "sql": "ALTER TABLE child ADD CONSTRAINT fk FOREIGN KEY (x,y) REFERENCES p(b,a)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42830",
+        "message": "there is no unique constraint matching given keys for referenced table \"p\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "adopt"
+    },
+    {
+      "sql": "ALTER TABLE p ADD CONSTRAINT dup_key UNIQUE USING INDEX repeated_cols",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42701",
+        "message": "column \"a\" appears twice in unique constraint",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "adopt_dup"
+    },
+    {
+      "sql": "CREATE INDEX name_taken ON p(b)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "name_taken"
+    },
+    {
+      "sql": "ALTER TABLE p ADD CONSTRAINT name_taken UNIQUE USING INDEX repeated_cols",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42701",
+        "message": "column \"a\" appears twice in unique constraint",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "collision"
+    },
+    {
+      "sql": "ALTER TABLE p ADD CONSTRAINT deferred_key UNIQUE (a,b) DEFERRABLE",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "deferrable"
+    },
+    {
+      "sql": "ALTER TABLE child ADD CONSTRAINT fk FOREIGN KEY(x,y) REFERENCES p(a,b)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "cannot use a deferrable unique constraint for referenced table \"p\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "deferred_reference"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX both_cols ON p (b,a)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rev"
+    },
+    {
+      "sql": "ALTER TABLE child ADD CONSTRAINT fk FOREIGN KEY(x,y) REFERENCES p(a,b)",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "valid"
+    },
+    {
+      "sql": "SELECT conindid::regclass::text FROM pg_constraint WHERE conname = 'fk'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "conindid"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "both_cols"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "inspect"
+    },
+    {
+      "sql": "INSERT INTO p VALUES(1,2)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "INSERT INTO child VALUES (1,2)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ok"
+    },
+    {
+      "sql": "SELECT conindid::regclass::text FROM pg_constraint WHERE conname = 'fk'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "conindid"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "both_cols"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "INSERT INTO child VALUES (2,1)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23503",
+        "message": "insert or update on table \"child\" violates foreign key constraint \"fk\"",
+        "detail": "Key (x, y)=(2, 1) is not present in table \"p\".",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "wrong"
+    },
+    {
+      "sql": "DROP INDEX repeated_cols",
+      "command_tags": [
+        "DROP INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop"
+    },
+    {
+      "sql": "SELECT conindid::regclass::text FROM pg_constraint WHERE conname = 'fk'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "conindid"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "both_cols"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "still"
+    },
+    {
+      "sql": "DROP INDEX both_cols",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2BP01",
+        "message": "cannot drop index both_cols because other objects depend on it",
+        "detail": "constraint fk on table child depends on index both_cols",
+        "hint": "Use DROP ... CASCADE to drop the dependent objects too."
+      },
+      "results": [],
+      "notices": [],
+      "id": "dep"
+    },
+    {
+      "sql": "SELECT x,y FROM child",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "y"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "last"
+    },
+    {
+      "sql": "CREATE TABLE t (k int PRIMARY KEY, a int, b int NOT NULL)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "other"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX double_b ON t (b,b)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "repeated_primary"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX key_pair ON t (a,b) NULLS NOT DISTINCT",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "nulls"
+    },
+    {
+      "sql": "ALTER TABLE t ADD CONSTRAINT pk2 PRIMARY KEY USING INDEX key_pair",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P16",
+        "message": "multiple primary keys for table \"t\" are not allowed",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "ALTER TABLE / ADD CONSTRAINT USING INDEX will rename index \"key_pair\" to \"pk2\"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "multiple"
+    },
+    {
+      "sql": "ALTER TABLE t ADD CONSTRAINT pk3 PRIMARY KEY USING INDEX double_b",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42701",
+        "message": "column \"b\" appears twice in primary key constraint",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "double"
+    },
+    {
+      "sql": "ALTER TABLE t DROP CONSTRAINT t_pkey",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "parent_key"
+    },
+    {
+      "sql": "ALTER TABLE t ADD CONSTRAINT pk2 PRIMARY KEY USING INDEX key_pair",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P16",
+        "message": "primary keys cannot use NULLS NOT DISTINCT indexes",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "ALTER TABLE / ADD CONSTRAINT USING INDEX will rename index \"key_pair\" to \"pk2\"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "key_nulls"
+    }
+  ]
+}

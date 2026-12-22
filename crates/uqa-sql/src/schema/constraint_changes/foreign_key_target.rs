@@ -36,21 +36,11 @@ impl<'a> ForeignKeyTarget<'a> {
         constraints: &'a TableConstraintSet,
         object_id: [u8; 16],
     ) -> Result<Option<Self>, SQLError> {
-        let location = columns
-            .iter()
-            .position(|column| {
-                column
-                    .references
-                    .as_ref()
-                    .is_some_and(|reference| reference.object_id == Some(object_id))
-            })
-            .map(ConstraintLocation::ColumnForeignKey)
-            .or_else(|| {
-                constraints
-                    .foreign_keys
-                    .iter()
-                    .position(|reference| reference.object_id == Some(object_id))
-                    .map(ConstraintLocation::TableForeignKey)
+        use crate::schema::inheritance::foreign_keys::DeclaredForeignKey;
+        let location =
+            DeclaredForeignKey::by_family(columns, constraints, object_id).map(|key| match key {
+                DeclaredForeignKey::Column(index) => ConstraintLocation::ColumnForeignKey(index),
+                DeclaredForeignKey::Table(index) => ConstraintLocation::TableForeignKey(index),
             });
         location.map_or(Ok(None), |location| {
             Self::at(columns, constraints, location)

@@ -34,21 +34,6 @@ pub struct ColumnAlterAnalysisContext<'a> {
 fn ddl_storage_error(action: &str, error: ColumnCatalogError) -> SQLError {
     crate::catalog::errors::storage_error(action, error.as_ref())
 }
-pub fn generated_columns_referencing_column(columns: &[ColumnDef], column: &str) -> Vec<String> {
-    columns
-        .iter()
-        .filter(|candidate| candidate.name != column)
-        .filter(|candidate| {
-            candidate.generated.as_ref().is_some_and(|generated| {
-                crate::schema::dependencies::schema_expr_references_column(
-                    &generated.expression,
-                    column,
-                )
-            })
-        })
-        .map(|candidate| candidate.name.clone())
-        .collect()
-}
 fn described_columns(
     context: &ColumnAlterAnalysisContext<'_>,
     table: &str,
@@ -213,27 +198,14 @@ pub fn analyze_column_type(
     // ATPrepAlterColumnType requires USAGE on the new type before CheckAttributeType rejects a pseudo-type.
     context.bindings.schema.require_type_usage(ty)?;
     super::validate_postgres_relation_column_type(name, ty)?;
-    let mut candidate_columns = context
-        .columns
-        .try_describe_table(table)
-        .map_err(|error| ddl_storage_error("ALTER COLUMN TYPE", error))?
-        .ok_or_else(|| SQLError::UnknownTable(table.to_string()))?;
-    let candidate = candidate_columns
-        .iter_mut()
+    let columns = described_columns(context, table, "ALTER COLUMN TYPE")?;
+    let target_generated_kind = columns
+        .iter()
         .find(|column| column.name == name)
-        .ok_or_else(|| SQLError::UnknownColumn(format!("{table}.{name}")))?;
-    candidate.ty.clone_from(ty);
-    let target_generated_kind = candidate.generated.as_ref().map(|generated| generated.kind);
-    if target_generated_kind.is_none() {
-        let columns = context
-            .state
-            .stored_columns(table)
-            .map_err(|error| ddl_storage_error("ALTER COLUMN TYPE", error))?;
-        let dependents = generated_columns_referencing_column(&columns, name);
-        if !dependents.is_empty() {
-            return Err(SQLError::TypeMismatch(format!("cannot alter type of column `{name}` because generated column(s) `{}` depend on it", dependents.join("`, `"))));
-        }
-    }
+        .ok_or_else(|| SQLError::UnknownColumn(format!("{table}.{name}")))?
+        .generated
+        .as_ref()
+        .map(|generated| generated.kind);
     Ok(target_generated_kind)
 }
 

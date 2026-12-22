@@ -10,11 +10,7 @@ use super::{Interpreter, PLpgSQLFunction, RoutineContext, Value};
 use uqa_core::ExpandedRecordBinding;
 use uqa_sql::expr::composites::TupleType;
 
-#[derive(Clone, Copy)]
-pub(crate) enum TriggerInput {
-    Old,
-    New,
-}
+pub(crate) use uqa_sql::catalog::events::TriggerInput;
 
 #[derive(Clone, Copy)]
 pub(crate) enum TriggerTuple {

@@ -77,6 +77,7 @@ impl Fixture {
 
     fn context(&self) -> ColumnBackfillContext<'_> {
         ColumnBackfillContext {
+            memory: self,
             rewrite: ColumnRewriteContext {
                 cancellation: &self.cancellation,
                 columns: self,
@@ -96,6 +97,13 @@ fn array() -> Value {
     Value::Array(
         ArrayValue::with_lower_bounds(vec![Value::Int(1), Value::Int(2)], vec![-1]).unwrap(),
     )
+}
+
+impl crate::query::runtime::QueryMemorySettings for Fixture {
+    fn work_mem_bytes(&self) -> Result<usize, SQLError> {
+        // Exercise the spilled path even with the two fixture rows.
+        Ok(0)
+    }
 }
 
 impl EngineHook for Fixture {
@@ -268,16 +276,25 @@ impl MutationRead for Fixture {
         _: usize,
         _: &uqa_storage::read_control::StorageReadControl,
     ) -> Result<uqa_core::memory::BudgetedVec<DocId>, SQLError> {
-        unreachable!("backfill uses the existing live-row list")
+        unreachable!("backfill reads live identity pages")
     }
     fn live_table_doc_id_page(
         &self,
-        _: &str,
-        _: Option<DocId>,
-        _: usize,
-        _: &uqa_storage::read_control::StorageReadControl,
+        table: &str,
+        after: Option<DocId>,
+        limit: usize,
+        control: &uqa_storage::read_control::StorageReadControl,
     ) -> Result<uqa_core::memory::BudgetedVec<DocId>, SQLError> {
-        unreachable!("backfill uses the existing live-row list")
+        let mut ids = uqa_core::memory::BudgetedVec::new(control.memory());
+        for id in self
+            .table_doc_ids(table)?
+            .into_iter()
+            .filter(|id| after.is_none_or(|after| *id > after))
+            .take(limit)
+        {
+            ids.push(id).unwrap();
+        }
+        Ok(ids)
     }
     fn get_document(&self, _: &str, _: DocId) -> Result<Option<Document>, SQLError> {
         unreachable!("backfill assigns the newly added field")
@@ -289,7 +306,7 @@ impl MutationRead for Fixture {
         &self,
         _: &str,
     ) -> Result<Option<crate::query::document_changes::DocumentChanges>, SQLError> {
-        unreachable!("backfill uses the existing live-row list")
+        unreachable!("backfill reads live identity pages")
     }
 }
 

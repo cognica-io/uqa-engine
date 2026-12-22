@@ -95,6 +95,7 @@ pub(super) struct Distribution<'a> {
     common_limit: usize,
     comparable_seen: u64,
     retained_seen: u64,
+    rank_product: Option<f64>,
     control: ProductionControl<'a>,
 }
 
@@ -128,13 +129,18 @@ impl<'a> Distribution<'a> {
             common_limit,
             comparable_seen: 0,
             retained_seen: 0,
+            rank_product: counts.ordered.then_some(0.0),
             order,
             control,
         }
     }
 
-    pub(super) fn observe(&mut self, value: &Value) -> Result<(), SQLError> {
+    pub(super) fn observe(&mut self, value: &Value, position: Option<u64>) -> Result<(), SQLError> {
         self.control.check()?;
+        self.rank_product = self
+            .rank_product
+            .zip(position)
+            .map(|(sum, original)| sum + self.retained_seen as f64 * original as f64);
         self.retained_seen = self.retained_seen.checked_add(1).ok_or_else(overflow)?;
         if is_comparable(value, self.counts.ordered) {
             self.observe_comparable(value)?;
@@ -266,8 +272,7 @@ impl<'a> Distribution<'a> {
         Ok(self.finish_pass1(false)?.stats)
     }
 
-    pub(super) fn finish_pass1(mut self, has_second_pass: bool) -> Result<Pass1Output, SQLError> {
-        self.finish_group()?;
+    fn sample_correlation(&self) -> Result<Option<f32>, SQLError> {
         let retained = self
             .row_count
             .checked_sub(self.counts.nulls)
@@ -276,6 +281,19 @@ impl<'a> Distribution<'a> {
         if retained != self.retained_seen || self.counts.comparable != self.comparable_seen {
             return Err(invalid("incomplete ANALYZE observations"));
         }
+        // PostgreSQL ranks the retained non-null sample, breaking ties by
+        // physical order. Both permutations have equal sums and squares.
+        Ok(self.rank_product.filter(|_| retained > 1).map(|product| {
+            let n = retained as f64;
+            let sum = n * (n - 1.) / 2.;
+            let squares = n * (n - 1.) * (2. * n - 1.) / 6.;
+            ((n * product - sum * sum) / (n * squares - sum * sum)) as f32
+        }))
+    }
+
+    pub(super) fn finish_pass1(mut self, has_second_pass: bool) -> Result<Pass1Output, SQLError> {
+        self.finish_group()?;
+        let correlation = self.sample_correlation()?;
         let (pg_stadistinct, keep_mcv) = self.compute_stadistinct_and_mcv_count();
         let mut values = ProductionVec::new(self.control);
         let mut frequencies = ProductionVec::new(self.control);
@@ -333,15 +351,32 @@ impl<'a> Distribution<'a> {
             value
         });
         let avg_width = compute_avg_width(self.row_count, self.counts);
+        // Scale sample counts after all distribution calculations. Keep
+        // observed support for low-cardinality categories.
+        let row_count = self.counts.estimated_population.unwrap_or(self.row_count);
+        let scaled = |count: u64| {
+            if row_count == self.row_count || self.row_count == 0 {
+                count
+            } else {
+                (count as f64 * row_count as f64 / self.row_count as f64).round() as u64
+            }
+        };
+        let null_count = scaled(self.counts.nulls);
+        let distinct_count = if self.distinct_count > self.row_count / 10 {
+            scaled(self.distinct_count).min(row_count.saturating_sub(null_count))
+        } else {
+            self.distinct_count
+        };
         let stats = self.control.finish(
             ColumnStats {
-                row_count: self.row_count,
+                row_count,
                 distribution_row_count: None,
-                null_count: self.counts.nulls,
-                distinct_count: self.distinct_count,
+                null_count,
+                distinct_count,
                 avg_width,
                 inherited: None,
                 pg_stadistinct,
+                correlation,
                 min_value,
                 max_value,
                 histogram,

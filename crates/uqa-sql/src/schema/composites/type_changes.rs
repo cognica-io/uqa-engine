@@ -9,8 +9,8 @@
 use crate::ast::CompositeAttributeDefinition;
 use crate::catalog::composite_type::{StoredComposite, StoredCompositeAttribute};
 use crate::catalog::dependencies::{
-    DependencyGraph, ObjectAddress, ATTRIBUTE_DEFAULT_CLASS, CONSTRAINT_CLASS, PROCEDURE_CLASS,
-    RELATION_CLASS, REWRITE_CLASS, TRIGGER_CLASS, TYPE_CLASS,
+    DependencyGraph, DependencyKind, ObjectAddress, ATTRIBUTE_DEFAULT_CLASS, CONSTRAINT_CLASS,
+    POLICY_CLASS, PROCEDURE_CLASS, RELATION_CLASS, REWRITE_CLASS, TRIGGER_CLASS, TYPE_CLASS,
 };
 use crate::expr::composites::CompositeTypeCatalog;
 use crate::type_resolution::FunctionTypeResolver;
@@ -99,6 +99,11 @@ pub fn reject_field_dependents(
 ) -> Result<(), SQLError> {
     for dependency in graph.dependents_of(attribute) {
         if dependency.dependent.class_id == ATTRIBUTE_DEFAULT_CLASS {
+            // Auto and internal edges link the default to its own column.
+            // Only a reference in the expression makes it depend on another field.
+            if dependency.kind != DependencyKind::Normal {
+                continue;
+            }
             let FieldDependent::ColumnDefault(column) = object(dependency.dependent) else {
                 return Err(SQLError::Internal(
                     "attribute default dependency disappeared".into(),
@@ -131,6 +136,7 @@ pub fn reject_field_dependents(
             PROCEDURE_CLASS => "used by a function or procedure",
             REWRITE_CLASS => "used by a view or rule",
             TRIGGER_CLASS => "used in a trigger definition",
+            POLICY_CLASS => "used in a policy definition",
             _ => continue,
         };
         let description = describe(dependency.dependent)?

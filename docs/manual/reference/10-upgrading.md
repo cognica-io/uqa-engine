@@ -1,6 +1,12 @@
 # Upgrading UQA Engine
 
-This page covers UQA Engine 0.8.0 and earlier releases. Use the guide paired with the version you install. [0.8.0 upgrade guide](https://github.com/cognica-io/uqa-engine/blob/v0.8.0/docs/manual/reference/10-upgrading.md)
+This page covers the next UQA Engine release and earlier releases. Use the guide paired with the version you install. [0.8.0 upgrade guide](https://github.com/cognica-io/uqa-engine/blob/v0.8.0/docs/manual/reference/10-upgrading.md)
+
+## Unreleased
+
+Existing HASH partition keys without stored collation identities keep hashing the base type's bytes, including for text domains with a nondeterministic collation. Existing rows stay in their original partitions and `pg_partitioned_table.partcollation` continues to report the declared type’s collation. Newly declared keys store the selected collation and hash its equality keys. To change an existing table to these semantics, recreate the partition hierarchy and insert the rows through its parent so each row reaches the corresponding partition.
+
+Rust callers building a `CreateTable` value can use an empty `partition_key_collations` vector when the keys have no declaration clauses. An expression's own `COLLATE` stays in the expression. SQL binding consumes the declarations and stores the selected identities in `PartitionSpec::collations`.
 
 ## 0.8.0
 

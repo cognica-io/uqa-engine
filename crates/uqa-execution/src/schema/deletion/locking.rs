@@ -91,8 +91,20 @@ fn lock_relations(
     locked: &mut BTreeSet<[u8; 16]>,
 ) -> Result<bool, SQLError> {
     // The identities are those the search saw: a wait for one lock can give another relation's name to a new relation.
-    let mut identities = Vec::new();
-    for relation in relations {
+    let relations = relations.into_iter().collect::<BTreeSet<_>>();
+    let ordered = {
+        let catalog = context.catalog.catalog_read_view();
+        crate::catalog::hierarchy::relation_lock_order(&relations, |identity| {
+            catalog
+                .snapshot()
+                .tables
+                .get(identity)
+                .map(|table| table.hierarchy.parents.clone())
+                .unwrap_or_default()
+        })?
+    };
+    let mut identities = Vec::with_capacity(ordered.len());
+    for relation in ordered {
         let name = relation.qualified_name();
         // A relation that has already disappeared leaves the next search without it.
         if let Some(object_id) = context.identities.relation_object_id(&name)? {

@@ -6,14 +6,15 @@
 
 //! Borrowed comparison kernels shared by declaration admission and captured bounds.
 
-use crate::{ast::PartitionRangeDatum, expr::SQLValueCatalog, ColumnType, SQLError};
+use crate::semantics::partition::key::KeyType;
+use crate::{ast::PartitionRangeDatum, expr::SQLValueCatalog, SQLError};
 use std::cmp::Ordering;
 use uqa_core::memory::ProductionControl;
 
 pub(super) fn range_points(
     left: &[PartitionRangeDatum],
     right: &[PartitionRangeDatum],
-    types: &[ColumnType],
+    types: &[KeyType],
     catalog: Option<&dyn SQLValueCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<Ordering, SQLError> {
@@ -30,7 +31,7 @@ pub(super) fn range_points(
 pub(super) async fn range_points_with_work<'a>(
     left: &[PartitionRangeDatum],
     right: &[PartitionRangeDatum],
-    types: &[ColumnType],
+    types: &[KeyType],
     catalog: &impl Fn() -> Option<&'a dyn SQLValueCatalog>,
     control: &ProductionControl<'_>,
     work: &mut (impl crate::catalog::CatalogWork + Send),
@@ -54,10 +55,11 @@ pub(super) async fn range_points_with_work<'a>(
                 Ordering::Greater
             }
             (PartitionRangeDatum::Value(left), PartitionRangeDatum::Value(right)) => {
-                crate::expr::compare_selected_values_with_catalog(
+                crate::expr::compare_selected_values_with_catalog_and_collation(
                     super::stored_datum(left)?,
                     super::stored_datum(right)?,
-                    Some(ty),
+                    Some(&ty.ty),
+                    ty.collation,
                     control,
                     catalog(),
                     None,

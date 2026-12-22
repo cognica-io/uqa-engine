@@ -1,0 +1,116 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "t",
+      "sql": "CREATE TABLE tickets (k bigint PRIMARY KEY, note text)"
+    },
+    {
+      "id": "setup",
+      "sql": "INSERT INTO tickets VALUES (6,'a'),(2,'b'),(4,'c'),(7,'d')"
+    },
+    {
+      "id": "pre_range",
+      "sql": "SELECT k FROM tickets WHERE k < 10 LIMIT 2"
+    },
+    {
+      "id": "key_in",
+      "sql": "SELECT k FROM tickets WHERE k IN (2,4,6) LIMIT 2"
+    },
+    {
+      "id": "sort",
+      "sql": "SELECT k,note FROM tickets ORDER BY k"
+    },
+    {
+      "id": "reverse",
+      "sql": "SELECT k FROM tickets ORDER BY k DESC LIMIT 3"
+    },
+    {
+      "id": "slice",
+      "sql": "SELECT k FROM tickets LIMIT 2 OFFSET 1"
+    },
+    {
+      "id": "filtered",
+      "sql": "SELECT k FROM tickets AS t WHERE t.note <> 'b'"
+    },
+    {
+      "id": "agg",
+      "sql": "SELECT array_agg(k) FROM tickets"
+    },
+    {
+      "id": "sub",
+      "sql": "SELECT * FROM (SELECT k FROM tickets LIMIT 2) AS selected"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "delta",
+      "sql": "UPDATE tickets SET note=upper(note) WHERE note='b' RETURNING k,note"
+    },
+    {
+      "id": "range_write",
+      "sql": "SELECT k,note FROM tickets WHERE k >= 2 LIMIT 3"
+    },
+    {
+      "id": "reread",
+      "sql": "SELECT k,note FROM tickets"
+    },
+    {
+      "id": "undo",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "rolled",
+      "sql": "SELECT k,note FROM tickets"
+    },
+    {
+      "id": "move",
+      "sql": "UPDATE tickets SET note='x' WHERE k=6"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT k,note FROM tickets"
+    },
+    {
+      "id": "key_filter",
+      "sql": "SELECT k,note FROM tickets WHERE k < 10"
+    },
+    {
+      "id": "in_list",
+      "sql": "SELECT k FROM tickets WHERE k IN (2,4,6) LIMIT 2"
+    },
+    {
+      "id": "disjunction",
+      "sql": "SELECT k FROM tickets WHERE k = 4 OR k=2"
+    },
+    {
+      "id": "sorted_range",
+      "sql": "SELECT k FROM tickets WHERE k < 10 ORDER BY k"
+    },
+    {
+      "id": "report",
+      "sql": "SELECT k, row_number() OVER () FROM tickets"
+    },
+    {
+      "id": "more",
+      "sql": "UPDATE tickets SET note=note||'!' WHERE note <> 'd' RETURNING k,note"
+    },
+    {
+      "id": "cursor",
+      "sql": "SELECT k FROM tickets WHERE note <> '' LIMIT 3"
+    },
+    {
+      "id": "delete",
+      "sql": "DELETE FROM tickets WHERE note <> 'x!' RETURNING k"
+    },
+    {
+      "id": "out",
+      "sql": "SELECT k,note FROM tickets"
+    }
+  ]
+}

@@ -211,7 +211,11 @@ impl Engine {
             |field, current| previous.field_changed(field, &Value::Null, current),
             |compare| previous.compare(compare),
         )?;
-        Ok((header, Some(retirement), HeapChange::Update(placement)))
+        Ok((
+            placement.position(source, header)?,
+            Some(retirement),
+            HeapChange::Update(placement),
+        ))
     }
 
     pub(crate) fn retire_document_version(

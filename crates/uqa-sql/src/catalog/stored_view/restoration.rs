@@ -7,7 +7,7 @@
 //! Decode and validate durable view definitions and migrated public metadata.
 use super::StoredView;
 use crate::{catalog::roles::guards::RoleCatalogGuards, plan::QueryPlan, RowSchema};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use uqa_core::RelationIdentity;
 
 mod collations;

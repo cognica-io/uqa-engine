@@ -85,13 +85,14 @@ impl RowSchema {
         let mut matches = Matches::default();
         for namespace in namespaces(self) {
             for name in &namespace.columns {
-                matches.compare(0, column, &namespace.name, name);
+                matches.compare(0, column, self.range_display_name(&namespace.name), name);
             }
         }
         matches.hint()
     }
 
     pub(crate) fn missing_qualified_column(&self, qualifier: &str, column: &str) -> SQLError {
+        let qualifier = self.range_display_name(qualifier);
         let mut matches = Matches::default();
         for namespace in namespaces(self) {
             if namespace
@@ -103,12 +104,18 @@ impl RowSchema {
             {
                 return SQLError::AmbiguousColumn(column.into());
             }
-            let relation_distance = distance(qualifier, &namespace.name);
+            let name = self.range_display_name(&namespace.name);
+            let relation_distance = distance(qualifier, name);
             for name in &namespace.columns {
                 if name.as_ref() == column && relation_distance == 0 {
                     matches.exact += 1;
                 }
-                matches.compare(relation_distance, column, &namespace.name, name);
+                matches.compare(
+                    relation_distance,
+                    column,
+                    self.range_display_name(&namespace.name),
+                    name,
+                );
             }
         }
         let detail = match matches.exact {

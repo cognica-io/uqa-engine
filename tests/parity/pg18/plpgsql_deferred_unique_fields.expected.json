@@ -1,0 +1,226 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA fleet",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ns"
+    },
+    {
+      "sql": "CREATE TABLE fleet.seats(id int, zone int, CONSTRAINT seat_code UNIQUE(id,zone) DEFERRABLE INITIALLY DEFERRED)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "base"
+    },
+    {
+      "sql": "INSERT INTO fleet.seats VALUES (42,1)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "row"
+    },
+    {
+      "sql": "CREATE FUNCTION reserve_seat() RETURNS text LANGUAGE plpgsql AS $$\nDECLARE\n    ns text;\n    rel text;\n    key_name text;\n    detail text;\nBEGIN\n    INSERT INTO fleet.seats VALUES (42,1);\n    SET CONSTRAINTS fleet.seat_code IMMEDIATE;\n    RETURN 'ok';\nEXCEPTION WHEN unique_violation THEN\n    GET STACKED DIAGNOSTICS ns = SCHEMA_NAME, rel = TABLE_NAME,\n        key_name = CONSTRAINT_NAME, detail = PG_EXCEPTION_DETAIL;\n    RETURN ns || '.' || rel || '.' || key_name || ' ' || detail;\nEND\n$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "func"
+    },
+    {
+      "sql": "SELECT reserve_seat()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "reserve_seat"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "fleet.seats.seat_code Key (id, zone)=(42, 1) already exists."
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "deferred"
+    },
+    {
+      "sql": "SELECT reserve_seat()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "reserve_seat"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "fleet.seats.seat_code Key (id, zone)=(42, 1) already exists."
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "ALTER TABLE fleet.seats RENAME CONSTRAINT seat_code TO reservation",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rename"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "commit"
+    },
+    {
+      "sql": "INSERT INTO fleet.seats VALUES (42,1)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dup"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "duplicate key value violates unique constraint \"reservation\"",
+        "detail": "Key (id, zone)=(42, 1) already exists.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "finish"
+    },
+    {
+      "sql": "SELECT COUNT(*) FROM fleet.seats",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "count"
+    }
+  ]
+}

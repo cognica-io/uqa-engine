@@ -619,13 +619,14 @@ fn sampled_automatic_analyze_publishes_pg18_stadistinct_in_pg_stats() {
     engine.drive_statistics_manually();
     engine
         .sql(
-            "CREATE TABLE auto_ndv (v integer);
-             INSERT INTO auto_ndv SELECT g % 600 FROM generate_series(1, 8000) AS g;",
+            "CREATE TABLE auto_ndv (v integer, reversed integer);
+             INSERT INTO auto_ndv SELECT g % 600,-g FROM generate_series(1, 8000) AS g;",
             &[],
         )
         .unwrap();
     assert!(engine.run_automatic_analyze("public.auto_ndv").unwrap());
     let stats = engine.column_stats("auto_ndv").unwrap();
+    assert_eq!(stats["reversed"].correlation, Some(-1.0));
     let expected = stats["v"]
         .pg_stadistinct
         .expect("sampled automatic ANALYZE must retain pg_stadistinct");

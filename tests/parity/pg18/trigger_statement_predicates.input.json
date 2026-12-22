@@ -1,0 +1,68 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "objects",
+      "sql": "CREATE TABLE source_rows(i int PRIMARY KEY);"
+    },
+    {
+      "id": "audit",
+      "sql": "CREATE TABLE calls(trigger_name text);"
+    },
+    {
+      "id": "handler",
+      "sql": "CREATE FUNCTION on_statement() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO calls VALUES (TG_NAME); RETURN NULL; END $$;"
+    },
+    {
+      "id": "before_false",
+      "sql": "CREATE TRIGGER before_false BEFORE INSERT ON source_rows FOR EACH STATEMENT WHEN (false) EXECUTE FUNCTION on_statement();"
+    },
+    {
+      "id": "before_true",
+      "sql": "CREATE TRIGGER before_true BEFORE INSERT ON source_rows FOR EACH STATEMENT WHEN (true) EXECUTE FUNCTION on_statement();"
+    },
+    {
+      "id": "before_null",
+      "sql": "CREATE TRIGGER before_null BEFORE INSERT ON source_rows FOR EACH STATEMENT WHEN (null) EXECUTE FUNCTION on_statement();"
+    },
+    {
+      "id": "after_false",
+      "sql": "CREATE TRIGGER after_false AFTER INSERT ON source_rows FOR EACH STATEMENT WHEN (false) EXECUTE FUNCTION on_statement();"
+    },
+    {
+      "id": "after_true",
+      "sql": "CREATE TRIGGER after_true AFTER INSERT ON source_rows FOR EACH STATEMENT WHEN (true) EXECUTE FUNCTION on_statement();"
+    },
+    {
+      "id": "after_null",
+      "sql": "CREATE TRIGGER after_null AFTER INSERT ON source_rows FOR EACH STATEMENT WHEN (null) EXECUTE FUNCTION on_statement();"
+    },
+    {
+      "id": "not_row",
+      "sql": "CREATE TRIGGER fails BEFORE INSERT ON source_rows FOR EACH STATEMENT WHEN (new.i IS NOT NULL) EXECUTE FUNCTION on_statement();"
+    },
+    {
+      "id": "first",
+      "sql": "INSERT INTO source_rows VALUES (1),(2);"
+    },
+    {
+      "id": "calls",
+      "sql": "SELECT trigger_name, count(*) FROM calls GROUP BY trigger_name ORDER BY 1;"
+    },
+    {
+      "id": "clean",
+      "sql": "DELETE FROM calls;"
+    },
+    {
+      "id": "reopen",
+      "sql": "INSERT INTO source_rows SELECT 3 WHERE false;"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT trigger_name, count(*) FROM calls GROUP BY trigger_name ORDER BY 1;"
+    }
+  ]
+}

@@ -304,6 +304,26 @@ impl PlannerStatisticsCatalog for Engine {
             .measured_relation_size(table)?
             .and_then(|size| size.relation_rows()))
     }
+    fn heap_estimate(
+        &self,
+        table: &str,
+        current: u64,
+    ) -> Result<Option<uqa_planner::cardinality::HeapEstimate>, SQLError> {
+        let Some(state) = self
+            .try_query_table(table)
+            .map_err(|error| storage_error("read heap columns", &error))?
+        else {
+            return Ok(None);
+        };
+        let measured = self
+            .measured_relation_size(table)?
+            .and_then(|size| size.relation_rows().zip(size.relation_pages()));
+        Ok(Some(uqa_planner::cardinality::HeapEstimate::from_columns(
+            &state.columns.snapshot(),
+            current,
+            measured,
+        )))
+    }
     fn table_row_count(&self, table: &str) -> Result<u64, SQLError> {
         self.table_row_estimate(table)
     }

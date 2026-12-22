@@ -127,7 +127,7 @@ impl ObserveAllocations for TransactionFrame {
         observer.child(&self.statistics_changes)?;
         observer.child(&self.relation_writes)?;
         observer.child(&self.statistics_settlement)?;
-        observer.child(&self.deferred_foreign_key_checks)?;
+        observer.child(&self.deferred_constraint_checks)?;
         observer.child(&self.deferred_constraint_trigger_events)?;
         observer.child(&self.pending_listen_actions)?;
         observer.child(&self.pending_notifications)?;
@@ -144,7 +144,7 @@ impl ObserveAllocations for TransactionSavepoint {
         observer.child(&self.session_snapshot)?;
         observer.child(&self.statistics_changes)?;
         observer.child(&self.relation_writes)?;
-        observer.child(&self.deferred_foreign_key_checks)?;
+        observer.child(&self.deferred_constraint_checks)?;
         observer.child(&self.deferred_constraint_trigger_events)?;
         observer.child(&self.pending_listen_actions)?;
         observer.child(&self.pending_notifications)?;

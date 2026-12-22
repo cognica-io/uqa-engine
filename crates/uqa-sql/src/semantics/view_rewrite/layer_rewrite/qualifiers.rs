@@ -18,6 +18,14 @@ pub(super) fn fresh(
     query: &QueryPlan,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<String>, SQLError> {
+    let index = available(query, control)?.vacant();
+    Ok(control.format(format_args!("{PREFIX}{index}"))?)
+}
+
+pub(super) fn available<'c>(
+    query: &QueryPlan,
+    control: &ProductionControl<'c>,
+) -> Result<Names<'c>, SQLError> {
     control.check()?;
     let mut names = Names {
         indices: ProductionMap::new(*control),
@@ -33,21 +41,31 @@ pub(super) fn fresh(
             Ok::<_, SQLError>(true)
         })
     })?;
-    // The first missing nonnegative integer is at most the number of distinct retained suffixes.
-    let index = (0..=names.indices.len())
-        .find(|index| names.indices.get(index).is_none())
-        .expect("N generated suffixes cannot cover N+1 candidates");
-    drop(names);
-    Ok(control.format(format_args!("{PREFIX}{index}"))?)
+    Ok(names)
 }
 
-struct Names<'a> {
+pub(super) struct Names<'a> {
     indices: ProductionMap<'a, usize, ()>,
     control: ProductionControl<'a>,
 }
 
 impl Names<'_> {
-    fn insert(&mut self, name: &str) -> Result<(), SQLError> {
+    fn vacant(&self) -> usize {
+        // The first missing suffix is at most the number of occupied suffixes.
+        (0..=self.indices.len())
+            .find(|index| self.indices.get(index).is_none())
+            .expect("N suffixes cannot cover N+1 candidates")
+    }
+    pub(super) fn next(
+        &mut self,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<String>, SQLError> {
+        let index = self.vacant();
+        self.indices.insert_copy(index, ())?;
+        Ok(control.format(format_args!("{PREFIX}{index}"))?)
+    }
+
+    pub(super) fn insert(&mut self, name: &str) -> Result<(), SQLError> {
         self.control.check()?;
         let Some(suffix) = name.strip_prefix(PREFIX) else {
             return Ok(());

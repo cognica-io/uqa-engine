@@ -95,7 +95,7 @@ impl Engine {
                 &mut parent.statistics_changes,
                 committed.statistics_changes,
             );
-            parent.deferred_foreign_key_checks = committed.deferred_foreign_key_checks;
+            parent.deferred_constraint_checks = committed.deferred_constraint_checks;
             parent.deferred_constraint_trigger_events =
                 committed.deferred_constraint_trigger_events;
             parent.merge_pending_listen_actions(committed.pending_listen_actions);

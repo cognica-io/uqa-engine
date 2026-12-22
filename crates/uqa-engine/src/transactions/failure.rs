@@ -32,7 +32,7 @@ struct StatementAbortSnapshot {
     /// The length the frame's row changes return to.
     row_changes: usize,
     statistics_changes: crate::statistics::StatisticsChanges,
-    deferred_foreign_key_checks: Vec<crate::DeferredForeignKeyCheck>,
+    deferred_constraint_checks: Vec<crate::DeferredConstraintCheck>,
     deferred_constraint_trigger_events:
         Vec<uqa_execution::mutation::triggers::DeferredConstraintTriggerEvent>,
     pending_listen_actions: Vec<crate::PendingListenAction>,
@@ -57,7 +57,7 @@ impl StatementAbortSnapshot {
         };
         frame.row_changes.truncate(self.row_changes);
         frame.statistics_changes = self.statistics_changes;
-        frame.deferred_foreign_key_checks = self.deferred_foreign_key_checks;
+        frame.deferred_constraint_checks = self.deferred_constraint_checks;
         frame.deferred_constraint_trigger_events = self.deferred_constraint_trigger_events;
         frame.pending_listen_actions = self.pending_listen_actions;
         frame.pending_notifications = self.pending_notifications;
@@ -77,7 +77,7 @@ fn statement_abort_snapshot(frame: &TransactionFrame) -> StatementAbortSnapshot 
             keep_mark: Some(savepoint.lock_mark),
             row_changes: savepoint.row_changes,
             statistics_changes: savepoint.statistics_changes.clone(),
-            deferred_foreign_key_checks: savepoint.deferred_foreign_key_checks.clone(),
+            deferred_constraint_checks: savepoint.deferred_constraint_checks.clone(),
             deferred_constraint_trigger_events: savepoint
                 .deferred_constraint_trigger_events
                 .clone(),
@@ -100,7 +100,7 @@ fn statement_abort_snapshot(frame: &TransactionFrame) -> StatementAbortSnapshot 
             .map(|_| frame.begin_lock_mark.saturating_sub(1)),
         row_changes: 0,
         statistics_changes: crate::statistics::StatisticsChanges::new(),
-        deferred_foreign_key_checks: Vec::new(),
+        deferred_constraint_checks: Vec::new(),
         deferred_constraint_trigger_events: Vec::new(),
         pending_listen_actions: Vec::new(),
         pending_notifications: Vec::new(),

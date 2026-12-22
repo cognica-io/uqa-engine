@@ -1,0 +1,160 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "t",
+      "sql": "CREATE TABLE t (a int, b int);"
+    },
+    {
+      "id": "u",
+      "sql": "CREATE TABLE u (a int);"
+    },
+    {
+      "id": "tg",
+      "sql": "CREATE TABLE tg (a int, g int GENERATED ALWAYS AS (a * 2) STORED);"
+    },
+    {
+      "id": "tf",
+      "sql": "CREATE FUNCTION tf() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;"
+    },
+    {
+      "id": "w1",
+      "sql": "CREATE TRIGGER w1 AFTER UPDATE ON t FOR EACH ROW WHEN (OLD IS DISTINCT FROM NEW) EXECUTE FUNCTION tf();"
+    },
+    {
+      "id": "w2",
+      "sql": "CREATE TRIGGER w2 AFTER UPDATE ON t FOR EACH ROW WHEN (NEW.* IS DISTINCT FROM OLD.*) EXECUTE FUNCTION tf();"
+    },
+    {
+      "id": "w3",
+      "sql": "CREATE TRIGGER w3 AFTER UPDATE ON t FOR EACH ROW WHEN (OLD.xmin IS NOT NULL) EXECUTE FUNCTION tf();"
+    },
+    {
+      "id": "w4",
+      "sql": "CREATE TRIGGER w4 BEFORE UPDATE ON t FOR EACH ROW WHEN (NEW.tableoid IS NOT NULL) EXECUTE FUNCTION tf();"
+    },
+    {
+      "id": "w5",
+      "sql": "CREATE TRIGGER w5 BEFORE UPDATE ON tg FOR EACH ROW WHEN (NEW IS NOT NULL) EXECUTE FUNCTION tf();"
+    },
+    {
+      "id": "w6",
+      "sql": "CREATE TRIGGER w6 BEFORE UPDATE ON tg FOR EACH ROW WHEN (NEW.g > 0) EXECUTE FUNCTION tf();"
+    },
+    {
+      "id": "w7",
+      "sql": "CREATE TRIGGER w7 BEFORE INSERT ON t FOR EACH ROW WHEN (a > 0) EXECUTE FUNCTION tf();"
+    },
+    {
+      "id": "w8",
+      "sql": "CREATE TRIGGER w8 BEFORE INSERT ON t FOR EACH ROW WHEN (zz > 0) EXECUTE FUNCTION tf();"
+    },
+    {
+      "id": "w9",
+      "sql": "CREATE TRIGGER w9 BEFORE INSERT ON t FOR EACH ROW WHEN (NEW.zz > 0) EXECUTE FUNCTION tf();"
+    },
+    {
+      "id": "w10",
+      "sql": "CREATE TRIGGER w10 BEFORE INSERT ON t FOR EACH ROW WHEN (u.a > 0) EXECUTE FUNCTION tf();"
+    },
+    {
+      "id": "w11",
+      "sql": "CREATE TRIGGER w11 BEFORE INSERT ON t FOR EACH ROW WHEN (t.a > 0) EXECUTE FUNCTION tf();"
+    },
+    {
+      "id": "w12",
+      "sql": "CREATE TRIGGER w12 BEFORE INSERT ON t FOR EACH ROW WHEN (NEW > 0) EXECUTE FUNCTION tf();"
+    },
+    {
+      "id": "w13",
+      "sql": "CREATE TRIGGER w13 BEFORE INSERT ON t FOR EACH ROW WHEN ($1 > 0) EXECUTE FUNCTION tf();"
+    },
+    {
+      "id": "w14",
+      "sql": "CREATE TRIGGER w14 BEFORE INSERT ON t FOR EACH ROW WHEN (generate_series(1, 2) > NEW.zz) EXECUTE FUNCTION tf();"
+    },
+    {
+      "id": "w15",
+      "sql": "CREATE TRIGGER w15 BEFORE INSERT ON t FOR EACH ROW WHEN (NEW.a) EXECUTE FUNCTION tf();"
+    },
+    {
+      "id": "wrong_old",
+      "sql": "CREATE TRIGGER tr_wrong_old BEFORE INSERT ON t FOR EACH ROW WHEN (OLD.a IS NOT NULL) EXECUTE FUNCTION tf()"
+    },
+    {
+      "id": "wrong_new",
+      "sql": "CREATE TRIGGER tr_wrong_new AFTER DELETE ON t FOR EACH ROW WHEN (NEW.a IS NULL) EXECUTE FUNCTION tf()"
+    },
+    {
+      "id": "system",
+      "sql": "CREATE TRIGGER tr_system AFTER UPDATE ON t FOR EACH ROW WHEN (NEW.tableoid IS NOT NULL) EXECUTE FUNCTION tf()"
+    },
+    {
+      "id": "badlib",
+      "sql": "CREATE TRIGGER tr_badlib BEFORE INSERT ON t FOR EACH ROW WHEN (NEW.a = 'x') EXECUTE FUNCTION tf()"
+    },
+    {
+      "id": "sub",
+      "sql": "CREATE TRIGGER tr_sub AFTER UPDATE ON t FOR EACH ROW WHEN ((SELECT false)) EXECUTE FUNCTION tf()"
+    },
+    {
+      "id": "badf",
+      "sql": "CREATE TRIGGER tr_badf BEFORE INSERT ON t FOR EACH ROW WHEN (generate_series(1, 2) > NEW.a) EXECUTE FUNCTION tf()"
+    },
+    {
+      "id": "before",
+      "sql": "CREATE TRIGGER tr_before BEFORE UPDATE ON t FOR EACH ROW WHEN (NEW.ctid IS NOT NULL) EXECUTE FUNCTION tf()"
+    },
+    {
+      "id": "star",
+      "sql": "CREATE TRIGGER tr_star BEFORE INSERT ON tg FOR EACH ROW WHEN (NEW.* IS NOT NULL) EXECUTE FUNCTION tf()"
+    },
+    {
+      "id": "unknowns",
+      "sql": "CREATE TRIGGER tr_unknowns AFTER INSERT ON t FOR EACH ROW WHEN (NEW.unknown_column > OLD.a) EXECUTE FUNCTION tf()"
+    },
+    {
+      "id": "oldparam",
+      "sql": "CREATE TRIGGER tr_oldparam BEFORE INSERT ON t FOR EACH ROW WHEN (OLD.a > $1) EXECUTE FUNCTION tf()"
+    },
+    {
+      "id": "oldval",
+      "sql": "CREATE TRIGGER tr_oldval BEFORE INSERT ON t FOR EACH ROW WHEN (OLD IS NOT NULL) EXECUTE FUNCTION tf()"
+    },
+    {
+      "id": "quoted",
+      "sql": "CREATE TRIGGER tr_quoted AFTER UPDATE ON t FOR EACH ROW WHEN (\"OLD\".a > 0) EXECUTE FUNCTION tf()"
+    },
+    {
+      "id": "qual",
+      "sql": "CREATE TRIGGER tr_qual AFTER UPDATE ON t FOR EACH ROW WHEN (public.t.a > 0) EXECUTE FUNCTION tf()"
+    },
+    {
+      "id": "unqual",
+      "sql": "CREATE TRIGGER tr_unqual AFTER INSERT ON t FOR EACH ROW WHEN (xmin IS NOT NULL) EXECUTE FUNCTION tf()"
+    },
+    {
+      "id": "xmax",
+      "sql": "CREATE TRIGGER tr_xmax AFTER UPDATE ON t FOR EACH ROW WHEN (OLD.xmax IS NOT NULL) EXECUTE FUNCTION tf()"
+    },
+    {
+      "id": "new_first",
+      "sql": "CREATE TRIGGER tr_new_first BEFORE UPDATE ON tg FOR EACH ROW WHEN (NEW.g > 0 AND NEW.ghost > 0) EXECUTE FUNCTION tf()"
+    },
+    {
+      "id": "non_boolean",
+      "sql": "CREATE TRIGGER tr_non_boolean BEFORE INSERT ON t FOR EACH ROW WHEN (OLD.a) EXECUTE FUNCTION tf()"
+    },
+    {
+      "id": "old_and_new",
+      "sql": "CREATE TRIGGER tr_old_and_new AFTER UPDATE ON t FOR EACH ROW WHEN (OLD = NEW) EXECUTE FUNCTION tf()"
+    },
+    {
+      "id": "statement",
+      "sql": "CREATE TRIGGER st AFTER UPDATE ON t FOR EACH STATEMENT WHEN (OLD.a > 0) EXECUTE FUNCTION tf()"
+    }
+  ]
+}

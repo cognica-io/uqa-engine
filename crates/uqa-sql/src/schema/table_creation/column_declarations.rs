@@ -28,15 +28,15 @@ pub fn check_serial_array(declaration: &ColumnDeclaration) -> Result<(), SQLErro
     Ok(())
 }
 
-/// The attribute placement and clause conflicts `transformColumnDefinition` reports for `column` after it looks up the column's type. A PRIMARY KEY or UNIQUE clause made DEFERRABLE or INITIALLY DEFERRED is reported as unsupported after every other check of the statement passes, so the result says whether the column writes one.
+/// The attribute placement and clause conflicts `transformColumnDefinition` reports for `column` after it looks up the column's type.
 pub fn check_column_declaration(
     declaration: &ColumnDeclaration,
     column: &str,
     target: ColumnDeclarationTarget<'_>,
-) -> Result<bool, SQLError> {
-    let deferrable_key = check_constraint_attributes(&declaration.clauses)?;
+) -> Result<(), SQLError> {
+    check_constraint_attributes(&declaration.clauses)?;
     ClauseConflicts::new(declaration, column, target, false).check()?;
-    Ok(deferrable_key)
+    Ok(())
 }
 
 /// The same ordered checks for a foreign-table column. Unsupported keys are reported at their clause, after attribute placement and any preceding conflicts.
@@ -66,7 +66,7 @@ pub(crate) fn foreign_table_constraint_error(kind: &str) -> SQLError {
 }
 
 /// `transformConstraintAttrs`: DEFERRABLE, NOT DEFERRABLE, INITIALLY DEFERRED and INITIALLY IMMEDIATE follow a PRIMARY KEY, UNIQUE or REFERENCES clause, ENFORCED and NOT ENFORCED a CHECK or REFERENCES clause, each at most once.
-fn check_constraint_attributes(clauses: &[ColumnClause]) -> Result<bool, SQLError> {
+fn check_constraint_attributes(clauses: &[ColumnClause]) -> Result<(), SQLError> {
     use ColumnClauseKind::{
         Check, Deferrable, Enforced, ForeignKey, InitiallyDeferred, InitiallyImmediate,
         NotDeferrable, NotEnforced, PrimaryKey, Unique,
@@ -77,7 +77,6 @@ fn check_constraint_attributes(clauses: &[ColumnClause]) -> Result<bool, SQLErro
     let mut saw_deferrability = false;
     let mut saw_initially = false;
     let mut saw_enforced = false;
-    let mut deferrable_key = false;
     let syntax = |message: &str| Err(error("42601", message.into()));
     for clause in clauses {
         let supports_timing = matches!(last, Some(PrimaryKey | Unique | ForeignKey));
@@ -146,9 +145,8 @@ fn check_constraint_attributes(clauses: &[ColumnClause]) -> Result<bool, SQLErro
                 saw_enforced = false;
             }
         }
-        deferrable_key |= deferrable && matches!(last, Some(PrimaryKey | Unique));
     }
-    Ok(deferrable_key)
+    Ok(())
 }
 
 /// The nextval default that SERIAL adds after the written clauses.

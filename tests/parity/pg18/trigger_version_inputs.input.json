@@ -1,0 +1,80 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "create_table",
+      "sql": "CREATE TABLE booked(id int PRIMARY KEY, val int);"
+    },
+    {
+      "id": "audit",
+      "sql": "CREATE TABLE changes(kind text, entity int);"
+    },
+    {
+      "id": "tf",
+      "sql": "CREATE FUNCTION audit_booking() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO changes VALUES (TG_NAME,NEW.id); RETURN NEW; END $$;"
+    },
+    {
+      "id": "changed",
+      "sql": "CREATE TRIGGER changed AFTER UPDATE ON booked FOR EACH ROW WHEN (OLD IS DISTINCT FROM NEW) EXECUTE FUNCTION audit_booking();"
+    },
+    {
+      "id": "star",
+      "sql": "CREATE TRIGGER star AFTER UPDATE ON booked FOR EACH ROW WHEN (NEW.* IS DISTINCT FROM OLD.*) EXECUTE FUNCTION audit_booking();"
+    },
+    {
+      "id": "kept",
+      "sql": "CREATE TRIGGER kept AFTER UPDATE ON booked FOR EACH ROW WHEN (OLD IS NOT DISTINCT FROM NEW) EXECUTE FUNCTION audit_booking();"
+    },
+    {
+      "id": "same_rel",
+      "sql": "CREATE TRIGGER same_rel AFTER UPDATE ON booked FOR EACH ROW WHEN (OLD.tableoid = NEW.tableoid) EXECUTE FUNCTION audit_booking();"
+    },
+    {
+      "id": "new_version",
+      "sql": "CREATE TRIGGER new_version AFTER UPDATE ON booked FOR EACH ROW WHEN (OLD.ctid <> NEW.ctid) EXECUTE FUNCTION audit_booking();"
+    },
+    {
+      "id": "logged",
+      "sql": "CREATE TRIGGER logged AFTER UPDATE ON booked FOR EACH ROW WHEN (OLD.xmin IS NOT NULL AND NEW.xmin IS NOT NULL) EXECUTE FUNCTION audit_booking();"
+    },
+    {
+      "id": "before_change",
+      "sql": "CREATE TRIGGER before_change BEFORE UPDATE ON booked FOR EACH ROW WHEN (OLD.ctid IS NOT NULL AND NEW.val IS NOT NULL) EXECUTE FUNCTION audit_booking();"
+    },
+    {
+      "id": "only_columns",
+      "sql": "CREATE TRIGGER only_columns AFTER UPDATE ON booked FOR EACH ROW WHEN (OLD IS NOT NULL AND NEW IS NOT NULL) EXECUTE FUNCTION audit_booking();"
+    },
+    {
+      "id": "event_types",
+      "sql": "CREATE TRIGGER event_types AFTER UPDATE ON booked FOR EACH ROW WHEN (pg_typeof(NEW) = 'booked'::regtype AND pg_typeof(OLD.*) = 'booked'::regtype) EXECUTE FUNCTION audit_booking();"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO booked VALUES (1,2),(3,4),(5,NULL);"
+    },
+    {
+      "id": "modify",
+      "sql": "UPDATE booked SET val = 2;"
+    },
+    {
+      "id": "observed",
+      "sql": "SELECT kind,entity FROM changes ORDER BY kind,entity;"
+    },
+    {
+      "id": "clear",
+      "sql": "DELETE FROM changes;"
+    },
+    {
+      "id": "reopen",
+      "sql": "UPDATE booked SET val = NULL WHERE id=3;"
+    },
+    {
+      "id": "again",
+      "sql": "SELECT kind,entity FROM changes ORDER BY kind,entity;"
+    }
+  ]
+}

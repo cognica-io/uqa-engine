@@ -241,24 +241,15 @@ impl FileLockCoordinator {
     pub(in crate::row_locks) fn bind_row_member(
         &self,
         session: u64,
-        relation: &[u8],
+        relation: &crate::row_locks::cross_process::RowRelation,
         doc_id: u64,
         strength: LockStrength,
         xid: u32,
     ) -> Result<(), String> {
         let mut state = self.state.lock();
-        let identity = if let Some(key) = ClaimIdentity::key(relation, doc_id) {
-            key
-        } else {
-            let slot = state
-                .relation_identities
-                .pinned_slot(relation)
-                .ok_or("row mark lost its relation pin")?;
-            ClaimIdentity::Relation {
-                generation: state.relation_identities.pinned_generation(slot),
-                doc_id,
-            }
-        };
+        let identity = relation
+            .pinned(&state, doc_id)
+            .ok_or("row mark lost its relation pin")?;
         let rows = &mut state.rows;
         let before = rows.counts(session, identity);
         if !before.holds(strength) {

@@ -6,8 +6,9 @@
 
 //! Collation selection shared by typed expressions and `PostgreSQL` catalog encoding.
 
-use super::{builtin_collation_name, DEFAULT_COLLATION_OID};
+use super::{builtin_collation_name, registry::CollationDefinitions, DEFAULT_COLLATION_OID};
 use crate::catalog::type_metadata::{pg_type_collation_oid, pg_type_modifier, pg_type_oid};
+use crate::expr::SQLValueCatalog;
 use crate::{ColumnType, SQLError};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -123,39 +124,43 @@ impl Derivation {
     }
 
     pub(crate) fn validate(self) -> Result<(), SQLError> {
-        if let Self::InvalidImplicit(left, right) = self {
-            return Self::Conflict(left, right).common_oid(false).map(|_| ());
-        }
-        let Self::InvalidExplicit(left, right) = self else {
-            return Ok(());
-        };
-        Err(SQLError::Routine {
-            sqlstate: "42P21".into(),
-            message: format!(
-                "collation mismatch between explicit collations \"{}\" and \"{}\"",
-                collation_name(left)?,
-                collation_name(right)?,
-            ),
-        })
+        self.validate_in(None)
     }
 
-    /// Result columns may retain an implicit conflict only when their containing operation permits an indeterminate collation.
-    pub(crate) fn common_oid(self, allow_indeterminate: bool) -> Result<i64, SQLError> {
-        self.validate()?;
-        if let Self::Conflict(left, right) = self {
-            if !allow_indeterminate {
-                return Err(SQLError::Diagnostic {
-                    sqlstate: "42P21".into(),
-                    message: format!(
-                        "collation mismatch between implicit collations \"{}\" and \"{}\"",
-                        collation_name(left)?, collation_name(right)?,
-                    ),
-                    detail: None,
-                    hint: Some("You can choose the collation by applying the COLLATE clause to one or both expressions.".into()),
-                });
+    pub(crate) fn validate_in(self, catalog: Option<&dyn SQLValueCatalog>) -> Result<(), SQLError> {
+        self.common_oid(true, catalog).map(|_| ())
+    }
+
+    /// A set column may retain an implicit conflict only when its containing operation permits an indeterminate collation.
+    pub(crate) fn common_oid(
+        self,
+        allow_indeterminate: bool,
+        catalog: Option<&dyn SQLValueCatalog>,
+    ) -> Result<i64, SQLError> {
+        let (left, right) = match self {
+            Self::Conflict(left, right) if !allow_indeterminate => (left, right),
+            Self::InvalidImplicit(left, right) | Self::InvalidExplicit(left, right) => {
+                (left, right)
             }
+            _ => return Ok(self.oid()),
+        };
+        let declarations = catalog.and_then(SQLValueCatalog::value_collations);
+        let left = collation_name(left, declarations.as_deref())?;
+        let right = collation_name(right, declarations.as_deref())?;
+        if matches!(self, Self::InvalidExplicit(..)) {
+            return Err(SQLError::Routine {
+                sqlstate: "42P21".into(),
+                message: format!(
+                    r#"collation mismatch between explicit collations "{left}" and "{right}""#
+                ),
+            });
         }
-        Ok(self.oid())
+        Err(SQLError::Diagnostic {
+            sqlstate: "42P21".into(),
+            message: format!(r#"collation mismatch between implicit collations "{left}" and "{right}""#),
+            detail: None,
+            hint: Some("You can choose the collation by applying the COLLATE clause to one or both expressions.".into()),
+        })
     }
 
     pub(crate) fn error_only(self) -> Self {
@@ -229,9 +234,11 @@ impl Derivation {
     }
 }
 
-fn collation_name(oid: i64) -> Result<&'static str, SQLError> {
-    builtin_collation_name(oid).ok_or_else(|| SQLError::Routine {
-        sqlstate: "XX000".into(),
-        message: "unknown collation identity".into(),
-    })
+fn collation_name(oid: i64, declarations: Option<&CollationDefinitions>) -> Result<&str, SQLError> {
+    let identity = u32::try_from(oid).expect("collation identity");
+    match declarations {
+        Some(catalog) => catalog.collation(identity).map(|entry| entry.name),
+        None => builtin_collation_name(oid),
+    }
+    .ok_or_else(|| super::missing_error(identity))
 }

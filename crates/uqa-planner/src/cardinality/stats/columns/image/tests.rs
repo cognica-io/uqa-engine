@@ -377,6 +377,7 @@ fn native_column_statistics_tagged_images_preserve_width_inheritance_and_local_s
         avg_width: Some(4),
         inherited: Some(false),
         pg_stadistinct: Some(-1.0),
+        correlation: Some(1.0),
         min_value: Some(Value::Int(1)),
         max_value: Some(Value::Int(2)),
         histogram: vec![Value::Int(1), Value::Int(2)],
@@ -390,6 +391,7 @@ fn native_column_statistics_tagged_images_preserve_width_inheritance_and_local_s
         avg_width: Some(12),
         inherited: Some(true),
         pg_stadistinct: Some(-0.833_333_3),
+        correlation: Some(-0.5),
         min_value: Some(Value::Int(1)),
         max_value: Some(Value::Int(30)),
         histogram: vec![
@@ -417,11 +419,13 @@ fn native_column_statistics_tagged_images_preserve_width_inheritance_and_local_s
     assert_eq!(col.avg_width, Some(12));
     assert_eq!(col.inherited, Some(true));
     assert_eq!(col.pg_stadistinct, Some(-0.833_333_3));
+    assert_eq!(col.correlation, Some(-0.5));
     let restored_local = col.local_stats.as_deref().expect("local population");
     assert_eq!(restored_local.row_count, 2);
     assert_eq!(restored_local.avg_width, Some(4));
     assert_eq!(restored_local.inherited, Some(false));
     assert_eq!(restored_local.pg_stadistinct, Some(-1.0));
+    assert_eq!(restored_local.correlation, Some(1.0));
     assert_eq!(restored_local.histogram, [Value::Int(1), Value::Int(2)]);
     drop(restored);
     assert_eq!(memory.used(), 0);

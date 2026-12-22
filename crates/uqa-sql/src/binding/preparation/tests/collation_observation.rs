@@ -37,9 +37,11 @@ fn pending_scalar_collations_report_the_first_conflict_in_source_order_across_wi
             if position + 1 < WIDTH {
                 collations.record(&children[WIDTH - 1], Derivation::InvalidImplicit(951, 950))?;
             }
-            let ordinary = collations.validate_expression(&expression).unwrap_err();
+            let ordinary = collations
+                .validate_expression(&expression, &NoRoutines)
+                .unwrap_err();
             let error = collations
-                .validate_expression_with_work(&expression, &mut input)
+                .validate_expression_with_work(&expression, &NoRoutines, &mut input)
                 .await
                 .unwrap_err();
             if error.sqlstate() != Some("57014") {

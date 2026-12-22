@@ -33,21 +33,7 @@ pub(super) fn visit<S: Clone + Send + Sync + 'static>(
     let stored_id = definitions
         .iter()
         .any(|column| column.name == uqa_sql::semantics::DOC_ID_COLUMN);
-    let mut metadata = false;
-    filter.visit(&mut |expression| match expression {
-        ScalarExpr::QualifiedColumn { qualifier, column }
-            if qualifier == uqa_sql::semantics::META_QUALIFIER
-                && column == uqa_sql::semantics::META_DOC_ID_COLUMN =>
-        {
-            metadata = true;
-        }
-        ScalarExpr::Column(column) | ScalarExpr::QualifiedColumn { column, .. }
-            if !stored_id && column == uqa_sql::semantics::DOC_ID_COLUMN =>
-        {
-            metadata = true;
-        }
-        _ => {}
-    });
+    let metadata = reads_document_identity(filter, stored_id);
     let columns = if projected {
         requested
             .into_iter()
@@ -76,6 +62,18 @@ pub(super) fn visit<S: Clone + Send + Sync + 'static>(
     };
     let bytes = context.scans.runtime.work_mem_bytes()?;
     let cancellation = context.scans.runtime.cancellation;
+    let changes = if ctes.reads_command_overlay() {
+        context
+            .scans
+            .tables
+            .command_overlay_changes(table)?
+            .unwrap_or_default()
+    } else {
+        crate::query::document_changes::DocumentChanges::default()
+    };
+    let ordered = |ids: crate::query::SelectedIds| {
+        ids.into_heap_order(source.as_ref(), Some(&changes), bytes)
+    };
     let candidates = if let Some((keys, access)) = crate::query::key_candidates::key_selection(
         filter,
         params,
@@ -87,7 +85,7 @@ pub(super) fn visit<S: Clone + Send + Sync + 'static>(
     ) {
         let keys =
             crate::query::SelectedIds::from_sorted(keys, bytes, cancellation)?.with_source(access);
-        Some(rows::Candidates::Keys(keys.cursor()))
+        Some(rows::Candidates::Keys(ordered(keys)?.cursor()))
     } else {
         crate::query::index_candidates::IndexCandidates {
             reads: context.scans.tables,
@@ -100,19 +98,13 @@ pub(super) fn visit<S: Clone + Send + Sync + 'static>(
             bytes,
         }
         .select(filter)?
+        .map(ordered)
+        .transpose()?
         .map(|ids| rows::Candidates::Index(ids.cursor()))
     };
     let rows = rows::ScalarRows::new(
-        context,
-        table,
-        qualifier,
-        source,
-        &columns,
-        projected,
-        metadata,
-        table_oid,
-        candidates,
-        ctes.reads_command_overlay(),
+        context, table, qualifier, source, &columns, projected, metadata, table_oid, candidates,
+        changes,
     )?;
     // Preserve WHERE's point-projection read contract. A general borrowed scan may populate a database-wide decoded cache, which is a separate owner from this command's candidate work.
     let scan = PhysicalRowIteratorScan::new(schema, Box::new(rows))
@@ -123,6 +115,25 @@ pub(super) fn visit<S: Clone + Send + Sync + 'static>(
         })?;
     let mut filtered = Filter::with_evaluator(scan, filter.clone(), evaluator);
     visit_filtered(&mut filtered, visitor)
+}
+
+fn reads_document_identity(filter: &ScalarExpr, stored_id: bool) -> bool {
+    let mut metadata = false;
+    filter.visit(&mut |expression| match expression {
+        ScalarExpr::QualifiedColumn { qualifier, column }
+            if qualifier == uqa_sql::semantics::META_QUALIFIER
+                && column == uqa_sql::semantics::META_DOC_ID_COLUMN =>
+        {
+            metadata = true;
+        }
+        ScalarExpr::Column(column) | ScalarExpr::QualifiedColumn { column, .. }
+            if !stored_id && column == uqa_sql::semantics::DOC_ID_COLUMN =>
+        {
+            metadata = true;
+        }
+        _ => {}
+    });
+    metadata
 }
 
 fn visit_filtered(

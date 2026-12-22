@@ -187,16 +187,12 @@ pub fn rewrite_heap(
                 )?)?;
             }
             let mut rank = 0;
-            keys.visit_order(
-                &index.definition.column_order,
-                expressions.values,
-                |position| {
-                    expressions.control.check()?;
-                    documents[position].rank = rank;
-                    rank += 1;
-                    Ok(())
-                },
-            )
+            keys.visit_order(|position| {
+                expressions.control.check()?;
+                documents[position].rank = rank;
+                rank += 1;
+                Ok(())
+            })
         };
         sort().map_err(|error| catalog_read_error("order clustered heap", error))?;
         report(Progress::Phase(Phase::WriteHeap));

@@ -93,6 +93,7 @@ impl IndexBuildCommand<'_> {
                 uqa_sql::schema::indexes::unique::validate_unique_partition_keys(
                     table,
                     &self.statement.columns,
+                    &self.statement.column_order,
                     &spec,
                 )?;
             }

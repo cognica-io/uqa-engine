@@ -17,6 +17,7 @@ impl IndexBuildCatalog for DeclarationCatalog {
         assert_eq!(table, "items");
         Ok(TableHierarchy {
             partition_spec: Some(PartitionSpec {
+                collations: Vec::new(),
                 strategy: PartitionStrategy::Range,
                 keys: vec![Expr::Column("tenant".into())],
             }),

@@ -164,9 +164,15 @@ fn perform_sets_found() {
 #[case::redb(3)]
 fn stacked_diagnostics_follow_the_active_exception(
     #[case] provider: usize,
-    #[values(include_str!("../../../../tests/parity/pg18/plpgsql_exception_fields.expected.json"),include_str!("../../../../tests/parity/pg18/plpgsql_relation_fields.expected.json"),include_str!("../../../../tests/parity/pg18/plpgsql_declaration_fields.expected.json"),include_str!("../../../../tests/parity/pg18/plpgsql_action_fields.expected.json"),
+    #[values(
+        include_str!("../../../../tests/parity/pg18/plpgsql_exception_fields.expected.json"),
+        include_str!("../../../../tests/parity/pg18/plpgsql_relation_fields.expected.json"),
+        include_str!("../../../../tests/parity/pg18/plpgsql_declaration_fields.expected.json"),
+        include_str!("../../../../tests/parity/pg18/plpgsql_action_fields.expected.json"),
         include_str!("../../../../tests/parity/pg18/plpgsql_deferred_fields.expected.json"),
-        include_str!("../../../../tests/parity/pg18/plpgsql_current_context.expected.json"),)]
+        include_str!("../../../../tests/parity/pg18/plpgsql_deferred_unique_fields.expected.json"),
+        include_str!("../../../../tests/parity/pg18/plpgsql_current_context.expected.json"),
+    )]
     transcript: &str,
 ) {
     crate::verify_with_reopen(provider, transcript, crate::reopen_at_marker());

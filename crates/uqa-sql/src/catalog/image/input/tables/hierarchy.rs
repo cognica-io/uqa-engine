@@ -183,8 +183,17 @@ impl Fields<'_> {
             _ => return Err(invalid("partition strategy")),
         };
         let count = self.binary.count().await?;
+        let collation_count = self.binary.count().await?;
+        if collation_count != 0 && collation_count != count {
+            return Err(invalid("partition collation width"));
+        }
         let keys = self.expressions(count, memory).await?;
-        Ok(PartitionSpec { strategy, keys })
+        let collations = payload(self.image_values(collation_count).await?, memory);
+        Ok(PartitionSpec {
+            strategy,
+            keys,
+            collations,
+        })
     }
 
     async fn range_datum(
@@ -264,5 +273,19 @@ impl ImageValue for PartitionIdentityOverride {
             None
         };
         Ok(Budgeted::new(Self { column, original }, memory))
+    }
+}
+
+impl ImageValue for crate::ast::PartitionKeyCollation {
+    async fn read(input: &mut Fields<'_>) -> Result<Budgeted<Self>, SQLError> {
+        let oid = u32::from_le_bytes(input.binary.array().await?);
+        let overrides_collation = input.flag().await?;
+        Ok(Budgeted::new(
+            Self {
+                oid,
+                overrides_collation,
+            },
+            input.binary.memory.empty_reservation(),
+        ))
     }
 }

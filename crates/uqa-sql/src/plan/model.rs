@@ -300,6 +300,8 @@ pub enum AccessPathPlan {
     /// Split a mixed predicate into posting-list candidates followed by
     /// row-level residual evaluation.
     Hybrid,
+    /// Stream the heap in tuple order, with no materialized key set.
+    Sequential,
 }
 
 /// Physical strategy selected for a relational join.

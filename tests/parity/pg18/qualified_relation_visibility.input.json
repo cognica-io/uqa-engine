@@ -1,0 +1,156 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "order0",
+      "sql": "CREATE SCHEMA alt"
+    },
+    {
+      "id": "order1",
+      "sql": "CREATE SCHEMA third"
+    },
+    {
+      "id": "order2",
+      "sql": "CREATE TABLE t(i integer)"
+    },
+    {
+      "id": "order3",
+      "sql": "CREATE TABLE alt.t(i integer)"
+    },
+    {
+      "id": "order4",
+      "sql": "CREATE TABLE third.t(i integer)"
+    },
+    {
+      "id": "order5",
+      "sql": "CREATE TABLE z(i integer)"
+    },
+    {
+      "id": "order6",
+      "sql": "INSERT INTO t VALUES (1)"
+    },
+    {
+      "id": "order7",
+      "sql": "INSERT INTO alt.t VALUES(2)"
+    },
+    {
+      "id": "order8",
+      "sql": "INSERT INTO third.t VALUES(3)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT 1 FROM t, t x JOIN z ON t.i=x.i"
+    },
+    {
+      "id": "order10",
+      "sql": "SELECT 1 FROM alt.t, public.t x JOIN z ON public.t.i=x.i"
+    },
+    {
+      "id": "order11",
+      "sql": "SELECT 1 FROM alt.t, public.t x JOIN z ON alt.t.i=x.i"
+    },
+    {
+      "id": "order12",
+      "sql": "SELECT 1 FROM public.t, alt.t x JOIN z ON alt.t.i=x.i"
+    },
+    {
+      "id": "order13",
+      "sql": "SELECT 1 FROM public.t, alt.t x JOIN z ON public.t.i=x.i"
+    },
+    {
+      "id": "order14",
+      "sql": "SELECT 1 FROM public.t, alt.t x JOIN z ON t.i=x.i"
+    },
+    {
+      "id": "order15",
+      "sql": "SELECT 1 FROM public.t, t x JOIN alt.t ON public.t.i=x.i"
+    },
+    {
+      "id": "order16",
+      "sql": "SELECT 1 FROM public.t, t x JOIN alt.t ON t.i=x.i"
+    },
+    {
+      "id": "order17",
+      "sql": "SELECT 1 FROM public.t, t x JOIN alt.t ON alt.t.i=x.i"
+    },
+    {
+      "id": "order18",
+      "sql": "SELECT 1 FROM t x, t y JOIN z ON t.i=y.i"
+    },
+    {
+      "id": "order19",
+      "sql": "SELECT 1 FROM t x, t y JOIN alt.t ON public.t.i=y.i"
+    },
+    {
+      "id": "order20",
+      "sql": "SELECT 1 FROM t x, t y JOIN z ON public.t.i=y.i"
+    },
+    {
+      "id": "order21",
+      "sql": "SELECT 1 FROM t, (SELECT t.i FROM t x) q"
+    },
+    {
+      "id": "order22",
+      "sql": "SELECT 1 FROM t, (SELECT public.t.i FROM t x) q"
+    },
+    {
+      "id": "order23",
+      "sql": "SELECT 1 FROM alt.t,(SELECT public.t.i FROM public.t x) q"
+    },
+    {
+      "id": "order24",
+      "sql": "SELECT 1 FROM t, (SELECT t.i FROM alt.t x) q"
+    },
+    {
+      "id": "order25",
+      "sql": "SELECT 1 FROM t, alt.t, (SELECT t.i) q"
+    },
+    {
+      "id": "order26",
+      "sql": "SELECT 1 FROM t, alt.t, (SELECT third.t.i) q"
+    },
+    {
+      "id": "order27",
+      "sql": "SELECT 1 FROM t, alt.t, (SELECT alt.t.i) q"
+    },
+    {
+      "id": "order28",
+      "sql": "SELECT 1 FROM t, LATERAL (SELECT t.i FROM t x) q"
+    },
+    {
+      "id": "order29",
+      "sql": "SELECT 1 FROM t AS x, LATERAL (SELECT t.i FROM t y) q"
+    },
+    {
+      "id": "order30",
+      "sql": "SELECT 1 FROM t x, t y WHERE public.t.i=0"
+    },
+    {
+      "id": "order31",
+      "sql": "SELECT 1 FROM t x, (t y JOIN z ON public.t.i=0) j"
+    },
+    {
+      "id": "order32",
+      "sql": "SELECT 1 FROM alt.t x, (t y JOIN z ON public.t.i=0) j"
+    },
+    {
+      "id": "order33",
+      "sql": "SELECT alt.t.i FROM t x, alt.t y"
+    },
+    {
+      "id": "order34",
+      "sql": "SELECT public.t.i FROM alt.t, public.t x"
+    },
+    {
+      "id": "order35",
+      "sql": "SELECT public.t.i FROM alt.t, t x"
+    },
+    {
+      "id": "order36",
+      "sql": "SELECT alt.t.i FROM t, alt.t x"
+    }
+  ]
+}

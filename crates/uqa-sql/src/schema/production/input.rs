@@ -12,7 +12,10 @@ mod work;
 use super::parts;
 use crate::{
     ast::{ColumnType, InternalRelationId},
-    schema::{relation_types::RelationRowTypes, RowSchema, SchemaBuildMetadata, SchemaMap},
+    schema::{
+        columns::SystemAttribute, relation_types::RelationRowTypes, RowSchema, SchemaBuildMetadata,
+        SchemaMap,
+    },
     SQLError,
 };
 use uqa_core::{
@@ -50,6 +53,7 @@ impl RowSchema {
         &self,
         sides: [(&str, Option<InternalRelationId>); 2],
         positions: &[Option<usize>],
+        fixed: &[(SystemAttribute, usize)],
         control: &ProductionControl<'_>,
         input: &mut W,
     ) -> Result<Self, SQLError> {
@@ -64,6 +68,7 @@ impl RowSchema {
                 row: self,
                 sides,
                 positions,
+                fixed,
             },
             *control,
             input,
@@ -82,6 +87,7 @@ enum Columns<'a> {
         row: &'a RowSchema,
         sides: [Option<(&'a str, InternalRelationId)>; 2],
         positions: &'a [Option<usize>],
+        fixed: &'a [(SystemAttribute, usize)],
     },
 }
 
@@ -89,9 +95,12 @@ impl<'a> Columns<'a> {
     fn width(&self) -> Result<usize, SQLError> {
         match self {
             Self::Parameters { columns, .. } => Ok(columns.len()),
-            Self::RowImages { row, sides, .. } => Ok(row
+            Self::RowImages {
+                row, sides, fixed, ..
+            } => Ok(row
                 .len()
-                .checked_mul(sides.iter().flatten().count())
+                .checked_add(fixed.len())
+                .and_then(|width| width.checked_mul(sides.iter().flatten().count()))
                 .ok_or(uqa_core::memory::MemoryError::SizeOverflow)?),
         }
     }
@@ -116,13 +125,25 @@ impl<'a> Columns<'a> {
                 row,
                 sides,
                 positions,
+                fixed,
             } => {
+                let width = row.len() + fixed.len();
                 let (qualifier, relation) = sides
                     .iter()
                     .flatten()
-                    .nth(slot / row.len())
+                    .nth(slot / width)
                     .expect("selected row side");
-                let source = slot % row.len();
+                let source = slot % width;
+                if source >= row.len() {
+                    let (attribute, position) = fixed[source - row.len()];
+                    return Column {
+                        qualifier,
+                        name: attribute.name(),
+                        ty: Some(attribute.column_type()),
+                        collation: None,
+                        captured: Some(relation.column(position)),
+                    };
+                }
                 Column {
                     qualifier,
                     name: row.public_name(source).unwrap_or(&row.columns()[source]),

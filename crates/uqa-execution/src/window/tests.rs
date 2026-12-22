@@ -114,7 +114,7 @@ fn evaluate_slots(
     let mut output = SpillBuffer::new(budget_bytes);
     emit_partition(
         &pass,
-        &[],
+        (&[], uqa_core::memory::ProductionControl::uncontrolled()),
         &mut slots,
         &mut partition,
         (&schema, &mut output),

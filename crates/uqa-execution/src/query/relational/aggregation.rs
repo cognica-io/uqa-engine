@@ -39,7 +39,10 @@ pub(super) fn aggregate_output_schema(
         labels
             .iter()
             .zip(types.iter())
-            .map(|(name, ty)| (name, ty.as_deref(), None)),
+            .zip(projections)
+            .map(|((name, ty), projection)| {
+                (name, ty.as_deref(), input.input_collation(&projection.expr))
+            }),
         control,
     )
 }

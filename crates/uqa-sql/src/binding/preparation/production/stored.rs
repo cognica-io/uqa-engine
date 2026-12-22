@@ -146,7 +146,7 @@ async fn bind_expression_owned<W: crate::catalog::work::Work + Send>(
     analysis
         .parameters
         .collations
-        .validate_expression(&block.projections[0].expr)?;
+        .validate_expression(&block.projections[0].expr, routines)?;
     let constants = analysis.parameters.take_input_constants();
     match destination {
         ExpressionDestination::StoredSyntax(Some(workspace)) => {

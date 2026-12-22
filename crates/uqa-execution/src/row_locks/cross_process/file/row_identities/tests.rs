@@ -34,8 +34,9 @@ fn row_identity_pins_follow_relations_and_savepoint_acquisitions() {
         .collect::<Vec<_>>();
     manager.acquire_batch(&requests).unwrap();
     assert_eq!(coordinator.relation_registry_counts(), (1, 1));
+    let relation = RowRelation::Named(name.as_bytes().to_vec());
     let original = coordinator
-        .pin_row(name.as_bytes(), 1, &cancel)
+        .pin_row(&relation, 1, &cancel)
         .unwrap()
         .identity();
     manager.acquire_batch(&requests).unwrap();
@@ -46,7 +47,7 @@ fn row_identity_pins_follow_relations_and_savepoint_acquisitions() {
     assert_eq!(coordinator.relation_registry_counts(), (1, 1));
     assert_eq!(
         coordinator
-            .pin_row(name.as_bytes(), 1, &cancel)
+            .pin_row(&relation, 1, &cancel)
             .unwrap()
             .identity(),
         original
@@ -54,9 +55,8 @@ fn row_identity_pins_follow_relations_and_savepoint_acquisitions() {
     manager.release_session(1);
     assert_eq!(coordinator.relation_registry_counts(), (0, 1));
 
-    let other = coordinator
-        .pin_row(b"public.other_rows", 1, &cancel)
-        .unwrap();
+    let other_relation = RowRelation::Named(b"public.other_rows".to_vec());
+    let other = coordinator.pin_row(&other_relation, 1, &cancel).unwrap();
     assert_ne!(other.identity(), original);
     assert_eq!(coordinator.relation_registry_counts(), (1, 1));
     drop(other);

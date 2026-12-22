@@ -99,11 +99,15 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                     .alias
                     .is_none()
                     .then(|| {
-                        self.scope.variable_sites.as_ref().and_then(|sites| {
-                            sites
-                                .site(&projection.expr)
-                                .and_then(|site| sites.label(site))
-                        })
+                        self.scope
+                            .variable_sites
+                            .as_ref()
+                            .and_then(|sites| {
+                                sites
+                                    .site(&projection.expr)
+                                    .and_then(|site| sites.label(site))
+                            })
+                            .or_else(|| self.parameters.subquery_label(&projection.expr))
                     })
                     .flatten();
                 let name = if let Some(name) = site_label {

@@ -10,18 +10,16 @@ use crate::{
     ast::{ColumnDef, ColumnType, CreateTrigger, Expr, TriggerEvent, TriggerTiming},
     catalog::{
         events::validation::{
-            is_boolean_type, validate_trigger_condition_names, validate_trigger_condition_rows,
-            validate_trigger_function, validate_trigger_transition_relation,
-            TriggerConditionTypeResolver,
+            validate_trigger_condition_rows, validate_trigger_function,
+            validate_trigger_transition_relation,
         },
         resolution::{RelationLookupMode, RelationResolution},
         security::table::TableACLPrivilege,
     },
-    plpgsql::bind_expr,
     routines::routine_signature_types,
     SQLError,
 };
-use uqa_core::{RelationIdentity, Value};
+use uqa_core::RelationIdentity;
 
 #[cfg(test)]
 mod tests;
@@ -424,6 +422,25 @@ impl EventAnalysisContext<'_> {
         if relation_kind == RelationKind::Table {
             self.validate_trigger_transition_relations(definition, &relation)?;
         }
+        Self::validate_trigger_events(definition, &columns)?;
+        let mut condition_routine_bindings_changed = false;
+        if let Some(mut condition) = definition.when.take() {
+            condition_routine_bindings_changed = self.validate_trigger_condition(
+                definition,
+                relation_kind,
+                &columns,
+                &mut condition,
+                lookup_mode,
+            )?;
+            definition.when = Some(condition);
+        }
+        Ok((relation, condition_routine_bindings_changed))
+    }
+
+    fn validate_trigger_events(
+        definition: &CreateTrigger,
+        columns: &[crate::ast::ColumnDef],
+    ) -> Result<(), SQLError> {
         if definition.events.contains(&TriggerEvent::Truncate) && definition.row {
             return Err(SQLError::Routine {
                 sqlstate: "0A000".into(),
@@ -453,13 +470,7 @@ impl EventAnalysisContext<'_> {
                 });
             }
         }
-        let mut condition_routine_bindings_changed = false;
-        if let Some(mut condition) = definition.when.take() {
-            condition_routine_bindings_changed =
-                self.validate_trigger_condition(definition, &columns, &mut condition, lookup_mode)?;
-            definition.when = Some(condition);
-        }
-        Ok((relation, condition_routine_bindings_changed))
+        Ok(())
     }
 
     fn validate_trigger_transition_relations(
@@ -517,56 +528,36 @@ impl EventAnalysisContext<'_> {
     fn validate_trigger_condition(
         &self,
         definition: &CreateTrigger,
+        kind: RelationKind,
         columns: &[crate::ast::ColumnDef],
         condition: &mut Expr,
         lookup_mode: RelationLookupMode,
     ) -> Result<bool, SQLError> {
-        validate_trigger_condition_names(columns, condition)?;
-        let bound = bind_expr(condition, &mut TriggerConditionTypeResolver { columns })?;
-        let lowered = crate::plan::ExpressionPlan::lower_with(bound, &|name: &str| {
+        use crate::catalog::events::EventPredicate;
+        let predicate = EventPredicate::Trigger;
+        let input = predicate.input(self, &definition.table, columns, kind)?;
+        let lowered = crate::plan::ExpressionPlan::lower_with(condition.clone(), &|name: &str| {
             self.routines.has_registered_aggregate_function(name)
         });
         let mut plan = lowered.clone();
-        let ty =
-            self.stored_routines
-                .bind_expression(&mut plan, &[], &crate::RowSchema::default())?;
         if lookup_mode == RelationLookupMode::Dynamic {
-            // A condition stored by an earlier release keeps loading; evaluating a set-returning call in it reports the executor's diagnostic.
-            if crate::semantics::sets::validation::expression_may_return_set(
-                self.routines,
-                self.routines,
-                &plan.scalar,
-                &crate::RowSchema::default(),
-                &[],
-            )? {
-                crate::semantics::sets::placement::SetPlacement::TriggerWhen.admit(true)?;
-            }
+            predicate.analyze(self, &mut plan, &input)?;
         }
+        let ty = self
+            .stored_routines
+            .bind_expression(&mut plan, &[], &input)?;
         if lookup_mode == RelationLookupMode::Dynamic
             || crate::binding::legacy_collations::expression_lacks_input_collation(condition)
         {
             self.stored_routines
-                .assign_input_collations(&mut plan, &crate::RowSchema::default())?;
+                .assign_input_collations(&mut plan, &input)?;
         }
-        // Bound identities and constants belong to the syntax as written, before a boolean coercion rewrites it.
         let sites = crate::binding::syntax_sites::expression_syntax_sites(&lowered, &plan)?;
         let changed = super::call_origin(lookup_mode).bind_expression_sites(condition, &sites)?;
-        if !ty.as_ref().is_some_and(is_boolean_type) {
-            if let Expr::Literal(value @ (Value::Str(_) | Value::FixedChar(_))) = condition {
-                *value = crate::expr::cast_value(value, "boolean")?;
-            } else if let Some(ty) = ty {
-                return Err(SQLError::TypeMismatch(format!(
-                    "argument of WHEN must be type boolean, not type {}",
-                    ty.sql_name()
-                )));
-            } else {
-                *condition = Expr::Cast {
-                    implicit: true,
-                    expr: Box::new(condition.clone()),
-                    ty: "boolean".into(),
-                };
-            }
-        }
+        // Stored routine binding reports the carrier type of a literal. The
+        // boolean context still owns the input conversion of an unknown.
+        let ty = crate::effective_overload_argument_type(&lowered.scalar, ty);
+        crate::schema::constraints::require_boolean(self.routines, condition, ty.as_ref(), "WHEN")?;
         validate_trigger_condition_rows(definition, columns, condition)?;
         crate::catalog::regrole_dependencies::reject_stored_regrole_constants_with(
             self.regroles,

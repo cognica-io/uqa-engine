@@ -42,7 +42,8 @@ const TUPLE_COMMAND_VERSION: u32 = 21;
 pub(super) const TUPLE_MARK_VERSION: u32 = 22;
 const MULTIXACT_VERSION: u32 = 23;
 const MODEL_RECORDS_VERSION: u32 = 24;
-pub(in crate::mvcc) const CURRENT_VERSION: u32 = MODEL_RECORDS_VERSION;
+const INDEX_ROOT_VERSION: u32 = 25;
+pub(in crate::mvcc) const CURRENT_VERSION: u32 = INDEX_ROOT_VERSION;
 const SIGNED_PATH_IDS_VERSION: u32 = 19;
 /// The first format whose lookup keys order as their values do, so that one interval of them holds a range.
 const ORDERED_KEYS_VERSION: u32 = 18;
@@ -391,6 +392,9 @@ fn reopen(
     }
     if version < TUPLE_COMMAND_VERSION {
         crate::Catalog::add_document_tuple_command(connection)?;
+    }
+    if version < INDEX_ROOT_VERSION {
+        crate::Catalog::add_document_index_root(connection)?;
     }
     if version < 8
         && connection.query_row("SELECT EXISTS(SELECT 1 FROM _uqa_mvcc_runs)", [], |row| {
@@ -760,6 +764,7 @@ fn document_columns(version: u32) -> usize {
     super::NativeRecordLayout::ORIGINAL_DOCUMENT_COLUMNS
         + usize::from(version >= TUPLE_LOCATION_VERSION)
         + usize::from(version >= TUPLE_COMMAND_VERSION)
+        + usize::from(version >= INDEX_ROOT_VERSION)
 }
 
 fn validate_layouts(connection: &Connection, version: u32) -> PhysicalResult<()> {

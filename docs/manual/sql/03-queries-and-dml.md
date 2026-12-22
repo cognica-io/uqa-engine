@@ -93,6 +93,8 @@ USING (id) AS merged;
 
 Duplicate or missing `USING` names, ambiguous common input names, and unsupported equality/common-type pairs are rejected with PostgreSQL SQLSTATEs before execution. Differently declared columns use the implemented PostgreSQL 18 common-type coercion matrix; collations, domains, user-defined equality operators, and the complete common-type matrix remain open.
 
+Two distinct tables in different schemas can share a name in the same query. In `FROM stock.items JOIN sales.items USING (id)`, use `stock.items.qty` or `sales.items.qty` to select a particular input. The qualifier in `items.qty` or `items.*` is ambiguous (SQLSTATE `42P09`), even if only one table has a column named `qty`. Joining a table to itself requires distinct range names (SQLSTATE `42712`).
+
 A table alias hides the original relation name within the query. In `FROM sales.orders AS o`, use `o.id` and `o.*`. A reference through the original name can produce SQLSTATE `42P01` and a hint naming the alias. The hint applies when the original name resolves to the selected relation. A common table expression or an earlier schema in the search path can give an unqualified name a different meaning. A schema-qualified column or star must refer to the selected, unaliased relation in that schema.
 
 An alias after a parenthesized join names the complete shaped output and hides every input relation and `USING` alias from the enclosing query level. Its optional column aliases apply positionally after `USING` or `NATURAL` has placed merged columns first, may rename only an initial prefix, and are visible to later joins and LATERAL sources.
@@ -489,6 +491,18 @@ Generated values, unique indexes, domain constraints and triggers receive the co
 ## UPDATE
 
 In `UPDATE ... FROM` and `DELETE ... USING`, the WHERE clause can name the target by its schema and relation. For example, `UPDATE sales.items SET qty = o.qty FROM orders AS o WHERE sales.items.id = o.item` reads the target in `sales` even if another schema contains an `items` table. When the target has an explicit alias, refer to the target through that alias. The same rules apply inside SQL function bodies.
+
+A sequential scan visits the visible versions of rows in heap order. Updating a row gives its new version a new physical location, even when the primary key stays the same. Immediate uniqueness checks can therefore depend on which row the scan encounters first. An update that leaves the indexed values unchanged on the same page can preserve the original index entry. A range scan through that entry can then visit the updated row earlier than a sequential scan. For an unordered range with `LIMIT`, the planner compares the cost of scanning the requested prefix, including any `OFFSET`, with the work needed to collect index matches. Use `ORDER BY` to specify a query's output order.
+
+```sql execute
+CREATE TABLE shifted_keys (id integer PRIMARY KEY);
+INSERT INTO shifted_keys VALUES (3), (1);
+UPDATE shifted_keys SET id = id + 2;
+SELECT id FROM shifted_keys ORDER BY id;
+DROP TABLE shifted_keys;
+```
+
+The update moves 3 to 5 before reusing 3 for the second row. The query returns 3 and 5.
 
 ```sql
 UPDATE tasks

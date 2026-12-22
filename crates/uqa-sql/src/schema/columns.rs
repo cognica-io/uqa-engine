@@ -10,7 +10,7 @@ use crate::catalog::operators::OperandType;
 use crate::{ColumnType, SQLError};
 
 /// A physical attribute of a table row, numbered as in `PostgreSQL`'s `sysattr.h`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(i16)]
 pub enum SystemAttribute {
     TupleLocation = -1,

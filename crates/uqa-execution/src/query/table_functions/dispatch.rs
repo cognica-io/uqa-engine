@@ -38,11 +38,7 @@ pub(super) fn build_table_function_rows_with_row(
         ..
     } = call;
     let subquery_arena = PlanSubqueryArena::new(context.subqueries, Some(context.subquery_runner));
-    let ctx = match row {
-        Some(row) => ScalarEvalContext::from_row_lookup(row, context.params)
-            .with_physical_outer_row(&row.schema, &row.row),
-        None => ScalarEvalContext::new(None, context.params),
-    };
+    let ctx = ScalarEvalContext::from_outer_row(row, context.params);
     let mut ctx = ctx
         .with_function_hook(context.eval_hook)
         .with_subquery_runner(&subquery_arena);

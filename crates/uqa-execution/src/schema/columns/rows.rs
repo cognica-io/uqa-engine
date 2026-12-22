@@ -227,20 +227,15 @@ pub fn visit_document_ids(
     control: &uqa_storage::read_control::StorageReadControl,
     visit: &mut dyn FnMut(DocId) -> Result<(), SQLError>,
 ) -> Result<(), SQLError> {
-    let mut after = None;
-    let limit = (control.memory().limit() / (4 * std::mem::size_of::<DocId>()))
-        .clamp(1, crate::DEFAULT_BATCH_SIZE);
-    loop {
-        control.cancellation().check()?;
-        let ids = reads.live_table_doc_id_page(table, after, limit, control)?;
-        let Some(last) = ids.last().copied() else {
-            break;
-        };
-        after = Some(last);
-        for id in ids.iter().copied() {
-            control.cancellation().check()?;
-            visit(id)?;
-        }
+    let ids = crate::mutation::candidate_ids::CandidateIds::from_live_heap(
+        reads,
+        table,
+        control.memory().limit(),
+        control.cancellation(),
+    )?;
+    for row in ids.read_rows()? {
+        let (_, id) = row?;
+        visit(id)?;
     }
     Ok(())
 }

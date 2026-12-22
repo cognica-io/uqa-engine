@@ -115,6 +115,52 @@ impl PhysicalRowBuffer {
     }
 }
 
+/// Order one snapshot's visible identities by the location of the visible
+/// version. The unsigned identity breaks ties and orders unpositioned documents.
+/// A physical offset is nonzero, so the zero image precedes every heap position.
+pub(crate) struct HeapPositions(PhysicalRowBuffer);
+
+impl HeapPositions {
+    pub(crate) fn new(bytes: usize, cancellation: CancellationToken) -> Self {
+        Self(PhysicalRowBuffer::new(
+            bytes,
+            cancellation,
+            "order visible heap positions",
+        ))
+    }
+
+    pub(crate) fn insert(
+        &mut self,
+        id: DocId,
+        location: Option<uqa_core::TupleLocation>,
+    ) -> Result<(), SQLError> {
+        let mut key = [0; size_of::<uqa_core::TupleIdentifierBytes>() + size_of::<DocId>()];
+        let (position, identity) = key.split_at_mut(size_of::<uqa_core::TupleIdentifierBytes>());
+        if let Some(location) = location {
+            position.copy_from_slice(&location.identifier().to_be_bytes());
+        }
+        identity.copy_from_slice(&id.to_be_bytes());
+        self.0.write_key(&key)
+    }
+
+    pub(crate) fn visit(
+        self,
+        visit: &mut dyn FnMut(DocId) -> Result<(), SQLError>,
+    ) -> Result<(), SQLError> {
+        self.0.finish()?.visit_keys(&mut |key| {
+            let (_, bytes) = key
+                .split_at_checked(size_of::<uqa_core::TupleIdentifierBytes>())
+                .ok_or_else(invalid_position)?;
+            let id = DocId::from_be_bytes(bytes.try_into().map_err(|_| invalid_position())?);
+            visit(id).map(|()| true)
+        })
+    }
+}
+
+fn invalid_position() -> SQLError {
+    SQLError::Internal("invalid heap scan identity".into())
+}
+
 /// Membership probes use exact ordered keys without traversing the other rows. Owning the frozen root keeps its authenticated spill alive independently of the builder.
 pub(crate) struct PhysicalRows {
     records: PrivateRecordSnapshot,
@@ -129,17 +175,31 @@ impl PhysicalRows {
         &self,
         visit: &mut dyn FnMut(&str, DocId) -> Result<bool, SQLError>,
     ) -> Result<(), SQLError> {
+        self.visit_keys(&mut |key| {
+            let (table, id) =
+                decode_physical_key(key).map_err(|error| storage_error(self.operation, error))?;
+            visit(&table, id)
+        })
+    }
+
+    fn visit_keys(
+        &self,
+        visit: &mut dyn FnMut(&[u8]) -> Result<bool, SQLError>,
+    ) -> Result<(), SQLError> {
         let mut failure = None;
-        let result = self.records.visit(&[], None, &self.control, &mut |record| {
-            let (table, id) = decode_physical_key(record.key())?;
-            match visit(&table, id) {
-                Ok(more) => Ok(more),
-                Err(error) => {
-                    failure = Some(error);
-                    Ok(false)
-                }
-            }
-        });
+        let result =
+            self.records.visit(
+                &[],
+                None,
+                &self.control,
+                &mut |record| match visit(record.key()) {
+                    Ok(more) => Ok(more),
+                    Err(error) => {
+                        failure = Some(error);
+                        Ok(false)
+                    }
+                },
+            );
         if let Some(error) = failure {
             return Err(error);
         }

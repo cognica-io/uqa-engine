@@ -128,6 +128,8 @@ FROM pg_catalog.pg_stat_progress_copy;
 
 During `computing extended statistics`, `ext_stats_total` counts the statistics objects on the target table and `ext_stats_computed` counts the objects computed for the current sample. A disabled object or an object missing a required column can leave the computed count below the total.
 
+`pg_stats.correlation` measures how closely the physical order of sampled rows follows the column's sort order. An ascending sample gives 1 and a descending sample with distinct values gives −1. Equal values keep their sample order. For an ordered column with at least two retained non-null values, the corresponding `pg_statistic` slot has kind 3 and records the less-than operator and its collation. Local and inherited samples have separate coefficients.
+
 During `computing statistics`, a full-table `ANALYZE` evaluates index expressions on its local sample. For a partial index, only rows that satisfy its predicate contribute. The resulting distributions appear under the index name in `pg_stats` and under the index OID in `pg_statistic`. Naming individual table columns in `ANALYZE` preserves the index’s expression distributions. After `ALTER TABLE index_name RENAME COLUMN old_name TO new_name`, `pg_stats` shows the existing distribution under the new column name.
 
 ```sql execute
@@ -491,6 +493,10 @@ This instrumentation covers UQA-owned temporary block files on Memory, native SQ
 BUFFERS also supplies a separate `Planning` group for native optimization and physical descriptions, including EXPLAIN EXECUTE parameter evaluation and prepared-plan selection. Planning closes before ANALYZE begins. Requested SERIALIZE measures each row's conversion separately under `Serialization`, including catalog lookups performed by that conversion; relation destinations retain zero serialization work. JSON, XML and YAML include the requested zero block totals, while TEXT omits empty buffer groups. These groups do not require SUMMARY or operator TIMING. Their structured I/O time fields use the final `track_io_timing` setting, including changes made while evaluating EXECUTE arguments or running the explained query.
 
 The Boolean session parameter `track_io_timing` defaults to `off` and requires superuser authority to change. When enabled at an I/O operation's start, it measures the physical read or write independently of EXPLAIN TIMING. JSON, XML and YAML include `Temp I/O Read Time` and `Temp I/O Write Time` in milliseconds when the setting is enabled at rendering; TEXT prints positive measured durations under `I/O Timings: temp`. The live setting follows SET, SET LOCAL, startup values, function-local settings, RESET and transaction or savepoint restoration. Nested execution and worker requests share their invoking session's setting; unrelated sessions keep their own counters and clock policy.
+
+For direct table reads, `EXPLAIN` shows the selected `Seq Scan`, `Index Scan` or `Index Only Scan` in TEXT, JSON, XML and YAML. The scan identifies the table and any selected index. `VERBOSE` includes the schema. An index lookup shows its `Index Cond` and a sequential scan with a predicate shows its `Filter`. A limit or row lock appears above the scan. Plain `EXPLAIN` selects a plan without reading its results.
+
+With `ANALYZE`, an index-only reader also reports `Index-only Rows` and `Heap Fetches` in `Node Executions`. These count row identities served by index entries and by fetching the underlying document, respectively. An empty lookup counts zero of each. A cold index after reopen can require a document read even when the plan calls for an index-only scan. The counters measure reads before later filters and do not imply a physical disk access.
 
 `Node Executions` reports constructed native source and query-pipeline instances during ANALYZE. Each record has a local `Execution ID`, `Node Type`, average `Actual Rows` per loop and `Actual Loops`; TIMING additionally supplies average startup and total milliseconds. A consumed empty instance has one loop, while an instance that is never pulled has zero. Successful rewind starts a new loop. Timings cover the instance's open, pull, rewind and close operations, including its upstream input and excluding downstream aggregate or result collection; construction before publication is outside that instance's clock. A record is a runtime instance, so repeated lateral construction produces separate records. Its identifier does not reference `Node Estimates`.
 
@@ -912,6 +918,8 @@ This is a deliberate subset. Validate every routine body during migration instea
 
 ## Triggers
 
+A trigger cannot alter, drop or truncate a table that its statement is writing. UQA reports SQLSTATE `55006` even for a statement trigger that fires without any matching rows. Nested triggers retain the outer statement's table references until its queued events finish. A later statement in the same transaction can alter the table when no deferred trigger events remain.
+
 PL/pgSQL uses the resolved return type to identify a trigger function. A function returning `pg_catalog.trigger` or `pg_catalog.event_trigger` can be described by a query. An ordinary SQL call that invokes either handler raises `0A000`. A `STRICT` function returns `NULL` without invoking its handler when any input argument is `NULL`. A function returning a user-defined type with either name follows the ordinary function calling rules.
 
 ### Syntax
@@ -921,6 +929,12 @@ The implemented ordinary creation form is `CREATE [OR REPLACE] TRIGGER name { BE
 ### Arguments
 
 The relation, optional referenced relation, trigger, constraint, function, transition-table, and `UPDATE OF` column names are identifiers. The `WHEN` clause is a Boolean expression over the event row images allowed at that timing and level. Function arguments are stored string values exposed through `TG_ARGV`; the trigger function itself has no declared ordinary arguments and returns `trigger`.
+
+A row trigger condition can read the entire row or individual fields. Use `NEW` for the inserted row, `OLD` for the deleted row and both for an update. For example, `WHEN (OLD IS DISTINCT FROM NEW)` compares the declared fields, including nulls. A change to a row version alone does not satisfy this condition. A column reference such as `id` that matches both row images is ambiguous (`42702`). A qualifier outside the event namespace gives `42P01`.
+
+On tables, `OLD.ctid` identifies the original version. An `AFTER UPDATE` condition can compare it with `NEW.ctid` to detect a new version. The system columns of `NEW` are unavailable in a `BEFORE` condition (`0A000`). The same restriction applies to generated fields of `NEW` and to the whole new row when it includes such a field.
+
+Only a true condition fires the trigger. False and NULL both suppress the call. Statement triggers can use a condition without row references, even when the command affects no rows. Each `BEFORE` handler runs before the next condition is tested, so a later trigger sees changes made by earlier handlers, including a change to `session_replication_role`. UQA evaluates an `AFTER` condition when it selects events to queue. Changes made by a queued row handler do not change that selection.
 
 A row trigger may assign `NEW` or `OLD` to a local `record` and return that variable. Assigning one of its fields changes the local record independently. Fields such as `tsvector` retain their values and positions across the assignment.
 
@@ -1013,6 +1027,8 @@ The implemented creation form is `CREATE [OR REPLACE] RULE name AS ON { INSERT |
 The rule and relation names are identifiers. `OLD` and `NEW` expose the event-row fields valid for the selected event, the optional condition is a Boolean expression over the supported event scope, and each action is an implemented `SELECT`, `INSERT`, `UPDATE`, `DELETE`, or unconditional `NOTIFY` statement, including `INSERT DEFAULT VALUES`. `ALSO` preserves the original command; `INSTEAD` conditionally or unconditionally replaces it; `NOTHING` suppresses it for matching rows.
 
 ### Result and effects
+
+A rule condition sees `NEW` on insert, `OLD` on delete and both on update. Qualify a column that occurs in both rows. A table alias inside a subquery can hide a transition name. A table rule can reference system columns in its condition and actions. For an update, `NEW` takes assigned fields from the input expressions and retains the original row's system attributes. For example, `OLD.ctid = NEW.ctid` compares two references to the same original version during the rewrite. On insert there is no original version and `NEW.xmin` is NULL. The rule fires only when the condition is true.
 
 Rule DDL has no row result. Definitions, enable state, rename, replacement, and removal are durable and transactional, update `pg_rewrite` and `pg_rules`, participate in relation and column lifecycle, and invalidate affected prepared plans. Active row-bearing actions execute once over the qualified OLD/NEW row set rather than once as an independent SQL statement per event row. An unconditional `NOTIFY` action executes once for its event statement even when the event affects zero or multiple rows, follows outer-transaction commit and rollback, and participates in transaction-wide notification deduplication. `OLD.*` and `NEW.*` list items in action `VALUES` rows, `SELECT` target lists, and `ROW` constructors expand to the event relation's columns in declaration order when the rule is created; the stored expressions remain fixed when columns are added, follow column rename and drop dependencies, and persist across reopen.
 

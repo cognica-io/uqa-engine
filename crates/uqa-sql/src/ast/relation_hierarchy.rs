@@ -88,6 +88,16 @@ pub enum PartitionStrategy {
 pub struct PartitionSpec {
     pub strategy: PartitionStrategy,
     pub keys: Vec<Expr>,
+    /// One catalog selection per analyzed key. Raw statements have no selections.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub collations: Vec<PartitionKeyCollation>,
+}
+
+/// The comparison identity and whether a key overrides its input's natural collation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PartitionKeyCollation {
+    pub oid: u32,
+    pub overrides_collation: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

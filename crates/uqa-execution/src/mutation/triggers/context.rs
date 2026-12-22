@@ -48,17 +48,18 @@ pub trait TriggerCatalog {
         updated_columns: Option<&[String]>,
     ) -> Result<Vec<StoredTrigger>, SQLError> {
         Ok(self
-            .resolve_row_triggers(table, timing, event, updated_columns)?
+            .resolve_triggers(table, timing, event, true, updated_columns)?
             .into_iter()
             .map(|selected| selected.trigger)
             .collect())
     }
 
-    fn resolve_row_triggers(
+    fn resolve_triggers(
         &self,
         table: &str,
         timing: TriggerTiming,
         event: TriggerEvent,
+        row: bool,
         updated_columns: Option<&[String]>,
     ) -> Result<Vec<ResolvedTrigger>, SQLError>;
 
@@ -116,17 +117,18 @@ pub trait ConstraintTriggerQueue {
         event: DeferredConstraintTriggerEvent,
     ) -> Result<(), SQLError>;
 }
-/// Runs the foreign key checks and referential actions that row events carry when a statement's AFTER ROW triggers fire. A referential action queues the events of the rows it writes in `queue`, the queue of the statement whose event fired it.
-pub trait ForeignKeyCheckRunner {
-    fn run_foreign_key_check(
+/// Runs the constraint checks and referential actions that row events carry when a statement's AFTER ROW triggers fire. A referential action queues the events of the rows it writes in `queue`, the queue of the statement whose event fired it.
+pub trait RowConstraintCheckRunner {
+    fn run_row_constraint_check(
         &self,
-        check: &crate::mutation::referential::checks::ForeignKeyCheck,
+        check: &crate::mutation::referential::checks::RowConstraintCheck,
         queue: &super::queue::AfterTriggerQueue,
     ) -> Result<(), SQLError>;
 }
 #[derive(Clone, Copy)]
 pub struct TriggerContext<'a> {
     pub catalog: &'a dyn TriggerCatalog,
+    pub tuples: &'a dyn crate::mutation::rows::context::MutationTupleMetadata,
     pub relations: &'a dyn PartitionCatalog,
     pub routines: &'a dyn TriggerRoutineInvoker,
     pub deferrals: &'a dyn ConstraintTriggerQueue,
@@ -134,5 +136,5 @@ pub struct TriggerContext<'a> {
     pub expressions: &'a dyn RoutineExpressions,
     pub projection: CatalogContext<'a>,
     pub runtime: QueryRuntimeView<'a>,
-    pub foreign_keys: &'a dyn ForeignKeyCheckRunner,
+    pub checks: &'a dyn RowConstraintCheckRunner,
 }

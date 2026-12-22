@@ -90,6 +90,7 @@ struct RelationPublication {
 #[derive(Clone, Copy, Serialize, Deserialize)]
 enum PublicationSource {
     Relation,
+    OwnedIndex { constraint: [u8; 16] },
     Domain,
     Trigger,
 }
@@ -109,6 +110,24 @@ pub fn queue_relation(
         return Ok(());
     }
     queue(catalog, relation, object, PublicationSource::Relation, None)
+}
+
+/// An index name or parent link can change a constraint tuple without
+/// changing its table declaration. Different constraint locks must not
+/// contend on a table-wide pending record, even when that record is deleted.
+pub fn queue_owned_index(
+    catalog: &dyn CatalogFacade,
+    relation: &RelationIdentity,
+    table: [u8; 16],
+    constraint: [u8; 16],
+) -> StorageBackendResult<()> {
+    queue(
+        catalog,
+        relation,
+        table,
+        PublicationSource::OwnedIndex { constraint },
+        None,
+    )
 }
 
 pub fn queue_domain(
@@ -147,7 +166,11 @@ fn queue(
     source: PublicationSource,
     replacement: Option<CatalogObjectIdentity>,
 ) -> StorageBackendResult<()> {
-    let pending_key = key(PENDING, object);
+    let request = match source {
+        PublicationSource::OwnedIndex { constraint } => constraint,
+        _ => object,
+    };
+    let pending_key = key(PENDING, request);
     let mut replace = catalog
         .get_metadata(&pending_key)?
         .map(|json| super::decode::<RelationPublication>(&json).map(|entry| entry.replace))
@@ -181,16 +204,38 @@ pub fn publish_pending(
     resolution: &RelationNameResolution,
     session: &PersistentStorageSession,
 ) -> Result<(), SQLError> {
-    let mut pending = Vec::new();
+    // Group requests by the definition they read. A table publication
+    // carries its final name when a rename also changes owned indexes.
+    let mut pending = BTreeMap::new();
     session
         .catalog
-        .visit_metadata_with_key_length(PENDING, PENDING.len() + 32, &mut |_, json| {
-            pending.push(super::decode::<RelationPublication>(json)?);
+        .visit_metadata_with_key_length(PENDING, PENDING.len() + 32, &mut |request, json| {
+            use std::collections::btree_map::Entry;
+            let publication = super::decode::<RelationPublication>(json)?;
+            match pending.entry(publication.object) {
+                Entry::Vacant(entry) => {
+                    entry.insert((publication, vec![request.to_owned()]));
+                }
+                Entry::Occupied(mut entry) => {
+                    let (definition, requests) = entry.get_mut();
+                    if !matches!(publication.source, PublicationSource::OwnedIndex { .. }) {
+                        *definition = publication;
+                    }
+                    requests.push(request.to_owned());
+                }
+            }
             Ok(())
         })
         .map_err(error)?;
-    for publication in pending {
-        publish_relation(context, catalog, resolution, session, &publication)?;
+    for (publication, requests) in pending.into_values() {
+        publish_relation(
+            context,
+            catalog,
+            resolution,
+            session,
+            &publication,
+            &requests,
+        )?;
     }
     Ok(())
 }
@@ -201,6 +246,7 @@ fn publish_relation(
     resolution: &RelationNameResolution,
     session: &PersistentStorageSession,
     publication: &RelationPublication,
+    requests: &[String],
 ) -> Result<(), SQLError> {
     super::transaction::atomic(session, || {
         let membership_key = key(MEMBERS, publication.object);
@@ -211,6 +257,7 @@ fn publish_relation(
             .transpose()?
             .unwrap_or_default();
         let mut next = BTreeMap::new();
+        let mut membership_changed = false;
         visit_selected(
             context,
             catalog,
@@ -225,27 +272,33 @@ fn publish_relation(
                 )
                 .map_err(error)?;
                 let object = format!("{:032x}", u128::from_be_bytes(identity.object_id));
-                previous.remove(&object);
+                membership_changed |= previous.remove(&object) != Some(identity);
                 next.insert(object, identity);
                 Ok(())
             },
         )
         .map_err(|error| StorageBackendError::backend("construct constraint tuple", error))?;
+        membership_changed |= !previous.is_empty();
         for identity in previous.into_values() {
             let predecessor = super::current(session, CatalogOidClass::Constraint, identity)?
                 .ok_or_else(|| super::corrupt("constraint membership has no current tuple"))?;
             super::remove(session, CatalogOidClass::Constraint, predecessor)?;
         }
-        if next.is_empty() {
-            session.catalog.delete_metadata(&membership_key)?;
-        } else {
-            session
-                .catalog
-                .set_metadata(&membership_key, &serde_json::to_string(&next)?)?;
+        // A tuple replacement changes its own head. Only additions, removals
+        // and identity changes write the shared owner membership record.
+        if membership_changed {
+            if next.is_empty() {
+                session.catalog.delete_metadata(&membership_key)?;
+            } else {
+                session
+                    .catalog
+                    .set_metadata(&membership_key, &serde_json::to_string(&next)?)?;
+            }
         }
-        session
-            .catalog
-            .delete_metadata(&key(PENDING, publication.object))
+        for request in requests {
+            session.catalog.delete_metadata(request)?;
+        }
+        Ok(())
     })
     .map_err(error)
 }
@@ -258,7 +311,7 @@ fn visit_selected(
     visitor: &mut dyn FnMut(CatalogObjectIdentity, ConstraintTuple) -> Result<(), SQLError>,
 ) -> Result<(), SQLError> {
     match publication.source {
-        PublicationSource::Relation => {
+        PublicationSource::Relation | PublicationSource::OwnedIndex { .. } => {
             if let Some(table) = catalog
                 .snapshot()
                 .tables

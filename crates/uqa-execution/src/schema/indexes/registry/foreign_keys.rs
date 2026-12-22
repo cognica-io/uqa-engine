@@ -64,6 +64,8 @@ fn bind_one(
     if identity.is_none() && !allow_new {
         return Err(invalid("foreign key has no referenced index incarnation"));
     }
+    let referenced = uqa_sql::schema::foreign_keys::ReferencedColumns::new(columns)
+        .map_err(|error| invalid(error.to_string()))?;
     for row in rows.values().filter(|row| row.table_name == table) {
         let definition = index_definition(row)?;
         let index = definition
@@ -83,11 +85,7 @@ fn bind_one(
         if !definition.state.valid()
             || !definition.unique
             || definition.predicate.is_some()
-            || keys.len() != columns.len()
-            || !keys.iter().all(|key| {
-                key.column()
-                    .is_some_and(|key| columns.iter().any(|column| column == key))
-            })
+            || !referenced.matches(keys.iter().map(IndexKey::column))
         {
             if identity.is_some() {
                 return Err(invalid("foreign key references an ineligible index"));

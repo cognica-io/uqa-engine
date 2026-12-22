@@ -1,0 +1,124 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "d0",
+      "sql": "CREATE COLLATION ci (provider=icu, locale='und-u-ks-level2', deterministic=false)"
+    },
+    {
+      "id": "d1",
+      "sql": "CREATE TABLE plain(k text, v int)"
+    },
+    {
+      "id": "d2",
+      "sql": "INSERT INTO plain VALUES ('ABC',1),('abc',2),('X',3),('x',4),('p',5),('\u00e4',6)"
+    },
+    {
+      "id": "d3",
+      "sql": "CREATE TABLE typed(k text COLLATE ci, v int)"
+    },
+    {
+      "id": "d4",
+      "sql": "INSERT INTO typed SELECT * FROM plain"
+    },
+    {
+      "id": "d5",
+      "sql": "SELECT DISTINCT k COLLATE ci FROM plain ORDER BY 1"
+    },
+    {
+      "id": "d6",
+      "sql": "SELECT DISTINCT k FROM typed ORDER BY 1"
+    },
+    {
+      "id": "d7",
+      "sql": "SELECT DISTINCT k COLLATE \"C\" FROM typed ORDER BY 1"
+    },
+    {
+      "id": "d8",
+      "sql": "SELECT COUNT(*) FROM (SELECT DISTINCT k COLLATE ci FROM plain) t"
+    },
+    {
+      "id": "d9",
+      "sql": "SELECT COUNT(*) FROM (SELECT DISTINCT k FROM typed) t"
+    },
+    {
+      "id": "d10",
+      "sql": "SELECT COUNT(DISTINCT k COLLATE ci) FROM plain"
+    },
+    {
+      "id": "d11",
+      "sql": "SELECT COUNT(DISTINCT k) FROM typed"
+    },
+    {
+      "id": "d12",
+      "sql": "SELECT DISTINCT ON(k COLLATE ci) k, v FROM plain ORDER BY k COLLATE ci,v"
+    },
+    {
+      "id": "d13",
+      "sql": "SELECT DISTINCT ON(k) k, v FROM typed ORDER BY k,v"
+    },
+    {
+      "id": "d14",
+      "sql": "SELECT k COLLATE ci,count(*) FROM plain GROUP BY 1 ORDER BY 1"
+    },
+    {
+      "id": "d15",
+      "sql": "SELECT k,count(*) FROM typed GROUP BY 1 ORDER BY 1"
+    },
+    {
+      "id": "d16",
+      "sql": "SELECT DISTINCT k COLLATE ci AS word FROM plain ORDER BY word"
+    },
+    {
+      "id": "d17",
+      "sql": "SELECT DISTINCT k COLLATE ci AS word FROM plain ORDER BY k COLLATE ci"
+    },
+    {
+      "id": "d18",
+      "sql": "SELECT DISTINCT v / 10, k COLLATE ci FROM plain ORDER BY 1,2"
+    },
+    {
+      "id": "d19",
+      "sql": "SELECT DISTINCT k COLLATE ci, k FROM plain ORDER BY 1,2"
+    },
+    {
+      "id": "d20",
+      "sql": "SELECT DISTINCT k COLLATE ci FROM plain ORDER BY 1 DESC"
+    },
+    {
+      "id": "d21",
+      "sql": "SELECT DISTINCT k COLLATE ci FROM plain ORDER BY 1 LIMIT 10"
+    },
+    {
+      "id": "d22",
+      "sql": "SELECT DISTINCT k FROM (SELECT k COLLATE ci AS k FROM plain) t ORDER BY 1"
+    },
+    {
+      "id": "d23",
+      "sql": "ALTER COLLATION ci RENAME TO ignore_case"
+    },
+    {
+      "id": "d24",
+      "sql": "SELECT DISTINCT k COLLATE ignore_case FROM plain ORDER BY 1"
+    },
+    {
+      "id": "d25",
+      "sql": "SELECT DISTINCT k FROM typed ORDER BY 1"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT DISTINCT k COLLATE ignore_case FROM plain ORDER BY 1"
+    },
+    {
+      "id": "d27",
+      "sql": "SELECT DISTINCT k FROM typed ORDER BY 1"
+    },
+    {
+      "id": "d28",
+      "sql": "SELECT COUNT(*) FROM (SELECT DISTINCT k COLLATE ignore_case FROM plain) t"
+    }
+  ]
+}

@@ -106,6 +106,7 @@ mod tests {
 
     fn partition() -> PartitionSpec {
         PartitionSpec {
+            collations: Vec::new(),
             strategy: PartitionStrategy::Range,
             keys: vec![Expr::Column("a".into())],
         }

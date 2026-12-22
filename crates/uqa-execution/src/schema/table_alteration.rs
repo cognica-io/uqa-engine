@@ -18,6 +18,7 @@ mod column_removal;
 mod context;
 pub mod entry;
 pub mod identity;
+mod index_constraint;
 mod locking;
 mod preparation;
 mod primary_keys;
@@ -93,11 +94,7 @@ fn check_added_column_declaration<S: Clone + 'static>(
         partitioned,
         partition,
     };
-    if check_column_declaration(declaration, &column.name, target)? {
-        return Err(SQLError::Unsupported(
-            "ALTER TABLE: DEFERRABLE PRIMARY KEY and UNIQUE constraints are not supported".into(),
-        ));
-    }
+    check_column_declaration(declaration, &column.name, target)?;
     Ok(true)
 }
 
@@ -150,7 +147,7 @@ pub fn run_alter_table<S: Clone + 'static>(
             continue;
         }
         let column_checks = prepare_alter_action(context, &table, recurse, &mut action, mode)?;
-        if let (AlterTableAction::AddKeyConstraint { constraint }, Some(required)) =
+        if let (AlterTableAction::AddKeyConstraint { constraint, .. }, Some(required)) =
             (&action, prepared.primary_keys.get(&position))
         {
             primary_keys::add_requirements(
@@ -321,7 +318,7 @@ fn run_alter_table_action<S: Clone + 'static>(
         context
             .constraints
             .access
-            .ensure_no_pending_events(&stmt.table, "ALTER TABLE")?;
+            .check_relation_use(&stmt.table, "ALTER TABLE")?;
     }
     match action {
         AlterTableAction::ChangeOwner { owner } => {
@@ -354,7 +351,7 @@ fn run_alter_table_action<S: Clone + 'static>(
                 if_not_exists,
             )?;
         }
-        AlterTableAction::AddKeyConstraint { constraint } => {
+        AlterTableAction::AddKeyConstraint { constraint, .. } => {
             crate::schema::constraints::add_key_constraint(
                 &context.constraints,
                 &stmt.table,
