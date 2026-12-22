@@ -19,6 +19,7 @@ use uqa_core::{memory::MemoryBudget, CancellationToken};
 pub(in super::super) enum Part<'a> {
     Definition(&'a TableHierarchy),
     Spec(&'a PartitionSpec),
+    Collations(&'a [crate::ast::PartitionKeyCollation]),
     Bound(&'a PartitionBound),
     Range(&'a [PartitionRangeDatum]),
     SequenceNumbers(&'a [i32]),
@@ -44,14 +45,27 @@ impl<'a> DefinitionImageReader<'a> {
     pub(super) fn table_hierarchy_part(&mut self, part: Part<'a>) -> Result<(), SQLError> {
         match part {
             Part::Definition(value) => self.table_hierarchy(value)?,
-            Part::Spec(PartitionSpec { strategy, keys }) => {
+            Part::Spec(PartitionSpec {
+                strategy,
+                keys,
+                collations,
+            }) => {
                 self.fields.scalar([match strategy {
                     PartitionStrategy::List => 0,
                     PartitionStrategy::Range => 1,
                     PartitionStrategy::Hash => 2,
                 }]);
                 self.fields.count(keys.len());
+                self.fields.count(collations.len());
+                self.table_push(TablePart::Hierarchy(Part::Collations(collations)))?;
                 self.push(Frame::Nodes(keys))?;
+            }
+            Part::Collations(items) => {
+                if let Some((first, rest)) = items.split_first() {
+                    self.fields.scalar(first.oid.to_le_bytes());
+                    self.fields.flag(first.overrides_collation);
+                    self.table_push(TablePart::Hierarchy(Part::Collations(rest)))?;
+                }
             }
             Part::Bound(value) => self.partition_bound(value)?,
             Part::Range(values) => {

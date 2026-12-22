@@ -1,0 +1,80 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "define_ci",
+      "sql": "CREATE COLLATION ci (provider=icu, locale='und-u-ks-level2', deterministic=false)"
+    },
+    {
+      "id": "define_ci2",
+      "sql": "CREATE COLLATION de (provider=icu, locale='de-DE', deterministic=true)"
+    },
+    {
+      "id": "define_table",
+      "sql": "CREATE TABLE words(code text COLLATE ci, alt text COLLATE de, id int)"
+    },
+    {
+      "id": "populate",
+      "sql": "INSERT INTO words VALUES ('Abc','abc',1),('abc','Abc',2)"
+    },
+    {
+      "id": "explicit0",
+      "sql": "SELECT code COLLATE ci FROM words UNION SELECT alt COLLATE de FROM words"
+    },
+    {
+      "id": "explicit1",
+      "sql": "SELECT (code COLLATE ci)=(alt COLLATE de) FROM words"
+    },
+    {
+      "id": "explicit2",
+      "sql": "SELECT CASE WHEN id=1 THEN code COLLATE de ELSE alt COLLATE ci END FROM words"
+    },
+    {
+      "id": "explicit3",
+      "sql": "SELECT (code COLLATE ci)||(alt COLLATE de) FROM words"
+    },
+    {
+      "id": "explicit4",
+      "sql": "SELECT CASE code COLLATE ci WHEN alt COLLATE de THEN 1 ELSE 0 END FROM words"
+    },
+    {
+      "id": "implicit0",
+      "sql": "SELECT code FROM words UNION SELECT alt FROM words"
+    },
+    {
+      "id": "implicit1",
+      "sql": "SELECT code=alt FROM words"
+    },
+    {
+      "id": "implicit2",
+      "sql": "SELECT DISTINCT code||alt FROM words"
+    },
+    {
+      "id": "implicit3",
+      "sql": "SELECT code||alt FROM words ORDER BY 1"
+    },
+    {
+      "id": "implicit4",
+      "sql": "SELECT pg_collation_for(k) FROM (SELECT code AS k FROM words UNION ALL SELECT alt FROM words) z"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER COLLATION de RENAME TO \"Order\""
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT code FROM words INTERSECT SELECT alt FROM words"
+    },
+    {
+      "id": "coerce1",
+      "sql": "SELECT count(*) FROM (SELECT code FROM words EXCEPT SELECT alt COLLATE ci FROM words) a"
+    },
+    {
+      "id": "coerce2",
+      "sql": "SELECT count(*) FROM (SELECT code COLLATE \"Order\" FROM words EXCEPT SELECT alt FROM words) q"
+    }
+  ]
+}

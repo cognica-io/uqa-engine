@@ -12,10 +12,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use uqa_core::{DocId, Value};
 use uqa_sql::ast::{TriggerEvent, TriggerTiming};
 use uqa_sql::catalog::analysis::AnalysisCatalog;
+use uqa_sql::catalog::events::{StoredTrigger, TriggerPredicate};
 use uqa_sql::error::Result;
 use uqa_sql::plpgsql::{bind_expr, ResolvedVariable, VariableResolver};
 use uqa_sql::SQLError;
 use uqa_storage::document_store::Document;
+use uqa_storage::DocumentMetadata;
 
 use context::TriggerContext;
 
@@ -160,7 +162,7 @@ mod row_triggers;
 mod rows;
 use rows::{
     trigger_column_metadata, trigger_document, trigger_record, TriggerColumnMetadata,
-    TriggerVariableResolver,
+    TriggerHeaders, TriggerVariableResolver,
 };
 
 fn operation_name(event: TriggerEvent) -> &'static str {
@@ -182,19 +184,49 @@ fn timing_name(timing: TriggerTiming) -> &'static str {
 
 fn trigger_condition_matches(
     context: &TriggerContext<'_>,
-    condition: Option<&uqa_sql::ast::Expr>,
+    predicate: Option<&TriggerPredicate>,
     old: &Value,
     new: &Value,
     columns: &BTreeMap<String, TriggerColumnMetadata>,
+    table: &str,
+    headers: &mut TriggerHeaders,
 ) -> Result<bool> {
-    let Some(condition) = condition else {
+    let Some(predicate) = predicate else {
         return Ok(true);
     };
     let condition = bind_expr(
-        condition,
-        &mut TriggerVariableResolver { old, new, columns },
+        predicate.expression(),
+        &mut TriggerVariableResolver {
+            predicate,
+            row_type: &|| trigger_relation_type(context, table),
+            system_attribute: &mut |input, attribute| {
+                headers.system_attribute(context, table, input, attribute)
+            },
+            old,
+            new,
+            columns,
+        },
     )?;
-    uqa_sql::expr::truthy(&context.expressions.evaluate(&condition)?)
+    when_matches(context, &condition)
+}
+
+fn when_matches(context: &TriggerContext<'_>, condition: &uqa_sql::ast::Expr) -> Result<bool> {
+    uqa_sql::expr::truthy(&context.expressions.evaluate(condition)?)
+}
+
+fn trigger_relation_type(
+    context: &TriggerContext<'_>,
+    table: &str,
+) -> Result<uqa_sql::ast::CompositeTypeReference> {
+    let resolution = context
+        .projection
+        .session_execution_view()
+        .relation_name_resolution();
+    context
+        .projection
+        .catalog_read_view()
+        .relation_row_type(&resolution, table)?
+        .ok_or_else(|| SQLError::UnknownTable(table.into()))
 }
 
 struct TriggerInvocation<'a> {
@@ -212,15 +244,7 @@ fn invoke_trigger(
     invocation: TriggerInvocation<'_>,
     transition_tables: Option<&TransitionTables>,
 ) -> Result<TriggerResult> {
-    let resolution = context
-        .projection
-        .session_execution_view()
-        .relation_name_resolution();
-    let relation = context
-        .projection
-        .catalog_read_view()
-        .relation_row_type(&resolution, invocation.table)?
-        .ok_or_else(|| SQLError::UnknownTable(invocation.table.into()))?;
+    let relation = trigger_relation_type(context, invocation.table)?;
     let row_descriptor =
         uqa_sql::expr::composites::descriptor(context.expressions.composite_types(), relation.oid)?;
     let function = context.routines.resolve_bound_trigger_function(
@@ -383,7 +407,85 @@ pub fn fire_statement_triggers(
     event: TriggerEvent,
     updated_columns: &[String],
 ) -> Result<()> {
-    fire_statement_triggers_with_transition(context, table, timing, event, updated_columns, None)
+    if timing == TriggerTiming::Before {
+        // BEFORE predicates see changes made by earlier handlers in firing order.
+        return visit_statement_triggers(
+            context,
+            table,
+            timing,
+            event,
+            updated_columns,
+            |trigger| invoke_statement_trigger(context, table, timing, event, &trigger, None),
+        );
+    }
+    let triggers = select_statement_triggers(context, table, timing, event, updated_columns)?;
+    fire_statement_triggers_with_transition(context, table, timing, event, triggers, None)
+}
+
+fn visit_statement_triggers(
+    context: &TriggerContext<'_>,
+    table: &str,
+    timing: TriggerTiming,
+    event: TriggerEvent,
+    updated_columns: &[String],
+    mut visit: impl FnMut(StoredTrigger) -> Result<()>,
+) -> Result<()> {
+    for selected in
+        context
+            .catalog
+            .resolve_triggers(table, timing, event, false, Some(updated_columns))?
+    {
+        let mut trigger = selected.trigger;
+        if !row_triggers::fires(context, &trigger) {
+            continue;
+        }
+        if let Some(condition) = trigger.definition.when.take() {
+            if !when_matches(context, &condition)? {
+                continue;
+            }
+        }
+        visit(trigger)?;
+    }
+    Ok(())
+}
+
+fn select_statement_triggers(
+    context: &TriggerContext<'_>,
+    table: &str,
+    timing: TriggerTiming,
+    event: TriggerEvent,
+    updated_columns: &[String],
+) -> Result<Vec<StoredTrigger>> {
+    let mut selected = Vec::new();
+    visit_statement_triggers(context, table, timing, event, updated_columns, |trigger| {
+        selected.push(trigger);
+        Ok(())
+    })?;
+    Ok(selected)
+}
+
+fn invoke_statement_trigger(
+    context: &TriggerContext<'_>,
+    table: &str,
+    timing: TriggerTiming,
+    event: TriggerEvent,
+    trigger: &StoredTrigger,
+    transition_tables: Option<&TransitionTables>,
+) -> Result<()> {
+    invoke_trigger(
+        context,
+        TriggerInvocation {
+            table,
+            trigger,
+            timing,
+            event,
+            row: false,
+            old: Value::Null,
+            new: Value::Null,
+        },
+        transition_tables,
+    )?;
+    Ok(())
 }
 
 fn fire_statement_triggers_with_transition(
@@ -391,26 +493,11 @@ fn fire_statement_triggers_with_transition(
     table: &str,
     timing: TriggerTiming,
     event: TriggerEvent,
-    updated_columns: &[String],
+    triggers: Vec<StoredTrigger>,
     transition_tables: Option<&TransitionTables>,
 ) -> Result<()> {
-    for trigger in context
-        .catalog
-        .triggers_for(table, timing, event, false, updated_columns)?
-    {
-        let _ = invoke_trigger(
-            context,
-            TriggerInvocation {
-                table,
-                trigger: &trigger,
-                timing,
-                event,
-                row: false,
-                old: Value::Null,
-                new: Value::Null,
-            },
-            transition_tables,
-        )?;
+    for trigger in &triggers {
+        invoke_statement_trigger(context, table, timing, event, trigger, transition_tables)?;
     }
     Ok(())
 }
@@ -498,16 +585,19 @@ pub(crate) fn fire_before_row(
     let old = trigger_record(context, table, doc_id, old_document, false)?;
     let mut new = trigger_record(context, table, doc_id, new_document, true)?;
     let mut invoked = false;
+    let mut headers = TriggerHeaders::Before(doc_id);
     for selected in triggers.iter() {
         let trigger = &selected.trigger;
         // An earlier trigger of this row may have changed the role.
         if !row_triggers::fires(context, trigger)
             || !trigger_condition_matches(
                 context,
-                trigger.definition.when.as_ref(),
+                selected.predicate.as_ref(),
                 &old,
                 &new,
                 &columns,
+                table,
+                &mut headers,
             )?
         {
             continue;
@@ -555,12 +645,12 @@ fn fire_after_row_trigger(
     transition_table: Option<usize>,
     queue: &queue::AfterTriggerQueue,
 ) -> Result<()> {
-    let mut checks = event.foreign_keys.iter().peekable();
+    let mut checks = event.checks.iter().peekable();
     for trigger in &event.triggers {
         while let Some(check) =
             checks.next_if(|check| check.precedes_trigger(&trigger.definition.name))
         {
-            context.foreign_keys.run_foreign_key_check(check, queue)?;
+            context.checks.run_row_constraint_check(check, queue)?;
         }
         if trigger.definition.constraint
             && context.deferrals.constraint_trigger_is_deferred(trigger)?
@@ -606,7 +696,7 @@ fn fire_after_row_trigger(
         )?;
     }
     for check in checks {
-        context.foreign_keys.run_foreign_key_check(check, queue)?;
+        context.checks.run_row_constraint_check(check, queue)?;
     }
     Ok(())
 }
@@ -668,7 +758,7 @@ pub struct AfterRowTriggerEvent {
     captured: bool,
     triggers: Vec<uqa_sql::catalog::events::StoredTrigger>,
     /// The foreign key checks and referential actions the row queued, in the order of their internal triggers' names.
-    foreign_keys: Vec<crate::mutation::referential::checks::ForeignKeyCheck>,
+    checks: Vec<crate::mutation::referential::checks::RowConstraintCheck>,
 }
 
 pub struct AfterRowTriggerInput<'a> {
@@ -676,11 +766,31 @@ pub struct AfterRowTriggerInput<'a> {
     pub event: TriggerEvent,
     pub old_doc_id: DocId,
     pub new_doc_id: DocId,
-    pub old_document: Option<&'a Document>,
-    pub new_document: Option<&'a Document>,
+    pub old_document: Option<(&'a Document, DocumentMetadata)>,
+    pub new_document: Option<(&'a Document, DocumentMetadata)>,
     pub updated_columns: &'a [String],
     /// The foreign key checks and referential actions the row's change queues (`referential::checks`).
-    pub foreign_key_checks: Vec<crate::mutation::referential::checks::ForeignKeyCheck>,
+    pub constraint_checks: Vec<crate::mutation::referential::checks::RowConstraintCheck>,
+}
+
+impl AfterRowTriggerInput<'_> {
+    fn records(&self, context: &TriggerContext<'_>) -> Result<(Value, Value)> {
+        let old = trigger_record(
+            context,
+            self.table,
+            self.old_doc_id,
+            self.old_document.map(|(row, _)| row),
+            false,
+        )?;
+        let new = trigger_record(
+            context,
+            self.table,
+            self.new_doc_id,
+            self.new_document.map(|(row, _)| row),
+            false,
+        )?;
+        Ok((old, new))
+    }
 }
 
 impl AfterRowTriggerEvent {
@@ -688,17 +798,9 @@ impl AfterRowTriggerEvent {
         context: &TriggerContext<'_>,
         input: AfterRowTriggerInput<'_>,
     ) -> Result<Option<Self>> {
-        let AfterRowTriggerInput {
-            table,
-            event,
-            old_doc_id,
-            new_doc_id,
-            old_document,
-            new_document,
-            updated_columns,
-            mut foreign_key_checks,
-        } = input;
-        crate::mutation::referential::checks::ForeignKeyCheck::sort(&mut foreign_key_checks);
+        let table = input.table;
+        let event = input.event;
+        let updated_columns = input.updated_columns;
         let candidates = row_triggers::resolve(
             context,
             table,
@@ -714,21 +816,30 @@ impl AfterRowTriggerEvent {
                 .iter()
                 .any(|selected| row_triggers::fires(context, &selected.trigger))
         {
-            return Ok(Self::foreign_key_checks(table, event, foreign_key_checks));
+            return Ok(Self::constraint_checks(
+                table,
+                event,
+                input.constraint_checks,
+            ));
         }
         let columns = trigger_column_metadata(context.catalog.trigger_relation_definitions(table)?);
-        let old = trigger_record(context, table, old_doc_id, old_document, false)?;
-        let new = trigger_record(context, table, new_doc_id, new_document, false)?;
+        let (old, new) = input.records(context)?;
         let mut matching = Vec::new();
+        let mut headers = TriggerHeaders::Captured {
+            old: input.old_document.map(|(_, header)| header),
+            new: input.new_document.map(|(_, header)| header),
+        };
         for selected in candidates.iter() {
             let trigger = &selected.trigger;
             if row_triggers::fires(context, trigger)
                 && trigger_condition_matches(
                     context,
-                    trigger.definition.when.as_ref(),
+                    selected.predicate.as_ref(),
                     &old,
                     &new,
                     &columns,
+                    table,
+                    &mut headers,
                 )?
             {
                 let mut captured = trigger.clone();
@@ -738,8 +849,14 @@ impl AfterRowTriggerEvent {
             }
         }
         if matching.is_empty() && !capture_transition {
-            return Ok(Self::foreign_key_checks(table, event, foreign_key_checks));
+            return Ok(Self::constraint_checks(
+                table,
+                event,
+                input.constraint_checks,
+            ));
         }
+        let mut constraint_checks = input.constraint_checks;
+        crate::mutation::referential::checks::RowConstraintCheck::sort(&mut constraint_checks);
         Ok(Some(Self {
             table: table.to_string(),
             event,
@@ -747,20 +864,20 @@ impl AfterRowTriggerEvent {
             new,
             captured: true,
             triggers: matching,
-            foreign_keys: foreign_key_checks,
+            checks: constraint_checks,
         }))
     }
 
     /// An event that only checks foreign keys and takes referential actions, for a row with no user trigger to fire and no transition to capture; `None` when the row queued neither.
-    pub fn foreign_key_checks(
+    pub fn constraint_checks(
         table: &str,
         event: TriggerEvent,
-        mut foreign_key_checks: Vec<crate::mutation::referential::checks::ForeignKeyCheck>,
+        mut constraint_checks: Vec<crate::mutation::referential::checks::RowConstraintCheck>,
     ) -> Option<Self> {
-        if foreign_key_checks.is_empty() {
+        if constraint_checks.is_empty() {
             return None;
         }
-        crate::mutation::referential::checks::ForeignKeyCheck::sort(&mut foreign_key_checks);
+        crate::mutation::referential::checks::RowConstraintCheck::sort(&mut constraint_checks);
         Some(Self {
             table: table.to_string(),
             event,
@@ -768,7 +885,7 @@ impl AfterRowTriggerEvent {
             new: Value::Null,
             captured: false,
             triggers: Vec::new(),
-            foreign_keys: foreign_key_checks,
+            checks: constraint_checks,
         })
     }
 
@@ -776,29 +893,19 @@ impl AfterRowTriggerEvent {
         context: &TriggerContext<'_>,
         input: AfterRowTriggerInput<'_>,
     ) -> Result<Option<Self>> {
-        let AfterRowTriggerInput {
-            table,
-            event,
-            old_doc_id,
-            new_doc_id,
-            old_document,
-            new_document,
-            updated_columns,
-            foreign_key_checks,
-        } = input;
+        let table = input.table;
+        let event = input.event;
+        let updated_columns = input.updated_columns;
         if !transition_capture_required(context, table, event, updated_columns)? {
-            return Ok(Self::foreign_key_checks(table, event, foreign_key_checks));
+            return Ok(Self::constraint_checks(
+                table,
+                event,
+                input.constraint_checks,
+            ));
         }
-        let old = match old_document {
-            Some(document) => trigger_record(context, table, old_doc_id, Some(document), false)?,
-            None => Value::Null,
-        };
-        let new = match new_document {
-            Some(document) => trigger_record(context, table, new_doc_id, Some(document), false)?,
-            None => Value::Null,
-        };
-        let mut foreign_key_checks = foreign_key_checks;
-        crate::mutation::referential::checks::ForeignKeyCheck::sort(&mut foreign_key_checks);
+        let (old, new) = input.records(context)?;
+        let mut constraint_checks = input.constraint_checks;
+        crate::mutation::referential::checks::RowConstraintCheck::sort(&mut constraint_checks);
         Ok(Some(Self {
             table: table.to_string(),
             event,
@@ -806,7 +913,7 @@ impl AfterRowTriggerEvent {
             new,
             captured: true,
             triggers: Vec::new(),
-            foreign_keys: foreign_key_checks,
+            checks: constraint_checks,
         }))
     }
 }

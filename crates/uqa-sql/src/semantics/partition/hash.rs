@@ -57,25 +57,32 @@ pub(super) fn validate_bound(modulus: i32, remainder: i32) -> Result<(), SQLErro
 /// `compute_partition_hash_value`: combine the extended hash of every non-NULL key with the partition seed.
 pub(super) fn row_hash(
     context: &PartitionContext<'_>,
-    spec: &PartitionSpec,
-    columns: &[ColumnDef],
+    keys: &[super::key::KeyType],
     values: &[Value],
 ) -> Result<u64, SQLError> {
-    if spec.keys.len() != values.len() {
+    if keys.len() != values.len() {
         return Err(SQLError::Internal(format!(
             "HASH partition key width {} differs from row key width {}",
-            spec.keys.len(),
+            keys.len(),
             values.len()
         )));
     }
+    let catalog = crate::expr::EngineValueCatalog(context.assignment);
     let labels = context.types.enum_labels();
+    let owner = context.expressions.comparison_control()?;
+    let control = owner.control();
     let mut row_hash = 0_u64;
-    for (key, value) in spec.keys.iter().zip(values) {
+    for (key, value) in keys.iter().zip(values) {
+        control.check()?;
         if matches!(value, Value::Null) {
             continue;
         }
-        let ty = key_type(context.types, key, columns)?;
-        row_hash = hash_combine64(row_hash, hash_value(value, &ty, labels)?);
+        let collation =
+            crate::catalog::collations::InputCollation::new(key.collation, Some(&catalog));
+        row_hash = hash_combine64(
+            row_hash,
+            hash_value(value, &key.ty, labels, collation, &control)?,
+        );
     }
     Ok(row_hash)
 }
@@ -113,6 +120,8 @@ fn hash_value(
     value: &Value,
     ty: &ColumnType,
     labels: Option<&dyn EnumLabelCatalog>,
+    collation: crate::catalog::collations::InputCollation<'_>,
+    control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<u64, SQLError> {
     match ty {
         ColumnType::SmallInteger => {
@@ -144,20 +153,22 @@ fn hash_value(
                 HASH_PARTITION_SEED,
             ))
         }
-        ColumnType::Text | ColumnType::Name | ColumnType::Varchar(_) => Ok(hash_bytes_extended(
+        ColumnType::Name => Ok(hash_bytes_extended(
             string_value(value, ty)?.as_bytes(),
             HASH_PARTITION_SEED,
         )),
-        ColumnType::Bpchar | ColumnType::Character(_) => {
-            let bytes = string_value(value, ty)?.as_bytes();
-            let significant = bytes
-                .iter()
-                .rposition(|byte| *byte != b' ')
-                .map_or(0, |index| index + 1);
-            Ok(hash_bytes_extended(
-                &bytes[..significant],
-                HASH_PARTITION_SEED,
-            ))
+        ColumnType::Text
+        | ColumnType::Varchar(_)
+        | ColumnType::Bpchar
+        | ColumnType::Character(_) => {
+            let text = string_value(value, ty)?;
+            let text = if matches!(ty, ColumnType::Bpchar | ColumnType::Character(_)) {
+                uqa_core::fixed_char_comparison_text_with_control(text, control)?
+            } else {
+                text
+            };
+            let bytes = collation.equality_bytes("string hashing", text, control)?;
+            Ok(hash_bytes_extended(&bytes, HASH_PARTITION_SEED))
         }
         ColumnType::Uuid => {
             let text = string_value(value, ty)?;
@@ -184,7 +195,7 @@ fn hash_value(
             let oid = crate::expr::enums::enum_label(labels, label)?.oid;
             Ok(hash_bytes_uint32_extended(oid, HASH_PARTITION_SEED))
         }
-        ColumnType::Domain { base, .. } => hash_value(value, base, labels),
+        ColumnType::Domain { base, .. } => hash_value(value, base, labels, collation, control),
         other => Err(SQLError::Unsupported(format!(
             "HASH partition key type `{}` is not supported",
             other.sql_name()
@@ -231,43 +242,47 @@ fn invalid_table_definition(message: impl Into<String>) -> SQLError {
 mod tests {
     use super::*;
 
+    fn hash_by_type(value: &Value, ty: &ColumnType) -> Result<u64, SQLError> {
+        let oid = u32::try_from(crate::catalog::type_metadata::pg_type_collation_oid(ty)).unwrap();
+        hash_value(
+            value,
+            ty,
+            None,
+            oid.into(),
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+    }
+
     #[test]
     fn postgres_extended_hash_vectors_match() {
         assert_eq!(
-            hash_value(&Value::Int(-1), &ColumnType::SmallInteger, None).unwrap(),
+            hash_by_type(&Value::Int(-1), &ColumnType::SmallInteger).unwrap(),
             -5_017_072_347_659_237_694_i64 as u64
         );
         assert_eq!(
-            hash_value(&Value::Int(i64::MIN), &ColumnType::BigInteger, None).unwrap(),
+            hash_by_type(&Value::Int(i64::MIN), &ColumnType::BigInteger).unwrap(),
             -6_050_265_599_104_649_060_i64 as u64
         );
         assert_eq!(
-            hash_value(&Value::Str("alpha".into()), &ColumnType::Text, None).unwrap(),
+            hash_by_type(&Value::Str("alpha".into()), &ColumnType::Text).unwrap(),
             5_995_266_089_327_636_298_u64
         );
         assert_eq!(
-            hash_value(
-                &Value::Str("\u{d55c}\u{ae00}".into()),
-                &ColumnType::Text,
-                None
-            )
-            .unwrap(),
+            hash_by_type(&Value::Str("\u{d55c}\u{ae00}".into()), &ColumnType::Text).unwrap(),
             -955_099_021_262_996_613_i64 as u64
         );
         assert_eq!(
-            hash_value(
+            hash_by_type(
                 &Value::Str("550e8400-e29b-41d4-a716-446655440000".into()),
-                &ColumnType::Uuid,
-                None
+                &ColumnType::Uuid
             )
             .unwrap(),
             -3_467_891_652_331_307_802_i64 as u64
         );
         assert_eq!(
-            hash_value(
+            hash_by_type(
                 &Value::Temporal(TemporalValue::Date { days: 0 }),
-                &ColumnType::Date,
-                None
+                &ColumnType::Date
             )
             .unwrap(),
             -7_791_128_061_482_025_433_i64 as u64
@@ -277,7 +292,7 @@ mod tests {
     #[test]
     fn postgres_modulo_seventeen_and_domain_vectors_match() {
         let remainder = |value: &Value, ty: &ColumnType| {
-            hash_combine64(0, hash_value(value, ty, None).unwrap()) % 17
+            hash_combine64(0, hash_by_type(value, ty).unwrap()) % 17
         };
         assert_eq!(remainder(&Value::Int(0), &ColumnType::BigInteger), 10);
         assert_eq!(remainder(&Value::Int(1), &ColumnType::BigInteger), 7);
@@ -315,7 +330,7 @@ mod tests {
             ),
         ];
         let hash = composite.iter().fold(0_u64, |hash, (value, ty)| {
-            hash_combine64(hash, hash_value(value, ty, None).unwrap())
+            hash_combine64(hash, hash_by_type(value, ty).unwrap())
         });
         assert_eq!(hash % 17, 11);
     }

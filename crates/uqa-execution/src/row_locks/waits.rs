@@ -72,10 +72,11 @@ impl RowLockManager {
         let coordinator = self.coordinator()?;
         let transactional = version.is_some();
         let member = xid.map(|id| (request.strength, id));
-        let retained = self.identities.retain(request.key.table);
-        let relation = self.relation_bytes(request.key.table);
+        let row = self.identities.row_input(request.key.table);
         let mut identity = coordinator
-            .map(|coordinator| coordinator.pin_row(&relation, request.key.doc_id, request.cancel))
+            .map(|coordinator| {
+                coordinator.pin_row(&row.relation, request.key.doc_id, request.cancel)
+            })
             .transpose()?;
         let claims = identity
             .as_ref()
@@ -92,7 +93,7 @@ impl RowLockManager {
                 &mut state,
                 request,
                 &self.next_acquisition,
-                retained.as_ref(),
+                row.retained.as_ref(),
                 xid,
             );
             let contended_claim = match attempt {

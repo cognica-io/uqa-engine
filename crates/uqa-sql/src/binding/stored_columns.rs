@@ -161,6 +161,16 @@ struct ScopeColumn {
     dependencies: BTreeSet<RuleColumnDependency>,
 }
 
+impl ScopeColumn {
+    fn address(&self) -> (Option<&str>, &str) {
+        let qualifier = match &self.reference {
+            Expr::QualifiedColumn { qualifier, .. } => Some(qualifier.as_str()),
+            _ => None,
+        };
+        (qualifier, &self.current_name)
+    }
+}
+
 #[derive(Clone, Default)]
 struct ColumnScope {
     output: Vec<ScopeColumn>,
@@ -809,6 +819,16 @@ impl<'a> StoredColumnBinder<'a> {
     ) -> Result<(), SQLError> {
         let mut bound = Vec::with_capacity(projections.len());
         for mut projection in projections.drain(..) {
+            // Positions refer to the captured join output. Compact them with
+            // the same physical attributes removed from the input descriptors.
+            if let (Expr::Position(slot), Some(scope)) = (&mut projection.expr, local) {
+                if let Some(dropped) = self.mode.dropped_dependencies() {
+                    let prior = scope.output.iter().take(*slot);
+                    *slot -= prior
+                        .filter(|c| !c.dependencies.is_disjoint(dropped))
+                        .count();
+                }
+            }
             let expanded = match &projection.expr {
                 Expr::Star => local.map(|scope| scope.output.as_slice()),
                 Expr::QualifiedStar(qualifier) => {
@@ -817,11 +837,25 @@ impl<'a> StoredColumnBinder<'a> {
                 _ => None,
             };
             if let Some(columns) = expanded {
+                // A stored star freezes the full arity. Repeated names in one
+                // range need their logical input positions, just as in an
+                // ordinary bound projection.
+                let mut repeated: BTreeMap<_, Vec<_>> = BTreeMap::new();
+                if let Some(scope) = local {
+                    for (slot, field) in scope.output.iter().enumerate().rev() {
+                        repeated.entry(field.address()).or_default().push(slot);
+                    }
+                    repeated.retain(|_, slots| slots.len() > 1);
+                }
                 for column in columns {
+                    let reference = repeated
+                        .get_mut(&column.address())
+                        .and_then(Vec::pop)
+                        .map_or_else(|| column.reference.clone(), Expr::Position);
                     self.dependencies
                         .extend(column.dependencies.iter().cloned());
                     bound.push(Projection {
-                        expr: column.reference.clone(),
+                        expr: reference,
                         alias: Some(column.name.clone()),
                     });
                 }

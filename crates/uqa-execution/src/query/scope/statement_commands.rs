@@ -106,6 +106,10 @@ impl TupleOutputCommand {
 #[derive(Default)]
 pub struct StatementCommands {
     output_command: Option<TupleOutputCommand>,
+    /// Physical relations opened by any command of this statement remain in
+    /// use until its last queued AFTER event has run.
+    opened: parking_lot::Mutex<uqa_core::memory::OwnedSet<u32>>,
+    allowance: Option<MemoryBudget>,
     /// Whether the statement's WITH modifies data, which makes its commands leave their AFTER events for the statement's end.
     modifies_with: AtomicBool,
     /// The WITH items that run once the primary query has finished, in the order they run.
@@ -127,9 +131,24 @@ impl StatementCommands {
         let memory = control.reserve(size_of::<Self>())?;
         Ok(Arc::new(Self {
             output_command: Some(allocate()?),
+            allowance: control.budget().cloned(),
             _memory: memory,
             ..Self::default()
         }))
+    }
+
+    pub fn open_relation(&self, oid: u32) -> Result<(), SQLError> {
+        let mut opened = self.opened.lock();
+        if let Some(memory) = self.allowance.as_ref() {
+            opened.insert_budgeted(oid, memory)?;
+        } else {
+            opened.insert(oid);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn uses_relation(&self, oid: u32) -> bool {
+        self.opened.lock().contains(&oid)
     }
 
     pub(crate) fn output_command_for(

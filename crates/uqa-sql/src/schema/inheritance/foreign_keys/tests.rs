@@ -27,6 +27,7 @@ fn foreign_key(name: &str) -> ForeignKey {
         initially_deferred: false,
         period: false,
         referenced_partitions: Vec::new(),
+        partition_copy: false,
     }
 }
 

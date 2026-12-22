@@ -1,0 +1,68 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "t",
+      "sql": "CREATE TABLE guarded (id int DEFAULT 4, active int, flag int GENERATED ALWAYS AS (active + 1) STORED)"
+    },
+    {
+      "id": "change_default",
+      "sql": "ALTER TABLE guarded ALTER COLUMN id TYPE bigint"
+    },
+    {
+      "id": "change_generated",
+      "sql": "ALTER TABLE guarded ALTER COLUMN flag TYPE bigint"
+    },
+    {
+      "id": "reject",
+      "sql": "ALTER TABLE guarded ALTER COLUMN active TYPE bigint"
+    },
+    {
+      "id": "policy",
+      "sql": "CREATE POLICY allowed ON guarded USING (id > 1)"
+    },
+    {
+      "id": "attempt",
+      "sql": "ALTER TABLE guarded ALTER COLUMN id TYPE int"
+    },
+    {
+      "id": "remove",
+      "sql": "DROP POLICY allowed ON guarded"
+    },
+    {
+      "id": "same",
+      "sql": "ALTER TABLE guarded ALTER COLUMN id TYPE bigint"
+    },
+    {
+      "id": "repeat",
+      "sql": "INSERT INTO guarded(active) VALUES (11)"
+    },
+    {
+      "id": "read",
+      "sql": "SELECT id,flag,pg_typeof(flag)::text AS value_type FROM guarded"
+    },
+    {
+      "id": "own",
+      "sql": "CREATE VIEW live AS SELECT flag FROM guarded"
+    },
+    {
+      "id": "nested",
+      "sql": "CREATE VIEW relay AS SELECT * FROM live"
+    },
+    {
+      "id": "unrelated",
+      "sql": "ALTER TABLE guarded ALTER COLUMN id TYPE integer"
+    },
+    {
+      "id": "reopen",
+      "sql": "ALTER TABLE guarded ALTER COLUMN flag TYPE integer"
+    },
+    {
+      "id": "ok",
+      "sql": "SELECT * FROM relay"
+    }
+  ]
+}

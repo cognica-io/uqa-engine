@@ -43,7 +43,13 @@ pub(super) fn append(
             Ok(())
         })?;
         output.push_produced(inline(
-            produce(name, columns, super::super::RangeOrigin::default(), control)?,
+            produce(
+                schema,
+                name,
+                columns,
+                super::super::RangeOrigin::default(),
+                control,
+            )?,
             control,
         )?)?;
     }
@@ -51,11 +57,13 @@ pub(super) fn append(
 }
 
 pub(super) fn produce(
+    input: &RowSchema,
     name: &str,
     columns: ProductionVec<'_, Box<str>>,
     origin: super::super::RangeOrigin<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Arc<DiagnosticNamespace>, SQLError> {
+    let exposed_relation = input.exposed_relation_oid(name);
     let name = boxed_text(name, control)?;
     let columns = columns.finish()?;
     let header = control.reserve(size_of::<DiagnosticNamespace>())?;
@@ -70,6 +78,7 @@ pub(super) fn produce(
         name,
         original,
         schema,
+        exposed_relation,
         visible: origin.visible,
         columns,
         memory: SchemaMemory::new(

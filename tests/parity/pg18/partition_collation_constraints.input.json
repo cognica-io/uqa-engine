@@ -1,0 +1,92 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "pc0",
+      "sql": "CREATE COLLATION ci (provider=icu, locale='und-u-ks-level2',deterministic=false)"
+    },
+    {
+      "id": "pc1",
+      "sql": "CREATE TABLE mismatched (k text PRIMARY KEY) PARTITION BY LIST (k COLLATE \"C\")"
+    },
+    {
+      "id": "pc2",
+      "sql": "CREATE TABLE consistent (k text COLLATE \"C\" PRIMARY KEY) PARTITION BY LIST (k COLLATE \"C\")"
+    },
+    {
+      "id": "pc3",
+      "sql": "CREATE TABLE p(k text) PARTITION BY LIST(k COLLATE ci)"
+    },
+    {
+      "id": "pc4",
+      "sql": "CREATE UNIQUE INDEX idx ON p(k)"
+    },
+    {
+      "id": "pc5",
+      "sql": "CREATE UNIQUE INDEX idx2 ON p(k COLLATE ci)"
+    },
+    {
+      "id": "pc6",
+      "sql": "CREATE TABLE data1(k text COLLATE ci) PARTITION BY LIST(lower(k))"
+    },
+    {
+      "id": "pc7",
+      "sql": "SELECT partrelid::regclass::text,partcollation[0]::regcollation::text,pg_get_partkeydef(partrelid) FROM pg_partitioned_table WHERE partrelid IN ('consistent'::regclass,'p'::regclass,'data1'::regclass) ORDER BY 1"
+    },
+    {
+      "id": "pc8",
+      "sql": "CREATE TABLE x(k text) PARTITION BY HASH(k COLLATE ci)"
+    },
+    {
+      "id": "pc9",
+      "sql": "CREATE TABLE x0 PARTITION OF x FOR VALUES WITH (modulus 2,remainder 0)"
+    },
+    {
+      "id": "pc10",
+      "sql": "CREATE TABLE x1 PARTITION OF x FOR VALUES WITH (modulus 2,remainder 1)"
+    },
+    {
+      "id": "pc11",
+      "sql": "INSERT INTO x VALUES ('ABC'),('abc'),('p'),('X'),('x'),('\u00e4')"
+    },
+    {
+      "id": "pc12",
+      "sql": "SELECT k, tableoid::regclass::text FROM x ORDER BY k COLLATE \"C\""
+    },
+    {
+      "id": "pc13",
+      "sql": "CREATE TABLE mixed(k text COLLATE ci) PARTITION BY RANGE(k COLLATE ci)"
+    },
+    {
+      "id": "pc14",
+      "sql": "SELECT pg_get_partkeydef('mixed'::regclass)"
+    },
+    {
+      "id": "pc15",
+      "sql": "CREATE TABLE missing(k text) PARTITION BY RANGE(absent COLLATE other_collation)"
+    },
+    {
+      "id": "pc16",
+      "sql": "CREATE TABLE mixed2(k text COLLATE ci) PARTITION BY RANGE(k COLLATE \"default\")"
+    },
+    {
+      "id": "pc17",
+      "sql": "SELECT pg_get_partkeydef('mixed2'::regclass)"
+    },
+    {
+      "id": "pc18",
+      "sql": "ALTER COLLATION ci RENAME TO ignore_case"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT pg_get_partkeydef('p'::regclass)"
+    },
+    {
+      "id": "pc20",
+      "sql": "SELECT DISTINCT k COLLATE ignore_case FROM x ORDER BY 1"
+    }
+  ]
+}

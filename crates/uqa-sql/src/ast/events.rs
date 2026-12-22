@@ -32,24 +32,7 @@ pub struct TriggerTransitionRelation {
     pub is_table: bool,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TriggerDeferrability {
-    #[default]
-    NotDeferrable,
-    InitiallyImmediate,
-    InitiallyDeferred,
-}
-
-impl TriggerDeferrability {
-    pub const fn is_deferrable(self) -> bool {
-        !matches!(self, Self::NotDeferrable)
-    }
-
-    pub const fn is_initially_deferred(self) -> bool {
-        matches!(self, Self::InitiallyDeferred)
-    }
-}
+pub use super::constraints::ConstraintDeferrability as TriggerDeferrability;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CreateTrigger {

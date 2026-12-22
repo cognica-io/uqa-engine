@@ -563,9 +563,13 @@ impl ScalarExpr {
     #[must_use]
     /// Relation qualifier of a named attribute or qualified wildcard.
     pub fn reference_qualifier(&self) -> Option<&str> {
+        self.reference_range().map(|(_, name)| name)
+    }
+
+    pub(crate) fn reference_range(&self) -> Option<(Option<&str>, &str)> {
         match self {
-            Self::QualifiedColumn { qualifier, .. } => Some(qualifier),
-            Self::QualifiedStar(qualifier) => Some(qualifier),
+            Self::QualifiedColumn { qualifier, column } => Some((column.namespace(), qualifier)),
+            Self::QualifiedStar(qualifier) => Some((qualifier.namespace(), qualifier)),
             _ => None,
         }
     }

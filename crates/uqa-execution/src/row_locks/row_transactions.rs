@@ -98,7 +98,11 @@ impl RowLockManager {
             coordinator
                 .bind_row_member(
                     acquisition.session_id,
-                    &self.relation_bytes(acquisition.key.table),
+                    &self
+                        .identities
+                        .identity(acquisition.key.table)
+                        .expect("retained row lock identity")
+                        .into(),
                     acquisition.key.doc_id,
                     marked.strength,
                     xid,

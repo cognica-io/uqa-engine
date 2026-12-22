@@ -1,0 +1,64 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "items",
+      "sql": "CREATE TABLE dep_items(id integer);"
+    },
+    {
+      "id": "source",
+      "sql": "CREATE TABLE dep_source(id integer);"
+    },
+    {
+      "id": "log",
+      "sql": "CREATE TABLE dep_log(entry text);"
+    },
+    {
+      "id": "basic",
+      "sql": "CREATE RULE dep_saved AS ON UPDATE TO dep_items DO ALSO INSERT INTO dep_log SELECT tableoid::text FROM dep_source;"
+    },
+    {
+      "id": "alias",
+      "sql": "CREATE RULE dep_alias AS ON UPDATE TO dep_items DO ALSO INSERT INTO dep_log SELECT s.xmin::text FROM dep_source s;"
+    },
+    {
+      "id": "all",
+      "sql": "CREATE RULE dep_all AS ON UPDATE TO dep_items DO ALSO INSERT INTO dep_log SELECT s.ctid::text FROM dep_source s WHERE s.id > 0 AND s.xmax IS NOT NULL AND s.cmax IS NOT NULL AND s.cmin IS NOT NULL;"
+    },
+    {
+      "id": "shadow",
+      "sql": "CREATE RULE dep_shadow AS ON UPDATE TO dep_items DO ALSO INSERT INTO dep_log SELECT x.tableoid::text FROM dep_source x(tableoid);"
+    },
+    {
+      "id": "correlated",
+      "sql": "CREATE RULE dep_nested AS ON UPDATE TO dep_items DO ALSO INSERT INTO dep_log SELECT s.id::text FROM dep_source s WHERE EXISTS (SELECT 1 WHERE s.tableoid IS NOT NULL);"
+    },
+    {
+      "id": "alias_scope",
+      "sql": "CREATE RULE dep_inner AS ON UPDATE TO dep_items DO ALSO INSERT INTO dep_log SELECT s.id::text FROM dep_source s WHERE EXISTS (SELECT tableoid FROM dep_items x);"
+    },
+    {
+      "id": "deps",
+      "sql": "SELECT r.rulename || ':' || c.relname || ':' || d.refobjsubid::text FROM pg_depend d JOIN pg_rewrite r ON d.classid='pg_rewrite'::regclass AND d.objid=r.oid JOIN pg_class c ON d.refclassid='pg_class'::regclass AND d.refobjid=c.oid WHERE r.rulename LIKE 'dep_%' ORDER BY 1;"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER TABLE dep_source RENAME COLUMN id TO part;"
+    },
+    {
+      "id": "renamed",
+      "sql": "SELECT r.rulename || ':' || c.relname || ':' || d.refobjsubid::text FROM pg_depend d JOIN pg_rewrite r ON d.classid='pg_rewrite'::regclass AND d.objid=r.oid JOIN pg_class c ON d.refclassid='pg_class'::regclass AND d.refobjid=c.oid WHERE r.rulename LIKE 'dep_%' ORDER BY 1;"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP RULE dep_alias ON dep_items;"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT r.rulename || ':' || c.relname || ':' || d.refobjsubid::text FROM pg_depend d JOIN pg_rewrite r ON d.classid='pg_rewrite'::regclass AND d.objid=r.oid JOIN pg_class c ON d.refclassid='pg_class'::regclass AND d.refobjid=c.oid WHERE r.rulename LIKE 'dep_%' ORDER BY 1;"
+    }
+  ]
+}

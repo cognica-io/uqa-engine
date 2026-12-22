@@ -287,8 +287,6 @@ pub enum DeclaredElement {
     NotNull(NotNullDeclaration),
     /// A table PRIMARY KEY constraint, whose columns `transformIndexConstraints` makes NOT NULL after every element is examined.
     PrimaryKey { columns: Vec<String> },
-    /// A table PRIMARY KEY or UNIQUE constraint that is DEFERRABLE or INITIALLY DEFERRED.
-    DeferrableKey,
 }
 
 /// A foreign key written as a column clause or a table constraint.
@@ -384,6 +382,36 @@ impl TableKeyConstraintKind {
     }
 }
 
+/// The timing selected for a key or a constraint trigger.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConstraintDeferrability {
+    #[default]
+    NotDeferrable,
+    InitiallyImmediate,
+    InitiallyDeferred,
+}
+
+impl ConstraintDeferrability {
+    pub const fn new(deferrable: bool, initially_deferred: bool) -> Self {
+        if !deferrable {
+            Self::NotDeferrable
+        } else if initially_deferred {
+            Self::InitiallyDeferred
+        } else {
+            Self::InitiallyImmediate
+        }
+    }
+
+    pub const fn is_deferrable(self) -> bool {
+        !matches!(self, Self::NotDeferrable)
+    }
+
+    pub const fn is_initially_deferred(self) -> bool {
+        matches!(self, Self::InitiallyDeferred)
+    }
+}
+
 /// A table key whose columns are compared as one tuple.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TableKeyConstraint {
@@ -406,6 +434,11 @@ pub struct TableKeyConstraint {
     /// The final key column is a range or multirange compared by overlap.
     #[serde(default)]
     pub without_overlaps: bool,
+    /// Created by copying a parent constraint. Its inheritance policy survives detachment.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub partition_copy: bool,
+    #[serde(default)]
+    pub deferrability: ConstraintDeferrability,
 }
 
 /// Durable table-level constraints that do not fit in `ColumnDef`.
@@ -529,6 +562,9 @@ pub struct ForeignKey {
     /// The constraints derived on the partitions of a partitioned referenced table, parents before their partitions, in the order `PostgreSQL` creates them. Only the foreign key a referencing relation declares holds them; the copies on its partitions hold none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub referenced_partitions: Vec<super::ReferencedPartitionConstraint>,
+    /// Created by copying a parent constraint. Its inheritance policy survives detachment.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub partition_copy: bool,
 }
 
 const fn default_true() -> bool {

@@ -42,6 +42,7 @@ stored_enum!(AlterTableAction {
         declaration: defaulted,
     },
     AddKeyConstraint {
+        using_index: optional,
         constraint: required,
     },
     AddCheckConstraint {

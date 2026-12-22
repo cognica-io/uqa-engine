@@ -11,9 +11,7 @@ use crate::schema::deletion::catalog_dependencies;
 use uqa_sql::ast::CompositeAttributeDefinition;
 use uqa_sql::catalog::composite_type::{StoredComposite, StoredCompositeAttribute};
 use uqa_sql::catalog::dependencies::ObjectAddress;
-use uqa_sql::schema::composites::type_changes::{
-    prepare_attribute_type, reject_field_dependents, FieldDependent,
-};
+use uqa_sql::schema::composites::type_changes::prepare_attribute_type;
 use uqa_sql::SQLError;
 
 mod dependents;
@@ -80,20 +78,10 @@ pub(super) fn publish(
         )?;
         let removal = context.removal.catalog_removal_context();
         let dependencies = catalog_dependencies(&removal.catalog)?;
-        reject_field_dependents(
-            dependencies.graph(),
+        dependencies.reject_field_dependents(
+            &removal.catalog,
             ObjectAddress::column(definition.relation_oid, i32::from(current.number)),
             &change.name,
-            |address| dependencies.describe(&removal.catalog, address),
-            |address| match dependencies.catalog_object(address) {
-                Some(crate::catalog::projection::CatalogObject::ColumnDefault {
-                    column, ..
-                }) => FieldDependent::ColumnDefault(column),
-                Some(crate::catalog::projection::CatalogObject::DomainConstraint { .. }) => {
-                    FieldDependent::DomainConstraint
-                }
-                _ => FieldDependent::Other,
-            },
         )?;
         let retained = uqa_sql::expr::composites::AttributeChange::Type {
             name: current.name.clone(),

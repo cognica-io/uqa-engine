@@ -141,7 +141,7 @@ mod user_functions;
 mod value_index;
 
 pub(crate) use uqa_execution::mutation::{
-    deferred::DeferredForeignKeyCheck, overlay::CommandMutationOverlay,
+    deferred::DeferredConstraintCheck, overlay::CommandMutationOverlay,
 };
 pub(crate) use uqa_execution::row_locks::publication::TransactionRowChange;
 
@@ -481,7 +481,7 @@ struct TransactionFrame {
     relation_writes: uqa_execution::cumulative::relations::RelationWrites,
     /// What this frame's commit did with its statistics changes, for the session to take over when the commit has succeeded.
     statistics_settlement: statistics::StatisticsSettlement,
-    deferred_foreign_key_checks: Vec<DeferredForeignKeyCheck>,
+    deferred_constraint_checks: Vec<DeferredConstraintCheck>,
     deferred_constraint_trigger_events:
         Vec<uqa_execution::mutation::triggers::DeferredConstraintTriggerEvent>,
     pending_listen_actions: Vec<PendingListenAction>,
@@ -549,7 +549,7 @@ struct TransactionSavepoint {
     row_changes: usize,
     statistics_changes: statistics::StatisticsChanges,
     relation_writes: uqa_execution::cumulative::relations::RelationWrites,
-    deferred_foreign_key_checks: Vec<DeferredForeignKeyCheck>,
+    deferred_constraint_checks: Vec<DeferredConstraintCheck>,
     deferred_constraint_trigger_events:
         Vec<uqa_execution::mutation::triggers::DeferredConstraintTriggerEvent>,
     pending_listen_actions: Vec<PendingListenAction>,

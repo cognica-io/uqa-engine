@@ -95,6 +95,8 @@ fn reference_key(sql: &str, catalog: &Catalog) -> EnforcedKey {
         included_columns: vec![],
         nulls_not_distinct: false,
         without_overlaps: false,
+        partition_copy: false,
+        deferrability: crate::ast::ConstraintDeferrability::NotDeferrable,
     }
     .into();
     key.keys = index.columns;

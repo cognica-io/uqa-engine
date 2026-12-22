@@ -1,0 +1,282 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE guarded (id int DEFAULT 4, active int, flag int GENERATED ALWAYS AS (active + 1) STORED)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "t"
+    },
+    {
+      "sql": "ALTER TABLE guarded ALTER COLUMN id TYPE bigint",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "change_default"
+    },
+    {
+      "sql": "ALTER TABLE guarded ALTER COLUMN flag TYPE bigint",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "change_generated"
+    },
+    {
+      "sql": "ALTER TABLE guarded ALTER COLUMN active TYPE bigint",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot alter type of a column used by a generated column",
+        "detail": "Column \"active\" is used by generated column \"flag\".",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reject"
+    },
+    {
+      "sql": "CREATE POLICY allowed ON guarded USING (id > 1)",
+      "command_tags": [
+        "CREATE POLICY"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "policy"
+    },
+    {
+      "sql": "ALTER TABLE guarded ALTER COLUMN id TYPE int",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot alter type of a column used in a policy definition",
+        "detail": "policy allowed on table guarded depends on column \"id\"",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "attempt"
+    },
+    {
+      "sql": "DROP POLICY allowed ON guarded",
+      "command_tags": [
+        "DROP POLICY"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remove"
+    },
+    {
+      "sql": "ALTER TABLE guarded ALTER COLUMN id TYPE bigint",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "same"
+    },
+    {
+      "sql": "INSERT INTO guarded(active) VALUES (11)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "repeat"
+    },
+    {
+      "sql": "SELECT id,flag,pg_typeof(flag)::text AS value_type FROM guarded",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "flag",
+            "value_type"
+          ],
+          "type_oids": [
+            20,
+            20,
+            25
+          ],
+          "rows": [
+            [
+              "4",
+              "12",
+              "bigint"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read"
+    },
+    {
+      "sql": "CREATE VIEW live AS SELECT flag FROM guarded",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "own"
+    },
+    {
+      "sql": "CREATE VIEW relay AS SELECT * FROM live",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "nested"
+    },
+    {
+      "sql": "ALTER TABLE guarded ALTER COLUMN id TYPE integer",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "unrelated"
+    },
+    {
+      "sql": "ALTER TABLE guarded ALTER COLUMN flag TYPE integer",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot alter type of a column used by a view or rule",
+        "detail": "rule _RETURN on view live depends on column \"flag\"",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT * FROM relay",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "flag"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "12"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ok"
+    }
+  ]
+}

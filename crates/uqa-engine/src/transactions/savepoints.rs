@@ -47,7 +47,7 @@ impl Engine {
         frame.lock_mark = frame.next_lock_mark;
         frame.next_lock_mark = frame.next_lock_mark.saturating_add(1);
         let row_changes = frame.row_changes.len();
-        let deferred_foreign_key_checks = frame.deferred_foreign_key_checks.clone();
+        let deferred_constraint_checks = frame.deferred_constraint_checks.clone();
         let deferred_constraint_trigger_events = frame.deferred_constraint_trigger_events.clone();
         let pending_listen_actions = frame.pending_listen_actions.clone();
         let pending_notifications = frame.pending_notifications.clone();
@@ -65,7 +65,7 @@ impl Engine {
             row_changes,
             statistics_changes: frame.statistics_changes.clone(),
             relation_writes: uqa_execution::cumulative::relations::RelationWrites::default(),
-            deferred_foreign_key_checks,
+            deferred_constraint_checks,
             deferred_constraint_trigger_events,
             pending_listen_actions,
             pending_notifications,
@@ -218,8 +218,8 @@ impl TransactionFrame {
         self.row_changes.truncate(savepoint.row_changes);
         self.statistics_changes
             .clone_from(&savepoint.statistics_changes);
-        self.deferred_foreign_key_checks
-            .clone_from(&savepoint.deferred_foreign_key_checks);
+        self.deferred_constraint_checks
+            .clone_from(&savepoint.deferred_constraint_checks);
         self.deferred_constraint_trigger_events
             .clone_from(&savepoint.deferred_constraint_trigger_events);
         self.constraint_modes

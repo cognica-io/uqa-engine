@@ -523,6 +523,7 @@ pub fn runtime_constraints(
 ) -> Result<Vec<RuntimeConstraint>, SQLError> {
     let catalog = context.catalog_read_view();
     let resolution = context.session_execution_view().relation_name_resolution();
+    let indexes = pg_catalog::catalog_index_relations(&catalog, &resolution)?;
     let mut constraints = helpers::constraints::constraint_catalog_rows(&catalog, &resolution)?
         .iter()
         .map(|constraint| {
@@ -541,7 +542,7 @@ pub fn runtime_constraints(
                 },
                 deferrable: constraint.state.deferrable(),
                 catalog_oid: constraint.catalog_oid,
-                parent_oid: constraint.parent_oid,
+                parent_oid: pg_catalog::constraint_parent_oid(&catalog, constraint, indexes),
             })
         })
         .collect::<Result<Vec<_>, SQLError>>()?;

@@ -165,6 +165,16 @@ impl DeferredOuterRewrite {
         self.expression(&mut expression.scalar, &mut expression.subqueries);
     }
 
+    pub(crate) fn input_column(
+        &self,
+        identity: &ColumnIdentity,
+    ) -> Option<crate::ast::InternalColumnRef> {
+        match &self.replacements.get(identity)?.expression.scalar {
+            ScalarExpr::InternalColumn(column) => Some(*column),
+            _ => None,
+        }
+    }
+
     pub(crate) fn expressions(&self) -> impl Iterator<Item = &ExpressionPlan> {
         self.replacements
             .values()

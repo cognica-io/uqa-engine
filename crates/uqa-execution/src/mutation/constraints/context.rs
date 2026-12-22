@@ -126,6 +126,12 @@ pub trait MutationIndexRead {
 }
 pub trait ConstraintTransactions {
     fn reservation_manager(&self) -> &crate::row_locks::RowLockManager;
+    fn defer_key_recheck(
+        &self,
+        identity: uqa_sql::catalog::constraints::ConstraintIdentity,
+        row: crate::row_locks::RowLockKey,
+        timing: uqa_sql::ast::ConstraintDeferrability,
+    ) -> Result<bool, SQLError>;
     fn foreign_key_is_deferred(&self, table: &str, key: &ForeignKey) -> Result<bool, SQLError>;
     /// Whether the checks that a change to a referenced row fires are deferred, under the constraint `derived` names when the foreign key derives one on the firing partition.
     fn referenced_key_is_deferred(

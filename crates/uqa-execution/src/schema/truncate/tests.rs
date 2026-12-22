@@ -78,11 +78,7 @@ impl TruncateAccess for Inputs {
     }
 }
 impl TruncateTriggers for Inputs {
-    fn ensure_no_pending_trigger_events(
-        &self,
-        table: &str,
-        operation: &str,
-    ) -> Result<(), SQLError> {
+    fn check_relation_use(&self, table: &str, operation: &str) -> Result<(), SQLError> {
         assert_eq!(operation, "TRUNCATE");
         self.event(format!("pending:{table}"));
         self.failure("pending")
@@ -115,6 +111,15 @@ impl TruncateStorage for Inputs {
     }
 }
 impl TruncateTransactions for Inputs {
+    fn open_targets(
+        &self,
+        _: &[String],
+    ) -> Result<crate::mutation::statement_end::RunningStatement, SQLError> {
+        Ok(crate::mutation::statement_end::enter_statement(
+            std::sync::Arc::default(),
+        ))
+    }
+
     fn transaction_depth(&self) -> usize {
         self.event("depth".into());
         self.depth.get()

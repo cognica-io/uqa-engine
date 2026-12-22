@@ -68,7 +68,7 @@ pub(super) fn resolve(
     }
     let triggers: Rc<[ResolvedTrigger]> = context
         .catalog
-        .resolve_row_triggers(table, timing, event, updated_columns)?
+        .resolve_triggers(table, timing, event, true, updated_columns)?
         .into();
     STATEMENTS.with(|statements| {
         if let Some(statement) = statements.borrow_mut().last_mut() {

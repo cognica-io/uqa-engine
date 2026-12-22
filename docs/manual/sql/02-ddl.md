@@ -726,6 +726,8 @@ A new table's columns merge with its parents' as PostgreSQL's `MergeAttributes` 
 
 `CREATE TABLE ... PARTITION OF` takes column options without types, `(b DEFAULT 5, c NOT NULL CHECK (c <> 'x'))`, each naming a column of the parent as `MergeAttributes` merges them: an option on a column the parent lacks reports `42703` `column "nocol" does not exist`, an option named twice reports `42701`, and an option's `DEFAULT` or generation expression replaces the parent's for the partition and for the partitions below it, its `NOT NULL`, `CHECK`, `PRIMARY KEY`, `UNIQUE` and `REFERENCES` clauses apply to the partition, and no notice reports the merge. A generated parent column keeps its generation: the option may give another expression of the same kind but no `DEFAULT`, identity or other kind (`42611`), and a column the parent does not generate takes no generation expression (`42611`). An identity clause on a partition's column reports `0A000` `identity columns are not supported on partitions`. 
 
+A partition key uses the collation of its column or expression unless the key declares `COLLATE`. For example, `PARTITION BY RANGE (name COLLATE "POSIX")` orders the bounds and routes rows using `"POSIX"`. The column keeps its own collation for ordinary queries. A unique index must compare each partition column using the partition key's collation. This includes the index for a primary key. `pg_partitioned_table.partcollation` stores the selected OIDs in key order. `pg_get_partkeydef` prints `COLLATE` when the selection differs from the input's collation.
+
 Each bound value is analyzed as a partition bound expression, coerced to its partition key's type in assignment context and evaluated once when the partition is created or attached, as PostgreSQL's `transformPartitionBound` does. A column reference or subquery reports `0A000`, an aggregate `42803`, a window function `42P20`, and a set-returning function `0A000`; a value with no assignment cast to the key type reports `42804` naming the key, invalid input reports the key type's input error, and a NULL range bound reports `42P17`. The stored bound holds the resulting typed constants: routing compares keys in the key type's order, a repeated list value is stored once, `pg_get_expr` spells each constant as PostgreSQL's constant deparser does for the key type, and an enum bound keeps its label identity when the label is renamed. Overlap, empty-range, default-conflict and hash modulus diagnostics name the partitions PostgreSQL names, and a row that no partition accepts reports `23514` with the failing row's partition key in DETAIL when the current role can read that key. Partition key expressions must be immutable and reference a column of the table; system columns, generated columns and constant keys report `42P17`. `HASH` keys use PostgreSQL's extended hash functions for `smallint`, `integer`, `bigint`, `text`, `name`, `varchar`, `character`, `uuid`, `date`, enum types, and domains over them, so rows reach the same remainders as in PostgreSQL; an enum key hashes its label OID, and other key types report `0A000`.
 
 ```sql execute
@@ -827,13 +829,57 @@ Missing parent NOT NULL requirements propagate through ordinary inheritance usin
 
 A key column or included column that is a system column reports `0A000`, `index creation on system columns is not supported`, after the key's other checks, as does `CREATE INDEX` over a system column, in a key, an included column, a key expression or the predicate. A key or index key over `xmin`, `xmax`, `cmin` or `cmax` reports `42704`, `data type xid has no default operator class for access method "btree"`, with a hint, when its attributes are resolved.
 
+When you add a primary key or unique constraint to a partitioned table, each existing partition can supply a matching constraint index. For example, a child with a `UNIQUE (id)` constraint can provide the index for a new parent `PRIMARY KEY (id)`. Its original constraint remains unique and retains its name. Each parent index needs a separate child index. When you attach a table with `ATTACH PARTITION`, the child constraint must also have the same kind as its parent.
+
+For an attached key or foreign key, `pg_constraint.conparentid` identifies the constraint on the immediate parent. The child reports `conislocal = false` and `coninhcount = 1`. Detaching the partition clears that link and makes the constraint local. A constraint created as a partition copy keeps `connoinherit = false` after detachment. An existing constraint retains its original inheritance policy.
+
 A primary key or unique constraint of a partitioned table must hold every column of the partition key among its key columns, because each partition enforces the key with an index of its own; included columns do not count. A key that lacks one reports `0A000`, `unique constraint on partitioned table must include all partitioning columns`, with the detail `PRIMARY KEY constraint on table "t" lacks column "a" which is part of the partition key.`. A partition key that is an expression reports `unsupported PRIMARY KEY constraint with partition key definition`, and a `WITHOUT OVERLAPS` period that is a partition key column `cannot match partition key to index on column "valid_at" using non-equal operator "&&"`. The same rule holds for a unique index, which the errors call a `UNIQUE` constraint, and for every partitioned table that builds an index for the key: `ALTER TABLE ... ADD PRIMARY KEY` and `ADD UNIQUE`, `CREATE UNIQUE INDEX`, `CREATE TABLE ... PARTITION OF` and `ATTACH PARTITION` check each partitioned partition against its own partition key, each partition after its parent with siblings in partition bound order, and name the partition that fails. A partition that already has an equivalent key, or a matching unique index for a unique index, adopts it and is not checked again, nor are the partitions below it. A partition that would receive a primary key beside one it declares or already has reports `42P16`.
 
 ```sql
 CREATE TABLE readings (sensor_id INTEGER, taken_on DATE, value NUMERIC, PRIMARY KEY (sensor_id, taken_on)) PARTITION BY RANGE (taken_on);
 ```
 
-Adding a key or a unique index to a table that has rows builds its index from them. A repeated key reports `23505`, `could not create unique index "t_a_key"`, with the detail `Key (a)=(1) is duplicated.`; for a partitioned table the index named is that of the leaf partition holding the rows, and the leaves are built in partition order. The B-tree build reports the first equal pair it compares, using the spelling of the left operand. This can differ from the first repetition in heap order when sorting an unordered input. A row with a NULL key field participates in sorting and can violate uniqueness only with `NULLS NOT DISTINCT`. `ALTER TABLE ... ADD PRIMARY KEY` verifies the NOT NULL constraints of the key's columns after it has built the index, so a repeated key is reported before a NULL, which reports `23502`, `column "a" of relation "t" contains null values`. `ATTACH PARTITION` builds the indexes of the attached table before it checks its rows against the partition constraint and the inherited foreign keys.
+Adding a key by column name or creating a unique index builds the index from existing rows. A repeated key reports `23505`, `could not create unique index "t_a_key"`, with the detail `Key (a)=(1) is duplicated.` For a partitioned table, the error names the index of the leaf containing the rows. The build processes leaves in partition order. The B-tree build reports the first equal pair it compares, using the spelling of the left operand. This can differ from the first repetition in heap order when sorting an unordered input. A row with a NULL key field participates in sorting and can violate uniqueness only with `NULLS NOT DISTINCT`. `ALTER TABLE ... ADD PRIMARY KEY` verifies the NOT NULL constraints of the key's columns after it has built the index, so a repeated key is reported before a NULL, which reports `23502`, `column "a" of relation "t" contains null values`. `ATTACH PARTITION` builds the indexes of the attached table before it checks its rows against the partition constraint and the inherited foreign keys.
+
+### Defer a key check
+
+Declare a column or table `UNIQUE` or `PRIMARY KEY` constraint as `DEFERRABLE` to allow `SET CONSTRAINTS constraint_name DEFERRED` and `SET CONSTRAINTS constraint_name IMMEDIATE`. The name identifies the constraint. Use `ALL` to change all deferrable constraints in the transaction.
+
+Inspect `pg_constraint.condeferrable` and `pg_constraint.condeferred` for the declared mode. The enforcing index reports `pg_index.indimmediate` as false for either deferrable mode.
+
+By default, a unique or primary key is checked as each row changes. A deferrable key in immediate mode is checked at the end of the statement, so an update can swap two keys. `INITIALLY DEFERRED` starts each transaction in deferred mode. Switching to `IMMEDIATE` checks pending changes straight away. Otherwise the check runs at commit.
+
+A remaining duplicate raises `23505`. A primary key still requires a non-null value in every row. A foreign key needs an immediate unique key covering each referenced column exactly once. Their order may differ. Repeating a referenced column or naming a set without a matching unique key raises `42830`. A matching deferrable key alone raises `55000`. A deferrable key cannot serve as the arbiter for `ON CONFLICT`.
+
+```sql execute
+CREATE TABLE shifts (employee integer PRIMARY KEY, slot integer CONSTRAINT one_per_slot UNIQUE DEFERRABLE);
+INSERT INTO shifts VALUES (10, 1), (20, 2);
+UPDATE shifts SET slot = 3 - slot;
+BEGIN;
+SET CONSTRAINTS one_per_slot DEFERRED;
+UPDATE shifts SET slot = 1 WHERE employee = 10;
+UPDATE shifts SET slot = 2 WHERE employee = 20;
+SET CONSTRAINTS one_per_slot IMMEDIATE;
+COMMIT;
+```
+
+### Use an existing index for a key
+
+Use `ALTER TABLE table_name ADD [CONSTRAINT constraint_name] PRIMARY KEY USING INDEX index_name` or `ALTER TABLE table_name ADD [CONSTRAINT constraint_name] UNIQUE USING INDEX index_name`. The arguments are identifiers. The index must belong to the target table. Give its local name even when the table name includes a schema.
+
+The index becomes the enforcing index for the constraint. A different constraint name renames the index and produces a notice. Omitting the constraint name keeps the index name. The index retains its OID, storage, included columns and existing foreign key references. Dropping the constraint removes its index. Renaming the index also renames its constraint. Two transactions can rename different constraint indexes on the same table independently. A primary key requires non-null key columns. The command adds any missing NOT NULL constraints and checks the existing rows.
+
+The index must be a valid unique B-tree over plain columns with the default operator classes, collations, sort directions and null ordering. A partial index, an expression index or an index owned by another constraint is ineligible. A repeated key column raises `42701` before the rename notice. A unique constraint can retain `NULLS NOT DISTINCT`. A primary key rejects it with `42P16`. A partitioned table rejects `USING INDEX` with `0A000`.
+
+```sql execute
+CREATE TABLE parcel (id integer, destination text);
+INSERT INTO parcel VALUES (1, 'Seoul');
+CREATE UNIQUE INDEX parcel_id ON parcel (id) INCLUDE (destination);
+ALTER TABLE parcel ADD CONSTRAINT parcel_pkey PRIMARY KEY USING INDEX parcel_id;
+SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint
+WHERE conrelid = 'parcel'::regclass AND contype = 'p';
+DROP TABLE parcel;
+```
 
 ## Check constraints
 
@@ -1080,9 +1126,13 @@ SELECT to_regprocedure('removed_amount_reader()') IS NULL AS reader_removed,
 
 A `USING` expression can qualify a column with the table and schema being altered. In `ALTER TABLE sales.items ALTER COLUMN qty TYPE bigint USING sales.items.qty + 1`, the expression reads the original value of `qty` in `sales.items`, even if another schema earlier in the search path also contains a table named `items`.
 
+A type change, including a change of collation, checks dependencies on the target column. A view, rewrite rule, trigger condition, `UPDATE OF` column list, policy, SQL-standard routine body or another column's generation expression that uses the column prevents the change with `0A000`. The detail identifies the dependent object. The column's own default stays subject to conversion to its new type.
+
 Multiple `ALTER COLUMN ... TYPE` actions in one statement evaluate every analyzed transform against the same original typed row, in written order within the type-change actions. A transform can read a column dropped by that statement, but cannot read a newly added column. Repeated actions on a column retain PostgreSQL's original-type check: a second action after an actual type change reports `0A000`, while repeated same-type transforms each read the original value. Added defaults follow type transforms for each row, and stored generation expressions use the completed replacement row. Successful rewrites publish the complete relation replacement; self-modifying `USING` callbacks do not add rows to that relation's captured input. A callback's committed changes to a descendant that has not yet been rewritten enter that descendant's input, while rolled-back changes do not.
 
 Recursive type changes lock and process each descendant once, including a relation reached through multiple inheritance paths. Each child's transform binds to that child's original columns, so different physical column layouts preserve the referenced values. `ONLY` on a relation with descendants and a changed column inherited from an outside parent report `42P16`; partition-key checks also apply to descendants. Original inputs, replacement rows and callback-change identities spill to encrypted temporary storage under one statement allowance instead of retaining complete row or identity vectors.
+
+Affected CHECK expressions, expression keys and partial-index predicates derive their input collations from the final column declarations. An explicit `COLLATE` in an expression still governs that expression. For example, `ALTER TABLE accounts ALTER COLUMN name TYPE text COLLATE pg_unicode_fast` fails with `23505` if an existing unique index on `lower(name)` would give two rows the same key. A validated CHECK that fails on an existing row raises `23514`. A `NOT VALID` check keeps its validation status and uses the new binding on subsequent writes. A successful change returns the `ALTER TABLE` command tag without rows.
 
 Validation checks each replacement row's validated NOT NULL and CHECK constraints before checking keys across the complete replacement relation. Rebuilt validated foreign keys involving changed columns are checked against the completed relations, whatever the replication role; unrelated foreign keys and `NOT VALID` constraints are not revalidated. A row may take a key value that another row gives up; a repeated key reports `23505`, `could not create unique index "t_pkey"`, with the detail `Key (id)=(0) is duplicated.`, and a primary key column left NULL reports its NOT NULL violation. A row whose integer primary key changes moves to the identity its new key names. Adding a stored generated column and changing its expression validate the same way, including when combined with a virtual-column type change. Built-in ranges can be rewritten to their paired multirange with `USING multirange(column)` while retaining `WITHOUT OVERLAPS`; changing one side of an existing `PERIOD` relationship to an incompatible range identity is rejected with PostgreSQL 18 datatype-mismatch SQLSTATE `42804`. Schema, rows and index changes share the enclosing statement and transaction rollback boundary and persist across reopen on durable providers.
 
@@ -1849,6 +1899,8 @@ DROP SEQUENCE routine_drop_sequence_moved CASCADE;
 ## Catalog dependencies
 
 `pg_depend` records what each user object depends on, as PostgreSQL records it when the object is created: its schema, the types of its columns, arguments and results, its row type and array type, inheritance parents and partitioned parents, a sequence's owning column, and for constraints, column defaults, generation expressions, index keys and predicates, triggers, rules, views and SQL-standard routine bodies, the columns, types, routines and relations their expressions use. The dependency type tells what a drop does: an object that another references normally (`n`) is removed only by `CASCADE`; one that goes with it automatically (`a`), is part of it (`i`), or belongs to a partitioned parent (`P`, `S`) is removed with it. Dependencies on built-in objects, which cannot be dropped, are not recorded. `pg_shdepend` records the roles each object depends on: its owner (`o`) and every role its privileges name as a grantee or grantor (`a`), including the columns of a relation, and a role membership's grantor. `pg_describe_object(classid, objid, objsubid)` names an object as the dependency reports do, and returns `NULL` for an object that does not exist.
+
+A rule that reads a table's system column records the column's negative attribute number in `pg_depend.refobjsubid`. For example, selecting `s.tableoid` from a table aliased as `s` records the attribute number of `tableoid`. If the query instead gives a declared field the alias `tableoid`, the rule depends on that field's positive attribute number. Renaming the field preserves that number. Reopening the database and restoring either a full or an incremental backup preserve both kinds of references.
 
 ```sql execute
 CREATE TYPE catalog_mood AS ENUM ('calm', 'busy');

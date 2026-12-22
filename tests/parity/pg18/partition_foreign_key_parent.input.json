@@ -1,0 +1,68 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "fk0",
+      "sql": "CREATE TABLE pk (a integer PRIMARY KEY) PARTITION BY RANGE (a)"
+    },
+    {
+      "id": "fk1",
+      "sql": "CREATE TABLE pk1 PARTITION OF pk FOR VALUES FROM (0) TO (10)"
+    },
+    {
+      "id": "fk2",
+      "sql": "CREATE TABLE pk2 PARTITION OF pk FOR VALUES FROM (10) TO (20) PARTITION BY RANGE (a)"
+    },
+    {
+      "id": "fk3",
+      "sql": "CREATE TABLE pk21 PARTITION OF pk2 FOR VALUES FROM (10) TO (15)"
+    },
+    {
+      "id": "fk4",
+      "sql": "CREATE TABLE fk (a integer, b integer) PARTITION BY RANGE (b)"
+    },
+    {
+      "id": "fk5",
+      "sql": "CREATE TABLE fk1 PARTITION OF fk FOR VALUES FROM (0) TO (10)"
+    },
+    {
+      "id": "fk6",
+      "sql": "CREATE TABLE fk2 PARTITION OF fk FOR VALUES FROM (10) TO (20)"
+    },
+    {
+      "id": "fk7",
+      "sql": "ALTER TABLE fk ADD FOREIGN KEY (a) REFERENCES pk NOT VALID"
+    },
+    {
+      "id": "inherited",
+      "sql": "SELECT c.conname, c.confrelid::regclass::text AS frel, p.conname AS parent, p.conrelid::regclass::text AS owner_relation, c.conislocal, c.coninhcount, c.connoinherit, c.convalidated FROM pg_constraint c LEFT JOIN pg_constraint p ON p.oid=c.conparentid WHERE c.contype='f' AND c.conrelid='fk1'::regclass ORDER BY 1"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER TABLE fk RENAME CONSTRAINT fk_a_fkey_1 TO renamed_derived"
+    },
+    {
+      "id": "detach",
+      "sql": "ALTER TABLE fk DETACH PARTITION fk1"
+    },
+    {
+      "id": "detached",
+      "sql": "SELECT c.conname, c.confrelid::regclass::text AS frel, p.conname AS parent, p.conrelid::regclass::text AS owner_relation, c.conislocal, c.coninhcount, c.connoinherit, c.convalidated FROM pg_constraint c LEFT JOIN pg_constraint p ON p.oid=c.conparentid WHERE c.contype='f' AND c.conrelid='fk1'::regclass ORDER BY 1"
+    },
+    {
+      "id": "attach",
+      "sql": "ALTER TABLE fk ATTACH PARTITION fk1 FOR VALUES FROM (0) TO (10)"
+    },
+    {
+      "id": "attached",
+      "sql": "SELECT c.conname, c.confrelid::regclass::text AS frel, p.conname AS parent, p.conrelid::regclass::text AS owner_relation, c.conislocal, c.coninhcount, c.connoinherit, c.convalidated FROM pg_constraint c LEFT JOIN pg_constraint p ON p.oid=c.conparentid WHERE c.contype='f' AND c.conrelid='fk1'::regclass ORDER BY 1"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT c.conname, c.confrelid::regclass::text AS frel, p.conname AS parent, p.conrelid::regclass::text AS owner_relation, c.conislocal, c.coninhcount, c.connoinherit, c.convalidated FROM pg_constraint c LEFT JOIN pg_constraint p ON p.oid=c.conparentid WHERE c.contype='f' AND c.conrelid='fk1'::regclass ORDER BY 1"
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE inventory (code text COLLATE \"C\", detail text COLLATE \"C\")"
+    },
+    {
+      "id": "existing",
+      "sql": "INSERT INTO inventory VALUES(chr(192),chr(192))"
+    },
+    {
+      "id": "check",
+      "sql": "ALTER TABLE inventory ADD CONSTRAINT lower_name CHECK (code=lower(code)) NOT VALID"
+    },
+    {
+      "id": "explicit",
+      "sql": "ALTER TABLE inventory ADD CONSTRAINT fixed CHECK (detail=lower(detail COLLATE \"C\"))"
+    },
+    {
+      "id": "index",
+      "sql": "CREATE UNIQUE INDEX fixed_key ON inventory (lower(code COLLATE \"C\"))"
+    },
+    {
+      "id": "both",
+      "sql": "ALTER TABLE inventory ALTER COLUMN code TYPE text COLLATE pg_unicode_fast, ALTER COLUMN detail TYPE text COLLATE pg_unicode_fast"
+    },
+    {
+      "id": "accepted",
+      "sql": "INSERT INTO inventory VALUES(chr(224),chr(192))"
+    },
+    {
+      "id": "reject",
+      "sql": "INSERT INTO inventory VALUES(chr(193),chr(192))"
+    },
+    {
+      "id": "inspect",
+      "sql": "SELECT conname::text, convalidated FROM pg_constraint WHERE conrelid='inventory'::regclass ORDER BY 1"
+    },
+    {
+      "id": "unchanged",
+      "sql": "SELECT lower(code) AS name,detail FROM inventory ORDER BY 1,2"
+    },
+    {
+      "id": "validate",
+      "sql": "ALTER TABLE inventory VALIDATE CONSTRAINT lower_name"
+    },
+    {
+      "id": "reopen",
+      "sql": "INSERT INTO inventory VALUES(chr(194),chr(192))"
+    },
+    {
+      "id": "change",
+      "sql": "UPDATE inventory SET code=chr(195) WHERE code=chr(192)"
+    },
+    {
+      "id": "del",
+      "sql": "DELETE FROM inventory WHERE code=chr(192)"
+    },
+    {
+      "id": "valid",
+      "sql": "ALTER TABLE inventory VALIDATE CONSTRAINT lower_name"
+    }
+  ]
+}

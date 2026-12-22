@@ -1,0 +1,104 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "d0",
+      "sql": "CREATE COLLATION ci (provider=icu, locale='und-u-ks-level2', deterministic=false)"
+    },
+    {
+      "id": "d1",
+      "sql": "CREATE TABLE plain(k text, v int)"
+    },
+    {
+      "id": "d2",
+      "sql": "INSERT INTO plain VALUES ('ABC',1),('abc',2),('X',3),('x',4),('p',5),('\u00e4',6)"
+    },
+    {
+      "id": "d3",
+      "sql": "CREATE TABLE typed(k text COLLATE ci, v int)"
+    },
+    {
+      "id": "d4",
+      "sql": "INSERT INTO typed SELECT * FROM plain"
+    },
+    {
+      "id": "ds0",
+      "sql": "SELECT DISTINCT k COLLATE ci FROM plain ORDER BY 1"
+    },
+    {
+      "id": "ds1",
+      "sql": "SELECT k,v,rank() OVER(ORDER BY k COLLATE ci),count(*) OVER(PARTITION BY k COLLATE ci) FROM plain ORDER BY v"
+    },
+    {
+      "id": "ds2",
+      "sql": "SELECT k,v,rank() OVER(ORDER BY k),count(*) OVER(PARTITION BY k) FROM typed ORDER BY v"
+    },
+    {
+      "id": "ds3",
+      "sql": "SELECT count(*) FROM (SELECT k COLLATE ci AS key FROM plain UNION SELECT k FROM typed) f"
+    },
+    {
+      "id": "ds4",
+      "sql": "SELECT count(*) FROM (SELECT k COLLATE ci AS key FROM plain INTERSECT SELECT k FROM typed WHERE v IN (1,4)) f"
+    },
+    {
+      "id": "ds5",
+      "sql": "SELECT count(*) FROM (SELECT k COLLATE ci AS key FROM plain EXCEPT SELECT k FROM typed WHERE v IN (1,4)) f"
+    },
+    {
+      "id": "ds6",
+      "sql": "WITH RECURSIVE r(k) AS (SELECT k COLLATE ci FROM plain UNION SELECT k FROM r WHERE false) SELECT count(*) FROM r"
+    },
+    {
+      "id": "ds7",
+      "sql": "SELECT count(*) FROM (SELECT DISTINCT k COLLATE ci FROM plain UNION ALL SELECT DISTINCT k FROM typed) q"
+    },
+    {
+      "id": "ds8",
+      "sql": "SELECT k COLLATE ci FROM plain ORDER BY 1 OFFSET 1 FETCH FIRST 1 ROW WITH TIES"
+    },
+    {
+      "id": "ds9",
+      "sql": "SELECT k COLLATE ci FROM plain GROUP BY 1 ORDER BY 1 FETCH FIRST 2 ROWS WITH TIES"
+    },
+    {
+      "id": "reopen",
+      "sql": "SET work_mem='64kB'"
+    },
+    {
+      "id": "ds11",
+      "sql": "CREATE TABLE spill(k text COLLATE ci, n integer)"
+    },
+    {
+      "id": "ds12",
+      "sql": "INSERT INTO spill SELECT (CASE WHEN id%2=1 THEN 'A' ELSE 'a' END) || (id/2)::text || repeat('b',32),id FROM generate_series(0,1999) id"
+    },
+    {
+      "id": "ds13",
+      "sql": "SELECT COUNT(*) FROM (SELECT DISTINCT k FROM spill) q"
+    },
+    {
+      "id": "ds14",
+      "sql": "SELECT COUNT(*) FROM (SELECT DISTINCT ON(k) n FROM spill ORDER BY k,n) q"
+    },
+    {
+      "id": "ds15",
+      "sql": "SELECT COUNT(*) FROM (SELECT k FROM spill GROUP BY k HAVING count(*)=2) q"
+    },
+    {
+      "id": "ds16",
+      "sql": "SELECT count(*) FROM (SELECT DISTINCT k COLLATE \"C\" FROM spill) q"
+    },
+    {
+      "id": "ds17",
+      "sql": "SELECT DISTINCT k COLLATE ci AS key, (v/10)::text FROM plain ORDER BY 1,2"
+    },
+    {
+      "id": "ds18",
+      "sql": "SELECT k COLLATE ci, row_number() OVER (PARTITION BY k COLLATE ci ORDER BY v) FROM plain ORDER BY v"
+    }
+  ]
+}

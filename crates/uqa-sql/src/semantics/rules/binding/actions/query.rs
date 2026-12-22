@@ -368,10 +368,10 @@ impl VariableResolver for RuleQueryResolver {
         let production = SyntaxProduction::new(*control);
         let expression = match reference {
             RewriteReference::Name(name) | RewriteReference::WholeRow(name) => {
-                let new = name.eq_ignore_ascii_case("new");
-                if !new && !name.eq_ignore_ascii_case("old") {
+                let Some(input) = crate::catalog::events::TriggerInput::resolve(name) else {
                     return Ok(None);
-                }
+                };
+                let new = input == crate::catalog::events::TriggerInput::New;
                 let mut items = production.vector(self.columns.len())?;
                 for (name, expression) in &self.columns {
                     let expression = if new {
@@ -388,17 +388,27 @@ impl VariableResolver for RuleQueryResolver {
                 }
             }
             RewriteReference::Qualified { qualifier, column } => {
-                let expression = if qualifier.eq_ignore_ascii_case("new") {
+                let Some(input) = crate::catalog::events::TriggerInput::resolve(qualifier) else {
+                    return Ok(None);
+                };
+                let expression = if input == crate::catalog::events::TriggerInput::New {
                     self.columns
                         .iter()
                         .find(|(name, _)| name == column)
                         .map(|(_, value)| value.as_ref().map_err(Clone::clone))
                         .transpose()?
-                } else if qualifier.eq_ignore_ascii_case("old") {
-                    self.old.get(column)
                 } else {
-                    return Ok(None);
+                    self.old.get(column)
                 };
+                if expression.is_none()
+                    && crate::schema::columns::SystemAttribute::row_attribute(column).is_some()
+                {
+                    if let Some(original) = self.old.get(column) {
+                        let expr = production.copy(original)?;
+                        return Ok(Some(production.finish(expr)?));
+                    }
+                    return resolver::SystemInputs::Insert.expression(column, control);
+                }
                 production
                     .copy(expression.ok_or_else(|| {
                         SQLError::UnknownColumn(format!("{qualifier}.{column}"))
@@ -423,45 +433,14 @@ impl VariableResolver for RuleQueryResolver {
         Ok(None)
     }
     fn rewrite_name(&mut self, name: &str) -> Result<Option<Expr>, SQLError> {
-        let items = if name.eq_ignore_ascii_case("new") {
-            self.columns
-                .iter()
-                .map(|(_, expression)| expression.clone())
-                .collect::<Result<Vec<_>, _>>()?
-        } else if name.eq_ignore_ascii_case("old") {
-            self.columns
-                .iter()
-                .map(|(name, _)| self.old[name].clone())
-                .collect()
-        } else {
-            return Ok(None);
-        };
-        Ok(Some(Expr::Cast {
-            implicit: true,
-            expr: Box::new(Expr::Row(items)),
-            ty: self.table.clone(),
-        }))
+        self.rewrite_uncontrolled(crate::plpgsql::RewriteReference::Name(name))
     }
     fn rewrite_qualified(
         &mut self,
         qualifier: &str,
         column: &str,
     ) -> Result<Option<Expr>, SQLError> {
-        if qualifier.eq_ignore_ascii_case("new") {
-            self.columns
-                .iter()
-                .find(|(name, _)| name == column)
-                .map(|(_, expression)| expression.clone().map(Some))
-                .unwrap_or_else(|| Err(SQLError::UnknownColumn(format!("{qualifier}.{column}"))))
-        } else if qualifier.eq_ignore_ascii_case("old") {
-            self.old
-                .get(column)
-                .cloned()
-                .map(Some)
-                .ok_or_else(|| SQLError::UnknownColumn(format!("{qualifier}.{column}")))
-        } else {
-            Ok(None)
-        }
+        self.rewrite_uncontrolled(crate::plpgsql::RewriteReference::Qualified { qualifier, column })
     }
     fn rewrite_qualified_whole_row(&mut self, qualifier: &str) -> Result<Option<Expr>, SQLError> {
         self.rewrite_name(qualifier)
@@ -469,6 +448,18 @@ impl VariableResolver for RuleQueryResolver {
 }
 
 impl RuleQueryResolver {
+    fn rewrite_uncontrolled(
+        &mut self,
+        reference: crate::plpgsql::RewriteReference<'_>,
+    ) -> Result<Option<Expr>, SQLError> {
+        Ok(self
+            .rewrite_with_control(
+                reference,
+                &uqa_core::memory::ProductionControl::uncontrolled(),
+            )?
+            .map(|value| value.into_uncontrolled().expect("ordinary rule input")))
+    }
+
     /// Describe the source positions referenced by an action and its condition before planner pruning.
     pub fn input_columns(
         &self,

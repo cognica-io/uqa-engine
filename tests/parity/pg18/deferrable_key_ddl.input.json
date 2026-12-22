@@ -1,0 +1,96 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "t",
+      "sql": "CREATE TABLE q(a int,b int,CONSTRAINT uniq UNIQUE(a,b) DEFERRABLE INITIALLY IMMEDIATE)"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO q VALUES (1,2),(2,2),(null,2),(null,2)"
+    },
+    {
+      "id": "update",
+      "sql": "UPDATE q SET a=3-a"
+    },
+    {
+      "id": "dup",
+      "sql": "INSERT INTO q VALUES(5,6),(5,6)"
+    },
+    {
+      "id": "flags",
+      "sql": "SELECT constraint_name,is_deferrable,initially_deferred FROM information_schema.table_constraints WHERE table_name='q' ORDER BY 1"
+    },
+    {
+      "id": "t0",
+      "sql": "CREATE TABLE tmp (i int, k int)"
+    },
+    {
+      "id": "ins",
+      "sql": "INSERT INTO tmp VALUES(1,2),(2,3)"
+    },
+    {
+      "id": "pk",
+      "sql": "ALTER TABLE tmp ADD CONSTRAINT abc PRIMARY KEY(i) DEFERRABLE INITIALLY DEFERRED"
+    },
+    {
+      "id": "index",
+      "sql": "CREATE UNIQUE INDEX byk ON tmp(k)"
+    },
+    {
+      "id": "uk",
+      "sql": "ALTER TABLE tmp ADD CONSTRAINT adopted UNIQUE USING INDEX byk DEFERRABLE"
+    },
+    {
+      "id": "col",
+      "sql": "ALTER TABLE tmp ADD COLUMN other int UNIQUE DEFERRABLE"
+    },
+    {
+      "id": "b",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "del",
+      "sql": "DELETE FROM tmp WHERE i=2"
+    },
+    {
+      "id": "new",
+      "sql": "INSERT INTO tmp VALUES(1,4,5)"
+    },
+    {
+      "id": "try",
+      "sql": "SET CONSTRAINTS abc IMMEDIATE"
+    },
+    {
+      "id": "rb",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT conname::text,condeferrable,condeferred,pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='tmp'::regclass ORDER BY 1"
+    },
+    {
+      "id": "swap",
+      "sql": "UPDATE tmp SET i=3-i,k=5-k"
+    },
+    {
+      "id": "select",
+      "sql": "SELECT i,k FROM tmp ORDER BY 1"
+    },
+    {
+      "id": "disable",
+      "sql": "ALTER TABLE tmp ALTER CONSTRAINT abc NOT DEFERRABLE"
+    },
+    {
+      "id": "drop",
+      "sql": "ALTER TABLE tmp DROP CONSTRAINT abc"
+    },
+    {
+      "id": "after",
+      "sql": "INSERT INTO tmp(i,k) VALUES(2,6)"
+    }
+  ]
+}

@@ -168,6 +168,39 @@ impl DependencyBuilder<'_> {
     }
 
     /// A rule goes with its relation, and depends normally on what its actions and qualification use. The `OLD` and `NEW` entries of a data-changing action's range table reference the relation too.
+    fn collect_rule_references(
+        &self,
+        dependencies: &uqa_sql::catalog::events::RuleDependencies,
+        references: &mut References,
+    ) {
+        for referenced in &dependencies.relations {
+            if let Some(oid) = self.objects.relation_oid(referenced) {
+                references.add_relation(oid);
+            }
+        }
+        for column in &dependencies.columns {
+            let Some(oid) = self.objects.relation_oid(&column.relation) else {
+                continue;
+            };
+            if let Some(number) = self
+                .objects
+                .relation(oid)
+                .and_then(|relation| relation.column_number(&column.column))
+            {
+                references.add_column(oid, number);
+            }
+        }
+        for routine in &dependencies.routines {
+            if let Some(oid) = routine
+                .object_id
+                .as_ref()
+                .and_then(|object_id| self.objects.routine_oid(object_id))
+            {
+                references.add_routine(oid);
+            }
+        }
+    }
+
     pub(super) fn record_rules(&mut self) -> Result<(), SQLError> {
         for rule in self.catalog.rules() {
             let definition = &rule.definition;
@@ -203,48 +236,27 @@ impl DependencyBuilder<'_> {
                 references.add_relation(relation);
             }
             if let Some(dependencies) = &rule.dependencies {
-                for referenced in &dependencies.relations {
-                    if let Some(oid) = self.objects.relation_oid(referenced) {
-                        references.add_relation(oid);
-                    }
-                }
-                for column in &dependencies.columns {
-                    let Some(oid) = self.objects.relation_oid(&column.relation) else {
-                        continue;
-                    };
-                    if let Some(number) = self
-                        .objects
-                        .relation(oid)
-                        .and_then(|relation| relation.column_number(&column.column))
-                    {
-                        references.add_column(oid, number);
-                    }
-                }
-                for routine in &dependencies.routines {
-                    if let Some(oid) = routine
-                        .object_id
-                        .as_ref()
-                        .and_then(|object_id| self.objects.routine_oid(object_id))
-                    {
-                        references.add_routine(oid);
-                    }
-                }
+                self.collect_rule_references(dependencies, &mut references);
             }
             let expressions = self.expressions();
             let mut types = Vec::new();
             let table = self.relation_object(relation)?;
             let transitions = super::composite_fields::transition_schema(&table.columns);
+            for address in uqa_sql::catalog::events::native::dependencies::rule_attributes(
+                &rule,
+                self.catalog,
+                self.context.routines,
+                &self.field_binding_context(),
+                &transitions,
+                |name, attribute| {
+                    if let Some(oid) = self.objects.relation_oid_by_name(name) {
+                        references.add_column(oid, i32::from(attribute as i16));
+                    }
+                },
+            )? {
+                references.add(address);
+            }
             for action in &definition.actions {
-                for address in
-                    uqa_sql::binding::composite_dependencies::statement_composite_dependencies(
-                        self.context.routines,
-                        action,
-                        &self.field_binding_context(),
-                        &transitions,
-                    )?
-                {
-                    references.add(address);
-                }
                 types.extend(uqa_sql::catalog::stored_ast::stored_statement_type_names(
                     action,
                 )?);

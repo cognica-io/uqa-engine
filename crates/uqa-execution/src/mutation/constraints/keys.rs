@@ -9,7 +9,7 @@ use super::{
     dml_storage_error, missing_document_error, ConstraintContext, DocId, Document,
     EnforcedKeyExecution, SQLError, TableKeyConstraint, Value,
 };
-use crate::mutation::staging::UpdatePlacement;
+use crate::mutation::{referential::checks::RowConstraintCheck, staging::UpdatePlacement};
 use sha2::{Digest, Sha256};
 use uqa_sql::semantics::period::{period_ranges, period_values_overlap};
 
@@ -99,6 +99,19 @@ pub(crate) fn validate_period_exclusion(
     let Some(other) = overlapping_row(context, table, key, document, ignored)? else {
         return Ok(());
     };
+    Err(period_violation(
+        context, table, key, document, &other, building,
+    )?)
+}
+
+fn period_violation(
+    context: ConstraintContext<'_>,
+    table: &str,
+    key: &uqa_sql::catalog::index::EnforcedKey,
+    document: &Document,
+    other: &Document,
+    building: bool,
+) -> Result<SQLError, SQLError> {
     let name = key
         .name
         .as_deref()
@@ -123,9 +136,9 @@ pub(crate) fn validate_period_exclusion(
         )
     };
     let detail = describe(document)?
-        .zip(describe(&other)?)
+        .zip(describe(other)?)
         .map(|(candidate, other)| format!("Key {candidate} conflicts with {other_key} {other}."));
-    Err(SQLError::Diagnostic {
+    Ok(SQLError::Diagnostic {
         sqlstate: "23P01".into(),
         message,
         detail,
@@ -366,7 +379,7 @@ pub fn validate_key_constraints_with_previous(
 ) -> Result<(), SQLError> {
     let checks = KeyChecks::prepare(context, table, document)?;
     let update = previous.map(|row| UpdatePlacement::same_page(checks.inputs_unchanged(row)));
-    checks.validate(ignored_doc_id, update)
+    checks.validate(ignored_doc_id, update, None).map(drop)
 }
 
 /// Retain one set of index definitions for both the heap decision and the
@@ -422,7 +435,9 @@ impl<'a> KeyChecks<'a> {
         self,
         ignored_doc_id: Option<DocId>,
         update: Option<UpdatePlacement>,
-    ) -> Result<(), SQLError> {
+        inserted: Option<DocId>,
+    ) -> Result<Vec<RowConstraintCheck>, SQLError> {
+        let mut rechecks = Vec::new();
         let retain_entries = update == Some(UpdatePlacement::HeapOnly);
         let Self {
             context,
@@ -436,40 +451,19 @@ impl<'a> KeyChecks<'a> {
             if retain_entries && !constraint.without_overlaps {
                 continue;
             }
-            let Some(values) = constraint.values(context, table, document)? else {
-                continue;
-            };
-            if constraint.without_overlaps {
-                validate_period_exclusion(
-                    context,
-                    table,
-                    &constraint,
-                    document,
-                    ignored_doc_id,
-                    false,
-                )?;
-                continue;
-            }
-            let Some(conflict_id) =
-                constraint.find_conflict(context, table, &values, ignored_doc_id)?
+            let Some(conflict) =
+                key_conflict(context, table, &constraint, document, ignored_doc_id)?
             else {
                 continue;
             };
-            if ignored_doc_id == Some(conflict_id) {
-                continue;
+            if let Some(row) = inserted.filter(|_| constraint.deferrability.is_deferrable()) {
+                let identity = constraint.catalog_identity.ok_or_else(|| {
+                    SQLError::Internal("deferrable constraint has no catalog identity".into())
+                })?;
+                rechecks.push(RowConstraintCheck::unique(table, row, identity)?);
+            } else {
+                return Err(conflict.violation(context, table, &constraint, document)?);
             }
-            let name = constraint.name.as_deref().unwrap_or("<unnamed>");
-            return Err(SQLError::Diagnostic {
-                sqlstate: "23505".into(),
-                message: format!("duplicate key value violates unique constraint \"{name}\""),
-                detail: super::diagnostics::unique_key_detail(
-                    context,
-                    table,
-                    &constraint,
-                    &values,
-                )?,
-                hint: None,
-            });
         }
         if !retain_entries {
             indexes.validate_key_comparisons(
@@ -483,6 +477,107 @@ impl<'a> KeyChecks<'a> {
                 },
             )?;
         }
-        Ok(())
+        Ok(rechecks)
     }
+}
+
+enum KeyConflict {
+    Unique(Vec<Value>),
+    Period(Document),
+}
+
+impl KeyConflict {
+    fn violation(
+        self,
+        context: ConstraintContext<'_>,
+        table: &str,
+        key: &uqa_sql::catalog::index::EnforcedKey,
+        document: &Document,
+    ) -> Result<SQLError, SQLError> {
+        match self {
+            Self::Period(other) => period_violation(context, table, key, document, &other, false),
+            Self::Unique(values) => {
+                let name = key
+                    .name
+                    .as_deref()
+                    .ok_or_else(|| SQLError::Internal("unique index has no name".into()))?;
+                Ok(SQLError::Diagnostic {
+                    sqlstate: "23505".into(),
+                    message: format!("duplicate key value violates unique constraint \"{name}\""),
+                    detail: super::diagnostics::unique_key_detail(context, table, key, &values)?,
+                    hint: None,
+                })
+            }
+        }
+    }
+}
+
+fn key_conflict(
+    context: ConstraintContext<'_>,
+    table: &str,
+    key: &uqa_sql::catalog::index::EnforcedKey,
+    document: &Document,
+    ignored: Option<DocId>,
+) -> Result<Option<KeyConflict>, SQLError> {
+    let Some(values) = key.values(context, table, document)? else {
+        return Ok(None);
+    };
+    if key.without_overlaps {
+        return Ok(
+            overlapping_row(context, table, key, document, ignored)?.map(KeyConflict::Period)
+        );
+    }
+    let conflict = key.find_conflict(context, table, &values, ignored)?;
+    Ok(conflict
+        .filter(|id| Some(*id) != ignored)
+        .map(|_| KeyConflict::Unique(values)))
+}
+
+/// A possible conflict is checked against the live index and current row at
+/// the end of the statement or when its transaction switches to immediate mode.
+pub(in crate::mutation) fn recheck_key(
+    context: ConstraintContext<'_>,
+    table: &str,
+    id: DocId,
+    object_id: [u8; 16],
+    statement_end: bool,
+) -> Result<(), SQLError> {
+    let keys = context
+        .catalog
+        .enforced_keys(table)
+        .map_err(|err| dml_storage_error("constraint recheck", err))?;
+    let Some(key) = keys.iter().find(|key| {
+        key.catalog_identity
+            .is_some_and(|identity| identity.object_id == object_id)
+    }) else {
+        return Ok(());
+    };
+    if statement_end {
+        let identity = uqa_sql::catalog::constraints::ConstraintIdentity {
+            relation: uqa_core::RelationIdentity::from_legacy_name(table)
+                .map_err(SQLError::Internal)?,
+            name: key
+                .name
+                .clone()
+                .ok_or_else(|| SQLError::Internal("deferred constraint has no name".into()))?,
+            object_id: Some(object_id),
+        };
+        let row = crate::row_locks::RowLockKey {
+            table: context.locks.lock_manager().table_key(table),
+            doc_id: id,
+        };
+        if context
+            .transactions
+            .defer_key_recheck(identity, row, key.deferrability)?
+        {
+            return Ok(());
+        }
+    }
+    let Some(document) = context.reads.get_document(table, id)? else {
+        return Ok(());
+    };
+    if let Some(conflict) = key_conflict(context, table, key, &document, Some(id))? {
+        return Err(conflict.violation(context, table, key, &document)?);
+    }
+    Ok(())
 }

@@ -27,7 +27,7 @@ pub trait ConstraintRelations {
 }
 pub trait ConstraintAlterAccess {
     fn ensure_table_owner(&self, table: &str) -> Result<(), SQLError>;
-    fn ensure_no_pending_events(&self, table: &str, action: &str) -> Result<(), SQLError>;
+    fn check_relation_use(&self, table: &str, action: &str) -> Result<(), SQLError>;
     fn constraint_trigger_name(&self, table: &str, name: &str) -> Result<Option<String>, SQLError>;
 }
 pub trait ConstraintModes {
@@ -55,6 +55,7 @@ pub struct ConstraintAlterContext<'a> {
 fn ddl_storage_error(action: &str, error: StorageBackendError) -> SQLError {
     uqa_sql::catalog::errors::storage_error(action, &error)
 }
+mod adoption;
 pub mod checks;
 pub mod deferred;
 pub mod drop;

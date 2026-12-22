@@ -365,11 +365,15 @@ fn generated_dependencies_block_base_type_changes_but_allow_generated_type_chang
             "ALTER TABLE generated_type_changes ALTER COLUMN source TYPE TEXT",
             &[],
         )
-        .unwrap_err()
-        .to_string();
-    assert!(
-        error.contains("generated column(s) `derived` depend"),
-        "{error}"
+        .unwrap_err();
+    assert_eq!(error.sqlstate(), Some("0A000"));
+    assert_eq!(
+        error.to_string(),
+        "cannot alter type of a column used by a generated column"
+    );
+    assert_eq!(
+        error.detail(),
+        Some(r#"Column "source" is used by generated column "derived"."#)
     );
     let unchanged = engine
         .sql("SELECT source, derived FROM generated_type_changes", &[])

@@ -5,10 +5,11 @@
 //
 
 use super::{invalid, values};
+use crate::semantics::partition::key::KeyType;
 use crate::{
     ast::{Expr, PartitionBound, PartitionRangeDatum, PartitionSpec, PartitionStrategy},
     catalog::scalar_bindings::expression_type_with_work,
-    ColumnType, RowSchema, SQLError,
+    RowSchema, SQLError,
 };
 use crate::{catalog::scalar_bindings::NativeScalarContext, expr::SQLValueCatalog};
 use std::cmp::Ordering;
@@ -16,7 +17,7 @@ use uqa_core::{memory::ProductionControl, Value};
 
 pub(super) async fn validate<'v>(
     spec: &PartitionSpec,
-    types: &[ColumnType],
+    types: &[KeyType],
     bound: &PartitionBound,
     context: &NativeScalarContext<'_, '_>,
     values: &impl Fn() -> Option<&'v dyn SQLValueCatalog>,
@@ -75,7 +76,7 @@ pub(super) async fn validate<'v>(
 
 async fn constant<'a, 'v>(
     expression: &'a Expr,
-    ty: &ColumnType,
+    ty: &KeyType,
     context: &NativeScalarContext<'_, '_>,
     values: &impl Fn() -> Option<&'v dyn SQLValueCatalog>,
     control: &ProductionControl<'_>,
@@ -109,7 +110,7 @@ async fn constant<'a, 'v>(
 
 async fn range<'v>(
     point: &[PartitionRangeDatum],
-    types: &[ColumnType],
+    types: &[KeyType],
     context: &NativeScalarContext<'_, '_>,
     values: &impl Fn() -> Option<&'v dyn SQLValueCatalog>,
     control: &ProductionControl<'_>,
@@ -146,7 +147,7 @@ async fn range<'v>(
 pub(super) async fn disjoint<'v>(
     left: &PartitionBound,
     right: &PartitionBound,
-    types: &[ColumnType],
+    types: &[KeyType],
     values: &impl Fn() -> Option<&'v dyn SQLValueCatalog>,
     control: &ProductionControl<'_>,
     work: &mut (impl crate::catalog::CatalogWork + Send),
@@ -242,9 +243,17 @@ pub(super) async fn disjoint<'v>(
 fn compare(
     left: &Value,
     right: &Value,
-    ty: &ColumnType,
+    ty: &KeyType,
     values: Option<&dyn SQLValueCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<Ordering, SQLError> {
-    crate::expr::compare_selected_values_with_catalog(left, right, Some(ty), control, values, None)
+    crate::expr::compare_selected_values_with_catalog_and_collation(
+        left,
+        right,
+        Some(&ty.ty),
+        ty.collation,
+        control,
+        values,
+        None,
+    )
 }

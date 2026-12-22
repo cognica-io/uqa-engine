@@ -133,9 +133,22 @@ impl MutableQueryPlan {
     }
 
     pub fn map_source_with_arena(
+        self,
+        control: &ProductionControl<'_>,
+        map: impl FnOnce(
+            super::MutableSourcePlan,
+            &mut ScalarQueryArena,
+        ) -> Result<super::MutableSourcePlan, SQLError>,
+    ) -> Result<Self, SQLError> {
+        self.map_source_with_parent_and_arena(control, |_, source, arena| map(source, arena))
+    }
+
+    /// Lend the enclosing CTEs and scalar-query slots while editing a FROM item.
+    pub(crate) fn map_source_with_parent_and_arena(
         mut self,
         control: &ProductionControl<'_>,
         map: impl FnOnce(
+            &super::QueryPlan,
             super::MutableSourcePlan,
             &mut ScalarQueryArena,
         ) -> Result<super::MutableSourcePlan, SQLError>,
@@ -143,7 +156,8 @@ impl MutableQueryPlan {
         self.assert_owner(control);
         control.check()?;
         let mut arena = self.take_arena();
-        self = self.map_source(control, |source| map(source, &mut arena))?;
+        self =
+            self.map_source_with_parent(control, |parent, source| map(parent, source, &mut arena))?;
         self.restore_arena(arena);
         Ok(self)
     }

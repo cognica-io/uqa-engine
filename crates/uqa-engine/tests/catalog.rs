@@ -10,6 +10,8 @@
 mod active_io;
 #[path = "catalog/alter_column_diagnostics.rs"]
 mod alter_column_diagnostics;
+#[path = "catalog/alter_type_dependents.rs"]
+mod alter_type_dependents;
 #[path = "catalog/analyzer_revisions.rs"]
 mod analyzer_revisions;
 #[path = "catalog/attached_relation.rs"]
@@ -26,8 +28,12 @@ mod catalog_dependencies;
 mod catalog_oid_order;
 #[path = "catalog/configuration_parameters.rs"]
 mod configuration_parameters;
+#[path = "catalog/constraint_index_adoption.rs"]
+mod constraint_index_adoption;
 #[path = "catalog/constraint_violation_reports.rs"]
 mod constraint_violation_reports;
+#[path = "catalog/deferrable_keys.rs"]
+mod deferrable_keys;
 #[path = "catalog/diagnostic_fields.rs"]
 mod diagnostic_fields;
 #[path = "catalog/drop_dependencies.rs"]
@@ -77,6 +83,8 @@ mod text_search;
 #[path = "catalog/wait_events.rs"]
 mod wait_events;
 
+#[path = "catalog/partition_constraints.rs"]
+mod partition_constraints;
 #[path = "catalog/row_security.rs"]
 mod row_security;
 #[path = "catalog/security_labels.rs"]

@@ -6,8 +6,8 @@
 
 use super::{Input, InputError, JSONToken, Parts, Produced, Values};
 use crate::ast::{
-    stored_input::{invalid, number, unit},
-    PartitionBound, PartitionRangeDatum, PartitionSpec,
+    stored_input::{boolean, invalid, number, unit},
+    PartitionBound, PartitionKeyCollation, PartitionRangeDatum, PartitionSpec,
 };
 
 impl<'a> Input<'a, '_> {
@@ -16,21 +16,53 @@ impl<'a> Input<'a, '_> {
         token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Produced<PartitionSpec>, InputError> {
-        let (mut strategy, mut keys) = (None, None);
-        self.fields(token, &["strategy", "keys"], 3, |input, index, token| {
-            if index == 0 {
-                strategy = Some(unit(&input.unit_tag(token)?)?);
-            } else {
-                keys = Some(
-                    input.array(token, |input, token| input.schema_expression(token, values))?,
-                );
-            }
-            Ok(())
-        })?;
+        let (mut strategy, mut keys, mut collations) = (None, None, None);
+        self.fields(
+            token,
+            &["strategy", "keys", "collations"],
+            3,
+            |input, index, token| {
+                match index {
+                    0 => strategy = Some(unit(&input.unit_tag(token)?)?),
+                    1 => {
+                        keys =
+                            Some(input.array(token, |input, token| {
+                                input.schema_expression(token, values)
+                            })?);
+                    }
+                    _ => {
+                        collations = Some(input.array(token, |input, token| {
+                            let (mut oid, mut overrides_collation) = (0, false);
+                            input.fields(
+                                token,
+                                &["oid", "overrides_collation"],
+                                3,
+                                |_, field, token| {
+                                    if field == 0 {
+                                        oid = number(token)?;
+                                    } else {
+                                        overrides_collation = boolean(token)?;
+                                    }
+                                    Ok(())
+                                },
+                            )?;
+                            Parts::new(input.control).finish(PartitionKeyCollation {
+                                oid,
+                                overrides_collation,
+                            })
+                        })?);
+                    }
+                }
+                Ok(())
+            },
+        )?;
         let mut parts = Parts::new(self.control);
         let value = PartitionSpec {
             strategy: strategy.expect("required partition strategy"),
             keys: parts.take(keys.expect("required partition keys")),
+            collations: collations
+                .map(|items| parts.take(items))
+                .unwrap_or_default(),
         };
         parts.finish(value)
     }

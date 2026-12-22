@@ -313,13 +313,13 @@ impl Engine {
         };
         // Successful admission selects the rollback state from the same refreshed catalog as the data snapshot. The preceding state belongs only to failed-BEGIN recovery; retaining it would keep invalidated analysis alive and resurrect its cache on rollback.
         let session_snapshot = self.snapshot_session_state();
-        let (constraint_modes, deferred_foreign_key_checks, deferred_constraint_trigger_events) =
+        let (constraint_modes, deferred_constraint_checks, deferred_constraint_trigger_events) =
             stack.last().map_or_else(
                 || (ConstraintModeState::default(), Vec::new(), Vec::new()),
                 |frame| {
                     (
                         frame.constraint_modes.clone(),
-                        frame.deferred_foreign_key_checks.clone(),
+                        frame.deferred_constraint_checks.clone(),
                         frame.deferred_constraint_trigger_events.clone(),
                     )
                 },
@@ -366,7 +366,7 @@ impl Engine {
             statistics_changes: crate::statistics::StatisticsChanges::new(),
             relation_writes: uqa_execution::cumulative::relations::RelationWrites::default(),
             statistics_settlement: crate::statistics::StatisticsSettlement::default(),
-            deferred_foreign_key_checks,
+            deferred_constraint_checks,
             deferred_constraint_trigger_events,
             pending_listen_actions: Vec::new(),
             pending_notifications: Vec::new(),
@@ -420,6 +420,16 @@ impl Engine {
             return Ok(xid);
         }
         self.row_locks.allocate_transaction_xid()
+    }
+
+    pub(crate) fn current_command_counter(
+        &self,
+    ) -> Option<std::sync::Arc<uqa_execution::query::scope::TransactionCommandCounter>> {
+        self.session
+            .transactions
+            .lock()
+            .first()
+            .and_then(|outer| outer.tuple_commands.clone())
     }
 
     pub(crate) fn transaction_command_counter(

@@ -18,6 +18,8 @@ fn key(kind: TableKeyConstraintKind, name: Option<&str>, columns: &[&str]) -> Ta
         included_columns: Vec::new(),
         nulls_not_distinct: false,
         without_overlaps: false,
+        partition_copy: false,
+        deferrability: crate::ast::ConstraintDeferrability::NotDeferrable,
     }
 }
 

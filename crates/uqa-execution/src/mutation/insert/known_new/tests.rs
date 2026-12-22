@@ -38,6 +38,8 @@ fn key(kind: TableKeyConstraintKind, columns: &[&str]) -> EnforcedKey {
         included_columns: Vec::new(),
         nulls_not_distinct: false,
         without_overlaps: false,
+        partition_copy: false,
+        deferrability: uqa_sql::ast::ConstraintDeferrability::NotDeferrable,
     })
 }
 
@@ -72,6 +74,8 @@ impl ConflictCatalog for Catalog {
             }]),
             "overlapping" => Ok(vec![EnforcedKey::from(TableKeyConstraint {
                 without_overlaps: true,
+                partition_copy: false,
+                deferrability: uqa_sql::ast::ConstraintDeferrability::NotDeferrable,
                 ..unique(&["id"]).constraint
             })]),
             _ => Err(format!("unknown table {table}")),

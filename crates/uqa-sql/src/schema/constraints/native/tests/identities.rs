@@ -108,6 +108,7 @@ fn native_constraint_catalog_includes_each_constraint_kind() {
 fn native_constraint_catalog_preserves_shared_families_and_separate_catalog_classes() {
     let (mut tables, indexes) = fixture();
     tables[1].hierarchy.as_mut().unwrap().partition_spec = Some(PartitionSpec {
+        collations: Vec::new(),
         strategy: PartitionStrategy::Range,
         keys: vec![Expr::Column("id".into())],
     });

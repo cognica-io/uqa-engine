@@ -50,9 +50,19 @@ fn range_peers_preserve_selected_types_in_memory_and_spill() {
                     nulls: None,
                 });
                 let arena = PlanSubqueryArena::new(&[], None);
-                let mut rows =
-                    PartitionRows::new(&mut partition, &orders, &types, &[], &NoSequences, &arena)
-                        .unwrap();
+                let types = types.map(|ty| crate::relational::SortKeyType {
+                    ty,
+                    ..Default::default()
+                });
+                let mut rows = PartitionRows::new(
+                    &mut partition,
+                    &orders,
+                    (&types, uqa_core::memory::ProductionControl::uncontrolled()),
+                    &[],
+                    &NoSequences,
+                    &arena,
+                )
+                .unwrap();
                 assert_eq!(rows.are_peers(0, 1).unwrap(), ty != ColumnType::Text);
                 assert!(!rows.are_peers(1, 2).unwrap());
                 assert!(!rows.are_peers(2, 3).unwrap());

@@ -65,12 +65,8 @@ impl TruncateAccess for Engine {
     }
 }
 impl TruncateTriggers for Engine {
-    fn ensure_no_pending_trigger_events(
-        &self,
-        table: &str,
-        operation: &str,
-    ) -> Result<(), SQLError> {
-        Engine::ensure_no_pending_trigger_events(self, table, operation)
+    fn check_relation_use(&self, table: &str, operation: &str) -> Result<(), SQLError> {
+        Engine::check_relation_use(self, table, operation)
     }
     fn fire_statement_trigger(&self, table: &str, timing: TriggerTiming) -> Result<(), SQLError> {
         uqa_execution::mutation::triggers::fire_statement_triggers(
@@ -92,6 +88,21 @@ impl TruncateStorage for Engine {
     }
 }
 impl TruncateTransactions for Engine {
+    fn open_targets(
+        &self,
+        tables: &[String],
+    ) -> Result<uqa_execution::mutation::statement_end::RunningStatement, SQLError> {
+        let (owner, running) = uqa_execution::mutation::statement_end::start_writing_statement(
+            self.cte_execution_context(),
+        )?;
+        for table in tables {
+            if let (_, Some(oid)) = self.relation_lock_identity(table)? {
+                owner.open_relation(oid)?;
+            }
+        }
+        Ok(running)
+    }
+
     fn transaction_depth(&self) -> usize {
         Engine::transaction_depth(self)
     }

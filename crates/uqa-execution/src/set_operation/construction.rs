@@ -8,6 +8,7 @@
 
 use super::{
     AlignSchema, ColumnEvaluator, DirectionalAppendPosition, ExternalSetOperation, RowCursor,
+    SetOutput,
 };
 use crate::physical::construction::OperatorBuild;
 use crate::relational::SortTerm;
@@ -22,10 +23,16 @@ use uqa_sql::SQLError;
 fn output_schema(
     left: &RowSchema,
     right: &RowSchema,
-    specified: Option<&[Option<ColumnType>]>,
+    output: Option<SetOutput<'_>>,
+    allow_indeterminate: bool,
+    catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<RowSchema, SQLError> {
     control.check()?;
+    let specified = output.map(|output| match output {
+        SetOutput::Bound(schema) => schema.column_types(),
+        SetOutput::Types(types) => types,
+    });
     if let Some(types) = specified {
         if types.len() != left.len() {
             return Err(SQLError::Internal(format!(
@@ -41,6 +48,9 @@ fn output_schema(
             left.len(),
             right.len()
         )));
+    }
+    if let Some(SetOutput::Bound(schema)) = output {
+        return Ok(schema.clone());
     }
     let inferred;
     let types = if let Some(types) = specified {
@@ -68,12 +78,24 @@ fn output_schema(
         inferred = types.finish()?;
         &inferred
     };
+    let mut collations = ProductionVec::new(*control);
+    for (position, ty) in types.iter().enumerate() {
+        collations.push_copy(left.common_column_collation(
+            right,
+            position,
+            ty.as_ref(),
+            allow_indeterminate,
+            catalog,
+        )?)?;
+    }
+    let collations = collations.finish()?;
     RowSchema::with_column_metadata_with_control(
         None,
         left.columns()
             .iter()
             .zip(types)
-            .map(|(name, ty)| (name.as_str(), ty.as_ref(), None)),
+            .zip(collations.iter())
+            .map(|((name, ty), &oid)| (name.as_str(), ty.as_ref(), oid)),
         control,
     )
 }
@@ -143,10 +165,13 @@ impl<'a> ExternalSetOperation<'a> {
         output_types: Vec<Option<ColumnType>>,
         work_mem_bytes: usize,
     ) -> ExecResult<Self> {
-        let mut operation =
-            Self::new_with_types(left, right, kind, all, output_types, work_mem_bytes)?;
-        operation.incremental_union_all = true;
-        Ok(operation)
+        Self::new_with_types(left, right, kind, all, output_types, work_mem_bytes)
+            .map(Self::into_directional)
+    }
+
+    pub(crate) fn into_directional(mut self) -> Self {
+        self.incremental_union_all = true;
+        self
     }
 
     pub fn new_with_types_and_evaluator(
@@ -162,7 +187,7 @@ impl<'a> ExternalSetOperation<'a> {
             left,
             right,
             (kind, all),
-            Some(output_types),
+            Some(SetOutput::Types(&output_types)),
             work_mem_bytes,
             evaluator,
             &ProductionControl::uncontrolled(),
@@ -173,7 +198,7 @@ impl<'a> ExternalSetOperation<'a> {
         left: Box<dyn PhysicalOperator + 'a>,
         right: Box<dyn PhysicalOperator + 'a>,
         operation: (SetOpKind, bool),
-        output_types: Option<Vec<Option<ColumnType>>>,
+        output: Option<SetOutput<'_>>,
         work_mem_bytes: usize,
         evaluator: SharedExpressionEvaluator<'a>,
         control: &ProductionControl<'_>,
@@ -183,7 +208,9 @@ impl<'a> ExternalSetOperation<'a> {
             let schema = output_schema(
                 left.row_schema(),
                 right.row_schema(),
-                output_types.as_deref(),
+                output,
+                matches!((kind, all), (SetOpKind::Union, true)),
+                evaluator.enum_labels(),
                 control,
             )?;
             let memory = control.reserve(size_of::<Self>() + 2 * size_of::<AlignSchema<'_>>())?;
@@ -229,6 +256,7 @@ impl<'a> ExternalSetOperation<'a> {
             left: RowCursor::new(left),
             right: RowCursor::new(right),
             evaluator,
+            resources: control.capture(),
             kind,
             all,
             schema,

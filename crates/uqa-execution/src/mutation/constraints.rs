@@ -25,10 +25,11 @@ use crate::mutation::{
     locking::lock_tuple_target,
 };
 pub use context::ConstraintContext;
-pub use deferred::validate_deferred_foreign_key_checks;
+pub use deferred::validate_deferred_constraint_checks;
 pub(crate) use diagnostics::enforced_key_description;
 use index_keys::EnforcedKeyExecution;
 pub(crate) use keys::lock_deleted_keys;
+pub(super) use keys::recheck_key;
 pub(crate) use keys::validate_period_exclusion;
 pub(super) use keys::KeyChecks;
 pub use keys::{

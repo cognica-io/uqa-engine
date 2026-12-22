@@ -1,0 +1,84 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "label0",
+      "sql": "CREATE TABLE source_fields(\"?column?\" int)"
+    },
+    {
+      "id": "label1",
+      "sql": "INSERT INTO source_fields VALUES (31)"
+    },
+    {
+      "id": "label2",
+      "sql": "SELECT \"?column?\"::integer FROM source_fields"
+    },
+    {
+      "id": "label3",
+      "sql": "SELECT (SELECT * FROM source_fields)::integer"
+    },
+    {
+      "id": "label4",
+      "sql": "SELECT (SELECT fx.* FROM source_fields fx)"
+    },
+    {
+      "id": "label5",
+      "sql": "SELECT \"?column?\"::text AS label FROM source_fields"
+    },
+    {
+      "id": "label6",
+      "sql": "SELECT (SELECT p.* FROM (SELECT \"?column?\"::integer FROM source_fields) AS p)"
+    },
+    {
+      "id": "label7",
+      "sql": "SELECT (SELECT * FROM (SELECT 1::text AS label) q) COLLATE \"C\""
+    },
+    {
+      "id": "label8",
+      "sql": "SELECT (SELECT count(*) FROM source_fields)"
+    },
+    {
+      "id": "label9",
+      "sql": "SELECT (SELECT 1+2)::integer"
+    },
+    {
+      "id": "label10",
+      "sql": "SELECT (SELECT a FROM (VALUES(1)) t(a) LIMIT 1)"
+    },
+    {
+      "id": "label11",
+      "sql": "CREATE VIEW implicit_label AS SELECT (SELECT * FROM source_fields)::integer"
+    },
+    {
+      "id": "label12",
+      "sql": "CREATE VIEW explicit_label AS SELECT \"?column?\"::int FROM source_fields"
+    },
+    {
+      "id": "label13",
+      "sql": "SELECT pg_get_viewdef('implicit_label'::regclass,true)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT pg_get_viewdef('explicit_label'::regclass,true)"
+    },
+    {
+      "id": "label15",
+      "sql": "SELECT * FROM implicit_label"
+    },
+    {
+      "id": "label16",
+      "sql": "SELECT * FROM explicit_label"
+    },
+    {
+      "id": "label17",
+      "sql": "SELECT (SELECT (VALUES (7)))::text"
+    },
+    {
+      "id": "label18",
+      "sql": "SELECT (SELECT CASE WHEN TRUE THEN 1 ELSE (SELECT * FROM source_fields) END)::int"
+    }
+  ]
+}

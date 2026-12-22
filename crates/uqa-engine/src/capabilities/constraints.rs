@@ -290,6 +290,14 @@ impl MutationIndexRead for Engine {
     }
 }
 impl ConstraintTransactions for Engine {
+    fn defer_key_recheck(
+        &self,
+        identity: uqa_sql::catalog::constraints::ConstraintIdentity,
+        row: crate::row_locks::RowLockKey,
+        timing: uqa_sql::ast::ConstraintDeferrability,
+    ) -> Result<bool, SQLError> {
+        Ok(self.queue_key_recheck(identity, row, timing))
+    }
     fn reservation_manager(&self) -> &crate::row_locks::RowLockManager {
         &self.row_locks
     }
@@ -404,15 +412,13 @@ impl Engine {
 }
 
 impl Engine {
-    pub(crate) fn validate_deferred_foreign_key_checks(
+    pub(crate) fn validate_deferred_constraint_checks(
         &self,
-        checks: &[crate::DeferredForeignKeyCheck],
-        targets: Option<&std::collections::BTreeSet<crate::ConstraintIdentity>>,
+        checks: &[crate::DeferredConstraintCheck],
     ) -> Result<(), SQLError> {
-        uqa_execution::mutation::constraints::validate_deferred_foreign_key_checks(
+        uqa_execution::mutation::constraints::validate_deferred_constraint_checks(
             self.constraint_execution_context(),
             checks,
-            targets,
         )
     }
 }

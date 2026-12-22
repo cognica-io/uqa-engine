@@ -1,0 +1,132 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "ci0",
+      "sql": "CREATE COLLATION ci (provider=icu, locale='und-u-ks-level2', deterministic=false)"
+    },
+    {
+      "id": "ci1",
+      "sql": "CREATE TABLE public.fruit(k text) PARTITION BY LIST(k COLLATE ci)"
+    },
+    {
+      "id": "ci2",
+      "sql": "CREATE TABLE apples PARTITION OF fruit FOR VALUES IN('abc')"
+    },
+    {
+      "id": "ci3",
+      "sql": "CREATE TABLE dup PARTITION OF fruit FOR VALUES IN('ABC')"
+    },
+    {
+      "id": "ci4",
+      "sql": "CREATE TABLE others PARTITION OF fruit DEFAULT"
+    },
+    {
+      "id": "ci5",
+      "sql": "INSERT INTO fruit VALUES ('abc'),('ABC'),('aBc'),('def')"
+    },
+    {
+      "id": "ci6",
+      "sql": "SELECT k,tableoid::regclass::text FROM fruit ORDER BY k COLLATE \"C\""
+    },
+    {
+      "id": "ci7",
+      "sql": "SELECT k,tableoid::regclass::text FROM fruit WHERE k='ABC' ORDER BY k COLLATE \"C\""
+    },
+    {
+      "id": "ci8",
+      "sql": "SELECT k,tableoid::regclass::text FROM fruit WHERE k COLLATE ci='ABC' ORDER BY k COLLATE \"C\""
+    },
+    {
+      "id": "ci9",
+      "sql": "SELECT pg_get_partkeydef('fruit'::regclass)"
+    },
+    {
+      "id": "ci10",
+      "sql": "CREATE TABLE tree(k text) PARTITION BY RANGE(k COLLATE ci)"
+    },
+    {
+      "id": "ci11",
+      "sql": "CREATE TABLE small PARTITION OF tree FOR VALUES FROM (MINVALUE) TO ('m')"
+    },
+    {
+      "id": "ci12",
+      "sql": "CREATE TABLE large PARTITION OF tree FOR VALUES FROM ('M') TO (MAXVALUE)"
+    },
+    {
+      "id": "ci13",
+      "sql": "INSERT INTO tree VALUES ('a'),('Z'),('m'),('M'),('A')"
+    },
+    {
+      "id": "ci14",
+      "sql": "SELECT k,tableoid::regclass::text FROM tree ORDER BY k COLLATE \"C\""
+    },
+    {
+      "id": "ci15",
+      "sql": "SELECT k,tableoid::regclass::text FROM tree WHERE k < 'm' ORDER BY k COLLATE \"C\""
+    },
+    {
+      "id": "ci16",
+      "sql": "CREATE TABLE base(k text COLLATE ci) PARTITION BY LIST(k)"
+    },
+    {
+      "id": "ci17",
+      "sql": "CREATE TABLE base_a PARTITION OF base FOR VALUES IN('apple')"
+    },
+    {
+      "id": "ci18",
+      "sql": "INSERT INTO base VALUES ('APPLE')"
+    },
+    {
+      "id": "ci19",
+      "sql": "SELECT pg_get_partkeydef('base'::regclass),tableoid::regclass::text FROM base"
+    },
+    {
+      "id": "ci20",
+      "sql": "CREATE TABLE uppercased(k text) PARTITION BY LIST(lower(k) COLLATE ci)"
+    },
+    {
+      "id": "ci21",
+      "sql": "CREATE TABLE mixed PARTITION OF uppercased FOR VALUES IN ('XXX')"
+    },
+    {
+      "id": "ci22",
+      "sql": "INSERT INTO uppercased VALUES ('Xxx')"
+    },
+    {
+      "id": "ci23",
+      "sql": "SELECT pg_get_partkeydef('uppercased'::regclass),tableoid::regclass::text FROM uppercased"
+    },
+    {
+      "id": "ci24",
+      "sql": "SELECT partrelid::regclass::text,partcollation[0]::regcollation::text,partattrs::text FROM pg_partitioned_table WHERE partrelid IN ('fruit'::regclass,'tree'::regclass,'base'::regclass,'uppercased'::regclass) ORDER BY 1"
+    },
+    {
+      "id": "ci25",
+      "sql": "ALTER COLLATION ci RENAME TO case_insensitive"
+    },
+    {
+      "id": "ci26",
+      "sql": "SELECT pg_get_partkeydef('fruit'::regclass)"
+    },
+    {
+      "id": "ci27",
+      "sql": "DROP COLLATION case_insensitive"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT pg_get_partkeydef('tree'::regclass)"
+    },
+    {
+      "id": "ci29",
+      "sql": "INSERT INTO fruit VALUES ('AbC')"
+    },
+    {
+      "id": "ci30",
+      "sql": "SELECT k,tableoid::regclass::text FROM fruit ORDER BY k COLLATE \"C\""
+    }
+  ]
+}

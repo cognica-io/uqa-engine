@@ -77,7 +77,11 @@ fn compile_partition_spec(raw: &pg_query::protobuf::PartitionSpec) -> Result<Par
             "partitioned table has no partition key".into(),
         ));
     }
-    Ok(PartitionSpec { strategy, keys })
+    Ok(PartitionSpec {
+        strategy,
+        keys,
+        collations: Vec::new(),
+    })
 }
 
 fn compile_partition_key(node: &Node) -> Result<crate::ast::Expr> {
@@ -87,40 +91,27 @@ fn compile_partition_key(node: &Node) -> Result<crate::ast::Expr> {
             node.node.as_ref()
         )));
     };
-    if !element.collation.is_empty() && !is_default_collation(&element.collation) {
-        return Err(SQLError::Unsupported(
-            "non-default partition key collations are not supported".into(),
-        ));
-    }
     if !element.opclass.is_empty() {
         return Err(SQLError::Unsupported(
             "explicit partition key operator classes are not supported".into(),
         ));
     }
-    if !element.name.is_empty() {
-        return Ok(crate::ast::Expr::Column(element.name.clone().into()));
+    let operand = if element.name.is_empty() {
+        element
+            .expr
+            .as_deref()
+            .ok_or_else(|| {
+                SQLError::Internal("partition key has neither a column nor expression".into())
+            })
+            .and_then(compile_expr)?
+    } else {
+        crate::ast::Expr::Column(element.name.clone().into())
+    };
+    if element.collation.is_empty() {
+        Ok(operand)
+    } else {
+        super::tree::collated_operand(operand, &element.collation)
     }
-    element
-        .expr
-        .as_deref()
-        .ok_or_else(|| {
-            SQLError::Internal("partition key has neither a column nor expression".into())
-        })
-        .and_then(compile_expr)
-}
-
-fn is_default_collation(nodes: &[Node]) -> bool {
-    let names = nodes
-        .iter()
-        .map(|node| match node.node.as_ref() {
-            Some(NodeEnum::String(value)) => Some(value.sval.as_str()),
-            _ => None,
-        })
-        .collect::<Option<Vec<_>>>();
-    matches!(
-        names.as_deref(),
-        Some(["default"]) | Some(["pg_catalog", "default"])
-    )
 }
 
 pub(super) fn compile_partition_bound(

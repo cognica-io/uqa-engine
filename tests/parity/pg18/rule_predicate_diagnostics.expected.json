@@ -1,0 +1,410 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE t (a int, b int);",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "t"
+    },
+    {
+      "sql": "CREATE TABLE u (a int);",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "u"
+    },
+    {
+      "sql": "CREATE RULE q1 AS ON INSERT TO t WHERE generate_series(1, 2) > NEW.zz DO ALSO INSERT INTO u VALUES (1);",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "set-returning functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "CREATE RULE q2 AS ON INSERT TO t WHERE u.a > 0 DO ALSO INSERT INTO u VALUES (1);",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"u\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "CREATE RULE q3 AS ON INSERT TO t WHERE t.a > 0 DO ALSO INSERT INTO u VALUES (1);",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"t\"",
+        "detail": "There is an entry for table \"old\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "CREATE RULE q4 AS ON INSERT TO t WHERE NEW > 0 DO ALSO INSERT INTO u VALUES (1);",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "operator does not exist: t > integer",
+        "detail": null,
+        "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "CREATE RULE q5 AS ON INSERT TO t WHERE $1 > 0 DO ALSO INSERT INTO u VALUES (1);",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P02",
+        "message": "there is no parameter $1",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "CREATE RULE q6 AS ON INSERT TO t WHERE NEW.a DO ALSO INSERT INTO u VALUES (1);",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "argument of WHERE must be type boolean, not type integer",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "CREATE RULE q7 AS ON UPDATE TO t WHERE NEW.xmin IS NOT NULL DO ALSO INSERT INTO u VALUES (1);",
+      "command_tags": [
+        "CREATE RULE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "CREATE RULE q8 AS ON DELETE TO t DO ALSO INSERT INTO u SELECT 1 WHERE OLD.xmin IS NOT NULL;",
+      "command_tags": [
+        "CREATE RULE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "CREATE RULE r_unqual AS ON INSERT TO t WHERE a > 0 DO ALSO INSERT INTO u VALUES (2)",
+      "command_tags": [
+        "CREATE RULE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "unqual"
+    },
+    {
+      "sql": "CREATE RULE r_unknown AS ON INSERT TO t WHERE zz > 0 DO ALSO INSERT INTO u VALUES (2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"zz\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "unknown"
+    },
+    {
+      "sql": "CREATE RULE r_bad_old AS ON INSERT TO t WHERE old.a > 0 DO ALSO INSERT INTO u VALUES (2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"old\"",
+        "detail": "There is an entry for table \"old\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_old"
+    },
+    {
+      "sql": "CREATE RULE r_bad_new AS ON DELETE TO t WHERE new.a > 0 DO ALSO INSERT INTO u VALUES (2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"new\"",
+        "detail": "There is an entry for table \"new\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_new"
+    },
+    {
+      "sql": "CREATE RULE r_ambiguous AS ON UPDATE TO t WHERE a > 0 DO ALSO INSERT INTO u VALUES (2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42702",
+        "message": "column reference \"a\" is ambiguous",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "ambiguous"
+    },
+    {
+      "sql": "CREATE RULE r_wrong AS ON UPDATE TO t WHERE NEW.zz > 0 DO ALSO INSERT INTO u VALUES (2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column new.zz does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "wrong"
+    },
+    {
+      "sql": "CREATE RULE r_field_seq AS ON UPDATE TO t WHERE NEW.zz > generate_series(1,2) DO ALSO INSERT INTO u VALUES (2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column new.zz does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "field_seq"
+    },
+    {
+      "sql": "CREATE RULE r_srf AS ON UPDATE TO t WHERE generate_series(1,2) > NEW.a DO ALSO INSERT INTO u VALUES (2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "set-returning functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "srf"
+    },
+    {
+      "sql": "CREATE RULE r_replace AS ON UPDATE TO t WHERE OLD IS DISTINCT FROM NEW DO ALSO INSERT INTO u VALUES (2)",
+      "command_tags": [
+        "CREATE RULE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "replace"
+    },
+    {
+      "sql": "CREATE RULE r_wrongtype AS ON INSERT TO t WHERE new.a = 'x' DO ALSO INSERT INTO u VALUES (2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type integer: \"x\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "wrongtype"
+    },
+    {
+      "sql": "CREATE RULE r_event AS ON UPDATE TO t WHERE t.a > 0 DO ALSO INSERT INTO u VALUES (2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"t\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"old\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "event"
+    },
+    {
+      "sql": "CREATE RULE r_eventdel AS ON DELETE TO t WHERE t.a > 0 DO ALSO INSERT INTO u VALUES (2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"t\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"old\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "eventdel"
+    },
+    {
+      "sql": "CREATE RULE r_ctid AS ON UPDATE TO t WHERE old.ctid IS NOT NULL DO ALSO INSERT INTO u VALUES (2)",
+      "command_tags": [
+        "CREATE RULE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ctid"
+    },
+    {
+      "sql": "CREATE RULE r_tableoid AS ON DELETE TO t WHERE old.tableoid IS NOT NULL DO ALSO INSERT INTO u VALUES (2)",
+      "command_tags": [
+        "CREATE RULE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "tableoid"
+    },
+    {
+      "sql": "CREATE RULE r_quoted AS ON DELETE TO t WHERE \"OLD\".a > 0 DO ALSO INSERT INTO u VALUES (2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"OLD\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "quoted"
+    },
+    {
+      "sql": "CREATE RULE r_shadow AS ON DELETE TO t WHERE EXISTS (SELECT 1 FROM u AS old WHERE old.a = 0) DO ALSO INSERT INTO u VALUES (2)",
+      "command_tags": [
+        "CREATE RULE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow"
+    },
+    {
+      "sql": "CREATE RULE r_generated AS ON INSERT TO t WHERE new.a IS NULL DO ALSO INSERT INTO u VALUES (2)",
+      "command_tags": [
+        "CREATE RULE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "generated"
+    }
+  ]
+}

@@ -24,6 +24,7 @@ impl Engine {
     pub(crate) fn trigger_execution_context(&self) -> TriggerContext<'_> {
         TriggerContext {
             catalog: self,
+            tuples: self,
             relations: self,
             routines: self,
             deferrals: self,
@@ -31,17 +32,17 @@ impl Engine {
             expressions: self,
             projection: self.catalog_execution(),
             runtime: self.query_runtime_view(),
-            foreign_keys: self,
+            checks: self,
         }
     }
 }
-impl uqa_execution::mutation::triggers::context::ForeignKeyCheckRunner for Engine {
-    fn run_foreign_key_check(
+impl uqa_execution::mutation::triggers::context::RowConstraintCheckRunner for Engine {
+    fn run_row_constraint_check(
         &self,
-        check: &uqa_execution::mutation::referential::checks::ForeignKeyCheck,
+        check: &uqa_execution::mutation::referential::checks::RowConstraintCheck,
         queue: &uqa_execution::mutation::triggers::queue::AfterTriggerQueue,
     ) -> Result<(), SQLError> {
-        uqa_execution::mutation::referential::checks::run_foreign_key_check(
+        uqa_execution::mutation::referential::checks::run_row_constraint_check(
             &self.mutation_statement_context().mutation,
             check,
             queue,
@@ -76,15 +77,16 @@ impl TriggerCatalog for Engine {
         self.event_lookup_context()
             .triggers_for(table, timing, event, row, updated_columns)
     }
-    fn resolve_row_triggers(
+    fn resolve_triggers(
         &self,
         table: &str,
         timing: TriggerTiming,
         event: TriggerEvent,
+        row: bool,
         updated_columns: Option<&[String]>,
     ) -> Result<Vec<ResolvedTrigger>, SQLError> {
         self.event_lookup_context()
-            .resolved_trigger_definitions_for(table, timing, event, true, updated_columns)
+            .resolved_trigger_definitions_for(table, timing, event, row, updated_columns)
     }
     fn trigger_partition_accepts_row(
         &self,
