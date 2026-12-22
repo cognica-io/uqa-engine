@@ -300,15 +300,12 @@ impl Names {
             allocate
                 .allocate_catalog_oid(CatalogOidClass::Constraint, &object_id)
                 .map_err(ConstraintMetadataError::into_sql_error)?;
-            return Err(SQLError::Diagnostic {
-                sqlstate: "23505".into(),
-                message: "duplicate key value violates unique constraint \"pg_constraint_conrelid_contypid_conname_index\"".into(),
-                detail: Some(format!(
-                    "Key (conrelid, contypid, conname)=({}, 0, {name}) already exists.",
-                    self.relation_oid
-                )),
-                hint: None,
-            });
+            return Err(
+                crate::schema::constraint_changes::names::duplicate_relation_name(
+                    self.relation_oid,
+                    &name,
+                ),
+            );
         }
         Ok(self.take(name))
     }

@@ -100,8 +100,9 @@ impl DependencyBuilder<'_> {
                         DependencyKind::Internal,
                     );
                 }
-            } else if let Ok(parent @ 1..) =
-                u32::try_from(constraint_parent_oid(self.catalog, constraint, indexes))
+            } else if let Some(parent @ 1..) =
+                constraint_parent_oid(self.catalog, constraint, indexes)
+                    .and_then(|oid| u32::try_from(oid).ok())
             {
                 // Both keys and referencing foreign keys depend on the parent constraint and on their partition.
                 self.recorder.record(

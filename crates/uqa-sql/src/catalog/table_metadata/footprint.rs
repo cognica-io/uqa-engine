@@ -58,6 +58,7 @@ impl Payload for TableKeyConstraint {
             nulls_not_distinct: _,
             without_overlaps: _,
             partition_copy: _,
+            deferrability: _,
         } = self;
         sum(&[
             name.payload_bytes(),

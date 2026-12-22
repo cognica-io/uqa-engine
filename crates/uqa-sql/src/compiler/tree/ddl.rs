@@ -172,8 +172,11 @@ pub(in crate::compiler) fn compile_create_table(
                 }
                 pg_query::protobuf::ConstrType::ConstrPrimary
                 | pg_query::protobuf::ConstrType::ConstrUnique => {
-                    if cstr.deferrable || cstr.initdeferred {
-                        element_order.push(DeclaredElement::DeferrableKey);
+                    if !cstr.indexname.is_empty() {
+                        return Err(crate::schema::constraint_changes::constraint_error(
+                            "0A000",
+                            "cannot use an existing index in CREATE TABLE",
+                        ));
                     }
                     let kind = if cstr.contype() == pg_query::protobuf::ConstrType::ConstrPrimary {
                         TableKeyConstraintKind::PrimaryKey
@@ -196,6 +199,10 @@ pub(in crate::compiler) fn compile_create_table(
                         nulls_not_distinct: cstr.nulls_not_distinct,
                         without_overlaps: cstr.without_overlaps,
                         partition_copy: false,
+                        deferrability: crate::ast::ConstraintDeferrability::new(
+                            cstr.deferrable,
+                            cstr.initdeferred,
+                        ),
                     });
                 }
                 pg_query::protobuf::ConstrType::ConstrNotnull => {
@@ -256,11 +263,40 @@ pub(in crate::compiler) fn constraint_name(name: &str) -> Option<String> {
     (!name.is_empty()).then(|| name.to_string())
 }
 
+/// Column attributes are siblings of the constraint in the raw parse tree.
+/// Declaration analysis checks placement and conflicting attributes after the
+/// target relation and type have been resolved.
+fn column_deferrability(
+    constraint: &pg_query::protobuf::Constraint,
+    following: &[pg_query::protobuf::Node],
+) -> crate::ast::ConstraintDeferrability {
+    use pg_query::protobuf::ConstrType;
+    let mut explicit = None;
+    let mut deferred = constraint.initdeferred;
+    for node in following {
+        let Some(NodeEnum::Constraint(attr)) = &node.node else {
+            break;
+        };
+        match attr.contype() {
+            ConstrType::ConstrAttrDeferrable => explicit = Some(true),
+            ConstrType::ConstrAttrNotDeferrable => explicit = Some(false),
+            ConstrType::ConstrAttrDeferred => deferred = true,
+            ConstrType::ConstrAttrImmediate => deferred = false,
+            ConstrType::ConstrAttrEnforced | ConstrType::ConstrAttrNotEnforced => {}
+            _ => break,
+        }
+    }
+    crate::ast::ConstraintDeferrability::new(
+        explicit.unwrap_or(constraint.deferrable || deferred),
+        deferred,
+    )
+}
+
 pub(in crate::compiler) fn compile_column_key_constraints(
     column: &pg_query::protobuf::ColumnDef,
 ) -> Result<Vec<TableKeyConstraint>> {
     let mut keys = Vec::new();
-    for node in &column.constraints {
+    for (position, node) in column.constraints.iter().enumerate() {
         let Some(NodeEnum::Constraint(constraint)) = node.node.as_ref() else {
             return Err(SQLError::Internal(
                 "column contains an invalid constraint".into(),
@@ -281,6 +317,7 @@ pub(in crate::compiler) fn compile_column_key_constraints(
             nulls_not_distinct: constraint.nulls_not_distinct,
             without_overlaps: constraint.without_overlaps,
             partition_copy: false,
+            deferrability: column_deferrability(constraint, &column.constraints[position + 1..]),
         });
     }
     Ok(keys)
@@ -335,8 +372,7 @@ pub(in crate::compiler) fn compile_column_def_with_type(
         ForeignKey,
     }
     let mut last_enforceable = None;
-    let mut saw_deferrability = false;
-    for c in &col.constraints {
+    for (position, c) in col.constraints.iter().enumerate() {
         let inner = c
             .node
             .as_ref()
@@ -449,6 +485,7 @@ pub(in crate::compiler) fn compile_column_def_with_type(
                     if let Some(previous) = references.take() {
                         column_references.push(previous);
                     }
+                    let timing = column_deferrability(cstr, &col.constraints[position + 1..]);
                     references = Some(crate::ast::ForeignKeyRef {
                         referenced_key: None,
                         referenced_index: None,
@@ -462,42 +499,17 @@ pub(in crate::compiler) fn compile_column_def_with_type(
                         match_type: compile_foreign_key_match(&cstr.fk_matchtype)?,
                         enforced: cstr.is_enforced,
                         validated: cstr.initially_valid && cstr.is_enforced,
-                        deferrable: cstr.deferrable,
-                        initially_deferred: cstr.initdeferred,
+                        deferrable: timing.is_deferrable(),
+                        initially_deferred: timing.is_initially_deferred(),
                         period: false,
                         referenced_partitions: Vec::new(),
                     });
                     last_enforceable = Some(EnforceableConstraint::ForeignKey);
-                    saw_deferrability = false;
                 }
                 pg_query::protobuf::ConstrType::ConstrAttrDeferrable
                 | pg_query::protobuf::ConstrType::ConstrAttrNotDeferrable
                 | pg_query::protobuf::ConstrType::ConstrAttrDeferred
-                | pg_query::protobuf::ConstrType::ConstrAttrImmediate => {
-                    use pg_query::protobuf::ConstrType;
-                    // `transformColumnDefinition` reports a misplaced or repeated attribute once it finds the relation; a valid one applies to the REFERENCES before it.
-                    if let (Some(EnforceableConstraint::ForeignKey), Some(reference)) =
-                        (last_enforceable, references.as_mut())
-                    {
-                        match cstr.contype() {
-                            ConstrType::ConstrAttrDeferrable => {
-                                saw_deferrability = true;
-                                reference.deferrable = true;
-                            }
-                            ConstrType::ConstrAttrNotDeferrable => {
-                                saw_deferrability = true;
-                                reference.deferrable = false;
-                            }
-                            ConstrType::ConstrAttrDeferred => {
-                                reference.initially_deferred = true;
-                                if !saw_deferrability {
-                                    reference.deferrable = true;
-                                }
-                            }
-                            _ => reference.initially_deferred = false,
-                        }
-                    }
-                }
+                | pg_query::protobuf::ConstrType::ConstrAttrImmediate => {}
                 pg_query::protobuf::ConstrType::ConstrAttrEnforced
                 | pg_query::protobuf::ConstrType::ConstrAttrNotEnforced => {
                     let enforced =

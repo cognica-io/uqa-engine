@@ -113,8 +113,7 @@ syntax_enum!(observe crate::ast::DeclaredCheck {
 syntax_enum!(observe crate::ast::DeclaredElement {
     Column(value0),
     NotNull(value0),
-    PrimaryKey { columns },
-    DeferrableKey
+    PrimaryKey { columns }
 });
 
 syntax_enum!(observe crate::ast::DeclaredForeignKey {
@@ -209,7 +208,8 @@ syntax_struct!(observe crate::ast::TableKeyConstraint {
     included_columns,
     nulls_not_distinct,
     without_overlaps,
-    partition_copy
+    partition_copy,
+    deferrability
 });
 
 syntax_enum!(observe crate::ast::TableKeyConstraintKind { PrimaryKey, Unique });

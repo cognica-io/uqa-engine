@@ -143,6 +143,7 @@ fn key() -> TableKeyConstraint {
         nulls_not_distinct: true,
         without_overlaps: false,
         partition_copy: true,
+        deferrability: crate::ast::ConstraintDeferrability::InitiallyDeferred,
     }
 }
 
@@ -206,8 +207,10 @@ fn native_table_metadata_images_match_independent_wire_records() {
     checked.extend(1u64.to_le_bytes());
     checked.extend(1u64.to_le_bytes());
     checked.extend([0, 2]);
-    let mut keyed = header(*b"UQATKY02");
-    keyed.extend([0, 0, 0, 1, 1, 0, 1]);
+    let mut keyed = header(*b"UQATKY03");
+    // Three absent identities, unique, nulls not distinct, no period,
+    // partition copy, initially deferred.
+    keyed.extend([0, 0, 0, 1, 1, 0, 1, 2]);
     keyed.extend(1u64.to_le_bytes());
     keyed.extend(2u64.to_le_bytes());
     for name in ["k", "v", "v"] {
@@ -223,7 +226,7 @@ fn native_table_metadata_images_match_independent_wire_records() {
     for name in ["k", "v", "k"] {
         text(&mut referenced, name);
     }
-    let mut hierarchy = header(*b"UQATHR03");
+    let mut hierarchy = header(*b"UQATHR04");
     hierarchy.extend(1u64.to_le_bytes());
     hierarchy.extend(1u64.to_le_bytes());
     hierarchy.extend([1, 1]);
@@ -431,6 +434,14 @@ fn native_table_metadata_images_preserve_constraints_and_partition_variants() {
         };
         value.nulls_not_distinct = mask & 2 != 0;
         value.without_overlaps = mask & 4 != 0;
-        Component::Keys(vec![value]).round_trip();
+        value.partition_copy = mask & 8 != 0;
+        for timing in [
+            crate::ast::ConstraintDeferrability::NotDeferrable,
+            crate::ast::ConstraintDeferrability::InitiallyImmediate,
+            crate::ast::ConstraintDeferrability::InitiallyDeferred,
+        ] {
+            value.deferrability = timing;
+            Component::Keys(vec![value.clone()]).round_trip();
+        }
     }
 }

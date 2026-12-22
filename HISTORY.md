@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- `PRIMARY KEY` and `UNIQUE` support `DEFERRABLE` and `INITIALLY DEFERRED`. Key swaps can complete in one statement, and `SET CONSTRAINTS` can postpone or force transaction checks.
+- `ALTER TABLE ... ADD CONSTRAINT ... USING INDEX` can turn an existing unique index into a primary key or unique constraint. The index keeps its OID, storage and foreign key dependencies.
 - SQL `age(xid)` measures signed transaction ID distance from a stable reference without assigning a new transaction ID.
 - `SYSTEM_USER` reports NULL in the absence of an external authentication identity.
 - SQL supports Unicode 16 normalization, normalization predicates, character assignment checks and Unicode version queries. Stored definitions preserve keyword and ordinary call syntax.
@@ -33,6 +35,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The Rust types in `uqa_core::json` now use `JSONReader`, `JSONReadError`, `JSONReadWork`, `JSONEvent`, `JSONExpected` and `JSONToken`. Update Rust imports that used the `Json` prefix for these six names. The JSON representation and stored data are unchanged.
 
 ### Fixed
+
+- Concurrent transactions can rename different constraint indexes on one table independently. A conflicting relation name reports a duplicate name after the competing transaction commits.
 
 - A partition can supply an existing UNIQUE index for a primary key added to its parent. The child keeps its constraint name and kind. `pg_constraint` and `pg_depend` link each partition key and foreign key to its direct parent.
 

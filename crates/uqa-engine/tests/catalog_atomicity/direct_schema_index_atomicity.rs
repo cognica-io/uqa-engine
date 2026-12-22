@@ -51,6 +51,7 @@ fn direct_constraint_replacement_publishes_only_after_catalog_success() {
         nulls_not_distinct: false,
         without_overlaps: false,
         partition_copy: false,
+        deferrability: uqa_sql::ast::ConstraintDeferrability::NotDeferrable,
     };
 
     fail_event(&connection, "_tables", "INSERT");

@@ -142,9 +142,19 @@ impl SharedObjectLockSession for Session {
 
 #[test]
 fn reservations_recheck_current_owners_and_release_failed_locks() {
-    let session = Session::new(snapshot(true, OWNER));
-    assert!(
-        matches!(session.context().reserve(OWNER, "claimed"), Err(SQLError::Routine { sqlstate, .. }) if sqlstate == "23505")
+    let refreshed = snapshot(true, OWNER);
+    let oid = refreshed.tables[&RelationIdentity::new("public", "t")]
+        .catalog_oids
+        .relation;
+    let session = Session::new(refreshed);
+    let error = session
+        .context()
+        .reserve(OWNER, "claimed")
+        .expect_err("name collision");
+    assert_eq!(error.sqlstate(), Some("23505"));
+    assert_eq!(
+        error.detail().unwrap(),
+        format!("Key (conrelid, contypid, conname)=({oid}, 0, claimed) already exists.")
     );
     assert!(session.available());
 

@@ -9,6 +9,14 @@
 use crate::{ast::ColumnDef, SQLError};
 use uqa_core::{DocId, Value};
 
+/// A deferred primary key can temporarily identify several physical rows.
+pub fn primary_key_can_name_rows(keys: &[crate::ast::TableKeyConstraint]) -> bool {
+    !keys.iter().any(|key| {
+        key.kind == crate::ast::TableKeyConstraintKind::PrimaryKey
+            && key.deferrability.is_deferrable()
+    })
+}
+
 /// The unique primary-key column when its declared type is an integer. Tables without a key, with multiple key columns or with a noninteger key do not select direct identity mapping.
 #[must_use]
 pub fn single_integer_primary_key(columns: &[ColumnDef]) -> Option<&str> {

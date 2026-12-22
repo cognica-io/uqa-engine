@@ -1,0 +1,88 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "orders",
+      "sql": "CREATE TABLE orders(id integer, part integer, price int)"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO orders VALUES(1,8,3), (2,9,2)"
+    },
+    {
+      "id": "idx",
+      "sql": "CREATE UNIQUE INDEX ix ON orders(id) INCLUDE (part,price)"
+    },
+    {
+      "id": "other",
+      "sql": "CREATE TABLE other(id int REFERENCES orders(id))"
+    },
+    {
+      "id": "mark",
+      "sql": "CREATE TABLE mark AS SELECT 'ix'::regclass::oid AS saved"
+    },
+    {
+      "id": "before",
+      "sql": "SELECT r.relname::text AS tbl, i.relname::text AS idx, c.conname::text AS con, c.contype::text AS kind, k.indisunique AS unq, k.indisprimary AS pk, k.indnullsnotdistinct AS nnd,k.indnkeyatts AS nkey,k.indnatts AS nall, a.attnotnull AS nn FROM pg_index k JOIN pg_class i ON i.oid=k.indexrelid JOIN pg_class r ON r.oid=k.indrelid JOIN pg_attribute a ON a.attrelid=k.indrelid AND a.attname='id' LEFT JOIN pg_constraint c ON c.conindid=k.indexrelid AND c.conrelid=k.indrelid WHERE r.relname IN ('orders','other') ORDER BY 1,2"
+    },
+    {
+      "id": "adopt",
+      "sql": "ALTER TABLE orders ADD CONSTRAINT order_key PRIMARY KEY USING INDEX ix"
+    },
+    {
+      "id": "query",
+      "sql": "SELECT r.relname::text AS tbl, i.relname::text AS idx, c.conname::text AS con, c.contype::text AS kind, k.indisunique AS unq, k.indisprimary AS pk, k.indnullsnotdistinct AS nnd,k.indnkeyatts AS nkey,k.indnatts AS nall, a.attnotnull AS nn FROM pg_index k JOIN pg_class i ON i.oid=k.indexrelid JOIN pg_class r ON r.oid=k.indrelid JOIN pg_attribute a ON a.attrelid=k.indrelid AND a.attname='id' LEFT JOIN pg_constraint c ON c.conindid=k.indexrelid AND c.conrelid=k.indrelid WHERE r.relname IN ('orders','other') ORDER BY 1,2"
+    },
+    {
+      "id": "same",
+      "sql": "SELECT saved='order_key'::regclass::oid FROM mark"
+    },
+    {
+      "id": "deps",
+      "sql": "SELECT c.conname::text, r.relname::text FROM pg_constraint c JOIN pg_class r ON r.oid=c.conindid WHERE c.conrelid = 'other'::regclass"
+    },
+    {
+      "id": "duplicate",
+      "sql": "INSERT INTO orders VALUES(1,0,0)"
+    },
+    {
+      "id": "null",
+      "sql": "INSERT INTO orders VALUES (NULL,3,4)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT r.relname::text AS tbl, i.relname::text AS idx, c.conname::text AS con, c.contype::text AS kind, k.indisunique AS unq, k.indisprimary AS pk, k.indnullsnotdistinct AS nnd,k.indnkeyatts AS nkey,k.indnatts AS nall, a.attnotnull AS nn FROM pg_index k JOIN pg_class i ON i.oid=k.indexrelid JOIN pg_class r ON r.oid=k.indrelid JOIN pg_attribute a ON a.attrelid=k.indrelid AND a.attname='id' LEFT JOIN pg_constraint c ON c.conindid=k.indexrelid AND c.conrelid=k.indrelid WHERE r.relname IN ('orders','other') ORDER BY 1,2"
+    },
+    {
+      "id": "block",
+      "sql": "DROP INDEX order_key"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER TABLE orders RENAME CONSTRAINT order_key TO pk2"
+    },
+    {
+      "id": "second",
+      "sql": "ALTER TABLE orders ADD UNIQUE USING INDEX pk2"
+    },
+    {
+      "id": "linked",
+      "sql": "ALTER TABLE orders DROP CONSTRAINT pk2"
+    },
+    {
+      "id": "cascade",
+      "sql": "ALTER TABLE orders DROP CONSTRAINT pk2 CASCADE"
+    },
+    {
+      "id": "gone",
+      "sql": "SELECT r.relname::text AS tbl, i.relname::text AS idx, c.conname::text AS con, c.contype::text AS kind, k.indisunique AS unq, k.indisprimary AS pk, k.indnullsnotdistinct AS nnd,k.indnkeyatts AS nkey,k.indnatts AS nall, a.attnotnull AS nn FROM pg_index k JOIN pg_class i ON i.oid=k.indexrelid JOIN pg_class r ON r.oid=k.indrelid JOIN pg_attribute a ON a.attrelid=k.indrelid AND a.attname='id' LEFT JOIN pg_constraint c ON c.conindid=k.indexrelid AND c.conrelid=k.indrelid WHERE r.relname IN ('orders','other') ORDER BY 1,2"
+    },
+    {
+      "id": "later",
+      "sql": "INSERT INTO orders VALUES(1,2,3)"
+    }
+  ]
+}

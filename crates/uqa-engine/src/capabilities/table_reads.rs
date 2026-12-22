@@ -67,6 +67,9 @@ impl TableRead for TableState {
 
     fn maps_integer_keys(&self) -> bool {
         *self.maps_integer_keys.read()
+            && uqa_sql::semantics::key_identity::primary_key_can_name_rows(
+                &self.key_constraints.snapshot(),
+            )
     }
 
     fn for_each_indexed_fields(

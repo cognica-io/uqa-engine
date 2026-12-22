@@ -209,7 +209,7 @@ fn key_constraints(
             columns: named_constraint_columns(&constraint.columns, columns, table_name)?,
             state: ConstraintCatalogState::new(
                 ConstraintValidationState::new(true, true),
-                ConstraintDeferralState::new(false, false),
+                constraint.deferrability,
                 ConstraintInheritanceState::new(!constraint.partition_copy),
             ),
             period: constraint.without_overlaps,

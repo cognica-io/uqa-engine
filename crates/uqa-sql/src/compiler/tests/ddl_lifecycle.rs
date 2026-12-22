@@ -282,7 +282,7 @@ fn alter_table_add_key_constraint_preserves_tuple_shape() {
     };
     assert!(matches!(
         alter.actions.as_slice(),
-        [AlterTableAction::AddKeyConstraint { constraint }]
+        [AlterTableAction::AddKeyConstraint { constraint, .. }]
             if constraint.name.as_deref() == Some("labels_tenant_slug_key")
                 && constraint.kind == TableKeyConstraintKind::Unique
                 && constraint.columns == ["tenant", "slug"]
@@ -995,4 +995,19 @@ fn unsupported_create_ddl_never_loses_remaining_envelope_semantics() {
             "unexpected error for {sql}: {error}"
         );
     }
+}
+
+#[test]
+fn added_key_keeps_the_index_reference_until_table_binding() {
+    let Statement::AlterTable(alter) =
+        first(r#"ALTER TABLE s.t ADD CONSTRAINT u UNIQUE USING INDEX "Index.A""#)
+    else {
+        panic!("expected ALTER TABLE");
+    };
+    assert!(matches!(
+        alter.actions.as_slice(),
+        [AlterTableAction::AddKeyConstraint { using_index: Some(index), constraint }]
+            if index == "Index.A" && constraint.name.as_deref() == Some("u")
+                && constraint.kind == TableKeyConstraintKind::Unique && constraint.columns.is_empty()
+    ));
 }

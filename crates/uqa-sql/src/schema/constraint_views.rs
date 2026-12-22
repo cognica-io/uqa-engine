@@ -70,6 +70,7 @@ pub fn append_column_keys(columns: &[ColumnDef], constraints: &mut Vec<TableKeyC
             nulls_not_distinct: false,
             without_overlaps: false,
             partition_copy: false,
+            deferrability: crate::ast::ConstraintDeferrability::NotDeferrable,
         });
     }
 }

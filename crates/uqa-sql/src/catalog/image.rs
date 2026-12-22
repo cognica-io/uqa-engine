@@ -48,8 +48,8 @@ mod reader;
 mod table_security_tests;
 mod triggers;
 
-const TABLE_HIERARCHY_MAGIC: [u8; 8] = *b"UQATHR03";
-const TABLE_KEYS_MAGIC: [u8; 8] = *b"UQATKY02";
+const TABLE_HIERARCHY_MAGIC: [u8; 8] = *b"UQATHR04";
+const TABLE_KEYS_MAGIC: [u8; 8] = *b"UQATKY03";
 const FOREIGN_KEYS_MAGIC: [u8; 8] = *b"UQAFKY02";
 const ROW_SECURITY: [u8; 8] = *b"UQARLS01";
 pub use expressions::plans::table_row_security_image_reader;
@@ -467,3 +467,23 @@ impl DatabaseAuthority {
 
 #[cfg(test)]
 mod tests;
+
+impl crate::ast::ConstraintDeferrability {
+    const fn image_tag(self) -> u8 {
+        match self {
+            Self::NotDeferrable => 0,
+            Self::InitiallyImmediate => 1,
+            Self::InitiallyDeferred => 2,
+        }
+    }
+
+    fn from_image_tag(tag: u8) -> Option<Self> {
+        [
+            Self::NotDeferrable,
+            Self::InitiallyImmediate,
+            Self::InitiallyDeferred,
+        ]
+        .into_iter()
+        .find(|value| value.image_tag() == tag)
+    }
+}

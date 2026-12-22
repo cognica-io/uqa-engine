@@ -22,6 +22,7 @@ fn declared(name: &str) -> EnforcedKey {
         nulls_not_distinct: true,
         without_overlaps: false,
         partition_copy: false,
+        deferrability: crate::ast::ConstraintDeferrability::NotDeferrable,
     }
     .into()
 }

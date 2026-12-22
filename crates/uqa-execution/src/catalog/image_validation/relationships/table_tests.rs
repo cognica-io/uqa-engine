@@ -291,6 +291,7 @@ fn key_columns(missing: usize) -> CatalogReadView {
         nulls_not_distinct: false,
         without_overlaps: false,
         partition_copy: false,
+        deferrability: uqa_sql::ast::ConstraintDeferrability::NotDeferrable,
     };
     catalog.tables.insert(
         RelationIdentity::new("public", "items"),

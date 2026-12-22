@@ -837,7 +837,47 @@ A primary key or unique constraint of a partitioned table must hold every column
 CREATE TABLE readings (sensor_id INTEGER, taken_on DATE, value NUMERIC, PRIMARY KEY (sensor_id, taken_on)) PARTITION BY RANGE (taken_on);
 ```
 
-Adding a key or a unique index to a table that has rows builds its index from them. A repeated key reports `23505`, `could not create unique index "t_a_key"`, with the detail `Key (a)=(1) is duplicated.`; for a partitioned table the index named is that of the leaf partition holding the rows, and the leaves are built in partition order. The key reported is that of the first row, in the table's physical order, that repeats the key of an earlier row. `ALTER TABLE ... ADD PRIMARY KEY` verifies the NOT NULL constraints of the key's columns after it has built the index, so a repeated key is reported before a NULL, which reports `23502`, `column "a" of relation "t" contains null values`. `ATTACH PARTITION` builds the indexes of the attached table before it checks its rows against the partition constraint and the inherited foreign keys.
+Adding a key by column name or creating a unique index builds the index from existing rows. A repeated key reports `23505`, `could not create unique index "t_a_key"`, with the detail `Key (a)=(1) is duplicated.`; for a partitioned table the index named is that of the leaf partition holding the rows, and the leaves are built in partition order. The key reported is that of the first row, in the table's physical order, that repeats the key of an earlier row. `ALTER TABLE ... ADD PRIMARY KEY` verifies the NOT NULL constraints of the key's columns after it has built the index, so a repeated key is reported before a NULL, which reports `23502`, `column "a" of relation "t" contains null values`. `ATTACH PARTITION` builds the indexes of the attached table before it checks its rows against the partition constraint and the inherited foreign keys.
+
+### Defer a key check
+
+Declare a column or table `UNIQUE` or `PRIMARY KEY` constraint as `DEFERRABLE` to allow `SET CONSTRAINTS constraint_name DEFERRED` and `SET CONSTRAINTS constraint_name IMMEDIATE`. The name identifies the constraint. Use `ALL` to change all deferrable constraints in the transaction.
+
+Inspect `pg_constraint.condeferrable` and `pg_constraint.condeferred` for the declared mode. The enforcing index reports `pg_index.indimmediate` as false for either deferrable mode.
+
+By default, a unique or primary key is checked as each row changes. A deferrable key in immediate mode is checked at the end of the statement, so an update can swap two keys. `INITIALLY DEFERRED` starts each transaction in deferred mode. Switching to `IMMEDIATE` checks pending changes straight away. Otherwise the check runs at commit.
+
+A remaining duplicate raises `23505`. A primary key still requires a non-null value in every row. A foreign key needs an immediate unique key covering each referenced column exactly once. Their order may differ. Repeating a referenced column or naming a set without a matching unique key raises `42830`. A matching deferrable key alone raises `55000`. A deferrable key cannot serve as the arbiter for `ON CONFLICT`.
+
+```sql execute
+CREATE TABLE shifts (employee integer PRIMARY KEY, slot integer CONSTRAINT one_per_slot UNIQUE DEFERRABLE);
+INSERT INTO shifts VALUES (10, 1), (20, 2);
+UPDATE shifts SET slot = 3 - slot;
+BEGIN;
+SET CONSTRAINTS one_per_slot DEFERRED;
+UPDATE shifts SET slot = 1 WHERE employee = 10;
+UPDATE shifts SET slot = 2 WHERE employee = 20;
+SET CONSTRAINTS one_per_slot IMMEDIATE;
+COMMIT;
+```
+
+### Use an existing index for a key
+
+Use `ALTER TABLE table_name ADD [CONSTRAINT constraint_name] PRIMARY KEY USING INDEX index_name` or `ALTER TABLE table_name ADD [CONSTRAINT constraint_name] UNIQUE USING INDEX index_name`. The arguments are identifiers. The index must belong to the target table. Give its local name even when the table name includes a schema.
+
+The index becomes the enforcing index for the constraint. A different constraint name renames the index and produces a notice. Omitting the constraint name keeps the index name. The index retains its OID, storage, included columns and existing foreign key references. Dropping the constraint removes its index. Renaming the index also renames its constraint. Two transactions can rename different constraint indexes on the same table independently. A primary key requires non-null key columns. The command adds any missing NOT NULL constraints and checks the existing rows.
+
+The index must be a valid unique B-tree over plain columns with the default operator classes, collations, sort directions and null ordering. A partial index, an expression index or an index owned by another constraint is ineligible. A repeated key column raises `42701` before the rename notice. A unique constraint can retain `NULLS NOT DISTINCT`. A primary key rejects it with `42P16`. A partitioned table rejects `USING INDEX` with `0A000`.
+
+```sql execute
+CREATE TABLE parcel (id integer, destination text);
+INSERT INTO parcel VALUES (1, 'Seoul');
+CREATE UNIQUE INDEX parcel_id ON parcel (id) INCLUDE (destination);
+ALTER TABLE parcel ADD CONSTRAINT parcel_pkey PRIMARY KEY USING INDEX parcel_id;
+SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint
+WHERE conrelid = 'parcel'::regclass AND contype = 'p';
+DROP TABLE parcel;
+```
 
 ## Check constraints
 
