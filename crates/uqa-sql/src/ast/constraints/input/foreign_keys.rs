@@ -35,6 +35,7 @@ impl<'a> Input<'a, '_> {
             initially_deferred: false,
             period: false,
             referenced_partitions: Vec::new(),
+            partition_copy: false,
         };
         self.fields_with_defaults(
             token,
@@ -57,6 +58,7 @@ impl<'a> Input<'a, '_> {
                 "initially_deferred",
                 "period",
                 "referenced_partitions",
+                "partition_copy",
             ],
             224,
             228,
@@ -79,6 +81,7 @@ impl<'a> Input<'a, '_> {
                     14 => value.deferrable = boolean(token)?,
                     15 => value.initially_deferred = boolean(token)?,
                     16 => value.period = boolean(token)?,
+                    18 => value.partition_copy = boolean(token)?,
                     _ => {
                         value.referenced_partitions =
                             parts.take(input.array(token, Self::referenced_partition)?);

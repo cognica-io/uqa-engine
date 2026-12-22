@@ -40,7 +40,17 @@ pub fn validate_index_keys(
     key_types: &[uqa_sql::ast::ColumnType],
 ) -> Result<(), SQLError> {
     validate_index_declaration(context.catalog, statement)?;
-    validate_index_rows(context, statement, name, key_types, None)
+    if !build_compares_keys(statement, key_types)? {
+        return Ok(());
+    }
+    validate_index_rows(
+        context.catalog,
+        context.rows(),
+        statement,
+        name,
+        key_types,
+        None,
+    )
 }
 
 /// Declaration errors precede name collisions; existing row validation belongs to a real build.
@@ -72,19 +82,17 @@ fn build_compares_keys(
 }
 
 /// Check the rows of the index's table, and of every partition below it, as one build under the index's name.
-pub(super) fn validate_index_rows(
-    context: &IndexBuildContext<'_>,
+fn validate_index_rows(
+    catalog: &dyn IndexBuildCatalog,
+    rows: unique_build::UniqueBuildContext<'_>,
     statement: &CreateIndex,
     name: &str,
     key_types: &[uqa_sql::ast::ColumnType],
     progress: Option<&dyn progress::IndexBuildProgress>,
 ) -> Result<(), SQLError> {
-    if !build_compares_keys(statement, key_types)? {
-        return Ok(());
-    }
-    let hierarchy = context.catalog.table_hierarchy(&statement.table)?;
+    let hierarchy = catalog.table_hierarchy(&statement.table)?;
     let tables = if hierarchy.partition_spec.is_some() {
-        context.catalog.scan_tables(&statement.table)?
+        catalog.scan_tables(&statement.table)?
     } else {
         vec![statement.table.clone()]
     };
@@ -98,7 +106,7 @@ pub(super) fn validate_index_rows(
         nulls_not_distinct: statement.nulls_not_distinct,
     }
     .check_rows(
-        context.rows(),
+        rows,
         tables.iter().map(String::as_str),
         statement.unique,
         progress,

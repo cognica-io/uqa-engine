@@ -244,7 +244,7 @@ pub enum PartitionKeyIndex {
     Created,
 }
 
-/// A partition with an equivalent key adopts it. For any other partition `DefineIndex` builds a new index: a primary key must not meet the partition's own primary key, and the key must hold the partition's own partition key columns.
+/// A partition adopts an available constraint index with the required shape. The local constraint keeps its own kind. For any other partition `DefineIndex` builds a new index: a primary key must not meet the partition's own primary key, and the key must hold the partition's own partition key columns.
 pub fn define_partition_key(
     partition: &KeyPartition<'_>,
     key: &TableKeyConstraint,
@@ -252,7 +252,7 @@ pub fn define_partition_key(
     if partition
         .keys
         .iter()
-        .any(|existing| crate::schema::inheritance::alter::key_equivalent(existing, key))
+        .any(|existing| same_index(existing, key))
     {
         return Ok(PartitionKeyIndex::Adopted);
     }
@@ -301,10 +301,42 @@ pub fn index_order(mut keys: Vec<TableKeyConstraint>) -> Vec<TableKeyConstraint>
     ordered
 }
 
-/// `transformIndexConstraints` compares the indexes that keys need rather than their kinds, so a UNIQUE key that repeats the primary key adds no index.
-fn same_index(left: &TableKeyConstraint, right: &TableKeyConstraint) -> bool {
-    left.columns == right.columns
-        && left.included_columns == right.included_columns
+/// `transformIndexConstraints` and `DefineIndex` compare the indexes required by the keys. Both PRIMARY KEY and UNIQUE own unique indexes.
+pub(crate) fn same_index(left: &TableKeyConstraint, right: &TableKeyConstraint) -> bool {
+    crate::catalog::work::inline(same_index_from(
+        left,
+        right,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+        &mut (),
+    ))
+    .expect("uncontrolled key comparison")
+}
+
+pub(crate) async fn same_index_from(
+    left: &TableKeyConstraint,
+    right: &TableKeyConstraint,
+    control: &uqa_core::memory::ProductionControl<'_>,
+    work: &mut impl crate::catalog::work::Work,
+) -> Result<bool, crate::SQLError> {
+    control.check()?;
+    let mut input = crate::catalog::work::ReferenceWork { control, work };
+    Ok(input.same_columns(&left.columns, &right.columns).await?
+        && input
+            .same_columns(&left.included_columns, &right.included_columns)
+            .await?
         && left.nulls_not_distinct == right.nulls_not_distinct
-        && left.without_overlaps == right.without_overlaps
+        && left.without_overlaps == right.without_overlaps)
+}
+
+impl TableKeyConstraint {
+    /// A new partition index and its owning constraint both receive local identities.
+    pub(crate) fn for_partition(&self) -> Self {
+        Self {
+            name: None,
+            catalog_identity: None,
+            index_identity: None,
+            partition_copy: true,
+            ..self.clone()
+        }
+    }
 }

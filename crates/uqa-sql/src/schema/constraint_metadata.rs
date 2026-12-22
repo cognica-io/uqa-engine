@@ -452,6 +452,7 @@ pub fn materialize_column_key_constraints(
                     included_columns: Vec::new(),
                     nulls_not_distinct: false,
                     without_overlaps: false,
+                    partition_copy: false,
                 });
             changed = true;
         }

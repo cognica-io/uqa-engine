@@ -45,6 +45,29 @@ pub struct IndexAttachmentShape<'a> {
     pub constraint_kind: Option<TableKeyConstraintKind>,
 }
 
+/// `DefineIndex` can use a UNIQUE key for a primary key or vice versa.
+/// `AttachPartitionEnsureIndexes` also requires the same constraint kind.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PartitionIndexMatch {
+    DefineIndex,
+    AttachPartition,
+}
+
+impl PartitionIndexMatch {
+    #[must_use]
+    pub fn accepts_owner(
+        self,
+        parent: Option<TableKeyConstraintKind>,
+        child: Option<TableKeyConstraintKind>,
+    ) -> bool {
+        match (parent, child) {
+            (None, _) => true,
+            (Some(_), None) => false,
+            (Some(parent), Some(child)) => self == Self::DefineIndex || parent == child,
+        }
+    }
+}
+
 impl IndexDefinition {
     pub fn for_constraint(
         constraint: &TableKeyConstraint,
@@ -90,14 +113,12 @@ impl IndexDefinition {
     }
 }
 
-/// A constraint-owned parent requires a same-kind child constraint; an independent parent can attach either an independent or constraint-owned child index. Object identities, physical namespaces and display names are not index-shape properties.
+/// A constraint-owned parent requires a constraint-owned child. An independent parent can attach either kind of index. PRIMARY KEY and UNIQUE describe the owner and can share the same index shape. Object identities, physical namespaces and display names are not index-shape properties.
 pub fn can_attach_index(
     parent: &IndexAttachmentShape<'_>,
     child: &IndexAttachmentShape<'_>,
 ) -> bool {
-    parent
-        .constraint_kind
-        .is_none_or(|kind| child.constraint_kind == Some(kind))
+    PartitionIndexMatch::DefineIndex.accepts_owner(parent.constraint_kind, child.constraint_kind)
         && parent.method.eq_ignore_ascii_case(child.method)
         && same_index_keys(parent.keys, child.keys)
         && parent.definition.unique == child.definition.unique
@@ -169,8 +190,12 @@ mod tests {
         for parent in [None, Some(PrimaryKey), Some(Unique)] {
             for child in [None, Some(PrimaryKey), Some(Unique)] {
                 assert_eq!(
-                    can_attach_index(&shape(parent), &shape(child)),
+                    PartitionIndexMatch::AttachPartition.accepts_owner(parent, child),
                     parent.is_none() || parent == child,
+                );
+                assert_eq!(
+                    can_attach_index(&shape(parent), &shape(child)),
+                    parent.is_none() || child.is_some(),
                     "parent {parent:?}, child {child:?}"
                 );
             }

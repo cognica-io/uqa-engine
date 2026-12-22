@@ -95,6 +95,8 @@ fn stored_table_constraints_preserve_partition_variants_and_positional_defaults(
         r#"{"checks":[[null,null,null,true,{"Literal":true}]]}"#,
         r#"{"key_constraints":[[null,null,null,"PrimaryKey",["a"]]]}"#,
         r#"{"foreign_keys":[[null,null,null,null,null,["a"],"parent",["id"]]]}"#,
+        r#"{"key_constraints":[[null,null,null,"Unique",["a"],[],false,false,true]]}"#,
+        r#"{"foreign_keys":[[null,null,null,null,null,["a"],"parent",["id"],"NoAction","NoAction",[],"Simple",true,true,false,false,false,[],true]]}"#,
         r#"{"catalog_oids":[123],"hierarchy":[]}"#,
         r#"{"hierarchy":{"partition_identity_overrides":[["a"]]}}"#,
     ] {

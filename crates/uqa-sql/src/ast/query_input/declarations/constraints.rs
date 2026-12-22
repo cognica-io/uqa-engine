@@ -148,6 +148,7 @@ stored_struct!(ForeignKey {
     initially_deferred: defaulted,
     period: defaulted,
     referenced_partitions: defaulted,
+    partition_copy: defaulted,
 });
 
 stored_enum!(ForeignKeyAction {
@@ -207,6 +208,7 @@ stored_struct!(TableKeyConstraint {
     included_columns: defaulted,
     nulls_not_distinct: defaulted,
     without_overlaps: defaulted,
+    partition_copy: defaulted,
 });
 
 stored_enum!(TableKeyConstraintKind { PrimaryKey, Unique });

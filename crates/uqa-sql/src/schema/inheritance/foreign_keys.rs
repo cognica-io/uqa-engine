@@ -61,16 +61,23 @@ pub fn attachable_foreign_key<'a>(
     Ok(None)
 }
 
+impl ForeignKey {
+    /// Only a root foreign key derives its own constraints on referenced partitions.
+    pub(super) fn into_partition_copy(mut self) -> Self {
+        self.catalog_identity = None;
+        self.referenced_partitions.clear();
+        self.partition_copy = true;
+        self
+    }
+}
+
 /// A partition's copy of `parent_key`, which keeps the parent's name unless one of the partition's constraints in `used` holds it, when it takes the parent's name with the first numeric suffix that no constraint of the partition's schema, in `schema`, holds, as `PostgreSQL`'s `addFkConstraint` names it.
 pub fn partition_foreign_key_copy(
     parent_key: &ForeignKey,
     used: &BTreeSet<String>,
     schema: &mut BTreeSet<String>,
 ) -> Result<ForeignKey, SQLError> {
-    let mut copy = parent_key.clone();
-    copy.catalog_identity = None;
-    // Only the foreign key without a parent derives constraints on referenced partitions.
-    copy.referenced_partitions.clear();
+    let mut copy = parent_key.clone().into_partition_copy();
     if let Some(name) = copy.name.as_ref().filter(|name| used.contains(*name)) {
         copy.name = Some(
             crate::schema::constraint_metadata::choose_suffixed_constraint_name(name, schema)
@@ -141,6 +148,10 @@ impl DeclaredForeignKey {
         constraints: &TableConstraintSet,
         object_id: [u8; 16],
     ) -> Option<Self> {
+        Self::in_family(columns, &constraints.foreign_keys, object_id)
+    }
+
+    fn in_family(columns: &[ColumnDef], keys: &[ForeignKey], object_id: [u8; 16]) -> Option<Self> {
         columns
             .iter()
             .position(|column| {
@@ -151,12 +162,22 @@ impl DeclaredForeignKey {
             })
             .map(Self::Column)
             .or_else(|| {
-                constraints
-                    .foreign_keys
-                    .iter()
+                keys.iter()
                     .position(|foreign_key| foreign_key.object_id == Some(object_id))
                     .map(Self::Table)
             })
+    }
+
+    /// A parent declaration's own catalog row for this enforcement family.
+    pub fn family_identity(
+        columns: &[ColumnDef],
+        keys: &[ForeignKey],
+        object_id: [u8; 16],
+    ) -> Option<crate::ast::ConstraintCatalogIdentity> {
+        match Self::in_family(columns, keys, object_id)? {
+            Self::Column(index) => columns[index].references.as_ref()?.catalog_identity,
+            Self::Table(index) => keys[index].catalog_identity,
+        }
     }
 
     /// The foreign key with its stored targets, as a table-level declaration.

@@ -26,7 +26,10 @@ pub(crate) fn table_constraint_catalog_rows(
     let mut pending = Vec::new();
 
     pending.extend(column_constraints(
-        catalog, resolution, table_name, &columns,
+        catalog,
+        resolution,
+        table_name,
+        table_snapshot,
     )?);
     pending.extend(key_constraints(table_name, table_snapshot)?);
 
@@ -58,7 +61,7 @@ pub(crate) fn table_constraint_catalog_rows(
             &schema,
             &table,
             table_name,
-            &columns,
+            table_snapshot,
             foreign_key,
         )?);
         pending.extend(derived_constraint_catalog_rows(
@@ -99,8 +102,9 @@ fn column_constraints(
     catalog: &CatalogReadView,
     resolution: &RelationNameResolution,
     table_name: &str,
-    columns: &[uqa_sql::ast::ColumnDef],
+    table_snapshot: &crate::catalog::CatalogTableSnapshot,
 ) -> Result<Vec<PendingConstraintCatalogRow>, SQLError> {
+    let columns = table_snapshot.columns.as_slice();
     let (schema, table) = split_schema_name(table_name)?;
     let mut pending = Vec::new();
     for (idx, col) in columns.iter().enumerate() {
@@ -162,7 +166,7 @@ fn column_constraints(
                 &schema,
                 &table,
                 table_name,
-                columns,
+                table_snapshot,
                 &foreign_key,
             )?);
             pending.extend(derived_constraint_catalog_rows(
@@ -186,34 +190,7 @@ fn key_constraints(
     let columns = &table_snapshot.columns;
     let mut pending = Vec::new();
     let mut key_constraints = table_snapshot.keys.as_ref().clone();
-    for column in columns.iter() {
-        let kind = if column.primary_key {
-            Some(TableKeyConstraintKind::PrimaryKey)
-        } else if column.unique {
-            Some(TableKeyConstraintKind::Unique)
-        } else {
-            None
-        };
-        let Some(kind) = kind else {
-            continue;
-        };
-        if key_constraints.iter().any(|constraint| {
-            constraint.kind == kind
-                && constraint.columns.as_slice() == std::slice::from_ref(&column.name)
-        }) {
-            continue;
-        }
-        key_constraints.push(uqa_sql::ast::TableKeyConstraint {
-            catalog_identity: None,
-            index_identity: None,
-            name: None,
-            kind,
-            columns: vec![column.name.clone()],
-            included_columns: Vec::new(),
-            nulls_not_distinct: false,
-            without_overlaps: false,
-        });
-    }
+    uqa_sql::schema::constraint_views::append_column_keys(columns, &mut key_constraints);
     for constraint in key_constraints {
         pending.push(PendingConstraintCatalogRow {
             schema: schema.clone(),
@@ -233,7 +210,7 @@ fn key_constraints(
             state: ConstraintCatalogState::new(
                 ConstraintValidationState::new(true, true),
                 ConstraintDeferralState::new(false, false),
-                ConstraintInheritanceState::new(true),
+                ConstraintInheritanceState::new(!constraint.partition_copy),
             ),
             period: constraint.without_overlaps,
             foreign_key: None,
@@ -243,4 +220,32 @@ fn key_constraints(
     }
 
     Ok(pending)
+}
+
+/// A foreign key on a partition can be declared locally or attached to the immediate parent's family. A parent rename leaves the family unchanged.
+pub(super) fn foreign_key_parent(
+    catalog: &CatalogReadView,
+    resolution: &RelationNameResolution,
+    snapshot: &crate::catalog::CatalogTableSnapshot,
+    key: &uqa_sql::ast::ForeignKey,
+) -> Result<Option<i64>, SQLError> {
+    use uqa_sql::schema::inheritance::foreign_keys::DeclaredForeignKey;
+    if !snapshot.hierarchy.is_partition() {
+        return Ok(None);
+    }
+    let [parent] = snapshot.hierarchy.parents.as_slice() else {
+        return Err(SQLError::Internal(
+            "partition lacks a unique direct parent".into(),
+        ));
+    };
+    let family = key
+        .object_id
+        .ok_or_else(|| SQLError::Internal("foreign key lacks an enforcement family".into()))?;
+    let parent = catalog
+        .table(resolution, parent)?
+        .ok_or_else(|| SQLError::UnknownTable(parent.clone()))?;
+    Ok(
+        DeclaredForeignKey::family_identity(&parent.columns, &parent.foreign_keys, family)
+            .map(|identity| identity.oid),
+    )
 }

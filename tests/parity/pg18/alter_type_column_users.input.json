@@ -1,0 +1,56 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "i1051_1",
+      "sql": "CREATE TABLE t1 (a text COLLATE \"C\");"
+    },
+    {
+      "id": "i1051_2",
+      "sql": "CREATE VIEW v1 AS SELECT lower(a) FROM t1;"
+    },
+    {
+      "id": "i1051_3",
+      "sql": "ALTER TABLE t1 ALTER COLUMN a TYPE text COLLATE pg_unicode_fast;"
+    },
+    {
+      "id": "i1051_5",
+      "sql": "CREATE TABLE t2 (a text COLLATE \"C\");"
+    },
+    {
+      "id": "i1051_6",
+      "sql": "CREATE FUNCTION t2_trigger() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;"
+    },
+    {
+      "id": "i1051_7",
+      "sql": "CREATE TRIGGER t2_when BEFORE INSERT ON t2 FOR EACH ROW WHEN (lower(NEW.a) = NEW.a) EXECUTE FUNCTION t2_trigger();"
+    },
+    {
+      "id": "i1051_8",
+      "sql": "ALTER TABLE t2 ALTER COLUMN a TYPE text COLLATE pg_unicode_fast;"
+    },
+    {
+      "id": "i1051_10",
+      "sql": "CREATE TABLE t3 (a text COLLATE \"C\");"
+    },
+    {
+      "id": "i1051_11",
+      "sql": "CREATE FUNCTION t3_lower() RETURNS text LANGUAGE sql BEGIN ATOMIC SELECT lower(a) FROM t3; END;"
+    },
+    {
+      "id": "i1051_12",
+      "sql": "ALTER TABLE t3 ALTER COLUMN a TYPE text COLLATE pg_unicode_fast;"
+    },
+    {
+      "id": "i1051_14",
+      "sql": "CREATE TABLE t4 (a text COLLATE \"C\", g text GENERATED ALWAYS AS (lower(a)) STORED);"
+    },
+    {
+      "id": "i1051_15",
+      "sql": "ALTER TABLE t4 ALTER COLUMN a TYPE text COLLATE pg_unicode_fast;"
+    }
+  ]
+}

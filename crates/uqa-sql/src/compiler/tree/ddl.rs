@@ -167,6 +167,7 @@ pub(in crate::compiler) fn compile_create_table(
                         initially_deferred: cstr.initdeferred,
                         period: cstr.fk_with_period,
                         referenced_partitions: Vec::new(),
+                        partition_copy: false,
                     });
                 }
                 pg_query::protobuf::ConstrType::ConstrPrimary
@@ -194,6 +195,7 @@ pub(in crate::compiler) fn compile_create_table(
                         included_columns: extract_strings(&cstr.including)?,
                         nulls_not_distinct: cstr.nulls_not_distinct,
                         without_overlaps: cstr.without_overlaps,
+                        partition_copy: false,
                     });
                 }
                 pg_query::protobuf::ConstrType::ConstrNotnull => {
@@ -278,6 +280,7 @@ pub(in crate::compiler) fn compile_column_key_constraints(
             included_columns: Vec::new(),
             nulls_not_distinct: constraint.nulls_not_distinct,
             without_overlaps: constraint.without_overlaps,
+            partition_copy: false,
         });
     }
     Ok(keys)

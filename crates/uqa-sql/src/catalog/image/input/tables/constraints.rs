@@ -47,7 +47,12 @@ pub fn read_table_keys_image(
     memory: &MemoryBudget,
     cancellation: &CancellationToken,
 ) -> Result<Budgeted<Vec<TableKeyConstraint>>, SQLError> {
-    read_list(reader, memory, cancellation, *b"UQATKY01")
+    read_list(
+        reader,
+        memory,
+        cancellation,
+        crate::catalog::image::TABLE_KEYS_MAGIC,
+    )
 }
 
 /// Reconstruct native foreign keys without selecting replacement indexes or resolving relations.
@@ -56,7 +61,12 @@ pub fn read_foreign_keys_image(
     memory: &MemoryBudget,
     cancellation: &CancellationToken,
 ) -> Result<Budgeted<Vec<ForeignKey>>, SQLError> {
-    read_list(reader, memory, cancellation, *b"UQAFKY01")
+    read_list(
+        reader,
+        memory,
+        cancellation,
+        crate::catalog::image::FOREIGN_KEYS_MAGIC,
+    )
 }
 
 impl Fields<'_> {
@@ -108,6 +118,7 @@ impl Fields<'_> {
         };
         let nulls_not_distinct = self.flag().await?;
         let without_overlaps = self.flag().await?;
+        let partition_copy = self.flag().await?;
         let column_count = self.binary.count().await?;
         let included_count = self.binary.count().await?;
         let columns = self.texts(column_count, memory).await?;
@@ -121,6 +132,7 @@ impl Fields<'_> {
             included_columns,
             nulls_not_distinct,
             without_overlaps,
+            partition_copy,
         })
     }
 
@@ -142,6 +154,7 @@ impl Fields<'_> {
         let deferrable = self.flag().await?;
         let initially_deferred = self.flag().await?;
         let period = self.flag().await?;
+        let partition_copy = self.flag().await?;
         let local_count = self.binary.count().await?;
         let ref_count = self.binary.count().await?;
         let set_count = self.binary.count().await?;
@@ -173,6 +186,7 @@ impl Fields<'_> {
             initially_deferred,
             period,
             referenced_partitions,
+            partition_copy,
         })
     }
 }
@@ -212,12 +226,20 @@ pub async fn read_table_checks_image_from(
 pub async fn read_foreign_keys_image_from(
     input: AsyncImageInput<'_>,
 ) -> Result<Budgeted<Vec<ForeignKey>>, SQLError> {
-    Ok(read_list_from(input, *b"UQAFKY01").await?.0)
+    Ok(
+        read_list_from(input, crate::catalog::image::FOREIGN_KEYS_MAGIC)
+            .await?
+            .0,
+    )
 }
 
 /// Resume ordered key declarations on the enclosing native input without selecting indexes.
 pub async fn read_table_keys_image_from(
     input: AsyncImageInput<'_>,
 ) -> Result<Budgeted<Vec<TableKeyConstraint>>, SQLError> {
-    Ok(read_list_from(input, *b"UQATKY01").await?.0)
+    Ok(
+        read_list_from(input, crate::catalog::image::TABLE_KEYS_MAGIC)
+            .await?
+            .0,
+    )
 }

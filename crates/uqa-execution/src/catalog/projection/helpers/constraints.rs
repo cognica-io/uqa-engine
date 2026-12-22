@@ -75,6 +75,8 @@ pub struct ConstraintCatalogColumn {
 pub struct ForeignKeyCatalogData {
     /// Enforcement lifetime, distinct from the physical catalog row of a partition copy.
     pub enforcement_identity: Option<[u8; 16]>,
+    /// The local row on the immediate referencing parent, linked through the enforcement family.
+    pub partition_parent_oid: Option<i64>,
     pub referenced_index: Option<[u8; 16]>,
     pub schema: String,
     pub table: String,
@@ -360,9 +362,10 @@ fn foreign_key_catalog_row(
     schema: &str,
     table: &str,
     table_name: &str,
-    columns: &[SQLColumnDef],
+    snapshot: &crate::catalog::CatalogTableSnapshot,
     foreign_key: &ForeignKey,
 ) -> Result<PendingConstraintCatalogRow, SQLError> {
+    let columns = snapshot.columns.as_slice();
     let identity = foreign_key
         .catalog_identity
         .filter(|identity| identity.is_valid())
@@ -410,11 +413,19 @@ fn foreign_key_catalog_row(
         state: ConstraintCatalogState::new(
             ConstraintValidationState::new(foreign_key.enforced, foreign_key.validated),
             ConstraintDeferralState::new(foreign_key.deferrable, foreign_key.initially_deferred),
-            ConstraintInheritanceState::new(true),
+            ConstraintInheritanceState::new(
+                !foreign_key.partition_copy && snapshot.hierarchy.partition_spec.is_none(),
+            ),
         ),
         period: foreign_key.period,
         foreign_key: Some(ForeignKeyCatalogData {
             enforcement_identity: foreign_key.object_id,
+            partition_parent_oid: relations::foreign_key_parent(
+                catalog,
+                resolution,
+                snapshot,
+                foreign_key,
+            )?,
             referenced_index: foreign_key.referenced_index,
             schema: referenced_schema,
             table: referenced_table,
@@ -585,6 +596,7 @@ fn derived_constraint_catalog_rows(
             period: foreign_key.period,
             foreign_key: Some(ForeignKeyCatalogData {
                 enforcement_identity: Some(derived.catalog_identity.object_id),
+                partition_parent_oid: None,
                 referenced_index,
                 schema: partition.schema.clone(),
                 table: partition.name.clone(),

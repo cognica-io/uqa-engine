@@ -34,7 +34,7 @@ struct ColumnTransform {
 
 struct RelationRewrite {
     table: String,
-    qualifier: String,
+    identity: uqa_core::RelationIdentity,
     prepared: BTreeMap<usize, PreparedTypeChange>,
     transforms: Vec<ColumnTransform>,
     original: super::source::OriginalRows,
@@ -82,18 +82,16 @@ impl TypeRewrites {
         let mut root_prepared = Some(prepared);
         let mut relations = Vec::new();
         for name in &names {
-            let qualifier = uqa_core::RelationIdentity::from_legacy_name(name)
-                .map_err(SQLError::Internal)?
-                .name;
+            let identity = uqa_sql::catalog::resolution::bound_relation_identity(name)?;
             let prepared = if let Some(prepared) = root_prepared.take() {
                 prepared
             } else {
                 hierarchy::validate_parents(context, name, &names, actions)?;
-                prepare_relation(context, name, &qualifier, &mut actions.to_vec(), true)?
+                prepare_relation(context, name, &identity.name, &mut actions.to_vec(), true)?
             };
             relations.push(RelationRewrite {
                 table: name.clone(),
-                qualifier,
+                identity,
                 prepared,
                 transforms: Vec::new(),
                 original: super::source::OriginalRows {
@@ -132,6 +130,7 @@ impl TypeRewrites {
         name: &str,
         target: &ColumnType,
     ) -> Result<(), SQLError> {
+        let dependencies = crate::schema::deletion::catalog_dependencies(&context.catalog)?;
         for relation in &mut self.relations {
             context
                 .constraints
@@ -153,11 +152,20 @@ impl TypeRewrites {
                     uqa_sql::schema::columns::undefined_relation_column(&relation.table, name)
                 })?;
             type_target::validate_repeated_type_change(name, &prepared.original_type, &current)?;
+            let address = dependencies
+                .relation_address(&relation.identity, Some(name))
+                .ok_or_else(|| {
+                    uqa_sql::schema::columns::undefined_relation_column(
+                        &relation.identity.name,
+                        name,
+                    )
+                })?;
+            dependencies.reject_field_dependents(&context.catalog, address, name)?;
             identity::retype_identity_sequence(context, &relation.table, name, target)?;
             let generated = alteration::begin_type_change(
                 &context.columns,
                 &relation.table,
-                &relation.qualifier,
+                &relation.identity.name,
                 name,
                 target,
                 prepared.collation_oid,
@@ -177,22 +185,30 @@ impl TypeRewrites {
         context: &TableAlterContext<'_, S>,
     ) -> Result<(), SQLError> {
         let defaults = context.addition.pending_rows.take();
+        let mut rebuilt = Vec::new();
         for relation in &mut self.relations {
             uqa_sql::schema::columns::alteration::validate_column_type_constraints(
                 &context.columns.analysis,
                 &relation.table,
-                &relation.qualifier,
+                &relation.identity.name,
             )?;
-            crate::schema::indexes::type_changes::rebind(
+            let changed = relation
+                .transforms
+                .iter()
+                .map(|transform| transform.name.as_str())
+                .collect::<Vec<_>>();
+            crate::schema::constraints::checks::rebind_changed_columns(
+                &context.constraints,
+                &relation.table,
+                &relation.identity.name,
+                &changed,
+            )?;
+            rebuilt.extend(crate::schema::indexes::type_changes::rebind(
                 &context.schema_moves.indexes,
                 &context.columns.analysis.bindings,
                 &relation.table,
-                &relation
-                    .transforms
-                    .iter()
-                    .map(|transform| transform.name.as_str())
-                    .collect::<Vec<_>>(),
-            )?;
+                &changed,
+            )?);
             // The key sorter receives the statement allowance after all retained input buffers have released it.
             relation.original.rows.spill()?;
         }
@@ -202,6 +218,12 @@ impl TypeRewrites {
                 .original
                 .reconcile(context, &relation.table, marker, &self.memory)?;
             relation.rewrite(context, &defaults, &self.memory)?;
+        }
+        let rows = crate::schema::indexes::unique_build::UniqueBuildContext::of(
+            &context.columns.generated.keys.constraints,
+        );
+        for index in rebuilt {
+            index.validate(context.schema_moves.indexes.hierarchy, rows)?;
         }
         for relation in &self.relations {
             let changed = relation

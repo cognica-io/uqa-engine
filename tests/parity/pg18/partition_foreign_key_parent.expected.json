@@ -1,0 +1,415 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE pk (a integer PRIMARY KEY) PARTITION BY RANGE (a)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "fk0"
+    },
+    {
+      "sql": "CREATE TABLE pk1 PARTITION OF pk FOR VALUES FROM (0) TO (10)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "fk1"
+    },
+    {
+      "sql": "CREATE TABLE pk2 PARTITION OF pk FOR VALUES FROM (10) TO (20) PARTITION BY RANGE (a)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "fk2"
+    },
+    {
+      "sql": "CREATE TABLE pk21 PARTITION OF pk2 FOR VALUES FROM (10) TO (15)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "fk3"
+    },
+    {
+      "sql": "CREATE TABLE fk (a integer, b integer) PARTITION BY RANGE (b)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "fk4"
+    },
+    {
+      "sql": "CREATE TABLE fk1 PARTITION OF fk FOR VALUES FROM (0) TO (10)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "fk5"
+    },
+    {
+      "sql": "CREATE TABLE fk2 PARTITION OF fk FOR VALUES FROM (10) TO (20)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "fk6"
+    },
+    {
+      "sql": "ALTER TABLE fk ADD FOREIGN KEY (a) REFERENCES pk NOT VALID",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "fk7"
+    },
+    {
+      "sql": "SELECT c.conname, c.confrelid::regclass::text AS frel, p.conname AS parent, p.conrelid::regclass::text AS owner_relation, c.conislocal, c.coninhcount, c.connoinherit, c.convalidated FROM pg_constraint c LEFT JOIN pg_constraint p ON p.oid=c.conparentid WHERE c.contype='f' AND c.conrelid='fk1'::regclass ORDER BY 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "conname",
+            "frel",
+            "parent",
+            "owner_relation",
+            "conislocal",
+            "coninhcount",
+            "connoinherit",
+            "convalidated"
+          ],
+          "type_oids": [
+            19,
+            25,
+            19,
+            25,
+            16,
+            21,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "fk_a_fkey",
+              "pk",
+              "fk_a_fkey",
+              "fk",
+              "f",
+              "1",
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "inherited"
+    },
+    {
+      "sql": "ALTER TABLE fk RENAME CONSTRAINT fk_a_fkey_1 TO renamed_derived",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rename"
+    },
+    {
+      "sql": "ALTER TABLE fk DETACH PARTITION fk1",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "detach"
+    },
+    {
+      "sql": "SELECT c.conname, c.confrelid::regclass::text AS frel, p.conname AS parent, p.conrelid::regclass::text AS owner_relation, c.conislocal, c.coninhcount, c.connoinherit, c.convalidated FROM pg_constraint c LEFT JOIN pg_constraint p ON p.oid=c.conparentid WHERE c.contype='f' AND c.conrelid='fk1'::regclass ORDER BY 1",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "conname",
+            "frel",
+            "parent",
+            "owner_relation",
+            "conislocal",
+            "coninhcount",
+            "connoinherit",
+            "convalidated"
+          ],
+          "type_oids": [
+            19,
+            25,
+            19,
+            25,
+            16,
+            21,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "fk_a_fkey",
+              "pk",
+              null,
+              null,
+              "t",
+              "0",
+              "f",
+              "f"
+            ],
+            [
+              "fk_a_fkey_1",
+              "pk1",
+              "fk_a_fkey",
+              "fk1",
+              "f",
+              "1",
+              "f",
+              "f"
+            ],
+            [
+              "fk_a_fkey_4",
+              "pk2",
+              "fk_a_fkey",
+              "fk1",
+              "f",
+              "1",
+              "f",
+              "f"
+            ],
+            [
+              "fk_a_fkey_5",
+              "pk21",
+              "fk_a_fkey_4",
+              "fk1",
+              "f",
+              "1",
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "detached"
+    },
+    {
+      "sql": "ALTER TABLE fk ATTACH PARTITION fk1 FOR VALUES FROM (0) TO (10)",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "attach"
+    },
+    {
+      "sql": "SELECT c.conname, c.confrelid::regclass::text AS frel, p.conname AS parent, p.conrelid::regclass::text AS owner_relation, c.conislocal, c.coninhcount, c.connoinherit, c.convalidated FROM pg_constraint c LEFT JOIN pg_constraint p ON p.oid=c.conparentid WHERE c.contype='f' AND c.conrelid='fk1'::regclass ORDER BY 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "conname",
+            "frel",
+            "parent",
+            "owner_relation",
+            "conislocal",
+            "coninhcount",
+            "connoinherit",
+            "convalidated"
+          ],
+          "type_oids": [
+            19,
+            25,
+            19,
+            25,
+            16,
+            21,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "fk_a_fkey",
+              "pk",
+              "fk_a_fkey",
+              "fk",
+              "f",
+              "1",
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "attached"
+    },
+    {
+      "sql": "SELECT c.conname, c.confrelid::regclass::text AS frel, p.conname AS parent, p.conrelid::regclass::text AS owner_relation, c.conislocal, c.coninhcount, c.connoinherit, c.convalidated FROM pg_constraint c LEFT JOIN pg_constraint p ON p.oid=c.conparentid WHERE c.contype='f' AND c.conrelid='fk1'::regclass ORDER BY 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "conname",
+            "frel",
+            "parent",
+            "owner_relation",
+            "conislocal",
+            "coninhcount",
+            "connoinherit",
+            "convalidated"
+          ],
+          "type_oids": [
+            19,
+            25,
+            19,
+            25,
+            16,
+            21,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "fk_a_fkey",
+              "pk",
+              "fk_a_fkey",
+              "fk",
+              "f",
+              "1",
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "i1052_1",
+      "sql": "CREATE TABLE t1 (a text COLLATE \"C\");"
+    },
+    {
+      "id": "i1052_2",
+      "sql": "CREATE UNIQUE INDEX t1i ON t1 (lower(a));"
+    },
+    {
+      "id": "i1052_3",
+      "sql": "ALTER TABLE t1 ALTER COLUMN a TYPE text COLLATE pg_unicode_fast;"
+    },
+    {
+      "id": "i1052_4",
+      "sql": "INSERT INTO t1 VALUES (chr(192)), (chr(224));"
+    },
+    {
+      "id": "i1052_6",
+      "sql": "CREATE TABLE t2 (a text COLLATE \"C\", CHECK (lower(a) = a));"
+    },
+    {
+      "id": "i1052_7",
+      "sql": "INSERT INTO t2 VALUES (chr(192));"
+    },
+    {
+      "id": "i1052_8",
+      "sql": "ALTER TABLE t2 ALTER COLUMN a TYPE text COLLATE pg_unicode_fast;"
+    },
+    {
+      "id": "i1052_10",
+      "sql": "CREATE TABLE t3 (a text, CHECK (lower(a) <> a));"
+    },
+    {
+      "id": "i1052_11",
+      "sql": "ALTER TABLE t3 ALTER COLUMN a TYPE text COLLATE \"C\";"
+    },
+    {
+      "id": "i1052_12",
+      "sql": "INSERT INTO t3 VALUES (chr(201));"
+    },
+    {
+      "id": "i1052_14",
+      "sql": "CREATE TABLE t4 (a text COLLATE \"C\");"
+    },
+    {
+      "id": "i1052_15",
+      "sql": "CREATE UNIQUE INDEX t4i ON t4 (a) WHERE lower(a) = chr(192) || 'b';"
+    },
+    {
+      "id": "i1052_16",
+      "sql": "ALTER TABLE t4 ALTER COLUMN a TYPE text COLLATE pg_unicode_fast;"
+    },
+    {
+      "id": "i1052_17",
+      "sql": "INSERT INTO t4 VALUES (chr(192) || 'B'), (chr(192) || 'B');"
+    },
+    {
+      "id": "i1052_19",
+      "sql": "CREATE TABLE t5 (a text COLLATE \"C\");"
+    },
+    {
+      "id": "i1052_20",
+      "sql": "CREATE UNIQUE INDEX t5i ON t5 (a) WHERE a ILIKE chr(224) || 'b';"
+    },
+    {
+      "id": "i1052_21",
+      "sql": "ALTER TABLE t5 ALTER COLUMN a TYPE text COLLATE pg_unicode_fast;"
+    },
+    {
+      "id": "i1052_22",
+      "sql": "INSERT INTO t5 VALUES (chr(192) || 'B'), (chr(192) || 'B');"
+    }
+  ]
+}

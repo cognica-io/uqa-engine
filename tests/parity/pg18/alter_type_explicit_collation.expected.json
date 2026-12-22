@@ -1,0 +1,287 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE inventory (code text COLLATE \"C\", detail text COLLATE \"C\")",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "INSERT INTO inventory VALUES(chr(192),chr(192))",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "existing"
+    },
+    {
+      "sql": "ALTER TABLE inventory ADD CONSTRAINT lower_name CHECK (code=lower(code)) NOT VALID",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "check"
+    },
+    {
+      "sql": "ALTER TABLE inventory ADD CONSTRAINT fixed CHECK (detail=lower(detail COLLATE \"C\"))",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "explicit"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX fixed_key ON inventory (lower(code COLLATE \"C\"))",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "index"
+    },
+    {
+      "sql": "ALTER TABLE inventory ALTER COLUMN code TYPE text COLLATE pg_unicode_fast, ALTER COLUMN detail TYPE text COLLATE pg_unicode_fast",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "both"
+    },
+    {
+      "sql": "INSERT INTO inventory VALUES(chr(224),chr(192))",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "accepted"
+    },
+    {
+      "sql": "INSERT INTO inventory VALUES(chr(193),chr(192))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23514",
+        "message": "new row for relation \"inventory\" violates check constraint \"lower_name\"",
+        "detail": "Failing row contains (Á, À).",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reject"
+    },
+    {
+      "sql": "SELECT conname::text, convalidated FROM pg_constraint WHERE conrelid='inventory'::regclass ORDER BY 1",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "conname",
+            "convalidated"
+          ],
+          "type_oids": [
+            25,
+            16
+          ],
+          "rows": [
+            [
+              "fixed",
+              "t"
+            ],
+            [
+              "lower_name",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "inspect"
+    },
+    {
+      "sql": "SELECT lower(code) AS name,detail FROM inventory ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name",
+            "detail"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "à",
+              "À"
+            ],
+            [
+              "à",
+              "À"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unchanged"
+    },
+    {
+      "sql": "ALTER TABLE inventory VALIDATE CONSTRAINT lower_name",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23514",
+        "message": "check constraint \"lower_name\" of relation \"inventory\" is violated by some row",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "validate"
+    },
+    {
+      "sql": "INSERT INTO inventory VALUES(chr(194),chr(192))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23514",
+        "message": "new row for relation \"inventory\" violates check constraint \"lower_name\"",
+        "detail": "Failing row contains (Â, À).",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "UPDATE inventory SET code=chr(195) WHERE code=chr(192)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23514",
+        "message": "new row for relation \"inventory\" violates check constraint \"lower_name\"",
+        "detail": "Failing row contains (Ã, À).",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "change"
+    },
+    {
+      "sql": "DELETE FROM inventory WHERE code=chr(192)",
+      "command_tags": [
+        "DELETE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "del"
+    },
+    {
+      "sql": "ALTER TABLE inventory VALIDATE CONSTRAINT lower_name",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "valid"
+    }
+  ]
+}

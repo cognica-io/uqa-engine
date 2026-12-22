@@ -116,6 +116,20 @@ impl IndexRegistryPublication for Engine {
         if table.persistence != uqa_sql::ast::RelationPersistence::Temporary {
             if let Some(catalog) = &self.storage.catalog {
                 catalog.save_catalog_index_row(row)?;
+                // Renames and partition attachments can change pg_constraint
+                // while retaining the owning table's declaration and data.
+                if uqa_execution::catalog::index::index_definition(row)?
+                    .relationships
+                    .owning_constraint
+                    .is_some()
+                {
+                    uqa_execution::catalog::tuples::publication::queue_relation(
+                        catalog.as_ref(),
+                        &relation,
+                        table.object_id(),
+                        true,
+                    )?;
+                }
                 self.note_table_catalog_changed();
             }
         }

@@ -21,6 +21,7 @@ fn declared(name: &str) -> EnforcedKey {
         included_columns: Vec::new(),
         nulls_not_distinct: true,
         without_overlaps: false,
+        partition_copy: false,
     }
     .into()
 }

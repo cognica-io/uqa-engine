@@ -148,7 +148,8 @@ syntax_struct!(observe crate::ast::ForeignKey {
     deferrable,
     initially_deferred,
     period,
-    referenced_partitions
+    referenced_partitions,
+    partition_copy
 });
 
 syntax_enum!(observe crate::ast::ForeignKeyAction {
@@ -207,7 +208,8 @@ syntax_struct!(observe crate::ast::TableKeyConstraint {
     columns,
     included_columns,
     nulls_not_distinct,
-    without_overlaps
+    without_overlaps,
+    partition_copy
 });
 
 syntax_enum!(observe crate::ast::TableKeyConstraintKind { PrimaryKey, Unique });

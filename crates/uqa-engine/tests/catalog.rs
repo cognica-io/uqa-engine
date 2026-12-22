@@ -10,6 +10,8 @@
 mod active_io;
 #[path = "catalog/alter_column_diagnostics.rs"]
 mod alter_column_diagnostics;
+#[path = "catalog/alter_type_dependents.rs"]
+mod alter_type_dependents;
 #[path = "catalog/analyzer_revisions.rs"]
 mod analyzer_revisions;
 #[path = "catalog/attached_relation.rs"]
@@ -75,6 +77,8 @@ mod text_search;
 #[path = "catalog/wait_events.rs"]
 mod wait_events;
 
+#[path = "catalog/partition_constraints.rs"]
+mod partition_constraints;
 #[path = "catalog/row_security.rs"]
 mod row_security;
 #[path = "catalog/security_labels.rs"]

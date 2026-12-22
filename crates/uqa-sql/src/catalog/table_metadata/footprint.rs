@@ -57,6 +57,7 @@ impl Payload for TableKeyConstraint {
             included_columns,
             nulls_not_distinct: _,
             without_overlaps: _,
+            partition_copy: _,
         } = self;
         sum(&[
             name.payload_bytes(),
@@ -87,6 +88,7 @@ impl Payload for ForeignKey {
             initially_deferred: _,
             period: _,
             referenced_partitions,
+            partition_copy: _,
         } = self;
         sum(&[
             referenced_key.payload_bytes(),

@@ -21,6 +21,7 @@ fn constraint(column: &str) -> TableKeyConstraint {
         included_columns: Vec::new(),
         nulls_not_distinct: false,
         without_overlaps: false,
+        partition_copy: false,
     }
 }
 

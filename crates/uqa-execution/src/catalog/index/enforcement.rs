@@ -112,6 +112,7 @@ pub fn enforced_keys_for_columns(
                     included_columns: Vec::new(),
                     nulls_not_distinct: definition.nulls_not_distinct,
                     without_overlaps: false,
+                    partition_copy: false,
                 },
             });
         }

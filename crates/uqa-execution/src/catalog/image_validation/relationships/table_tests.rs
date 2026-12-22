@@ -290,6 +290,7 @@ fn key_columns(missing: usize) -> CatalogReadView {
         included_columns: vec![],
         nulls_not_distinct: false,
         without_overlaps: false,
+        partition_copy: false,
     };
     catalog.tables.insert(
         RelationIdentity::new("public", "items"),
