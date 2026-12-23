@@ -29,10 +29,14 @@ enum ProjectedAggregatePlan {
 enum ProjectedAggregateInput {
     CountOne,
     Slot(usize),
-    IntegerExpression {
-        expression: ProjectedIntegerExpression,
-        fallback: Box<ScalarExpr>,
-    },
+    IntegerExpression(Box<IntegerInput>),
+}
+
+/// Keep both representations of an arithmetic input together. Counts and
+/// positional loads need neither an instruction sequence nor a scalar tree.
+struct IntegerInput {
+    expression: ProjectedIntegerExpression,
+    fallback: ScalarExpr,
 }
 
 impl ProjectedAggregatePlans {
@@ -132,18 +136,25 @@ impl ProjectedAggregateInput {
                 Some(value) => accumulator.observe_projected(value, enums),
                 None => Ok(()),
             },
-            Self::IntegerExpression {
-                expression,
-                fallback,
-            } => match expression.evaluate(row)? {
-                ProjectedIntegerValue::Integer(value) => {
-                    accumulator.observe_projected_integer(value)
-                }
-                ProjectedIntegerValue::Null => Ok(()),
-                ProjectedIntegerValue::General => {
-                    accumulator.observe_projected(&evaluate(fallback)?, enums)
-                }
-            },
+            Self::IntegerExpression(input) => input.observe(accumulator, row, enums, evaluate),
+        }
+    }
+}
+
+impl IntegerInput {
+    fn observe<Row: RowLookup>(
+        &self,
+        accumulator: &mut AggregateAccumulator,
+        row: &Row,
+        enums: Option<&dyn uqa_sql::expr::enums::EnumLabelCatalog>,
+        evaluate: impl FnOnce(&ScalarExpr) -> Result<uqa_core::Value, SQLError>,
+    ) -> Result<(), SQLError> {
+        match self.expression.evaluate(row)? {
+            ProjectedIntegerValue::Integer(value) => accumulator.observe_projected_integer(value),
+            ProjectedIntegerValue::Null => Ok(()),
+            ProjectedIntegerValue::General => {
+                accumulator.observe_projected(&evaluate(&self.fallback)?, enums)
+            }
         }
     }
 }
@@ -190,10 +201,12 @@ fn compile_plan(
     let Some(integer) = ProjectedIntegerExpression::compile(argument, input_schema) else {
         return ProjectedAggregatePlan::General;
     };
-    ProjectedAggregatePlan::Direct(ProjectedAggregateInput::IntegerExpression {
-        expression: integer,
-        fallback: Box::new(argument.clone()),
-    })
+    ProjectedAggregatePlan::Direct(ProjectedAggregateInput::IntegerExpression(Box::new(
+        IntegerInput {
+            expression: integer,
+            fallback: argument.clone(),
+        },
+    )))
 }
 
 pub(super) fn column_slot(expression: &ScalarExpr, input_schema: &RowSchema) -> Option<usize> {

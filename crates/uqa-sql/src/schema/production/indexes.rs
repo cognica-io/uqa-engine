@@ -78,7 +78,8 @@ pub(super) fn produce(
             ),
         control,
     )?;
-    let unqualified = SchemaMap::from_produced(
+    let unqualified = SchemaMap::from_produced_with_capacity(
+        unqualified.len(),
         unqualified.iter().map(|(name, (position, _))| {
             Ok((
                 boxed_text(name, control)?,
@@ -87,7 +88,8 @@ pub(super) fn produce(
         }),
         control,
     )?;
-    let qualified = SchemaMap::from_produced(
+    let qualified = SchemaMap::from_produced_with_capacity(
+        qualified.len(),
         qualified.iter().map(|(identity, (position, _))| {
             Ok((
                 identity.clone_with_control(control)?,

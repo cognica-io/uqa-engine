@@ -198,6 +198,25 @@ lto = "thin"
 codegen-units = 1
 debug = "line-tables-only"
 
+# Optimize the SQL execution path for throughput in shipped builds.
+[profile.release.package.uqa-core]
+opt-level = 3
+
+[profile.release.package.uqa-sql]
+opt-level = 3
+
+[profile.release.package.uqa-planner]
+opt-level = 3
+
+[profile.release.package.uqa-execution]
+opt-level = 3
+
+[profile.release.package.uqa-storage]
+opt-level = 3
+
+[profile.release.package.uqa-engine]
+opt-level = 3
+
 [profile.release.package.uqa-scoring]
 opt-level = 3
 

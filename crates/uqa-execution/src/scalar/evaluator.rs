@@ -399,8 +399,8 @@ fn eval_between_states<'a>(
     state: impl Fn(usize) -> Option<&'a uqa_sql::expr::enums::EnumComparisonState>,
 ) -> Result<Produced<Value>, SQLError> {
     let ge = {
-        let value = eval_scalar_inner(expression, context, control)?;
-        let low = eval_scalar_inner(low, context, control)?;
+        let value = variants::operand(expression, context, control)?;
+        let low = variants::operand(low, context, control)?;
         compare_values(
             BinaryOp::GreaterEqual,
             &value,
@@ -413,8 +413,8 @@ fn eval_between_states<'a>(
     if ge == Some(false) {
         return plain(Value::Bool(false), control);
     }
-    let value = eval_scalar_inner(expression, context, control)?;
-    let high = eval_scalar_inner(high, context, control)?;
+    let value = variants::operand(expression, context, control)?;
+    let high = variants::operand(high, context, control)?;
     let le = compare_values(BinaryOp::LessEqual, &value, &high, context, control, || {
         state(1)
     })?;
@@ -481,10 +481,10 @@ fn eval_in_list(
     context: &ScalarEvalContext<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
-    let needle = eval_scalar_inner(expression, context, control)?;
+    let needle = variants::operand(expression, context, control)?;
     let mut saw_null = matches!(*needle, Value::Null);
     for item in list {
-        let candidate = eval_scalar_inner(item, context, control)?;
+        let candidate = variants::operand(item, context, control)?;
         match compare_values(
             BinaryOp::Equal,
             &needle,
@@ -650,6 +650,8 @@ use variants::{
 mod collation_tests;
 #[cfg(test)]
 mod comparison_tests;
+#[cfg(test)]
+mod operands;
 #[cfg(test)]
 mod production_tests;
 #[cfg(test)]

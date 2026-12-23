@@ -24,10 +24,19 @@ pub(super) struct SumState {
     pub(super) real: bool,
 }
 
+#[cold]
+pub(super) fn count_overflow() -> SQLError {
+    SQLError::TypeMismatch("aggregate count overflow".into())
+}
+
+#[cold]
+pub(super) fn integer_overflow() -> SQLError {
+    SQLError::TypeMismatch("integer aggregate overflow".into())
+}
+
+#[inline]
 pub(super) fn increment(count: &mut u64) -> Result<(), SQLError> {
-    *count = count
-        .checked_add(1)
-        .ok_or_else(|| SQLError::TypeMismatch("aggregate count overflow".into()))?;
+    *count = count.checked_add(1).ok_or_else(count_overflow)?;
     Ok(())
 }
 
@@ -37,7 +46,7 @@ impl SumState {
         self.integer_sum = self
             .integer_sum
             .checked_add(i128::from(n))
-            .ok_or_else(|| SQLError::TypeMismatch("integer aggregate overflow".into()))?;
+            .ok_or_else(integer_overflow)?;
         if self.numeric_inputs.has_decimal() {
             self.add_integer_to_decimal(n)?;
         }
@@ -71,10 +80,7 @@ impl SumState {
                     TemporalInfinity::Positive => &mut self.interval_positive_infinity,
                     TemporalInfinity::Negative => &mut self.interval_negative_infinity,
                 };
-                *count = count
-                    .checked_add(1)
-                    .ok_or_else(|| SQLError::TypeMismatch("aggregate count overflow".into()))?;
-                return Ok(());
+                return increment(count);
             }
             self.interval_sum = Some(
                 self.interval_sum

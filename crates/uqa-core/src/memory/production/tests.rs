@@ -379,3 +379,31 @@ fn image_input_checks_both_production_owners_during_a_split_payload() {
         assert_eq!(memory.used(), 0);
     }
 }
+
+#[test]
+fn production_checkpoints_retain_independent_signals_once() {
+    let memory = MemoryBudget::new(0);
+    let owner = CancellationToken::new();
+    let reader = owner.clone();
+    let shared = ProductionControl::new(&memory, &owner, &reader).capture();
+    assert!(shared.control().invoking.is_none());
+    reader.cancel();
+    assert!(shared.control().check_cancellation().is_err());
+    owner.reset();
+    shared.control().check_cancellation().unwrap();
+
+    let reader = CancellationToken::new();
+    let independent = ProductionControl::new(&memory, &owner, &reader).capture();
+    assert!(independent.control().invoking.is_some());
+    for token in [&owner, &reader] {
+        token.cancel();
+        independent.control().with_limit(0, |control| {
+            assert!(matches!(
+                control.copy_value(&Value::Int(1)),
+                Err(ValueRetentionError::Cancelled(_))
+            ));
+        });
+        token.reset();
+        independent.control().check_cancellation().unwrap();
+    }
+}

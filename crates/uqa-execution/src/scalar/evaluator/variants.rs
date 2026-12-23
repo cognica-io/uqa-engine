@@ -151,6 +151,48 @@ pub(super) fn row_expression_field(
     })
 }
 
+/// A read-only operator consumes both arguments before leaving the row.
+/// Borrow already resolved leaves, preserving the normal first lookup,
+/// whole-row capture and every controlled copy's admission boundary.
+pub(super) fn operand<'row: 'input, 'input>(
+    expression: &'input ScalarExpr,
+    context: &ScalarEvalContext<'row>,
+    control: &ProductionControl<'_>,
+) -> Result<uqa_sql::ir::ScalarOperand<'input>, SQLError> {
+    use uqa_sql::ir::ScalarOperand;
+
+    if control.budget().is_none() {
+        control.check()?;
+        match expression {
+            ScalarExpr::Literal(value) | ScalarExpr::TypedLiteral { value, .. }
+                if value.is_leaf() =>
+            {
+                return Ok(ScalarOperand::Borrowed(value));
+            }
+            ScalarExpr::RetainedLiteral(literal) => {
+                if let Some(value) = literal.value.resident_value().filter(|v| v.is_leaf()) {
+                    uqa_sql::expr::check_statement_cancellation()?;
+                    return Ok(ScalarOperand::Borrowed(value));
+                }
+            }
+            ScalarExpr::Column(_) | ScalarExpr::QualifiedColumn { .. } => {
+                if let Some(value) = context
+                    .column_slot(expression)
+                    .and_then(|slot| retained_value(slot, context))
+                {
+                    if value.is_leaf() {
+                        return Ok(ScalarOperand::Borrowed(value));
+                    }
+                    return super::retain_value(control.copy_value(value)?, context, control)
+                        .map(ScalarOperand::Owned);
+                }
+            }
+            _ => {}
+        }
+    }
+    eval_scalar_inner(expression, context, control).map(ScalarOperand::Owned)
+}
+
 pub(super) fn binary(
     op: BinaryOp,
     lhs: &ScalarExpr,
@@ -179,8 +221,8 @@ pub(super) fn binary(
         )?;
         return plain(truth.map_or(Value::Null, Value::Bool), control);
     }
-    let left = eval_scalar_inner(lhs, context, control)?;
-    let right = eval_scalar_inner(rhs, context, control)?;
+    let left = operand(lhs, context, control)?;
+    let right = operand(rhs, context, control)?;
     binary_values(op, lhs, rhs, &left, &right, context, control)
 }
 

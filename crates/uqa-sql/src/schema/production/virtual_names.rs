@@ -15,8 +15,8 @@ use crate::{
 use uqa_core::memory::{ProductionControl, ProductionMap};
 
 impl RowSchema {
-    pub(crate) fn with_conflicting_virtual_columns_with_control<'a>(
-        input: &'a Self,
+    pub(crate) fn add_conflicting_virtual_columns_with_control<'a>(
+        self,
         fields: impl IntoIterator<Item = (&'a str, Option<&'a ColumnType>)>,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
@@ -27,11 +27,10 @@ impl RowSchema {
             }
         }
         if generated.is_empty() {
-            return Ok(input.clone());
+            return Ok(self);
         }
         let binding_only = SchemaMap::from_produced(
-            input
-                .typed_virtual_identities()
+            self.typed_virtual_identities()
                 .map(|(identity, ty)| {
                     Ok((
                         identity.clone_with_control(control)?,
@@ -42,7 +41,7 @@ impl RowSchema {
                     generated
                         .iter()
                         .filter(|(name, _)| {
-                            !input.index.cold.binding_only.keys().any(|identity| {
+                            !self.index.cold.binding_only.keys().any(|identity| {
                                 identity.qualifier().is_none() && identity.column() == **name
                             })
                         })
@@ -55,11 +54,8 @@ impl RowSchema {
                 ),
             control,
         )?;
-        let mut metadata =
-            super::copy::metadata_with_virtual_columns(input, binding_only, control)?;
-        metadata.extra_ambiguous_unqualified = SchemaSet::from_produced(
-            input
-                .index
+        let ambiguous = SchemaSet::from_produced(
+            self.index
                 .ambiguous_unqualified
                 .iter()
                 .map(|name| super::lease::boxed_text(name, control))
@@ -67,12 +63,12 @@ impl RowSchema {
                     generated
                         .iter()
                         .filter(|(name, _)| {
-                            input.index.unqualified.contains_key(**name)
-                                || input
+                            self.index.unqualified.contains_key(**name)
+                                || self
                                     .index
                                     .aliases
                                     .keys()
-                                    .chain(input.index.cold.binding_only.keys())
+                                    .chain(self.index.cold.binding_only.keys())
                                     .any(|identity| {
                                         identity.qualifier().is_none()
                                             && identity.column() == **name
@@ -82,14 +78,14 @@ impl RowSchema {
                 ),
             control,
         )?;
-        super::copy::with_metadata(input, metadata, control)
+        self.replace_virtual_names(binding_only, Some(ambiguous), control)
     }
 }
 
 impl RowSchema {
     /// Comma-separated entries and a JOIN condition expose both input namespaces. An explicit JOIN publishes its composite row, whose unnamed system attributes belong only to the qualified inputs.
-    pub(crate) fn with_join_system_columns_with_control(
-        &self,
+    pub(crate) fn into_join_namespace_with_control(
+        self,
         left: &Self,
         right: &Self,
         expose_inputs: bool,
@@ -115,13 +111,13 @@ impl RowSchema {
                                 || right.column_is_ambiguous(name)))
                 })
                 .map(|attribute| (attribute.name(), Some(attribute.column_type())));
-            return Self::with_conflicting_virtual_columns_with_control(self, conflicts, control);
+            return self.add_conflicting_virtual_columns_with_control(conflicts, control);
         }
         if !SystemAttribute::ROW_ATTRIBUTES
             .iter()
-            .any(|attribute| virtual_column(self, attribute.name()))
+            .any(|attribute| virtual_column(&self, attribute.name()))
         {
-            return Ok(self.clone());
+            return Ok(self);
         }
         let binding_only = SchemaMap::from_produced(
             self.typed_virtual_identities()
@@ -137,8 +133,7 @@ impl RowSchema {
                 }),
             control,
         )?;
-        let metadata = super::copy::metadata_with_virtual_columns(self, binding_only, control)?;
-        super::copy::with_metadata(self, metadata, control)
+        self.replace_virtual_names(binding_only, None, control)
     }
 
     pub fn with_virtual_columns_with_control<'a>(
@@ -154,7 +149,7 @@ impl RowSchema {
     /// Add binding-only names to a finished layout. The virtual map owns its
     /// reservations separately and adds no physical columns or index entries.
     pub(crate) fn add_virtual_columns_with_control<'a>(
-        mut self,
+        self,
         columns: impl IntoIterator<Item = (Option<&'a str>, &'a str, Option<&'a ColumnType>)>,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
@@ -191,12 +186,31 @@ impl RowSchema {
                 })),
             control,
         )?;
+        self.replace_virtual_names(binding_only, None, control)
+    }
+
+    /// The virtual namespace and its ambiguity set own separate leases.
+    /// Finish both before publishing them, keeping the physical index of a
+    /// newly assembled schema and isolating readers of a shared generation.
+    fn replace_virtual_names(
+        mut self,
+        binding_only: SchemaMap<ColumnIdentity, Option<ColumnType>>,
+        ambiguous: Option<SchemaSet<Box<str>>>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
         if let Some(index) = std::sync::Arc::get_mut(&mut self.index) {
             index.cold.binding_only = binding_only;
+            if let Some(names) = ambiguous {
+                index.ambiguous_unqualified = names;
+            }
             control.check()?;
             return Ok(self);
         }
-        let metadata = super::copy::metadata_with_virtual_columns(&self, binding_only, control)?;
+        let mut metadata =
+            super::copy::metadata_with_virtual_columns(&self, binding_only, control)?;
+        if let Some(names) = ambiguous {
+            metadata.extra_ambiguous_unqualified = names;
+        }
         super::copy::with_metadata(&self, metadata, control)
     }
 

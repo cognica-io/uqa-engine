@@ -75,36 +75,46 @@ impl AdaptiveAggregateSet {
             Some(pair) => pair.key(row, enums)?,
             None => None,
         };
-        let (lookup, index) = if let Some(key) = packed {
-            (
-                GroupLookup::Packed(key),
-                self.indexes.packed.get(&key).copied(),
-            )
+        let lookup = if let Some(key) = packed {
+            if let Some(&index) = self.indexes.packed.get(&key) {
+                return Ok(Some(index));
+            }
+            GroupLookup::Packed(key)
         } else {
-            let hash = super::super::projected::group_hash(
-                columns,
-                &self.group_types,
-                row,
-                self.indexes.hashed.hasher(),
-                enums,
-            )
-            .map_err(super::super::sort_fallback::exec_to_sql_error)?;
-            let index = borrowed_group_index(
-                &self.indexes.hashed,
-                &self.groups,
-                hash,
-                columns,
-                &self.group_types,
-                row,
-                enums,
-            )?;
-            (GroupLookup::Hash(hash), index)
+            let (hash, index) = self.hashed_group(columns, row, enums)?;
+            if index.is_some() {
+                return Ok(index);
+            }
+            GroupLookup::Hash(hash)
         };
-        if let Some(index) = index {
-            return Ok(Some(index));
-        }
         let key = super::super::projected::group_key(columns, row, &Value::Null);
         self.insert_group(key, lookup)
+    }
+
+    fn hashed_group<Row: RowLookup>(
+        &self,
+        columns: &[super::super::projected::ProjectedGroupColumn],
+        row: &Row,
+        enums: Option<&dyn EnumLabelCatalog>,
+    ) -> Result<(u64, Option<usize>), SQLError> {
+        let hash = super::super::projected::group_hash(
+            columns,
+            &self.group_types,
+            row,
+            self.indexes.hashed.hasher(),
+            enums,
+        )
+        .map_err(super::super::sort_fallback::exec_to_sql_error)?;
+        let index = borrowed_group_index(
+            &self.indexes.hashed,
+            &self.groups,
+            hash,
+            columns,
+            &self.group_types,
+            row,
+            enums,
+        )?;
+        Ok((hash, index))
     }
 
     pub(super) fn observe_projected<Row: RowLookup>(

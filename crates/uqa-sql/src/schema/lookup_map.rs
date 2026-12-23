@@ -138,6 +138,14 @@ impl<K: Ord + Hash, V> SchemaMap<K, V> {
         entries: impl IntoIterator<Item = Result<(Produced<K>, Produced<V>), crate::SQLError>>,
         control: &ProductionControl<'_>,
     ) -> Result<Self, crate::SQLError> {
+        Self::from_produced_with_capacity(0, entries, control)
+    }
+
+    pub(in crate::schema) fn from_produced_with_capacity(
+        distinct_keys: usize,
+        entries: impl IntoIterator<Item = Result<(Produced<K>, Produced<V>), crate::SQLError>>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, crate::SQLError> {
         control.check()?;
         if let Some(budget) = control.budget() {
             let entries = entries.into_iter().map(|entry| {
@@ -150,16 +158,21 @@ impl<K: Ord + Hash, V> SchemaMap<K, V> {
                         .unwrap_or_else(|_| panic!("admitted schema value")),
                 ))
             });
-            let index =
-                BudgetedHashIndex::build(budget, ahash::RandomState::default(), entries, || {
-                    control.check().map_err(crate::SQLError::from)
-                })?;
+            let index = BudgetedHashIndex::build_with_capacity(
+                budget,
+                ahash::RandomState::default(),
+                distinct_keys,
+                entries,
+                || control.check().map_err(crate::SQLError::from),
+            )?;
             Self::from_index(
                 control.finish(RetainedIndex::Hash(index), control.empty_reservation())?,
                 control,
             )
         } else {
             let mut map = HashMap::with_hasher(ahash::RandomState::default());
+            map.try_reserve(distinct_keys)
+                .map_err(uqa_core::memory::MemoryError::from)?;
             for entry in entries {
                 let (key, value) = entry?;
                 map.insert(

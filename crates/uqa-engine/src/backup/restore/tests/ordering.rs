@@ -123,3 +123,58 @@ fn ordered_limit_and_ties_follow_the_restored_snapshot(#[case] provider: Provide
         ]
     );
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn grouped_text_pairs_follow_the_restored_rows(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE TABLE shipped(id integer PRIMARY KEY, flag text, status text, quantity integer, day integer);
+                    INSERT INTO shipped VALUES(1,'A','O',5,1),(2,'A','O',8,2),(3,NULL,'O',7,3),(4,'','O',0,1),(5,'완','료',10,1),(6,'long','O',12,4),(7,'A','O',80,6)", &[]).unwrap();
+        },
+        |db| {
+            db.sql("UPDATE shipped SET status='R',quantity=9 WHERE id=1;
+                    DELETE FROM shipped WHERE id=4;
+                    INSERT INTO shipped VALUES(8,'완','료',4,2),(9,'long','O',3,4),(10,'O','A',11,1)", &[]).unwrap();
+        },
+        |db| {
+            db.sql("SELECT flag,status,count(*) AS orders,sum(quantity) AS units FROM shipped WHERE day <= 4 GROUP BY flag,status ORDER BY flag,status", &[]).unwrap()
+                .rows.into_iter().map(|row| {
+                    ["flag", "status", "orders", "units"].map(|name| row[name].clone())
+                }).collect::<Vec<_>>()
+        },
+    );
+    let group = |flag: Option<&str>, status: &str, count, units| {
+        [
+            flag.map_or(Value::Null, |s| Value::Str(s.into())),
+            Value::Str(status.into()),
+            Value::Int(count),
+            Value::Int(units),
+        ]
+    };
+    assert_eq!(
+        initial,
+        [
+            group(Some(""), "O", 1, 0),
+            group(Some("A"), "O", 2, 13),
+            group(Some("long"), "O", 1, 12),
+            group(Some("완"), "료", 1, 10),
+            group(None, "O", 1, 7),
+        ]
+    );
+    assert_eq!(
+        changed,
+        [
+            group(Some("A"), "O", 1, 8),
+            group(Some("A"), "R", 1, 9),
+            group(Some("O"), "A", 1, 11),
+            group(Some("long"), "O", 2, 15),
+            group(Some("완"), "료", 2, 14),
+            group(None, "O", 1, 7),
+        ]
+    );
+}

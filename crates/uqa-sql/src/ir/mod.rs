@@ -27,7 +27,7 @@ pub use call_arguments::{
 };
 pub use retained::{
     literal_value_with_control, ConstantValueSource, ConstantValueStorage, LiteralValue,
-    RetainedConstantValue, RetainedLiteralData, RetainedScalarLiteral,
+    RetainedConstantValue, RetainedLiteralData, RetainedScalarLiteral, ScalarOperand,
 };
 
 use crate::ast::{
