@@ -350,6 +350,9 @@ impl ScoredDocumentSource {
             .map(String::as_str)
             .collect::<Vec<_>>();
         if fields.is_empty() && self.input_guarantees_presence {
+            if let Some(observation) = &self.projection_observation {
+                observation.record(true, entries.len())?;
+            }
             let mut page = self.statistics.page();
             for entry in entries {
                 page.visit();
@@ -365,6 +368,9 @@ impl ScoredDocumentSource {
         let doc_ids = entries.iter().map(|entry| entry.doc_id).collect::<Vec<_>>();
         let store = self.table.read_documents();
         if self.requires_materialization() {
+            if let Some(observation) = &self.projection_observation {
+                observation.record(false, entries.len())?;
+            }
             let mut page = self.statistics.page();
             let mut documents =
                 store
@@ -473,11 +479,13 @@ impl ScoredDocumentSource {
         };
         // The callback advances the aligned input before evaluating each
         // predicate. A prefetched suffix has not been visited on failure.
-        if index_only {
-            self.statistics.index_only(index);
-        } else {
-            self.statistics.visited(index);
+        if let Some(observation) = &self.projection_observation {
+            observation.record(index_only, index)?;
         }
+        // Materializing by document identity visits a live row even when
+        // all its fields come from the column caches. Only the projection
+        // diagnostic above distinguishes the physical source of the values.
+        self.statistics.visited(index);
         if let Some(error) = materialization_error {
             return Err(error);
         }

@@ -492,6 +492,18 @@ Generated values, unique indexes, domain constraints and triggers receive the co
 
 In `UPDATE ... FROM` and `DELETE ... USING`, the WHERE clause can name the target by its schema and relation. For example, `UPDATE sales.items SET qty = o.qty FROM orders AS o WHERE sales.items.id = o.item` reads the target in `sales` even if another schema contains an `items` table. When the target has an explicit alias, refer to the target through that alias. The same rules apply inside SQL function bodies.
 
+A sequential scan visits the visible versions of rows in heap order. Updating a row gives its new version a new physical location, even when the primary key stays the same. Immediate uniqueness checks can therefore depend on which row the scan encounters first. An update that leaves the indexed values unchanged on the same page can preserve the original index entry. A range scan through that entry can then visit the updated row earlier than a sequential scan. For an unordered range with `LIMIT`, the planner compares the cost of scanning the requested prefix, including any `OFFSET`, with the work needed to collect index matches. Use `ORDER BY` to specify a query's output order.
+
+```sql execute
+CREATE TABLE shifted_keys (id integer PRIMARY KEY);
+INSERT INTO shifted_keys VALUES (3), (1);
+UPDATE shifted_keys SET id = id + 2;
+SELECT id FROM shifted_keys ORDER BY id;
+DROP TABLE shifted_keys;
+```
+
+The update moves 3 to 5 before reusing 3 for the second row. The query returns 3 and 5.
+
 ```sql
 UPDATE tasks
 SET state = 'closed'

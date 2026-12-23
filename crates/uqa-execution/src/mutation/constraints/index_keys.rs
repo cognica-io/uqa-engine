@@ -187,23 +187,26 @@ impl EnforcedKeyExecution for EnforcedKey {
             return find_conflict_by_comparison(self, context, table, values, ignored);
         }
         // A catalog-backed composite key has its complete tuple in both the stored index and the command cache. Column-only probes would repeatedly read every row sharing a prefix. Descriptors not yet attached to an index retain the evaluated column path.
-        if self.keys.iter().any(|key| key.column().is_none())
-            || (self.index_catalog.is_some()
-                && (self.keys.len() > 1 || !self.equality_collations.is_empty()))
-        {
+        if crate::catalog::index::physical::key_requires_tuple(
+            &self.keys,
+            self.index_catalog.is_some(),
+            &self.equality_collations,
+        ) {
             let selected = self.comparison_values(context, values)?;
             return find_physical_conflict(self, context, table, &selected, ignored);
         }
         if !self.equality_collations.is_empty() {
             return find_conflict_by_comparison(self, context, table, values, ignored);
         }
-        if self.predicate.is_none() {
+        // A deferred index may currently hold more than one live row for
+        // the same key. Skip the current tuple while traversing its matches.
+        if self.predicate.is_none() && !(self.deferrability.is_deferrable() && ignored.is_some()) {
             return context
                 .indexes
                 .find_conflict(table, &self.columns, values)
                 .map(|id| id.filter(|id| Some(*id) != ignored));
         }
-        find_partial_conflict(self, context, table, values, ignored)
+        find_filtered_conflict(self, context, table, values, ignored)
     }
 }
 
@@ -274,7 +277,7 @@ fn find_physical_conflict(
     Ok(None)
 }
 
-fn find_partial_conflict(
+fn find_filtered_conflict(
     key: &EnforcedKey,
     context: ConstraintContext<'_>,
     table: &str,
@@ -284,7 +287,7 @@ fn find_partial_conflict(
     let mut ids = PhysicalRowBuffer::new(
         context.memory.work_mem_bytes()?,
         context.cancellation.clone(),
-        "partial index candidates",
+        "filtered index candidates",
     );
     let indexed = match key.columns.first().zip(values.first()) {
         Some((column, value)) => context.indexes.visit_value_index_key(
@@ -341,14 +344,11 @@ fn find_conflict_by_comparison(
     // A probe would compare the excluded row with its own key before applying its identity filter. Only other visible rows participate in this uniqueness check; rewrite validation separately compares any retained old index entry.
     let production = context.indexes.index_key_control()?;
     let equality = IndexEquality::for_key(key, context.values, production.control())?;
-    let ids = crate::mutation::candidate_ids::CandidateIds::from_pages(
+    let ids = crate::mutation::candidate_ids::CandidateIds::from_live_heap(
+        context.reads,
+        table,
         context.memory.work_mem_bytes()?,
         context.cancellation,
-        |after, limit, control| {
-            context
-                .reads
-                .live_table_doc_id_page(table, after, limit, control)
-        },
     )?;
     for row in ids.read_rows()? {
         let (_, id) = row?;

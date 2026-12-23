@@ -47,6 +47,24 @@ impl UpdatePlacement {
         }
     }
 
+    /// Heap-only updates leave all index entries pointing at the first
+    /// version on this page. An indexed input change starts a new chain.
+    pub fn position(
+        self,
+        previous: DocumentMetadata,
+        next: DocumentMetadata,
+    ) -> Result<DocumentMetadata, SQLError> {
+        if self != Self::HeapOnly {
+            return Ok(next);
+        }
+        let root = previous
+            .scan_location(uqa_storage::document_store::TupleScan::Index)
+            .ok_or_else(|| SQLError::Internal("heap-only update lacks an index root".into()))?;
+        next.with_index_root_offset(root.offset()).map_err(|error| {
+            crate::storage_errors::storage_error("retain the heap-only index root", &error)
+        })
+    }
+
     /// Direct replacements enter the heap without a staged SQL constraint check.
     /// Use the same index inputs and page decision as a staged replacement.
     pub fn replacement(
@@ -165,17 +183,30 @@ impl MutationStagingContext<'_> {
         fields: std::sync::Arc<Document>,
         metadata: DocumentMetadata,
         previous: Option<(DocId, &Document, DocumentMetadata)>,
-    ) -> Result<CommandStoredDocument, SQLError> {
+    ) -> Result<
+        (
+            CommandStoredDocument,
+            Vec<crate::mutation::referential::checks::RowConstraintCheck>,
+        ),
+        SQLError,
+    > {
         let checks = KeyChecks::prepare(self.constraints, table, &fields)?;
         let update = previous
             .map(|(_, row, header)| {
                 UpdatePlacement::between(header, metadata, || Ok(checks.inputs_unchanged(row)))
             })
             .transpose()?;
+        let metadata = match (update, previous) {
+            (Some(placement), Some((_, _, header))) => placement.position(header, metadata)?,
+            _ => metadata,
+        };
         self.commands
             .install_tuple(table, id, metadata, update, self.retirements)?;
-        checks.validate(previous.map(|(id, _, _)| id), update)?;
-        self.commands.index_command_row(table, fields, metadata)
+        let rechecks = checks.validate(previous.map(|(id, _, _)| id), update, Some(id))?;
+        Ok((
+            self.commands.index_command_row(table, fields, metadata)?,
+            rechecks,
+        ))
     }
 }
 
@@ -238,7 +269,7 @@ pub(crate) fn stage_rewrite_with_header(
                             old_document: Some((&prepared.old_document, old_metadata)),
                             new_document: None,
                             updated_columns,
-                            foreign_key_checks: Vec::new(),
+                            constraint_checks: Vec::new(),
                         },
                     )?
                 {
@@ -289,13 +320,14 @@ pub(crate) fn stage_rewrite_with_header(
         operation,
         context.retirements,
     )?;
-    let row = context.install_indexed_tuple(
+    let (row, mut constraint_checks) = context.install_indexed_tuple(
         destination_table,
         rewritten_doc_id,
         std::sync::Arc::new(prepared.new_document.clone()),
         prepared.new_metadata,
         same_table.then_some((prepared.doc_id, &prepared.old_document, old_metadata)),
     )?;
+    prepared.new_metadata = row.metadata;
     check_view(prepared, destination_table, rewritten_doc_id)?;
     prepared.index_values = row.capture_index_values();
     if !same_table || rewritten_doc_id != prepared.doc_id {
@@ -318,7 +350,7 @@ pub(crate) fn stage_rewrite_with_header(
                 new_document: None,
                 updated_columns: &[],
                 // The table the UPDATE names checks the keys of its foreign keys that the moved row held.
-                foreign_key_checks: crate::mutation::referential::checks::moved_row_delete_checks(
+                constraint_checks: crate::mutation::referential::checks::moved_row_delete_checks(
                     context.constraints,
                     &prepared.table,
                     &prepared.old_document,
@@ -327,6 +359,13 @@ pub(crate) fn stage_rewrite_with_header(
         )? {
             after_row_events.push_event(event, &context.triggers)?;
         }
+        constraint_checks.extend(crate::mutation::referential::checks::referencing_checks(
+            context.constraints,
+            destination_table,
+            rewritten_doc_id,
+            &prepared.new_document,
+            None,
+        )?);
         if let Some(event) = crate::mutation::triggers::AfterRowTriggerEvent::prepare(
             &context.triggers,
             crate::mutation::triggers::AfterRowTriggerInput {
@@ -337,13 +376,7 @@ pub(crate) fn stage_rewrite_with_header(
                 old_document: None,
                 new_document: Some((&prepared.new_document, prepared.new_metadata)),
                 updated_columns: &[],
-                foreign_key_checks: crate::mutation::referential::checks::referencing_checks(
-                    context.constraints,
-                    destination_table,
-                    rewritten_doc_id,
-                    &prepared.new_document,
-                    None,
-                )?,
+                constraint_checks,
             },
         )? {
             after_row_events.push_event(event, &context.triggers)?;
@@ -361,7 +394,7 @@ pub(crate) fn stage_rewrite_with_header(
                             old_document: Some((&prepared.old_document, old_metadata)),
                             new_document: Some((&prepared.new_document, prepared.new_metadata)),
                             updated_columns,
-                            foreign_key_checks: Vec::new(),
+                            constraint_checks: Vec::new(),
                         },
                     )?
                 {
@@ -370,7 +403,7 @@ pub(crate) fn stage_rewrite_with_header(
             }
         }
         // `PostgreSQL` fires the update triggers of the UPDATE's root for the referenced keys of a row it moved, after the row's insert into its new partition.
-        if let Some(event) = crate::mutation::triggers::AfterRowTriggerEvent::foreign_key_checks(
+        if let Some(event) = crate::mutation::triggers::AfterRowTriggerEvent::constraint_checks(
             prepared.moved_through.as_deref().unwrap_or(&prepared.table),
             uqa_sql::ast::TriggerEvent::Update,
             crate::mutation::referential::checks::referenced_checks(
@@ -384,14 +417,14 @@ pub(crate) fn stage_rewrite_with_header(
             after_row_events.push_event(event, &context.triggers)?;
         }
     } else {
-        let mut foreign_key_checks = crate::mutation::referential::checks::referenced_checks(
+        constraint_checks.extend(crate::mutation::referential::checks::referenced_checks(
             context.constraints,
             &prepared.table,
             &prepared.old_document,
             Some(&prepared.new_document),
             None,
-        )?;
-        foreign_key_checks.extend(crate::mutation::referential::checks::referencing_checks(
+        )?);
+        constraint_checks.extend(crate::mutation::referential::checks::referencing_checks(
             context.constraints,
             &prepared.table,
             rewritten_doc_id,
@@ -409,13 +442,13 @@ pub(crate) fn stage_rewrite_with_header(
                     old_document: Some((&prepared.old_document, old_metadata)),
                     new_document: Some((&prepared.new_document, prepared.new_metadata)),
                     updated_columns,
-                    foreign_key_checks,
+                    constraint_checks,
                 },
             )?,
-            None => crate::mutation::triggers::AfterRowTriggerEvent::foreign_key_checks(
+            None => crate::mutation::triggers::AfterRowTriggerEvent::constraint_checks(
                 &prepared.table,
                 uqa_sql::ast::TriggerEvent::Update,
-                foreign_key_checks,
+                constraint_checks,
             ),
         };
         if let Some(event) = event {
@@ -459,20 +492,20 @@ pub(crate) fn stage_delete_with_header(
     prepared: &PreparedDocumentDelete,
     after_row_events: &mut dyn AfterRowEventSink,
 ) -> Result<DocumentMetadata, SQLError> {
-    let foreign_key_checks = crate::mutation::referential::checks::referenced_checks(
+    let constraint_checks = crate::mutation::referential::checks::referenced_checks(
         context.constraints,
         &prepared.table,
         &prepared.document,
         None,
         None,
     )?;
-    stage_document_delete(context, prepared, foreign_key_checks, after_row_events)
+    stage_document_delete(context, prepared, constraint_checks, after_row_events)
 }
 
 fn stage_document_delete(
     context: &MutationStagingContext<'_>,
     prepared: &PreparedDocumentDelete,
-    foreign_key_checks: Vec<crate::mutation::referential::checks::ForeignKeyCheck>,
+    constraint_checks: Vec<crate::mutation::referential::checks::RowConstraintCheck>,
     after_row_events: &mut dyn AfterRowEventSink,
 ) -> Result<DocumentMetadata, SQLError> {
     let old_metadata = context.commands.retire_tuple(
@@ -494,7 +527,7 @@ fn stage_document_delete(
             old_document: Some((&prepared.document, old_metadata)),
             new_document: None,
             updated_columns: &[],
-            foreign_key_checks,
+            constraint_checks,
         },
     )? {
         after_row_events.push_event(event, &context.triggers)?;

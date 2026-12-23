@@ -10,6 +10,7 @@ mod address;
 mod deletion;
 mod edge;
 mod graph;
+mod ordering;
 mod shared;
 
 pub use address::{
@@ -27,6 +28,7 @@ pub use address::{
 pub use deletion::{CascadeNotice, DeletionFlags, DeletionTarget, DeletionTargets};
 pub use edge::{Dependency, DependencyKind};
 pub use graph::DependencyGraph;
+pub use ordering::relation_dependency_order;
 pub use shared::{shared_dependency_detail, SharedDependency, SharedDependencyKind};
 
 /// `getObjectDescription`: an object's description, `None` for an object that does not exist.

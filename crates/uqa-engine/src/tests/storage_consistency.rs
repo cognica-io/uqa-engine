@@ -135,7 +135,37 @@ impl PortalSnapshotProbeStore {
     }
 }
 
+fn selected_document_ids(
+    docs: &BTreeMap<DocId, StoredDocument>,
+    after: Option<DocId>,
+    limit: usize,
+    control: &uqa_storage::read_control::StorageReadControl,
+) -> StorageBackendResult<uqa_core::memory::BudgetedVec<DocId>> {
+    use std::ops::Bound::{Excluded, Unbounded};
+    control.check()?;
+    let mut ids = uqa_core::memory::BudgetedVec::new(control.memory());
+    for (&id, _) in docs
+        .range((after.map_or(Unbounded, Excluded), Unbounded))
+        .take(limit)
+    {
+        control.check()?;
+        ids.push(id)?;
+    }
+    Ok(ids)
+}
+
 impl DocumentStore for PortalSnapshotProbeStore {
+    fn next_doc_ids_controlled(
+        &self,
+        after: Option<DocId>,
+        limit: usize,
+        control: &uqa_storage::read_control::StorageReadControl,
+    ) -> StorageBackendResult<uqa_core::memory::BudgetedVec<DocId>> {
+        self.doc_id_calls
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        selected_document_ids(&self.docs, after, limit, control)
+    }
+
     fn field_presence_controlled(
         &self,
         ids: &[DocId],
@@ -570,18 +600,7 @@ impl DocumentStore for FailingPutStore {
         limit: usize,
         control: &uqa_storage::read_control::StorageReadControl,
     ) -> StorageBackendResult<uqa_core::memory::BudgetedVec<DocId>> {
-        use std::ops::Bound::{Excluded, Unbounded};
-        control.check()?;
-        let mut ids = uqa_core::memory::BudgetedVec::new(control.memory());
-        for (&id, _) in self
-            .docs
-            .range((after.map_or(Unbounded, Excluded), Unbounded))
-            .take(limit)
-        {
-            control.check()?;
-            ids.push(id)?;
-        }
-        Ok(ids)
+        selected_document_ids(&self.docs, after, limit, control)
     }
 
     fn put_stored(&mut self, doc_id: DocId, document: StoredDocument) -> StorageBackendResult<()> {
@@ -814,4 +833,45 @@ fn prepared_document_presence_failure_does_not_publish_a_write() {
         table.document_store.read().get(id).unwrap().unwrap()["body"],
         Value::Str("old".into())
     );
+}
+
+#[test]
+fn prepared_replacement_keeps_the_native_store_bound_through_index_publication() {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = Engine::open(&directory.path().join("postings.db")).unwrap();
+    engine
+        .sql(
+            "CREATE TABLE notes (body text, label text GENERATED ALWAYS AS (lower(body)) VIRTUAL);
+                CREATE INDEX note_body ON notes (body)",
+            &[],
+        )
+        .unwrap();
+    engine.add_fts_field("notes", "label".into()).unwrap();
+    engine
+        .sql("INSERT INTO notes VALUES ('Orchid')", &[])
+        .unwrap();
+    let mut doc = engine.get_raw_live_document("notes", 1).unwrap().unwrap();
+    doc.insert("body".into(), Value::Str("Lily".into()));
+    engine
+        .add_prepared_document_impl(
+            "notes",
+            1,
+            doc,
+            uqa_execution::mutation::publication::InsertedIdentity::Unknown,
+        )
+        .unwrap();
+    let table = engine.require_table("notes").unwrap();
+    let index = table.inverted_index.read();
+    let analyzer = index.get_field_analyzer("label");
+    let postings = |word| {
+        let terms = analyzer.analyze(word).unwrap();
+        assert_eq!(terms.len(), 1);
+        index
+            .get_posting_list("label", &terms[0])
+            .unwrap()
+            .doc_ids()
+            .collect::<Vec<_>>()
+    };
+    assert!(postings("orchid").is_empty());
+    assert_eq!(postings("lily"), [1]);
 }

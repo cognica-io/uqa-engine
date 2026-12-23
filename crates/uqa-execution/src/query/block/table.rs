@@ -7,6 +7,7 @@
 //! Single-table access-path execution.
 
 use super::context::RetrievalOutput;
+use crate::query::scored_input::DeferredOrder;
 use uqa_sql::schema::ScalarTypeSchema;
 
 use super::{
@@ -110,11 +111,14 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
             || retrieval_output(stmt, has_stored_score_column, &output_mode),
             RetrievalOutput::RankedScores,
         )
+    } else if matches!(block.access, AccessPathPlan::Bitmap) {
+        RetrievalOutput::Bitmap
     } else {
         RetrievalOutput::CompleteScores
     };
+    let mut traversal = IndexTraversal::Membership;
     let optimised: Option<crate::query::scored_input::ScoredEntriesProducer<'_>> =
-        if !matches!(block.access, AccessPathPlan::OperatorTree { .. }) {
+        if !block.access.uses_operator_tree() {
             None
         } else if let (Some(top_k), Some(ScalarExpr::Func { name, args, .. })) =
             (score_top_k, stmt.r#where.as_ref())
@@ -131,14 +135,16 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
                     )
                     .map(Into::into)
             }))
+        } else if let Some(tree) =
+            retrieval.plan_accelerated(table, predicate.as_ref(), params, output)?
+        {
+            if let Some(access) = DirectIndex::selected(&tree) {
+                traversal =
+                    access.traversal(context, stmt, params, ctes, schema, table_snapshot)?;
+            }
+            Some(retrieval.accelerated_entries(table, reference_name, tree, params, output))
         } else {
-            retrieval.prepare_accelerated(
-                table,
-                reference_name,
-                predicate.as_ref(),
-                params,
-                output,
-            )?
+            None
         };
     let mut pending = optimised;
     let (mut scored, mut physical_filter) = if pending.is_some() {
@@ -150,7 +156,9 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
             access => access,
         };
         match access {
-            AccessPathPlan::Row => (ScoredInput::All, predicate.clone()),
+            AccessPathPlan::Row | AccessPathPlan::Sequential => {
+                (ScoredInput::All, predicate.clone())
+            }
             AccessPathPlan::Hybrid => {
                 let rows = match stmt.r#where.as_ref() {
                     Some(filter) => {
@@ -174,7 +182,7 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
                 };
                 (rows, None)
             }
-            AccessPathPlan::OperatorTree { .. } => {
+            AccessPathPlan::OperatorTree { .. } | AccessPathPlan::Bitmap => {
                 let rows = match stmt.r#where.as_ref() {
                     Some(filter_expr @ ScalarExpr::Func { name, args, .. })
                         if uqa_sql::registry::is_registered(name) =>
@@ -211,36 +219,14 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
         }
     };
 
-    let source_projection = if let Some(source) = stmt.from.as_ref() {
-        context
-            .planning
-            .column_prune_with_filter(stmt, source, physical_filter.as_ref(), ctes, Some(schema))?
-            .and_then(|prune| prune.get(qualifier).cloned())
-    } else {
-        None
-    };
-    let metadata_projection = source_projection
-        .as_ref()
-        .map(SourceProjection::metadata)
-        .unwrap_or_default();
-    let bound_columns = match stmt.from.as_ref() {
-        Some(uqa_sql::plan::SourcePlan::Table { bound_columns, .. }) => bound_columns.as_deref(),
-        _ => None,
-    };
-    let table_columns = uqa_sql::semantics::bound_source_column_names(
-        table_snapshot
-            .columns
-            .iter()
-            .map(|column| column.name.clone())
-            .collect(),
-        bound_columns,
+    let (source_schema, metadata_projection) = read_projection(
+        context,
+        stmt,
+        bound_relation,
+        ctes,
+        table_snapshot,
+        physical_filter.as_ref(),
     )?;
-    let source_schema = selected_source_columns(
-        table_columns,
-        source_projection.as_ref(),
-        schema,
-        open_document,
-    );
 
     if let Some(facet_fields) = facet_projection_fields(&stmt.projections)? {
         let execution = FacetExecution {
@@ -261,13 +247,21 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
     }
 
     let table_state = context.scans.tables.table(table)?;
+    let overlay = || {
+        if ctes.reads_command_overlay() {
+            context.scans.tables.command_overlay_changes(table)
+        } else {
+            Ok(None)
+        }
+    };
     let mut access = match &scored {
         ScoredInput::All => crate::cumulative::access::ScanSource::Heap,
         ScoredInput::Candidates(ids) => ids.source.clone(),
         ScoredInput::Entries { .. } => crate::cumulative::access::ScanSource::Direct,
     };
+    let allow_candidates = !matches!(block.access, AccessPathPlan::Sequential);
     // A filter that names its rows by `_doc_id` or by an integer primary key whose values are the rows' identities reads only those of them that exist and evaluates the whole filter on them.
-    if matches!(scored, ScoredInput::All) {
+    if allow_candidates && matches!(scored, ScoredInput::All) {
         if let Some((identities, source)) = physical_filter.as_ref().and_then(|filter| {
             crate::query::key_candidates::key_selection(
                 filter,
@@ -280,11 +274,7 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
             )
         }) {
             let serializable = context.scans.tables.serializable_read(table)?;
-            let changes = if ctes.reads_command_overlay() {
-                context.scans.tables.command_overlay_changes(table)?
-            } else {
-                None
-            };
+            let changes = overlay()?;
             let documents = table_state.read_documents();
             let mut entries = Vec::with_capacity(identities.len());
             for doc_id in identities {
@@ -309,7 +299,7 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
                     })?,
                 };
                 if present {
-                    entries.push(uqa_core::ScoredEntry { doc_id, score: 0.0 });
+                    entries.push(doc_id);
                 } else if let Some(serializable) = serializable.as_ref() {
                     // The read of a named identity that holds no row still depends on that identity; the source observes the rows it returns.
                     serializable.observe_row(doc_id)?;
@@ -317,10 +307,20 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
             }
             drop(documents);
             access = source;
-            scored = ScoredInput::entries(entries, false);
+            let bytes = context.scans.runtime.work_mem_bytes()?;
+            let ids = crate::query::SelectedIds::from_sorted(
+                entries,
+                bytes,
+                context.scans.runtime.cancellation,
+            )?;
+            scored = ScoredInput::Candidates(ids.with_source(access.clone()).into_heap_order(
+                table_state.as_ref(),
+                changes.as_ref(),
+                bytes,
+            )?);
         }
     }
-    if matches!(scored, ScoredInput::All) {
+    if allow_candidates && matches!(scored, ScoredInput::All) {
         if let Some(filter) = physical_filter.as_ref() {
             if let Some(identities) = (crate::query::index_candidates::IndexCandidates {
                 reads: context.scans.tables,
@@ -335,16 +335,18 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
             .select(filter)?
             {
                 access = identities.source.clone();
-                scored = ScoredInput::Candidates(identities);
+                let changes = overlay()?;
+                scored = ScoredInput::Candidates(identities.into_heap_order(
+                    table_state.as_ref(),
+                    changes.as_ref(),
+                    context.scans.runtime.work_mem_bytes()?,
+                )?);
             }
         }
     }
-    let ordered_primary_key = match table_snapshot
-        .columns
-        .iter()
-        .find(|column| column.primary_key && column.ty.is_integer())
-    {
-        Some(column) if identities_follow_keys(table_state.as_ref())? => Some(column.name.clone()),
+    let ordered_primary_key = integer_primary_key(table_snapshot);
+    let ordered_primary_key = match ordered_primary_key {
+        Some(key) if identities_follow_keys(table_state.as_ref())? => Some(key.to_owned()),
         _ => None,
     };
     let column_metadata = |name: &String| {
@@ -396,16 +398,18 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
         });
     // An access path that yields row identities needs the documents only for the projected fields. When the table's indexes hold all of them, the rows are projected from the index entries. A row-locking read and a pinned recheck read the current documents.
     let index_only = pending.is_some()
-        && lock_origin.is_none()
-        && recheck_pins.is_none()
-        && context
-            .scans
-            .tables
-            .index_holds_fields(table, &table_state, &source_schema)?;
+        && can_project_index(
+            context.scans.tables,
+            table,
+            &table_state,
+            &source_schema,
+            ctes.lock_identities.emit,
+        )?;
     let statistics = context
         .scans
         .tables
         .scan_statistics(table_state.as_ref(), access)?;
+    let keeps_key_order = traversal == IndexTraversal::Ordered && ordered_primary_key.is_some();
     let source = ScoredDocumentSource::new_with_metadata(
         table,
         table_state,
@@ -434,17 +438,25 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
     } else {
         source
     };
-    let source = crate::query::scored_input::defer_entries(
-        source,
-        pending,
-        cutoff.filter(|_| score_bearing_filter),
-        recheck_pins,
-    )?;
-    let source = context
-        .scans
-        .runtime
-        .diagnostics
-        .observe(source, "Relation Scan")?;
+    let diagnostics = context.scans.runtime.diagnostics;
+    let order = if pending.is_some() && !score_bearing_filter && !keeps_key_order {
+        DeferredOrder::Heap(overlay()?)
+    } else {
+        DeferredOrder::Retrieval(cutoff)
+    };
+    let build = |observation| {
+        crate::query::scored_input::defer_entries(
+            source.with_projection_observation(observation),
+            pending,
+            order,
+            recheck_pins,
+        )
+    };
+    let source = if index_only {
+        diagnostics.observe_index_projection(build)?
+    } else {
+        diagnostics.observe(build(None)?, crate::query::diagnostics::RELATION_SCAN)?
+    };
     let (source, columns) = crate::physical::construction::OperatorBuild::run(source, |source| {
         expand_from_star_columns(
             projection_columns(&stmt.projections),
@@ -522,8 +534,86 @@ fn expression_references_tableoid(expression: &ScalarExpr) -> bool {
     expression.collect_columns(&mut columns) && columns.contains(TABLE_OID_COLUMN)
 }
 
+fn integer_primary_key(table: &crate::catalog::CatalogTableSnapshot) -> Option<&str> {
+    table
+        .columns
+        .iter()
+        .find(|column| column.primary_key && column.ty.is_integer())
+        .map(|column| column.name.as_str())
+}
+
+#[derive(PartialEq, Eq)]
+pub(super) enum IndexTraversal {
+    Membership,
+    Ordered,
+    Point,
+}
+
+pub(super) struct DirectIndex<'a> {
+    pub key: crate::query::table_read::ScanIndex<'a>,
+    field: &'a str,
+    predicate: &'a uqa_core::Predicate,
+}
+
+impl<'a> DirectIndex<'a> {
+    pub fn selected(tree: &'a uqa_operators::OperatorTree) -> Option<Self> {
+        use crate::query::table_read::ScanIndex;
+        use uqa_operators::OperatorTree;
+        match tree {
+            OperatorTree::IndexScan {
+                index_name,
+                field,
+                predicate,
+            } => Some(Self {
+                key: ScanIndex::Catalog(index_name),
+                field,
+                predicate,
+            }),
+            OperatorTree::Filter {
+                field,
+                predicate,
+                source: None,
+            } => Some(Self {
+                key: ScanIndex::Field(field),
+                field,
+                predicate,
+            }),
+            _ => None,
+        }
+    }
+
+    pub fn traversal<S: Clone>(
+        &self,
+        context: &SourceContext<'_, S>,
+        stmt: &QueryBlockPlan,
+        params: &[SQLParam],
+        ctes: &CTEScope<S>,
+        schema: &crate::RowSchema,
+        table: &crate::catalog::CatalogTableSnapshot,
+    ) -> Result<IndexTraversal, SQLError> {
+        if matches!(self.predicate, uqa_core::Predicate::Equals(_)) {
+            return Ok(IndexTraversal::Point);
+        }
+        if !stmt.order_by.is_empty()
+            && integer_primary_key(table) == Some(self.field)
+            && crate::query::statement::directional_support::orders_by_key(
+                context.ctes.routines,
+                stmt,
+                params,
+                ctes,
+                schema,
+                self.field,
+                context.ctes.production_resources()?.control(),
+            )?
+        {
+            return Ok(IndexTraversal::Ordered);
+        }
+        Ok(IndexTraversal::Membership)
+    }
+}
+
 /// Whether a scan in identity order reads the rows of `table` in integer key order: the table maps its keys to identities and holds no row at an identity no key names, all of which lie above the identities keys name.
-fn identities_follow_keys(
+pub(super) fn identities_follow_keys(
     table: &dyn crate::query::table_read::TableRead,
 ) -> Result<bool, SQLError> {
     if !table.maps_integer_keys() {
@@ -581,3 +671,62 @@ fn selected_source_columns(
 
 #[cfg(test)]
 mod tests;
+
+pub(super) fn read_projection<S: Clone + Send + Sync + 'static>(
+    context: &SourceContext<'_, S>,
+    stmt: &QueryBlockPlan,
+    bound: BoundSingleRelation<'_>,
+    ctes: &CTEScope<S>,
+    table: &crate::catalog::CatalogTableSnapshot,
+    physical_filter: Option<&ScalarExpr>,
+) -> Result<
+    (
+        Vec<String>,
+        uqa_sql::plan::source_projection::RelationMetadataProjection,
+    ),
+    SQLError,
+> {
+    let qualifier = bound.relation.qualifier;
+    let schema = bound.schema;
+    let columns = &table.columns;
+    let open_document = columns.is_empty() && !table.columns_declared;
+    let source_projection = if let Some(source) = stmt.from.as_ref() {
+        context
+            .planning
+            .column_prune_with_filter(stmt, source, physical_filter, ctes, Some(schema))?
+            .and_then(|prune| prune.get(qualifier).cloned())
+    } else {
+        None
+    };
+    let metadata_projection = source_projection
+        .as_ref()
+        .map(SourceProjection::metadata)
+        .unwrap_or_default();
+    let bound_columns = match stmt.from.as_ref() {
+        Some(uqa_sql::plan::SourcePlan::Table { bound_columns, .. }) => bound_columns.as_deref(),
+        _ => None,
+    };
+    let table_columns = uqa_sql::semantics::bound_source_column_names(
+        columns.iter().map(|column| column.name.clone()).collect(),
+        bound_columns,
+    )?;
+    let source_schema = selected_source_columns(
+        table_columns,
+        source_projection.as_ref(),
+        schema,
+        open_document,
+    );
+
+    Ok((source_schema, metadata_projection))
+}
+
+pub(super) fn can_project_index(
+    reads: &dyn crate::query::table_read::QueryTableAccess,
+    table: &str,
+    state: &std::sync::Arc<dyn crate::query::table_read::TableRead>,
+    fields: &[String],
+    locking: bool,
+) -> Result<bool, SQLError> {
+    // A recheck pin can only be installed on a read with a lock origin.
+    Ok(!locking && reads.index_holds_fields(table, state, fields)?)
+}

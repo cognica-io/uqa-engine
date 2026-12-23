@@ -581,13 +581,16 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                             TableKeyConstraintKind::Unique
                         };
                         let columns = extract_strings(&constraint.keys)?;
-                        if columns.is_empty() {
+                        let using_index = (!constraint.indexname.is_empty())
+                            .then(|| constraint.indexname.clone());
+                        if columns.is_empty() && using_index.is_none() {
                             return Err(SQLError::TypeMismatch(
                                 "PRIMARY KEY / UNIQUE constraint must name at least one column"
                                     .into(),
                             ));
                         }
                         AlterTableAction::AddKeyConstraint {
+                            using_index,
                             constraint: TableKeyConstraint {
                                 catalog_identity: None,
                                 index_identity: None,
@@ -598,6 +601,10 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                                 nulls_not_distinct: constraint.nulls_not_distinct,
                                 without_overlaps: constraint.without_overlaps,
                                 partition_copy: false,
+                                deferrability: crate::ast::ConstraintDeferrability::new(
+                                    constraint.deferrable,
+                                    constraint.initdeferred,
+                                ),
                             },
                         }
                     }

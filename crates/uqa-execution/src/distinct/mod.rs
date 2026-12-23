@@ -37,8 +37,8 @@ pub(crate) use encoding::{
 };
 pub(crate) use encoding::{
     compact_text_pair_key, encode_evaluated_join_key, encode_sql_key_with_collations,
-    encode_sql_key_with_types_and_catalog, encode_typed_non_null_key,
-    hash_collated_row_with_catalog, hash_typed_non_null_key, JoinKeyContext,
+    encode_typed_non_null_key, hash_collated_row_with_catalog, hash_typed_non_null_key,
+    JoinKeyContext,
 };
 pub(crate) use encoding::{encode_key, EncodedKey};
 pub use memory::{CanonicalRowHashSet, ExactRowSet};
@@ -57,7 +57,7 @@ pub const DEFAULT_DISTINCT_WORK_MEM_BYTES: usize = 64 * 1024 * 1024;
 pub struct Distinct<'a> {
     child: Box<dyn PhysicalOperator + 'a>,
     keys: Option<crate::scalar::PreparedExpressions<Produced<Vec<ScalarExpr>>>>,
-    key_types: Vec<Option<uqa_sql::ColumnType>>,
+    key_types: crate::relational::SortKeyTypes,
     evaluator: Option<SharedExpressionEvaluator<'a>>,
     schema: RowSchema,
     work_mem_bytes: usize,
@@ -78,7 +78,7 @@ impl<'a> Distinct<'a> {
         Self {
             child,
             keys: None,
-            key_types: Vec::new(),
+            key_types: crate::relational::SortKeyTypes::new(&ProductionControl::uncontrolled()),
             evaluator: None,
             schema,
             work_mem_bytes,
@@ -130,6 +130,7 @@ impl<'a> Distinct<'a> {
         })?;
         let mut distinct = Self::all_with_work_mem(child, work_mem_bytes).with_evaluator(evaluator);
         distinct.keys = Some(keys);
+        distinct.key_types = crate::relational::SortKeyTypes::new(control);
         Ok(distinct)
     }
 
@@ -177,18 +178,24 @@ impl<'a> Distinct<'a> {
                     )
                 })
                 .collect::<ExecResult<Vec<_>>>()?;
-            return encode_sql_key_with_types_and_catalog(
+            return encode_sql_key_with_collations(
                 values
                     .iter()
-                    .zip(&self.key_types)
-                    .map(|(value, ty)| (Some(value), ty.as_ref())),
+                    .zip(self.key_types.as_slice())
+                    .map(|(value, ty)| (Some(value), ty.ty.as_ref(), ty.encoding_collation())),
                 evaluator.enum_labels(),
             );
         }
         let row = schema.view(row);
-        encode_sql_key_with_types_and_catalog(
-            (0..self.schema.len())
-                .map(|index| (row.value_at(index), self.schema.column_type(index))),
+        encode_sql_key_with_collations(
+            (0..self.schema.len()).map(|index| {
+                let ty = self.schema.column_type(index);
+                let selected = self
+                    .schema
+                    .column_collation(index)
+                    .and_then(|oid| uqa_sql::catalog::collations::equality_key_collation(ty, oid));
+                (row.value_at(index), ty, selected)
+            }),
             self.evaluator
                 .as_ref()
                 .and_then(|evaluator| evaluator.enum_labels()),
@@ -207,10 +214,8 @@ impl PhysicalOperator for Distinct<'_> {
             let evaluator = self.evaluator.as_ref().ok_or_else(|| {
                 ExecError::Other("DISTINCT ON evaluator is not configured".into())
             })?;
-            self.key_types = keys
-                .iter()
-                .map(|key| evaluator.expression_type(key, &self.schema))
-                .collect::<Result<_, _>>()?;
+            self.key_types
+                .resolve_expressions(keys.iter(), &self.schema, evaluator.as_ref())?;
         }
         self.child.open()
     }
@@ -246,6 +251,7 @@ impl PhysicalOperator for Distinct<'_> {
 
     fn close(&mut self) -> ExecResult<()> {
         self.reset_seen();
+        self.key_types.clear();
         self.child.close()
     }
 }

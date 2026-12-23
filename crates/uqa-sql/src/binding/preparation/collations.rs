@@ -72,13 +72,19 @@ impl PendingCollations {
     pub(in crate::binding) fn validate_expression(
         &self,
         expression: &ScalarExpr,
+        routines: &dyn crate::routines::RoutineResolution,
     ) -> Result<(), SQLError> {
-        crate::catalog::work::inline(self.validate_expression_with_work(expression, &mut ()))
+        crate::catalog::work::inline(self.validate_expression_with_work(
+            expression,
+            routines,
+            &mut (),
+        ))
     }
 
     pub(super) async fn validate_expression_with_work<W: crate::catalog::work::Work + Send>(
         &self,
         expression: &ScalarExpr,
+        routines: &dyn crate::routines::RoutineResolution,
         work: &mut W,
     ) -> Result<(), SQLError> {
         use crate::ir::{
@@ -91,7 +97,7 @@ impl PendingCollations {
         let control = self.0.control();
         let mut validate = |node: &ScalarExpr| {
             if let Some(selected) = self.0.get(&AnalysisIdentity::from(node)) {
-                selected.validate()?;
+                selected.validate_in(routines.enum_labels())?;
             }
             Ok(Decision::Descend)
         };
@@ -103,7 +109,11 @@ impl PendingCollations {
         Ok(())
     }
 
-    pub(in crate::binding) fn validate_query(&self, query: &QueryPlan) -> Result<(), SQLError> {
+    pub(in crate::binding) fn validate_query(
+        &self,
+        query: &QueryPlan,
+        routines: &dyn crate::routines::RoutineResolution,
+    ) -> Result<(), SQLError> {
         if self.0.is_empty() {
             return Ok(());
         }
@@ -118,18 +128,18 @@ impl PendingCollations {
                 .chain(block.grouping_sets.iter().flatten())
                 .chain(block.distinct_on.iter())
             {
-                self.validate_expression(expression)?;
+                self.validate_expression(expression, routines)?;
             }
             for window in &block.windows {
                 for expression in window.spec.expressions() {
-                    self.validate_expression(expression)?;
+                    self.validate_expression(expression, routines)?;
                 }
             }
             if let Some(source) = &block.from {
                 let mut result = Ok(());
                 source.visit_scalar_expressions(&mut |expression| {
                     if result.is_ok() {
-                        result = self.validate_expression(expression);
+                        result = self.validate_expression(expression, routines);
                     }
                 });
                 result?;
@@ -141,27 +151,31 @@ impl PendingCollations {
                 .chain(block.offset.iter())
                 .chain(block.limit.iter())
             {
-                self.validate_expression(expression)?;
+                self.validate_expression(expression, routines)?;
             }
             return Ok(());
         }
         let mut result = Ok(());
         query.visit_scalar_expressions(&mut |expression| {
             if result.is_ok() {
-                result = self.validate_expression(expression);
+                result = self.validate_expression(expression, routines);
             }
         });
         result
     }
 
-    pub(super) fn validate_command(&self, command: &CommandPlan) -> Result<(), SQLError> {
+    pub(super) fn validate_command(
+        &self,
+        command: &CommandPlan,
+        routines: &dyn crate::routines::RoutineResolution,
+    ) -> Result<(), SQLError> {
         if self.0.is_empty() {
             return Ok(());
         }
         let mut result = Ok(());
         command.visit_scalar_expressions(&mut |expression| {
             if result.is_ok() {
-                result = self.validate_expression(expression);
+                result = self.validate_expression(expression, routines);
             }
         });
         result

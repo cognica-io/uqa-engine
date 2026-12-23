@@ -726,6 +726,17 @@ A new table's columns merge with its parents' as PostgreSQL's `MergeAttributes` 
 
 `CREATE TABLE ... PARTITION OF` takes column options without types, `(b DEFAULT 5, c NOT NULL CHECK (c <> 'x'))`, each naming a column of the parent as `MergeAttributes` merges them: an option on a column the parent lacks reports `42703` `column "nocol" does not exist`, an option named twice reports `42701`, and an option's `DEFAULT` or generation expression replaces the parent's for the partition and for the partitions below it, its `NOT NULL`, `CHECK`, `PRIMARY KEY`, `UNIQUE` and `REFERENCES` clauses apply to the partition, and no notice reports the merge. A generated parent column keeps its generation: the option may give another expression of the same kind but no `DEFAULT`, identity or other kind (`42611`), and a column the parent does not generate takes no generation expression (`42611`). An identity clause on a partition's column reports `0A000` `identity columns are not supported on partitions`. 
 
+A partition key uses the collation of its column or expression unless the key declares `COLLATE`. For example, `PARTITION BY RANGE (name COLLATE "POSIX")` orders the bounds and routes rows using `"POSIX"`. The column keeps its own collation for ordinary queries. A unique index must compare each partition column using the partition key's collation. This includes the index for a primary key. `pg_partitioned_table.partcollation` stores the selected OIDs in key order. `pg_get_partkeydef` prints `COLLATE` when the selection differs from the input's collation.
+
+The bounds below compare names using `"POSIX"`. The query returns `directory_am` and `Grace`. A key can also contain a collated expression. Each inner clause must resolve before the key can select its final collation.
+
+```sql
+CREATE TABLE directory (name text COLLATE "C") PARTITION BY RANGE (name COLLATE "POSIX");
+CREATE TABLE directory_am PARTITION OF directory FOR VALUES FROM ('A') TO ('N');
+INSERT INTO directory VALUES ('Grace');
+SELECT tableoid::regclass::text AS partition_name, name FROM directory;
+```
+
 Each bound value is analyzed as a partition bound expression, coerced to its partition key's type in assignment context and evaluated once when the partition is created or attached, as PostgreSQL's `transformPartitionBound` does. A column reference or subquery reports `0A000`, an aggregate `42803`, a window function `42P20`, and a set-returning function `0A000`; a value with no assignment cast to the key type reports `42804` naming the key, invalid input reports the key type's input error, and a NULL range bound reports `42P17`. The stored bound holds the resulting typed constants: routing compares keys in the key type's order, a repeated list value is stored once, `pg_get_expr` spells each constant as PostgreSQL's constant deparser does for the key type, and an enum bound keeps its label identity when the label is renamed. Overlap, empty-range, default-conflict and hash modulus diagnostics name the partitions PostgreSQL names, and a row that no partition accepts reports `23514` with the failing row's partition key in DETAIL when the current role can read that key. Partition key expressions must be immutable and reference a column of the table; system columns, generated columns and constant keys report `42P17`. `HASH` keys use PostgreSQL's extended hash functions for `smallint`, `integer`, `bigint`, `text`, `name`, `varchar`, `character`, `uuid`, `date`, enum types, and domains over them, so rows reach the same remainders as in PostgreSQL; an enum key hashes its label OID, and other key types report `0A000`.
 
 ```sql execute
@@ -837,7 +848,47 @@ A primary key or unique constraint of a partitioned table must hold every column
 CREATE TABLE readings (sensor_id INTEGER, taken_on DATE, value NUMERIC, PRIMARY KEY (sensor_id, taken_on)) PARTITION BY RANGE (taken_on);
 ```
 
-Adding a key or a unique index to a table that has rows builds its index from them. A repeated key reports `23505`, `could not create unique index "t_a_key"`, with the detail `Key (a)=(1) is duplicated.`; for a partitioned table the index named is that of the leaf partition holding the rows, and the leaves are built in partition order. The key reported is that of the first row, in the table's physical order, that repeats the key of an earlier row. `ALTER TABLE ... ADD PRIMARY KEY` verifies the NOT NULL constraints of the key's columns after it has built the index, so a repeated key is reported before a NULL, which reports `23502`, `column "a" of relation "t" contains null values`. `ATTACH PARTITION` builds the indexes of the attached table before it checks its rows against the partition constraint and the inherited foreign keys.
+Adding a key by column name or creating a unique index builds the index from existing rows. A repeated key reports `23505`, `could not create unique index "t_a_key"`, with the detail `Key (a)=(1) is duplicated.` For a partitioned table, the error names the index of the leaf containing the rows. The build processes leaves in partition order. The B-tree build reports the first equal pair it compares, using the spelling of the left operand. This can differ from the first repetition in heap order when sorting an unordered input. A row with a NULL key field participates in sorting and can violate uniqueness only with `NULLS NOT DISTINCT`. `ALTER TABLE ... ADD PRIMARY KEY` verifies the NOT NULL constraints of the key's columns after it has built the index, so a repeated key is reported before a NULL, which reports `23502`, `column "a" of relation "t" contains null values`. `ATTACH PARTITION` builds the indexes of the attached table before it checks its rows against the partition constraint and the inherited foreign keys.
+
+### Defer a key check
+
+Declare a column or table `UNIQUE` or `PRIMARY KEY` constraint as `DEFERRABLE` to allow `SET CONSTRAINTS constraint_name DEFERRED` and `SET CONSTRAINTS constraint_name IMMEDIATE`. The name identifies the constraint. Use `ALL` to change all deferrable constraints in the transaction.
+
+Inspect `pg_constraint.condeferrable` and `pg_constraint.condeferred` for the declared mode. The enforcing index reports `pg_index.indimmediate` as false for either deferrable mode.
+
+By default, a unique or primary key is checked as each row changes. A deferrable key in immediate mode is checked at the end of the statement, so an update can swap two keys. `INITIALLY DEFERRED` starts each transaction in deferred mode. Switching to `IMMEDIATE` checks pending changes straight away. Otherwise the check runs at commit.
+
+A remaining duplicate raises `23505`. A primary key still requires a non-null value in every row. A foreign key needs an immediate unique key covering each referenced column exactly once. Their order may differ. Repeating a referenced column or naming a set without a matching unique key raises `42830`. A matching deferrable key alone raises `55000`. A deferrable key cannot serve as the arbiter for `ON CONFLICT`.
+
+```sql execute
+CREATE TABLE shifts (employee integer PRIMARY KEY, slot integer CONSTRAINT one_per_slot UNIQUE DEFERRABLE);
+INSERT INTO shifts VALUES (10, 1), (20, 2);
+UPDATE shifts SET slot = 3 - slot;
+BEGIN;
+SET CONSTRAINTS one_per_slot DEFERRED;
+UPDATE shifts SET slot = 1 WHERE employee = 10;
+UPDATE shifts SET slot = 2 WHERE employee = 20;
+SET CONSTRAINTS one_per_slot IMMEDIATE;
+COMMIT;
+```
+
+### Use an existing index for a key
+
+Use `ALTER TABLE table_name ADD [CONSTRAINT constraint_name] PRIMARY KEY USING INDEX index_name` or `ALTER TABLE table_name ADD [CONSTRAINT constraint_name] UNIQUE USING INDEX index_name`. The arguments are identifiers. The index must belong to the target table. Give its local name even when the table name includes a schema.
+
+The index becomes the enforcing index for the constraint. A different constraint name renames the index and produces a notice. Omitting the constraint name keeps the index name. The index retains its OID, storage, included columns and existing foreign key references. Dropping the constraint removes its index. Renaming the index also renames its constraint. Two transactions can rename different constraint indexes on the same table independently. A primary key requires non-null key columns. The command adds any missing NOT NULL constraints and checks the existing rows.
+
+The index must be a valid unique B-tree over plain columns with the default operator classes, collations, sort directions and null ordering. A partial index, an expression index or an index owned by another constraint is ineligible. A repeated key column raises `42701` before the rename notice. A unique constraint can retain `NULLS NOT DISTINCT`. A primary key rejects it with `42P16`. A partitioned table rejects `USING INDEX` with `0A000`.
+
+```sql execute
+CREATE TABLE parcel (id integer, destination text);
+INSERT INTO parcel VALUES (1, 'Seoul');
+CREATE UNIQUE INDEX parcel_id ON parcel (id) INCLUDE (destination);
+ALTER TABLE parcel ADD CONSTRAINT parcel_pkey PRIMARY KEY USING INDEX parcel_id;
+SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint
+WHERE conrelid = 'parcel'::regclass AND contype = 'p';
+DROP TABLE parcel;
+```
 
 ## Check constraints
 
@@ -1398,12 +1449,13 @@ For UQA document tables without declared columns, plain index fields and include
 
 `INCLUDE (column, ...)` names columns that a B-tree index carries beside its key, as in PostgreSQL. They take no part in ordering, uniqueness or search, may repeat, and may also be key columns. Other access methods reject them with `0A000`, as do an expression and a virtual generated column. An index holds the stored value of every plain key column and every included column for each row, including rows outside a partial index's predicate.
 
-A query over one table whose predicate selects rows through an index, and whose referenced columns are all held by the table's indexes, is answered from the index entries without reading the rows, as PostgreSQL's index-only scan does. Key columns alone are enough, and the columns may come from different indexes of the table. A row-locking query, a query that references a column no index holds, a virtual generated column or `xmin`, and a query on a transaction snapshot other than the session's current table state read the rows; the results are the same either way. `SET enable_indexonlyscan = off` turns index-only reads off for the session, with PostgreSQL's setting name, Boolean values and `pg_settings` row.
+For a single-table query that uses an index to select rows, UQA can read directly from index entries if the indexes contain all required columns. The columns can come from different indexes on the same table. `EXPLAIN` calls the plan an `Index Only Scan` only when the selected index itself covers the read and the scan can use that projection. A row lock, a virtual generated column, `xmin`, an uncovered column or a different transaction snapshot requires reading the row. A reader also fetches the row when the selected entries cannot supply the values, for example immediately after reopening a persistent database with a cold value index. `SET enable_indexonlyscan = off` disables index-only reads for the session. The query returns the same values in each case.
 
 ```sql execute
 CREATE TABLE covered_orders (order_id integer PRIMARY KEY, account_id integer, state text, total numeric(10, 2));
 CREATE INDEX covered_orders_account ON covered_orders (account_id) INCLUDE (total);
 INSERT INTO covered_orders VALUES (1, 7, 'open', 12.50), (2, 7, 'paid', 30.00), (3, 8, 'open', 4.25);
+EXPLAIN (COSTS OFF) SELECT total FROM covered_orders WHERE account_id = 7;
 SELECT sum(total) AS account_total FROM covered_orders WHERE account_id = 7;
 SELECT pg_get_indexdef('covered_orders_account'::regclass) AS definition;
 SET enable_indexonlyscan = off;

@@ -467,6 +467,7 @@ pub use routine_definitions::{
 mod view_definition;
 pub use view_definition::pg_get_viewdef_value;
 pub use view_definition::{rename_view_column_query, view_query_references_column};
+pub(crate) use view_definition::{ScanExpressions, ScanSource};
 mod helpers;
 pub(super) use helpers::constraints::ConstraintDefinitions;
 pub(crate) use helpers::index_definitions::index_key_definition;
@@ -522,6 +523,7 @@ pub fn runtime_constraints(
 ) -> Result<Vec<RuntimeConstraint>, SQLError> {
     let catalog = context.catalog_read_view();
     let resolution = context.session_execution_view().relation_name_resolution();
+    let indexes = pg_catalog::catalog_index_relations(&catalog, &resolution)?;
     let mut constraints = helpers::constraints::constraint_catalog_rows(&catalog, &resolution)?
         .iter()
         .map(|constraint| {
@@ -540,7 +542,7 @@ pub fn runtime_constraints(
                 },
                 deferrable: constraint.state.deferrable(),
                 catalog_oid: constraint.catalog_oid,
-                parent_oid: constraint.parent_oid,
+                parent_oid: pg_catalog::constraint_parent_oid(&catalog, constraint, indexes),
             })
         })
         .collect::<Result<Vec<_>, SQLError>>()?;

@@ -158,7 +158,9 @@ fn projection_output_schema(
         output.push(label, metadata)?;
     }
     for projection in projections {
-        scope.collations.validate_expression(&projection.expr)?;
+        scope
+            .collations
+            .validate_expression(&projection.expr, routines)?;
     }
     output.finish()
 }

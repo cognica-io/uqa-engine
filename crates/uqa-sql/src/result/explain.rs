@@ -39,12 +39,20 @@ pub struct ExplainNodeMetrics {
     pub total: std::time::Duration,
 }
 
+/// Visits to row identities on a source eligible for index-only projection.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct IndexProjectionMetrics {
+    pub index_rows: u64,
+    pub heap_fetches: u64,
+}
+
 /// One physical source or pipeline instance observed by the invocation. Its display index is independent of the cost tree.
 #[derive(Debug, Clone, Copy)]
 pub struct ExplainNodeExecution {
     pub kind: &'static str,
     pub io: uqa_core::io_usage::IOUsage,
     pub metrics: ExplainNodeMetrics,
+    pub projection: Option<IndexProjectionMetrics>,
 }
 
 /// Actual `DataRow` payload construction, excluding transport headers and network I/O.
@@ -142,5 +150,57 @@ impl<'a> ExplainObject<'a> {
         let (mut fields, memory) = self.fields.finish()?.into_parts();
         fields.sort_unstable_by_key(|(key, _)| *key);
         Ok(ExplainValue::Object(self.control.finish(fields, memory)?))
+    }
+}
+
+/// Selected base access of a query over a local table.
+#[derive(Debug)]
+pub struct RelationScan {
+    pub schema: Produced<String>,
+    pub relation: Produced<String>,
+    pub alias: Produced<String>,
+    pub access: ScanAccess,
+    pub condition: Option<Produced<String>>,
+    /// Resolved sort keys when the selected traversal cannot provide the order.
+    pub sort_keys: Produced<Vec<String>>,
+}
+
+#[derive(Debug)]
+pub enum ScanAccess {
+    Sequential,
+    Index {
+        name: Produced<String>,
+        index_only: bool,
+        ordered: bool,
+        direction: super::PhysicalScanDirection,
+    },
+    Bitmap {
+        name: Produced<String>,
+    },
+}
+
+impl ScanAccess {
+    pub const INDEX_CONDITION: &'static str = "Index Cond";
+    pub const BITMAP_INDEX: &'static str = "Bitmap Index Scan";
+
+    pub const fn condition_label(&self) -> &'static str {
+        match self {
+            Self::Sequential => "Filter",
+            Self::Index { .. } => Self::INDEX_CONDITION,
+            Self::Bitmap { .. } => "Recheck Cond",
+        }
+    }
+
+    pub const fn label(&self) -> &'static str {
+        match self {
+            Self::Sequential => "Seq Scan",
+            Self::Bitmap { .. } => "Bitmap Heap Scan",
+            Self::Index {
+                index_only: true, ..
+            } => "Index Only Scan",
+            Self::Index {
+                index_only: false, ..
+            } => "Index Scan",
+        }
     }
 }

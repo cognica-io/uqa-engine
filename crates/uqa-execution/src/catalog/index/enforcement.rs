@@ -113,6 +113,7 @@ pub fn enforced_keys_for_columns(
                     nulls_not_distinct: definition.nulls_not_distinct,
                     without_overlaps: false,
                     partition_copy: false,
+                    deferrability: uqa_sql::ast::ConstraintDeferrability::NotDeferrable,
                 },
             });
         }

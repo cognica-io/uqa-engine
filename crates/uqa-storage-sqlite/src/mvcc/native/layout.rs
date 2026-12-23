@@ -63,6 +63,7 @@ pub(super) const DOCUMENT_COLUMNS: &[&str] = &[
     "tuple_xmin",
     "tuple_location",
     "tuple_command_id",
+    "tuple_index_root",
 ];
 
 /// The document family in its declared column order, borrowing the body and header from the same row.
@@ -73,6 +74,7 @@ pub(crate) fn document_row<'a>(
     xmin: ValueRef<'a>,
     location: ValueRef<'a>,
     command: ValueRef<'a>,
+    index_root: ValueRef<'a>,
 ) -> [ValueRef<'a>; DOCUMENT_COLUMNS.len()] {
     [
         ValueRef::Text(table.as_bytes()),
@@ -81,6 +83,7 @@ pub(crate) fn document_row<'a>(
         xmin,
         location,
         command,
+        index_root,
     ]
 }
 
@@ -204,8 +207,8 @@ pub(super) const LAYOUTS: &[NativeRecordLayout] = &[
         family: NativeRecordFamily::Documents,
         table: "_documents",
         columns: DOCUMENT_COLUMNS,
-        column_types: &[Text, Integer, Text, Integer, Blob, Integer],
-        nullable: &[false, false, false, true, true, true],
+        column_types: &[Text, Integer, Text, Integer, Blob, Integer, Integer],
+        nullable: &[false, false, false, true, true, true, true],
         primary_key: &[0, 1],
         identity_columns: &[1],
         object_owned: true,
@@ -854,19 +857,22 @@ impl NativeRecordLayout {
             }
         }
         if self.family == NativeRecordFamily::Documents {
-            if matches!(values[5], ValueRef::Integer(command) if u32::try_from(command).is_err()) {
-                return Err(invalid("invalid document tuple command ID"));
-            }
-            if let ValueRef::Blob(raw) = values[4] {
-                if raw
-                    .try_into()
-                    .ok()
-                    .and_then(uqa_storage::TupleLocation::from_le_bytes)
-                    .is_none()
-                {
-                    return Err(invalid("invalid document tuple location"));
-                }
-            }
+            crate::document_store::stored_metadata(
+                values[3],
+                values[4],
+                values[5],
+                values[6],
+                values[0]
+                    .as_str()
+                    .map_err(|_| invalid("invalid document table name"))?,
+                crate::document_store::document_id_from_sqlite(
+                    values[1]
+                        .as_i64()
+                        .map_err(|_| invalid("invalid document identity"))?,
+                )
+                .map_err(|_| invalid("invalid document identity"))?,
+            )
+            .map_err(|_| invalid("invalid document tuple metadata"))?;
         }
         if self.family == NativeRecordFamily::TupleMarks {
             super::tuple_marks::decode_values(values)?;

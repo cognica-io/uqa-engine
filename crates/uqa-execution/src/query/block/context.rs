@@ -46,6 +46,8 @@ pub enum RetrievalOutput {
     CompleteScores,
     RankedScores(usize),
     Membership,
+    /// Consume all candidate identities before visiting the selected heap rows.
+    Bitmap,
 }
 
 impl RetrievalOutput {
@@ -107,14 +109,22 @@ pub(super) fn observes_score(
 
 /// Retrieval planning and execution against the caller's selected relation generation.
 pub trait RelationRetrieval: Sync {
-    fn prepare_accelerated<'a>(
+    /// Select the same physical tree as a prepared read, without opening a producer.
+    fn plan_accelerated(
+        &self,
+        table: &str,
+        predicate: Option<&ScalarExpr>,
+        params: &[SQLParam],
+        output: RetrievalOutput,
+    ) -> Result<Option<uqa_operators::OperatorTree>, SQLError>;
+    fn accelerated_entries<'a>(
         &'a self,
         table: &'a str,
         signal_table: &'a str,
-        predicate: Option<&ScalarExpr>,
+        tree: uqa_operators::OperatorTree,
         params: &'a [SQLParam],
         output: RetrievalOutput,
-    ) -> Result<Option<crate::query::scored_input::ScoredEntriesProducer<'a>>, SQLError>;
+    ) -> crate::query::scored_input::ScoredEntriesProducer<'a>;
     fn optimized(
         &self,
         table: &str,

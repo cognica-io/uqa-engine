@@ -17,8 +17,7 @@ use uqa_sql::{ColumnType, ResultRow};
 use crate::{ExecResult, PhysicalRow, RowSchema};
 
 use super::encoding::{
-    encode_key, encode_key_borrowed, encode_sql_key_with_types_and_catalog,
-    hash_typed_row_with_catalog,
+    encode_key, encode_key_borrowed, encode_sql_key_with_collations, hash_typed_row_with_catalog,
 };
 use super::spill::SeenKeySet;
 
@@ -192,7 +191,7 @@ impl Default for CanonicalRowHashSet {
 /// the on-disk format.
 pub struct ExactRowSet {
     seen: SeenKeySet,
-    types: Option<Vec<Option<ColumnType>>>,
+    types: Option<Vec<crate::relational::SortKeyType>>,
 }
 
 impl ExactRowSet {
@@ -208,7 +207,15 @@ impl ExactRowSet {
     pub fn with_sql_types(work_mem_bytes: usize, types: Vec<Option<ColumnType>>) -> Self {
         Self {
             seen: SeenKeySet::new(work_mem_bytes, None),
-            types: Some(types),
+            types: Some(
+                types
+                    .into_iter()
+                    .map(|ty| crate::relational::SortKeyType {
+                        ty,
+                        ..Default::default()
+                    })
+                    .collect(),
+            ),
         }
     }
 
@@ -249,7 +256,8 @@ impl ExactRowSet {
         catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
     ) -> ExecResult<bool> {
         self.types.get_or_insert_with(Vec::new);
-        self.seen.insert(self.sql_key(values, catalog)?)
+        self.seen
+            .insert(self.sql_key(values.iter().map(Some), catalog)?)
     }
 
     /// Probe the same SQL equality domain used during insertion, including after spill.
@@ -258,46 +266,53 @@ impl ExactRowSet {
         values: &[Value],
         catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
     ) -> ExecResult<bool> {
-        self.seen.contains(&self.sql_key(values, catalog)?)
+        self.seen
+            .contains(&self.sql_key(values.iter().map(Some), catalog)?)
     }
 
-    fn sql_key(
+    fn sql_key<'a>(
         &self,
-        values: &[Value],
+        values: impl ExactSizeIterator<Item = Option<&'a Value>>,
         catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
     ) -> ExecResult<Vec<u8>> {
         let types = self.types.as_deref().unwrap_or_default();
-        encode_sql_key_with_types_and_catalog(
-            values
-                .iter()
-                .enumerate()
-                .map(|(index, value)| (Some(value), types.get(index).and_then(Option::as_ref))),
+        encode_sql_key_with_collations(
+            values.enumerate().map(|(index, value)| {
+                let key = types.get(index);
+                (
+                    value,
+                    key.and_then(|key| key.ty.as_ref()),
+                    key.and_then(crate::relational::SortKeyType::encoding_collation),
+                )
+            }),
             catalog,
         )
     }
 
-    /// Insert SQL fields in logical schema order without cloning their payloads. An unbound set captures this schema's selected types once; every later insertion and probe uses the captured or explicitly selected types.
+    /// Insert SQL fields in logical schema order without cloning their payloads. An unbound set captures this schema's selected types and collations once; every later insertion and probe uses the captured or explicitly selected types.
     pub fn insert_sql_physical(
         &mut self,
         row: &PhysicalRow,
         schema: &RowSchema,
         catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
     ) -> ExecResult<bool> {
-        let types = self.types.get_or_insert_with(|| {
+        self.types.get_or_insert_with(|| {
             (0..schema.len())
-                .map(|position| schema.column_type(position).cloned())
+                .map(|position| {
+                    crate::relational::SortKeyType::bound(
+                        schema.column_type(position).cloned(),
+                        &uqa_sql::ScalarExpr::Position(position),
+                        schema,
+                    )
+                })
                 .collect()
         });
         let view = schema.view(row);
-        self.seen.insert(encode_sql_key_with_types_and_catalog(
-            (0..schema.len()).map(|position| {
-                (
-                    view.value_at(position),
-                    types.get(position).and_then(Option::as_ref),
-                )
-            }),
+        let key = self.sql_key(
+            (0..schema.len()).map(|position| view.value_at(position)),
             catalog,
-        )?)
+        )?;
+        self.seen.insert(key)
     }
 
     /// Insert a physical row directly in logical schema order without constructing a named row or cloning its values.

@@ -37,6 +37,25 @@ impl<T: std::ops::Deref<Target = dyn DocumentStore> + Send + Sync> DocumentStore
     fn get_stored(&self, id: DocId) -> StorageBackendResult<Option<StoredDocument>> {
         self.inner.get_stored(id)
     }
+    fn get_metadata(
+        &self,
+        id: DocId,
+    ) -> StorageBackendResult<Option<uqa_storage::DocumentMetadata>> {
+        self.inner.get_metadata(id)
+    }
+    fn ids_follow_tuple_order(&self) -> bool {
+        self.inner.ids_follow_tuple_order()
+    }
+
+    fn next_doc_ids_controlled(
+        &self,
+        after: Option<DocId>,
+        limit: usize,
+        control: &uqa_storage::read_control::StorageReadControl,
+    ) -> StorageBackendResult<uqa_core::memory::BudgetedVec<DocId>> {
+        self.inner.next_doc_ids_controlled(after, limit, control)
+    }
+
     fn doc_ids(&self) -> StorageBackendResult<Vec<DocId>> {
         self.inner.doc_ids()
     }

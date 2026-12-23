@@ -79,13 +79,6 @@ impl crate::Engine {
             .filter(|backend| backend.persists_btree_indexes())
     }
 
-    fn value_index_table_is_temporary(&self, table: &str) -> Result<bool, SQLError> {
-        self.try_table(table)
-            .map_err(|err| SQLError::Internal(format!("resolve value-index table: {err}")))?
-            .map(|table| table.persistence == uqa_sql::ast::RelationPersistence::Temporary)
-            .ok_or_else(|| SQLError::UnknownTable(table.to_string()))
-    }
-
     pub(crate) fn value_index_scan_key(
         &self,
         table: &str,
@@ -423,7 +416,9 @@ impl crate::Engine {
         Ok(supported)
     }
 
-    /// Bind an index-only read to accelerators already retained by the selected live table. A cold equality probe does not hydrate a complete field just to project a few matching rows; those rows use the document reader instead.
+    /// Bind coverage to the live table and its declared indexes. A cold reader
+    /// can decline the projection and fetch the selected documents without
+    /// hydrating a complete field for a bounded equality probe.
     pub(crate) fn prepare_index_only_read(
         &self,
         name: &str,
@@ -443,10 +438,21 @@ impl crate::Engine {
             if !std::ptr::addr_eq(std::sync::Arc::as_ptr(&live), std::sync::Arc::as_ptr(table)) {
                 return Ok(false);
             }
-            let indexes = live.value_indexes.read();
-            Ok(fields
-                .iter()
-                .all(|field| indexes.contains_key(&ValueIndexKey::Column(field.clone()))))
+            {
+                let indexes = live.value_indexes.read();
+                if fields
+                    .iter()
+                    .all(|field| indexes.contains_key(&ValueIndexKey::Column(field.clone())))
+                {
+                    return Ok(true);
+                }
+            }
+            let declared = self.value_indexable_fields_in_state(&table_name, &live)?;
+            Ok(fields.iter().all(|field| {
+                declared
+                    .iter()
+                    .any(|key| matches!(key, ValueIndexKey::Column(name) if name == field))
+            }))
         };
         prepare().map_err(|error| {
             uqa_execution::storage_errors::storage_error("prepare index-only read", &error)
@@ -843,34 +849,24 @@ impl crate::Engine {
         Ok(())
     }
 
+    /// Use the resolved table generation already held by the row writer. Resolving its name again under the store write lock can re-enter snapshot refresh and try to replace the same store.
     /// `unused` names the namespace in which no document ever had `doc_id`, so that the document's entries replace none.
     pub(crate) fn persist_value_indexes_apply_write(
         &self,
-        table: &str,
+        table_name: &str,
+        state: &TableState,
         doc_id: DocId,
         new: Option<&BTreeMap<ValueIndexKey, Value>>,
         unused: Option<uqa_storage::document_store::identifiers::DocumentIdNamespace>,
     ) -> Result<(), SQLError> {
-        let Some(backend) = self
-            .storage
-            .backend
-            .as_ref()
-            .filter(|backend| backend.persists_btree_indexes())
-        else {
+        let Some(backend) = self.persistent_value_index_backend(state) else {
             return Ok(());
         };
-        let table_name = self
-            .try_resolve_table_name(table)
-            .map_err(|err| SQLError::Internal(format!("resolve value-index table: {err}")))?
-            .ok_or_else(|| SQLError::UnknownTable(table.to_string()))?;
-        if self.value_index_table_is_temporary(&table_name)? {
-            return Ok(());
-        }
         match (new, unused) {
             (Some(new), Some(namespace)) => {
-                backend.apply_unused_btree_index_write(&table_name, doc_id, new, namespace)
+                backend.apply_unused_btree_index_write(table_name, doc_id, new, namespace)
             }
-            (new, _) => backend.apply_btree_index_write(&table_name, doc_id, new),
+            (new, _) => backend.apply_btree_index_write(table_name, doc_id, new),
         }
         .map_err(|err| SQLError::Internal(format!("btree index write failed: {err}")))
     }

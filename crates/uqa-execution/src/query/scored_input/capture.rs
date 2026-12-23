@@ -20,6 +20,8 @@ pub(crate) struct ScoredEntryCapture {
     rows: SpillBuffer,
     writer: SpillBatchWriter,
     schema: RowSchema,
+    previous: Option<uqa_core::DocId>,
+    ascending: bool,
     cancellation: CancellationToken,
 }
 
@@ -34,6 +36,8 @@ impl ScoredEntryCapture {
             rows: SpillBuffer::new(bytes / 4),
             writer: SpillBatchWriter::new(schema.clone()).map_err(physical_exec_error)?,
             schema,
+            previous: None,
+            ascending: true,
             cancellation,
         })
     }
@@ -41,6 +45,10 @@ impl ScoredEntryCapture {
     pub(crate) fn push(&mut self, entry: ScoredEntry) -> Result<(), SQLError> {
         self.cancellation.check()?;
         uqa_sql::expr::check_statement_cancellation()?;
+        self.ascending &= self
+            .previous
+            .replace(entry.doc_id)
+            .is_none_or(|id| id <= entry.doc_id);
         self.writer
             .push(
                 &mut self.rows,
@@ -66,6 +74,7 @@ impl ScoredEntryCapture {
             rows: Some(rows.read_rows().map_err(physical_exec_error)?),
             source: Some(rows),
             access: crate::cumulative::access::ScanSource::Direct,
+            ascending: self.ascending,
             remaining,
             cancellation: self.cancellation,
         })
@@ -77,6 +86,7 @@ pub struct CapturedScoredEntries {
     rows: Option<SpillRows<SharedSpillReader>>,
     source: Option<SharedSpill>,
     pub(crate) access: crate::cumulative::access::ScanSource,
+    pub(super) ascending: bool,
     remaining: usize,
     cancellation: CancellationToken,
 }
@@ -85,6 +95,24 @@ impl CapturedScoredEntries {
     pub(crate) fn with_access(mut self, access: crate::cumulative::access::ScanSource) -> Self {
         self.access = access;
         self
+    }
+
+    /// Bind the complete candidate count before an upper LIMIT or a residual
+    /// filter can reduce the heap visits. Combined bitmaps already own their inputs.
+    pub(crate) fn bind_bitmap(&mut self) -> Result<(), SQLError> {
+        use crate::cumulative::access::{BitmapInputs, ScanIndex, ScanSource};
+        if matches!(
+            self.access,
+            ScanSource::Index {
+                key: ScanIndex::Catalog(_),
+                ..
+            }
+        ) {
+            let mut inputs = BitmapInputs::default();
+            inputs.include(&self.access, self.estimated_cardinality())?;
+            self.access = inputs.source();
+        }
+        Ok(())
     }
 
     pub(crate) fn into_postings(self) -> Result<uqa_core::PostingList, SQLError> {
@@ -109,6 +137,7 @@ impl CapturedScoredEntries {
             rows: Some(source.read_rows().map_err(physical_exec_error)?),
             source: Some(source.clone()),
             access: self.access.clone(),
+            ascending: self.ascending,
             remaining: self.remaining,
             cancellation: self.cancellation.clone(),
         })

@@ -223,23 +223,6 @@ impl SortComparison<'_> {
 }
 
 /// DISTINCT and WITH TIES use equality, without invoking a scalar ordering support function.
-pub(crate) fn equal_typed_sort_key_values(
-    left: &[Value],
-    right: &[Value],
-    types: &[Option<uqa_sql::ColumnType>],
-    enums: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
-) -> ExecResult<bool> {
-    equal_sort_keys_by(left, right, |i, left, right| {
-        uqa_sql::expr::equal_selected_values_with_catalog(
-            left,
-            right,
-            types.get(i).and_then(Option::as_ref),
-            &uqa_core::memory::ProductionControl::uncontrolled(),
-            enums,
-        )
-    })
-}
-
 pub(crate) fn equal_bound_sort_key_values(
     left: &[Value],
     right: &[Value],

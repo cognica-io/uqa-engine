@@ -6,13 +6,14 @@
 
 //! Binary value codecs and ordered key layout shared by key/value adapters.
 
-use super::DOCUMENT_VALUE_V3_PREFIX;
 use super::{
     BTreeMap, Deserialize, DocId, Document, Serialize, StorageBackendError, StorageBackendResult,
     Value, DOCUMENT_VALUE_V1_PREFIX, DOCUMENT_VALUE_V2_PREFIX, TAG_DOCUMENT, TAG_DOC_LENGTH,
     TAG_FIELD_STATS, TAG_POSTING, TAG_POSTING_CLUSTER_POSITIONS, TAG_POSTING_CLUSTER_SCORE,
     TAG_POSTING_DOCUMENT, TAG_REVERSE_POSTING, TAG_VECTOR,
 };
+use super::{DOCUMENT_VALUE_V3_PREFIX, DOCUMENT_VALUE_V4_PREFIX};
+use crate::document_store::TupleScan;
 use crate::document_store::{DocumentMetadata, StoredDocument, TupleLocation};
 
 mod retained;
@@ -33,34 +34,42 @@ struct StoredDocumentV2<Fields = Document> {
 
 struct DocumentRecord<'a> {
     body: &'a [u8],
-    location: Option<TupleLocation>,
+    position: DocumentMetadata,
 }
 
 impl<'a> DocumentRecord<'a> {
     fn read(bytes: &'a [u8]) -> StorageBackendResult<Option<Self>> {
-        if let Some(record) = bytes.strip_prefix(DOCUMENT_VALUE_V3_PREFIX) {
+        let (record, root) = if let Some(record) = bytes.strip_prefix(DOCUMENT_VALUE_V4_PREFIX) {
+            let (offset, record) = record
+                .split_first_chunk()
+                .ok_or_else(|| other_error("truncated document index root"))?;
+            (Some(record), Some(u16::from_le_bytes(*offset)))
+        } else {
+            (bytes.strip_prefix(DOCUMENT_VALUE_V3_PREFIX), None)
+        };
+        if let Some(record) = record {
             let (address, body) = record
                 .split_first_chunk()
                 .ok_or_else(|| other_error("truncated document tuple location"))?;
             let location = TupleLocation::from_le_bytes(*address)
                 .ok_or_else(|| other_error("invalid document tuple location"))?;
-            Ok(Some(Self {
-                body,
-                location: Some(location),
-            }))
+            let mut position = DocumentMetadata::default().with_tuple_location(location);
+            if let Some(root) = root {
+                position = position.with_index_root_offset(root)?;
+            }
+            Ok(Some(Self { body, position }))
         } else {
             Ok(bytes
                 .strip_prefix(DOCUMENT_VALUE_V2_PREFIX)
                 .map(|body| Self {
                     body,
-                    location: None,
+                    position: DocumentMetadata::default(),
                 }))
         }
     }
 
     fn metadata(&self, metadata: DocumentMetadata) -> DocumentMetadata {
-        self.location
-            .map_or(metadata, |location| metadata.with_tuple_location(location))
+        metadata.with_position_from(self.position)
     }
 }
 
@@ -93,7 +102,13 @@ pub(crate) fn encode_stored_document_value(
 ) -> StorageBackendResult<Vec<u8>> {
     let mut encoded = match document.metadata().tuple_location() {
         Some(location) => {
-            let mut prefix = DOCUMENT_VALUE_V3_PREFIX.to_vec();
+            let mut prefix = if let Some(offset) = document.metadata().index_root_offset() {
+                let mut prefix = DOCUMENT_VALUE_V4_PREFIX.to_vec();
+                prefix.extend_from_slice(&offset.to_le_bytes());
+                prefix
+            } else {
+                DOCUMENT_VALUE_V3_PREFIX.to_vec()
+            };
             prefix.extend_from_slice(&location.to_le_bytes());
             prefix
         }
@@ -108,6 +123,15 @@ pub(crate) fn encode_stored_document_value(
         },
     )?;
     Ok(encoded)
+}
+
+/// Earlier record layouts did not carry a location. Reading a position
+/// does not require decoding the document's fields or allocating a row.
+pub(super) fn document_location(
+    bytes: &[u8],
+    scan: TupleScan,
+) -> StorageBackendResult<Option<TupleLocation>> {
+    Ok(DocumentRecord::read(bytes)?.and_then(|record| record.position.scan_location(scan)))
 }
 
 pub(crate) fn decode_stored_document_value(bytes: &[u8]) -> StorageBackendResult<StoredDocument> {
@@ -144,7 +168,9 @@ pub(super) fn decode_stored_document_value_for_migration(
 }
 
 pub(super) fn document_value_is_current(bytes: &[u8]) -> bool {
-    bytes.starts_with(DOCUMENT_VALUE_V2_PREFIX) || bytes.starts_with(DOCUMENT_VALUE_V3_PREFIX)
+    bytes.starts_with(DOCUMENT_VALUE_V2_PREFIX)
+        || bytes.starts_with(DOCUMENT_VALUE_V3_PREFIX)
+        || bytes.starts_with(DOCUMENT_VALUE_V4_PREFIX)
 }
 
 fn migrate_legacy_stored_document(
@@ -711,6 +737,24 @@ pub(super) fn vector_key(
 #[cfg(test)]
 mod tests {
     use super::prefix_upper_bound;
+
+    #[test]
+    fn tuple_positions_read_only_the_record_header_and_validate_its_address() {
+        let location = uqa_core::TupleLocation::new(41, 2).unwrap();
+        let mut header = super::DOCUMENT_VALUE_V3_PREFIX.to_vec();
+        assert!(super::document_location(&header, super::TupleScan::Heap).is_err());
+        header.extend_from_slice(&location.to_le_bytes());
+        assert_eq!(
+            super::document_location(&header, super::TupleScan::Heap).unwrap(),
+            Some(location)
+        );
+        assert!(super::decode_stored_document_value(&header).is_err());
+        assert_eq!(
+            super::document_location(super::DOCUMENT_VALUE_V2_PREFIX, super::TupleScan::Heap)
+                .unwrap(),
+            None
+        );
+    }
 
     #[test]
     fn prefix_upper_bound_carries_and_truncates_trailing_max_bytes() {

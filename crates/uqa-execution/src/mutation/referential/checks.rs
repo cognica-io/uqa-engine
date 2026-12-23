@@ -24,9 +24,9 @@ use uqa_storage::document_store::Document;
 use super::ReferentialContext;
 use crate::mutation::constraints::{period::period_foreign_key_is_covered, ConstraintContext};
 
-/// A foreign key check or referential action queued with the AFTER ROW triggers of a written row.
+/// A constraint check or referential action queued with the AFTER ROW triggers of a written row.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct ForeignKeyCheck {
+pub struct RowConstraintCheck {
     /// The position of the foreign key among the foreign keys the check is drawn from, which orders the internal triggers of one row as their object identifiers do.
     ordinal: usize,
     kind: CheckKind,
@@ -34,6 +34,11 @@ pub struct ForeignKeyCheck {
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 enum CheckKind {
+    Unique {
+        table: String,
+        row: DocId,
+        constraint: [u8; 16],
+    },
     Referencing(ReferencingRow),
     Referenced(Box<ReferencedKey>),
     Action(Box<super::cascades::ReferentialAction>),
@@ -66,9 +71,26 @@ const CHECK_TRIGGER: &str = "RI_ConstraintTrigger_c_";
 /// The prefix of an internal trigger's name that acts on a referenced key.
 const ACTION_TRIGGER: &str = "RI_ConstraintTrigger_a_";
 
-impl ForeignKeyCheck {
+impl RowConstraintCheck {
+    pub(in crate::mutation) fn unique(
+        table: &str,
+        row: DocId,
+        constraint: uqa_sql::ast::ConstraintCatalogIdentity,
+    ) -> Result<Self, SQLError> {
+        Ok(Self {
+            ordinal: usize::try_from(constraint.oid)
+                .map_err(|_| SQLError::Internal("constraint OID is out of range".into()))?,
+            kind: CheckKind::Unique {
+                table: table.to_owned(),
+                row,
+                constraint: constraint.object_id,
+            },
+        })
+    }
+
     fn trigger_prefix(&self) -> &'static str {
         match self.kind {
+            CheckKind::Unique { .. } => "Unique_ConstraintTrigger_",
             CheckKind::Referencing(_) => CHECK_TRIGGER,
             CheckKind::Referenced(_) | CheckKind::Action(_) => ACTION_TRIGGER,
         }
@@ -127,7 +149,7 @@ pub fn referencing_checks(
     doc_id: DocId,
     new: &Document,
     old: Option<&Document>,
-) -> Result<Vec<ForeignKeyCheck>, SQLError> {
+) -> Result<Vec<RowConstraintCheck>, SQLError> {
     if context.referrers.session_replication_role_is_replica() {
         return Ok(Vec::new());
     }
@@ -179,7 +201,7 @@ pub fn referencing_checks(
         {
             continue;
         }
-        checks.push(ForeignKeyCheck {
+        checks.push(RowConstraintCheck {
             ordinal,
             kind: CheckKind::Referencing(ReferencingRow {
                 table: table.to_string(),
@@ -209,7 +231,7 @@ pub fn referenced_checks(
     old: &Document,
     new: Option<&Document>,
     moved_through: Option<&str>,
-) -> Result<Vec<ForeignKeyCheck>, SQLError> {
+) -> Result<Vec<RowConstraintCheck>, SQLError> {
     let keys = if moved_through.is_some() {
         ReferencedKeys::OfAncestors
     } else {
@@ -223,7 +245,7 @@ pub fn moved_row_delete_checks(
     context: ConstraintContext<'_>,
     table: &str,
     old: &Document,
-) -> Result<Vec<ForeignKeyCheck>, SQLError> {
+) -> Result<Vec<RowConstraintCheck>, SQLError> {
     collect_referenced_checks(context, table, old, None, None, ReferencedKeys::OfPartition)
 }
 
@@ -234,7 +256,7 @@ fn collect_referenced_checks(
     new: Option<&Document>,
     moved_through: Option<&str>,
     keys: ReferencedKeys,
-) -> Result<Vec<ForeignKeyCheck>, SQLError> {
+) -> Result<Vec<RowConstraintCheck>, SQLError> {
     let resolve = |name: &str| {
         context
             .partitions
@@ -291,7 +313,7 @@ fn collect_referenced_checks(
                     .map(|column| new.get(column).cloned().unwrap_or(Value::Null))
                     .collect()
             });
-            checks.push(ForeignKeyCheck {
+            checks.push(RowConstraintCheck {
                 ordinal,
                 kind: CheckKind::Action(Box::new(super::cascades::ReferentialAction {
                     constraint_table,
@@ -323,7 +345,7 @@ fn collect_referenced_checks(
         }
         let relation = firing.relation.to_string();
         let constraint_name = firing.name(&foreign_key).to_string();
-        checks.push(ForeignKeyCheck {
+        checks.push(RowConstraintCheck {
             ordinal,
             kind: CheckKind::Referenced(Box::new(ReferencedKey {
                 constraint_table,
@@ -339,13 +361,24 @@ fn collect_referenced_checks(
 }
 
 /// Run a queued check or take a queued action once the statement has written its rows. An action queues the events of the rows it writes in `queue`.
-pub fn run_foreign_key_check<S: Clone + 'static>(
+pub fn run_row_constraint_check<S: Clone + 'static>(
     context: &crate::mutation::statement::MutationExecutionContext<'_, S>,
-    check: &ForeignKeyCheck,
+    check: &RowConstraintCheck,
     queue: &crate::mutation::triggers::queue::AfterTriggerQueue,
 ) -> Result<(), SQLError> {
     let referential = &context.preparation.referential;
     match &check.kind {
+        CheckKind::Unique {
+            table,
+            row,
+            constraint,
+        } => crate::mutation::constraints::recheck_key(
+            referential.constraints,
+            table,
+            *row,
+            *constraint,
+            true,
+        ),
         CheckKind::Referencing(row) => check_referencing_row(referential.constraints, row),
         CheckKind::Referenced(key) => check_referenced_key(referential, key),
         CheckKind::Action(action) => {

@@ -453,6 +453,7 @@ pub fn materialize_column_key_constraints(
                     nulls_not_distinct: false,
                     without_overlaps: false,
                     partition_copy: false,
+                    deferrability: crate::ast::ConstraintDeferrability::NotDeferrable,
                 });
             changed = true;
         }

@@ -8,7 +8,7 @@
 
 use super::{
     document_store_read_error, document_store_write_error, Arc, BTreeMap, DocId, Document, Engine,
-    FieldName, SQLError, TableState, Value,
+    SQLError, TableState, Value,
 };
 use uqa_execution::cumulative::relations::HeapChange;
 use uqa_execution::mutation::staging::{TupleRetirement, UpdatePlacement};
@@ -211,7 +211,11 @@ impl Engine {
             |field, current| previous.field_changed(field, &Value::Null, current),
             |compare| previous.compare(compare),
         )?;
-        Ok((header, Some(retirement), HeapChange::Update(placement)))
+        Ok((
+            placement.position(source, header)?,
+            Some(retirement),
+            HeapChange::Update(placement),
+        ))
     }
 
     pub(crate) fn retire_document_version(
@@ -891,41 +895,22 @@ impl Engine {
         })
     }
 
-    /// Rewrite a row while a column is being dropped or renamed. The
-    /// operation changes field names, not the indexed values: catalog
-    /// lifecycle code drops or renames the durable postings afterward.
-    /// Maintaining them against the half-updated schema here would replace a
-    /// renamed field with NULL before its metadata has moved.
+    /// Re-encode an existing heap tuple under a new descriptor. Column and composite attribute changes publish their value indexes when the new catalog is complete. An intermediate index update would read a renamed field under its old name.
     pub(crate) fn rewrite_document_for_schema_change(
         &self,
         table: &str,
         doc_id: DocId,
         document: Document,
     ) -> Result<(), SQLError> {
-        let table_name = self
-            .try_resolve_table_name(table)
+        let (table_name, t) = self
+            .try_table_with_name(table)
             .map_err(|error| SQLError::Internal(format!("resolve table `{table}`: {error}")))?
             .ok_or_else(|| SQLError::UnknownTable(table.to_string()))?;
-        let t = self
-            .try_table(&table_name)
-            .map_err(|error| SQLError::Internal(format!("resolve table `{table}`: {error}")))?
-            .ok_or_else(|| SQLError::UnknownTable(table_name.clone()))?;
-        let vector_fields: Vec<FieldName> = t.vector_indexes.read().keys().cloned().collect();
-        let mut vectors: BTreeMap<FieldName, Vec<Vec<f32>>> = BTreeMap::new();
-        for field in vector_fields {
-            let Some(value) = document.get(&field) else {
-                continue;
-            };
-            if let Some(values) = Self::field_index_vectors(&t, &field, value)? {
-                vectors.insert(field, values);
-            }
-        }
-        let mut text_fields: BTreeMap<FieldName, String> = BTreeMap::new();
-        for field in t.fts_fields() {
-            if let Some(Value::Str(value)) = document.get(&field) {
-                text_fields.insert(field, value.clone());
-            }
-        }
+        // A descriptor rewrite does not replace a row's vector values. The
+        // column operation owns changes to its registered index, including
+        // detaching it before a rename. Other fields can have direct vectors
+        // with no corresponding key in the document.
+        let text_fields = self.prepared_document_text_fields(&table_name, &document)?;
         {
             let mut store = t.document_store.write();
             let metadata = store
@@ -940,27 +925,7 @@ impl Engine {
                 .put_stored(doc_id, StoredDocument::with_metadata(document, metadata))
                 .map_err(|err| document_store_write_error(&err))?;
         }
-        uqa_execution::serializable::text::add_document(
-            self,
-            &table_name,
-            t.columns.snapshot(),
-            t.inverted_index.write().as_mut(),
-            doc_id,
-            text_fields,
-        )?;
-        for (field, index) in t
-            .vector_indexes
-            .write()
-            .live_mut()
-            .map_err(|error| {
-                uqa_execution::storage_errors::storage_error("write vector registrations", &error)
-            })?
-            .iter_mut()
-        {
-            index
-                .add_many(doc_id, vectors.remove(field).unwrap_or_default())
-                .map_err(|error| SQLError::Internal(format!("index document vector: {error}")))?;
-        }
+        self.publish_prepared_document_text(&table_name, &t, doc_id, text_fields, false)?;
         self.mark_row_write(&table_name, &t, super::DocumentCountChange::Unchanged)
             .map_err(|err| SQLError::Internal(format!("invalidate column stats: {err}")))?;
         self.note_row_changed(&table_name, doc_id)?;
@@ -1056,7 +1021,7 @@ impl Engine {
             self.session
                 .record_heap_change(&self.statistics.cumulative, &t, HeapChange::Delete);
         }
-        self.persist_value_indexes_apply_write(&table_name, doc_id, None, None)?;
+        self.persist_value_indexes_apply_write(&table_name, &t, doc_id, None, None)?;
         self.publish_value_index_change(&t, ordered)?;
         drop(store);
         if !matches!(deletion, DocumentDeletion::Prepared { index_text: false }) {

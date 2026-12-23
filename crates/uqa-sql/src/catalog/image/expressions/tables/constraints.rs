@@ -27,7 +27,7 @@ pub fn table_checks_image_reader<'a>(
 ) -> Result<DefinitionImageReader<'a>, SQLError> {
     DefinitionImageReader::start(
         Frame::Table(TablePart::Constraints(Part::Checks(values))),
-        *b"UQATCK01",
+        crate::catalog::image::TABLE_CHECK_MAGIC,
         values.len(),
         memory,
         cancellation,
@@ -133,6 +133,7 @@ impl<'a> DefinitionImageReader<'a> {
             nulls_not_distinct,
             without_overlaps,
             partition_copy,
+            deferrability,
         } = value;
         self.constraint_identity(*catalog_identity);
         self.constraint_identity(*index_identity);
@@ -145,6 +146,7 @@ impl<'a> DefinitionImageReader<'a> {
             u8::from(*nulls_not_distinct),
             u8::from(*without_overlaps),
             u8::from(*partition_copy),
+            deferrability.image_tag(),
         ]);
         self.fields.count(columns.len());
         self.fields.count(included_columns.len());

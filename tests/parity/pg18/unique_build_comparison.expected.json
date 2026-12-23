@@ -1,0 +1,237 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE sample(id int, n int, s text COLLATE \"C\")",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "base"
+    },
+    {
+      "sql": "INSERT INTO sample VALUES (0,5,'F'),(1,4,'e'),(2,2,'C'),(3,3,'d'),(4,4,'E'),(5,2,'c'),(6,5,'F')",
+      "command_tags": [
+        "INSERT 0 7"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX asc_keys ON sample (n)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"asc_keys\"",
+        "detail": "Key (n)=(2) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "plain"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX desc_keys ON sample (n DESC)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"desc_keys\"",
+        "detail": "Key (n)=(2) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "desc"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX lower_keys ON sample ((lower(s)) COLLATE \"C\" text_pattern_ops)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"lower_keys\"",
+        "detail": "Key (lower(s))=(c) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "expr"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX partial_keys ON sample (n) WHERE id<>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"partial_keys\"",
+        "detail": "Key (n)=(4) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "partial"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX multi_keys ON sample ((n%2),n DESC)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"multi_keys\"",
+        "detail": "Key ((n % 2), n)=(1, 5) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "multi"
+    },
+    {
+      "sql": "UPDATE sample SET n=NULL WHERE n=2",
+      "command_tags": [
+        "UPDATE 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "nulls"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX some_null ON sample (n NULLS FIRST)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"some_null\"",
+        "detail": "Key (n)=(4) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "distinct"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX equal_null ON sample (n NULLS FIRST) NULLS NOT DISTINCT",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"equal_null\"",
+        "detail": "Key (n)=(4) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "null"
+    },
+    {
+      "sql": "DELETE FROM sample WHERE id>=4",
+      "command_tags": [
+        "DELETE 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "clean"
+    },
+    {
+      "sql": "ALTER TABLE sample ADD CONSTRAINT one_key UNIQUE(n)",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "key"
+    },
+    {
+      "sql": "INSERT INTO sample VALUES(8,5,'i')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "duplicate key value violates unique constraint \"one_key\"",
+        "detail": "Key (n)=(5) already exists.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "insert2"
+    },
+    {
+      "sql": "SELECT indexname::text FROM pg_indexes WHERE tablename='sample' ORDER BY indexname",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "indexname"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "one_key"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    }
+  ]
+}

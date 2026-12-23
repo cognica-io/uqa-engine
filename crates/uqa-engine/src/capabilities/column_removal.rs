@@ -10,9 +10,9 @@ use std::{collections::BTreeSet, sync::Arc};
 use uqa_core::memory::RetainedValue;
 use uqa_core::{DocId, RelationIdentity};
 use uqa_execution::schema::publication::removal::{
-    ColumnDropCatalog, ColumnDropIndexes, ColumnDropPublicationContext, ColumnDropRows,
-    ColumnDropRules, ColumnDropSequences, ColumnDropTable, IndexRowsRead, IndexRowsWrite,
-    SchemaWrite, VectorIndexesWrite,
+    ColumnDropCatalog, ColumnDropIndexes, ColumnDropPublicationContext, ColumnDropRules,
+    ColumnDropSequences, ColumnDropTable, IndexRowsRead, IndexRowsWrite, SchemaWrite,
+    VectorIndexesWrite,
 };
 use uqa_sql::{
     ast::{ColumnDef, ForeignKey, TableCheck, TableKeyConstraint},
@@ -203,7 +203,7 @@ impl ColumnDropIndexes for Engine {
         self.refresh_value_indexes_for_table(table)
     }
 }
-impl ColumnDropRows for Engine {
+impl uqa_execution::schema::publication::SchemaRowPublication for Engine {
     fn rewrite(&self, table: &str, id: DocId, document: Document) -> Result<(), SQLError> {
         self.rewrite_document_for_schema_change(table, id, document)
     }

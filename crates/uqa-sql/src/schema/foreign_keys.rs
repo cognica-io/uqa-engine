@@ -73,10 +73,6 @@ pub fn validate_foreign_key_definition_with_local_state(
     )
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "preserves DDL dependency and action order"
-)]
 pub fn validate_bound_foreign_key_definition_with_local_state(
     context: &ForeignKeyDefinitionContext<'_>,
     table: &str,
@@ -134,8 +130,8 @@ pub fn validate_bound_foreign_key_definition_with_local_state(
     let referenced_name = uqa_core::RelationIdentity::from_legacy_name(&referenced)
         .map_err(SQLError::Internal)?
         .name;
-    if foreign_key.ref_columns.is_empty() {
-        let primary_key = referenced_keys
+    let primary = if foreign_key.ref_columns.is_empty() {
+        let key = referenced_keys
             .iter()
             .find(|key| key.kind == crate::ast::TableKeyConstraintKind::PrimaryKey)
             .ok_or_else(|| {
@@ -144,8 +140,14 @@ pub fn validate_bound_foreign_key_definition_with_local_state(
                     format!("there is no primary key for referenced table \"{referenced_name}\""),
                 )
             })?;
-        foreign_key.ref_columns.clone_from(&primary_key.columns);
-    }
+        if key.deferrability.is_deferrable() {
+            return Err(constraint_error("55000", format!("cannot use a deferrable primary key for referenced table \"{referenced_name}\"")));
+        }
+        foreign_key.ref_columns.clone_from(&key.columns);
+        Some(key)
+    } else {
+        None
+    };
     let parent_key = key_columns(&referenced_columns, &foreign_key.ref_columns)?;
     if foreign_key.local_columns.len() != foreign_key.ref_columns.len() {
         return Err(constraint_error(
@@ -163,48 +165,75 @@ pub fn validate_bound_foreign_key_definition_with_local_state(
             foreign_key,
             Some(context.values),
         )?;
-    } else {
-        let referenced_column_set = foreign_key
-            .ref_columns
-            .iter()
-            .collect::<std::collections::BTreeSet<_>>();
-        let has_unique_key = referenced_column_set.len() == foreign_key.ref_columns.len()
-            && referenced_keys.iter().any(|key| {
-                key.columns.len() == foreign_key.ref_columns.len()
-                    && key
-                        .columns
-                        .iter()
-                        .collect::<std::collections::BTreeSet<_>>()
-                        == referenced_column_set
-            });
-        if !has_unique_key {
-            return Err(constraint_error(
-                "42830",
-                format!(
-                    "there is no unique constraint matching given keys for referenced table \"{referenced_name}\""
-                ),
-            ));
-        }
     }
+    let selected = match primary {
+        Some(key) => key,
+        None => foreign_key_target(&referenced_keys, foreign_key, &referenced_name)?,
+    };
     for column in &foreign_key.ref_columns {
         context
             .catalog
             .ensure_reference_privilege(&referenced, column)?;
     }
     validate_key_columns(context, &local_key, &parent_key, foreign_key)?;
-    foreign_key.referenced_key = referenced_keys
-        .iter()
-        .find(|key| {
-            key.columns.len() == foreign_key.ref_columns.len()
-                && foreign_key
-                    .ref_columns
-                    .iter()
-                    .all(|column| key.columns.contains(column))
-                && (!foreign_key.period || key.without_overlaps)
-        })
-        .and_then(|key| key.name.clone());
+    foreign_key.referenced_key.clone_from(&selected.name);
     foreign_key.ref_table = referenced;
     Ok(())
+}
+
+/// The referenced side of a foreign key must name each column once.
+/// Index order can differ, but expressions and included columns cannot
+/// supply a missing key attribute.
+pub struct ReferencedColumns<'a>(std::collections::BTreeSet<&'a str>);
+
+impl<'a> ReferencedColumns<'a> {
+    pub fn new(columns: &'a [String]) -> Result<Self, SQLError> {
+        let names = Self(columns.iter().map(String::as_str).collect());
+        if names.0.len() != columns.len() {
+            return Err(constraint_error(
+                "42830",
+                "foreign key referenced-columns list must not contain duplicates",
+            ));
+        }
+        Ok(names)
+    }
+
+    pub fn matches<'key>(&self, keys: impl ExactSizeIterator<Item = Option<&'key str>>) -> bool {
+        keys.len() == self.0.len()
+            && keys
+                .collect::<Option<std::collections::BTreeSet<_>>>()
+                .is_some_and(|names| names == self.0)
+    }
+}
+
+/// Match the written columns against all unique keys before diagnosing a
+/// deferrable match. A second index on the same columns can be immediate.
+fn foreign_key_target<'a>(
+    keys: &'a [TableKeyConstraint],
+    foreign_key: &crate::ast::ForeignKey,
+    table: &str,
+) -> Result<&'a TableKeyConstraint, SQLError> {
+    let columns = ReferencedColumns::new(&foreign_key.ref_columns)?;
+    let mut deferrable = false;
+    for key in keys {
+        if (foreign_key.period && !key.without_overlaps)
+            || !columns.matches(key.columns.iter().map(|column| Some(column.as_str())))
+        {
+            continue;
+        }
+        if !key.deferrability.is_deferrable() {
+            return Ok(key);
+        }
+        deferrable = true;
+    }
+    if deferrable {
+        Err(constraint_error(
+            "55000",
+            format!("cannot use a deferrable unique constraint for referenced table \"{table}\""),
+        ))
+    } else {
+        Err(constraint_error("42830", format!("there is no unique constraint matching given keys for referenced table \"{table}\"")))
+    }
 }
 
 pub(super) fn validate_column_pairs(

@@ -89,6 +89,7 @@ stored_struct!(CreateTable {
     checks: required,
     foreign_keys: required,
     foreign_key_order: defaulted,
+    partition_key_collations: defaulted,
     key_constraints: defaulted,
     persistence: defaulted,
     on_commit: defaulted,
@@ -110,7 +111,6 @@ stored_enum!(DeclaredElement {
     PrimaryKey {
         columns: required,
     },
-    DeferrableKey,
 });
 
 stored_enum!(DeclaredForeignKey {
@@ -209,6 +209,7 @@ stored_struct!(TableKeyConstraint {
     nulls_not_distinct: defaulted,
     without_overlaps: defaulted,
     partition_copy: defaulted,
+    deferrability: defaulted,
 });
 
 stored_enum!(TableKeyConstraintKind { PrimaryKey, Unique });

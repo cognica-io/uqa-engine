@@ -20,6 +20,7 @@ use uqa_core::Value;
 use uqa_storage::read_control::StorageReadControl;
 
 pub(super) enum Candidates {
+    Heap(SelectedIdCursor),
     /// A key named by the predicate may have no visible row.
     Keys(SelectedIdCursor),
     /// A value index refers to an actual row in the selected snapshot.
@@ -61,16 +62,27 @@ impl<'a> ScalarRows<'a> {
         metadata: bool,
         table_oid: Option<Value>,
         candidates: Option<Candidates>,
-        command_visible: bool,
+        changes: DocumentChanges,
     ) -> Result<Self, SQLError> {
         // Identity and provider decode scratch have a fixed allowance independent of relation cardinality and projected row width.
         let control = StorageReadControl::new(
             &MemoryBudget::new(64 * 1024),
             context.scans.runtime.cancellation,
         );
+        let candidates = if candidates.is_none() {
+            crate::query::SelectedIds::heap(
+                source.as_ref(),
+                Some(&changes),
+                context.scans.runtime.work_mem_bytes()?,
+                context.scans.runtime.cancellation,
+            )?
+            .map(|ids| Candidates::Heap(ids.cursor()))
+        } else {
+            candidates
+        };
         let access = match &candidates {
             Some(Candidates::Index(ids) | Candidates::Keys(ids)) => ids.scan_source(),
-            None => crate::cumulative::access::ScanSource::Heap,
+            None | Some(Candidates::Heap(_)) => crate::cumulative::access::ScanSource::Heap,
         };
         Ok(Self {
             statistics: context
@@ -80,15 +92,7 @@ impl<'a> ScalarRows<'a> {
             documents: context.documents,
             table,
             source,
-            changes: if command_visible {
-                context
-                    .scans
-                    .tables
-                    .command_overlay_changes(table)?
-                    .unwrap_or_default()
-            } else {
-                DocumentChanges::default()
-            },
+            changes,
             page: BudgetedVec::new(control.memory()),
             control,
             serializable: SerializableScan::new(context.scans.tables.serializable_read(table)?),
@@ -110,6 +114,10 @@ impl<'a> ScalarRows<'a> {
             .map_err(|error| storage_error("read WHERE candidates", &error))?;
         if let Some(candidates) = &mut self.candidates {
             let (cursor, indexed) = match candidates {
+                Candidates::Heap(cursor) => {
+                    self.serializable.observe_relation()?;
+                    return cursor.next().transpose();
+                }
                 Candidates::Keys(cursor) => (cursor, false),
                 Candidates::Index(cursor) => (cursor, true),
             };

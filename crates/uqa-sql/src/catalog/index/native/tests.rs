@@ -109,6 +109,7 @@ fn owned_key() -> (Table, CatalogIndexRow) {
         nulls_not_distinct: true,
         without_overlaps: false,
         partition_copy: false,
+        deferrability: crate::ast::ConstraintDeferrability::NotDeferrable,
     });
     alter(&mut row, |definition| {
         definition.relationships.owning_constraint = Some([3; 16]);
@@ -306,6 +307,7 @@ fn native_index_references_require_bidirectional_constraint_ownership() {
 fn partition_tables() -> Vec<Table> {
     let mut parent = table("parent", 1);
     parent.hierarchy.partition_spec = Some(PartitionSpec {
+        collations: Vec::new(),
         strategy: PartitionStrategy::List,
         keys: vec![],
     });

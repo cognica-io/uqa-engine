@@ -1,0 +1,583 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE unique_rows (a int CONSTRAINT ua UNIQUE NULLS NOT DISTINCT DEFERRABLE INITIALLY DEFERRED, b int, CONSTRAINT ub UNIQUE(b) DEFERRABLE INITIALLY IMMEDIATE)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix0"
+    },
+    {
+      "sql": "INSERT INTO unique_rows VALUES(NULL,1),(2,2)",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix1"
+    },
+    {
+      "sql": "UPDATE unique_rows SET b=3-b",
+      "command_tags": [
+        "UPDATE 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix2"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix3"
+    },
+    {
+      "sql": "INSERT INTO unique_rows VALUES(NULL,3)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix4"
+    },
+    {
+      "sql": "SET CONSTRAINTS ua IMMEDIATE",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "duplicate key value violates unique constraint \"ua\"",
+        "detail": "Key (a)=(null) already exists.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "mix5"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix6"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix7"
+    },
+    {
+      "sql": "INSERT INTO unique_rows VALUES(NULL,4)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix8"
+    },
+    {
+      "sql": "UPDATE unique_rows SET a=5 WHERE b=4",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix9"
+    },
+    {
+      "sql": "SET CONSTRAINTS ua IMMEDIATE",
+      "command_tags": [
+        "SET CONSTRAINTS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix10"
+    },
+    {
+      "sql": "INSERT INTO unique_rows VALUES(NULL,6)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "duplicate key value violates unique constraint \"ua\"",
+        "detail": "Key (a)=(null) already exists.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "mix11"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix12"
+    },
+    {
+      "sql": "INSERT INTO unique_rows VALUES(NULL,7) ON CONFLICT DO NOTHING",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "ON CONFLICT does not support deferrable unique constraints/exclusion constraints as arbiters",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "mix13"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix14"
+    },
+    {
+      "sql": "SET CONSTRAINTS ALL DEFERRED",
+      "command_tags": [
+        "SET CONSTRAINTS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix15"
+    },
+    {
+      "sql": "INSERT INTO unique_rows VALUES(NULL,2)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix16"
+    },
+    {
+      "sql": "DELETE FROM unique_rows WHERE a IS NULL AND b=2",
+      "command_tags": [
+        "DELETE 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix17"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix18"
+    },
+    {
+      "sql": "SELECT a,b FROM unique_rows ORDER BY 2,1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "2",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "mix19"
+    },
+    {
+      "sql": "CREATE TABLE recheck(id int primary key, k int constraint uk unique deferrable initially deferred)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "INSERT INTO recheck VALUES(1,10),(2,20)",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix21"
+    },
+    {
+      "sql": "INSERT INTO recheck VALUES (1,20) ON CONFLICT(id) DO UPDATE SET k=excluded.k",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "duplicate key value violates unique constraint \"uk\"",
+        "detail": "Key (k)=(20) already exists.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "mix22"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix23"
+    },
+    {
+      "sql": "INSERT INTO recheck VALUES (1,20) ON CONFLICT(id) DO UPDATE SET k=excluded.k",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix24"
+    },
+    {
+      "sql": "UPDATE recheck SET k=10 WHERE id=2",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix25"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix26"
+    },
+    {
+      "sql": "SELECT id,k FROM recheck ORDER BY 1",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "k"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "20"
+            ],
+            [
+              "2",
+              "10"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "mix27"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix28"
+    },
+    {
+      "sql": "INSERT INTO recheck VALUES(3,10)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix29"
+    },
+    {
+      "sql": "ALTER TABLE recheck DROP CONSTRAINT uk",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55006",
+        "message": "cannot ALTER TABLE \"recheck\" because it has pending trigger events",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "mix30"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mix31"
+    },
+    {
+      "sql": "SELECT id,k FROM recheck ORDER BY 1",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "k"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "20"
+            ],
+            [
+              "2",
+              "10"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "mix32"
+    }
+  ]
+}

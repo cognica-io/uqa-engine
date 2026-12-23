@@ -336,6 +336,11 @@ impl<'a> ExternalSort<'a> {
         runs.into_reader()?.next()
     }
 
+    /// The SQL terms resolved by the sort when opened. Windows use the same equality for partition boundaries and peers.
+    pub(crate) fn key_types(&self) -> &crate::relational::SortKeyTypes {
+        &self.key_types
+    }
+
     fn build_final_run(&mut self) -> ExecResult<Option<SortedRun>> {
         self.output = None;
         if let Some(cancellation) = &self.cancellation {

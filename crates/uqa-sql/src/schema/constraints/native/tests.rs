@@ -299,6 +299,7 @@ fn native_constraints_check_key_membership_and_borrowed_check_columns_without_ev
 fn native_constraints_require_original_referenced_partition_edges() {
     let (mut tables, indexes) = fixture();
     tables[0].hierarchy.as_mut().unwrap().partition_spec = Some(PartitionSpec {
+        collations: Vec::new(),
         strategy: PartitionStrategy::Range,
         keys: vec![Expr::Column("id".into())],
     });

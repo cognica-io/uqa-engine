@@ -26,6 +26,7 @@ fn image_versions_preserve_legacy_rows_and_the_location_of_each_new_tuple() {
         for (metadata, version) in [
             (legacy, MAGIC),
             (located, LOCATED_MAGIC),
+            (located.with_index_root_offset(4).unwrap(), HEADER_MAGIC),
             (legacy.with_tuple_command_id(0), HEADER_MAGIC),
             (located.with_tuple_command_id(u32::MAX - 1), HEADER_MAGIC),
             (

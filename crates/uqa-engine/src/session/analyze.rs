@@ -13,10 +13,9 @@ mod progress;
 #[cfg(test)]
 mod tests;
 
-use super::analyze_helpers::ColumnAnalyzeValues;
 use super::{
-    collect_analyze_values, Arc, BTreeMap, CatalogFacade, ColumnStatsInput, Engine,
-    StorageBackendError, StorageBackendResult, TableState,
+    Arc, BTreeMap, CatalogFacade, ColumnStatsInput, Engine, StorageBackendError,
+    StorageBackendResult, TableState,
 };
 use extended::AnalyzePopulation;
 use indexes::LocalIndexes;
@@ -94,75 +93,6 @@ impl<'a> AnalyzeScan<'a> {
         }
         Ok(())
     }
-}
-
-struct HierarchyAnalyzeInputs {
-    row_count: u64,
-    estimated_population: Option<u64>,
-    values: BTreeMap<String, ColumnAnalyzeValues>,
-    null_counts: BTreeMap<String, u64>,
-}
-
-fn build_analyze_stats(
-    columns: &[String],
-    column_types: &[Option<uqa_sql::ast::ColumnType>],
-    inputs: HierarchyAnalyzeInputs,
-) -> StorageBackendResult<BTreeMap<String, uqa_planner::ColumnStats>> {
-    let HierarchyAnalyzeInputs {
-        row_count,
-        estimated_population,
-        values: mut column_values,
-        null_counts: mut column_nulls,
-    } = inputs;
-    let mut sorted_columns = Vec::with_capacity(columns.len());
-    let mut counts = Vec::with_capacity(columns.len());
-    for (idx, column) in columns.iter().enumerate() {
-        let mut values = column_values.remove(column).ok_or_else(|| {
-            StorageBackendError::Other(format!(
-                "ANALYZE lost the value buffer for column `{column}`"
-            ))
-        })?;
-        let null_count = column_nulls.remove(column).ok_or_else(|| {
-            StorageBackendError::Other(format!(
-                "ANALYZE lost the null counter for column `{column}`"
-            ))
-        })?;
-        values.retained.sort();
-        let ty = column_types.get(idx).and_then(Option::as_ref);
-        let ordered = ty.is_none_or(uqa_sql::catalog::pg_type_supports_scalar_histogram);
-        let comparable = values
-            .retained
-            .iter()
-            .filter(|value| uqa_sql::catalog::is_histogram_comparable_value(value, ordered))
-            .count() as u64;
-        let fixed_width = ty.and_then(uqa_sql::catalog::pg_fixed_type_width);
-        counts.push(uqa_planner::cardinality::analyze::ColumnObservationCounts {
-            nulls: null_count,
-            omitted: values.omitted,
-            comparable,
-            total_width: Some(values.total_width),
-            fixed_width,
-            estimated_population,
-            ordered,
-        });
-        sorted_columns.push(values.retained);
-    }
-    let make_pass = || {
-        sorted_columns
-            .iter()
-            .enumerate()
-            .flat_map(|(idx, values)| values.iter().cloned().map(move |value| Ok((idx, value))))
-    };
-    let collected = uqa_planner::cardinality::analyze::collect_statistics_with_passes(
-        row_count,
-        &counts,
-        make_pass(),
-        || Ok(make_pass()),
-        crate::statistics::value_size::HISTOGRAM_VALUES,
-        crate::statistics::value_size::MCV_VALUES,
-    )
-    .map_err(|error| StorageBackendError::backend("ANALYZE distributions", error))?;
-    Ok(columns.iter().cloned().zip(collected).collect())
 }
 
 /// When the lazy statistics of a memory-only table are collected again after writes.
@@ -693,8 +623,8 @@ impl Engine {
         let stats = uqa_planner::cardinality::analyze::collect_named_statistics_with_passes(
             inputs.row_count,
             counts,
-            first_pass,
-            || inputs.replay(),
+            first_pass.ranked(),
+            || Ok(inputs.replay()?.ranked()),
             crate::statistics::value_size::HISTOGRAM_VALUES,
             crate::statistics::value_size::MCV_VALUES,
             control,
@@ -917,6 +847,7 @@ impl Engine {
             avg_width: stats.avg_width,
             inherited,
             pg_stadistinct: stats.pg_stadistinct,
+            correlation: stats.correlation,
             min_value: stats.min_value.clone(),
             max_value: stats.max_value.clone(),
             histogram: stats.histogram.clone(),

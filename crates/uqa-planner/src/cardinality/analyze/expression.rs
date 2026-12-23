@@ -92,22 +92,10 @@ pub fn collect_expression(
             .compare(&values[*left], &values[*right], &control)?
             .then(a.cmp(b)))
     })?;
-    let correlation = if counts.ordered && rows.len() > 1 {
-        // PostgreSQL ranks only the retained, non-null sample and breaks
-        // equal-value ties by the original position among those rows.
-        let n = rows.len() as f64;
-        let sum = n * (n - 1.) / 2.;
-        let squares = n * (n - 1.) * (2. * n - 1.) / 6.;
-        let mut product = 0.;
-        for (rank, &(_, position)) in rows.iter().enumerate() {
-            control.check()?;
-            product += rank as f64 * position as f64;
-        }
-        Some(((n * product - sum * sum) / (n * squares - sum * sum)) as f32)
-    } else {
-        None
+    let replay = || {
+        rows.iter()
+            .map(|&(i, position)| Ok((0, values[i].clone(), position as u64)))
     };
-    let replay = || rows.iter().map(|&(i, _)| Ok((0, values[i].clone())));
     let mut result = None;
     fold_statistics_with_passes(
         values.len() as u64,
@@ -125,8 +113,9 @@ pub fn collect_expression(
             Ok(())
         },
     )?;
+    let distribution = result.expect("one expression distribution");
     Ok(ExpressionStatistics {
-        distribution: result.expect("one expression distribution"),
-        correlation,
+        correlation: distribution.correlation,
+        distribution,
     })
 }

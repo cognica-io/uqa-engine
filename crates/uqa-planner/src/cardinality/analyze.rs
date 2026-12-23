@@ -212,8 +212,34 @@ pub fn collect_named_statistics<'a>(
     output.finish()
 }
 
+/// One value in distribution order. A ranked producer also supplies its
+/// ordinal among the retained observations of this column before sorting.
+pub struct ColumnObservation {
+    column: usize,
+    value: Value,
+    position: Option<u64>,
+}
+impl From<(usize, Value)> for ColumnObservation {
+    fn from((column, value): (usize, Value)) -> Self {
+        Self {
+            column,
+            value,
+            position: None,
+        }
+    }
+}
+impl From<(usize, Value, u64)> for ColumnObservation {
+    fn from((column, value, position): (usize, Value, u64)) -> Self {
+        Self {
+            column,
+            value,
+            position: Some(position),
+        }
+    }
+}
+
 /// Publish a completed immutable catalog generation with exact residual-population histograms excluding MCVs. The second pass runs only when at least one column retains both MCVs and residual comparable values.
-pub fn collect_named_statistics_with_passes<'a, I>(
+pub fn collect_named_statistics_with_passes<'a, I, O>(
     row_count: u64,
     columns: impl IntoIterator<Item = (&'a str, ColumnObservationCounts)>,
     first_pass: I,
@@ -223,7 +249,8 @@ pub fn collect_named_statistics_with_passes<'a, I>(
     control: ProductionControl<'_>,
 ) -> Result<ColumnStatistics, SQLError>
 where
-    I: IntoIterator<Item = Result<(usize, Value), SQLError>>,
+    I: IntoIterator<Item = Result<O, SQLError>>,
+    O: Into<ColumnObservation>,
 {
     let mut output = super::stats::columns::Builder::new(control);
     fold_statistics_with_passes(
@@ -242,7 +269,7 @@ where
     output.finish()
 }
 
-fn fold_statistics_with_passes<N, I1, I2>(
+fn fold_statistics_with_passes<N, I1, I2, O>(
     row_count: u64,
     counts: impl IntoIterator<Item = (N, ColumnObservationCounts)>,
     first_pass: I1,
@@ -252,8 +279,9 @@ fn fold_statistics_with_passes<N, I1, I2>(
     mut retain: impl FnMut(N, Produced<ColumnStats>) -> Result<(), SQLError>,
 ) -> Result<(), SQLError>
 where
-    I1: IntoIterator<Item = Result<(usize, Value), SQLError>>,
-    I2: IntoIterator<Item = Result<(usize, Value), SQLError>>,
+    I1: IntoIterator<Item = Result<O, SQLError>>,
+    O: Into<ColumnObservation>,
+    I2: IntoIterator<Item = Result<O, SQLError>>,
 {
     if limits.histogram_values < 2 {
         return Err(invalid("ANALYZE histogram requires two boundary slots"));
@@ -265,13 +293,17 @@ where
         columns.push((name, Distribution::new(row_count, counts, limits, control)))?;
     }
     for item in first_pass {
-        let (column, value) = item?;
+        let ColumnObservation {
+            column,
+            value,
+            position,
+        } = item?.into();
         control.check()?;
         columns
             .get_mut(column)
             .ok_or_else(|| invalid("ANALYZE value has an unknown column"))?
             .1
-            .observe(&value)?;
+            .observe(&value, position)?;
     }
     let has_second_pass = second_pass.is_some();
     let mut finished = Buffer::new(control);
@@ -298,7 +330,7 @@ where
     if needs_pass2 {
         if let Some(make_second) = second_pass {
             for item in make_second()? {
-                let (column, value) = item?;
+                let ColumnObservation { column, value, .. } = item?.into();
                 control.check()?;
                 let (_, stats, residual) = finished
                     .get_mut(column)

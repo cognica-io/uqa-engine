@@ -434,7 +434,7 @@ impl Engine {
         table: &str,
         row: crate::row_locks::RowLockKey,
         rewrite: Option<(&crate::Document, &crate::Document)>,
-    ) -> Result<Vec<crate::DeferredForeignKeyCheck>, SQLError> {
+    ) -> Result<Vec<crate::DeferredConstraintCheck>, SQLError> {
         let firing_relation =
             crate::RelationIdentity::from_legacy_name(table).map_err(|error| {
                 SQLError::Internal(format!(
@@ -463,7 +463,8 @@ impl Engine {
                 continue;
             }
             if foreign_key.enforced && self.foreign_key_is_deferred(table, &foreign_key)? {
-                checks.push(crate::DeferredForeignKeyCheck {
+                checks.push(crate::DeferredConstraintCheck {
+                    kind: uqa_execution::mutation::deferred::DeferredCheckKind::ForeignKey,
                     constraint: self.foreign_key_constraint_identity(table, &foreign_key)?,
                     firing_relation: firing_relation.clone(),
                     row: Some(row),
@@ -563,7 +564,7 @@ impl Engine {
         };
         let checks = self.deferred_foreign_key_checks_for_row(&canonical, row, None)?;
         if let Some(frame) = self.session.transactions.lock().last_mut() {
-            frame.deferred_foreign_key_checks.extend(checks);
+            frame.deferred_constraint_checks.extend(checks);
         }
         Ok(())
     }
@@ -586,7 +587,7 @@ impl Engine {
         let rewrite = old_document.map(|old_document| (old_document, new_document));
         let checks = self.deferred_foreign_key_checks_for_row(&canonical, row, rewrite)?;
         if let Some(frame) = self.session.transactions.lock().last_mut() {
-            frame.deferred_foreign_key_checks.extend(checks);
+            frame.deferred_constraint_checks.extend(checks);
         }
         Ok(())
     }
@@ -600,7 +601,8 @@ impl Engine {
         values: std::sync::Arc<[crate::Value]>,
     ) -> Result<(), SQLError> {
         let canonical_row_table = self.row_lock_table_name(row_table)?;
-        let check = crate::DeferredForeignKeyCheck {
+        let check = crate::DeferredConstraintCheck {
+            kind: uqa_execution::mutation::deferred::DeferredCheckKind::ForeignKey,
             constraint: self.referenced_key_constraint_identity(&event)?,
             firing_relation: self.deferred_firing_relation(event.firing_table)?,
             row: Some(crate::row_locks::RowLockKey {
@@ -613,7 +615,7 @@ impl Engine {
         let frame = stack.last_mut().ok_or_else(|| {
             SQLError::Internal("deferred foreign-key check outside a transaction".into())
         })?;
-        frame.deferred_foreign_key_checks.push(check);
+        frame.deferred_constraint_checks.push(check);
         Ok(())
     }
 
@@ -633,7 +635,8 @@ impl Engine {
         &self,
         event: super::DeferredReferencedKey<'_>,
     ) -> Result<(), SQLError> {
-        let check = crate::DeferredForeignKeyCheck {
+        let check = crate::DeferredConstraintCheck {
+            kind: uqa_execution::mutation::deferred::DeferredCheckKind::ForeignKey,
             constraint: self.referenced_key_constraint_identity(&event)?,
             firing_relation: self.deferred_firing_relation(event.firing_table)?,
             row: None,
@@ -643,7 +646,7 @@ impl Engine {
         let frame = stack.last_mut().ok_or_else(|| {
             SQLError::Internal("deferred foreign-key event outside a transaction".into())
         })?;
-        frame.deferred_foreign_key_checks.push(check);
+        frame.deferred_constraint_checks.push(check);
         Ok(())
     }
 
@@ -672,7 +675,7 @@ impl Engine {
             kind: crate::row_locks::PendingRowChangeKind::Rewrite(new),
         };
         if let Some(frame) = stack.last_mut() {
-            for check in &mut frame.deferred_foreign_key_checks {
+            for check in &mut frame.deferred_constraint_checks {
                 if check.row == Some(old) {
                     check.row = Some(new);
                 }

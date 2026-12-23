@@ -38,7 +38,12 @@ pub fn read_table_checks_image_with_footprint(
     memory: &MemoryBudget,
     cancellation: &CancellationToken,
 ) -> Result<(Budgeted<Vec<TableCheck>>, usize), SQLError> {
-    read_list_with_footprint(reader, memory, cancellation, *b"UQATCK01")
+    read_list_with_footprint(
+        reader,
+        memory,
+        cancellation,
+        crate::catalog::image::TABLE_CHECK_MAGIC,
+    )
 }
 
 /// Reconstruct native key metadata; relation-wide key/index validation belongs to the enclosing restore.
@@ -119,6 +124,9 @@ impl Fields<'_> {
         let nulls_not_distinct = self.flag().await?;
         let without_overlaps = self.flag().await?;
         let partition_copy = self.flag().await?;
+        let deferrability =
+            crate::ast::ConstraintDeferrability::from_image_tag(self.binary.array::<1>().await?[0])
+                .ok_or_else(|| invalid("key deferrability"))?;
         let column_count = self.binary.count().await?;
         let included_count = self.binary.count().await?;
         let columns = self.texts(column_count, memory).await?;
@@ -133,6 +141,7 @@ impl Fields<'_> {
             nulls_not_distinct,
             without_overlaps,
             partition_copy,
+            deferrability,
         })
     }
 
@@ -219,7 +228,7 @@ impl ImageValue for ForeignKey {
 pub async fn read_table_checks_image_from(
     input: AsyncImageInput<'_>,
 ) -> Result<(Budgeted<Vec<TableCheck>>, usize), SQLError> {
-    read_list_from(input, *b"UQATCK01").await
+    read_list_from(input, crate::catalog::image::TABLE_CHECK_MAGIC).await
 }
 
 /// Resume ordered foreign keys on the enclosing native input without rebinding references.

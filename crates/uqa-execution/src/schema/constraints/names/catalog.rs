@@ -19,6 +19,7 @@ use uqa_sql::{
 };
 
 pub struct ConstraintTableMetadata {
+    pub relation_oid: u32,
     pub object_id: [u8; 16],
     pub columns: SharedTableDefinition<Vec<ColumnDef>>,
     pub checks: SharedTableDefinition<Vec<TableCheck>>,
@@ -47,6 +48,7 @@ impl ConstraintTableMetadata {
 impl From<&CatalogTableSnapshot> for ConstraintTableMetadata {
     fn from(table: &CatalogTableSnapshot) -> Self {
         Self {
+            relation_oid: table.catalog_oids.relation,
             object_id: table.object_id,
             columns: table.columns.clone(),
             checks: table.checks.clone(),

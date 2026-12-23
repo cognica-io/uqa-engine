@@ -43,14 +43,11 @@ pub fn validate_foreign_key_rows(
     name: &str,
     foreign_key: &uqa_sql::ast::ForeignKey,
 ) -> Result<(), SQLError> {
-    let ids = CandidateIds::from_pages(
+    let ids = CandidateIds::from_live_heap(
+        context.reads,
+        table,
         context.memory.work_mem_bytes()?,
         context.cancellation,
-        |after, limit, control| {
-            context
-                .reads
-                .live_table_doc_id_page(table, after, limit, control)
-        },
     )?;
     for row in ids.read_rows()? {
         let (_, doc_id) = row?;
@@ -170,11 +167,7 @@ pub fn validate_not_null_columns(
 ) -> Result<(), SQLError> {
     let relation = uqa_core::RelationIdentity::from_legacy_name(table)
         .map_err(|error| SQLError::Internal(format!("resolve NOT NULL relation: {error}")))?;
-    let ids = CandidateIds::from_pages(
-        memory.work_mem_bytes()?,
-        cancellation,
-        |after, limit, control| reads.live_table_doc_id_page(table, after, limit, control),
-    )?;
+    let ids = CandidateIds::from_live_heap(reads, table, memory.work_mem_bytes()?, cancellation)?;
     for row in ids.read_rows()? {
         let (_, doc_id) = row?;
         let Some(document) = reads.get_document(table, doc_id)? else {
@@ -209,14 +202,11 @@ pub fn validate_check_rows(
         .map_err(|error| ddl_storage_error("VALIDATE CHECK", error))?
         .ok_or_else(|| SQLError::UnknownTable(table.to_string()))?;
     let scope = super::check_rows::CheckRowScope::new(context.types, table, &definitions)?;
-    let ids = CandidateIds::from_pages(
+    let ids = CandidateIds::from_live_heap(
+        context.reads,
+        table,
         context.memory.work_mem_bytes()?,
         context.cancellation,
-        |after, limit, control| {
-            context
-                .reads
-                .live_table_doc_id_page(table, after, limit, control)
-        },
     )?;
     for row in ids.read_rows()? {
         let (_, doc_id) = row?;

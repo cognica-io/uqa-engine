@@ -28,8 +28,12 @@ mod catalog_dependencies;
 mod catalog_oid_order;
 #[path = "catalog/configuration_parameters.rs"]
 mod configuration_parameters;
+#[path = "catalog/constraint_index_adoption.rs"]
+mod constraint_index_adoption;
 #[path = "catalog/constraint_violation_reports.rs"]
 mod constraint_violation_reports;
+#[path = "catalog/deferrable_keys.rs"]
+mod deferrable_keys;
 #[path = "catalog/diagnostic_fields.rs"]
 mod diagnostic_fields;
 #[path = "catalog/drop_dependencies.rs"]
@@ -42,6 +46,8 @@ mod foreign_user_mappings;
 mod function_sqlbody;
 #[path = "catalog/function_statistics.rs"]
 mod function_statistics;
+#[path = "catalog/heap_positions.rs"]
+mod heap_positions;
 #[path = "catalog/large_objects.rs"]
 mod large_objects;
 #[path = "catalog/legacy_type_names.rs"]

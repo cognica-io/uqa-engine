@@ -8,6 +8,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- `ANALYZE` records physical order correlation and its ordering operator for table columns and index expressions. The statistics survive reopening and full or incremental restore.
+
+- `EXPLAIN` identifies sequential, index, index-only and bitmap scans for direct table reads, including the selected relation, index and condition. `EXPLAIN ANALYZE` shows how many rows an index-only reader served from index entries and how many required fetching the underlying row.
+- Partition keys accept `COLLATE` on columns and expressions. Range comparisons, list membership, hash routing and unique index checks use the selected collation after reopening and restoring a database.
+- `PRIMARY KEY` and `UNIQUE` support `DEFERRABLE` and `INITIALLY DEFERRED`. Key swaps can complete in one statement, and `SET CONSTRAINTS` can postpone or force transaction checks.
+- `ALTER TABLE ... ADD CONSTRAINT ... USING INDEX` can turn an existing unique index into a primary key or unique constraint. The index keeps its OID, storage and foreign key dependencies.
 - SQL `age(xid)` measures signed transaction ID distance from a stable reference without assigning a new transaction ID.
 - `SYSTEM_USER` reports NULL in the absence of an external authentication identity.
 - SQL supports Unicode 16 normalization, normalization predicates, character assignment checks and Unicode version queries. Stored definitions preserve keyword and ordinary call syntax.
@@ -26,6 +32,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 
 - In-memory scans reuse the field layout across a page when all rows share it. Grouping on two short text columns can encode both values directly from the projected row.
+- Rust callers constructing a raw `PartitionSpec` initialize `collations` with an empty vector. Analyzed keys retain their collation OIDs in ordinal order. Implementations of `unique_index_keys` return both the key definitions and the index column order for inherited unique indexes.
+
 - Rust callers constructing `TableKeyConstraint` or `ForeignKey` directly set `partition_copy` to false for local declarations. The catalog image records the origin of copied keys across detach and restore.
 
 - Rust `FunctionCallSyntax` adds `Normalize`, `IsNormalized`, `Position`, `Overlay`, `TrimBoth`, `TrimLeading`, `TrimTrailing`, `Substring`, `SimilarSubstring`, `TimeZone`, `Overlaps`, `CollationFor` and `SystemUser`. Exhaustive matches must cover these forms.
@@ -34,6 +42,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The Rust types in `uqa_core::json` now use `JSONReader`, `JSONReadError`, `JSONReadWork`, `JSONEvent`, `JSONExpected` and `JSONToken`. Update Rust imports that used the `Json` prefix for these six names. The JSON representation and stored data are unchanged.
 
 ### Fixed
+
+- Direct vector writes survive composite attribute changes and renames or drops of unrelated columns.
+- Altering a composite type preserves the stored row's position and tuple metadata. Index lookups use the updated fields, including after a full or incremental restore.
+- Registering a virtual text field through the document API indexes existing rows and subsequent writes. Rebuilding the text index or renaming a composite attribute keeps these rows searchable.
+- A sequential scan selected after `ANALYZE` now uses the same page and per-row costs in the plan estimate and in access path selection.
+- Catalog deletions lock parent tables before their descendants in the same order as statistics collection, preventing a deadlock when dropping a collation used by a partition key.
+- Distinct rows, grouped outputs, window peers, set operations and recursive queries use the selected collation. Conflicts identify both collations by their current catalog names.
+- Concurrent transactions can rename different constraint indexes on one table independently. A conflicting relation name reports a duplicate name after the competing transaction commits.
 
 - A partition can supply an existing UNIQUE index for a primary key added to its parent. The child keeps its constraint name and kind. `pg_constraint` and `pg_depend` link each partition key and foreign key to its direct parent.
 
@@ -46,6 +62,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Preserve subtotals and grand totals when a query reads only the aggregates of a grouped subquery or when one output expression uses multiple aggregates.
 - ALTER COLUMN TYPE accepts schema-qualified references to the original table in USING expressions, including when an earlier schema has a table with the same name.
 - Stored SQL functions retain the target relation of a schema-qualified UPDATE or DELETE when they bind additional sources.
+- Sequential scans and mutations visit visible row versions in heap order, including after a key change, rollback or restore. Index lookups retain the original position across same-page updates that preserve indexed values.
+- B-tree index builds report the first duplicate key compared by PostgreSQL 18, including when a table contains several conflicting keys.
 - Schema-qualified column and star references use the selected relation identity. A hidden table name suggests its visible alias when the name resolves to the same relation.
 - SQL diagnostics distinguish a missing table from an unavailable row in `INSERT` sources and unmatched `MERGE` actions. The error detail identifies the table by its range alias.
 - Trigger, rule and policy errors use the catalog name of the affected relation. Notices from `DROP ... IF EXISTS` preserve explicit schema qualification and decode quoted identifiers.

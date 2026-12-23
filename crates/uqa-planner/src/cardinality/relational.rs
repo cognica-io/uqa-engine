@@ -77,8 +77,9 @@ impl CardinalityEstimator {
         match op.uncollated() {
             BinaryOp::Compare { .. } => unreachable!("comparison was normalized"),
             BinaryOp::Equal => {
-                if let (Some(stats), Some(v)) = (col_stats, value) {
-                    return Selectivity(stats.equality_selectivity_for(v)).clamp();
+                if let (Some(column), Some(v)) = (col_stats, value) {
+                    return Selectivity(column.equality_for_population(Some(v), stats.row_count))
+                        .clamp();
                 }
                 Selectivity(self.default_selectivity).clamp()
             }
@@ -235,10 +236,7 @@ impl CardinalityEstimator {
                         Some(Literal::Borrowed(value))
                     }
                 };
-                selectivity += value.as_deref().map_or_else(
-                    || column.equality_selectivity(),
-                    |value| column.equality_selectivity_for(value),
-                );
+                selectivity += column.equality_for_population(value.as_deref(), stats.row_count);
             }
             selectivity
         } else {
@@ -327,10 +325,7 @@ impl CardinalityEstimator {
             BinaryOp::Compare { .. } => unreachable!("comparison was normalized"),
             BinaryOp::Equal | BinaryOp::NotEqual => {
                 let equal = column_stats.map_or(self.default_selectivity, |column| {
-                    value.as_deref().map_or_else(
-                        || column.equality_selectivity(),
-                        |value| column.equality_selectivity_for(value),
-                    )
+                    column.equality_for_population(value.as_deref(), stats.row_count)
                 });
                 let equal = Selectivity(equal).clamp().raw();
                 Selectivity(if op == BinaryOp::NotEqual {
@@ -374,7 +369,7 @@ fn top_k_selectivity(k: usize, row_count: u64) -> Selectivity {
     Selectivity(rows as f64 / row_count as f64).clamp()
 }
 
-fn scalar_column(expression: &ScalarExpr) -> Option<&str> {
+pub(crate) fn scalar_column(expression: &ScalarExpr) -> Option<&str> {
     match expression {
         ScalarExpr::Column(column) => Some(column),
         ScalarExpr::QualifiedColumn { column, .. } => Some(column),

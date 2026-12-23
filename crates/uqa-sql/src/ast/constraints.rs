@@ -247,6 +247,9 @@ pub struct CreateTable {
     /// Foreign keys in the statement's written order, before inheritance adds any constraints. Only the statement carries this order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub foreign_key_order: Vec<DeclaredForeignKey>,
+    /// Declaration clauses on partition elements, separate from COLLATE inside each expression.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub partition_key_collations: Vec<Option<String>>,
     /// Every declared `PRIMARY KEY` / `UNIQUE` constraint, including
     /// column-level declarations. Keeping the typed key (rather than only
     /// setting per-column flags) preserves composite-key and `NULLS NOT
@@ -287,8 +290,6 @@ pub enum DeclaredElement {
     NotNull(NotNullDeclaration),
     /// A table PRIMARY KEY constraint, whose columns `transformIndexConstraints` makes NOT NULL after every element is examined.
     PrimaryKey { columns: Vec<String> },
-    /// A table PRIMARY KEY or UNIQUE constraint that is DEFERRABLE or INITIALLY DEFERRED.
-    DeferrableKey,
 }
 
 /// A foreign key written as a column clause or a table constraint.
@@ -384,6 +385,36 @@ impl TableKeyConstraintKind {
     }
 }
 
+/// The timing selected for a key or a constraint trigger.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConstraintDeferrability {
+    #[default]
+    NotDeferrable,
+    InitiallyImmediate,
+    InitiallyDeferred,
+}
+
+impl ConstraintDeferrability {
+    pub const fn new(deferrable: bool, initially_deferred: bool) -> Self {
+        if !deferrable {
+            Self::NotDeferrable
+        } else if initially_deferred {
+            Self::InitiallyDeferred
+        } else {
+            Self::InitiallyImmediate
+        }
+    }
+
+    pub const fn is_deferrable(self) -> bool {
+        !matches!(self, Self::NotDeferrable)
+    }
+
+    pub const fn is_initially_deferred(self) -> bool {
+        matches!(self, Self::InitiallyDeferred)
+    }
+}
+
 /// A table key whose columns are compared as one tuple.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TableKeyConstraint {
@@ -409,6 +440,8 @@ pub struct TableKeyConstraint {
     /// Created by copying a parent constraint. Its inheritance policy survives detachment.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub partition_copy: bool,
+    #[serde(default)]
+    pub deferrability: ConstraintDeferrability,
 }
 
 /// Durable table-level constraints that do not fit in `ColumnDef`.

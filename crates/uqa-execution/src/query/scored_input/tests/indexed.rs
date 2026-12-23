@@ -195,9 +195,12 @@ fn selected_identity_recheck_propagates_cursor_errors() {
 }
 
 #[test]
-fn index_entries_charge_heap_fetches_only_when_the_covering_read_declines() {
+fn logical_row_visits_are_independent_of_physical_projection_reads() {
     use crate::cumulative::{access::ScanSource, DatabaseStatistics, SessionStatistics};
-    use crate::{query::SelectedIds, RowSource};
+    use crate::{
+        query::{diagnostics::QueryDiagnostics, SelectedIds},
+        RowSchemaExecution, TableScan,
+    };
     use uqa_core::catalog_identity::CatalogObjectIdentity;
     use uqa_sql::semantics::parameters::statistics::StatisticsFetch;
 
@@ -221,7 +224,7 @@ fn index_entries_charge_heap_fetches_only_when_the_covering_read_declines() {
             .unwrap();
         let control = uqa_core::CancellationToken::new();
         let ids = SelectedIds::capture([Ok(1)], 64 * 1024, &control).unwrap();
-        let mut source = ScoredDocumentSource::new(
+        let source = ScoredDocumentSource::new(
             "indexed",
             table.clone(),
             ScoredInput::Candidates(ids),
@@ -232,15 +235,38 @@ fn index_entries_charge_heap_fetches_only_when_the_covering_read_declines() {
         .with_index_only(true)
         .with_scan_statistics(scan);
 
-        assert_eq!(source.next_row().unwrap().unwrap()["key"], table.value);
-        assert!(source.next_row().unwrap().is_none());
+        let owner_metrics = QueryDiagnostics::default();
+        let measured = owner_metrics
+            .enter_measured(
+                StorageReadControl::with_limit(65536),
+                false,
+                uqa_core::io_usage::IOOptions::default(),
+            )
+            .unwrap();
+        let mut scan = owner_metrics
+            .observe_index_projection(|observation| {
+                let source = source.with_projection_observation(observation);
+                Ok(Box::new(TableScan::new(Box::new(source))))
+            })
+            .unwrap();
+        scan.open().unwrap();
+        let rows = scan.next().unwrap().unwrap();
+        assert_eq!(rows.rows.len(), 1);
+        assert_eq!(
+            rows.schema.view(&rows.rows[0]).get("key"),
+            Some(&table.value)
+        );
+        assert!(scan.next().unwrap().is_none());
+        scan.close().unwrap();
+        let measured = measured.finish_execution().unwrap();
+        assert_eq!(measured.nodes.len(), 1);
+        let projection = measured.nodes[0].projection.unwrap();
+        assert_eq!(projection.index_rows, u64::from(available));
+        assert_eq!(projection.heap_fetches, u64::from(!available));
         let counts = session
             .view(&database, StatisticsFetch::None)
             .pending_access(u32::try_from(owner.oid).unwrap());
         assert_eq!(table.reads.load(Ordering::Relaxed), usize::from(available));
-        assert_eq!(
-            (counts.scans, counts.returned, counts.fetched),
-            (1, 1, i64::from(!available))
-        );
+        assert_eq!((counts.scans, counts.returned, counts.fetched), (1, 1, 1));
     }
 }

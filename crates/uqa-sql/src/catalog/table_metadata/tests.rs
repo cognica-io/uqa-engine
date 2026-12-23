@@ -126,6 +126,7 @@ fn table_metadata_constraints_charge_all_nested_names_and_vector_capacities() {
         nulls_not_distinct: true,
         without_overlaps: false,
         partition_copy: false,
+        deferrability: crate::ast::ConstraintDeferrability::NotDeferrable,
     };
     let mut keys = Vec::with_capacity(4);
     let nested = key.name.as_ref().unwrap().capacity()

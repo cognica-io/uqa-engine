@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::{
-    ast::{Expr, PartitionBound, PartitionRangeDatum},
+    ast::{ColumnType, Expr, PartitionBound, PartitionRangeDatum},
     binding::fixture::{empty_binding_context, NoRoutines},
     catalog::{
         type_definitions::TypeDefinitions,
@@ -430,4 +430,55 @@ fn native_partition_bindings_release_denied_and_cancelled_scratch() {
     token.cancel();
     assert!(check(&input, &memory, &token).is_err());
     assert_eq!(memory.used(), 0);
+}
+
+#[test]
+fn partition_keys_validate_their_selected_collations_without_children() {
+    let mut rows = tables(
+        "CREATE TABLE parent(k text) PARTITION BY LIST(k)",
+        Vec::new(),
+    );
+    let selection = crate::ast::PartitionKeyCollation {
+        oid: u32::try_from(crate::catalog::type_metadata::pg_type_collation_oid(
+            &rows[0].columns[0].ty,
+        ))
+        .unwrap(),
+        overrides_collation: false,
+    };
+    let set = |rows: &mut [Table], selections| {
+        rows[0]
+            .hierarchy
+            .partition_spec
+            .as_mut()
+            .unwrap()
+            .collations = selections;
+    };
+    set(&mut rows, vec![selection]);
+    accepted(&rows);
+    set(&mut rows, vec![selection, selection]);
+    rejected(&rows);
+    set(
+        &mut rows,
+        vec![crate::ast::PartitionKeyCollation {
+            overrides_collation: true,
+            ..selection
+        }],
+    );
+    rejected(&rows);
+    for oid in [0, u32::MAX] {
+        set(
+            &mut rows,
+            vec![crate::ast::PartitionKeyCollation {
+                oid,
+                overrides_collation: true,
+            }],
+        );
+        rejected(&rows);
+    }
+    let mut numeric = tables(
+        "CREATE TABLE parent(k bigint) PARTITION BY HASH(k)",
+        Vec::new(),
+    );
+    set(&mut numeric, vec![selection]);
+    rejected(&numeric);
 }
