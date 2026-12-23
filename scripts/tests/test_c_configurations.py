@@ -74,6 +74,32 @@ class ConfigurationTests(unittest.TestCase):
                 expected = [command for name in features for command in CONFIGURATIONS.commands(name, target=target)]
                 self.assertEqual([call.args[0] for call in execute.call_args_list], expected)
 
+    def test_consumer_jobs_apply_only_to_clients_and_examples(self):
+        args = ["verify-c-configurations.py", "--group", "consumers", "--consumer-jobs", "3"]
+        with patch.object(sys, "argv", args), patch.object(subprocess, "run") as execute, \
+                patch.dict(os.environ, {"RUST_TEST_THREADS": "2"}), redirect_stdout(io.StringIO()):
+            self.assertEqual(CONFIGURATIONS.main(), 0)
+            self.assertEqual(os.environ["RUST_TEST_THREADS"], "2")
+            expected = [cmd for name in CONFIGURATIONS.GROUPS["consumers"]
+                        for cmd in CONFIGURATIONS.commands(name)]
+            for original, call in zip(expected, execute.call_args_list, strict=True):
+                actual = call.args[0]
+                if Path(original[1]).name in ("verify-c-clients.py", "verify-c-examples.py"):
+                    index = actual.index("--jobs")
+                    self.assertEqual(actual[index + 1], "3")
+                    actual = actual[:index] + actual[index + 2:]
+                self.assertEqual(actual, original)
+                self.assertNotIn("env", call.kwargs)
+
+    def test_invalid_consumer_jobs_stop_before_the_first_build(self):
+        for group, count in (("core", "0"), ("duckdb", "-1"), ("sanitizers", "3")):
+            args = ["verify-c-configurations.py", "--group", group, "--consumer-jobs", count]
+            with self.subTest(group=group), patch.object(sys, "argv", args), \
+                    patch.object(subprocess, "run") as execute, patch.object(sys, "stderr", io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    CONFIGURATIONS.main()
+                execute.assert_not_called()
+
     def test_each_build_selects_its_exact_features_before_running_consumers(self):
         for group in ("core", "duckdb"):
             for name in CONFIGURATIONS.GROUPS[group]:
