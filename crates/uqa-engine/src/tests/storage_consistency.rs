@@ -135,7 +135,37 @@ impl PortalSnapshotProbeStore {
     }
 }
 
+fn selected_document_ids(
+    docs: &BTreeMap<DocId, StoredDocument>,
+    after: Option<DocId>,
+    limit: usize,
+    control: &uqa_storage::read_control::StorageReadControl,
+) -> StorageBackendResult<uqa_core::memory::BudgetedVec<DocId>> {
+    use std::ops::Bound::{Excluded, Unbounded};
+    control.check()?;
+    let mut ids = uqa_core::memory::BudgetedVec::new(control.memory());
+    for (&id, _) in docs
+        .range((after.map_or(Unbounded, Excluded), Unbounded))
+        .take(limit)
+    {
+        control.check()?;
+        ids.push(id)?;
+    }
+    Ok(ids)
+}
+
 impl DocumentStore for PortalSnapshotProbeStore {
+    fn next_doc_ids_controlled(
+        &self,
+        after: Option<DocId>,
+        limit: usize,
+        control: &uqa_storage::read_control::StorageReadControl,
+    ) -> StorageBackendResult<uqa_core::memory::BudgetedVec<DocId>> {
+        self.doc_id_calls
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        selected_document_ids(&self.docs, after, limit, control)
+    }
+
     fn field_presence_controlled(
         &self,
         ids: &[DocId],
@@ -570,18 +600,7 @@ impl DocumentStore for FailingPutStore {
         limit: usize,
         control: &uqa_storage::read_control::StorageReadControl,
     ) -> StorageBackendResult<uqa_core::memory::BudgetedVec<DocId>> {
-        use std::ops::Bound::{Excluded, Unbounded};
-        control.check()?;
-        let mut ids = uqa_core::memory::BudgetedVec::new(control.memory());
-        for (&id, _) in self
-            .docs
-            .range((after.map_or(Unbounded, Excluded), Unbounded))
-            .take(limit)
-        {
-            control.check()?;
-            ids.push(id)?;
-        }
-        Ok(ids)
+        selected_document_ids(&self.docs, after, limit, control)
     }
 
     fn put_stored(&mut self, doc_id: DocId, document: StoredDocument) -> StorageBackendResult<()> {
