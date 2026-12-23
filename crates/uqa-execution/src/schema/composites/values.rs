@@ -6,10 +6,8 @@
 
 //! Stored values follow a composite type's attribute changes: every table column and materialized view column whose declared type holds values of the type is rewritten.
 
-use std::collections::BTreeMap;
-
 use crate::mutation::constraints::context::MutationRead;
-use crate::schema::columns::ColumnRewritePublication;
+use crate::schema::publication::SchemaRowPublication;
 use crate::schema::view_dependencies::ViewDependencyContext;
 use uqa_sql::ast::ColumnDef;
 use uqa_sql::expr::composites::{
@@ -27,7 +25,7 @@ pub struct CompositeValueContext<'a> {
     pub cancellation: &'a uqa_core::CancellationToken,
     pub tables: &'a dyn CompositeValueTables,
     pub reads: &'a dyn MutationRead,
-    pub writes: &'a dyn ColumnRewritePublication,
+    pub writes: &'a dyn SchemaRowPublication,
     pub views: ViewDependencyContext<'a>,
     /// The attributes of every composite type before the change.
     pub types: &'a dyn CompositeTypeCatalog,
@@ -59,23 +57,29 @@ pub fn rewrite_composite_values(
             &table,
             &control,
             &mut |doc_id| {
-                let Some(document) = context.reads.get_document(&table, doc_id)? else {
+                let Some(mut document) = context.reads.raw_document(&table, doc_id)? else {
                     return Ok(());
                 };
-                let mut updates = BTreeMap::new();
+                let mut changed = false;
                 for column in &affected {
-                    let Some(value) = document.get(&column.name).cloned() else {
+                    let Some(value) = document.get_mut(&column.name) else {
                         continue;
                     };
-                    updates.insert(
-                        column.name.clone(),
-                        apply_attribute_change(value, &column.ty, target, change, context.types)?,
-                    );
+                    if matches!(value, uqa_core::Value::Null) {
+                        continue;
+                    }
+                    let original = std::mem::replace(value, uqa_core::Value::Null);
+                    *value = apply_attribute_change(
+                        original,
+                        &column.ty,
+                        target,
+                        change,
+                        context.types,
+                    )?;
+                    changed = true;
                 }
-                if !updates.is_empty() {
-                    context
-                        .writes
-                        .update_fields(&table, doc_id, updates, BTreeMap::new())?;
+                if changed {
+                    context.writes.rewrite(&table, doc_id, document)?;
                 }
                 Ok(())
             },

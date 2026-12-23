@@ -445,7 +445,22 @@ impl<'a> PlanCostEstimator<'a, '_> {
                 cost.execution = access.cost;
                 cost.startup = access.cost;
             } else {
-                self.filter(&mut cost, Some(predicate), &stats)?;
+                let heap = if allow_index {
+                    None
+                } else {
+                    limited_scan::sequential_work(
+                        table,
+                        predicate,
+                        stats.row_count,
+                        self.statistics,
+                    )?
+                };
+                if let Some(work) = heap {
+                    cost.execution = work;
+                    self.apply_selectivity(&mut cost, predicate, &stats)?;
+                } else {
+                    self.filter(&mut cost, Some(predicate), &stats)?;
+                }
             }
         }
         self.control.check()?;
@@ -643,11 +658,21 @@ impl<'a> PlanCostEstimator<'a, '_> {
     ) -> Result<(), SQLError> {
         if let Some(predicate) = predicate {
             cost.execution += self.unary(OperatorKind::Filter, cost.rows);
-            cost.rows *= self
-                .cardinality
-                .scalar_selectivity_with_control(predicate, stats, &self.control)?
-                .raw();
+            self.apply_selectivity(cost, predicate, stats)?;
         }
+        Ok(())
+    }
+
+    fn apply_selectivity(
+        &self,
+        cost: &mut PlanCost,
+        predicate: &ScalarExpr,
+        stats: &RelationStats,
+    ) -> Result<(), SQLError> {
+        cost.rows *= self
+            .cardinality
+            .scalar_selectivity_with_control(predicate, stats, &self.control)?
+            .raw();
         Ok(())
     }
 

@@ -43,12 +43,18 @@ fn composite_stars_preserve_attribute_names_and_positions(#[case] provider: Prov
                 "UPDATE people SET location=ROW('Lisbon',5)::address_value WHERE id=1;
                  DELETE FROM people WHERE id=2;
                  INSERT INTO people VALUES(4,ROW('Seoul',6));
-                 DROP FUNCTION previous_city(address_value);
-                 ALTER TYPE address_value RENAME ATTRIBUTE city TO locality;
+                 DROP FUNCTION previous_city(address_value);",
+                &[],
+            )
+            .unwrap();
+            let order = db.sql("SELECT id FROM people", &[]).unwrap().rows;
+            db.sql(
+                "ALTER TYPE address_value RENAME ATTRIBUTE city TO locality;
                  CREATE FUNCTION town_of(a address_value) RETURNS text LANGUAGE sql RETURN a.locality;",
                 &[],
             )
             .unwrap();
+            assert_eq!(db.sql("SELECT id FROM people", &[]).unwrap().rows, order);
         },
         |db| {
             for (sql, expected) in [
@@ -96,9 +102,16 @@ fn composite_stars_preserve_attribute_names_and_positions(#[case] provider: Prov
                 definitions.rows,
                 cities.rows,
                 definition.rows,
+                db.get_query_document_metadata("people", 3)
+                    .unwrap()
+                    .unwrap(),
+                db.sql("SELECT id FROM people", &[]).unwrap().rows,
             )
         },
     );
+    // Re-encoding the renamed field preserves every surviving tuple's position, including the untouched row between the deleted row and the new versions.
+    assert!(before.5.tuple_location().is_some());
+    assert_eq!(before.5, after.5);
     assert_eq!(before.0.len(), 3);
     assert_eq!(after.0.len(), 3);
     assert_eq!(text(&before.0[0]["city"]), "Paris");

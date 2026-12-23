@@ -895,11 +895,7 @@ impl Engine {
         })
     }
 
-    /// Rewrite a row while a column is being dropped or renamed. The
-    /// operation changes field names, not the indexed values: catalog
-    /// lifecycle code drops or renames the durable postings afterward.
-    /// Maintaining them against the half-updated schema here would replace a
-    /// renamed field with NULL before its metadata has moved.
+    /// Re-encode an existing heap tuple under a new descriptor. Column and composite attribute changes publish their value indexes when the new catalog is complete. An intermediate index update would read a renamed field under its old name.
     pub(crate) fn rewrite_document_for_schema_change(
         &self,
         table: &str,

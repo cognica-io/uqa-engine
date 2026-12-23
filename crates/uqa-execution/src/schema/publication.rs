@@ -15,6 +15,16 @@ use uqa_sql::schema::dependencies::{
 use uqa_sql::type_resolution::FunctionTypeResolver;
 use uqa_storage::{StorageBackendError, StorageBackendResult};
 
+/// Re-encode the stored fields in place under a schema change. Preserve the complete heap header. The enclosing change publishes dependent index definitions and postings together.
+pub trait SchemaRowPublication {
+    fn rewrite(
+        &self,
+        table: &str,
+        id: uqa_core::DocId,
+        document: uqa_storage::document_store::Document,
+    ) -> Result<(), uqa_sql::SQLError>;
+}
+
 /// A retained table generation with only the metadata and writes needed for schema publication.
 pub trait TableSchemaState {
     fn object_id(&self) -> [u8; 16];
