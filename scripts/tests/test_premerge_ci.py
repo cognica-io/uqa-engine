@@ -193,6 +193,19 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
         self.assertIn('threads-required = "num-test-threads"', schedule)
         self.assertNotIn('on-timeout = "pass"', profile)
 
+    def test_macos_storage_limit_leaves_unrelated_test_slots_available(self) -> None:
+        profile = (ROOT / ".config/nextest.toml").read_text(encoding="utf-8")
+        settings, *rules = profile.split("[[profile.ci.overrides]]")
+        storage, = (rule for rule in rules if "test(/^storage::/)" in rule)
+        self.assertIn('platform = \'cfg(target_os = "macos")\'', storage)
+        self.assertIn("binary_id(=uqa-engine::integration)", storage)
+        self.assertNotIn("threads-required", storage)
+        group = re.search(r"(?m)^test-group = '([^']+)'$", storage)
+        self.assertIsNotNone(group)
+        self.assertIn(f"[test-groups.{group[1]}]\nmax-threads = 2", settings)
+        exclusive, = (rule for rule in rules if "test-group = 'native-session-schedules'" in rule)
+        self.assertLess(rules.index(exclusive), rules.index(storage))
+
     def test_macos_runs_complete_local_archives_before_reporting_success(self) -> None:
         workspace = (ROOT / ".github/workflows/workspace-tests.yml").read_text(encoding="utf-8")
         build = workspace.split("  build:\n", 1)[1].split("  features:\n", 1)[0]
