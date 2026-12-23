@@ -145,3 +145,41 @@ fn cancellation_and_unwind_during_rehash_release_both_bucket_generations() {
         }
     }
 }
+
+#[test]
+fn known_distinct_keys_admit_one_bucket_generation_and_preserve_replacements() {
+    let build = |budget: &MemoryBudget, capacity| {
+        let keys = [3, 2, 5, 2, 9, 8, 1, 3];
+        BudgetedHashIndex::build_with_capacity(
+            budget,
+            RandomState::new(),
+            capacity,
+            keys.into_iter().enumerate().map(|(i, key)| {
+                Ok::<_, MemoryError>((inline(Collision(key), budget), inline(i, budget)))
+            }),
+            || Ok(()),
+        )
+        .unwrap()
+    };
+    let growing = MemoryBudget::new(1 << 20);
+    let reference = build(&growing, 0);
+    let budget = MemoryBudget::new(growing.used());
+    let index = build(&budget, reference.len());
+    assert_eq!(budget.peak(), budget.used());
+    assert!(budget.peak() < growing.peak());
+    assert_eq!(reference.len(), index.len());
+    for (key, expected) in reference.iter() {
+        assert_eq!(index.get(key), Some(expected));
+    }
+    drop(index);
+    assert_eq!(budget.used(), 0);
+    let refused = BudgetedHashIndex::build_with_capacity(
+        &budget,
+        RandomState::new(),
+        usize::MAX,
+        std::iter::empty::<Result<(Budgeted<u64>, Budgeted<u64>), MemoryError>>(),
+        || Ok(()),
+    );
+    assert!(matches!(refused, Err(MemoryError::SizeOverflow)));
+    assert_eq!(budget.used(), 0);
+}
