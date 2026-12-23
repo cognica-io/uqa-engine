@@ -400,13 +400,7 @@ impl RowSchema {
             )?;
         metadata.lateral_restrictions =
             Self::outer_lateral_restrictions_with_control(input, outer, control)?;
-        metadata.local_width = Some(
-            input
-                .index
-                .cold
-                .local_width
-                .unwrap_or_else(|| input.physical_width()),
-        );
+        metadata.local_width = Some(input.local_physical_width());
         let mut layout = Layout::new(control);
         layout.append(input, 0, None, control)?;
         layout.finish(

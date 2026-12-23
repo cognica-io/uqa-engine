@@ -427,6 +427,16 @@ fn composing_outer_metadata_preserves_local_visibility_and_binding_precedence() 
                 result.physical_width(),
                 local.physical_width() + outer.physical_width()
             );
+            {
+                let enclosing = build("enclosing", "remote", &ColumnType::Text);
+                let nested =
+                    RowSchema::with_outer_schema_with_control(&result, &enclosing, &control)
+                        .unwrap();
+                assert_eq!(nested, RowSchema::with_outer_schema(&result, &enclosing));
+                for slot in 0..nested.physical_width() {
+                    assert_eq!(nested.slot_is_local(slot), slot < local.physical_width());
+                }
+            }
             drop(result);
             assert_eq!(budget.used(), retained);
         }
