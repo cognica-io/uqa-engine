@@ -225,6 +225,11 @@ class WorkflowContractTests(unittest.TestCase):
             "perl", "-MCPAN::Meta::YAML=LoadFile", "-MJSON::PP=encode_json", "-e",
             "print encode_json(LoadFile($ARGV[0])->{jobs})", str(path),
         ]))
+        self.assertEqual(jobs["consumers"]["concurrency"], {
+            "group": "c-consumers-${{ matrix.os }}-${{ matrix.os == 'macos-26-arm64' && 'shared-host' || github.run_id }}",
+            "queue": "max",
+        })
+        self.assertNotIn("concurrency", jobs["native-sanitizers"])
         scope = jobs["scope"]
         self.assertEqual(scope["outputs"]["matrices"], "${{ steps.plan.outputs.matrices }}")
         planner = next(step for step in scope["steps"] if step.get("id") == "plan")

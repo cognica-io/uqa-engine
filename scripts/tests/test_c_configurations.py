@@ -82,7 +82,8 @@ class ConfigurationTests(unittest.TestCase):
             self.assertEqual(os.environ["RUST_TEST_THREADS"], "2")
             expected = [cmd for name in CONFIGURATIONS.GROUPS["consumers"]
                         for cmd in CONFIGURATIONS.commands(name)]
-            for original, call in zip(expected, execute.call_args_list, strict=True):
+            self.assertEqual(len(execute.call_args_list), len(expected))
+            for original, call in zip(expected, execute.call_args_list):
                 actual = call.args[0]
                 if Path(original[1]).name in ("verify-c-clients.py", "verify-c-examples.py"):
                     index = actual.index("--jobs")
