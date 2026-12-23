@@ -17,7 +17,8 @@
         "Index Name": "shipments_pkey",
         "Relation Name": "shipments",
         "Alias": "shipments",
-        "Index Cond": "(id = 12)"
+        "Index Cond": "(id = 12)",
+        "Scan Direction": "Forward"
       }
     },
     {
@@ -27,7 +28,8 @@
         "Index Name": "shipments_pkey",
         "Relation Name": "shipments",
         "Alias": "shipments",
-        "Index Cond": "(id = 12)"
+        "Index Cond": "(id = 12)",
+        "Scan Direction": "Forward"
       }
     },
     {
@@ -47,7 +49,8 @@
         "Relation Name": "shipments",
         "Schema": "public",
         "Alias": "s",
-        "Index Cond": "(s.id = 12)"
+        "Index Cond": "(s.id = 12)",
+        "Scan Direction": "Forward"
       }
     },
     {
@@ -57,7 +60,8 @@
         "Index Name": "shipments_pkey",
         "Relation Name": "shipments",
         "Alias": "shipments",
-        "Index Cond": "(id = 12)"
+        "Index Cond": "(id = 12)",
+        "Scan Direction": "Forward"
       }
     },
     {
@@ -71,7 +75,8 @@
             "Index Name": "shipments_pkey",
             "Relation Name": "shipments",
             "Alias": "shipments",
-            "Index Cond": "(id = 12)"
+            "Index Cond": "(id = 12)",
+            "Scan Direction": "Forward"
           }
         ]
       }
@@ -87,7 +92,8 @@
             "Index Name": "shipments_pkey",
             "Relation Name": "shipments",
             "Alias": "shipments",
-            "Index Cond": "(id = 12)"
+            "Index Cond": "(id = 12)",
+            "Scan Direction": "Forward"
           }
         ]
       }
@@ -107,7 +113,8 @@
                 "Index Name": "shipments_pkey",
                 "Relation Name": "shipments",
                 "Alias": "shipments",
-                "Index Cond": "(id = 12)"
+                "Index Cond": "(id = 12)",
+                "Scan Direction": "Forward"
               }
             ]
           }
@@ -125,7 +132,8 @@
             "Index Name": "shipments_pkey",
             "Relation Name": "shipments",
             "Alias": "shipments",
-            "Index Cond": "(id = 12)"
+            "Index Cond": "(id = 12)",
+            "Scan Direction": "Forward"
           }
         ]
       }
@@ -137,7 +145,8 @@
         "Index Name": "shipments_pkey",
         "Relation Name": "shipments",
         "Alias": "shipments",
-        "Index Cond": "(id = 1101)"
+        "Index Cond": "(id = 1101)",
+        "Scan Direction": "Forward"
       },
       "projected_rows": 0.0
     },
@@ -148,7 +157,8 @@
         "Index Name": "shipments_pkey",
         "Relation Name": "shipments",
         "Alias": "shipments",
-        "Index Cond": "(id = 12)"
+        "Index Cond": "(id = 12)",
+        "Scan Direction": "Forward"
       },
       "projected_rows": 1.0
     },
@@ -162,7 +172,8 @@
         "Index Name": "shipments_pkey",
         "Relation Name": "shipments",
         "Alias": "shipments",
-        "Index Cond": "(id = 12)"
+        "Index Cond": "(id = 12)",
+        "Scan Direction": "Forward"
       }
     },
     {
@@ -181,7 +192,8 @@
         "Index Name": "By.detail",
         "Relation Name": "shipments",
         "Alias": "shipments",
-        "Index Cond": "(details = 'item-12'::text)"
+        "Index Cond": "(details = 'item-12'::text)",
+        "Scan Direction": "Forward"
       }
     },
     {
@@ -192,7 +204,8 @@
         "Relation Name": "shipments",
         "Schema": "public",
         "Alias": "A.b",
-        "Index Cond": "(\"A.b\".details = 'item-12'::text)"
+        "Index Cond": "(\"A.b\".details = 'item-12'::text)",
+        "Scan Direction": "Forward"
       }
     },
     {
@@ -303,7 +316,8 @@
             "Alias": "heap_keys",
             "Index Name": "heap_keys_pkey",
             "Index Cond": "(id > 0)",
-            "Parent Relationship": "Outer"
+            "Parent Relationship": "Outer",
+            "Scan Direction": "Forward"
           }
         ]
       }
@@ -319,7 +333,8 @@
             "Alias": "k",
             "Index Name": "heap_keys_pkey",
             "Index Cond": "(id > 0)",
-            "Parent Relationship": "Outer"
+            "Parent Relationship": "Outer",
+            "Scan Direction": "Forward"
           }
         ]
       }
@@ -335,7 +350,8 @@
             "Alias": "k",
             "Index Name": "heap_keys_pkey",
             "Index Cond": "(id > 0)",
-            "Parent Relationship": "Outer"
+            "Parent Relationship": "Outer",
+            "Scan Direction": "Forward"
           }
         ]
       }
@@ -351,10 +367,335 @@
             "Alias": "k",
             "Index Name": "heap_keys_pkey",
             "Index Cond": "(id > 0)",
+            "Parent Relationship": "Outer",
+            "Scan Direction": "Forward"
+          }
+        ]
+      }
+    },
+    {
+      "sql": "CREATE TABLE items(id integer PRIMARY KEY,v integer,k integer)"
+    },
+    {
+      "sql": "CREATE INDEX covered ON items (k) INCLUDE(v)"
+    },
+    {
+      "sql": "INSERT INTO items SELECT i,i*10,i*4 FROM generate_series(1,40) t(i)"
+    },
+    {
+      "sql": "EXPLAIN (COSTS OFF, FORMAT JSON) SELECT v FROM items WHERE id=5",
+      "plan": {
+        "Node Type": "Index Scan",
+        "Relation Name": "items",
+        "Alias": "items",
+        "Index Name": "items_pkey",
+        "Index Cond": "(id = 5)",
+        "Scan Direction": "Forward"
+      }
+    },
+    {
+      "sql": "EXPLAIN (COSTS OFF, FORMAT JSON) SELECT id FROM items WHERE id=5",
+      "plan": {
+        "Node Type": "Index Only Scan",
+        "Relation Name": "items",
+        "Alias": "items",
+        "Index Name": "items_pkey",
+        "Index Cond": "(id = 5)",
+        "Scan Direction": "Forward"
+      }
+    },
+    {
+      "sql": "EXPLAIN (COSTS OFF, FORMAT JSON) SELECT v FROM items WHERE k=20",
+      "plan": {
+        "Node Type": "Bitmap Heap Scan",
+        "Relation Name": "items",
+        "Alias": "items",
+        "Recheck Cond": "(k = 20)",
+        "Plans": [
+          {
+            "Node Type": "Bitmap Index Scan",
+            "Index Name": "covered",
+            "Index Cond": "(k = 20)",
             "Parent Relationship": "Outer"
           }
         ]
       }
+    },
+    {
+      "sql": "EXPLAIN (COSTS OFF, FORMAT JSON) SELECT id FROM items WHERE id>0",
+      "plan": {
+        "Node Type": "Bitmap Heap Scan",
+        "Relation Name": "items",
+        "Alias": "items",
+        "Recheck Cond": "(id > 0)",
+        "Plans": [
+          {
+            "Node Type": "Bitmap Index Scan",
+            "Index Name": "items_pkey",
+            "Index Cond": "(id > 0)",
+            "Parent Relationship": "Outer"
+          }
+        ]
+      }
+    },
+    {
+      "sql": "EXPLAIN (COSTS OFF, FORMAT JSON) SELECT v FROM items WHERE k=20 LIMIT 1",
+      "plan": {
+        "Node Type": "Limit",
+        "Plans": [
+          {
+            "Node Type": "Index Only Scan",
+            "Relation Name": "items",
+            "Alias": "items",
+            "Index Name": "covered",
+            "Index Cond": "(k = 20)",
+            "Parent Relationship": "Outer",
+            "Scan Direction": "Forward"
+          }
+        ]
+      }
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_single_table_counters(indexrelid) FROM pg_stat_user_indexes WHERE relname='items' ORDER BY indexrelname"
+    },
+    {
+      "sql": "SELECT v FROM items WHERE k=20"
+    },
+    {
+      "sql": "SELECT v FROM items WHERE id=5"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "sql": "SELECT indexrelname,idx_scan,idx_tup_read,idx_tup_fetch FROM pg_stat_user_indexes WHERE relname='items' ORDER BY indexrelname",
+      "index_counters": [
+        [
+          "covered",
+          1,
+          1,
+          0
+        ],
+        [
+          "items_pkey",
+          1,
+          1,
+          1
+        ]
+      ]
+    },
+    {
+      "sql": "ANALYZE items"
+    },
+    {
+      "sql": "EXPLAIN (COSTS OFF, FORMAT JSON) SELECT v FROM items WHERE id=5",
+      "plan": {
+        "Node Type": "Seq Scan",
+        "Relation Name": "items",
+        "Alias": "items",
+        "Filter": "(id = 5)"
+      }
+    },
+    {
+      "sql": "EXPLAIN (COSTS OFF, FORMAT JSON) SELECT v FROM items WHERE k=20",
+      "plan": {
+        "Node Type": "Seq Scan",
+        "Relation Name": "items",
+        "Alias": "items",
+        "Filter": "(k = 20)"
+      }
+    },
+    {
+      "sql": "EXPLAIN (COSTS OFF, FORMAT JSON) SELECT id FROM items WHERE id>5 ORDER BY id",
+      "plan": {
+        "Node Type": "Sort",
+        "Sort Key": [
+          "id"
+        ],
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Relation Name": "items",
+            "Alias": "items",
+            "Filter": "(id > 5)",
+            "Parent Relationship": "Outer"
+          }
+        ]
+      }
+    },
+    {
+      "sql": "EXPLAIN (COSTS OFF, FORMAT JSON) SELECT id AS label FROM items WHERE id>5 ORDER BY label",
+      "plan": {
+        "Node Type": "Sort",
+        "Sort Key": [
+          "id"
+        ],
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Relation Name": "items",
+            "Alias": "items",
+            "Filter": "(id > 5)",
+            "Parent Relationship": "Outer"
+          }
+        ]
+      }
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_single_table_counters(indexrelid) FROM pg_stat_user_indexes WHERE relname='items' ORDER BY indexrelname"
+    },
+    {
+      "sql": "SELECT v FROM items WHERE k=20"
+    },
+    {
+      "sql": "SELECT v FROM items WHERE id=5"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "sql": "SELECT indexrelname,idx_scan,idx_tup_read,idx_tup_fetch FROM pg_stat_user_indexes WHERE relname='items' ORDER BY indexrelname",
+      "index_counters": [
+        [
+          "covered",
+          0,
+          0,
+          0
+        ],
+        [
+          "items_pkey",
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "sql": "INSERT INTO items SELECT i,i*10,i*4 FROM generate_series(41,1000) t(i)"
+    },
+    {
+      "sql": "EXPLAIN (COSTS OFF, FORMAT JSON) SELECT id FROM items WHERE id>5 ORDER BY id",
+      "plan": {
+        "Node Type": "Sort",
+        "Sort Key": [
+          "id"
+        ],
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Relation Name": "items",
+            "Alias": "items",
+            "Filter": "(id > 5)",
+            "Parent Relationship": "Outer"
+          }
+        ]
+      }
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_single_table_counters(indexrelid) FROM pg_stat_user_indexes WHERE relname='items' ORDER BY indexrelname"
+    },
+    {
+      "sql": "SELECT v FROM items WHERE k=20"
+    },
+    {
+      "sql": "SELECT v FROM items WHERE id=5"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "sql": "SELECT indexrelname,idx_scan,idx_tup_read,idx_tup_fetch FROM pg_stat_user_indexes WHERE relname='items' ORDER BY indexrelname",
+      "index_counters": [
+        [
+          "covered",
+          1,
+          1,
+          1
+        ],
+        [
+          "items_pkey",
+          1,
+          1,
+          1
+        ]
+      ]
+    },
+    {
+      "sql": "ANALYZE items"
+    },
+    {
+      "sql": "EXPLAIN (COSTS OFF, FORMAT JSON) SELECT v FROM items WHERE k=20",
+      "plan": {
+        "Node Type": "Index Only Scan",
+        "Relation Name": "items",
+        "Alias": "items",
+        "Index Name": "covered",
+        "Index Cond": "(k = 20)",
+        "Scan Direction": "Forward"
+      }
+    },
+    {
+      "sql": "EXPLAIN (COSTS OFF, FORMAT JSON) SELECT id FROM items WHERE k=20",
+      "plan": {
+        "Node Type": "Index Scan",
+        "Relation Name": "items",
+        "Alias": "items",
+        "Index Name": "covered",
+        "Index Cond": "(k = 20)",
+        "Scan Direction": "Forward"
+      }
+    },
+    {
+      "sql": "EXPLAIN (COSTS OFF, FORMAT JSON) SELECT id FROM items WHERE id>5 ORDER BY id",
+      "plan": {
+        "Node Type": "Index Only Scan",
+        "Relation Name": "items",
+        "Alias": "items",
+        "Index Name": "items_pkey",
+        "Index Cond": "(id > 5)",
+        "Scan Direction": "Forward"
+      }
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_single_table_counters(indexrelid) FROM pg_stat_user_indexes WHERE relname='items' ORDER BY indexrelname"
+    },
+    {
+      "sql": "SELECT v FROM items WHERE k=20"
+    },
+    {
+      "sql": "SELECT v FROM items WHERE id=5"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "sql": "SELECT indexrelname,idx_scan,idx_tup_read,idx_tup_fetch FROM pg_stat_user_indexes WHERE relname='items' ORDER BY indexrelname",
+      "index_counters": [
+        [
+          "covered",
+          1,
+          1,
+          1
+        ],
+        [
+          "items_pkey",
+          1,
+          1,
+          1
+        ]
+      ]
     }
   ]
 }

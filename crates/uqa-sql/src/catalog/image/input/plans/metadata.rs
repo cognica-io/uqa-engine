@@ -175,6 +175,7 @@ macro_rules! input_fields {
                     }),
                     2 => Ok(AccessPathPlan::Hybrid),
                     3 => Ok(AccessPathPlan::Sequential),
+                    4 => Ok(AccessPathPlan::Bitmap),
                     _ => Err(invalid("query access path")),
                 }
             }

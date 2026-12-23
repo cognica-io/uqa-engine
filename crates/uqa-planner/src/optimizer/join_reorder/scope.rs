@@ -70,11 +70,12 @@ impl SourceStatistics for JoinStatistics<'_> {
         &self,
         name: &str,
         current: u64,
+        field: &str,
     ) -> Result<Option<crate::cardinality::HeapEstimate>, SQLError> {
         if self.shadows(name) {
             return Ok(None);
         }
-        self.parent.heap_estimate(name, current)
+        self.parent.heap_estimate(name, current, field)
     }
     fn lookup_column(&self, name: &str, field: &str) -> Option<LookupColumn> {
         if self.shadows(name) {

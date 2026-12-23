@@ -130,30 +130,7 @@ pub(crate) fn resolve_order_expression_with_control<'a>(
     Ok(position.map_or(expression, |index| &output_columns[index].1))
 }
 
-pub(crate) fn direct_output_position<'s>(
-    expression: &ScalarExpr,
-    labels: impl ExactSizeIterator<Item = &'s str>,
-    clause: &str,
-    control: &ProductionControl<'_>,
-) -> Result<Option<usize>, SQLError> {
-    control.check()?;
-    match expression {
-        ScalarExpr::Literal(Value::Int(position)) => {
-            uqa_sql::semantics::query_output_position(*position, labels.len(), clause).map(Some)
-        }
-        ScalarExpr::Column(name) => {
-            let mut found = None;
-            for (position, label) in labels.enumerate() {
-                control.check()?;
-                if label == name.as_str() && found.replace(position).is_some() {
-                    return Err(SQLError::AmbiguousColumn(name.to_string()));
-                }
-            }
-            Ok(found)
-        }
-        _ => Ok(None),
-    }
-}
+pub(crate) use uqa_sql::semantics::direct_output_position;
 
 #[derive(Clone, Copy)]
 pub struct OutputTarget {

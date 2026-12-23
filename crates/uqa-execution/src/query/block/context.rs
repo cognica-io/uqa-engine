@@ -46,6 +46,8 @@ pub enum RetrievalOutput {
     CompleteScores,
     RankedScores(usize),
     Membership,
+    /// Consume all candidate identities before visiting the selected heap rows.
+    Bitmap,
 }
 
 impl RetrievalOutput {

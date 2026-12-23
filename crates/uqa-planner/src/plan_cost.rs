@@ -12,7 +12,7 @@ use uqa_sql::SQLError;
 
 mod limited_scan;
 pub mod nodes;
-pub(crate) use limited_scan::prefer_heap_prefix;
+pub(crate) use limited_scan::choose_scan;
 mod runtime_keys;
 mod scope;
 use nodes::{Capture, PlanCostInput};

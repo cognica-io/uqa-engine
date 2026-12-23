@@ -161,6 +161,8 @@ pub struct RelationScan {
     pub alias: Produced<String>,
     pub access: ScanAccess,
     pub condition: Option<Produced<String>>,
+    /// Resolved sort keys when the selected traversal cannot provide the order.
+    pub sort_keys: Produced<Vec<String>>,
 }
 
 #[derive(Debug)]
@@ -170,6 +172,7 @@ pub enum ScanAccess {
         name: Produced<String>,
         index_only: bool,
         ordered: bool,
+        direction: super::PhysicalScanDirection,
     },
     Bitmap {
         name: Produced<String>,

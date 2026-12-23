@@ -61,7 +61,7 @@ pub trait QueryRowConsumer {
     }
 
     fn scan_direction(&self) -> crate::PhysicalScanDirection {
-        crate::PhysicalScanDirection::Forward
+        crate::PhysicalScanDirection::default()
     }
 
     fn direction_exhausted(&self) -> Result<QueryConsumerControl, SQLError> {

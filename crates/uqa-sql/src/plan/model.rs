@@ -302,6 +302,14 @@ pub enum AccessPathPlan {
     Hybrid,
     /// Stream the heap in tuple order, with no materialized key set.
     Sequential,
+    /// Materialize index matches before visiting the corresponding heap tuples.
+    Bitmap,
+}
+
+impl AccessPathPlan {
+    pub const fn uses_operator_tree(&self) -> bool {
+        matches!(self, Self::OperatorTree { .. } | Self::Bitmap)
+    }
 }
 
 /// Physical strategy selected for a relational join.

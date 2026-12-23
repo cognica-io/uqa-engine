@@ -482,11 +482,10 @@ impl ScoredDocumentSource {
         if let Some(observation) = &self.projection_observation {
             observation.record(index_only, index)?;
         }
-        if index_only {
-            self.statistics.index_only(index);
-        } else {
-            self.statistics.visited(index);
-        }
+        // Materializing by document identity visits a live row even when
+        // all its fields come from the column caches. Only the projection
+        // diagnostic above distinguishes the physical source of the values.
+        self.statistics.visited(index);
         if let Some(error) = materialization_error {
             return Err(error);
         }

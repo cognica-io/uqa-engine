@@ -165,13 +165,33 @@ fn restored_index_views_follow_the_snapshot_and_count_new_scans(#[case] provider
                 &[],
             )
             .unwrap();
+            // Building the new index measures the populated heap. PostgreSQL
+            // then prefers a sequential scan of this single page. The original
+            // indexes were built while the table was empty.
+            let measured = before
+                .iter()
+                .any(|row| row["indexrelname"] == Value::Str("later".into()));
+            let explanation = db
+                .sql(
+                    "EXPLAIN (COSTS OFF) SELECT v FROM usage.events WHERE id=2",
+                    &[],
+                )
+                .unwrap();
+            let node = if measured {
+                "Seq Scan on events"
+            } else {
+                "Index Scan using events_pkey on events"
+            };
+            assert_eq!(explanation.rows[0]["QUERY PLAN"], Value::Str(node.into()));
             let result = db
                 .sql("SELECT v FROM usage.events WHERE id=2", &[])
                 .unwrap();
             db.sql("SELECT pg_stat_force_next_flush()", &[]).unwrap();
             let observed = read();
             for record in &observed {
-                let expected = Value::Int(i64::from(record["indexrelid"] == primary["indexrelid"]));
+                let expected = Value::Int(i64::from(
+                    !measured && record["indexrelid"] == primary["indexrelid"],
+                ));
                 for column in ["idx_scan", "scans", "idx_tup_read", "idx_tup_fetch"] {
                     assert_eq!(record[column], expected, "{record:?}");
                 }

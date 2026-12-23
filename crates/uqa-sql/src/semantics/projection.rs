@@ -73,6 +73,32 @@ pub(crate) fn scalar_subquery_target<T>(outputs: &[T]) -> Result<&T, SQLError> {
     }
 }
 
+/// Resolve a direct output name or ordinal against the visible select list.
+pub fn direct_output_position<'s>(
+    expression: &ScalarExpr,
+    labels: impl ExactSizeIterator<Item = &'s str>,
+    clause: &str,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<Option<usize>, SQLError> {
+    control.check()?;
+    match expression {
+        ScalarExpr::Literal(uqa_core::Value::Int(position)) => {
+            query_output_position(*position, labels.len(), clause).map(Some)
+        }
+        ScalarExpr::Column(name) => {
+            let mut found = None;
+            for (position, label) in labels.enumerate() {
+                control.check()?;
+                if label == name.as_str() && found.replace(position).is_some() {
+                    return Err(SQLError::AmbiguousColumn(name.to_string()));
+                }
+            }
+            Ok(found)
+        }
+        _ => Ok(None),
+    }
+}
+
 /// Resolve an SQL92 output ordinal against the expanded SELECT list before using its type or physical expression.
 pub fn query_output_position(position: i64, width: usize, clause: &str) -> Result<usize, SQLError> {
     usize::try_from(position)

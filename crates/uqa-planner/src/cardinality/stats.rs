@@ -147,7 +147,7 @@ impl ColumnStats {
 
     /// Default selectivity of an equality predicate over this column.
     pub fn equality_selectivity(&self) -> f64 {
-        self.non_null_fraction() / self.distinct_count.max(1) as f64
+        self.equality_for_population(None, self.effective_distribution_row_count())
     }
 
     pub fn non_null_fraction(&self) -> f64 {
@@ -161,6 +161,22 @@ impl ColumnStats {
 
     /// An equality constant outside the MCV list shares only its remaining probability mass.
     pub fn equality_selectivity_for(&self, value: &Value) -> f64 {
+        self.equality_for_population(Some(value), self.effective_distribution_row_count())
+    }
+
+    /// Negative stadistinct describes a fraction of the current population.
+    /// MCV frequencies and null fractions still describe the sampled rows.
+    pub(super) fn equality_for_population(&self, value: Option<&Value>, rows: u64) -> f64 {
+        let distinct = match self.pg_stadistinct {
+            Some(ratio) if ratio < 0.0 => {
+                (f64::from(-ratio) * rows as f64).round_ties_even() as u64
+            }
+            _ => self.distinct_count,
+        }
+        .max(1);
+        let Some(value) = value else {
+            return self.non_null_fraction() / distinct as f64;
+        };
         if matches!(value, Value::Null) {
             return 0.0;
         }
@@ -169,10 +185,7 @@ impl ColumnStats {
         }
         let remaining =
             (self.non_null_fraction() - self.mcv_frequencies.iter().sum::<f64>()).max(0.0);
-        let distinct = self
-            .distinct_count
-            .saturating_sub(self.mcv_values.len() as u64)
-            .max(1);
+        let distinct = distinct.saturating_sub(self.mcv_values.len() as u64).max(1);
         let selectivity = remaining / distinct as f64;
         self.mcv_frequencies
             .iter()

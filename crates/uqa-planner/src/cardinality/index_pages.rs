@@ -55,33 +55,61 @@ pub struct HeapEstimate {
     pub(crate) pages: u64,
     pub(crate) rows: u64,
     pub(crate) sampled: bool,
+    pub(crate) index_pages: u32,
+    pub(crate) index_levels: u32,
 }
 
 impl HeapEstimate {
     /// Reuse a measured population when available. For a new relation, `table_block_relation_estimate_size` uses at least ten pages and the declared column widths.
-    pub fn from_columns(columns: &[ColumnDef], current: u64, measured: Option<(u64, u32)>) -> Self {
+    pub fn from_columns(
+        columns: &[ColumnDef],
+        current: u64,
+        measured: Option<(u64, u32)>,
+        field: &str,
+    ) -> Result<Self, SQLError> {
         const MIN_UNSAMPLED_PAGES: u64 = 10;
         const ALIGNED_HEAP_HEADER: u64 = 24;
-        let bytes = columns
-            .iter()
-            .fold(ALIGNED_HEAP_HEADER + ITEM_ID, |width, column| {
-                width.saturating_add(type_width(&column.ty))
-            });
-        let per_page = ((BLOCK - PAGE_HEADER) / bytes).max(1);
+        // PostgreSQL scales the last measured tuple density to the current
+        // heap. UQA's tuple addresses use logical slots, so both page counts
+        // use the declared layout for the corresponding population.
+        let payload = columns.iter().fold(0u64, |width, column| {
+            width.saturating_add(type_width(&column.ty))
+        });
+        let capacity =
+            |width: u64| ((BLOCK - PAGE_HEADER) / (ALIGNED_HEAP_HEADER + ITEM_ID + width)).max(1);
+        let per_page = capacity(payload.next_multiple_of(ALIGNMENT));
         let current_pages = current.div_ceil(per_page);
-        if let Some((rows, pages)) = measured.filter(|(_, pages)| *pages > 0) {
-            return Self {
-                pages: u64::from(pages).max(current_pages),
-                rows: rows.max(current),
-                sampled: true,
+        let (index_pages, index_levels) =
+            if let Some(column) = columns.iter().find(|column| column.name == field) {
+                btree_layout(
+                    current,
+                    std::slice::from_ref(column),
+                    1,
+                    BTreeFillFactor::default(),
+                )?
+            } else {
+                (1, 1)
             };
+        if let Some((rows, pages)) = measured.filter(|(_, pages)| *pages > 0) {
+            let original = u64::from(pages).max(rows.div_ceil(per_page));
+            let pages = original.max(current_pages);
+            let estimate = (rows as f64 / original as f64 * pages as f64).round_ties_even();
+            return Ok(Self {
+                pages,
+                rows: estimate as u64,
+                sampled: true,
+                index_pages,
+                index_levels,
+            });
         }
         let pages = current_pages.max(MIN_UNSAMPLED_PAGES);
-        Self {
+        Ok(Self {
             pages,
-            rows: pages.saturating_mul(per_page),
+            rows: pages.saturating_mul(capacity(payload)),
             sampled: false,
-        }
+            index_pages,
+            index_levels,
+        })
     }
 }
 
@@ -120,6 +148,16 @@ pub fn btree_pages(
     keys: usize,
     fill: BTreeFillFactor,
 ) -> Result<u32, SQLError> {
+    Ok(btree_layout(rows, columns, keys, fill)?.0)
+}
+
+fn btree_layout(
+    rows: u64,
+    columns: &[ColumnDef],
+    keys: usize,
+    fill: BTreeFillFactor,
+) -> Result<(u32, u32), SQLError> {
+    let mut levels = 0;
     let mut pages = 1u64; // metapage
     if rows > 0 {
         let mut level = level_pages(rows, tuple_width(columns), true, fill.percent());
@@ -128,6 +166,7 @@ pub fn btree_pages(
                 SQLError::Internal("index key count exceeds attribute count".into())
             })?);
         loop {
+            levels += 1;
             pages = pages.checked_add(level).ok_or_else(page_overflow)?;
             if level == 1 {
                 break;
@@ -135,7 +174,10 @@ pub fn btree_pages(
             level = level_pages(level, separator, false, BRANCH_FILL);
         }
     }
-    u32::try_from(pages).map_err(|_| page_overflow())
+    Ok((
+        u32::try_from(pages).map_err(|_| page_overflow())?,
+        levels.max(1),
+    ))
 }
 
 fn page_overflow() -> SQLError {

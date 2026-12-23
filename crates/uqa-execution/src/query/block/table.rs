@@ -111,12 +111,14 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
             || retrieval_output(stmt, has_stored_score_column, &output_mode),
             RetrievalOutput::RankedScores,
         )
+    } else if matches!(block.access, AccessPathPlan::Bitmap) {
+        RetrievalOutput::Bitmap
     } else {
         RetrievalOutput::CompleteScores
     };
     let mut traversal = IndexTraversal::Membership;
     let optimised: Option<crate::query::scored_input::ScoredEntriesProducer<'_>> =
-        if !matches!(block.access, AccessPathPlan::OperatorTree { .. }) {
+        if !block.access.uses_operator_tree() {
             None
         } else if let (Some(top_k), Some(ScalarExpr::Func { name, args, .. })) =
             (score_top_k, stmt.r#where.as_ref())
@@ -180,7 +182,7 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
                 };
                 (rows, None)
             }
-            AccessPathPlan::OperatorTree { .. } => {
+            AccessPathPlan::OperatorTree { .. } | AccessPathPlan::Bitmap => {
                 let rows = match stmt.r#where.as_ref() {
                     Some(filter_expr @ ScalarExpr::Func { name, args, .. })
                         if uqa_sql::registry::is_registered(name) =>

@@ -34,8 +34,9 @@ fn diverge_documents(engine: &Engine) {
 #[test]
 fn a_query_of_indexed_fields_projects_index_entries() {
     let engine = Engine::new();
-    create(&engine);
+    super::index_columns::create_empty(&engine);
     run(&engine, "CREATE INDEX covered_a ON covered (a) INCLUDE (b)");
+    super::index_columns::populate(&engine);
     diverge_documents(&engine);
 
     assert_eq!(
@@ -51,6 +52,14 @@ fn a_query_of_indexed_fields_projects_index_entries() {
             "b"
         ),
         [s("b7")]
+    );
+    let plan = run(
+        &engine,
+        "EXPLAIN (COSTS OFF) SELECT id, a, b FROM covered WHERE id = 7",
+    );
+    assert_eq!(
+        plan.rows[0]["QUERY PLAN"],
+        s("Index Scan using covered_pkey on covered")
     );
     let counted = run(&engine, "SELECT count(*) AS n FROM covered WHERE a = 5");
     assert_eq!(column(&counted, "n"), [Value::Int(4)]);

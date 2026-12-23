@@ -183,6 +183,7 @@ pub trait SourceStatistics {
         &self,
         _table: &str,
         _current: u64,
+        _field: &str,
     ) -> Result<Option<crate::cardinality::HeapEstimate>, uqa_sql::SQLError> {
         Ok(None)
     }

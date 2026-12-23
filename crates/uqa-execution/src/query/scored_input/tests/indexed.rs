@@ -195,7 +195,7 @@ fn selected_identity_recheck_propagates_cursor_errors() {
 }
 
 #[test]
-fn index_entries_charge_heap_fetches_only_when_the_covering_read_declines() {
+fn logical_row_visits_are_independent_of_physical_projection_reads() {
     use crate::cumulative::{access::ScanSource, DatabaseStatistics, SessionStatistics};
     use crate::{
         query::{diagnostics::QueryDiagnostics, SelectedIds},
@@ -267,9 +267,6 @@ fn index_entries_charge_heap_fetches_only_when_the_covering_read_declines() {
             .view(&database, StatisticsFetch::None)
             .pending_access(u32::try_from(owner.oid).unwrap());
         assert_eq!(table.reads.load(Ordering::Relaxed), usize::from(available));
-        assert_eq!(
-            (counts.scans, counts.returned, counts.fetched),
-            (1, 1, i64::from(!available))
-        );
+        assert_eq!((counts.scans, counts.returned, counts.fetched), (1, 1, 1));
     }
 }
