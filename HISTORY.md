@@ -42,7 +42,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- Renaming a composite attribute preserves the stored row's position and tuple metadata, including after reopening the database or restoring a backup.
+- Altering a composite type preserves the stored row's position and tuple metadata. Index lookups use the updated fields, including after a full or incremental restore.
+- Registering a virtual text field through the document API indexes existing rows and subsequent writes. Rebuilding the text index or renaming a composite attribute keeps these rows searchable.
 - A sequential scan selected after `ANALYZE` now uses the same page and per-row costs in the plan estimate and in access path selection.
 - Catalog deletions lock parent tables before their descendants in the same order as statistics collection, preventing a deadlock when dropping a collation used by a partition key.
 - Distinct rows, grouped outputs, window peers, set operations and recursive queries use the selected collation. Conflicts identify both collations by their current catalog names.

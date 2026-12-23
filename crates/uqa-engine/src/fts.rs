@@ -6,7 +6,7 @@
 
 use super::{
     analyzer_registry, Arc, BTreeMap, DocId, Document, Engine, FieldName, FtsIndexStat, SQLError,
-    TableState, Value,
+    TableState,
 };
 use uqa_storage::inverted_index::DocumentTextSource;
 use uqa_storage::{InvertedIndex, StorageBackendResult};
@@ -177,11 +177,19 @@ impl Engine {
             cancellation.check()?;
         }
         let documents = t.document_store.read().snapshot()?;
-        Ok(DocumentTextSource::new(
-            documents,
-            t.fts_fields(),
-            cancellation.cloned(),
-        ))
+        let fields = t.fts_fields();
+        let columns = t.columns.snapshot();
+        let generated =
+            crate::generated::projection_contains_virtual_generated_column(&columns, &fields);
+        let source = DocumentTextSource::new(documents, fields, cancellation.cloned());
+        if generated {
+            return Ok(source.with_projection(move |document, fields| {
+                crate::generated::indexed_text_fields(&columns, document, fields).map_err(|error| {
+                    uqa_storage::StorageBackendError::backend("project text index fields", error)
+                })
+            }));
+        }
+        Ok(source)
     }
 
     pub(crate) fn rebuild_fts_index(t: &Arc<TableState>) -> StorageBackendResult<()> {
@@ -297,13 +305,7 @@ impl Engine {
         else {
             return Err(SQLError::UnknownTable(table.to_string()));
         };
-        let mut text_fields = BTreeMap::new();
-        for name in &t.fts_fields() {
-            if let Some(Value::Str(value)) = document.get(name) {
-                text_fields.insert(name.clone(), value.clone());
-            }
-        }
-        Ok(text_fields)
+        crate::generated::indexed_text_fields(&t.columns.snapshot(), document, &t.fts_fields())
     }
 
     pub(crate) fn add_prepared_fts_documents(
@@ -362,11 +364,10 @@ impl Engine {
     ) -> Result<(), SQLError> {
         let (mut document, metadata, index_values) = write.into_parts();
         let known_new = inserted.is_vacant();
-        let table_name = self
-            .try_resolve_table_name(table)
+        let (table_name, t) = self
+            .try_table_with_name(table)
             .map_err(|err| SQLError::Internal(format!("resolve table `{table}`: {err}")))?
             .ok_or_else(|| SQLError::UnknownTable(table.to_string()))?;
-        let t = self.require_table(table)?;
         let (existed, source) = if known_new {
             (false, None)
         } else {
@@ -391,7 +392,7 @@ impl Engine {
             (old, fields)
         };
         let persistent_indexed =
-            self.persistent_value_index_document_values(&table_name, &document, index_values)?;
+            self.persistent_value_index_document_values(&table_name, &t, &document, index_values)?;
         let new_indexed = indexed_fields
             .map(|fields| {
                 if let Some(values) = &persistent_indexed {
@@ -445,7 +446,7 @@ impl Engine {
                 .record_heap_change(&self.statistics.cumulative, &t, change);
         }
         if let Some(new) = persistent_indexed.as_ref() {
-            self.persist_value_indexes_apply_write(&table_name, doc_id, Some(new), unused)?;
+            self.persist_value_indexes_apply_write(&table_name, &t, doc_id, Some(new), unused)?;
         }
         self.publish_value_index_change(&t, ordered)?;
         drop(store);
