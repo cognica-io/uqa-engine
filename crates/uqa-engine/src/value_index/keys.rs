@@ -362,29 +362,18 @@ impl Engine {
 
     pub(crate) fn persistent_value_index_document_values(
         &self,
-        table: &str,
+        table_name: &str,
+        state: &TableState,
         document: &BTreeMap<String, Value>,
         prepared: Option<&BTreeMap<String, Value>>,
     ) -> Result<Option<BTreeMap<ValueIndexKey, Value>>, SQLError> {
-        if !self
-            .storage
-            .backend
-            .as_ref()
-            .is_some_and(|backend| backend.persists_btree_indexes())
-        {
-            return Ok(None);
-        }
-        let table_name = self
-            .try_resolve_table_name(table)
-            .map_err(|error| SQLError::Internal(error.to_string()))?
-            .ok_or_else(|| SQLError::UnknownTable(table.into()))?;
-        if self.value_index_table_is_temporary(&table_name)? {
+        if self.persistent_value_index_backend(state).is_none() {
             return Ok(None);
         }
         let fields = self
-            .value_indexable_fields(&table_name)
+            .value_indexable_fields_in_state(table_name, state)
             .map_err(|error| SQLError::Internal(error.to_string()))?;
-        self.value_index_document_values(&table_name, &fields, document, prepared)
+        self.value_index_document_values(table_name, &fields, document, prepared)
             .map(Some)
     }
 }

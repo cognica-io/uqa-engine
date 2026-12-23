@@ -834,3 +834,44 @@ fn prepared_document_presence_failure_does_not_publish_a_write() {
         Value::Str("old".into())
     );
 }
+
+#[test]
+fn prepared_replacement_keeps_the_native_store_bound_through_index_publication() {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = Engine::open(&directory.path().join("postings.db")).unwrap();
+    engine
+        .sql(
+            "CREATE TABLE notes (body text, label text GENERATED ALWAYS AS (lower(body)) VIRTUAL);
+                CREATE INDEX note_body ON notes (body)",
+            &[],
+        )
+        .unwrap();
+    engine.add_fts_field("notes", "label".into()).unwrap();
+    engine
+        .sql("INSERT INTO notes VALUES ('Orchid')", &[])
+        .unwrap();
+    let mut doc = engine.get_raw_live_document("notes", 1).unwrap().unwrap();
+    doc.insert("body".into(), Value::Str("Lily".into()));
+    engine
+        .add_prepared_document_impl(
+            "notes",
+            1,
+            doc,
+            uqa_execution::mutation::publication::InsertedIdentity::Unknown,
+        )
+        .unwrap();
+    let table = engine.require_table("notes").unwrap();
+    let index = table.inverted_index.read();
+    let analyzer = index.get_field_analyzer("label");
+    let postings = |word| {
+        let terms = analyzer.analyze(word).unwrap();
+        assert_eq!(terms.len(), 1);
+        index
+            .get_posting_list("label", &terms[0])
+            .unwrap()
+            .doc_ids()
+            .collect::<Vec<_>>()
+    };
+    assert!(postings("orchid").is_empty());
+    assert_eq!(postings("lily"), [1]);
+}

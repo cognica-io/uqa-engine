@@ -17,6 +17,8 @@ use uqa_sql::SQLError;
 
 /// The tables of the catalog with their declared columns.
 pub trait CompositeValueTables {
+    /// Replace existing keys after both the descriptor and all expression bindings are current.
+    fn rebuild_composite_indexes(&self, table: &str) -> Result<(), SQLError>;
     fn composite_value_tables(&self) -> Result<Vec<(String, Vec<ColumnDef>)>, SQLError>;
 }
 
@@ -130,13 +132,7 @@ pub(crate) fn rebuild_indexes(
     tables: std::collections::BTreeSet<String>,
 ) -> Result<(), SQLError> {
     for table in tables {
-        context
-            .catalogs
-            .index_publication
-            .refresh_index_table(&table)
-            .map_err(|error| {
-                uqa_sql::catalog::errors::storage_error("rebuild composite index values", &error)
-            })?;
+        context.tables.rebuild_composite_indexes(&table)?;
     }
     Ok(())
 }

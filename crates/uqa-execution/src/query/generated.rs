@@ -147,27 +147,65 @@ fn materialize_matching_virtual_generated_columns(
     mut selected: impl FnMut(&str) -> bool,
 ) -> Result<(), SQLError> {
     let schema = ColumnTypeSchema::new(columns);
-    for column in columns {
-        let Some(generated) = column.generated.as_ref() else {
-            continue;
-        };
-        if generated.kind != GeneratedColumnKind::Virtual {
-            continue;
+    for (column, generated) in virtual_columns(columns) {
+        if selected(&column.name) {
+            let value = virtual_value(&schema, column, generated, document)?;
+            document.insert(column.name.clone(), value);
         }
-        if !selected(&column.name) {
-            continue;
-        }
-        let (value, source) = evaluate_generated_column(&schema, generated, document)?;
-        document.insert(
-            column.name.clone(),
-            uqa_sql::assignment::conversion::convert_value_to_column_type_from(
-                value,
-                &column.ty,
-                source.as_ref(),
-            )?,
-        );
     }
     Ok(())
+}
+
+fn virtual_columns(
+    columns: &[ColumnDef],
+) -> impl Iterator<Item = (&ColumnDef, &uqa_sql::ast::GeneratedColumn)> {
+    columns.iter().filter_map(|column| {
+        let generated = column.generated.as_ref()?;
+        (generated.kind == GeneratedColumnKind::Virtual).then_some((column, generated))
+    })
+}
+
+fn virtual_value(
+    schema: &dyn ScalarTypeSchema,
+    column: &ColumnDef,
+    generated: &uqa_sql::ast::GeneratedColumn,
+    document: &Document,
+) -> Result<uqa_core::Value, SQLError> {
+    let (value, source) = evaluate_generated_column(schema, generated, document)?;
+    uqa_sql::assignment::conversion::convert_value_to_column_type_from(
+        value,
+        &column.ty,
+        source.as_ref(),
+    )
+}
+
+/// Text publication borrows the stored row. Only expressions for registered fields are evaluated, including when the row has no materialized virtual values.
+pub fn indexed_text_fields(
+    columns: &[ColumnDef],
+    document: &Document,
+    fields: &[String],
+) -> Result<std::collections::BTreeMap<String, String>, SQLError> {
+    use uqa_core::Value;
+    let mut result = std::collections::BTreeMap::new();
+    if fields.is_empty() {
+        return Ok(result);
+    }
+    for name in fields {
+        if let Some(Value::Str(text)) = document.get(name) {
+            result.insert(name.clone(), text.clone());
+        }
+    }
+    let schema = ColumnTypeSchema::new(columns);
+    for (column, generated) in virtual_columns(columns) {
+        if fields.contains(&column.name) {
+            if let Value::Str(text) = virtual_value(&schema, column, generated, document)? {
+                result.insert(column.name.clone(), text);
+            } else {
+                result.remove(&column.name);
+            }
+        }
+    }
+    Ok(result)
 }
 
 fn evaluate_generated_column(
@@ -245,14 +283,8 @@ pub(crate) fn evaluate_generated_expression_with_control(
 }
 
 pub fn strip_virtual_generated_columns(columns: &[ColumnDef], document: &mut Document) {
-    for column in columns {
-        if column
-            .generated
-            .as_ref()
-            .is_some_and(|generated| generated.kind == GeneratedColumnKind::Virtual)
-        {
-            document.remove(&column.name);
-        }
+    for (column, _) in virtual_columns(columns) {
+        document.remove(&column.name);
     }
 }
 
@@ -260,13 +292,7 @@ pub fn projection_contains_virtual_generated_column(
     columns: &[ColumnDef],
     projection: &[String],
 ) -> bool {
-    columns.iter().any(|column| {
-        column
-            .generated
-            .as_ref()
-            .is_some_and(|generated| generated.kind == GeneratedColumnKind::Virtual)
-            && projection.iter().any(|name| name == &column.name)
-    })
+    virtual_columns(columns).any(|(column, _)| projection.contains(&column.name))
 }
 
 #[cfg(test)]
