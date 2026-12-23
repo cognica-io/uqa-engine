@@ -76,9 +76,12 @@ jobs:
     if: needs.scope.outputs.required == 'true' && inputs.group != 'sanitizers'
     name: C and C++ (${{ matrix.os }}, ${{ matrix.group }})
     runs-on: ${{ matrix.os == 'macos-26-arm64' && fromJSON('["self-hosted","macOS","ARM64","macos-arm64","macos-26-arm64"]') || matrix.os }}
-    # The combined group builds and executes all nine configurations, including bundled DuckDB.
-    # Linux runs all nine configurations serially, including both ordinary
-    # and sanitized clients. macOS splits them between core and DuckDB.
+    # Both macOS groups share the same disk and native consumer budget.
+    # Keep each group and its job deadline independent while queued.
+    concurrency:
+      group: c-consumers-${{ matrix.os }}-${{ matrix.os == 'macos-26-arm64' && 'shared-host' || github.run_id }}
+      queue: max
+    # Linux builds all nine configurations in one job.
     timeout-minutes: ${{ matrix.group == 'consumers' && 180 || 120 }}
     strategy:
       fail-fast: false
@@ -109,7 +112,9 @@ jobs:
           cache-bin: false
           save-if: ${{ (runner.os != 'macOS' || runner.environment != 'self-hosted') && github.ref == 'refs/heads/main' }}
       - name: Execute every grouped configuration on all four storage providers
-        run: python3 scripts/verify-c-configurations.py --group '${{ matrix.group }}'
+        # Independent clients can overlap database I/O without increasing
+        # the shared worker's compiler or Rust test concurrency.
+        run: python3 scripts/verify-c-configurations.py --group '${{ matrix.group }}' --consumer-jobs '${{ runner.os == 'macOS' && 8 || env.RUST_TEST_THREADS }}'
 
   native-sanitizers:
     needs: scope

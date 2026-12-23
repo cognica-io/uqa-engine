@@ -51,7 +51,8 @@ def job_matrices(platform: str, group: str) -> dict[str, list[dict[str, str]]]:
     return {"consumers": consumers, "sanitizers": sanitizers}
 
 
-def commands(configuration: str, *, target: str | None = None) -> list[list[str]]:
+def commands(configuration: str, *, target: str | None = None,
+             consumer_jobs: int | None = None) -> list[list[str]]:
     features = ["--features", "test-support"]
     if configuration != "default":
         features += ["--no-default-features"]
@@ -81,29 +82,32 @@ def commands(configuration: str, *, target: str | None = None) -> list[list[str]
     suffix = "dylib" if sys.platform == "darwin" else "so"
     library = str(directory / "debug" / f"libuqa.{suffix}")
 
-    def verify(script: str, *, sanitize=False) -> list[str]:
-        return [sys.executable, str(ROOT / "scripts" / script), "--library", library,
+    jobs = [] if consumer_jobs is None else ["--jobs", str(consumer_jobs)]
+
+    def verify(script: str, *options: str, sanitize=False) -> list[str]:
+        return [sys.executable, str(ROOT / "scripts" / script), "--library", library, *options,
                 *(["--sanitize"] if sanitize else [])]
 
     result += [
-        verify("verify-c-clients.py", sanitize=bool(target)),
-        verify("verify-c-examples.py", sanitize=bool(target)),
+        verify("verify-c-clients.py", *jobs, sanitize=bool(target)),
+        verify("verify-c-examples.py", *jobs, sanitize=bool(target)),
         verify("verify-c-xml-isolation.py", sanitize=bool(target)),
     ]
     if not target:
-        result += [verify("verify-c-examples.py", sanitize=True),
-                   verify("verify-c-clients.py", sanitize=True)]
+        result += [verify("verify-c-examples.py", *jobs, sanitize=True),
+                   verify("verify-c-clients.py", *jobs, sanitize=True)]
     return result
 
 
-def run(group: str, *, target: str | None = None, selected_configuration: str = "all") -> int:
+def run(group: str, *, target: str | None = None, selected_configuration: str = "all",
+        consumer_jobs: int | None = None) -> int:
     results = []
     configurations = GROUPS[group] if selected_configuration == "all" else (selected_configuration,)
     for configuration in configurations:
         print(f"::group::C configuration: {configuration}", flush=True)
         try:
             # A failed build/test stops its consumers, but never hides another configuration.
-            for command in commands(configuration, target=target):
+            for command in commands(configuration, target=target, consumer_jobs=consumer_jobs):
                 print(shlex.join(command), flush=True)
                 subprocess.run(command, cwd=ROOT, check=True)
         except (subprocess.CalledProcessError, OSError) as error:
@@ -130,7 +134,12 @@ def main() -> int:
     mode.add_argument("--group", choices=GROUPS)
     parser.add_argument("--configuration", choices=("all", *GROUPS["sanitizers"]), default="all",
                         help="Select a native sanitizer configuration")
+    parser.add_argument("--consumer-jobs", type=int,
+                        help="Concurrent native clients and examples in an ordinary group")
     args = parser.parse_args()
+    if args.consumer_jobs is not None:
+        if args.group in (None, "sanitizers") or args.consumer_jobs < 1:
+            parser.error("--consumer-jobs requires a positive count and an ordinary group")
     if args.configuration != "all" and args.group != "sanitizers":
         parser.error("--configuration requires --group sanitizers")
     if args.matrix:
@@ -145,7 +154,8 @@ def main() -> int:
         version = subprocess.check_output(["rustc", "+nightly", "-vV"], text=True)
         target = next(line.removeprefix("host: ") for line in version.splitlines()
                       if line.startswith("host: "))
-    return run(args.group, target=target, selected_configuration=args.configuration)
+    return run(args.group, target=target, selected_configuration=args.configuration,
+               consumer_jobs=args.consumer_jobs)
 
 
 if __name__ == "__main__":
