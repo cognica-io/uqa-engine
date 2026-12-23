@@ -31,6 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Workspace release builds optimize the SQL engine, planner, executor, storage and core libraries for throughput. Other packages keep their existing optimization settings.
 - In-memory scans reuse the field layout across a page when all rows share it. Grouping on two short text columns can encode both values directly from the projected row.
 - SQL comparisons can read scalar values directly from a prepared column or a resident constant. Joins and correlated subqueries build fewer copies of column lookup metadata.
 - Rust callers constructing a raw `PartitionSpec` initialize `collations` with an empty vector. Analyzed keys retain their collation OIDs in ordinal order. Implementations of `unique_index_keys` return both the key definitions and the index column order for inherited unique indexes.
