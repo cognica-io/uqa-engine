@@ -213,6 +213,17 @@ impl CompositeTypeCatalog for Engine {
 }
 
 impl CompositeValueTables for Engine {
+    fn rebuild_composite_indexes(&self, table: &str) -> Result<(), SQLError> {
+        let state = self.require_table(table)?;
+        self.rebuild_rewritten_indexes(table, &state, &mut || Ok(()))
+            .map_err(|error| {
+                uqa_execution::storage_errors::storage_error(
+                    "rebuild composite index values",
+                    &error,
+                )
+            })
+    }
+
     fn composite_value_tables(
         &self,
     ) -> Result<Vec<(String, Vec<uqa_sql::ast::ColumnDef>)>, SQLError> {

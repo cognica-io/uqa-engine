@@ -80,9 +80,7 @@ pub trait ColumnDropIndexes:
     );
     fn refresh_value_indexes(&self, table: &str) -> StorageBackendResult<()>;
 }
-pub trait ColumnDropRows {
-    fn rewrite(&self, table: &str, id: DocId, document: Document) -> Result<(), uqa_sql::SQLError>;
-}
+pub use super::SchemaRowPublication as ColumnDropRows;
 pub trait ColumnDropRules {
     fn prepare(&self, table: &str, column: &str) -> StorageBackendResult<PreparedRuleColumnDrop>;
     fn finish(&self, prepared: PreparedRuleColumnDrop) -> StorageBackendResult<()>;
