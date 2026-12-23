@@ -97,7 +97,7 @@
   "scripts": {
     "build": "napi build --platform --no-js --release --features nori,kuromoji",
     "build:debug": "napi build --platform --no-js --features nori,kuromoji",
-    "test:types": "tsc --strict --types node --noEmit --target ES2022 --module node16 tests/backup-handles.types.ts tests/sql-results.types.ts tests/extensions.types.ts ../../tests/wasm/extensions.types.mts"
+    "test:types": "tsc --project tests/tsconfig.json"
   },
   "devDependencies": {
     "@napi-rs/cli": "3.8.6",
