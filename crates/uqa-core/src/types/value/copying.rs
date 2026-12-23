@@ -84,12 +84,75 @@ impl Value {
         &self,
         control: &ProductionControl<'_>,
     ) -> Result<Produced<Self>, ValueRetentionError> {
-        copy(
-            self,
-            *control,
-            &mut || control.check(),
-            None::<ValueReplacement>,
-        )
+        match self.copy_source() {
+            CopySource::Scalar(bytes) => self.copy_scalar(control, bytes),
+            CopySource::Buffer(buffer) => {
+                let mut copier = Copier {
+                    control: *control,
+                    check: &mut || control.check(),
+                    work: &mut (),
+                    copy_record_bindings: true,
+                };
+                inline(copier.buffer(buffer))
+            }
+            CopySource::Container => copy(
+                self,
+                *control,
+                &mut || control.check(),
+                None::<ValueReplacement>,
+            ),
+        }
+    }
+
+    /// Whether this value has no child value slots, independent of the size
+    /// of its own payload. Empty containers retain their structural type.
+    #[must_use]
+    pub fn is_leaf(&self) -> bool {
+        !matches!(self.copy_source(), CopySource::Container)
+    }
+
+    /// Only containers require a traversal stack. A leaf is either a single
+    /// admitted clone or a buffer whose chunks can yield to an image reader.
+    #[inline]
+    fn copy_source(&self) -> CopySource<'_> {
+        match self {
+            Self::Null
+            | Self::Void
+            | Self::Bool(_)
+            | Self::Int(_)
+            | Self::TupleIdentifier(_)
+            | Self::LogSequenceNumber(_)
+            | Self::Float(_)
+            | Self::Temporal(_)
+            | Self::Extension(_) => CopySource::Scalar(None),
+            Self::Decimal(value) => CopySource::Scalar(Some(value.retained_bytes())),
+            Self::Datum(value) => CopySource::Scalar(Some(value.retained_bytes())),
+            Self::Enum(value) => CopySource::Scalar(Some(value.retained_bytes())),
+            Self::Str(text) => CopySource::Buffer(Buffer::Text(text, Self::Str)),
+            Self::FixedChar(text) => CopySource::Buffer(Buffer::Text(text, Self::FixedChar)),
+            Self::Json(text) => CopySource::Buffer(Buffer::Text(text, Self::Json)),
+            Self::JsonB(text) => CopySource::Buffer(Buffer::Text(text, Self::JsonB)),
+            Self::Bytes(bytes) => CopySource::Buffer(Buffer::Bytes(bytes)),
+            Self::BitString(value) => CopySource::Buffer(Buffer::Bits(value)),
+            Self::Array(_)
+            | Self::LegacyVector(_)
+            | Self::List(_)
+            | Self::Row(_)
+            | Self::Record(_)
+            | Self::Map(_) => CopySource::Container,
+        }
+    }
+
+    fn copy_scalar(
+        &self,
+        control: &ProductionControl<'_>,
+        bytes: Option<usize>,
+    ) -> Result<Produced<Self>, ValueRetentionError> {
+        let memory = match bytes {
+            Some(bytes) => control.reserve(bytes)?,
+            None => control.empty_reservation(),
+        };
+        control.finish(self.clone(), memory)
     }
 
     /// Rebuild native containers with an iterative, admitted traversal. Reconstructed records own their field values independently of any procedural binding. A replacement owns its admitted payload under the same control and stops traversal at that node; all other nodes preserve their shape, bounds and descriptors. Replacements are never interpreted by Core. A failed transform releases every partial copy.
@@ -103,6 +166,18 @@ impl Value {
 }
 
 type ValueReplacement = fn(&Value) -> Result<Option<Produced<Value>>, ValueRetentionError>;
+
+enum CopySource<'a> {
+    Scalar(Option<usize>),
+    Buffer(Buffer<'a>),
+    Container,
+}
+
+enum Buffer<'a> {
+    Text(&'a str, fn(String) -> Value),
+    Bytes(&'a [u8]),
+    Bits(&'a crate::BitStringValue),
+}
 
 struct Copier<'a, C, W> {
     control: ProductionControl<'a>,
@@ -134,6 +209,8 @@ async fn copy_with_work<E: From<ValueRetentionError>>(
         copy_record_bindings: replace.is_none(),
     };
     (copier.check)()?;
+    #[cfg(test)]
+    TRAVERSALS.with(|count| count.set(count.get() + 1));
     let mut stack = Stack::new(control.budget());
     let mut next = Some(source);
     let mut ready = None;
@@ -515,33 +592,29 @@ impl<C: FnMut() -> Result<(), ValueRetentionError>, W: Work> Copier<'_, C, W> {
         source: &Value,
     ) -> Result<Produced<OwnedValue>, ValueRetentionError> {
         (self.check)()?;
+        let result = match source.copy_source() {
+            CopySource::Scalar(bytes) => source.copy_scalar(&self.control, bytes)?,
+            CopySource::Buffer(buffer) => self.buffer(buffer).await?,
+            CopySource::Container => unreachable!("container has a copy frame"),
+        };
+        (self.check)()?;
+        Ok(result.into_owned_value())
+    }
+
+    async fn buffer(&mut self, buffer: Buffer<'_>) -> Result<Produced<Value>, ValueRetentionError> {
         let mut memory = self.control.empty_reservation();
-        let value = match source {
-            Value::Null => Value::Null,
-            Value::Void => Value::Void,
-            Value::Bool(value) => Value::Bool(*value),
-            Value::Int(value) => Value::Int(*value),
-            Value::TupleIdentifier(value) => Value::TupleIdentifier(*value),
-            Value::LogSequenceNumber(value) => Value::LogSequenceNumber(*value),
-            Value::Float(value) => Value::Float(*value),
-            Value::Temporal(value) => Value::Temporal(value.clone()),
-            Value::Str(text) | Value::FixedChar(text) | Value::Json(text) | Value::JsonB(text) => {
+        let value = match buffer {
+            Buffer::Text(text, construct) => {
                 let (text, charge) = self.text(text).await?.into_parts();
                 memory = self.control.combine(memory, charge);
-                match source {
-                    Value::Str(_) => Value::Str(text),
-                    Value::FixedChar(_) => Value::FixedChar(text),
-                    Value::Json(_) => Value::Json(text),
-                    Value::JsonB(_) => Value::JsonB(text),
-                    _ => unreachable!("text variant"),
-                }
+                construct(text)
             }
-            Value::Bytes(bytes) => {
+            Buffer::Bytes(bytes) => {
                 let (bytes, charge) = self.slice(bytes).await?.into_parts();
                 memory = self.control.combine(memory, charge);
                 Value::Bytes(bytes)
             }
-            Value::BitString(value) => {
+            Buffer::Bits(value) => {
                 self.grow(&mut memory, crate::BitStringValue::retained_header_bytes())?;
                 let (bytes, charge) = self.slice(value.as_bytes()).await?.into_parts();
                 memory = self.control.combine(memory, charge);
@@ -550,32 +623,14 @@ impl<C: FnMut() -> Result<(), ValueRetentionError>, W: Work> Copier<'_, C, W> {
                         .expect("copy preserves canonical packed bits"),
                 )
             }
-            Value::Decimal(value) => {
-                self.grow(&mut memory, value.retained_bytes())?;
-                Value::Decimal(value.clone())
-            }
-            Value::Extension(value) => Value::Extension(value.clone()),
-            Value::Datum(value) => {
-                self.grow(&mut memory, value.retained_bytes())?;
-                Value::Datum(value.clone())
-            }
-            Value::Enum(value) => {
-                self.grow(&mut memory, value.retained_bytes())?;
-                Value::Enum(value.clone())
-            }
-            Value::Array(_)
-            | Value::LegacyVector(_)
-            | Value::List(_)
-            | Value::Row(_)
-            | Value::Record(_)
-            | Value::Map(_) => {
-                unreachable!("container has a copy frame")
-            }
         };
-        let result = self.control.finish(OwnedValue::new(value), memory)?;
-        (self.check)()?;
-        Ok(result)
+        self.control.finish(value, memory)
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    static TRAVERSALS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]
