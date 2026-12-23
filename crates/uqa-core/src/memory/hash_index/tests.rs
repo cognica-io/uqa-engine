@@ -168,7 +168,7 @@ fn known_distinct_keys_admit_one_bucket_generation_and_preserve_replacements() {
     assert_eq!(budget.peak(), budget.used());
     assert!(budget.peak() < growing.peak());
     assert_eq!(reference.len(), index.len());
-    for (key, expected) in reference.iter() {
+    for (key, expected) in &reference {
         assert_eq!(index.get(key), Some(expected));
     }
     drop(index);
