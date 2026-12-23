@@ -125,7 +125,15 @@ impl<P: PredicateOutput> Context<'_, '_, P> {
             query = query.try_map_cte(index, self.storage, |body| self.plan(body))?;
         }
         let subqueries = match &query.root {
-            RelationalPlan::QueryBlock(block) => block.subqueries.len(),
+            RelationalPlan::QueryBlock(block) => {
+                let count = block.subqueries.len();
+                if let Some(path) =
+                    crate::plan_cost::choose_scan(block, self.statistics, self.work)?
+                {
+                    query = query.set_access(path, self.storage)?;
+                }
+                count
+            }
             RelationalPlan::Values { subqueries, .. } => subqueries.len(),
             RelationalPlan::SetOp { .. } => {
                 query = query.try_map_query_child(QueryChildSlot::Left, self.storage, |query| {

@@ -499,12 +499,14 @@ fn assert_extended_equal(actual: &ColumnStats, expected: &ColumnStats) {
     assert_eq!(actual.avg_width, expected.avg_width);
     assert_eq!(actual.inherited, expected.inherited);
     assert_eq!(actual.pg_stadistinct, expected.pg_stadistinct);
+    assert_eq!(actual.correlation, expected.correlation);
     let actual_local = actual.local_stats.as_deref().expect("local population");
     let expected_local = expected.local_stats.as_deref().unwrap();
     equal(actual_local, expected_local);
     assert_eq!(actual_local.avg_width, expected_local.avg_width);
     assert_eq!(actual_local.inherited, expected_local.inherited);
     assert_eq!(actual_local.pg_stadistinct, expected_local.pg_stadistinct);
+    assert_eq!(actual_local.correlation, expected_local.correlation);
 }
 
 #[test]
@@ -517,6 +519,7 @@ fn decoupled_table_extensions_round_trip_and_ignore_unknown_keys_and_stale_objec
         avg_width: Some(4),
         inherited: Some(false),
         pg_stadistinct: Some(-1.0),
+        correlation: Some(1.0),
         min_value: Some(Value::Int(1)),
         max_value: Some(Value::Int(2)),
         histogram: vec![Value::Int(1), Value::Int(2)],
@@ -530,6 +533,7 @@ fn decoupled_table_extensions_round_trip_and_ignore_unknown_keys_and_stale_objec
         avg_width: Some(12),
         inherited: Some(true),
         pg_stadistinct: Some(-0.833_333_3),
+        correlation: Some(-0.5),
         min_value: Some(Value::Int(1)),
         max_value: Some(Value::Int(30)),
         histogram: vec![Value::Int(2), Value::Int(10), Value::Int(30)],
@@ -684,6 +688,7 @@ fn index_extensions_restore_without_heap_columns_under_both_readers() {
                             distinct_count: 3,
                             avg_width: Some(4),
                             pg_stadistinct: Some(-1.0),
+                            correlation: Some(1.0),
                             inherited: Some(false),
                             histogram: vec![Value::Int(2), Value::Int(6), Value::Int(8)],
                             ..Default::default()
@@ -719,6 +724,7 @@ fn index_extensions_restore_without_heap_columns_under_both_readers() {
         );
         assert_eq!(stats.avg_width, Some(4));
         assert_eq!(stats.pg_stadistinct, Some(-1.0));
+        assert_eq!(stats.correlation, Some(1.0));
     }
     drop(controlled);
     assert_eq!(budget.used(), 0);

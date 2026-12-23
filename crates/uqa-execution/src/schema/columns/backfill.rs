@@ -22,6 +22,7 @@ pub trait ColumnBackfillState {
 }
 pub struct ColumnBackfillContext<'a> {
     pub rewrite: ColumnRewriteContext<'a>,
+    pub memory: &'a dyn crate::query::runtime::QueryMemorySettings,
     pub state: &'a dyn ColumnBackfillState,
     pub volatility: &'a dyn VolatilityCatalog,
     pub input_types: &'a dyn FunctionTypeResolver,
@@ -79,7 +80,12 @@ pub fn backfill_added_column(
     default_expr: Option<&uqa_sql::ast::Expr>,
     not_null: bool,
 ) -> Result<Option<Value>, SQLError> {
-    let doc_ids = context.rewrite.reads.live_table_doc_ids(table)?;
+    let doc_ids = crate::mutation::candidate_ids::CandidateIds::from_live_heap(
+        context.rewrite.reads,
+        table,
+        context.memory.work_mem_bytes()?,
+        context.rewrite.cancellation,
+    )?;
     let Some(default_expr) = default_expr else {
         if not_null && !doc_ids.is_empty() {
             return Err(null_values(table, column));
@@ -96,7 +102,8 @@ pub fn backfill_added_column(
         &lowered.scalar,
     );
     if volatile {
-        for doc_id in doc_ids {
+        for row in doc_ids.read_rows()? {
+            let (_, doc_id) = row?;
             let value = context.evaluate_default(table, column, Some(default_expr))?;
             if not_null && value == Value::Null {
                 return Err(null_values(table, column));
@@ -128,7 +135,8 @@ pub fn backfill_added_column(
         }
         Some(_) | None => None,
     };
-    for doc_id in doc_ids {
+    for row in doc_ids.read_rows()? {
+        let (_, doc_id) = row?;
         let mut updates: BTreeMap<String, Value> = BTreeMap::new();
         updates.insert(column.to_string(), default_value.clone());
         let mut vectors: RowUpdateVectors = BTreeMap::new();

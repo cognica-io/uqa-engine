@@ -45,11 +45,20 @@ pub use retained_store::{RetainedDocumentStore, RetainedDocumentStoreBuilder};
 /// Document field map. Keys are field names; values are dynamic.
 pub type Document = BTreeMap<FieldName, Value>;
 
+/// A sequential scan visits the current version. A bitmap produced by
+/// an index visits the root of a heap-only update chain on the same page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TupleScan {
+    Heap,
+    Index,
+}
+
 /// Storage-owned tuple metadata that must never share the user field namespace.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DocumentMetadata {
     xmin: Option<u32>,
     location: Option<TupleLocation>,
+    index_root: Option<std::num::NonZeroU16>,
     command_id: Option<u32>,
     xmax: Option<crate::mvcc::TupleXmax>,
 }
@@ -60,6 +69,7 @@ impl DocumentMetadata {
         Self {
             xmin: Some(xmin),
             location: None,
+            index_root: None,
             command_id: None,
             xmax: None,
         }
@@ -90,6 +100,7 @@ impl DocumentMetadata {
     pub const fn with_tuple_location(self, location: TupleLocation) -> Self {
         Self {
             location: Some(location),
+            index_root: None,
             ..self
         }
     }
@@ -97,6 +108,44 @@ impl DocumentMetadata {
     #[must_use]
     pub const fn tuple_location(self) -> Option<TupleLocation> {
         self.location
+    }
+
+    pub(crate) fn with_position_from(self, position: Self) -> Self {
+        Self {
+            location: position.location,
+            index_root: position.index_root,
+            ..self
+        }
+    }
+
+    /// Only a heap-only successor needs an explicit offset. All other
+    /// versions are themselves the target of any newly written index entry.
+    #[must_use]
+    pub fn index_root_offset(self) -> Option<u16> {
+        self.index_root.map(std::num::NonZeroU16::get)
+    }
+
+    pub fn with_index_root_offset(self, offset: u16) -> StorageBackendResult<Self> {
+        let index_root = std::num::NonZeroU16::new(offset)
+            .filter(|root| {
+                self.location
+                    .is_some_and(|current| root.get() < current.offset())
+            })
+            .ok_or_else(|| StorageBackendError::Other("invalid tuple index root offset".into()))?;
+        Ok(Self {
+            index_root: Some(index_root),
+            ..self
+        })
+    }
+
+    #[must_use]
+    pub fn scan_location(self, scan: TupleScan) -> Option<TupleLocation> {
+        match (scan, self.index_root) {
+            (TupleScan::Index, Some(root)) => {
+                TupleLocation::new(self.location?.block(), root.get())
+            }
+            _ => self.location,
+        }
     }
 
     /// The raw command word of this physical row version.
@@ -365,6 +414,24 @@ pub trait DocumentStore: Send + Sync {
             }
         }
         Ok(out)
+    }
+
+    /// Whether ascending document identities are known to visit this snapshot in
+    /// ascending physical tuple order. Unknown order requires inspecting headers.
+    fn ids_follow_tuple_order(&self) -> bool {
+        false
+    }
+
+    /// Read an address in this snapshot. Unlocated documents and absent
+    /// candidate keys have no address. Consumers still check visibility.
+    fn visible_tuple_location(
+        &self,
+        id: DocId,
+        scan: TupleScan,
+    ) -> StorageBackendResult<Option<TupleLocation>> {
+        Ok(self
+            .get_metadata(id)?
+            .and_then(|header| header.scan_location(scan)))
     }
 
     /// Read one tuple's storage metadata without exposing it as a field.

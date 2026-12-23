@@ -47,6 +47,24 @@ impl UpdatePlacement {
         }
     }
 
+    /// Heap-only updates leave all index entries pointing at the first
+    /// version on this page. An indexed input change starts a new chain.
+    pub fn position(
+        self,
+        previous: DocumentMetadata,
+        next: DocumentMetadata,
+    ) -> Result<DocumentMetadata, SQLError> {
+        if self != Self::HeapOnly {
+            return Ok(next);
+        }
+        let root = previous
+            .scan_location(uqa_storage::document_store::TupleScan::Index)
+            .ok_or_else(|| SQLError::Internal("heap-only update lacks an index root".into()))?;
+        next.with_index_root_offset(root.offset()).map_err(|error| {
+            crate::storage_errors::storage_error("retain the heap-only index root", &error)
+        })
+    }
+
     /// Direct replacements enter the heap without a staged SQL constraint check.
     /// Use the same index inputs and page decision as a staged replacement.
     pub fn replacement(
@@ -178,6 +196,10 @@ impl MutationStagingContext<'_> {
                 UpdatePlacement::between(header, metadata, || Ok(checks.inputs_unchanged(row)))
             })
             .transpose()?;
+        let metadata = match (update, previous) {
+            (Some(placement), Some((_, _, header))) => placement.position(header, metadata)?,
+            _ => metadata,
+        };
         self.commands
             .install_tuple(table, id, metadata, update, self.retirements)?;
         let rechecks = checks.validate(previous.map(|(id, _, _)| id), update, Some(id))?;
@@ -305,6 +327,7 @@ pub(crate) fn stage_rewrite_with_header(
         prepared.new_metadata,
         same_table.then_some((prepared.doc_id, &prepared.old_document, old_metadata)),
     )?;
+    prepared.new_metadata = row.metadata;
     check_view(prepared, destination_table, rewritten_doc_id)?;
     prepared.index_values = row.capture_index_values();
     if !same_table || rewritten_doc_id != prepared.doc_id {

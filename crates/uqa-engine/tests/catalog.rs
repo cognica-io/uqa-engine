@@ -46,6 +46,8 @@ mod foreign_user_mappings;
 mod function_sqlbody;
 #[path = "catalog/function_statistics.rs"]
 mod function_statistics;
+#[path = "catalog/heap_positions.rs"]
+mod heap_positions;
 #[path = "catalog/large_objects.rs"]
 mod large_objects;
 #[path = "catalog/legacy_type_names.rs"]

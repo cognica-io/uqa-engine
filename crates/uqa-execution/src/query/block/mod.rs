@@ -51,12 +51,14 @@ pub struct SingleRelation<'a> {
     pub qualifier: &'a str,
 }
 
+#[derive(Clone, Copy)]
 pub struct BoundSingleRelation<'a> {
     pub relation: SingleRelation<'a>,
     pub schema: &'a crate::RowSchema,
 }
 
 pub use execution::execute_query_block_output;
+pub(crate) use execution::relation_scan;
 
 fn run_select_without_from_output<'a, S: Clone + 'static>(
     context: &SourceContext<'a, S>,

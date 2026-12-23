@@ -142,6 +142,7 @@ pub struct CatalogColumnStatistic {
     pub avg_width: Option<i32>,
     pub inherited: bool,
     pub pg_stadistinct: Option<f32>,
+    pub correlation: Option<f32>,
     pub min_value: Option<Value>,
     pub max_value: Option<Value>,
     pub histogram: Vec<Value>,

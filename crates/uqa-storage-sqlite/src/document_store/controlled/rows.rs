@@ -74,7 +74,7 @@ fn read_legacy(
     control: &StorageReadControl,
 ) -> SQLiteResult<Option<RetainedStoredDocument>> {
     let mut statement = connection.prepare_cached(
-        "SELECT body, tuple_xmin, tuple_location, tuple_command_id FROM _documents WHERE table_name = ?1 AND doc_id = ?2",
+        "SELECT body, tuple_xmin, tuple_location, tuple_command_id, tuple_index_root FROM _documents WHERE table_name = ?1 AND doc_id = ?2",
     )?;
     let mut rows = statement.query(params![table, sqlite_doc_id(id)?])?;
     let Some(row) = rows.next()? else {
@@ -91,6 +91,7 @@ fn read_legacy(
         row.get_ref(1)?,
         row.get_ref(2)?,
         row.get_ref(3)?,
+        row.get_ref(4)?,
         table,
         id,
     )?;

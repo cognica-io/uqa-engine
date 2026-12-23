@@ -848,7 +848,7 @@ A primary key or unique constraint of a partitioned table must hold every column
 CREATE TABLE readings (sensor_id INTEGER, taken_on DATE, value NUMERIC, PRIMARY KEY (sensor_id, taken_on)) PARTITION BY RANGE (taken_on);
 ```
 
-Adding a key by column name or creating a unique index builds the index from existing rows. A repeated key reports `23505`, `could not create unique index "t_a_key"`, with the detail `Key (a)=(1) is duplicated.`; for a partitioned table the index named is that of the leaf partition holding the rows, and the leaves are built in partition order. The key reported is that of the first row, in the table's physical order, that repeats the key of an earlier row. `ALTER TABLE ... ADD PRIMARY KEY` verifies the NOT NULL constraints of the key's columns after it has built the index, so a repeated key is reported before a NULL, which reports `23502`, `column "a" of relation "t" contains null values`. `ATTACH PARTITION` builds the indexes of the attached table before it checks its rows against the partition constraint and the inherited foreign keys.
+Adding a key by column name or creating a unique index builds the index from existing rows. A repeated key reports `23505`, `could not create unique index "t_a_key"`, with the detail `Key (a)=(1) is duplicated.` For a partitioned table, the error names the index of the leaf containing the rows. The build processes leaves in partition order. The B-tree build reports the first equal pair it compares, using the spelling of the left operand. This can differ from the first repetition in heap order when sorting an unordered input. A row with a NULL key field participates in sorting and can violate uniqueness only with `NULLS NOT DISTINCT`. `ALTER TABLE ... ADD PRIMARY KEY` verifies the NOT NULL constraints of the key's columns after it has built the index, so a repeated key is reported before a NULL, which reports `23502`, `column "a" of relation "t" contains null values`. `ATTACH PARTITION` builds the indexes of the attached table before it checks its rows against the partition constraint and the inherited foreign keys.
 
 ### Defer a key check
 
@@ -1449,12 +1449,13 @@ For UQA document tables without declared columns, plain index fields and include
 
 `INCLUDE (column, ...)` names columns that a B-tree index carries beside its key, as in PostgreSQL. They take no part in ordering, uniqueness or search, may repeat, and may also be key columns. Other access methods reject them with `0A000`, as do an expression and a virtual generated column. An index holds the stored value of every plain key column and every included column for each row, including rows outside a partial index's predicate.
 
-A query over one table whose predicate selects rows through an index, and whose referenced columns are all held by the table's indexes, is answered from the index entries without reading the rows, as PostgreSQL's index-only scan does. Key columns alone are enough, and the columns may come from different indexes of the table. A row-locking query, a query that references a column no index holds, a virtual generated column or `xmin`, and a query on a transaction snapshot other than the session's current table state read the rows; the results are the same either way. `SET enable_indexonlyscan = off` turns index-only reads off for the session, with PostgreSQL's setting name, Boolean values and `pg_settings` row.
+For a single-table query that uses an index to select rows, UQA can read directly from index entries if the indexes contain all required columns. The columns can come from different indexes on the same table. `EXPLAIN` calls the plan an `Index Only Scan` only when the selected index itself covers the read and the scan can use that projection. A row lock, a virtual generated column, `xmin`, an uncovered column or a different transaction snapshot requires reading the row. A reader also fetches the row when the selected entries cannot supply the values, for example immediately after reopening a persistent database with a cold value index. `SET enable_indexonlyscan = off` disables index-only reads for the session. The query returns the same values in each case.
 
 ```sql execute
 CREATE TABLE covered_orders (order_id integer PRIMARY KEY, account_id integer, state text, total numeric(10, 2));
 CREATE INDEX covered_orders_account ON covered_orders (account_id) INCLUDE (total);
 INSERT INTO covered_orders VALUES (1, 7, 'open', 12.50), (2, 7, 'paid', 30.00), (3, 8, 'open', 4.25);
+EXPLAIN (COSTS OFF) SELECT total FROM covered_orders WHERE account_id = 7;
 SELECT sum(total) AS account_total FROM covered_orders WHERE account_id = 7;
 SELECT pg_get_indexdef('covered_orders_account'::regclass) AS definition;
 SET enable_indexonlyscan = off;

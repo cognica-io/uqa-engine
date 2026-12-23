@@ -20,6 +20,13 @@ struct IdentitySource {
 }
 
 impl DocumentStore for IdentitySource {
+    fn get_metadata(
+        &self,
+        id: DocId,
+    ) -> StorageBackendResult<Option<uqa_storage::DocumentMetadata>> {
+        Ok((id <= self.count).then(uqa_storage::DocumentMetadata::default))
+    }
+
     fn put_stored(&mut self, _: DocId, _: StoredDocument) -> StorageBackendResult<()> {
         panic!("write")
     }

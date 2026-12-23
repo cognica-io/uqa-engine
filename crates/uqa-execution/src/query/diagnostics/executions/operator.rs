@@ -29,10 +29,33 @@ impl QueryDiagnostics {
         let (input, instance) = OperatorBuild::run(input, |_| {
             self.instance(kind, size_of::<ObservedOperator<'_>>())
         })?;
-        Ok(match instance {
-            Some(instance) => Box::new(ObservedOperator { input, instance }),
-            None => input,
-        })
+        Ok(observed(input, instance))
+    }
+
+    /// Admit the instance before constructing a deferred index reader so the
+    /// reader and its operator report to the same invocation and execution ID.
+    pub(crate) fn observe_index_projection<'a>(
+        &'a self,
+        build: impl FnOnce(
+            Option<super::IndexProjection>,
+        ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError>,
+    ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
+        let instance = self.instance(
+            super::ExecutionKind::IndexProjection,
+            size_of::<ObservedOperator<'_>>(),
+        )?;
+        let input = build(instance.as_ref().map(Instance::index_projection))?;
+        Ok(observed(input, instance))
+    }
+}
+
+fn observed<'a>(
+    input: Box<dyn PhysicalOperator + 'a>,
+    instance: Option<Instance<'a>>,
+) -> Box<dyn PhysicalOperator + 'a> {
+    match instance {
+        Some(instance) => Box::new(ObservedOperator { input, instance }),
+        None => input,
     }
 }
 

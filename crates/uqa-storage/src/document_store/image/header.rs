@@ -15,12 +15,15 @@ use std::mem::size_of;
 use uqa_core::{image_io::AsyncImageInput, TupleIdentifierBytes};
 
 const PREFIX: usize = MAGIC.len() + 1;
-const MAX_PAYLOAD: usize =
-    2 * size_of::<u32>() + size_of::<TupleIdentifierBytes>() + TupleXmax::ENCODED_LEN;
+const MAX_PAYLOAD: usize = 2 * size_of::<u32>()
+    + size_of::<TupleIdentifierBytes>()
+    + TupleXmax::ENCODED_LEN
+    + size_of::<u16>();
 const XMIN: u8 = 1;
 const LOCATION: u8 = 1 << 1;
 const COMMAND: u8 = 1 << 2;
 const XMAX: u8 = 1 << 3;
+const INDEX_ROOT: u8 = 1 << 4;
 
 /// The versioned metadata prefix of an evaluated document, without its field map.
 pub struct DocumentImageHeader {
@@ -39,7 +42,9 @@ impl From<DocumentMetadata> for DocumentImageHeader {
             length: PREFIX,
         };
         let mut flags = if xmin.is_some() { XMIN } else { 0 };
-        let magic = if command.is_some() || xmax.is_some() {
+        let root = metadata.index_root_offset();
+        let magic = if command.is_some() || xmax.is_some() || root.is_some() {
+            flags |= u8::from(root.is_some()) * INDEX_ROOT;
             flags |= u8::from(command.is_some()) * COMMAND;
             flags |= u8::from(location.is_some()) * LOCATION;
             flags |= u8::from(xmax.is_some()) * XMAX;
@@ -56,6 +61,9 @@ impl From<DocumentMetadata> for DocumentImageHeader {
         }
         if let Some(location) = location {
             header.append(&location.to_le_bytes());
+        }
+        if let Some(root) = root {
+            header.append(&root.to_le_bytes());
         }
         if let Some(xmax) = xmax {
             header.append(&xmax.to_le_bytes());
@@ -118,8 +126,8 @@ impl HeaderFields {
     fn from_prefix(prefix: &[u8; PREFIX]) -> StorageBackendResult<Self> {
         let flags = prefix[MAGIC.len()];
         if &prefix[..MAGIC.len()] == HEADER_MAGIC
-            && flags & (COMMAND | XMAX) != 0
-            && flags & !(XMIN | LOCATION | COMMAND | XMAX) == 0
+            && flags & (COMMAND | XMAX | INDEX_ROOT) != 0
+            && flags & !(XMIN | LOCATION | COMMAND | XMAX | INDEX_ROOT) == 0
         {
             return Ok(Self(flags));
         }
@@ -137,6 +145,7 @@ impl HeaderFields {
     fn width(&self) -> usize {
         (usize::from(self.has(XMIN)) + usize::from(self.has(COMMAND))) * size_of::<u32>()
             + usize::from(self.has(LOCATION)) * size_of::<TupleIdentifierBytes>()
+            + usize::from(self.has(INDEX_ROOT)) * size_of::<u16>()
             + usize::from(self.has(XMAX)) * TupleXmax::ENCODED_LEN
     }
 
@@ -158,6 +167,17 @@ impl HeaderFields {
             let location = TupleLocation::from_le_bytes(*bytes)
                 .ok_or_else(|| invalid("invalid document tuple location"))?;
             (metadata.with_tuple_location(location), rest)
+        } else {
+            (metadata, rest)
+        };
+        let (metadata, rest) = if self.has(INDEX_ROOT) {
+            let (offset, rest) = rest
+                .split_first_chunk()
+                .expect("validated index root width");
+            (
+                metadata.with_index_root_offset(u16::from_le_bytes(*offset))?,
+                rest,
+            )
         } else {
             (metadata, rest)
         };

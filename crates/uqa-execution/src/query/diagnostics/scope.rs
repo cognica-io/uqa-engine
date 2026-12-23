@@ -149,34 +149,7 @@ impl QueryDiagnostics {
     }
 
     pub fn capture(&self) -> Option<CapturedDiagnostics> {
-        CURRENT.with(|current| {
-            let current = current.borrow();
-            let mut binding = current.as_ref();
-            while let Some(selected) = binding {
-                if Arc::ptr_eq(&selected.identity, &self.identity) {
-                    return selected
-                        .collector
-                        .is_active()
-                        .then(|| Arc::clone(&selected.collector));
-                }
-                binding = selected.previous.as_ref();
-            }
-            REQUEST.with(|request| {
-                if let Some(request) = request
-                    .borrow()
-                    .as_ref()
-                    .filter(|request| Arc::ptr_eq(&request.identity, &self.identity))
-                {
-                    return request
-                        .collector
-                        .clone()
-                        .filter(|collector| collector.is_active());
-                }
-                self.inherited
-                    .clone()
-                    .filter(|collector| collector.is_active())
-            })
-        })
+        active_collector(&self.identity, self.inherited.as_ref())
     }
 
     /// Bind inherited worker state before executing expressions or host callbacks.
@@ -347,4 +320,57 @@ impl Drop for CapturedScope {
             current.clone_from(&self.binding.previous);
         });
     }
+}
+
+/// A retained source follows the active request across FETCH and worker boundaries.
+pub(super) struct InvocationSource {
+    identity: Arc<SessionIdentity>,
+    inherited: Option<CapturedDiagnostics>,
+}
+
+impl QueryDiagnostics {
+    pub(super) fn invocation_source(&self) -> InvocationSource {
+        InvocationSource {
+            identity: Arc::clone(&self.identity),
+            inherited: self.capture(),
+        }
+    }
+}
+
+impl InvocationSource {
+    pub(super) fn capture(&self) -> Option<CapturedDiagnostics> {
+        active_collector(&self.identity, self.inherited.as_ref())
+    }
+}
+
+fn active_collector(
+    identity: &Arc<SessionIdentity>,
+    inherited: Option<&CapturedDiagnostics>,
+) -> Option<CapturedDiagnostics> {
+    CURRENT.with(|current| {
+        let current = current.borrow();
+        let mut binding = current.as_ref();
+        while let Some(selected) = binding {
+            if Arc::ptr_eq(&selected.identity, identity) {
+                return selected
+                    .collector
+                    .is_active()
+                    .then(|| Arc::clone(&selected.collector));
+            }
+            binding = selected.previous.as_ref();
+        }
+        REQUEST.with(|request| {
+            if let Some(request) = request
+                .borrow()
+                .as_ref()
+                .filter(|request| Arc::ptr_eq(&request.identity, identity))
+            {
+                return request
+                    .collector
+                    .clone()
+                    .filter(|collector| collector.is_active());
+            }
+            inherited.filter(|collector| collector.is_active()).cloned()
+        })
+    })
 }

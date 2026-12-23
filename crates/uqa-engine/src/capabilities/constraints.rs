@@ -98,6 +98,13 @@ impl MutationRead for Engine {
     fn live_table_doc_ids(&self, table: &str) -> Result<Vec<DocId>, SQLError> {
         Engine::live_table_doc_ids(self, table)
     }
+    fn live_heap_source(
+        &self,
+        table: &str,
+    ) -> Result<Option<std::sync::Arc<dyn uqa_execution::query::table_read::TableRead>>, SQLError>
+    {
+        Ok(Some(self.require_table(table)?))
+    }
     fn live_table_doc_id_page(
         &self,
         table: &str,

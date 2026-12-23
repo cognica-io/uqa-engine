@@ -344,14 +344,11 @@ fn find_conflict_by_comparison(
     // A probe would compare the excluded row with its own key before applying its identity filter. Only other visible rows participate in this uniqueness check; rewrite validation separately compares any retained old index entry.
     let production = context.indexes.index_key_control()?;
     let equality = IndexEquality::for_key(key, context.values, production.control())?;
-    let ids = crate::mutation::candidate_ids::CandidateIds::from_pages(
+    let ids = crate::mutation::candidate_ids::CandidateIds::from_live_heap(
+        context.reads,
+        table,
         context.memory.work_mem_bytes()?,
         context.cancellation,
-        |after, limit, control| {
-            context
-                .reads
-                .live_table_doc_id_page(table, after, limit, control)
-        },
     )?;
     for row in ids.read_rows()? {
         let (_, id) = row?;

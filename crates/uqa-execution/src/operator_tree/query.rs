@@ -92,17 +92,14 @@ impl<'a> RetrievalQueryContext<'a> {
         Ok(Some(posting_list_to_scored(&pl)))
     }
 
-    pub fn prepare_accelerated<'b>(
+    /// Lower and select an access tree without running its posting producers.
+    pub fn plan_accelerated(
         &self,
-        table: &'b str,
-        signal_table: &'b str,
+        table: &str,
         where_expr: Option<&ScalarExpr>,
-        params: &'b [SQLParam],
+        params: &[SQLParam],
         output: RetrievalOutput,
-    ) -> Result<Option<crate::query::scored_input::ScoredEntriesProducer<'b>>, SQLError>
-    where
-        'a: 'b,
-    {
+    ) -> Result<Option<OperatorTree>, SQLError> {
         let Some(expression) = where_expr else {
             return Ok(None);
         };
@@ -110,20 +107,32 @@ impl<'a> RetrievalQueryContext<'a> {
             return Ok(None);
         };
         let tree = tree_for_output(tree, output);
-        let Some(optimized) = self.planner.accelerated_tree(table, expression, tree)? else {
-            return Ok(None);
-        };
+        self.planner.accelerated_tree(table, expression, tree)
+    }
+
+    /// Defer execution of the exact tree selected by `plan_accelerated`.
+    pub fn accelerated_entries<'b>(
+        &self,
+        table: &'b str,
+        signal_table: &'b str,
+        optimized: OperatorTree,
+        params: &'b [SQLParam],
+        output: RetrievalOutput,
+    ) -> crate::query::scored_input::ScoredEntriesProducer<'b>
+    where
+        'a: 'b,
+    {
         let trees = self.trees;
-        Ok(Some(Box::new(move || {
+        Box::new(move || {
             execute_preoptimized_scored_entries(
                 &trees,
                 table,
                 signal_table,
                 params,
                 &optimized,
-                output.top_k().is_none(),
+                output,
             )
-        })))
+        })
     }
 
     /// Preserve the ordinary predicate's lowering and optimizer boundary while retaining complete text scores in bounded storage.

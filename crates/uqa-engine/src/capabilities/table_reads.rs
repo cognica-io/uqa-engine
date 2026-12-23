@@ -158,6 +158,39 @@ impl QueryTableAccess for Engine {
         self.require_query_table(name)
             .map(|table| table as std::sync::Arc<dyn TableRead>)
     }
+    fn index_projection(
+        &self,
+        table: &str,
+        definition: &uqa_execution::catalog::CatalogTableSnapshot,
+        index: uqa_execution::query::table_read::ScanIndex<'_>,
+        fields: &[String],
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Option<uqa_execution::query::table_read::IndexProjection>, SQLError> {
+        use uqa_execution::query::table_read::ScanIndex;
+        let relation;
+        let key = match index {
+            ScanIndex::Catalog(name) => {
+                let Some(selected) =
+                    self.try_resolve_catalog_index_relation(name)
+                        .map_err(|error| {
+                            uqa_execution::storage_errors::storage_error(
+                                "resolve selected index",
+                                &error,
+                            )
+                        })?
+                else {
+                    return Ok(None);
+                };
+                relation = selected;
+                ScanIndex::Catalog(&relation.name)
+            }
+            ScanIndex::Field(field) => ScanIndex::Field(field),
+        };
+        let declarations = self.physical_index_definitions().map_err(|error| {
+            uqa_execution::storage_errors::storage_error("resolve index scan", &error)
+        })?;
+        declarations.scan_projection(table, definition, key, fields, control)
+    }
     fn index_holds_fields(
         &self,
         name: &str,
