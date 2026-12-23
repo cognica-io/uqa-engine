@@ -61,7 +61,18 @@ fn literal_operands_preserve_nested_ownership_memory_refusal_and_cancellation() 
         ScalarOperand::Owned(_)
     ));
     let text = Value::Str("admitted bytes".into());
+    let constant = uqa_sql::ir::RetainedConstantValue::from_produced(
+        control.copy_value(&text).unwrap(),
+        &control,
+    )
+    .unwrap();
     for expr in [
+        ScalarExpr::RetainedLiteral(uqa_sql::ir::RetainedScalarLiteral::new(
+            constant,
+            Some(ColumnType::Text),
+            Some("text".into()),
+            None,
+        )),
         ScalarExpr::Literal(text.clone()),
         ScalarExpr::TypedLiteral {
             collation_oid: None,

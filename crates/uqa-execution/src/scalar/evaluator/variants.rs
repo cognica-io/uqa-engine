@@ -169,6 +169,12 @@ pub(super) fn operand<'row: 'input, 'input>(
             {
                 return Ok(ScalarOperand::Borrowed(value));
             }
+            ScalarExpr::RetainedLiteral(literal) => {
+                if let Some(value) = literal.value.resident_value().filter(|v| v.is_leaf()) {
+                    uqa_sql::expr::check_statement_cancellation()?;
+                    return Ok(ScalarOperand::Borrowed(value));
+                }
+            }
             ScalarExpr::Column(_) | ScalarExpr::QualifiedColumn { .. } => {
                 if let Some(value) = context
                     .column_slot(expression)
