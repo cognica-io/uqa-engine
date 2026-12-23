@@ -320,3 +320,75 @@ fn trailing_identity_lookup_shares_complete_layouts_and_admits_new_slots() {
     );
     assert_eq!(budget.used(), 0);
 }
+
+#[test]
+fn join_system_names_and_conflicts_change_only_the_binding_namespace() {
+    use crate::schema::columns::SystemAttribute;
+    let token = CancellationToken::new();
+    let budget = MemoryBudget::new(1 << 20);
+    let control = ProductionControl::new(&budget, &token, &token);
+    let attribute = SystemAttribute::TupleLocation;
+    let name = attribute.name();
+    let ty = attribute.column_type();
+    {
+        let input = |alias: &str| {
+            RowSchema::with_column_metadata_with_control(
+                Some(alias),
+                [(alias, Some(&ColumnType::Integer), None)],
+                &control,
+            )
+            .unwrap()
+            .add_virtual_columns_with_control(
+                [(None, name, Some(ty)), (Some(alias), name, Some(ty))],
+                &control,
+            )
+            .unwrap()
+        };
+        let left = input("a");
+        let right = input("b");
+        let join = || {
+            RowSchema::join_with_control(&left, &right, std::iter::empty::<String>(), &control)
+                .unwrap()
+        };
+        for expose in [true, false] {
+            let fresh = join();
+            let layout = fresh.columns().as_ptr();
+            let result = fresh
+                .into_join_namespace_with_control(&left, &right, expose, &control)
+                .unwrap();
+            assert_eq!(result.columns().as_ptr(), layout);
+            assert_eq!(result.column_is_ambiguous(name), expose);
+            for alias in ["a", "b"] {
+                assert!(result.has_qualified_column(alias, name));
+            }
+            let shared = join();
+            let isolated = shared
+                .clone()
+                .into_join_namespace_with_control(&left, &right, expose, &control)
+                .unwrap();
+            assert_eq!(result, isolated);
+            assert_eq!(shared, join());
+        }
+        let visible = left.columns().as_ptr();
+        let layout = left
+            .add_conflicting_virtual_columns_with_control(
+                [("a", Some(ty)), ("new_field", Some(ty))],
+                &control,
+            )
+            .unwrap();
+        assert_eq!(layout.columns().as_ptr(), visible);
+        assert!(layout.column_is_ambiguous("a"));
+        assert!(!layout.column_is_ambiguous("new_field"));
+        assert!(layout.has_unqualified_column("new_field"));
+        let bytes = budget.used();
+        token.cancel();
+        assert!(matches!(
+            layout
+                .clone()
+                .add_conflicting_virtual_columns_with_control([("a", Some(ty))], &control),
+            Err(crate::SQLError::Cancelled(_))
+        ));
+        assert_eq!(budget.used(), bytes);
+    }
+    assert_eq!(budget.used(), 0);
+}

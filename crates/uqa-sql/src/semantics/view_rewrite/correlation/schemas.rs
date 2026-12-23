@@ -179,7 +179,7 @@ pub(super) fn outer_schema(
                     )
                 })
             });
-        outer = RowSchema::with_virtual_columns_with_control(&outer, columns, control)?;
+        outer = outer.add_virtual_columns_with_control(columns, control)?;
     }
     if let Some(source) = source {
         outer = RowSchema::join_with_control(&outer, source, std::iter::empty(), control)?;
