@@ -52,24 +52,12 @@ pub(crate) fn choose_scan(
     else {
         return Ok(None);
     };
-    let Some(predicate @ ScalarExpr::Binary { op, lhs, rhs }) = &block.r#where else {
+    let Some(predicate) = &block.r#where else {
         return Ok(None);
     };
-    if !matches!(
-        op.uncollated(),
-        BinaryOp::Equal
-            | BinaryOp::Greater
-            | BinaryOp::GreaterEqual
-            | BinaryOp::Less
-            | BinaryOp::LessEqual
-    ) || scalar_column(lhs).is_some() == scalar_column(rhs).is_some()
-    {
+    let Some((field, equality)) = comparison(predicate) else {
         return Ok(None);
-    }
-    let field = scalar_column(lhs)
-        .or_else(|| scalar_column(rhs))
-        .expect("one column");
-    let equality = matches!(op.uncollated(), BinaryOp::Equal);
+    };
     let ordered = !block.order_by.is_empty();
     if ordered
         && (equality || block.order_by.len() != 1 || !orders_by_field(block, field, control)?)
@@ -117,6 +105,43 @@ pub(crate) fn choose_scan(
     ))
 }
 
+fn comparison(predicate: &ScalarExpr) -> Option<(&str, bool)> {
+    let ScalarExpr::Binary { op, lhs, rhs } = predicate else {
+        return None;
+    };
+    let equality = match op.uncollated() {
+        BinaryOp::Equal => true,
+        BinaryOp::Greater | BinaryOp::GreaterEqual | BinaryOp::Less | BinaryOp::LessEqual => false,
+        _ => return None,
+    };
+    match (scalar_column(lhs), scalar_column(rhs)) {
+        (Some(field), None) | (None, Some(field)) => Some((field, equality)),
+        _ => None,
+    }
+}
+
+const CPU_TUPLE: f64 = 0.01;
+const CPU_OPERATOR: f64 = 0.0025;
+
+/// Heap work before any parent charges sorting, projection or a fractional LIMIT. Read current statistics when costing a retained plan.
+pub(super) fn sequential_work(
+    table: &str,
+    predicate: &ScalarExpr,
+    rows: u64,
+    statistics: &dyn SourceStatistics,
+) -> Result<Option<f64>, SQLError> {
+    let Some((field, _)) = comparison(predicate) else {
+        return Ok(None);
+    };
+    Ok(statistics
+        .heap_estimate(table, rows, field)?
+        .map(full_heap_work))
+}
+
+fn full_heap_work(heap: HeapEstimate) -> f64 {
+    heap.pages as f64 + heap.rows as f64 * (CPU_TUPLE + CPU_OPERATOR)
+}
+
 fn orders_by_field(
     block: &QueryBlockPlan,
     field: &str,
@@ -152,14 +177,12 @@ fn scan_path(
 ) -> Option<AccessPathPlan> {
     const DESCENT_COMPARISONS_PER_LEVEL: f64 = 50.0;
     const RANDOM_PAGE: f64 = 4.0;
-    const CPU_TUPLE: f64 = 0.01;
     const CPU_INDEX_TUPLE: f64 = 0.005;
-    const CPU_OPERATOR: f64 = 0.0025;
     let rows = heap.rows as f64;
     let pages = heap.pages as f64;
     let matches = (rows * selectivity).round().max(1.0);
     let fraction = (demand / matches).min(1.0);
-    let full_heap = pages + rows * (CPU_TUPLE + CPU_OPERATOR);
+    let full_heap = full_heap_work(heap);
     let heap_cost = if ordered {
         let sort_rows = matches.min(2.0 * demand).max(2.0);
         full_heap + matches * CPU_OPERATOR * (2.0 * sort_rows.log2() + 1.0)
@@ -233,6 +256,62 @@ mod tests {
         ));
         assert!(matches!(one(analyzed), Some(AccessPathPlan::Sequential)));
     }
+    #[test]
+    fn selected_sequential_estimates_use_the_same_page_and_tuple_charges_in_both_operand_orders() {
+        use crate::plan_cost::{PlanCostEstimator, RelationStats};
+        struct Sample(HeapEstimate);
+        impl SourceStatistics for Sample {
+            fn relation_statistics(&self, _: &str) -> Option<RelationStats> {
+                Some(RelationStats {
+                    row_count: self.0.rows,
+                    ..RelationStats::default()
+                })
+            }
+            fn heap_estimate(
+                &self,
+                _: &str,
+                rows: u64,
+                field: &str,
+            ) -> Result<Option<HeapEstimate>, SQLError> {
+                assert_eq!(field, "k");
+                assert_eq!(rows, self.0.rows);
+                Ok(Some(self.0))
+            }
+        }
+        let columns = [ColumnDef::nullable("k", ColumnType::Integer)];
+        for (rows, pages) in [(80, 1), (256, 2)] {
+            let heap =
+                HeapEstimate::from_columns(&columns, rows, Some((rows, pages)), "k").unwrap();
+            assert!(matches!(
+                scan_path(heap, 1.0 / rows as f64, f64::INFINITY, false, 0.0),
+                Some(AccessPathPlan::Sequential)
+            ));
+            let statistics = Sample(heap);
+            let estimator = PlanCostEstimator::new(&statistics);
+            for (lhs, rhs) in [
+                (
+                    ScalarExpr::Column("k".into()),
+                    ScalarExpr::Literal(uqa_core::Value::Int(42)),
+                ),
+                (
+                    ScalarExpr::Literal(uqa_core::Value::Int(42)),
+                    ScalarExpr::Column("k".into()),
+                ),
+            ] {
+                let predicate = ScalarExpr::Binary {
+                    op: BinaryOp::Equal,
+                    lhs: Box::new(lhs),
+                    rhs: Box::new(rhs),
+                };
+                let cost = estimator
+                    .table_path("items", Some(&predicate), false)
+                    .unwrap();
+                assert_eq!(cost.execution, full_heap_work(heap));
+                assert_eq!(cost.startup, 0.0);
+            }
+        }
+    }
+
     #[test]
     fn new_pages_use_the_measured_density_until_analysis() {
         let columns = ["id", "v", "k"].map(|name| ColumnDef::nullable(name, ColumnType::Integer));

@@ -75,6 +75,19 @@ impl DocumentStore for ProjectionRecordingStore {
             .for_each_fields_multi_ref_with_presence(doc_ids, fields, visitor)
     }
 
+    fn ids_follow_tuple_order(&self) -> bool {
+        self.inner.ids_follow_tuple_order()
+    }
+
+    fn next_doc_ids_controlled(
+        &self,
+        after: Option<DocId>,
+        limit: usize,
+        control: &uqa_storage::read_control::StorageReadControl,
+    ) -> StorageBackendResult<uqa_core::memory::BudgetedVec<DocId>> {
+        self.inner.next_doc_ids_controlled(after, limit, control)
+    }
+
     fn doc_ids(&self) -> StorageBackendResult<Vec<DocId>> {
         self.inner.doc_ids()
     }
