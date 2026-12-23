@@ -16,10 +16,16 @@ pub(super) fn run(engine: &Engine, sql: &str) -> uqa_sql::SQLResult {
 }
 
 pub(super) fn create(engine: &Engine) {
+    create_empty(engine);
+    populate(engine);
+}
+pub(super) fn create_empty(engine: &Engine) {
     run(
         engine,
         "CREATE TABLE covered (id integer PRIMARY KEY, a integer, b text, c integer)",
     );
+}
+pub(super) fn populate(engine: &Engine) {
     run(
         engine,
         "INSERT INTO covered SELECT g, g % 10, 'b' || g, g * 2 FROM generate_series(1, 40) AS g",

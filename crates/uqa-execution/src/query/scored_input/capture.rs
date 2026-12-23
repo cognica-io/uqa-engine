@@ -97,6 +97,24 @@ impl CapturedScoredEntries {
         self
     }
 
+    /// Bind the complete candidate count before an upper LIMIT or a residual
+    /// filter can reduce the heap visits. Combined bitmaps already own their inputs.
+    pub(crate) fn bind_bitmap(&mut self) -> Result<(), SQLError> {
+        use crate::cumulative::access::{BitmapInputs, ScanIndex, ScanSource};
+        if matches!(
+            self.access,
+            ScanSource::Index {
+                key: ScanIndex::Catalog(_),
+                ..
+            }
+        ) {
+            let mut inputs = BitmapInputs::default();
+            inputs.include(&self.access, self.estimated_cardinality())?;
+            self.access = inputs.source();
+        }
+        Ok(())
+    }
+
     pub(crate) fn into_postings(self) -> Result<uqa_core::PostingList, SQLError> {
         self.map(|entry| {
             entry.map(|e| {

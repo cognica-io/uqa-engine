@@ -127,9 +127,10 @@ impl<P: PredicateOutput> Context<'_, '_, P> {
         let subqueries = match &query.root {
             RelationalPlan::QueryBlock(block) => {
                 let count = block.subqueries.len();
-                if crate::plan_cost::prefer_heap_prefix(block, self.statistics, self.work)? {
-                    query = query
-                        .set_access(uqa_sql::plan::AccessPathPlan::Sequential, self.storage)?;
+                if let Some(path) =
+                    crate::plan_cost::choose_scan(block, self.statistics, self.work)?
+                {
+                    query = query.set_access(path, self.storage)?;
                 }
                 count
             }

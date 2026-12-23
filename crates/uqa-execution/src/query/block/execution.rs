@@ -585,19 +585,42 @@ pub(crate) fn relation_scan<S: Clone + Send + Sync + 'static>(
     else {
         return Ok(None);
     };
-    let condition = crate::catalog::projection::scan_condition(
+    let expressions = crate::catalog::projection::ScanExpressions::new(
         context.ctes.functions,
         &catalog,
         &resolution,
-        stmt,
         crate::catalog::projection::ScanSource {
             canonical: &local.canonical,
             qualifier: local.qualifier,
             definition: local.definition,
         },
         verbose,
-    )?;
+    );
+    let condition = expressions.condition(stmt)?;
+    let mut sort_keys = uqa_core::memory::ProductionVec::new(*control);
+    if !stmt.order_by.is_empty()
+        && matches!(stmt.compute, uqa_sql::plan::ComputePlan::Project)
+        && !stmt.distinct
+        && !matches!(
+            access,
+            uqa_sql::result::explain::ScanAccess::Index { ordered: true, .. }
+        )
+    {
+        crate::query::statement::directional_support::visit_sort_keys(
+            context.ctes.routines,
+            stmt,
+            params,
+            &scope,
+            *control,
+            |term, expr| {
+                let key = expressions.sort_key(stmt, term, expr)?;
+                sort_keys.push_produced(control.copy_text(&key)?)?;
+                Ok(())
+            },
+        )?;
+    }
     Ok(Some(uqa_sql::result::explain::RelationScan {
+        sort_keys: sort_keys.finish()?,
         relation: control.copy_text(&local.identity.name)?,
         schema: control.copy_text(&local.identity.schema)?,
         alias: control.copy_text(local.qualifier)?,
@@ -621,7 +644,7 @@ fn selected_access<S: Clone + Send + Sync + 'static>(
     use super::{context::RetrievalOutput, table, AccessPathPlan, BoundSingleRelation};
     use uqa_sql::result::explain::ScanAccess;
     let table = local.canonical.as_str();
-    let tree = if matches!(stmt.access, AccessPathPlan::OperatorTree { .. }) {
+    let tree = if stmt.access.uses_operator_tree() {
         context.relation_retrieval.plan_accelerated(
             table,
             stmt.r#where.as_ref(),
@@ -639,9 +662,6 @@ fn selected_access<S: Clone + Send + Sync + 'static>(
     };
     let reads = context.scans.tables;
     let traversal = access.traversal(context, stmt, params, ctes, schema, local.definition)?;
-    let Some(name) = reads.value_index_name(table, local.definition, access.key, control)? else {
-        return Ok(None);
-    };
     let table_state = reads.table(table)?;
     let relation = SingleRelation {
         reference_name: &local.identity.name,
@@ -656,24 +676,28 @@ fn selected_access<S: Clone + Send + Sync + 'static>(
         local.definition,
         None,
     )?;
-    let index_only = table::can_project_index(
-        reads,
-        table,
-        &table_state,
-        &fields,
-        ctes.lock_identities.emit,
-    )?;
+    let Some(index) =
+        reads.index_projection(table, local.definition, access.key, &fields, control)?
+    else {
+        return Ok(None);
+    };
+    if matches!(stmt.access, AccessPathPlan::Bitmap) {
+        return Ok(Some(ScanAccess::Bitmap { name: index.name }));
+    }
     let ordered = traversal == table::IndexTraversal::Ordered
         && table::identities_follow_keys(table_state.as_ref())?;
-    Ok(Some(
-        if !index_only && !ordered && traversal != table::IndexTraversal::Point {
-            ScanAccess::Bitmap { name }
-        } else {
-            ScanAccess::Index {
-                name,
-                index_only,
-                ordered,
-            }
-        },
-    ))
+    let index_only = index.covers
+        && table::can_project_index(
+            reads,
+            table,
+            &table_state,
+            &fields,
+            ctes.lock_identities.emit,
+        )?;
+    Ok(Some(ScanAccess::Index {
+        name: index.name,
+        index_only,
+        ordered,
+        direction: crate::PhysicalScanDirection::default(),
+    }))
 }

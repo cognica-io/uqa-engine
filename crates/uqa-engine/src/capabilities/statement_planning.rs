@@ -308,6 +308,7 @@ impl PlannerStatisticsCatalog for Engine {
         &self,
         table: &str,
         current: u64,
+        field: &str,
     ) -> Result<Option<uqa_planner::cardinality::HeapEstimate>, SQLError> {
         let Some(state) = self
             .try_query_table(table)
@@ -322,7 +323,8 @@ impl PlannerStatisticsCatalog for Engine {
             &state.columns.snapshot(),
             current,
             measured,
-        )))
+            field,
+        )?))
     }
     fn table_row_count(&self, table: &str) -> Result<u64, SQLError> {
         self.table_row_estimate(table)

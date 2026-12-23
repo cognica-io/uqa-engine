@@ -328,6 +328,23 @@ mod tests {
     }
 }
 
+/// Direction of a planned scan or a scrollable query request.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PhysicalScanDirection {
+    #[default]
+    Forward,
+    Backward,
+}
+
+impl PhysicalScanDirection {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Forward => "Forward",
+            Self::Backward => "Backward",
+        }
+    }
+}
+
 pub mod completion;
 pub mod explain;
 pub mod vector;

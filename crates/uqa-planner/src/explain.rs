@@ -182,7 +182,7 @@ fn plan_text(
             Some(scan) => {
                 let mut output = ProductionString::new(control);
                 for (depth, parent) in scans::parents(body, scan).enumerate() {
-                    output.push_str(parent)?;
+                    parent.write_text(&mut output, scan, depth)?;
                     output.push_str("\n")?;
                     for _ in 0..depth {
                         output.push_str("      ")?;

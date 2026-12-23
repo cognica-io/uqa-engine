@@ -8,6 +8,7 @@
 
 use super::driver::{context::PhysicalDriverContext, PhysicalRetrievalDriver};
 use super::{OperatorOutput, PlanExecutor};
+use crate::query::block::context::RetrievalOutput;
 use uqa_core::PostingList;
 use uqa_operators::{OperatorTree, TextScoringMode};
 use uqa_sql::{SQLError, SQLParam};
@@ -100,7 +101,14 @@ pub(super) fn execute_captured_tree(
 ) -> DriverResult<crate::query::scored_input::ProducedScoredEntries> {
     validate_text_top_k_placement(tree)?;
     let optimized = context.optimizer.optimize(table, tree)?;
-    capture_scored_entries(context, table, table, params, &optimized, true)
+    execute_preoptimized_scored_entries(
+        context,
+        table,
+        table,
+        params,
+        &optimized,
+        RetrievalOutput::CompleteScores,
+    )
 }
 
 /// Consume complete retrieval into its bounded SQL input owner when its score-only tree has direct cursors.
@@ -110,29 +118,14 @@ pub(super) fn execute_preoptimized_scored_entries(
     signal_table: &str,
     params: &[SQLParam],
     tree: &OperatorTree,
-    capture_complete_scores: bool,
-) -> DriverResult<crate::query::scored_input::ProducedScoredEntries> {
-    capture_scored_entries(
-        context,
-        table,
-        signal_table,
-        params,
-        tree,
-        capture_complete_scores,
-    )
-}
-
-fn capture_scored_entries(
-    context: &TreeExecutionContext<'_>,
-    table: &str,
-    signal_table: &str,
-    params: &[SQLParam],
-    tree: &OperatorTree,
-    capture_complete_scores: bool,
+    output: RetrievalOutput,
 ) -> DriverResult<crate::query::scored_input::ProducedScoredEntries> {
     let driver = context.physical_driver(table, signal_table, params, tree)?;
-    if capture_complete_scores {
-        if let Some(entries) = driver.capture_scored_input(tree)? {
+    if output.top_k().is_none() {
+        if let Some(mut entries) = driver.capture_scored_input(tree)? {
+            if output == RetrievalOutput::Bitmap {
+                entries.bind_bitmap()?;
+            }
             // Access paths for a deferred filter become known only after capture.
             let statistics = match &entries.access {
                 crate::cumulative::access::ScanSource::Direct => {

@@ -181,8 +181,10 @@ fn check_access(expected: &serde_json::Value, plan: &serde_json::Value, sql: &st
         "Alias",
         "Schema",
         "Index Name",
+        "Scan Direction",
         "Index Cond",
         "Recheck Cond",
+        "Sort Key",
         "Filter",
         "Parent Relationship",
     ] {
@@ -211,8 +213,31 @@ fn explain_access_matches_postgresql(#[case] provider: Provider) {
     .unwrap();
     let directory = tempfile::tempdir().unwrap();
     let engine = provider.open(&directory.path().join("access.db"));
+    engine.drive_statistics_manually();
     for case in reference["cases"].as_array().unwrap() {
         let sql = case["sql"].as_str().unwrap();
+        if let Some(rows) = case.get("index_counters") {
+            let result = engine.sql(sql, &[]).unwrap();
+            let expected = rows.as_array().unwrap();
+            assert_eq!(result.rows.len(), expected.len(), "{sql}");
+            for (record, row) in result.rows.iter().zip(expected) {
+                assert_eq!(
+                    record["indexrelname"],
+                    Value::Str(row[0].as_str().unwrap().into())
+                );
+                for (i, field) in ["idx_scan", "idx_tup_read", "idx_tup_fetch"]
+                    .iter()
+                    .enumerate()
+                {
+                    assert_eq!(
+                        record[*field],
+                        Value::Int(row[i + 1].as_i64().unwrap()),
+                        "{record:?}"
+                    );
+                }
+            }
+            continue;
+        }
         let Some(expected) = case.get("plan") else {
             engine
                 .sql(sql, &[])
@@ -296,7 +321,12 @@ fn explain_access_after_reopen_counts_document_fallbacks(#[case] provider: Provi
             ),
         );
         let plan = &doc[0]["Plan"];
-        assert_eq!(plan["Node Type"], "Index Only Scan");
+        let expected = if field == "details" {
+            "Index Only Scan"
+        } else {
+            "Index Scan"
+        };
+        assert_eq!(plan["Node Type"], expected);
         assert_eq!(plan["Index Name"], "by_destination");
         let reads = doc[0]["Node Executions"]
             .as_array()
@@ -312,6 +342,7 @@ fn explain_access_after_reopen_counts_document_fallbacks(#[case] provider: Provi
         db.sql(
             "CREATE TABLE shipments(id int PRIMARY KEY, details text);
                 INSERT INTO shipments VALUES(1,'Paris'),(2,'Busan');
+                INSERT INTO shipments SELECT i, 'destination-' || i::text FROM generate_series(3,1000) AS g(i);
                 CREATE INDEX by_destination ON shipments(details);
                 ANALYZE shipments",
             &[],

@@ -130,7 +130,7 @@ impl<'a> RetrievalQueryContext<'a> {
                 signal_table,
                 params,
                 &optimized,
-                output.top_k().is_none(),
+                output,
             )
         })
     }

@@ -61,6 +61,7 @@ pub trait PlannerStatisticsCatalog {
         &self,
         _table: &str,
         _current: u64,
+        _field: &str,
     ) -> Result<Option<crate::cardinality::HeapEstimate>, SQLError> {
         Ok(None)
     }
@@ -144,8 +145,9 @@ impl crate::SourceStatistics for CatalogSourceStatistics<'_, '_> {
         &self,
         table: &str,
         current: u64,
+        field: &str,
     ) -> Result<Option<crate::cardinality::HeapEstimate>, SQLError> {
-        self.context.catalog.heap_estimate(table, current)
+        self.context.catalog.heap_estimate(table, current, field)
     }
 
     fn relation_statistics(&self, table: &str) -> Option<crate::RelationStats> {

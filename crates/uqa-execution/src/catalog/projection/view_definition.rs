@@ -518,39 +518,66 @@ pub(crate) struct ScanSource<'a> {
     pub definition: &'a crate::catalog::CatalogTableSnapshot,
 }
 
-/// Print a scan predicate with the same bound names, types and precedence as
-/// the catalog definitions. A verbose scan qualifies even a lone range entry.
-pub(crate) fn scan_condition(
-    output: &dyn uqa_sql::expr::EngineHook,
-    catalog: &CatalogReadView,
-    resolution: &RelationNameResolution,
-    statement: &uqa_sql::plan::QueryBlockPlan,
-    source: ScanSource<'_>,
-    verbose: bool,
-) -> Result<Option<String>, SQLError> {
-    let Some(condition) = &statement.r#where else {
-        return Ok(None);
-    };
-    let deparser = indented_deparser(Some(output), catalog, resolution, false);
-    let scope = Scope {
-        columns: sources::source_scope_columns(
-            Some(source.canonical.to_owned()),
-            source
-                .definition
-                .columns
-                .iter()
-                .map(|column| column.name.clone())
-                .collect(),
-            (source.qualifier.to_owned(), source.qualifier.to_owned()),
-            &[],
-        ),
-        qualify: verbose,
-        range_table: true,
-        ..Scope::default()
-    };
-    deparser
-        .expression(condition, &scope, &statement.subqueries)
-        .map(Some)
+/// The scan condition and sort keys share a range namespace, including
+/// the alias and verbose qualification of the underlying relation.
+pub(crate) struct ScanExpressions<'a> {
+    deparser: Deparser<'a>,
+    scope: Scope,
+}
+impl<'a> ScanExpressions<'a> {
+    pub(crate) fn new(
+        output: &'a dyn uqa_sql::expr::EngineHook,
+        catalog: &'a CatalogReadView,
+        resolution: &RelationNameResolution,
+        source: ScanSource<'_>,
+        verbose: bool,
+    ) -> Self {
+        let deparser = indented_deparser(Some(output), catalog, resolution, false);
+        let scope = Scope {
+            columns: sources::source_scope_columns(
+                Some(source.canonical.to_owned()),
+                source
+                    .definition
+                    .columns
+                    .iter()
+                    .map(|column| column.name.clone())
+                    .collect(),
+                (source.qualifier.to_owned(), source.qualifier.to_owned()),
+                &[],
+            ),
+            qualify: verbose,
+            range_table: true,
+            ..Scope::default()
+        };
+        Self { deparser, scope }
+    }
+    pub(crate) fn condition(
+        &self,
+        statement: &uqa_sql::plan::QueryBlockPlan,
+    ) -> Result<Option<String>, SQLError> {
+        statement
+            .r#where
+            .as_ref()
+            .map(|condition| {
+                self.deparser
+                    .expression(condition, &self.scope, &statement.subqueries)
+            })
+            .transpose()
+    }
+    pub(crate) fn sort_key(
+        &self,
+        statement: &uqa_sql::plan::QueryBlockPlan,
+        term: &uqa_sql::plan::OrderPlan,
+        expr: &uqa_sql::ScalarExpr,
+    ) -> Result<String, SQLError> {
+        self.deparser.order_expression(
+            expr,
+            term.descending,
+            term.nulls,
+            &self.scope,
+            &statement.subqueries,
+        )
+    }
 }
 
 /// A trigger's `WHEN` condition as `pg_get_triggerdef` prints it: `get_rule_expr` over the trigger relation's `old` and `new` entries at the standard indentation, with constants spelled through the catalog.
