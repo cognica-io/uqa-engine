@@ -906,8 +906,10 @@ impl Engine {
             .try_table_with_name(table)
             .map_err(|error| SQLError::Internal(format!("resolve table `{table}`: {error}")))?
             .ok_or_else(|| SQLError::UnknownTable(table.to_string()))?;
-        let vectors = Self::document_vector_values(&t, &document)?;
-        self.validate_vector_values(&table_name, &vectors)?;
+        // A descriptor rewrite does not replace a row's vector values. The
+        // column operation owns changes to its registered index, including
+        // detaching it before a rename. Other fields can have direct vectors
+        // with no corresponding key in the document.
         let text_fields = self.prepared_document_text_fields(&table_name, &document)?;
         {
             let mut store = t.document_store.write();
@@ -924,7 +926,6 @@ impl Engine {
                 .map_err(|err| document_store_write_error(&err))?;
         }
         self.publish_prepared_document_text(&table_name, &t, doc_id, text_fields, false)?;
-        self.publish_document_vectors(&table_name, doc_id, vectors)?;
         self.mark_row_write(&table_name, &t, super::DocumentCountChange::Unchanged)
             .map_err(|err| SQLError::Internal(format!("invalidate column stats: {err}")))?;
         self.note_row_changed(&table_name, doc_id)?;

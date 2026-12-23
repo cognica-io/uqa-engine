@@ -42,6 +42,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Direct vector writes survive composite attribute changes and renames or drops of unrelated columns.
 - Altering a composite type preserves the stored row's position and tuple metadata. Index lookups use the updated fields, including after a full or incremental restore.
 - Registering a virtual text field through the document API indexes existing rows and subsequent writes. Rebuilding the text index or renaming a composite attribute keeps these rows searchable.
 - A sequential scan selected after `ANALYZE` now uses the same page and per-row costs in the plan estimate and in access path selection.

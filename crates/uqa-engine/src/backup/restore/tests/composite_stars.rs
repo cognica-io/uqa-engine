@@ -473,3 +473,83 @@ fn composite_rewrite_preserves_virtual_text_postings(#[case] provider: Provider)
     assert_eq!(before.1, ["pink", "red"]);
     assert_eq!(after.1, ["blue", "red"]);
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn schema_rewrites_preserve_direct_vectors(#[case] provider: Provider) {
+    fn hits(db: &crate::Engine) -> [Vec<uqa_core::DocId>; 2] {
+        let table = db.require_table("stops").unwrap();
+        let fields = table.vector_indexes.read();
+        let index = fields.get("direction").unwrap();
+        [[1.0, 0.0], [0.0, 1.0]].map(|query| {
+            index
+                .search_threshold(&query, 0.9)
+                .unwrap()
+                .iter()
+                .map(|p| p.doc_id)
+                .collect()
+        })
+    }
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TYPE station AS (city text, zone int);
+                CREATE TABLE stops(location station, detail int);
+                INSERT INTO stops VALUES (ROW('Paris',1), 7), (NULL, 8), (ROW('Seoul',2), 9)",
+                &[],
+            )
+            .unwrap();
+            db.create_vector_field("stops", "direction", 2).unwrap();
+            db.add_vector_values(
+                "stops",
+                1,
+                "direction",
+                vec![vec![1.0, 0.0], vec![0.0, 1.0]],
+            )
+            .unwrap();
+            db.add_vector("stops", 2, "direction", vec![1.0, 0.0])
+                .unwrap();
+            db.add_vector("stops", 3, "direction", vec![0.0, 1.0])
+                .unwrap();
+            assert_eq!(hits(db), [vec![1, 2], vec![1, 3]]);
+        },
+        |db| {
+            for change in [
+                "ALTER TYPE station ADD ATTRIBUTE line text",
+                "ALTER TYPE station RENAME ATTRIBUTE city TO name",
+                "ALTER TYPE station DROP ATTRIBUTE zone",
+                "ALTER TABLE stops RENAME COLUMN detail TO distance",
+                "ALTER TABLE stops DROP COLUMN distance",
+            ] {
+                db.sql(change, &[]).unwrap();
+                assert_eq!(hits(db), [vec![1, 2], vec![1, 3]], "{change}");
+            }
+            assert!(db
+                .update_document_fields(
+                    "stops",
+                    2,
+                    [("location".into(), Value::Null)].into_iter().collect(),
+                    std::collections::BTreeMap::new(),
+                )
+                .unwrap());
+            assert_eq!(hits(db), [vec![1], vec![1, 3]]);
+            db.add_vector_values("stops", 2, "direction", vec![vec![0.0, 1.0]])
+                .unwrap();
+            db.sql(
+                "DELETE FROM stops WHERE (location).name='Seoul';
+                INSERT INTO stops VALUES(ROW('Busan','Blue'))",
+                &[],
+            )
+            .unwrap();
+            db.add_vector("stops", 4, "direction", vec![1.0, 0.0])
+                .unwrap();
+        },
+        hits,
+    );
+    assert_eq!(before, [vec![1, 2], vec![1, 3]]);
+    assert_eq!(after, [vec![1, 4], vec![1, 2]]);
+}
