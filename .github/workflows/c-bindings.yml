@@ -89,7 +89,9 @@ jobs:
         if: runner.os == 'macOS' && runner.environment == 'self-hosted'
         shell: bash
         run: |
-          printf '%s\n' 'CARGO_BUILD_JOBS=4' 'RUST_TEST_THREADS=4' 'NEXTEST_TEST_THREADS=4' \
+          # The independent test processes can overlap database I/O while
+          # the shared host keeps its existing compiler concurrency limit.
+          printf '%s\n' 'CARGO_BUILD_JOBS=4' 'RUST_TEST_THREADS=8' 'NEXTEST_TEST_THREADS=4' \
             "RUSTUP_HOME=$RUNNER_TOOL_CACHE/rustup" "CARGO_HOME=$RUNNER_TOOL_CACHE/cargo" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TOOL_CACHE/cargo/bin"
           printf '%s\n' "$RUNNER_TOOL_CACHE/cargo/bin" >> "$GITHUB_PATH"
