@@ -169,12 +169,7 @@ fn build_metadata(
                 }),
             control,
         )?,
-        wildcard_hidden: SchemaSet::from_produced(
-            cold.wildcard_hidden
-                .iter()
-                .map(|position| inline(*position, control)),
-            control,
-        )?,
+        wildcard_hidden: wildcard_hidden(input, control)?,
         binding_only: match binding_only {
             Some(fields) => fields,
             None => identity_types(&cold.binding_only, control)?,
@@ -211,6 +206,21 @@ fn build_metadata(
     output.score_sources = score_sources;
     output.memory = SchemaMemory::new(memory);
     Ok(output)
+}
+
+pub(super) fn wildcard_hidden(
+    input: &RowSchema,
+    control: &ProductionControl<'_>,
+) -> Result<SchemaSet<usize>, SQLError> {
+    SchemaSet::from_produced(
+        input
+            .index
+            .cold
+            .wildcard_hidden
+            .iter()
+            .map(|position| inline(*position, control)),
+        control,
+    )
 }
 
 pub(super) fn score_sources(

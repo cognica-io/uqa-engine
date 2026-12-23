@@ -251,7 +251,8 @@ impl<'a, 'c> Aliases<'a, 'c> {
         metadata: &mut super::SchemaBuildMetadata,
         control: &ProductionControl<'c>,
     ) -> Result<(), SQLError> {
-        metadata.aliases = SchemaMap::from_produced(
+        metadata.aliases = SchemaMap::from_produced_with_capacity(
+            self.slots.len(),
             self.slots.iter().map(|((qualifier, column), slot)| {
                 Ok((
                     ColumnIdentity::from_parts_with_control(*qualifier, column, control)?,
@@ -260,7 +261,8 @@ impl<'a, 'c> Aliases<'a, 'c> {
             }),
             control,
         )?;
-        metadata.alias_types = SchemaMap::from_produced(
+        metadata.alias_types = SchemaMap::from_produced_with_capacity(
+            self.types.len(),
             self.types.iter().map(|((qualifier, column), ty)| {
                 Ok((
                     ColumnIdentity::from_parts_with_control(*qualifier, column, control)?,
@@ -269,7 +271,8 @@ impl<'a, 'c> Aliases<'a, 'c> {
             }),
             control,
         )?;
-        metadata.binding_only = SchemaMap::from_produced(
+        metadata.binding_only = SchemaMap::from_produced_with_capacity(
+            self.virtuals.len(),
             self.virtuals.iter().map(|((qualifier, column), ty)| {
                 Ok((
                     ColumnIdentity::from_parts_with_control(*qualifier, column, control)?,
@@ -311,7 +314,12 @@ impl RowSchema {
         control.check()?;
         let mut selected = Aliases::new(input, control)?;
         selected.overlay(input, outer, control)?;
-        let mut metadata = copy::metadata(input, control)?;
+        // Composition selects every namespace from the two inputs. Only
+        // wildcard visibility belongs entirely to the local projection.
+        let mut metadata = super::SchemaBuildMetadata {
+            wildcard_hidden: copy::wildcard_hidden(input, control)?,
+            ..super::SchemaBuildMetadata::empty_with_control(control)
+        };
         selected.install_aliases(&mut metadata, control)?;
         metadata.internal = SchemaMap::from_produced(
             input

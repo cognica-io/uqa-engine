@@ -392,3 +392,44 @@ fn join_system_names_and_conflicts_change_only_the_binding_namespace() {
     }
     assert_eq!(budget.used(), 0);
 }
+
+#[test]
+fn composing_outer_metadata_preserves_local_visibility_and_binding_precedence() {
+    let token = CancellationToken::new();
+    let budget = MemoryBudget::new(1 << 20);
+    let control = ProductionControl::new(&budget, &token, &token);
+    {
+        let build = |alias: &str, name: &str, ty: &ColumnType| {
+            RowSchema::with_column_metadata_with_control(
+                Some(alias),
+                [("common", Some(ty), None), (name, Some(ty), None)],
+                &control,
+            )
+            .unwrap()
+        };
+        let input = build("inner", "hidden", &ColumnType::Integer);
+        let local =
+            RowSchema::with_wildcard_hidden_positions_with_control(&input, [1], &control).unwrap();
+        for alias in ["outer", "inner"] {
+            let outer = build(alias, "additional", &ColumnType::Text);
+            let retained = budget.used();
+            let result =
+                RowSchema::with_outer_schema_with_control(&local, &outer, &control).unwrap();
+            assert_eq!(result, RowSchema::with_outer_schema(&local, &outer));
+            assert!(result.wildcard_position_visible(0));
+            assert!(!result.wildcard_position_visible(1));
+            assert_eq!(result.qualified_slot("inner", "common"), Some(0));
+            assert_eq!(
+                result.qualified_slot("outer", "common"),
+                (alias == "outer").then_some(local.physical_width())
+            );
+            assert_eq!(
+                result.physical_width(),
+                local.physical_width() + outer.physical_width()
+            );
+            drop(result);
+            assert_eq!(budget.used(), retained);
+        }
+    }
+    assert_eq!(budget.used(), 0);
+}
