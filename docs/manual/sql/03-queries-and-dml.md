@@ -43,7 +43,20 @@ Parent planner statistics aggregate the hierarchy members scanned by the parent.
 
 ### Ordered pages
 
-For keyset pagination, an index that supplies the requested order can stop as soon as enough rows pass the filter. For example, `WHERE id > $1 ORDER BY id LIMIT $2` resumes after the last returned key when `id` is unique. If rows can share a key, include a unique tie-breaker in both the ordering and the continuation condition to avoid skipping rows between pages.
+For keyset pagination, an index that supplies the requested order can stop as soon as enough rows pass the filter. Use a unique, non-null key to resume after the last row of the previous page. If the first page ended at ID 2, this query returns IDs 3 and 4.
+
+```sql
+CREATE TEMP TABLE page_events (id integer PRIMARY KEY);
+INSERT INTO page_events VALUES (1), (2), (3), (4), (5);
+
+SELECT id
+FROM page_events
+WHERE id > 2
+ORDER BY id
+LIMIT 2;
+```
+
+If several rows share an ordering key, include a unique tie-breaker in both the ordering and the continuation condition. For a nullable key, account for the specified null ordering in the continuation condition. A comparison such as `id > 2` excludes nulls even when `NULLS LAST` places them after 2.
 
 When a sort is necessary, UQA Engine evaluates its keys before sorting. Volatile output expressions and expensive scalar expressions independent of a bounded sort run as the consumer requests rows. This includes rows skipped by `OFFSET` and the first nonmatching row inspected by `WITH TIES`.
 
