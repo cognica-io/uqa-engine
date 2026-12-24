@@ -55,7 +55,7 @@ impl NativeSnapshot {
     /// A table's document and posting changes publish its data revision in the
     /// same commit. Statistics have their own revision. The caller merges the
     /// session's private records with these committed rows.
-    pub(super) fn read_table_projection<T>(
+    pub(crate) fn read_table_projection<T>(
         &self,
         table: &str,
         owner: NativeRecordOwner,

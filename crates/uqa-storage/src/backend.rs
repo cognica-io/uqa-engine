@@ -708,6 +708,18 @@ pub trait PersistentStorageBackend: Send + Sync {
         Ok(None)
     }
 
+    /// Open a seekable value/identity traversal of a complete scalar index on this snapshot. A provider that cannot supply the specified order or visibility returns None before producing any identities.
+    fn ordered_btree_range(
+        &self,
+        _table: &str,
+        _field: &crate::ValueIndexKey,
+        _low: std::ops::Bound<&Value>,
+        _high: std::ops::Bound<&Value>,
+        _descending: bool,
+    ) -> StorageBackendResult<Option<Box<dyn crate::btree_index::OrderedIndexCursor>>> {
+        Ok(None)
+    }
+
     /// Probe complete durable postings whose values lie between two ends as Core orders them, each end inclusive, exclusive or open, on the caller's transaction boundary and without hydrating the field. Identities are returned in increasing order. `None` declines the same cases as `probe_btree_index_equal`, an end without a key, and a selection that exceeds the session's memory.
     fn probe_btree_index_range(
         &self,

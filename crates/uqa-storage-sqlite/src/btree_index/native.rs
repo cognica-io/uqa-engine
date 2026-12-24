@@ -8,12 +8,11 @@
 
 pub(super) mod columns;
 
-pub(super) fn probe(
+pub(super) fn index_owner(
     snapshot: &NativeSnapshot,
     table: &str,
     field: &ValueIndexKey,
-    probe: &super::probe::IndexProbe,
-) -> Result<Option<Vec<DocId>>> {
+) -> Result<Option<NativeRecordOwner>> {
     let Some(owner) = snapshot.table_owner(table)? else {
         return Ok(None);
     };
@@ -23,6 +22,19 @@ pub(super) fn probe(
     {
         return Ok(None);
     }
+    Ok(Some(owner))
+}
+
+pub(super) fn probe(
+    snapshot: &NativeSnapshot,
+    table: &str,
+    field: &ValueIndexKey,
+    probe: &super::probe::IndexProbe,
+) -> Result<Option<Vec<DocId>>> {
+    let Some(owner) = index_owner(snapshot, table, field)? else {
+        return Ok(None);
+    };
+    let field = SQLiteValueIndexKey(field);
     snapshot.probe_index(table, owner, field.as_value_ref(), probe)
 }
 
@@ -33,15 +45,10 @@ pub(super) fn visit(
     probe: &super::probe::IndexProbe,
     visit: &mut dyn FnMut(DocId) -> bool,
 ) -> Result<bool> {
-    let Some(owner) = snapshot.table_owner(table)? else {
+    let Some(owner) = index_owner(snapshot, table, field)? else {
         return Ok(false);
     };
     let field = SQLiteValueIndexKey(field);
-    if !snapshot.contains_row(Family::BtreeIndexes, owner, &[field.as_value_ref()])?
-        || snapshot.contains_row(Family::BtreeIndexRepairs, owner, &[field.as_value_ref()])?
-    {
-        return Ok(false);
-    }
     snapshot.visit_index(table, owner, field.as_value_ref(), probe, visit)
 }
 
