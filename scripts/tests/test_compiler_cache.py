@@ -7,7 +7,9 @@
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -29,6 +31,7 @@ class CompilerCacheTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         (self.root / ACTION).mkdir(parents=True)
+        (self.root / ACTION / "cache-rustc").symlink_to(GITHUB / ACTION / "cache-rustc")
         (self.root / "scripts").mkdir()
         # Exercise the action without a network download. The installer has its own archive tests.
         (self.root / "scripts/install-pinned-tool.sh").write_text(
@@ -54,7 +57,7 @@ class CompilerCacheTest(unittest.TestCase):
         self.assertTrue(url.endswith(f"/{archive}.tar.gz"))
         self.assertRegex(checksum, r"^[0-9a-f]{64}$")
         settings = dict(line.split("=", 1) for line in (temp / "env").read_text().splitlines())
-        self.assertEqual(settings["RUSTC_WRAPPER"], tool)
+        self.assertEqual(Path(settings["RUSTC_WRAPPER"]), self.root / ACTION / "cache-rustc")
         self.assertEqual(settings["SCCACHE_IDLE_TIMEOUT"], "0")
         config, socket = Path(settings["SCCACHE_CONF"]), Path(settings["SCCACHE_SERVER_UDS"])
         self.assertEqual(config.read_bytes(), b"")
@@ -86,6 +89,45 @@ class CompilerCacheTest(unittest.TestCase):
             self.configure("macOS", "X64", "one", "100")
         self.assertIn(b"Unsupported sccache platform", failure.exception.stderr)
 
+    def test_cargo_entry_point_preserves_compiler_and_arguments(self):
+        settings, _, _ = self.configure("Linux", "X64", "hosted", "100")
+        tool = self.root / "sccache"
+        tool.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+        tool.chmod(0o755)
+        args = ["/path with spaces/rustc", "--crate-name", "example", "--out-dir", "build dir"]
+        result = subprocess.check_output([settings["RUSTC_WRAPPER"], *args], text=True,
+                                         env=dict(os.environ, PATH=str(self.root)))
+        self.assertEqual(result.splitlines(), args)
+
+    def test_shutdown_reports_unintended_native_compilations(self):
+        tool = self.root / "sccache"
+        tool.write_text('#!/bin/sh\ncase "$1" in\n'
+                        '  --show-stats) printf "%s" "$REPORT" ;;\n'
+                        '  --stop-server) echo stopped ;;\n'
+                        '  *) exit 1 ;;\nesac\n')
+        tool.chmod(0o755)
+        stats = {"cache_hits": {"counts": {"Rust": 1}}, "cache_misses": {"counts": {}},
+                 "cache_errors": {"counts": {}}}
+        address = str(self.root / "socket")
+        with socket.socket(socket.AF_UNIX) as server:
+            server.bind(address)
+            for metric, language in ((None, None), ("cache_hits", "C/C++"), ("cache_misses", "Assembler"),
+                                     ("cache_errors", "Assembler")):
+                with self.subTest(metric=metric, language=language):
+                    sample = dict(stats)
+                    if metric:
+                        sample[metric] = {"counts": {language: 1}}
+                    env = dict(os.environ, PATH=str(self.root), REPORT=json.dumps({"stats": sample}),
+                               SCCACHE_SERVER_UDS=address)
+                    result = subprocess.run([sys.executable, str(GITHUB / ACTION / "finish.py")], env=env,
+                                            text=True, capture_output=True)
+                    self.assertEqual(result.stdout.strip(), "stopped")
+                    if metric:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn(language, result.stderr)
+                    else:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_main_jobs_restore_before_compilation_and_report_even_on_failure(self):
         for workflow, names in (("workspace-tests", {"build", "features"}),
                                 ("c-bindings", {"consumers"}), ("fdw-features", {"features"})):
@@ -108,4 +150,4 @@ class CompilerCacheTest(unittest.TestCase):
                     self.assertEqual(restore["with"]["cache-targets"], "${{ steps.compiler-cache.outputs.archive == '' }}")
                     self.assertEqual(restore["with"]["cache-directories"], "${{ steps.compiler-cache.outputs.archive }}")
                     self.assertEqual(steps[-1]["if"], "always() && steps.compiler-cache.outcome == 'success'")
-                    self.assertIn("sccache --stop-server", steps[-1]["run"])
+                    self.assertEqual(steps[-1]["run"], f"python3 .github/{ACTION}/finish.py")

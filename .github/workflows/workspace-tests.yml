@@ -193,9 +193,7 @@ jobs:
           cargo test "${args[@]}"
       - name: Report compiler cache usage and stop the job server
         if: always() && steps.compiler-cache.outcome == 'success'
-        shell: bash
-        run: |
-          if [[ -S "$SCCACHE_SERVER_UDS" ]]; then sccache --stop-server; fi
+        run: python3 .github/actions/setup-sccache/finish.py
 
   linux-regression:
     name: Linux regression checks
@@ -257,9 +255,7 @@ jobs:
           fi
       - name: Report compiler cache usage and stop the job server
         if: always() && steps.compiler-cache.outcome == 'success'
-        shell: bash
-        run: |
-          if [[ -S "$SCCACHE_SERVER_UDS" ]]; then sccache --stop-server; fi
+        run: python3 .github/actions/setup-sccache/finish.py
 
   test:
     name: Test shard ${{ matrix.shard }}/8
