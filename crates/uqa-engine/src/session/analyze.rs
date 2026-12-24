@@ -172,16 +172,7 @@ impl Engine {
         canonical_table_name: &str,
         table: &Arc<TableState>,
     ) -> StorageBackendResult<()> {
-        self.mark_column_stats_dirty_by_count(canonical_table_name, table, 1)
-    }
-
-    pub(crate) fn mark_column_stats_dirty_by_count(
-        &self,
-        canonical_table_name: &str,
-        table: &Arc<TableState>,
-        count: u64,
-    ) -> StorageBackendResult<()> {
-        self.record_table_change(canonical_table_name, table, count, None)
+        self.record_table_change(canonical_table_name, table, 1, None)
     }
 
     /// Record one row write, which changes the stored documents of its own table alone and by a known amount.
