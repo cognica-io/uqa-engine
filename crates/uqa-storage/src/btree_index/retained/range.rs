@@ -214,6 +214,7 @@ impl<'a> RangeSearch<'a> {
         Ok(OrderedRows {
             pending: self.view.root,
             skip: start,
+            descending: false,
             stack: BudgetedVec::new(self.view.records.payload.memory()),
             view: self.view,
             remaining,
@@ -227,6 +228,7 @@ pub struct OrderedRows {
     view: RangeSnapshot,
     pending: Option<DocId>,
     skip: u64,
+    descending: bool,
     stack: BudgetedVec<(DocId, Option<DocId>)>,
     remaining: usize,
 }
@@ -251,21 +253,26 @@ impl OrderedRows {
             }
             depth += 1;
             let node = self.view.node(id)?;
+            let (first, last) = if self.descending {
+                (node.right, node.left)
+            } else {
+                (node.left, node.right)
+            };
             if self.skip > 0 {
-                let count = self.view.count(node.left)?;
+                let count = self.view.count(first)?;
                 if self.skip > count {
                     self.skip -= count + 1;
-                    self.pending = node.right;
+                    self.pending = last;
                     continue;
                 }
                 if self.skip == count {
                     self.skip = 0;
-                    self.pending = node.right;
+                    self.pending = last;
                     return Ok(id);
                 }
             }
-            self.stack.push((id, node.right))?;
-            self.pending = node.left;
+            self.stack.push((id, last))?;
+            self.pending = first;
         }
         let (id, right) = self
             .stack
@@ -294,6 +301,22 @@ impl Iterator for OrderedRows {
 }
 
 impl RetainedValueIndex {
+    /// Open an independent value/identity traversal at either end of a bounded range.
+    pub fn ordered_range(
+        &self,
+        low: Bound<&Value>,
+        high: Bound<&Value>,
+        descending: bool,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<OrderedRows> {
+        let mut rows = self.core_range(low, high, control)?;
+        if descending {
+            rows.descending = true;
+            rows.skip = rows.view.len - rows.skip - rows.remaining as u64;
+        }
+        Ok(rows)
+    }
+
     pub(super) fn core_range(
         &self,
         low: Bound<&Value>,

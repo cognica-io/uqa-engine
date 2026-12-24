@@ -208,6 +208,16 @@ impl uqa_execution::query::indexed_filter::QueryIndexRead for Engine {
         Some(self)
     }
 
+    fn ordered_value_index(
+        &self,
+        table: &str,
+        field: &str,
+        predicate: &uqa_core::Predicate,
+        descending: bool,
+    ) -> Result<Option<uqa_execution::query::indexed_filter::OrderedIndexRead>, SQLError> {
+        self.ordered_column_read(table, field, predicate, descending)
+    }
+
     fn visit_value_index(
         &self,
         table: &str,

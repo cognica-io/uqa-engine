@@ -136,6 +136,35 @@ impl Entries {
         }
     }
 
+    pub(super) fn edge(
+        &self,
+        bound: Bound<&Value>,
+        descending: bool,
+    ) -> Option<(&Value, &[DocId])> {
+        match self {
+            Self::Native(entries) => {
+                let (key, ids) = if descending {
+                    entries
+                        .range::<Value, _>((Bound::Unbounded, bound))
+                        .next_back()?
+                } else {
+                    entries
+                        .range::<Value, _>((bound, Bound::Unbounded))
+                        .next()?
+                };
+                Some((key, ids))
+            }
+            Self::Admitted(entries) => {
+                let (key, ids) = if descending {
+                    entries.last_before(bound)?
+                } else {
+                    entries.first_from(bound)?
+                };
+                Some((key.value(), ids.as_slice()))
+            }
+        }
+    }
+
     pub(super) fn range(&self, (low, high): (Bound<Value>, Bound<Value>)) -> Iter<'_> {
         match self {
             Self::Native(entries) => Box::new(

@@ -118,6 +118,27 @@ pub(super) fn attach_ordered_slice<'a, S: Clone + 'static>(
     recheck_source: Option<crate::query::recheck_source::LockRowsRecheckInput<'_, S>>,
     presorted: bool,
 ) -> Result<Box<dyn crate::PhysicalOperator + 'a>, SQLError> {
+    attach_projected_slice(
+        operator,
+        selection,
+        output_columns,
+        execution,
+        recheck_source,
+        presorted,
+        |_| Ok(()),
+    )
+}
+
+/// Evaluate targets independent of the sort on demand, including rows consumed by OFFSET.
+pub(super) fn attach_projected_slice<'a, S: Clone + 'static>(
+    operator: Box<dyn crate::PhysicalOperator + 'a>,
+    selection: OrderedSlice<'_>,
+    output_columns: &[OutputColumnMapping],
+    execution: super::ordering::FinalProjectionExecution<'a, '_, S>,
+    recheck_source: Option<crate::query::recheck_source::LockRowsRecheckInput<'_, S>>,
+    presorted: bool,
+    project: impl FnOnce(&mut OperatorBuild<'a>) -> Result<(), SQLError>,
+) -> Result<Box<dyn crate::PhysicalOperator + 'a>, SQLError> {
     use crate::{ExternalSort, Limit};
     let super::ordering::FinalProjectionExecution {
         context,
@@ -163,6 +184,7 @@ pub(super) fn attach_ordered_slice<'a, S: Clone + 'static>(
                 tie_keys = Some((keys, resources));
             }
         }
+        project(operator)?;
         if let Some(statement) = selection.locks {
             let max_rows = if with_ties {
                 None

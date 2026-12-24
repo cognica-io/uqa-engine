@@ -127,7 +127,15 @@ pub(crate) fn build<'a>(
     let mut next_attribute = 0;
     visit(declarations, &labels, schema, control, |label, source| {
         output.reserve(1)?;
-        let reference = if let OutputSource::Logical(position) = source {
+        // A label changes the output name, not the source slot or its ordering property.
+        let position = match source {
+            OutputSource::Logical(position) => Some(position),
+            OutputSource::Declared(expression) => {
+                crate::order_expression_position(schema, expression)
+            }
+            OutputSource::Qualified(..) => None,
+        };
+        let reference = if let Some(position) = position {
             ScalarExpr::Position(position)
         } else {
             let column = relation.column(next_attribute);

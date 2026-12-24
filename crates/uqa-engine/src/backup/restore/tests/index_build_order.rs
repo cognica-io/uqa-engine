@@ -153,3 +153,43 @@ fn heap_positions_follow_replaced_and_surviving_rows(#[case] provider: Provider)
         [(8, 82), (9, 90), (5, 30), (3, 10), (2, 20)].map(pair)
     );
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn ordered_pages_resume_from_restored_keys(#[case] provider: Provider) {
+    use uqa_core::Value;
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE TABLE pages(id text NOT NULL, section int NOT NULL, body int, PRIMARY KEY(id,section));
+                INSERT INTO pages VALUES ('c',1,30),('b',2,22),('b',1,21),('d',1,40),('a',1,10)", &[]).unwrap();
+        },
+        |db| {
+            db.sql(
+                "DELETE FROM pages WHERE id='b' AND section=1;
+                UPDATE pages SET id='f', body=60 WHERE id='c';
+                INSERT INTO pages VALUES ('e',1,50)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let mut values = Vec::new();
+            for order in ["ASC", "DESC"] {
+                let query = format!("SELECT body FROM pages WHERE id > 'a' AND section=1 ORDER BY id {order} LIMIT 2");
+                for row in db.sql(&query, &[]).unwrap().rows {
+                    let Value::Int(body) = row["body"] else {
+                        panic!("expected integer body")
+                    };
+                    values.push(body);
+                }
+            }
+            values
+        },
+    );
+    assert_eq!(initial, [21, 30, 40, 30]);
+    assert_eq!(changed, [40, 50, 60, 50]);
+}

@@ -11,6 +11,8 @@
 //! [`BTreeMap`] in key order. The result is a [`PostingList`] with
 //! `score = 0.0`, leaving downstream scoring to the operator pipeline.
 
+mod cursor;
+pub use cursor::OrderedIndexCursor;
 mod entries;
 mod field;
 mod image;

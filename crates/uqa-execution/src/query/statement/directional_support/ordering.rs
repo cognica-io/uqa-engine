@@ -145,27 +145,33 @@ pub(in crate::query) fn orders_by_key<S: Clone>(
     key: &str,
     control: ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
+    Ok(ordered_key(routines, block, params, ctes, schema, control)? == Some((key, false)))
+}
+
+pub(in crate::query) fn ordered_key<'a, S: Clone>(
+    routines: &dyn RoutineResolution,
+    block: &QueryBlockPlan,
+    params: &[SQLParam],
+    ctes: &CTEScope<S>,
+    schema: &'a crate::RowSchema,
+    control: ProductionControl<'_>,
+) -> Result<Option<(&'a str, bool)>, SQLError> {
     let [term] = block.order_by.as_slice() else {
-        return Ok(false);
+        return Ok(None);
     };
-    if term.descending
-        || !matches!(block.compute, uqa_sql::plan::ComputePlan::Project)
+    if !matches!(block.compute, uqa_sql::plan::ComputePlan::Project)
         || block.distinct
         || !block.group_by.is_empty()
         || !block.grouping_sets.is_empty()
     {
-        return Ok(false);
+        return Ok(None);
     }
     with_output_expressions(routines, block, params, ctes, control, |output| {
-        let position = match resolve(&term.expr, output, &control)? {
-            ScalarExpr::Position(index) => Some(*index),
-            ScalarExpr::Column(name) => schema.position(name),
-            ScalarExpr::QualifiedColumn { qualifier, column } => {
-                schema.qualified_position(qualifier, column)
-            }
-            _ => None,
-        };
-        Ok(position.and_then(|index| schema.public_name(index)) == Some(key))
+        let expression = resolve(&term.expr, output, &control)?;
+        let position = crate::order_expression_position(schema, expression);
+        Ok(position
+            .and_then(|index| schema.public_name(index))
+            .map(|key| (key, term.descending)))
     })
 }
 

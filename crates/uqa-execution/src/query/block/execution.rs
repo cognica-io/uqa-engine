@@ -644,48 +644,63 @@ fn selected_access<S: Clone + Send + Sync + 'static>(
     use super::{context::RetrievalOutput, table, AccessPathPlan, BoundSingleRelation};
     use uqa_sql::result::explain::ScanAccess;
     let table = local.canonical.as_str();
-    let tree = if stmt.access.uses_operator_tree() {
-        context.relation_retrieval.plan_accelerated(
-            table,
-            stmt.r#where.as_ref(),
-            params,
-            RetrievalOutput::CompleteScores,
-        )?
-    } else {
-        None
-    };
-    let Some(tree) = &tree else {
-        return Ok(Some(ScanAccess::Sequential));
-    };
-    let Some(access) = table::DirectIndex::selected(tree) else {
-        return Ok(None);
-    };
-    let reads = context.scans.tables;
-    let traversal = access.traversal(context, stmt, params, ctes, schema, local.definition)?;
-    let table_state = reads.table(table)?;
     let relation = SingleRelation {
         reference_name: &local.identity.name,
         relation_name: table,
         qualifier: local.qualifier,
     };
-    let (fields, _) = table::read_projection(
-        context,
-        stmt,
-        BoundSingleRelation { relation, schema },
-        ctes,
-        local.definition,
-        None,
-    )?;
-    let Some(index) =
-        reads.index_projection(table, local.definition, access.key, &fields, control)?
+    let reads = context.scans.tables;
+    let table_state = reads.table(table)?;
+    let bound = BoundSingleRelation { relation, schema };
+    let range = table::ordered_read(context, stmt, bound, local.definition, params, ctes)?;
+    let tree;
+    let (key, ordered, direction, filter) = if let Some(range) = range {
+        let direction = if range.descending {
+            crate::PhysicalScanDirection::Backward
+        } else {
+            crate::PhysicalScanDirection::Forward
+        };
+        (
+            crate::query::table_read::ScanIndex::Field(range.key),
+            true,
+            direction,
+            stmt.r#where.as_ref(),
+        )
+    } else {
+        tree = if stmt.access.uses_operator_tree() {
+            context.relation_retrieval.plan_accelerated(
+                table,
+                stmt.r#where.as_ref(),
+                params,
+                RetrievalOutput::CompleteScores,
+            )?
+        } else {
+            None
+        };
+        let Some(tree) = &tree else {
+            return Ok(Some(ScanAccess::Sequential));
+        };
+        let Some(access) = table::DirectIndex::selected(tree) else {
+            return Ok(None);
+        };
+        let traversal = access.traversal(context, stmt, params, ctes, schema, local.definition)?;
+        let ordered = traversal == table::IndexTraversal::Ordered
+            && table::identities_follow_keys(table_state.as_ref())?;
+        (
+            access.key,
+            ordered,
+            crate::PhysicalScanDirection::default(),
+            None,
+        )
+    };
+    let (fields, _) = table::read_projection(context, stmt, bound, ctes, local.definition, filter)?;
+    let Some(index) = reads.index_projection(table, local.definition, key, &fields, control)?
     else {
         return Ok(None);
     };
     if matches!(stmt.access, AccessPathPlan::Bitmap) {
         return Ok(Some(ScanAccess::Bitmap { name: index.name }));
     }
-    let ordered = traversal == table::IndexTraversal::Ordered
-        && table::identities_follow_keys(table_state.as_ref())?;
     let index_only = index.covers
         && table::can_project_index(
             reads,
@@ -698,6 +713,6 @@ fn selected_access<S: Clone + Send + Sync + 'static>(
         name: index.name,
         index_only,
         ordered,
-        direction: crate::PhysicalScanDirection::default(),
+        direction,
     }))
 }

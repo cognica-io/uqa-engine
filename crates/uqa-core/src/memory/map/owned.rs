@@ -277,19 +277,51 @@ impl<K: Ord, V> OwnedMap<K, V> {
     where
         K: Borrow<Q>,
     {
+        self.boundary(start, false)
+    }
+
+    /// Borrow the last entry at or before an upper bound in logarithmic time.
+    pub fn last_before<Q: Ord + ?Sized>(&self, end: Bound<&Q>) -> Option<(&K, &V)>
+    where
+        K: Borrow<Q>,
+    {
+        self.boundary(end, true)
+    }
+
+    fn boundary<Q: Ord + ?Sized>(&self, bound: Bound<&Q>, descending: bool) -> Option<(&K, &V)>
+    where
+        K: Borrow<Q>,
+    {
         let mut link = &self.root;
         let mut candidate = None;
         while let Some(node) = link {
-            let included = match start {
+            let (earlier, later) = if descending {
+                (&node.right, &node.left)
+            } else {
+                (&node.left, &node.right)
+            };
+            let included = match bound {
                 Bound::Unbounded => true,
-                Bound::Included(key) => node.key.borrow() >= key,
-                Bound::Excluded(key) => node.key.borrow() > key,
+                Bound::Included(key) => {
+                    if descending {
+                        node.key.borrow() <= key
+                    } else {
+                        node.key.borrow() >= key
+                    }
+                }
+                Bound::Excluded(key) => {
+                    if descending {
+                        node.key.borrow() < key
+                    } else {
+                        node.key.borrow() > key
+                    }
+                }
             };
             if included {
                 candidate = Some((&node.key, &node.value.value));
-                link = &node.left;
+                link = earlier;
             } else {
-                link = &node.right;
+                link = later;
             }
         }
         candidate

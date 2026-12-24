@@ -144,6 +144,11 @@ fn replacement_keeps_the_original_key_and_borrowed_bounds_seek_exactly() {
     assert_eq!(map.first_from(Bound::Excluded("alpha")).unwrap().1, &9);
     assert_eq!(map.first_from(Bound::Included("middle")).unwrap().1, &9);
     assert!(map.first_from(Bound::Excluded("omega")).is_none());
+    assert_eq!(map.last_before::<str>(Bound::Unbounded).unwrap().1, &9);
+    assert_eq!(map.last_before(Bound::Included("omega")).unwrap().1, &9);
+    assert_eq!(map.last_before(Bound::Excluded("omega")).unwrap().1, &2);
+    assert_eq!(map.last_before(Bound::Included("middle")).unwrap().1, &2);
+    assert!(map.last_before(Bound::Excluded("alpha")).is_none());
     assert_eq!(map.get("alpha"), Some(&2));
     *map.get_mut("alpha").unwrap() = 3;
     let cloned = map.clone();

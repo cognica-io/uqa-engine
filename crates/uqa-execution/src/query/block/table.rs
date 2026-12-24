@@ -6,6 +6,9 @@
 
 //! Single-table access-path execution.
 
+mod ordered;
+pub(super) use ordered::ordered_read;
+
 use super::context::RetrievalOutput;
 use crate::query::scored_input::DeferredOrder;
 use uqa_sql::schema::ScalarTypeSchema;
@@ -116,9 +119,10 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
     } else {
         RetrievalOutput::CompleteScores
     };
+    let ordered = ordered_read(context, stmt, bound_relation, table_snapshot, params, ctes)?;
     let mut traversal = IndexTraversal::Membership;
     let optimised: Option<crate::query::scored_input::ScoredEntriesProducer<'_>> =
-        if !block.access.uses_operator_tree() {
+        if ordered.is_some() || !block.access.uses_operator_tree() {
             None
         } else if let (Some(top_k), Some(ScalarExpr::Func { name, args, .. })) =
             (score_top_k, stmt.r#where.as_ref())
@@ -147,7 +151,10 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
             None
         };
     let mut pending = optimised;
-    let (mut scored, mut physical_filter) = if pending.is_some() {
+    let (mut scored, mut physical_filter) = if ordered.is_some() {
+        // The ordered interval supplies candidates. The complete predicate still filters them before the slice counts a row.
+        (ScoredInput::All, predicate.clone())
+    } else if pending.is_some() {
         (ScoredInput::entries(Vec::new(), score_bearing_filter), None)
     } else {
         // Access classification precedes runtime constant binding. If lowering declines a search composition, its search leaves still require the mixed executor; an ordinary scalar filter cannot execute them.
@@ -259,7 +266,7 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
         ScoredInput::Candidates(ids) => ids.source.clone(),
         ScoredInput::Entries { .. } => crate::cumulative::access::ScanSource::Direct,
     };
-    let allow_candidates = !matches!(block.access, AccessPathPlan::Sequential);
+    let allow_candidates = ordered.is_none() && !matches!(block.access, AccessPathPlan::Sequential);
     // A filter that names its rows by `_doc_id` or by an integer primary key whose values are the rows' identities reads only those of them that exist and evaluates the whole filter on them.
     if allow_candidates && matches!(scored, ScoredInput::All) {
         if let Some((identities, source)) = physical_filter.as_ref().and_then(|filter| {
@@ -397,7 +404,7 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
             ctes.recheck_docs_for_scan(origin_qualifier, storage_name)
         });
     // An access path that yields row identities needs the documents only for the projected fields. When the table's indexes hold all of them, the rows are projected from the index entries. A row-locking read and a pinned recheck read the current documents.
-    let index_only = pending.is_some()
+    let index_only = (pending.is_some() || ordered.is_some())
         && can_project_index(
             context.scans.tables,
             table,
@@ -405,6 +412,9 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
             &source_schema,
             ctes.lock_identities.emit,
         )?;
+    if let Some(range) = &ordered {
+        access = range.read.source.clone();
+    }
     let statistics = context
         .scans
         .tables
@@ -433,6 +443,11 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
     .with_qualifier(qualifier)
     .with_row_type(qualifier, schema.whole_row_type(qualifier).cloned())?
     .with_lock_origin(lock_origin);
+    let source = if let Some(range) = ordered {
+        source.with_ordered_index(range.read.cursor, range.key, range.descending)
+    } else {
+        source
+    };
     let source = if open_document {
         source.without_wildcard_columns()
     } else {

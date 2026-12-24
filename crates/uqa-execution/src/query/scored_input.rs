@@ -309,6 +309,7 @@ pub enum ScoredInputCursor {
     Entries(std::vec::IntoIter<ScoredEntry>),
     Captured(Box<CapturedScoredEntries>),
     Candidates(Box<super::SelectedIdCursor>),
+    Ordered(Box<dyn uqa_storage::btree_index::OrderedIndexCursor>),
 }
 
 #[derive(Clone, Copy, Default)]
@@ -668,6 +669,27 @@ impl ScoredDocumentSource {
         self
     }
 
+    pub(in crate::query) fn with_ordered_index(
+        mut self,
+        cursor: Box<dyn uqa_storage::btree_index::OrderedIndexCursor>,
+        key: &str,
+        descending: bool,
+    ) -> Self {
+        self.input = ScoredInputCursor::Ordered(cursor);
+        self.ordering = self
+            .schema
+            .unqualified_position(key)
+            .into_iter()
+            .map(|position| crate::PhysicalOrder {
+                position,
+                descending,
+                nullable: false,
+                nulls_first: None,
+            })
+            .collect();
+        self
+    }
+
     pub(super) fn with_scan_statistics(
         mut self,
         statistics: crate::cumulative::access::RelationScan,
@@ -763,7 +785,7 @@ impl ScoredDocumentSource {
                 }
                 true
             }
-            ScoredInputCursor::All { .. } => false,
+            ScoredInputCursor::All { .. } | ScoredInputCursor::Ordered(_) => false,
         };
         let entries = pins
             .iter()
@@ -878,6 +900,17 @@ impl ScoredDocumentSource {
                     let entry = entry?;
                     self.serializable.observe_row(entry.doc_id)?;
                     Ok(entry)
+                })
+                .collect(),
+            ScoredInputCursor::Ordered(cursor) => cursor
+                .next_ids(max_rows)
+                .map_err(|error| {
+                    crate::storage_errors::storage_error("read ordered index", &error)
+                })?
+                .into_iter()
+                .map(|doc_id| {
+                    self.serializable.observe_row(doc_id)?;
+                    Ok(ScoredEntry { doc_id, score: 0.0 })
                 })
                 .collect(),
             ScoredInputCursor::Candidates(ids) => ids

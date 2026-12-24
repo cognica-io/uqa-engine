@@ -17,8 +17,8 @@ use uqa_sql::{
 };
 
 mod ordering;
+pub(in crate::query) use ordering::{ordered_key, orders_by_key, visit_sort_keys};
 use ordering::{ordered_support, projections_return_set};
-pub(in crate::query) use ordering::{orders_by_key, visit_sort_keys};
 
 pub fn query_plan_backward_scan_support<S: Clone>(
     routines: &dyn RoutineResolution,
