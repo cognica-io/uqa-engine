@@ -69,6 +69,7 @@ class OwnershipTests(unittest.TestCase):
                      "scripts/verify-c-clients.py", "scripts/verify-c-configurations.py",
                      "scripts/tests/test_c_consumer_execution.py",
                      "scripts/tests/test_c_configurations.py", ".github/scripts/c-sanitizer-cc.sh",
+                     ".github/actions/setup-sccache/action.yml", ".github/scripts/install-pinned-tool.sh",
                      ".github/scripts/prepare-linux-sanitizer-memory.sh"):
             with self.subTest(path=path):
                 self.assertTrue(SCOPE.affected("bindings", path))
@@ -242,7 +243,9 @@ class WorkflowContractTests(unittest.TestCase):
         ):
             include = "${{ fromJSON(needs.scope.outputs.matrices)." + key + " }}"
             self.assertEqual(jobs[job]["strategy"]["matrix"], {"include": include})
-            self.assertEqual(jobs[job]["steps"][-1]["run"], "python3 scripts/verify-c-configurations.py " + arguments)
+            steps = jobs[job]["steps"]
+            validation = steps[-2] if job == "consumers" else steps[-1]
+            self.assertEqual(validation["run"], "python3 scripts/verify-c-configurations.py " + arguments)
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "output"
             subprocess.run(["bash", "-e", "-c", planner["run"]], cwd=ROOT, check=True,

@@ -46,6 +46,7 @@ on:
       - .github/workflows/workspace-tests.yml
       - .github/workflows/performance-platform.yml
       - ".github/actions/setup-nextest/**"
+      - ".github/actions/setup-sccache/**"
       - .config/nextest.toml
   pull_request:
     branches: [main]

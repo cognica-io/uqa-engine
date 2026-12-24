@@ -38,6 +38,7 @@ INPUTS = (
     "crates/uqa-engine/tests/catalog/sql_rules/relation_dependencies.rs",
     "tests/parity/pg18/*foreign*",
     ".github/workflows/fdw-features.yml", ".github/scripts/free-linux-runner-disk.sh",
+    ".github/actions/setup-sccache/*", ".github/scripts/install-pinned-tool.sh",
     "scripts/check-fdw-feature-isolation.py",
 )
 PLATFORMS = ["ubuntu-24.04", "macos-26-arm64"]

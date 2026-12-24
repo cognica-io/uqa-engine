@@ -41,7 +41,8 @@ class ForeignHandlerScopeTests(unittest.TestCase):
             "crates/uqa-engine/tests/sql_information_schema/foreign_table_ownership.rs",
             "Cargo.lock", "Cargo.toml", "crates/uqa-node/Cargo.toml",
             "rust-toolchain.toml", ".cargo/config.toml", "scripts/check-fdw-feature-isolation.py",
-            ".github/workflows/fdw-features.yml",
+            ".github/workflows/fdw-features.yml", ".github/actions/setup-sccache/action.yml",
+            ".github/scripts/install-pinned-tool.sh",
         ):
             with self.subTest(path=path):
                 self.assertTrue(affected(path))
@@ -178,7 +179,8 @@ class ForeignHandlerHistoryTests(unittest.TestCase):
             self.assertEqual(fingerprint(self.root, current), digest)
             validate_proof(completed, fingerprint(self.root, current), "owner/repo")
         for path in ("Cargo.lock", "crates/uqa-fdw/src/lib.rs", "docs/manual/sql/02-ddl.md",
-                     "tests/parity/pg18/foreign.json", ".github/workflows/fdw-features.yml"):
+                     "tests/parity/pg18/foreign.json", ".github/workflows/fdw-features.yml",
+                     ".github/actions/setup-sccache/action.yml", ".github/scripts/install-pinned-tool.sh"):
             current = self.commit(path, "changed input\n")
             with self.subTest(path=path), self.assertRaises(ValueError):
                 validate_proof(completed, fingerprint(self.root, current), "owner/repo")
