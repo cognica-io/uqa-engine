@@ -207,6 +207,14 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
         exclusive, = (rule for rule in rules if "test-group = 'native-session-schedules'" in rule)
         self.assertLess(rules.index(exclusive), rules.index(storage))
 
+        # The nextest scheduler waits for every slot at an exclusive test.
+        # Put it ahead of the bounded group, leaving later slots schedulable.
+        def priority(rule: str) -> int:
+            value = re.search(r"(?m)^priority = (-?\d+)$", rule)
+            return int(value[1]) if value else 0
+
+        self.assertGreater(priority(exclusive), priority(storage))
+
     def test_macos_runs_complete_local_archives_before_reporting_success(self) -> None:
         workspace = (ROOT / ".github/workflows/workspace-tests.yml").read_text(encoding="utf-8")
         build = workspace.split("  build:\n", 1)[1].split("  features:\n", 1)[0]
