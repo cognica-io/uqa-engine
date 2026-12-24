@@ -615,3 +615,115 @@ fn grouping_output_demand_matches_postgresql_and_reopen(#[case] provider: usize)
     let engine = open(provider, &path);
     crate::pg18_oracle::verify(&engine, transcript);
 }
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite(1)]
+#[case::sqlite_key_value(2)]
+#[case::redb(3)]
+fn ordered_pages_stop_at_qualifying_rows_and_preserve_key_ties(#[case] provider: usize) {
+    use uqa_core::Value;
+    use uqa_engine::SQLParam;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("pages.db");
+    let mut engine = open(provider, &path);
+    engine.sql("CREATE TABLE pages (id text NOT NULL, scope text NOT NULL, body text NOT NULL, PRIMARY KEY(id,scope));
+        INSERT INTO pages SELECT md5('id'||g), 'summary', repeat('s',8192) FROM generate_series(1,64) g;
+        INSERT INTO pages SELECT md5('id'||g), 'detail', repeat('d',8192) FROM generate_series(1,64) g;
+        ANALYZE pages", &[]).unwrap();
+    if provider != 0 {
+        drop(engine);
+        engine = open(provider, &path);
+    }
+    let expected = engine
+        .sql(
+            "SELECT id FROM pages WHERE scope = 'detail' ORDER BY id",
+            &[],
+        )
+        .unwrap()
+        .rows;
+    assert_eq!(expected.len(), 64);
+    let key = |i: usize| SQLParam::scalar(expected[i]["id"].clone());
+    let params = [key(7), key(25), SQLParam::scalar(Value::Int(3))];
+    for (sql, params) in [
+        ("SELECT id, md5(body) FROM pages WHERE id > '' ORDER BY id LIMIT 3", &[][..]),
+        ("SELECT id AS k, body FROM pages WHERE scope='detail' AND id > $1 AND id <= $2 ORDER BY k LIMIT $3", &params[..]),
+        ("SELECT p.id, md5(p.body) FROM pages p WHERE p.id > $1 ORDER BY 1 DESC LIMIT 3", &params[..1]),
+        ("SELECT body FROM pages ORDER BY id LIMIT 3", &[][..]),
+    ] {
+        let result = engine.sql(&format!("EXPLAIN ANALYZE {sql}"), params).unwrap();
+        let plan = result.rows.iter().filter_map(|row| match &row["QUERY PLAN"] {
+            Value::Str(value) => Some(value.as_str()),
+            _ => None,
+        }).collect::<Vec<_>>().join("\n");
+        assert!(plan.contains("Index Scan") && !plan.contains("->  Sort"), "{sql}\n{plan}");
+        let scan = plan.split_once("Relation Scan").unwrap_or_else(|| panic!("{plan}")).1;
+        assert_eq!(scan.split_whitespace().next(), Some("actual_rows=3.00"), "{sql}\n{plan}");
+    }
+    let rows = engine.sql("SELECT id FROM pages WHERE scope='detail' AND id > $1 AND id <= $2 ORDER BY id OFFSET 2 LIMIT $3", &params).unwrap().rows;
+    assert_eq!(rows, expected[10..13]);
+    let rows = engine
+        .sql(
+            "SELECT id FROM pages WHERE id > $1 ORDER BY id DESC FETCH FIRST 3 ROWS WITH TIES",
+            &params[..1],
+        )
+        .unwrap()
+        .rows;
+    assert_eq!(
+        rows,
+        [
+            expected[63].clone(),
+            expected[63].clone(),
+            expected[62].clone(),
+            expected[62].clone()
+        ]
+    );
+    let rows = engine
+        .sql(
+            "SELECT id FROM pages WHERE id > $1 AND id <= $2 ORDER BY id LIMIT $3",
+            &[key(24), key(25), params[2].clone()],
+        )
+        .unwrap()
+        .rows;
+    assert_eq!(rows, [expected[25].clone(), expected[25].clone()]);
+}
+
+#[test]
+fn sort_inputs_and_output_evaluation_follow_postgresql_demand() {
+    use uqa_core::Value;
+    let engine = Engine::new();
+    engine.sql("CREATE SEQUENCE ordered_effect; CREATE TABLE unordered_rows (x int); INSERT INTO unordered_rows VALUES (4),(3),(2),(1)", &[]).unwrap();
+    for (query, expected, calls) in [
+        ("SELECT x, nextval('ordered_effect') AS k FROM unordered_rows ORDER BY x OFFSET 1 LIMIT 2", vec![(2,2),(3,3)], 3),
+        ("SELECT x, nextval('ordered_effect') AS k FROM unordered_rows ORDER BY 2 DESC LIMIT 1", vec![(1,7)], 7),
+        ("SELECT x, nextval('ordered_effect') AS k FROM unordered_rows ORDER BY x FETCH FIRST 1 ROW WITH TIES", vec![(1,8)], 9),
+        ("SELECT x, nextval('ordered_effect') AS k FROM unordered_rows GROUP BY x ORDER BY x LIMIT 1", vec![(1,10)], 10),
+        ("SELECT x, nextval('ordered_effect') AS k, row_number() OVER (ORDER BY x) FROM unordered_rows ORDER BY x DESC LIMIT 1", vec![(4,11)], 11),
+        ("SELECT x, nextval('ordered_effect') AS k FROM unordered_rows ORDER BY x LIMIT 0", vec![], 11),
+    ] {
+        let result = engine.sql(query, &[]).unwrap();
+        assert_eq!(result.rows.len(), expected.len(), "{query}");
+        for (row, (x, k)) in result.rows.iter().zip(expected) {
+            assert_eq!(row["x"], Value::Int(x), "{query}");
+            assert_eq!(row["k"], Value::Int(k), "{query}");
+        }
+        let count = engine.sql("SELECT currval('ordered_effect') AS n", &[]).unwrap().rows;
+        assert_eq!(count[0]["n"], Value::Int(calls), "{query}");
+    }
+    engine.sql("CREATE FUNCTION slow_ratio(x integer) RETURNS integer LANGUAGE plpgsql STABLE COST 100 AS $$ BEGIN RETURN 8/(x-4); END $$", &[]).unwrap();
+    let ratios = engine
+        .sql(
+            "SELECT x, slow_ratio(x) AS ratio FROM unordered_rows ORDER BY x LIMIT 2",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(ratios.rows[0]["ratio"], Value::Int(-2));
+    assert_eq!(ratios.rows[1]["ratio"], Value::Int(-4));
+    let error = engine
+        .sql(
+            "SELECT x, 8/(x-4) FROM unordered_rows ORDER BY x LIMIT 2",
+            &[],
+        )
+        .unwrap_err();
+    assert_eq!(error.sqlstate(), Some("22012"));
+}

@@ -51,13 +51,32 @@ pub fn attach_final_projection_order<'a, S: Clone + 'static>(
             execution.params,
             &control,
         )?;
-        if execution.ctes.streams_command_progress()
-            && !statement.order_by.is_empty()
-            && !returns_set
-        {
-            return operator.attach(|input| {
-                attach_deferred_order_projection(input, statement, output, projections, execution)
-            });
+        if !statement.order_by.is_empty() && !returns_set {
+            let mut inputs = uqa_core::memory::ProductionVec::new(control);
+            for _ in &projections {
+                inputs.push_copy(false)?;
+            }
+            let (mut inputs, _memory) = inputs.finish()?.into_parts();
+            select_sort_inputs(
+                &mut inputs,
+                &projections,
+                operator.row_schema(),
+                statement,
+                &execution,
+                &control,
+            )?;
+            if inputs.contains(&false) {
+                return operator.attach(|input| {
+                    attach_deferred_order_projection(
+                        input,
+                        statement,
+                        output,
+                        projections,
+                        &inputs,
+                        execution,
+                    )
+                });
+            }
         }
         let FinalProjectionExecution {
             context,
@@ -109,17 +128,44 @@ pub fn attach_final_projection_order<'a, S: Clone + 'static>(
     })
 }
 
+/// Keys are already marked. Preserve evaluation of inexpensive targets below the sort, including any errors their evaluation raises there.
+fn select_sort_inputs<S: Clone + 'static>(
+    required: &mut [bool],
+    projections: &[PhysicalProjection],
+    schema: &crate::RowSchema,
+    statement: &QueryBlockPlan,
+    execution: &FinalProjectionExecution<'_, '_, S>,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<(), SQLError> {
+    if let Some(analysis) = execution.context.expressions.projection_analysis() {
+        for (input, (_, expression)) in required.iter_mut().zip(projections) {
+            if !*input {
+                *input = !analysis.postpone_sort_target(
+                    expression,
+                    execution.params,
+                    schema,
+                    statement.limit.is_some(),
+                    control,
+                )?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn attach_deferred_order_projection<'a, S: Clone + 'static>(
     operator: Box<dyn crate::PhysicalOperator + 'a>,
     statement: &QueryBlockPlan,
     output: &[OutputColumnMapping],
     projections: Vec<PhysicalProjection>,
+    inputs: &[bool],
     execution: FinalProjectionExecution<'a, '_, S>,
 ) -> Result<Box<dyn crate::PhysicalOperator + 'a>, SQLError> {
     OperatorBuild::build(operator, |operator| {
         let resources = execution.context.expressions.production_resources()?;
         let control = resources.control();
-        let prepared = prepare_deferred_order_projection(statement, output, projections, &control)?;
+        let mut prepared =
+            prepare_deferred_order_projection(statement, output, projections, &control)?;
         let runtime = execution.runtime;
         let work_mem = runtime.work_mem_bytes()?;
         let evaluator = Arc::clone(&execution.evaluator);
@@ -133,20 +179,53 @@ fn attach_deferred_order_projection<'a, S: Clone + 'static>(
             .with_memory_budget(work_mem)
             .into_boxed(&control)
         })?;
+        // Keep sort attributes available through WITH TIES. Read the computed targets by their internal slots at the final output boundary.
+        let relation = uqa_sql::ast::InternalRelationId::allocate();
+        let mut deferred = uqa_core::memory::ProductionVec::new(control);
+        let mut early = uqa_core::memory::ProductionVec::new(control);
+        for (index, (_, expression)) in prepared.projections.iter_mut().enumerate() {
+            if matches!(
+                expression,
+                ScalarExpr::InternalColumn(_) | ScalarExpr::Position(_)
+            ) {
+                continue;
+            }
+            let column = relation.column(index);
+            let targets = if inputs[index] {
+                &mut early
+            } else {
+                &mut deferred
+            };
+            targets.reserve(1)?;
+            let value = std::mem::replace(expression, ScalarExpr::InternalColumn(column));
+            targets.push_produced(control.finish(
+                (ProjectionTarget::Internal(column), value),
+                control.empty_reservation(),
+            )?)?;
+        }
+        streaming::attach_scalar_order_targets(operator, early.iter(), &execution, true, &control)?;
         operator.attach(|input| {
-            super::limit::attach_ordered_slice(
+            super::limit::attach_projected_slice(
                 input,
                 super::limit::OrderedSlice {
                     replacements: &prepared.replacements,
                     ..statement.into()
                 },
                 &[],
-                execution,
+                execution.clone(),
                 None,
                 false,
+                |operator| {
+                    streaming::attach_scalar_order_targets(
+                        operator,
+                        deferred.iter(),
+                        &execution,
+                        false,
+                        &control,
+                    )
+                },
             )
         })?;
-        operator.attach(|input| RowAtATime::with_control(input, &control))?;
         let work_mem = runtime.work_mem_bytes()?;
         operator.attach(|input| {
             let projections = prepared

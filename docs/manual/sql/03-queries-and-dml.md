@@ -41,6 +41,12 @@ ORDER BY e.event_id;
 
 Parent planner statistics aggregate the hierarchy members scanned by the parent. `ANALYZE parent` refreshes that combined column distribution, and a later mutation of a descendant invalidates the ancestor statistics so the next statistics read cannot reuse a stale parent estimate.
 
+### Ordered pages
+
+For keyset pagination, an index that supplies the requested order can stop as soon as enough rows pass the filter. For example, `WHERE id > $1 ORDER BY id LIMIT $2` resumes after the last returned key when `id` is unique. If rows can share a key, include a unique tie-breaker in both the ordering and the continuation condition to avoid skipping rows between pages.
+
+When a sort is necessary, UQA Engine evaluates its keys before sorting. Volatile output expressions and expensive scalar expressions independent of a bounded sort run as the consumer requests rows. This includes rows skipped by `OFFSET` and the first nonmatching row inspected by `WITH TIES`.
+
 ### FETCH WITH TIES
 
 `FETCH FIRST count ROWS WITH TIES` takes the requested prefix from the available ordered rows and extends it through every following row whose complete `ORDER BY` key is equal to the last requested row. `OFFSET` is applied first, an omitted count defaults to one row, and a zero count returns no rows.

@@ -36,18 +36,9 @@ pub(in crate::query::relational) fn attach_prepared_order<'a, S: Clone + 'static
         terms: &statement.order_by,
         replacements: &projected.replacements,
     };
-    if !statement.locking.is_empty() {
-        attach_locking_order_projection(
-            operator,
-            statement,
-            (order, &projected.output),
-            projected.inputs,
-            execution,
-            control,
-        )?;
-    } else if execution.ctes.streams_command_progress() {
+    if statement.locking.is_empty() {
         operator.attach(|input| {
-            attach_streaming_order_projection(
+            attach_order_projection(
                 input,
                 statement,
                 order,
@@ -57,49 +48,14 @@ pub(in crate::query::relational) fn attach_prepared_order<'a, S: Clone + 'static
             )
         })?;
     } else {
-        let (projections, _input_memory) = projected.inputs.into_parts();
-        let context = execution.context;
-        let resolver = context.expression_scope(execution.ctes)?;
-        let returns_set =
-            uqa_sql::semantics::sets::validation::expressions_may_return_set_with_control(
-                context.catalog,
-                resolver.as_ref(),
-                projections.iter().map(|(_, expression)| expression),
-                operator.row_schema(),
-                execution.params,
-                control,
-            )?;
-        if returns_set {
-            attach_order_set_targets(operator, projections, &execution, crate::DEFAULT_BATCH_SIZE)?;
-        } else {
-            let bytes = execution.runtime.work_mem_bytes()?;
-            operator.attach(|input| {
-                let selected = projections
-                    .iter()
-                    .map(|p| copy_physical_projection(p, control));
-                crate::Project::appending_selected_targets(
-                    input,
-                    selected,
-                    Arc::clone(&execution.evaluator),
-                    control,
-                )?
-                .with_memory_budget(bytes)
-                .into_boxed(control)
-            })?;
-        }
-        operator.attach(|input| {
-            attach_ordered_slice(
-                input,
-                OrderedSlice {
-                    order,
-                    ..statement.into()
-                },
-                &projected.output,
-                execution,
-                None,
-                false,
-            )
-        })?;
+        attach_locking_order_projection(
+            operator,
+            statement,
+            (order, &projected.output),
+            projected.inputs,
+            execution,
+            control,
+        )?;
     }
     let mut slots = ProductionVec::new(*control);
     for (label, expression) in projected.output.iter() {
@@ -119,7 +75,7 @@ pub(in crate::query::relational) fn attach_prepared_order<'a, S: Clone + 'static
     Ok(())
 }
 
-fn attach_streaming_order_projection<'a, S: Clone + 'static>(
+fn attach_order_projection<'a, S: Clone + 'static>(
     operator: Box<dyn crate::PhysicalOperator + 'a>,
     statement: &QueryBlockPlan,
     order: OrderDeclarations<'_>,
@@ -140,10 +96,20 @@ fn attach_streaming_order_projection<'a, S: Clone + 'static>(
             .zip(returns_set.iter())
             .any(|(key, set)| *key && *set);
         let sets_after_sort = !sets_before_sort && returns_set.contains(&true);
+        let (mut required, _required_memory) = projected.required.into_parts();
+        if !sets_before_sort && !sets_after_sort {
+            super::select_sort_inputs(
+                &mut required,
+                &projections,
+                operator.row_schema(),
+                statement,
+                &execution,
+                &control,
+            )?;
+        }
         let batch_size = projection_set_batch_size(statement, execution.ctes);
         if sets_before_sort {
-            let mut before = projected
-                .required
+            let mut before = required
                 .iter()
                 .zip(returns_set.iter())
                 .map(|(key, set)| *key || *set);
@@ -155,7 +121,7 @@ fn attach_streaming_order_projection<'a, S: Clone + 'static>(
                 operator,
                 projections
                     .iter()
-                    .zip(projected.required.iter())
+                    .zip(required.iter())
                     .filter_map(|(projection, key)| key.then_some(projection)),
                 &execution,
                 true,
@@ -172,12 +138,32 @@ fn attach_streaming_order_projection<'a, S: Clone + 'static>(
             selection.count = None;
         }
         operator.attach(|input| {
-            attach_ordered_slice(input, selection, output, execution.clone(), None, false)
+            super::super::limit::attach_projected_slice(
+                input,
+                selection,
+                output,
+                execution.clone(),
+                None,
+                false,
+                |operator| {
+                    if sets_after_sort {
+                        return Ok(());
+                    }
+                    let pending =
+                        projections
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(index, projection)| {
+                                (sets_before_sort || !required[index]).then_some(projection)
+                            });
+                    attach_scalar_order_targets(operator, pending, &execution, false, &control)
+                },
+            )
         })?;
         if sets_after_sort {
             let selected = projections
                 .into_iter()
-                .zip(projected.required.iter())
+                .zip(required.iter())
                 .filter_map(|(projection, key)| (!key).then_some(projection));
             attach_order_set_targets(operator, selected, &execution, batch_size)?;
             operator.attach(|input| {
@@ -193,19 +179,6 @@ fn attach_streaming_order_projection<'a, S: Clone + 'static>(
                     true,
                 )
             })?;
-        } else if sets_before_sort {
-            attach_scalar_order_targets(operator, projections.iter(), &execution, false, &control)?;
-        } else {
-            attach_scalar_order_targets(
-                operator,
-                projections
-                    .iter()
-                    .zip(projected.required.iter())
-                    .filter_map(|(projection, key)| (!key).then_some(projection)),
-                &execution,
-                false,
-                &control,
-            )?;
         }
         Ok(())
     })
@@ -296,7 +269,7 @@ fn attach_order_set_targets<'a, S: Clone + 'static>(
     })
 }
 
-fn attach_scalar_order_targets<'a, 'p, S: Clone + 'static>(
+pub(super) fn attach_scalar_order_targets<'a, 'p, S: Clone + 'static>(
     operator: &mut OperatorBuild<'a>,
     projections: impl Iterator<Item = &'p PhysicalProjection>,
     execution: &FinalProjectionExecution<'a, '_, S>,
@@ -307,7 +280,7 @@ fn attach_scalar_order_targets<'a, 'p, S: Clone + 'static>(
     if projections.peek().is_none() {
         return Ok(());
     }
-    let work_mem = before_sort
+    let work_mem = (before_sort || !execution.ctes.streams_command_progress())
         .then(|| execution.runtime.work_mem_bytes())
         .transpose()?;
     operator.attach(|input| {

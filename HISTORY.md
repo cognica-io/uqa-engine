@@ -47,6 +47,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Keyset queries can stop an ordered index scan once enough rows pass the filter for `OFFSET` and `LIMIT`. When a sort is necessary, volatile and expensive output expressions independent of the sort run on demand. [#1716](https://github.com/cognica-io/uqa-engine/issues/1716)
 - Direct vector writes survive composite attribute changes and renames or drops of unrelated columns.
 - Altering a composite type preserves the stored row's position and tuple metadata. Index lookups use the updated fields, including after a full or incremental restore.
 - Registering a virtual text field through the document API indexes existing rows and subsequent writes. Rebuilding the text index or renaming a composite attribute keeps these rows searchable.
