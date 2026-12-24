@@ -27,6 +27,7 @@ SHARED = (
     "examples/extensions/*/*.h", "examples/extensions/*/package.json",
 )
 BINDINGS = (
+    ".github/actions/setup-sccache/*", ".github/scripts/install-pinned-tool.sh",
     "crates/uqa-core/src/*", "crates/uqa-api/src/*arrow*",
     "crates/*/src/test_support*",
     "scripts/verify-c-examples.py", "scripts/verify-c-clients.py",

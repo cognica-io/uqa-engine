@@ -76,6 +76,7 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
             "      - .github/workflows/workspace-tests.yml\n"
             "      - .github/workflows/performance-platform.yml\n"
             '      - ".github/actions/setup-nextest/**"\n'
+            '      - ".github/actions/setup-sccache/**"\n'
             "      - .config/nextest.toml\n"
         )
         push_trigger = self.workflow.split("on:\n", 1)[1].split(
@@ -639,6 +640,7 @@ class PremergeCITest(unittest.TestCase):
             (".github/workflows/ci.yml", ("ci.yml",), "true"),
             (".github/workflows/workspace-tests.yml", ("ci.yml",), "true"),
             (".github/actions/setup-nextest/action.yml", ("ci.yml",), "true"),
+            (".github/actions/setup-sccache/action.yml", ("ci.yml",), "true"),
             (".config/nextest.toml", ("ci.yml",), "true"),
             (".github/workflows/nori-sql-benchmarks.yml", ("ci.yml",), "true"),
             (".github/workflows/nori-cancellation-benchmarks.yml", ("ci.yml",), "true"),

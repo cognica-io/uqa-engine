@@ -84,11 +84,18 @@ jobs:
       - name: Free Linux runner disk
         if: runner.os == 'Linux'
         run: bash .github/scripts/free-linux-runner-disk.sh
+      - uses: ./.github/actions/setup-sccache
+        id: compiler-cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
       - uses: Swatinem/rust-cache@v2
+        # Post-job Cargo metadata must not restart the server after shutdown.
+        env:
+          RUSTC_WRAPPER: ""
         with:
           shared-key: fdw-${{ matrix.configuration }}
           cache-bin: false
-          cache-targets: true
+          cache-targets: ${{ steps.compiler-cache.outputs.archive == '' }}
+          cache-directories: ${{ steps.compiler-cache.outputs.archive }}
           save-if: ${{ (runner.os != 'macOS' || runner.environment != 'self-hosted') && github.ref == 'refs/heads/main' }}
       - run: cargo fetch --locked
       - name: Verify native, development and browser dependency isolation
@@ -125,6 +132,11 @@ jobs:
       - name: Check combined handlers and benchmark targets
         if: matrix.configuration == 'duckdb'
         run: cargo clippy -p uqa-engine -p uqa-fdw -p uqa-cli --all-targets --no-default-features --features uqa-engine/arrow,uqa-engine/duckdb,uqa-cli/arrow,uqa-cli/duckdb,uqa-fdw/arrow,uqa-fdw/duckdb --locked -- -D warnings
+      - name: Report compiler cache usage and stop the job server
+        if: always() && steps.compiler-cache.outcome == 'success'
+        shell: bash
+        run: |
+          if [[ -S "$SCCACHE_SERVER_UDS" ]]; then sccache --stop-server; fi
 
   qualify:
     name: Retain completed foreign-handler validation

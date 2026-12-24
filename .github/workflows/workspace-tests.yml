@@ -60,10 +60,19 @@ jobs:
       - name: Free Linux runner disk
         if: runner.os == 'Linux'
         run: bash .github/scripts/free-linux-runner-disk.sh
+      - uses: ./.github/actions/setup-sccache
+        id: compiler-cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          linux-cache-size: 1G
       - uses: Swatinem/rust-cache@v2
+        # Post-job Cargo metadata must not restart the server after shutdown.
+        env:
+          RUSTC_WRAPPER: ""
         with:
           cache-bin: false
-          cache-targets: true
+          cache-targets: ${{ steps.compiler-cache.outputs.archive == '' }}
+          cache-directories: ${{ steps.compiler-cache.outputs.archive }}
           save-if: ${{ (runner.os != 'macOS' || runner.environment != 'self-hosted') && github.ref == 'refs/heads/main' }}
       - uses: ./.github/actions/setup-nextest
         id: nextest
@@ -182,6 +191,11 @@ jobs:
           args=(--workspace --locked --doc --exclude uqa-node --exclude uqa-ffi)
           if [[ "$RUNNER_OS" == Linux ]]; then args+=(--exclude uqa-fdw); fi
           cargo test "${args[@]}"
+      - name: Report compiler cache usage and stop the job server
+        if: always() && steps.compiler-cache.outcome == 'success'
+        shell: bash
+        run: |
+          if [[ -S "$SCCACHE_SERVER_UDS" ]]; then sccache --stop-server; fi
 
   linux-regression:
     name: Linux regression checks
@@ -209,10 +223,17 @@ jobs:
       - name: Free Linux runner disk
         if: runner.os == 'Linux'
         run: bash .github/scripts/free-linux-runner-disk.sh
+      - uses: ./.github/actions/setup-sccache
+        id: compiler-cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
       - uses: Swatinem/rust-cache@v2
+        # Post-job Cargo metadata must not restart the server after shutdown.
+        env:
+          RUSTC_WRAPPER: ""
         with:
           cache-bin: false
-          cache-targets: true
+          cache-targets: ${{ steps.compiler-cache.outputs.archive == '' }}
+          cache-directories: ${{ steps.compiler-cache.outputs.archive }}
           save-if: ${{ (runner.os != 'macOS' || runner.environment != 'self-hosted') && github.ref == 'refs/heads/main' }}
       - name: Test morphology bundle tools and embedded models
         run: cargo test -p uqa-analysis -p uqa-nori-data -p uqa-kuromoji-data --features uqa-analysis/nori-tools,uqa-analysis/kuromoji-tools --locked
@@ -234,6 +255,11 @@ jobs:
             echo "Morphology dictionary present in the feature-disabled CLI" >&2
             exit 1
           fi
+      - name: Report compiler cache usage and stop the job server
+        if: always() && steps.compiler-cache.outcome == 'success'
+        shell: bash
+        run: |
+          if [[ -S "$SCCACHE_SERVER_UDS" ]]; then sccache --stop-server; fi
 
   test:
     name: Test shard ${{ matrix.shard }}/8

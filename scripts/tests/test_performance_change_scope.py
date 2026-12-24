@@ -29,6 +29,7 @@ class PerformanceChangeScopeTest(unittest.TestCase):
                      "crates/uqa-sql/src/tests/fixture.md", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml",
                      ".github/scripts/install-pinned-tool.sh",
                      ".config/nextest.toml", ".github/actions/setup-nextest/action.yml",
+                     ".github/actions/setup-sccache/action.yml",
                      ".github/workflows/workspace-tests.yml", ".github/workflows/performance-platform.yml",
                      "scripts/run-performance-checks.py",
                      "scripts/tests/test_performance_checks.py", "benchmarks/regressions/manifest.json",

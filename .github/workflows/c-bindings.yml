@@ -106,15 +106,30 @@ jobs:
       - name: Free Linux runner disk
         if: runner.os == 'Linux'
         run: bash .github/scripts/free-linux-runner-disk.sh
+      - uses: ./.github/actions/setup-sccache
+        id: compiler-cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          linux-cache-size: 1G
       - uses: Swatinem/rust-cache@v2
+        # Post-job Cargo metadata must not restart the server after shutdown.
+        env:
+          RUSTC_WRAPPER: ""
         with:
           shared-key: c-${{ matrix.group }}
           cache-bin: false
+          cache-targets: ${{ steps.compiler-cache.outputs.archive == '' }}
+          cache-directories: ${{ steps.compiler-cache.outputs.archive }}
           save-if: ${{ (runner.os != 'macOS' || runner.environment != 'self-hosted') && github.ref == 'refs/heads/main' }}
       - name: Execute every grouped configuration on all four storage providers
         # Independent clients can overlap database I/O without increasing
         # the shared worker's compiler or Rust test concurrency.
         run: python3 scripts/verify-c-configurations.py --group '${{ matrix.group }}' --consumer-jobs '${{ runner.os == 'macOS' && 8 || env.RUST_TEST_THREADS }}'
+      - name: Report compiler cache usage and stop the job server
+        if: always() && steps.compiler-cache.outcome == 'success'
+        shell: bash
+        run: |
+          if [[ -S "$SCCACHE_SERVER_UDS" ]]; then sccache --stop-server; fi
 
   native-sanitizers:
     needs: scope

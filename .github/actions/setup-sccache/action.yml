@@ -1,0 +1,51 @@
+name: Set up sccache
+description: Use an isolated Rust compiler cache for native CI builds.
+inputs:
+  linux-cache-size:
+    description: Maximum compressed compiler cache size for one hosted Linux job.
+    required: false
+    default: 512M
+outputs:
+  archive:
+    description: Compiler cache directory to include in the hosted Cargo cache.
+    value: ${{ steps.configure.outputs.archive }}
+runs:
+  using: composite
+  steps:
+    - name: Configure the pinned Rust compiler wrapper
+      id: configure
+      shell: bash
+      env:
+        LINUX_CACHE_SIZE: ${{ inputs.linux-cache-size }}
+      run: |
+        set -euo pipefail
+        version=0.23.0
+        case "$RUNNER_OS/$RUNNER_ARCH" in
+          macOS/ARM64)
+            platform=aarch64-apple-darwin
+            checksum=7fb58b9f629842d2922912ba81ef27b06c41f32e2b5b44db389b4a98da55753b
+            # Each runner has a private tool cache. A disk cache must have a single server.
+            directory="$RUNNER_TOOL_CACHE/sccache/$GITHUB_REPOSITORY_ID"
+            size=48G
+            ;;
+          Linux/X64)
+            platform=x86_64-unknown-linux-musl
+            checksum=14a7dbbc66390341a5107c442d01e2c79b384d9730eaa5e480c7fbb75133fecb
+            directory="$RUNNER_TEMP/sccache"
+            size="$LINUX_CACHE_SIZE"
+            echo "archive=$directory" >> "$GITHUB_OUTPUT"
+            ;;
+          *) echo "Unsupported sccache platform: $RUNNER_OS/$RUNNER_ARCH" >&2; exit 1 ;;
+        esac
+        release="sccache-v$version-$platform"
+        bash "$GITHUB_ACTION_PATH/../../scripts/install-pinned-tool.sh" \
+          "https://github.com/mozilla/sccache/releases/download/v$version/$release.tar.gz" \
+          "$checksum" "$release/sccache"
+
+        # Let the first compiler invocation start the server after cache restoration.
+        # Keep its configuration and socket outside the saved cache and the host user's service.
+        runtime=$(mktemp -d "$RUNNER_TEMP/sccache-job.XXXXXXXX")
+        : > "$runtime/config"
+        printf '%s\n' 'RUSTC_WRAPPER=sccache' "SCCACHE_CONF=$runtime/config" \
+          "SCCACHE_SERVER_UDS=$runtime/socket" "SCCACHE_DIR=$directory" \
+          "SCCACHE_CACHE_SIZE=$size" 'SCCACHE_IDLE_TIMEOUT=0' >> "$GITHUB_ENV"
