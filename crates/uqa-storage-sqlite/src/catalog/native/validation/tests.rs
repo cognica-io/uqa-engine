@@ -318,6 +318,12 @@ fn validation_pages_past_deleted_entries_without_loading_large_values() {
 }
 
 fn validation_steps(connection: &ManagedConnection, catalog: &Catalog, limit: usize) -> usize {
+    sqlite_steps(connection, limit, || {
+        catalog.migrate_relation_namespace().unwrap()
+    })
+}
+
+fn sqlite_steps(connection: &ManagedConnection, limit: usize, action: impl FnOnce()) -> usize {
     let steps = Arc::new(AtomicUsize::new(0));
     let counter = Arc::clone(&steps);
     connection
@@ -329,7 +335,7 @@ fn validation_steps(connection: &ManagedConnection, catalog: &Catalog, limit: us
             Ok(())
         })
         .unwrap();
-    catalog.migrate_relation_namespace().unwrap();
+    action();
     connection
         .with_physical(|sqlite| {
             sqlite.progress_handler(0, None::<fn() -> bool>)?;
@@ -337,6 +343,49 @@ fn validation_steps(connection: &ManagedConnection, catalog: &Catalog, limit: us
         })
         .unwrap();
     steps.load(Ordering::Relaxed)
+}
+
+#[test]
+fn truncate_publishes_the_same_work_for_different_heap_and_index_sizes() {
+    let work = |entries| {
+        let (connection, catalog) = fixture_with_entries(entries);
+        let mut schema = catalog.load_tables().unwrap().remove(0);
+        let versions = || {
+            connection
+                .with_physical(|sql| {
+                    Ok(
+                        sql.query_row("SELECT count(*) FROM _uqa_mvcc_versions", [], |row| {
+                            row.get::<_, i64>(0)
+                        })?,
+                    )
+                })
+                .unwrap()
+        };
+        let before = versions();
+        schema.storage_generation = [3; 16];
+        let steps = sqlite_steps(&connection, usize::MAX, || {
+            catalog.save_truncated_table(&schema).unwrap();
+        });
+        let written = versions() - before;
+        assert!(steps > 0 && written > 0);
+        let snapshot = connection.native_snapshot().unwrap().unwrap();
+        let owner = snapshot.table_owner("app.docs").unwrap().unwrap();
+        for family in [Family::Documents, Family::BtreeIndexEntries] {
+            snapshot
+                .visit_rows(family, Some(owner), &[], |_| panic!("retained {family:?}"))
+                .unwrap();
+        }
+        let mut indexes = 0;
+        snapshot
+            .visit_rows(Family::BtreeIndexes, Some(owner), &[], |_| {
+                indexes += 1;
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(indexes, 2);
+        (steps, written)
+    };
+    assert_eq!(work(70), work(7_000));
 }
 
 #[test]

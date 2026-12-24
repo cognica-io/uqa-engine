@@ -52,7 +52,7 @@ pub(super) fn allocate(value: ValueRef<'_>) -> PhysicalResult<[u8; 16]> {
     Ok(bytes)
 }
 
-fn embedded_owner(
+pub(super) fn embedded_owner(
     (identity, generation): (usize, usize),
     values: &[ValueRef<'_>],
 ) -> PhysicalResult<NativeRecordOwner> {
@@ -222,6 +222,11 @@ pub(super) fn validate_among(
     if table_owner(owners, connection, database, family, values, control)? != identity.owner() {
         return Err(invalid("native row targets a different active owner generation").into());
     }
+    if family == Family::RetiredHeaps
+        && lookup(connection, values[0], control)? == Some(identity.owner())
+    {
+        return Err(invalid("retired native heap still has an active binding").into());
+    }
     if family == Family::Tables {
         let name = canonical_name(values, control)?;
         if lookup(connection, ValueRef::Text(&name), control)? != Some(identity.owner()) {
@@ -360,7 +365,24 @@ pub(super) fn validate_retirement(
     name: ValueRef<'_>,
     control: &StorageReadControl,
 ) -> PhysicalResult<()> {
+    let owner = lookup(connection, name, control)?
+        .ok_or_else(|| invalid("retired table lacks an owner"))?;
+    let discard = super::heap::retired(connection, name, owner)?;
+    let slot = super::heap::address(
+        connection,
+        name.as_str().map_err(|_| invalid("invalid owner name"))?,
+        owner,
+    )?;
     for family in Family::all() {
+        if discard && family.heap_projection() {
+            continue;
+        }
+        let name = if family.heap_projection() {
+            slot.as_ref()
+                .map_or(name, |slot| ValueRef::Text(slot.as_bytes()))
+        } else {
+            name
+        };
         let layout = family.layout();
         if !layout.columns.contains(&"table_name") {
             continue;

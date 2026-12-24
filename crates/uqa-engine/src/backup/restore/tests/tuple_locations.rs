@@ -1374,3 +1374,51 @@ fn missing_or_unknown_tuple_storage_format_rejects_the_private_backup_candidate(
     super::assert_unusable(job, diagnostic);
     assert!(!dest.join("database").exists());
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn truncated_heap_and_reused_index_keys_survive_incremental_restore(#[case] provider: Provider) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE replaced (id INTEGER PRIMARY KEY, v INTEGER UNIQUE);
+                 CREATE TABLE kept (id INTEGER PRIMARY KEY);
+                 INSERT INTO kept VALUES (8);
+                 INSERT INTO replaced VALUES (1,10),(2,20)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "BEGIN;
+                 INSERT INTO replaced VALUES (3,30);
+                 TRUNCATE replaced RESTART IDENTITY;
+                 INSERT INTO replaced VALUES (1,20);
+                 SAVEPOINT fresh;
+                 TRUNCATE replaced;
+                 ROLLBACK TO fresh;
+                 COMMIT",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let read = |sql| db.sql(sql, &[]).unwrap().rows;
+            (
+                read("SELECT id,v FROM replaced ORDER BY id"),
+                read("SELECT id FROM replaced WHERE v=20"),
+                read("SELECT id FROM kept"),
+            )
+        },
+    );
+    assert_eq!(before.0.len(), 2);
+    assert_eq!(after.0.len(), 1);
+    assert_eq!(before.1[0]["id"], Value::Int(2));
+    assert_eq!(after.1[0]["id"], Value::Int(1));
+    assert_eq!(before.2, after.2);
+}

@@ -70,6 +70,21 @@ impl NativeSnapshot {
         to: NativeRecordOwner,
         name: &str,
     ) -> Result<()> {
+        self.replace_table_data(batch, from, to, name, super::HeapContents::Preserve)
+    }
+
+    pub(super) fn replace_table_data(
+        &self,
+        batch: &mut dyn KeyValueBatch,
+        from: NativeRecordOwner,
+        to: NativeRecordOwner,
+        name: &str,
+        contents: super::HeapContents,
+    ) -> Result<()> {
+        let discard = contents == super::HeapContents::Discard;
+        if discard {
+            self.retire_heap(batch, from)?;
+        }
         self.reset_occurrence_rows(batch, from)?;
         self.fence_vector_definitions(batch, from, None)?;
         if from != to {
@@ -108,6 +123,9 @@ impl NativeSnapshot {
             else {
                 continue;
             };
+            if discard && family.heap_payload() {
+                continue;
+            }
             self.visit_rows(family, Some(from), &[], |row| {
                 if family == Family::Documents {
                     let id = row[1].as_i64().map_err(|_| {
@@ -121,7 +139,9 @@ impl NativeSnapshot {
                 updated[column] = text(name);
                 self.put_row(batch, family, to, &updated)
             })?;
-            if from != to {
+            if discard && family.heap_projection() {
+                self.discard_private_rows(batch, from, family)?;
+            } else if from != to {
                 self.delete_prefix(batch, family, from, &[])?;
             }
         }

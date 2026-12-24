@@ -60,13 +60,15 @@ impl NativeSnapshot {
         table: &str,
         owner: NativeRecordOwner,
         control: &StorageReadControl,
-        read: &mut dyn FnMut(&Connection) -> Result<Option<T>>,
+        read: &mut dyn FnMut(&Connection, &str) -> Result<Option<T>>,
     ) -> Result<Option<T>> {
         self.read_committed_projection(Some(table), control, &mut |connection| {
             if !stores_alone(connection, table, owner, control)? {
                 return Ok(None);
             }
-            read(connection)
+            let slot = super::super::heap::address(connection, table, owner)
+                .map_err(crate::mvcc::Error::into_version)?;
+            read(connection, slot.as_deref().unwrap_or(table))
         })
     }
 

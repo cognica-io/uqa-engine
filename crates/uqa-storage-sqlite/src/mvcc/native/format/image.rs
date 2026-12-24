@@ -54,16 +54,9 @@ pub(in crate::mvcc::native) fn complete(
     let _permit = crate::mvcc::admission::permit(connection, control)?;
     let transaction = crate::mvcc::admission::begin(connection, control)?;
     for family in cache_families(CURRENT_VERSION) {
-        let layout = family.layout();
         for event in ["INSERT", "DELETE", "UPDATE"] {
-            transaction.execute_batch(
-                &crate::Catalog::cache_revision_trigger(
-                    layout.table,
-                    layout.columns.contains(&"table_name"),
-                    event,
-                )
-                .1,
-            )?;
+            transaction
+                .execute_batch(&super::revision_trigger(family, event, CURRENT_VERSION).1)?;
         }
     }
     install_guards(&transaction)?;

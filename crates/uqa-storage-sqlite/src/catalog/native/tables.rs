@@ -17,8 +17,18 @@ use super::{
 use crate::catalog::{RelationIdentity, RelationKind, TableSchema};
 use rusqlite::types::ValueRef;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::catalog) enum HeapContents {
+    Preserve,
+    Discard,
+}
+
 impl Catalog {
-    pub(in crate::catalog) fn save_native_table(&self, schema: &TableSchema) -> Result<Option<()>> {
+    pub(in crate::catalog) fn save_native_table(
+        &self,
+        schema: &TableSchema,
+        contents: HeapContents,
+    ) -> Result<Option<()>> {
         self.conn.with_native_write(|snapshot, batch| {
             let name = schema.relation.qualified_name();
             snapshot.claim_relation(batch, &schema.relation, RelationKind::Table)?;
@@ -49,9 +59,16 @@ impl Catalog {
                 generation,
             };
             snapshot.check_table_identity(&name, identity)?;
+            if contents == HeapContents::Discard
+                && (old_id != identity || old_generation == generation)
+            {
+                return Err(SQLiteError::StorageBackend(
+                    "truncate requires a fresh generation of the same table".into(),
+                ));
+            }
             if let Some((old, _)) = previous {
                 if old != owner {
-                    snapshot.transfer_table_data(batch, old, owner, &name)?;
+                    snapshot.replace_table_data(batch, old, owner, &name, contents)?;
                     snapshot.delete_prefix(batch, Family::Tables, old, &[])?;
                     snapshot.rename_table_catalog_indexes(
                         batch,

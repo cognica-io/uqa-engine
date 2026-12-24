@@ -139,6 +139,22 @@ impl BackupRecordMapping for Mapping {
         if key == &*self.notification {
             return Ok((false, 0));
         }
+        // A retained snapshot before TRUNCATE still needs the old records. A
+        // later image contains only the replacement's data, under logical names.
+        if identity.family() == NativeRecordFamily::RetiredHeaps {
+            return Ok((false, 0));
+        }
+        if identity.family().heap_projection() {
+            let marker =
+                NativeRecordIdentity::new(NativeRecordFamily::RetiredHeaps, identity.owner())?
+                    .encode_key(&[], control)?;
+            if records
+                .metadata(&marker, control)?
+                .is_some_and(|record| record.live)
+            {
+                return Ok((false, marker.len()));
+            }
+        }
         if identity.family() != NativeRecordFamily::DiskANNRecords {
             return Ok((true, 0));
         }

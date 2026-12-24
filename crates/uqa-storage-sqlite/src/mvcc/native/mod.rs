@@ -22,6 +22,7 @@ mod graph_cache;
 mod graph_guards;
 mod graph_lifetimes;
 mod graph_lookup;
+pub(super) mod heap;
 mod key;
 mod layout;
 mod maintenance;
@@ -76,6 +77,9 @@ fn remove_later_provider_tables(
         .filter(|(introduced, _, _)| *introduced > version)
         .rev()
     {
+        if family == NativeRecordFamily::RetiredHeaps {
+            format::previous_heap_revisions(connection)?;
+        }
         let table = family.layout().table;
         assert_eq!(
             connection.query_row(&format!("SELECT count(*) FROM {table}"), [], |row| row

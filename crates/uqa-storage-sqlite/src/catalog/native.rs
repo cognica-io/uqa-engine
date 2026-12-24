@@ -23,6 +23,7 @@ mod sequences;
 mod stats;
 mod table_input;
 mod tables;
+pub(super) use tables::HeapContents;
 mod text_input;
 mod validation;
 mod views;

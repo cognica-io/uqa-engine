@@ -39,14 +39,15 @@ impl NativeSnapshot {
                 .view
                 .private_keys(&entries.encode_prefix(&[field], control)?, None, 1, control)?
                 .is_empty();
-        let visited = self.read_table_projection(table, owner, control, &mut |connection| {
-            let private = private
-                .then(|| PrivateRows::after(&self.view, entries, &[field], None, control))
-                .transpose()?;
-            visit_entries(connection, table, field, private, control, visit)
-                .map_err(crate::mvcc::Error::into_version)?;
-            Ok(Some(()))
-        })?;
+        let visited =
+            self.read_table_projection(table, owner, control, &mut |connection, table| {
+                let private = private
+                    .then(|| PrivateRows::after(&self.view, entries, &[field], None, control))
+                    .transpose()?;
+                visit_entries(connection, table, field, private, control, visit)
+                    .map_err(crate::mvcc::Error::into_version)?;
+                Ok(Some(()))
+            })?;
         Ok(visited.is_some())
     }
 }

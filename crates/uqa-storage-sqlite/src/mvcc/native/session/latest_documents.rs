@@ -136,7 +136,7 @@ impl NativeSnapshot {
                 .view
                 .private_keys(&prefix, None, 1, control)?
                 .is_empty();
-        self.read_table_projection(table, owner, control, &mut |connection| {
+        self.read_table_projection(table, owner, control, &mut |connection, slot| {
             let generation = connection
                 .prepare_cached(GENERATION)?
                 .query_row([table, crate::catalog::TABLE_DATA_SCOPE], |row| row.get(0))
@@ -144,7 +144,7 @@ impl NativeSnapshot {
                 .unwrap_or(0);
             let latest = LatestDocuments {
                 connection,
-                table,
+                table: slot,
                 generation,
                 control,
                 view: &self.view,

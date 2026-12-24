@@ -90,6 +90,17 @@ impl Catalog {
             has_table_name,
             event,
             MetadataTriggerFormat::HeapRetirements,
+            false,
+        )
+    }
+
+    pub(crate) fn heap_cache_revision_trigger(table: &str, event: &str) -> (String, String) {
+        cache_trigger(
+            table,
+            true,
+            event,
+            MetadataTriggerFormat::HeapRetirements,
+            true,
         )
     }
 
@@ -117,7 +128,7 @@ impl Catalog {
                 continue;
             }
             let matches_known_previous = UPGRADEABLE_FORMATS.iter().any(|&format| {
-                let candidate = cache_trigger("_metadata", false, event, format).1;
+                let candidate = cache_trigger("_metadata", false, event, format, false).1;
                 current.as_deref() == Some(candidate.as_str())
             });
             if !matches_known_previous {
@@ -196,6 +207,7 @@ fn cache_trigger(
     has_table_name: bool,
     event: &str,
     encoding: MetadataTriggerFormat,
+    heap: bool,
 ) -> (String, String) {
     let name = format!("uqa_cache_{table}_{event}");
     let images: &[&str] = match event {
@@ -220,7 +232,7 @@ fn cache_trigger(
             )
             .expect("write graph revision trigger");
         } else {
-            let (kind, name) = revision_scope(table, has_table_name, image, encoding);
+            let (kind, name) = revision_scope(table, has_table_name, image, encoding, heap);
             let mut values = if table == "_metadata"
                 && encoding >= MetadataTriggerFormat::AllocationGuards
             {
@@ -252,8 +264,13 @@ fn cache_trigger(
             .expect("write catalog revision trigger");
         }
     }
+    let condition = if heap && event == "DELETE" {
+        " WHEN __uqa_mvcc_retiring_heap() = 0"
+    } else {
+        ""
+    };
     let sql = format!(
-        "CREATE TRIGGER {} AFTER {event} ON {} BEGIN {body} END",
+        "CREATE TRIGGER {} AFTER {event} ON {}{condition} BEGIN {body} END",
         quote_sql_identifier(&name),
         quote_sql_identifier(table)
     );
@@ -265,6 +282,7 @@ fn revision_scope(
     has_table_name: bool,
     image: &str,
     encoding: MetadataTriggerFormat,
+    heap: bool,
 ) -> (String, String) {
     let binary_names = encoding >= MetadataTriggerFormat::BinaryNames;
     let relation_acls = encoding >= MetadataTriggerFormat::RelationACLTuples;
@@ -322,7 +340,15 @@ fn revision_scope(
         }
         _ if has_table_name => (
             format!("'{TABLE_DATA_SCOPE}'"),
-            format!("{image}.table_name"),
+            if heap {
+                // Heap addresses append their generation after the SQL name. Keep
+                // cache keys in the same logical namespace as their MVCC records.
+                let name = format!("{image}.table_name");
+                let boundary = format!("instr(CAST({name} AS BLOB), x'00')");
+                format!("CASE WHEN {boundary} > 0 THEN CAST(substr(CAST({name} AS BLOB), 1, {boundary} - 1) AS TEXT) ELSE {name} END")
+            } else {
+                format!("{image}.table_name")
+            },
         ),
         _ => ("'registry'".into(), "''".into()),
     }
