@@ -461,20 +461,18 @@ fn assert_repaired_queries(path: &std::path::Path) {
 
 fn assert_sparse_repair(path: &std::path::Path) {
     let connection = rusqlite::Connection::open(path).unwrap();
-    let document_count: i64 = connection
+    // The repair audit belongs to the legacy physical schema. Opening a
+    // native record session here would attempt to migrate the audit table.
+    let (documents, postings): (i64, i64) = connection
         .query_row(
-            "SELECT COUNT(*) FROM _documents
-             WHERE table_name = 'public.engine_meta'",
-            [],
-            |row| row.get(0),
+            "SELECT (SELECT COUNT(*) FROM _documents WHERE table_name = ?1),
+                    (SELECT COUNT(*) FROM _btree_index_entries WHERE table_name = ?1 AND field = ?2)",
+            ["public.engine_meta", "key"],
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .unwrap();
-    assert_eq!(
-        persisted_index_count(path, "engine_meta", "key"),
-        Some(usize::try_from(document_count).unwrap())
-    );
-    let audit_connection = rusqlite::Connection::open(path).unwrap();
-    let mut audit_statement = audit_connection
+    assert_eq!(postings, documents);
+    let mut audit_statement = connection
         .prepare(
             "SELECT operation, COUNT(*) FROM _btree_repair_audit
              GROUP BY operation ORDER BY operation",
