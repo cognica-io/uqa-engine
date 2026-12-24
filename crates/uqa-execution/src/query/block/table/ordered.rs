@@ -1,0 +1,128 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+//! Select an index interval that supplies the query's scalar ordering.
+
+use super::{
+    AccessPathPlan, BoundSingleRelation, CTEScope, QueryBlockPlan, SQLError, SQLParam,
+    SourceContext,
+};
+use crate::query::{index_candidates::IndexCandidates, indexed_filter::OrderedIndexRead};
+use uqa_sql::{
+    ast::ColumnType,
+    catalog::collations::{builtin_collation_order, BuiltinCollationOrder, DEFAULT_COLLATION_OID},
+    retrieval::RetrievalExpr,
+};
+
+pub(in crate::query::block) struct OrderedRead<'a> {
+    pub key: &'a str,
+    pub descending: bool,
+    pub read: OrderedIndexRead,
+}
+
+pub(in crate::query::block) fn ordered_read<'a, S: Clone + Send + Sync + 'static>(
+    context: &SourceContext<'_, S>,
+    statement: &QueryBlockPlan,
+    bound: BoundSingleRelation<'a>,
+    definition: &crate::catalog::CatalogTableSnapshot,
+    params: &[SQLParam],
+    ctes: &CTEScope<S>,
+) -> Result<Option<OrderedRead<'a>>, SQLError> {
+    if statement.limit.is_none()
+        || statement.order_by.len() != 1
+        || !matches!(
+            statement.access,
+            AccessPathPlan::Row | AccessPathPlan::OperatorTree { .. }
+        )
+        || !statement.locking.is_empty()
+        || ctes.lock_identities.emit
+        || ctes.scans_backwards()
+    {
+        return Ok(None);
+    }
+    if statement
+        .r#where
+        .as_ref()
+        .is_some_and(uqa_sql::semantics::contains_retrieval)
+    {
+        return Ok(None);
+    }
+    let Some((key, descending)) = crate::query::statement::directional_support::ordered_key(
+        context.ctes.routines,
+        statement,
+        params,
+        ctes,
+        bound.schema,
+        context.ctes.production_resources()?.control(),
+    )?
+    else {
+        return Ok(None);
+    };
+    let Some(column) = definition.columns.iter().find(|column| column.name == key) else {
+        return Ok(None);
+    };
+    let collation = column.collation_oid.unwrap_or(DEFAULT_COLLATION_OID as u32);
+    let compatible = column.ty.is_integer()
+        || matches!(column.ty, ColumnType::Boolean | ColumnType::Bytea)
+        || (matches!(column.ty, ColumnType::Text | ColumnType::Varchar(_))
+            && matches!(
+                builtin_collation_order(collation),
+                Some(BuiltinCollationOrder::Bytes)
+            ));
+    if !compatible {
+        return Ok(None);
+    }
+    let reads = context.scans.tables;
+    let table = bound.relation.relation_name;
+    if ctes.reads_command_overlay()
+        && reads
+            .command_overlay_changes(table)?
+            .is_some_and(|changes| changes.has_changes())
+    {
+        return Ok(None);
+    }
+    let open = |predicate: &uqa_core::Predicate| -> Result<_, SQLError> {
+        Ok(reads
+            .ordered_value_index(table, key, predicate, descending)?
+            .map(|read| OrderedRead {
+                key,
+                descending,
+                read,
+            }))
+    };
+    let Some(filter) = statement.r#where.as_ref() else {
+        // A non-null column has no separate NULL bucket to merge before or after the range.
+        return if column.not_null && column.not_null_validated {
+            open(&uqa_core::Predicate::IsNotNull)
+        } else {
+            Ok(None)
+        };
+    };
+    let candidates = IndexCandidates {
+        reads,
+        table,
+        columns: &definition.columns,
+        visible: &str::to_owned,
+        params,
+        command_visible: ctes.reads_command_overlay(),
+        cancellation: &context.scans.runtime.cancellation_token(),
+        bytes: context.scans.runtime.work_mem_bytes()?,
+    };
+    candidates.select_with(filter, &|tree| {
+        let RetrievalExpr::Filter {
+            field,
+            predicate,
+            source: None,
+        } = tree
+        else {
+            return Ok(None);
+        };
+        if field != key {
+            return Ok(None);
+        }
+        open(predicate)
+    })
+}

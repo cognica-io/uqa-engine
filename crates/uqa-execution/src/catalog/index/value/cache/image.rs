@@ -270,6 +270,7 @@ impl ValueIndexImageBuilder {
                 index: self
                     .index
                     .map(BTreeIndexImageBuilder::finish)
+                    .map(|result| result.map(std::sync::Arc::new))
                     .transpose()
                     .map_err(storage)?,
                 values: StoredValues::from_admitted(self.values),

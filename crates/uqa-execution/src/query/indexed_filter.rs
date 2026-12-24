@@ -14,11 +14,27 @@ use uqa_core::{CancellationToken, Payload, PostingEntry, PostingList, Predicate,
 use uqa_sql::SQLError;
 use uqa_storage::DocumentStore;
 
+pub struct OrderedIndexRead {
+    pub cursor: Box<dyn uqa_storage::btree_index::OrderedIndexCursor>,
+    pub source: crate::cumulative::access::ScanSource,
+}
+
 /// All inputs refer to the query's selected relation generation and original read allowance.
 pub trait QueryIndexRead: Sync {
     /// Type descriptors for comparing fields of command and transaction versions.
     fn field_value_catalog(&self) -> Option<&dyn uqa_sql::expr::SQLValueCatalog> {
         None
+    }
+
+    /// Pin an ordered scalar range and record the same read dependencies as a membership probe.
+    fn ordered_value_index(
+        &self,
+        _table: &str,
+        _field: &str,
+        _predicate: &Predicate,
+        _descending: bool,
+    ) -> Result<Option<OrderedIndexRead>, SQLError> {
+        Ok(None)
     }
 
     /// Probe stored values and record the original serializable predicate observation.

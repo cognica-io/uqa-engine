@@ -13,6 +13,33 @@ use uqa_sql::{expr::SQLValueCatalog, SQLError};
 use uqa_storage::read_control::StorageReadControl;
 
 impl ValueIndexCache {
+    /// A non-null scalar interval has the same comparison domain for a resident and a spilled accelerator.
+    pub fn ordered_range(
+        &self,
+        predicate: &Predicate,
+        descending: bool,
+        control: &StorageReadControl,
+    ) -> Result<Option<Box<dyn uqa_storage::btree_index::OrderedIndexCursor>>, SQLError> {
+        let Some((low, high)) = super::super::ordered_interval(predicate) else {
+            return Ok(None);
+        };
+        if !self.supports(predicate) {
+            return Ok(None);
+        }
+        if let Some(values) = &self.retained {
+            return Ok(Some(Box::new(
+                values
+                    .ordered_range(low, high, descending, control)
+                    .map_err(storage)?,
+            )));
+        }
+        Ok(self
+            .policy
+            .index
+            .as_ref()
+            .map(|index| index.ordered_range(low, high, descending, control)))
+    }
+
     pub fn visit_key_candidates_with_catalog(
         &self,
         predicate: &Predicate,

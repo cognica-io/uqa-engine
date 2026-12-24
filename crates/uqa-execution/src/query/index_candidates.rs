@@ -33,6 +33,14 @@ pub(crate) struct IndexCandidates<'a> {
 
 impl IndexCandidates<'_> {
     pub(crate) fn select(&self, filter: &ScalarExpr) -> Result<Option<SelectedIds>, SQLError> {
+        self.select_with(filter, &|tree| self.select_tree(tree))
+    }
+
+    pub(crate) fn select_with<T>(
+        &self,
+        filter: &ScalarExpr,
+        select: &impl Fn(&RetrievalExpr) -> Result<Option<T>, SQLError>,
+    ) -> Result<Option<T>, SQLError> {
         self.cancellation.check()?;
         let constants = RetrievalConstants {
             params: self.params,
@@ -54,8 +62,8 @@ impl IndexCandidates<'_> {
             for part in uqa_sql::retrieval::conjuncts(parts, &constants) {
                 use uqa_sql::retrieval::Conjunct;
                 let selected = match part {
-                    Conjunct::Range(tree) => self.select_tree(&tree)?,
-                    Conjunct::Part(part) => self.select(part)?,
+                    Conjunct::Range(tree) => select(&tree)?,
+                    Conjunct::Part(part) => self.select_with(part, select)?,
                 };
                 if selected.is_some() {
                     return Ok(selected);
@@ -65,7 +73,7 @@ impl IndexCandidates<'_> {
         }
         let lowered = uqa_sql::retrieval::lower_where(filter, &constants);
         match lowered {
-            Some(tree) => self.select_tree(&tree),
+            Some(tree) => select(&tree),
             None => Ok(None),
         }
     }

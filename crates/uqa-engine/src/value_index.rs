@@ -155,6 +155,90 @@ impl crate::Engine {
         )
     }
 
+    fn column_scan_source(
+        &self,
+        table: &str,
+        state: &TableState,
+        field: &ValueIndexKey,
+    ) -> Result<uqa_execution::cumulative::access::ScanSource, SQLError> {
+        use uqa_execution::cumulative::access::ScanSource;
+        if !self.session.track_counts() {
+            return Ok(ScanSource::Direct);
+        }
+        let select = || -> StorageBackendResult<_> {
+            let Some(name) = self.try_resolve_query_table_name(table)? else {
+                return Ok(None);
+            };
+            Ok(self.physical_index_definitions()?.field_scan_owner(
+                &name,
+                state.object_id(),
+                &state.columns.snapshot(),
+                field,
+            ))
+        };
+        select()
+            .map(|owner| owner.map_or(ScanSource::Direct, ScanSource::index))
+            .map_err(|error| {
+                uqa_execution::storage_errors::storage_error(
+                    "bind a selected index to its declaration",
+                    &error,
+                )
+            })
+    }
+
+    pub(crate) fn ordered_column_read(
+        &self,
+        table: &str,
+        column: &str,
+        predicate: &Predicate,
+        descending: bool,
+    ) -> Result<Option<uqa_execution::query::indexed_filter::OrderedIndexRead>, SQLError> {
+        let Some((low, high)) = uqa_execution::catalog::index::value::ordered_interval(predicate)
+        else {
+            return Ok(None);
+        };
+        let state = self.require_query_table(table)?;
+        let field = ValueIndexKey::Column(column.into());
+        let mut cursor = None;
+        if !state.value_indexes.read().contains_key(&field) {
+            let access = self
+                .value_index_probe_backend(table, &state, &field)
+                .map_err(|error| {
+                    uqa_execution::storage_errors::storage_error(
+                        "select ordered value index",
+                        &error,
+                    )
+                })?;
+            if let Some((name, backend)) = access {
+                cursor = backend
+                    .ordered_btree_range(&name, &field, low, high, descending)
+                    .map_err(|error| {
+                        uqa_execution::storage_errors::storage_error(
+                            "open ordered value index",
+                            &error,
+                        )
+                    })?;
+            }
+        }
+        if cursor.is_none() {
+            cursor = self.read_value_index_state(table, &state, &field, |index| {
+                index.ordered_range(predicate, descending, &self.query_retention_control()?)
+            })?;
+        }
+        let Some(cursor) = cursor else {
+            return Ok(None);
+        };
+        if let Some(read) = self.serializable_table_read(table)? {
+            read.observe_column_index(&state.columns.snapshot(), &field, predicate)?;
+        }
+        Ok(Some(
+            uqa_execution::query::indexed_filter::OrderedIndexRead {
+                cursor,
+                source: self.column_scan_source(table, &state, &field)?,
+            },
+        ))
+    }
+
     pub(crate) fn value_index_query_visit(
         &self,
         table: &str,
@@ -162,35 +246,11 @@ impl crate::Engine {
         predicate: &Predicate,
         visit: &mut dyn FnMut(DocId) -> Result<(), SQLError>,
     ) -> Result<Option<uqa_execution::cumulative::access::ScanSource>, SQLError> {
-        use uqa_execution::cumulative::access::ScanSource;
         let read = self.serializable_table_read(table)?;
         let state = self.require_query_table(table)?;
         let field = ValueIndexKey::Column(field.into());
         let columns = state.columns.snapshot();
-        let selected = || -> Result<_, SQLError> {
-            if !self.session.track_counts() {
-                return Ok(ScanSource::Direct);
-            }
-            let select = || -> StorageBackendResult<_> {
-                let Some(name) = self.try_resolve_query_table_name(table)? else {
-                    return Ok(None);
-                };
-                Ok(self.physical_index_definitions()?.field_scan_owner(
-                    &name,
-                    state.object_id(),
-                    &columns,
-                    &field,
-                ))
-            };
-            select()
-                .map(|owner| owner.map_or(ScanSource::Direct, ScanSource::index))
-                .map_err(|error| {
-                    uqa_execution::storage_errors::storage_error(
-                        "bind a selected index to its declaration",
-                        &error,
-                    )
-                })
-        };
+        let selected = || self.column_scan_source(table, &state, &field);
         if !state.value_indexes.read().contains_key(&field) {
             if let Some((name, backend)) = self
                 .value_index_probe_backend(table, &state, &field)

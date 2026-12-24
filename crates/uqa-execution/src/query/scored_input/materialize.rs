@@ -31,6 +31,7 @@ impl ScoredDocumentSource {
         let after = match &self.input {
             super::ScoredInputCursor::All { after } => *after,
             super::ScoredInputCursor::Entries(_)
+            | super::ScoredInputCursor::Ordered(_)
             | super::ScoredInputCursor::Candidates(_)
             | super::ScoredInputCursor::Captured(_) => return Ok(None),
         };
@@ -131,6 +132,7 @@ impl ScoredDocumentSource {
         let mut after = match &self.input {
             super::ScoredInputCursor::All { after } => *after,
             super::ScoredInputCursor::Entries(_)
+            | super::ScoredInputCursor::Ordered(_)
             | super::ScoredInputCursor::Candidates(_)
             | super::ScoredInputCursor::Captured(_) => return Ok(None),
         };
