@@ -94,6 +94,46 @@ fn check_metadata_prefix_work(native: bool) {
 }
 
 #[test]
+fn native_metadata_visitors_borrow_large_values_within_one_record_allowance() {
+    use uqa_storage::mvcc::VersionedSessionOptions;
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("large.db");
+    let options = VersionedSessionOptions {
+        retained_bytes: 2 << 20,
+    };
+    let value = "x".repeat(options.retained_bytes * 3 / 4);
+    let key = "scope:large";
+    {
+        let writer = ManagedConnection::open(&path).unwrap();
+        let catalog = Catalog::open(writer.clone()).unwrap();
+        writer
+            .bind_native_records(VersionedSessionOptions::default())
+            .unwrap();
+        catalog.set_metadata(key, &value).unwrap();
+    }
+    let connection = ManagedConnection::open(&path).unwrap();
+    connection.bind_native_records(options).unwrap();
+    let catalog = Catalog::open(connection).unwrap();
+
+    let mut visits = 0;
+    let mut check = |name: &str, body: &str| {
+        assert_eq!(name, key);
+        assert_eq!(body.len(), value.len());
+        assert!(body == value);
+        visits += 1;
+        Ok(())
+    };
+    catalog
+        .visit_metadata_with_prefix("scope:", &mut check)
+        .unwrap();
+    catalog
+        .visit_metadata_with_key_length("scope:", key.len(), &mut check)
+        .unwrap();
+    assert_eq!(visits, 2);
+}
+
+#[test]
 fn fixed_length_metadata_visits_use_utf8_bytes_and_keep_typed_failures() {
     for native in [false, true] {
         let connection = ManagedConnection::open_in_memory().unwrap();

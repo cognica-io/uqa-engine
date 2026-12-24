@@ -13,6 +13,7 @@ use rusqlite::types::ValueRef;
 use rusqlite::OptionalExtension;
 use uqa_core::memory::{Budgeted, BudgetedString};
 use uqa_storage::{
+    catalog::input::CatalogRecords,
     catalog::text_input::{
         CatalogTextDecoder, CatalogTextFamily, CatalogTextInput, CatalogTextLimits, CatalogTextRow,
     },
@@ -23,12 +24,12 @@ use uqa_storage::{
 };
 
 impl NativeSnapshot {
-    pub(in crate::catalog) fn metadata_input(
+    pub(in crate::catalog) fn metadata_records(
         &self,
         name_prefix: &str,
         limits: CatalogTextLimits,
         control: &StorageReadControl,
-    ) -> StorageBackendResult<CatalogTextInput> {
+    ) -> StorageBackendResult<CatalogRecords> {
         self.control.check()?;
         control.check()?;
         limits.validate()?;
@@ -40,11 +41,10 @@ impl NativeSnapshot {
         let markers = NativeRecordIdentity::family_prefix(Family::RetiredHeaps, control)
             .map_err(uqa_storage::mvcc::VersionError::into_storage_error)?;
         let read = self.record_read().retain(&[&prefix, &markers])?;
-        CatalogTextInput::new_snapshot_filtered(
+        CatalogRecords::new_snapshot_filtered(
             read,
             &prefix,
             NativeRecordIdentity::metadata_visible,
-            decode,
             limits,
             control,
         )
@@ -62,7 +62,9 @@ impl Catalog {
         let snapshot = self.conn.native_snapshot()?.ok_or_else(|| {
             StorageBackendError::Other("retained catalog input requires native records".into())
         })?;
-        snapshot.metadata_input(name_prefix, limits, control)
+        snapshot
+            .metadata_records(name_prefix, limits, control)?
+            .rows(decode)
     }
 
     pub(in crate::catalog) fn text_point_with_control(

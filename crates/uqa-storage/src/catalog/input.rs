@@ -84,10 +84,16 @@ enum State<T> {
 }
 
 struct Input<T> {
+    records: CatalogRecords,
+    decode: Decoder<T>,
+}
+
+/// Selection on a retained view. The consumer can borrow each value during
+/// the visit or decode an owned row for a resumable input.
+pub struct CatalogRecords {
     read: Arc<dyn KeyValueRead + Send + Sync>,
     prefix: BudgetedVec<u8>,
     after: Option<BudgetedVec<u8>>,
-    decode: Decoder<T>,
     select: Option<Selection>,
     limits: CatalogInputLimits,
     control: StorageReadControl,
@@ -96,7 +102,7 @@ struct Input<T> {
 impl<T> CatalogInput<T> {
     pub(crate) fn shares_context(&self, control: &StorageReadControl) -> bool {
         match &self.state {
-            State::Reading(input) => input.control.shares_context(control),
+            State::Reading(input) => input.records.control.shares_context(control),
             State::Complete => true,
             State::Failed => false,
         }
@@ -177,26 +183,6 @@ impl<T> CatalogInput<T> {
         )
     }
 
-    /// Retain the row and its visibility inputs together. A hidden row
-    /// advances the position without loading or decoding its value.
-    pub fn new_snapshot_filtered(
-        read: Arc<dyn KeyValueRead + Send + Sync>,
-        prefix: &[u8],
-        select: CatalogSnapshotFilter,
-        decode: CatalogRowDecoder<T>,
-        limits: CatalogInputLimits,
-        control: &StorageReadControl,
-    ) -> StorageBackendResult<Self> {
-        Self::create(
-            read,
-            prefix,
-            Some(Selection::Snapshot(select)),
-            Decoder::Row(decode),
-            limits,
-            control,
-        )
-    }
-
     fn create(
         read: Arc<dyn KeyValueRead + Send + Sync>,
         prefix: &[u8],
@@ -205,27 +191,7 @@ impl<T> CatalogInput<T> {
         limits: CatalogInputLimits,
         control: &StorageReadControl,
     ) -> StorageBackendResult<Self> {
-        control.check()?;
-        read.control().check()?;
-        limits.validate()?;
-        control.check_value_size(prefix.len(), limits.maximum_key_bytes)?;
-        let memory = control.memory().reserve(size_of::<Input<T>>())?;
-        let mut owned_prefix = BudgetedVec::new(control.memory());
-        owned_prefix.extend_from_slice(prefix)?;
-        Ok(Self {
-            state: State::Reading(Budgeted::new(
-                Box::new(Input {
-                    read,
-                    prefix: owned_prefix,
-                    after: None,
-                    decode,
-                    select,
-                    limits,
-                    control: control.clone(),
-                }),
-                memory,
-            )),
-        })
+        CatalogRecords::create(read, prefix, select, limits, control)?.into_input(decode)
     }
 
     /// Consume at most one merged record slot, including tombstones, and at most one size-checked value. Errors and unwinds retire the original view and position; a failed input cannot resume. Completion closes the view before returning and remains idempotent.
@@ -251,6 +217,114 @@ impl<T> CatalogInput<T> {
 
 impl<T> Input<T> {
     fn advance(&mut self) -> StorageBackendResult<CatalogInputStep<T>> {
+        let mut row = None;
+        let consumed = self.records.advance(|records, key| {
+            match &self.decode {
+                Decoder::Key(decode) => row = decode(key, &records.control)?,
+                Decoder::Row(decode) => records.visit_value(key, |key, value, control| {
+                    row = decode(key, value, control)?;
+                    Ok(())
+                })?,
+            }
+            Ok(())
+        })?;
+        if !consumed {
+            return Ok(CatalogInputStep::Complete);
+        }
+        Ok(row.map_or(CatalogInputStep::Pending, CatalogInputStep::Row))
+    }
+}
+
+impl CatalogRecords {
+    /// The retained reader covers the row prefix and the filter's visibility inputs.
+    pub fn new_snapshot_filtered(
+        read: Arc<dyn KeyValueRead + Send + Sync>,
+        prefix: &[u8],
+        select: CatalogSnapshotFilter,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        Self::create(
+            read,
+            prefix,
+            Some(Selection::Snapshot(select)),
+            limits,
+            control,
+        )
+    }
+
+    fn create(
+        read: Arc<dyn KeyValueRead + Send + Sync>,
+        prefix: &[u8],
+        select: Option<Selection>,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        control.check()?;
+        read.control().check()?;
+        limits.validate()?;
+        control.check_value_size(prefix.len(), limits.maximum_key_bytes)?;
+        let mut owned_prefix = BudgetedVec::new(control.memory());
+        owned_prefix.extend_from_slice(prefix)?;
+        Ok(Self {
+            read,
+            prefix: owned_prefix,
+            after: None,
+            select,
+            limits,
+            control: control.clone(),
+        })
+    }
+
+    pub fn rows<T>(self, decode: CatalogRowDecoder<T>) -> StorageBackendResult<CatalogInput<T>> {
+        self.into_input(Decoder::Row(decode))
+    }
+
+    fn into_input<T>(self, decode: Decoder<T>) -> StorageBackendResult<CatalogInput<T>> {
+        let memory = self.control.memory().reserve(size_of::<Input<T>>())?;
+        Ok(CatalogInput {
+            state: State::Reading(Budgeted::new(
+                Box::new(Input {
+                    records: self,
+                    decode,
+                }),
+                memory,
+            )),
+        })
+    }
+
+    /// Deliver selected values while the provider lends their bytes. The
+    /// visitor must not reenter persistence.
+    pub fn visit(
+        mut self,
+        mut visit: impl FnMut(&[u8], &[u8], &StorageReadControl) -> StorageBackendResult<()>,
+    ) -> StorageBackendResult<()> {
+        while self.advance(|records, key| records.visit_value(key, &mut visit))? {}
+        Ok(())
+    }
+
+    fn visit_value(
+        &self,
+        key: &[u8],
+        mut visit: impl FnMut(&[u8], &[u8], &StorageReadControl) -> StorageBackendResult<()>,
+    ) -> StorageBackendResult<()> {
+        self.read.visit_value_bounded(
+            key,
+            self.limits.maximum_value_bytes,
+            &self.control,
+            &mut |value| {
+                let value = value.ok_or_else(|| invalid("selected catalog record is absent"))?;
+                visit(key, value, &self.control)
+            },
+        )
+    }
+
+    /// Consume one slot, including hidden keys and tombstones. Only the end
+    /// of the selected prefix returns false.
+    fn advance(
+        &mut self,
+        visit: impl FnOnce(&Self, &[u8]) -> StorageBackendResult<()>,
+    ) -> StorageBackendResult<bool> {
         self.control.check()?;
         self.read.control().check()?;
         let mut next = None;
@@ -271,10 +345,9 @@ impl<T> Input<T> {
         let Some((key, live)) = next else {
             self.control.check()?;
             self.read.control().check()?;
-            return Ok(CatalogInputStep::Complete);
+            return Ok(false);
         };
         self.after = Some(key);
-        let mut row = None;
         let key = self.after.as_deref().expect("selected record key");
         let selected = live
             && match &self.select {
@@ -286,24 +359,11 @@ impl<T> Input<T> {
                 }
             };
         if selected {
-            match &self.decode {
-                Decoder::Key(decode) => row = decode(key, &self.control)?,
-                Decoder::Row(decode) => self.read.visit_value_bounded(
-                    key,
-                    self.limits.maximum_value_bytes,
-                    &self.control,
-                    &mut |value| {
-                        let value =
-                            value.ok_or_else(|| invalid("selected catalog record is absent"))?;
-                        row = decode(key, value, &self.control)?;
-                        Ok(())
-                    },
-                )?,
-            }
+            visit(self, key)?;
         }
         self.control.check()?;
         self.read.control().check()?;
-        Ok(row.map_or(CatalogInputStep::Pending, CatalogInputStep::Row))
+        Ok(true)
     }
 }
 
