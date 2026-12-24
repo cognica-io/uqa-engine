@@ -56,7 +56,9 @@ jobs:
     if: needs.scope.outputs.required == 'true' && needs.scope.outputs.reused != 'true'
     name: FDW ${{ matrix.configuration }} (${{ matrix.os }})
     runs-on: ${{ matrix.os == 'macos-26-arm64' && fromJSON('["self-hosted","macOS","ARM64","macos-arm64","macos-26-arm64"]') || matrix.os }}
-    timeout-minutes: ${{ matrix.os == 'macos-26-arm64' && 120 || 60 }}
+    # A cold job builds the standalone and Engine dependency graphs separately.
+    # Keep time for the combined Clippy check after both native builds.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -91,10 +93,11 @@ jobs:
         # Post-job Cargo metadata must not restart the server after shutdown.
         env:
           RUSTC_WRAPPER: ""
+          RUSTC_WORKSPACE_WRAPPER: ""
         with:
           shared-key: fdw-${{ matrix.configuration }}
           cache-bin: false
-          cache-targets: ${{ steps.compiler-cache.outputs.archive == '' }}
+          cache-targets: true
           cache-directories: ${{ steps.compiler-cache.outputs.archive }}
           save-if: ${{ (runner.os != 'macOS' || runner.environment != 'self-hosted') && github.ref == 'refs/heads/main' }}
       - run: cargo fetch --locked

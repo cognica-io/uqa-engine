@@ -26,12 +26,16 @@ runs:
             checksum=7fb58b9f629842d2922912ba81ef27b06c41f32e2b5b44db389b4a98da55753b
             # Each runner has a private tool cache. A disk cache must have a single server.
             directory="$RUNNER_TOOL_CACHE/sccache/$GITHUB_REPOSITORY_ID"
+            wrapper=RUSTC_WRAPPER
             size=48G
             ;;
           Linux/X64)
             platform=x86_64-unknown-linux-musl
             checksum=14a7dbbc66390341a5107c442d01e2c79b384d9730eaa5e480c7fbb75133fecb
             directory="$RUNNER_TEMP/sccache"
+            # Cargo retains the dependency targets, including native build-script outputs.
+            # Store only workspace compilations in the bounded compiler archive.
+            wrapper=RUSTC_WORKSPACE_WRAPPER
             size="$LINUX_CACHE_SIZE"
             echo "archive=$directory" >> "$GITHUB_OUTPUT"
             ;;
@@ -46,6 +50,6 @@ runs:
         # Keep its configuration and socket outside the saved cache and the host user's service.
         runtime=$(mktemp -d "$RUNNER_TEMP/sccache-job.XXXXXXXX")
         : > "$runtime/config"
-        printf '%s\n' "RUSTC_WRAPPER=$GITHUB_ACTION_PATH/cache-rustc" "SCCACHE_CONF=$runtime/config" \
+        printf '%s\n' "$wrapper=$GITHUB_ACTION_PATH/cache-rustc" "SCCACHE_CONF=$runtime/config" \
           "SCCACHE_SERVER_UDS=$runtime/socket" "SCCACHE_DIR=$directory" \
           "SCCACHE_CACHE_SIZE=$size" 'SCCACHE_IDLE_TIMEOUT=0' >> "$GITHUB_ENV"

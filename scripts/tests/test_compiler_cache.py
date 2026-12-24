@@ -57,7 +57,9 @@ class CompilerCacheTest(unittest.TestCase):
         self.assertTrue(url.endswith(f"/{archive}.tar.gz"))
         self.assertRegex(checksum, r"^[0-9a-f]{64}$")
         settings = dict(line.split("=", 1) for line in (temp / "env").read_text().splitlines())
-        self.assertEqual(Path(settings["RUSTC_WRAPPER"]), self.root / ACTION / "cache-rustc")
+        wrapper = "RUSTC_WORKSPACE_WRAPPER" if os_name == "Linux" else "RUSTC_WRAPPER"
+        self.assertEqual(Path(settings[wrapper]), self.root / ACTION / "cache-rustc")
+        self.assertEqual({key for key in settings if key.endswith("_WRAPPER")}, {wrapper})
         self.assertEqual(settings["SCCACHE_IDLE_TIMEOUT"], "0")
         config, socket = Path(settings["SCCACHE_CONF"]), Path(settings["SCCACHE_SERVER_UDS"])
         self.assertEqual(config.read_bytes(), b"")
@@ -79,7 +81,7 @@ class CompilerCacheTest(unittest.TestCase):
             c, _, _ = self.configure("macOS", "ARM64", worker, repository)
             self.assertNotEqual(a["SCCACHE_DIR"], c["SCCACHE_DIR"])
 
-    def test_hosted_cache_saves_only_the_bounded_store(self):
+    def test_hosted_cache_bounds_the_workspace_compiler_store(self):
         for requested, expected in ((None, "512M"), ("1G", "1G")):
             settings, output, archive = self.configure("Linux", "X64", "hosted", "100", requested)
             self.assertTrue(archive.endswith("-x86_64-unknown-linux-musl"))
@@ -95,7 +97,7 @@ class CompilerCacheTest(unittest.TestCase):
         tool.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
         tool.chmod(0o755)
         args = ["/path with spaces/rustc", "--crate-name", "example", "--out-dir", "build dir"]
-        result = subprocess.check_output([settings["RUSTC_WRAPPER"], *args], text=True,
+        result = subprocess.check_output([settings["RUSTC_WORKSPACE_WRAPPER"], *args], text=True,
                                          env=dict(os.environ, PATH=str(self.root)))
         self.assertEqual(result.splitlines(), args)
 
@@ -147,7 +149,8 @@ class CompilerCacheTest(unittest.TestCase):
                     self.assertEqual(setup["if"], "github.event_name == 'push' && github.ref == 'refs/heads/main'")
                     self.assertEqual(restore["uses"], "Swatinem/rust-cache@v2")
                     self.assertEqual(restore["env"]["RUSTC_WRAPPER"], "")
-                    self.assertEqual(restore["with"]["cache-targets"], "${{ steps.compiler-cache.outputs.archive == '' }}")
+                    self.assertEqual(restore["env"]["RUSTC_WORKSPACE_WRAPPER"], "")
+                    self.assertEqual(restore["with"]["cache-targets"], "true")
                     self.assertEqual(restore["with"]["cache-directories"], "${{ steps.compiler-cache.outputs.archive }}")
                     self.assertEqual(steps[-1]["if"], "always() && steps.compiler-cache.outcome == 'success'")
                     self.assertEqual(steps[-1]["run"], f"python3 .github/{ACTION}/finish.py")

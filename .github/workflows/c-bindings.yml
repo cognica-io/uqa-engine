@@ -115,10 +115,11 @@ jobs:
         # Post-job Cargo metadata must not restart the server after shutdown.
         env:
           RUSTC_WRAPPER: ""
+          RUSTC_WORKSPACE_WRAPPER: ""
         with:
           shared-key: c-${{ matrix.group }}
           cache-bin: false
-          cache-targets: ${{ steps.compiler-cache.outputs.archive == '' }}
+          cache-targets: true
           cache-directories: ${{ steps.compiler-cache.outputs.archive }}
           save-if: ${{ (runner.os != 'macOS' || runner.environment != 'self-hosted') && github.ref == 'refs/heads/main' }}
       - name: Execute every grouped configuration on all four storage providers
