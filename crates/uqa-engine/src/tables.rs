@@ -155,12 +155,17 @@ impl Engine {
                 catalog.as_ref(),
                 &constraints,
             )?;
-        catalog.save_table(&table.storage_schema(
+        let schema = table.storage_schema(
             RelationIdentity::from_legacy_name(name).map_err(StorageBackendError::Other)?,
             columns,
             security,
             constraints_json,
-        )?)?;
+        )?;
+        if kind == TablePublicationKind::Truncate {
+            catalog.save_truncated_table(&schema)?;
+        } else {
+            catalog.save_table(&schema)?;
+        }
         if kind != TablePublicationKind::Declaration {
             uqa_execution::catalog::tuples::publication::queue_relation(
                 catalog.as_ref(),

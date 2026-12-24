@@ -55,6 +55,20 @@ impl HeapRetirementKeys {
         Self(prefix)
     }
 
+    /// Identify the physical generation of a tuple retirement in a catalog scan.
+    pub fn table_for_key(key: &[u8]) -> Option<DocumentIdNamespace> {
+        let suffix = key.strip_prefix(Self::METADATA_PREFIX.as_bytes())?;
+        let mut fields = suffix.rsplitn(2, |&byte| byte == b':');
+        let location = fields.next()?;
+        let identity = fields.next()?;
+        if location.len() != Self::BLOCK_DIGITS + Self::OFFSET_DIGITS
+            || !location.iter().all(u8::is_ascii_hexdigit)
+        {
+            return None;
+        }
+        DocumentIdNamespace::decode_metadata_identity(identity)
+    }
+
     pub fn prefix(&self) -> &str {
         &self.0
     }

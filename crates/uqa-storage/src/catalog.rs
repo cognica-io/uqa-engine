@@ -576,6 +576,14 @@ pub trait CatalogFacade: Send + Sync {
     }
 
     fn save_table(&self, schema: &TableSchema) -> StorageBackendResult<()>;
+    /// Whether a new catalog generation owns a disjoint set of documents and index entries.
+    fn generation_owned_heap(&self) -> bool {
+        false
+    }
+    /// Publish an empty replacement heap with the existing table definition.
+    fn save_truncated_table(&self, schema: &TableSchema) -> StorageBackendResult<()> {
+        self.save_table(schema)
+    }
     fn load_tables(&self) -> StorageBackendResult<Vec<TableSchema>>;
     fn drop_table(&self, name: &str) -> StorageBackendResult<()>;
     /// Remove a table definition and every catalog/data row owned by it as

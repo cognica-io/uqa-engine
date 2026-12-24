@@ -12,6 +12,7 @@ use uqa_storage::{CatalogFacade, StorageBackendResult};
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum TablePublicationKind {
     Definition,
+    Truncate,
     ExpressionNames,
     Declaration,
 }

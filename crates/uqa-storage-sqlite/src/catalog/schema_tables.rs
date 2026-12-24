@@ -230,7 +230,10 @@ impl Catalog {
     }
 
     pub fn save_table(&self, schema: &TableSchema) -> Result<()> {
-        if self.save_native_table(schema)?.is_some() {
+        if self
+            .save_native_table(schema, super::native::HeapContents::Preserve)?
+            .is_some()
+        {
             return Ok(());
         }
         let analyzer = schema.analyzer_json.clone();

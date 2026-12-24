@@ -20,6 +20,9 @@ filter = 'package(=uqa-engine) & test(native_session_groups_preserve_metadata_un
 test-group = 'native-session-schedules'
 # Each round already runs simultaneous one-thread and sixteen-thread child suites.
 threads-required = "num-test-threads"
+# Run the exclusive rounds before the bounded storage queue. An exclusive
+# test waiting behind that queue prevents unrelated work from filling free slots.
+priority = 1
 # Each child requires a new, distinct passing fixture within five minutes and owns process cleanup.
 # The round retains all 138 executions; its deadline follows fixture progress instead of their sum.
 slow-timeout = "30s"

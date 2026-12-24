@@ -31,6 +31,8 @@ use super::{
 };
 use crate::connection::Result;
 
+pub(super) const RECORD_PAGE: usize = 64;
+
 pub(crate) struct NativeSnapshot {
     pub(crate) view: MergedRecordSnapshot,
     pub(crate) control: StorageReadControl,
@@ -97,7 +99,7 @@ impl NativeSnapshot {
             let page = self.view.scan(
                 &prefix,
                 (!after.is_empty()).then_some(&*after),
-                64,
+                RECORD_PAGE,
                 &self.control,
             )?;
             let Some(last) = page.last() else {
@@ -433,6 +435,9 @@ impl NativeSnapshot {
         row: &[ValueRef<'_>],
     ) -> Result<()> {
         let record = NativeRecord::encode(family, owner, row, &self.control)?;
+        if family == Family::TableOwners {
+            self.admit_heap_name(row[0])?;
+        }
         self.observe_graph_definition_put(batch, family, owner, row)?;
         self.observe_graph_labels_put(batch, family, owner, row)?;
         batch.put(record.key(), record.row())?;

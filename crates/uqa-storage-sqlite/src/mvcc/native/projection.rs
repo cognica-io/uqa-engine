@@ -34,6 +34,7 @@ pub(super) const ORDER: [Family; Family::COUNT] = [
     Family::StandaloneGraphMembership,
     Family::StandaloneGraphLookups,
     Family::TableOwners,
+    Family::RetiredHeaps,
     Family::Schemas,
     Family::Relations,
     Family::Tables,
@@ -126,7 +127,9 @@ fn apply(
         "old_key IS NULL",
         control,
         |family, key| {
-            if physical::get(connection, family.layout(), key, control)?.is_some() {
+            if family != Family::RetiredHeaps
+                && physical::get(connection, family.layout(), key, control)?.is_some()
+            {
                 return Err(invalid("native target is already owned by a different record").into());
             }
             Ok(())
@@ -155,11 +158,11 @@ fn apply(
     publish_rows(connection, prepared, control)?;
     super::graph_lookup::validate_deletions(connection, prepared, control)?;
     // Every owner binding of the commit is published by now, so the rows of one table share one read of its binding.
+    let mut addresses = super::heap::Addresses::default();
     let mut table_owners = owners::TableOwners::default();
     stage(&mut |record| {
         if let Some(row) = record.value() {
-            let (identity, values) = decode_record(record.key(), row, control)?;
-            let family = identity.family();
+            let (identity, mut values) = decode_record(record.key(), row, control)?;
             owners::validate_among(
                 &mut table_owners,
                 connection,
@@ -168,12 +171,7 @@ fn apply(
                 &values,
                 control,
             )?;
-            let key = physical::physical_key(family.layout(), &values, control)?;
-            if physical::get(connection, family.layout(), &key, control)?.as_deref() != Some(row) {
-                return Err(
-                    invalid("native trigger or cascade changed an unprepared record").into(),
-                );
-            }
+            addresses.validate(connection, identity, &mut values, row, control)?;
         }
         Ok(())
     })?;
@@ -259,18 +257,19 @@ fn replaced_families(connection: &Connection) -> PhysicalResult<Vec<u16>> {
     Ok(families)
 }
 
-/// The positions of the records of `prepared` in publication order: by family in [`ORDER`], and within a family as prepared. A family outside the order is not published.
 /// Publish the rows of the commit's records, families in `ORDER` and each family's rows in the order of its records.
 fn publish_rows(
     connection: &Connection,
     prepared: &PreparedRecordCommit,
     control: &StorageReadControl,
 ) -> PhysicalResult<()> {
+    let mut addresses = super::heap::Addresses::default();
     if let Some(records) = prepared.resident() {
         for (_, index) in publication_order(records, control)?.iter() {
             let record = &records[*index];
             let Some(row) = record.value() else { continue };
-            let (identity, values) = decode_record(record.key(), row, control)?;
+            let (identity, mut values) = decode_record(record.key(), row, control)?;
+            addresses.project(connection, identity, &mut values, control)?;
             publish_row(connection, identity.family(), &values, control)?;
         }
         return Ok(());
@@ -286,7 +285,8 @@ fn publish_rows(
                 break;
             }
             let Some(row) = record.value() else { continue };
-            let (identity, values) = decode_record(record.key(), row, control)?;
+            let (identity, mut values) = decode_record(record.key(), row, control)?;
+            addresses.project(connection, identity, &mut values, control)?;
             publish_row(connection, identity.family(), &values, control)?;
         }
     }
@@ -317,7 +317,9 @@ fn seed_originals(
     prepared: &PreparedRecordCommit,
     control: &StorageReadControl,
 ) -> PhysicalResult<()> {
-    // Nothing is published yet, so the rows of one table share one read of its owner binding.
+    let retires = super::heap::prepare(connection, prepared, control)?;
+    // No owner binding has changed yet, so the rows of one table share one read of its owner binding.
+    let mut addresses = super::heap::Addresses::default();
     let mut table_owners = owners::TableOwners::default();
     let mut records = prepared.writes();
     while let Some(record) = records.next_metadata(control)? {
@@ -344,7 +346,7 @@ fn seed_originals(
                     let Some(row) = previous.and_then(|record| record.value) else {
                         return Ok(());
                     };
-                    let (identity, values) = decode_record(record.key(), row, control)?;
+                    let (identity, mut values) = decode_record(record.key(), row, control)?;
                     let family = identity.family();
                     if family == Family::StandaloneGraphScopes
                         && !prepared_value_matches(prepared, record.key(), row, control)?
@@ -361,15 +363,14 @@ fn seed_originals(
                         &values,
                         control,
                     )?;
-                    let key = physical::physical_key(family.layout(), &values, control)?;
-                    if physical::get(connection, family.layout(), &key, control)?.as_deref()
-                        != Some(row)
+                    if retires
+                        && family.heap_projection()
+                        && super::heap::retired(connection, values[0], identity.owner())?
                     {
-                        return Err(invalid(
-                            "native materialization disagrees with its record history",
-                        )
-                        .into());
+                        return Ok(());
                     }
+                    let key =
+                        addresses.validate(connection, identity, &mut values, row, control)?;
                     let _bindings =
                         crate::read_control::reserve_bindings(control, &[&key, record.key()])?;
                     connection.prepare_cached("INSERT INTO _uqa_mvcc_native_expected(family, physical_key, old_key) VALUES (?1, ?2, ?3)")?.execute(params![family.id(), &key[..], record.key()])?;
@@ -415,22 +416,25 @@ fn seed_targets(
     prepared: &PreparedRecordCommit,
     control: &StorageReadControl,
 ) -> PhysicalResult<()> {
+    let mut addresses = super::heap::Addresses::default();
     let mut records = prepared.writes();
     while let Some(record) = records.next(control)? {
         let Some(row) = record.value() else { continue };
-        let (identity, values) = decode_record(record.key(), row, control)?;
+        let (identity, mut values) = decode_record(record.key(), row, control)?;
         let family = identity.family();
         if family == Family::StandaloneGraphScopes {
             super::standalone_graph::validate_target(connection, &values, control)?;
         }
         if family == Family::Metadata
             && values[0] == ValueRef::Text(b"schema_version")
-            && values[1] != ValueRef::Text(b"49")
+            && values[1]
+                != ValueRef::Text(super::format::NATIVE_CATALOG_VERSION.to_string().as_bytes())
         {
             return Err(
                 invalid("native format version cannot be changed by a record commit").into(),
             );
         }
+        addresses.project(connection, identity, &mut values, control)?;
         let key = physical::physical_key(family.layout(), &values, control)?;
         let _bindings = crate::read_control::reserve_bindings(control, &[&key, record.key()])?;
         let changed = connection.prepare_cached("INSERT INTO _uqa_mvcc_native_expected(family, physical_key, new_key, new_value) VALUES (?1, ?2, ?3, x'') ON CONFLICT(family, physical_key) DO UPDATE SET new_key = excluded.new_key, new_value = excluded.new_value WHERE _uqa_mvcc_native_expected.new_key IS NULL")?.execute(params![family.id(), &key[..], record.key()])?;
@@ -489,7 +493,9 @@ fn publish_row(
     values: &[ValueRef<'_>],
     control: &StorageReadControl,
 ) -> PhysicalResult<()> {
-    if family == Family::StandaloneGraphScopes {
+    if family == Family::RetiredHeaps {
+        Ok(())
+    } else if family == Family::StandaloneGraphScopes {
         super::standalone_graph::publish_scope(connection, values, control)
     } else {
         physical::upsert(connection, family.layout(), values, control)

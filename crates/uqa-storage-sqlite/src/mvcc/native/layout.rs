@@ -787,7 +787,7 @@ impl NativeRecordLayout {
     pub(super) fn embedded_owner_columns(&self) -> Option<(usize, usize)> {
         use NativeRecordFamily as Family;
         let generation = match self.family {
-            Family::Tables | Family::TupleMarks => "storage_generation",
+            Family::Tables | Family::TupleMarks | Family::RetiredHeaps => "storage_generation",
             Family::Sequences | Family::SequenceValues => "definition_generation",
             _ => return None,
         };

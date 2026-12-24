@@ -43,7 +43,8 @@ pub(super) const TUPLE_MARK_VERSION: u32 = 22;
 const MULTIXACT_VERSION: u32 = 23;
 const MODEL_RECORDS_VERSION: u32 = 24;
 const INDEX_ROOT_VERSION: u32 = 25;
-pub(in crate::mvcc) const CURRENT_VERSION: u32 = INDEX_ROOT_VERSION;
+const HEAP_RETIREMENT_VERSION: u32 = 26;
+pub(in crate::mvcc) const CURRENT_VERSION: u32 = HEAP_RETIREMENT_VERSION;
 const SIGNED_PATH_IDS_VERSION: u32 = 19;
 /// The first format whose lookup keys order as their values do, so that one interval of them holds a range.
 const ORDERED_KEYS_VERSION: u32 = 18;
@@ -92,6 +93,11 @@ pub(super) const PROVIDER_TABLES: &[(u32, Family, &str)] = &[
         MODEL_RECORDS_VERSION,
         Family::ModelRecords,
         super::model_records::SQL,
+    ),
+    (
+        HEAP_RETIREMENT_VERSION,
+        Family::RetiredHeaps,
+        super::heap::SQL,
     ),
 ];
 
@@ -254,6 +260,7 @@ pub(in crate::mvcc) fn initialize_from_catalog(
     occurrence_accelerators::create(transaction)?;
     occurrence_accelerators::import(transaction, control)?;
     crate::Catalog::upgrade_metadata_cache_triggers(transaction)?;
+    install_heap_revisions(transaction)?;
     validate_layouts(transaction, CURRENT_VERSION)?;
     validate_cache_triggers(transaction, CURRENT_VERSION)?;
     owners::seed(transaction, control)?;
@@ -464,6 +471,9 @@ fn reopen(
     if version < SIGNED_PATH_IDS_VERSION {
         crate::Catalog::upgrade_path_pair_ids(connection)?;
         install_family_guards(connection, Family::GraphPathPairs)?;
+    }
+    if version < HEAP_RETIREMENT_VERSION {
+        install_heap_revisions(connection)?;
     }
     if version < CURRENT_VERSION {
         upgrade_format(connection, version, identity)?;
@@ -696,15 +706,49 @@ fn require_definition(connection: &Connection, name: &str, sql: &str) -> Physica
     Ok(())
 }
 
+fn revision_trigger(family: Family, event: &str, version: u32) -> (String, String) {
+    let layout = family.layout();
+    if version >= HEAP_RETIREMENT_VERSION && family.heap_projection() {
+        crate::Catalog::heap_cache_revision_trigger(layout.table, event)
+    } else {
+        crate::Catalog::cache_revision_trigger(
+            layout.table,
+            layout.columns.contains(&"table_name"),
+            event,
+        )
+    }
+}
+
+#[cfg(test)]
+pub(super) fn previous_heap_revisions(connection: &Connection) -> rusqlite::Result<()> {
+    for family in cache_families(CURRENT_VERSION).filter(|family| family.heap_projection()) {
+        for event in ["INSERT", "DELETE", "UPDATE"] {
+            let (name, sql) = revision_trigger(family, event, INDEX_ROOT_VERSION);
+            connection.execute_batch(&format!("DROP TRIGGER IF EXISTS {name}; {sql}"))?;
+        }
+    }
+    Ok(())
+}
+
+fn install_heap_revisions(connection: &Connection) -> PhysicalResult<()> {
+    for family in cache_families(CURRENT_VERSION).filter(|family| family.heap_projection()) {
+        for event in ["INSERT", "DELETE", "UPDATE"] {
+            let (name, sql) = revision_trigger(family, event, CURRENT_VERSION);
+            require_definition(
+                connection,
+                &name,
+                &revision_trigger(family, event, INDEX_ROOT_VERSION).1,
+            )?;
+            connection.execute_batch(&format!("DROP TRIGGER {name}; {sql}"))?;
+        }
+    }
+    Ok(())
+}
+
 fn validate_cache_triggers(connection: &Connection, version: u32) -> PhysicalResult<()> {
     for family in cache_families(version) {
-        let layout = family.layout();
         for event in ["INSERT", "DELETE", "UPDATE"] {
-            let (name, sql) = crate::Catalog::cache_revision_trigger(
-                layout.table,
-                layout.columns.contains(&"table_name"),
-                event,
-            );
+            let (name, sql) = revision_trigger(family, event, version);
             require_definition(connection, &name, &sql)?;
         }
     }
@@ -732,6 +776,7 @@ fn cache_families(version: u32) -> impl Iterator<Item = Family> {
                     | Family::TupleMarks
                     | Family::MultiXacts
                     | Family::ModelRecords
+                    | Family::RetiredHeaps
             )
     })
 }
