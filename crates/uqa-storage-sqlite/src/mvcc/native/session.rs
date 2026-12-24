@@ -153,6 +153,11 @@ impl NativeSnapshot {
         self.control.check()?;
         control.check()?;
         let key = NativeRecordIdentity::new(family, owner)?.encode_key(components, control)?;
+        if family == Family::Metadata
+            && !NativeRecordIdentity::metadata_visible(&self.record_read(), &key, control)?
+        {
+            return Ok(None);
+        }
         let record = self.view.get(&key, control)?;
         self.control.check()?;
         control.check()?;

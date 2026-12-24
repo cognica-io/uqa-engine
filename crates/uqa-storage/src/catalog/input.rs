@@ -62,9 +62,15 @@ pub type CatalogKeyFilter = fn(&[u8], &StorageReadControl) -> StorageBackendResu
 pub type CatalogKeyPrefixFilter =
     fn(&[u8], &str, &StorageReadControl) -> StorageBackendResult<bool>;
 
-struct KeyPrefix {
-    prefix: BudgetedString,
-    select: CatalogKeyPrefixFilter,
+/// Select a key after releasing the physical scan, using the same retained
+/// view to resolve records that determine whether its owner is visible.
+pub type CatalogSnapshotFilter =
+    fn(&dyn KeyValueRead, &[u8], &StorageReadControl) -> StorageBackendResult<bool>;
+
+enum Selection {
+    Key(CatalogKeyFilter),
+    Prefix(BudgetedString, CatalogKeyPrefixFilter),
+    Snapshot(CatalogSnapshotFilter),
 }
 
 pub struct CatalogInput<T> {
@@ -82,8 +88,7 @@ struct Input<T> {
     prefix: BudgetedVec<u8>,
     after: Option<BudgetedVec<u8>>,
     decode: Decoder<T>,
-    select: Option<CatalogKeyFilter>,
-    key_prefix: Option<KeyPrefix>,
+    select: Option<Selection>,
     limits: CatalogInputLimits,
     control: StorageReadControl,
 }
@@ -143,7 +148,7 @@ impl<T> CatalogInput<T> {
         Self::create(
             read,
             prefix,
-            Some(select),
+            Some(Selection::Key(select)),
             Decoder::Row(decode),
             limits,
             control,
@@ -162,21 +167,40 @@ impl<T> CatalogInput<T> {
         control.check_value_size(selection.0.len(), limits.maximum_key_bytes)?;
         let mut selected = BudgetedString::new(control.memory());
         selected.push_str(selection.0)?;
-        let mut input = Self::create(read, prefix, None, Decoder::Row(decode), limits, control)?;
-        let State::Reading(value) = &mut input.state else {
-            unreachable!("new catalog cursor");
-        };
-        value.as_mut().key_prefix = Some(KeyPrefix {
-            prefix: selected,
-            select: selection.1,
-        });
-        Ok(input)
+        Self::create(
+            read,
+            prefix,
+            Some(Selection::Prefix(selected, selection.1)),
+            Decoder::Row(decode),
+            limits,
+            control,
+        )
+    }
+
+    /// Retain the row and its visibility inputs together. A hidden row
+    /// advances the position without loading or decoding its value.
+    pub fn new_snapshot_filtered(
+        read: Arc<dyn KeyValueRead + Send + Sync>,
+        prefix: &[u8],
+        select: CatalogSnapshotFilter,
+        decode: CatalogRowDecoder<T>,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        Self::create(
+            read,
+            prefix,
+            Some(Selection::Snapshot(select)),
+            Decoder::Row(decode),
+            limits,
+            control,
+        )
     }
 
     fn create(
         read: Arc<dyn KeyValueRead + Send + Sync>,
         prefix: &[u8],
-        select: Option<CatalogKeyFilter>,
+        select: Option<Selection>,
         decode: Decoder<T>,
         limits: CatalogInputLimits,
         control: &StorageReadControl,
@@ -196,7 +220,6 @@ impl<T> CatalogInput<T> {
                     after: None,
                     decode,
                     select,
-                    key_prefix: None,
                     limits,
                     control: control.clone(),
                 }),
@@ -254,12 +277,14 @@ impl<T> Input<T> {
         let mut row = None;
         let key = self.after.as_deref().expect("selected record key");
         let selected = live
-            && self
-                .select
-                .map_or(Ok(true), |select| select(key, &self.control))?
-            && self.key_prefix.as_ref().map_or(Ok(true), |filter| {
-                (filter.select)(key, &filter.prefix, &self.control)
-            })?;
+            && match &self.select {
+                None => true,
+                Some(Selection::Key(select)) => select(key, &self.control)?,
+                Some(Selection::Prefix(prefix, select)) => select(key, prefix, &self.control)?,
+                Some(Selection::Snapshot(select)) => {
+                    select(self.read.as_ref(), key, &self.control)?
+                }
+            };
         if selected {
             match &self.decode {
                 Decoder::Key(decode) => row = decode(key, &self.control)?,

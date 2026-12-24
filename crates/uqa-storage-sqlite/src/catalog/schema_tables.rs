@@ -17,6 +17,7 @@ use super::{
     VectorFieldSchema,
 };
 use crate::mvcc::native::NativeRecordFamily as Family;
+use uqa_storage::catalog::text_input::{CatalogTextLimits, CatalogTextStep};
 
 fn visit_metadata_rows(
     connection: &rusqlite::Connection,
@@ -82,18 +83,22 @@ impl Catalog {
             if key_bytes.is_some_and(|length| length < prefix.len()) {
                 return Ok(());
             }
-            snapshot.visit_text_prefix_rows(
-                Family::Metadata,
-                crate::mvcc::native::NativeRecordOwner::Database(snapshot.database),
-                prefix,
-                |row| {
-                    let key = super::native::string_ref(row[0])?;
-                    if key_bytes.is_none_or(|length| key.len() == length) {
-                        visit(key, super::native::string_ref(row[1])?)?;
+            let limits = CatalogTextLimits {
+                maximum_key_bytes: snapshot.control.memory().limit(),
+                maximum_value_bytes: snapshot.control.memory().limit(),
+            };
+            let mut input = snapshot.metadata_input(prefix, limits, &snapshot.control)?;
+            loop {
+                match input.advance()? {
+                    CatalogTextStep::Pending => (),
+                    CatalogTextStep::Row(row) => {
+                        if key_bytes.is_none_or(|length| row.name.len() == length) {
+                            visit(&row.name, &row.value)?;
+                        }
                     }
-                    snapshot.control.check()
-                },
-            )?;
+                    CatalogTextStep::Complete => break,
+                }
+            }
             return snapshot.control.check();
         }
         // Preserve the callback's storage error independently of physical connection failures.

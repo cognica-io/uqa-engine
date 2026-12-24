@@ -252,8 +252,7 @@ pub(super) fn validate_among(
             identity: nonzero(values[1])?,
             generation: nonzero(values[2])?,
         };
-        let marker =
-            NativeRecordIdentity::new(Family::RetiredHeaps, owner)?.encode_key(&[], control)?;
+        let marker = NativeRecordIdentity::retirement_marker(owner, control)?;
         if crate::mvcc::codec::head(connection, &marker)?.is_some() {
             return Err(invalid("cannot bind a retired native heap").into());
         }

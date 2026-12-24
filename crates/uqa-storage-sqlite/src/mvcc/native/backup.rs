@@ -66,8 +66,7 @@ impl Mapping {
         if let Some((_, visible)) = last.filter(|(previous, _)| *previous == owner) {
             return Ok(visible);
         }
-        let marker = NativeRecordIdentity::new(NativeRecordFamily::RetiredHeaps, owner)?
-            .encode_key(&[], control)?;
+        let marker = NativeRecordIdentity::retirement_marker(owner, control)?;
         let visible = !records
             .metadata(&marker, control)?
             .is_some_and(|record| record.live);
@@ -168,21 +167,11 @@ impl BackupRecordMapping for Mapping {
         if identity.family() == NativeRecordFamily::RetiredHeaps {
             return Ok((false, 0));
         }
-        let mut heap = identity.family().heap_record().then_some(identity.owner());
-        if identity.family() == NativeRecordFamily::Metadata {
-            NativeRecordIdentity::visit_key_components(key, control, |_, value| {
-                if let ValueRef::Text(name) = value {
-                    heap =
-                        uqa_storage::mvcc::HeapRetirementKeys::table_for_key(name).map(|table| {
-                            NativeRecordOwner::Object {
-                                identity: table.object,
-                                generation: table.generation,
-                            }
-                        });
-                }
-                Ok(())
-            })?;
-        }
+        let heap = if identity.family() == NativeRecordFamily::Metadata {
+            NativeRecordIdentity::retirement_owner(key, control)?
+        } else {
+            identity.family().heap_record().then_some(identity.owner())
+        };
         if let Some(owner) = heap {
             return Ok((self.heap_visible(records, owner, control)?, 0));
         }

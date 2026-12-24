@@ -72,6 +72,53 @@ impl Family {
     }
 }
 
+impl NativeRecordIdentity {
+    /// Tuple retirement evidence is stored as database metadata. Its logical
+    /// owner is the heap generation encoded by the storage key.
+    pub(super) fn retirement_owner(
+        key: &[u8],
+        control: &StorageReadControl,
+    ) -> uqa_storage::mvcc::VersionResult<Option<NativeRecordOwner>> {
+        let mut owner = None;
+        Self::visit_key_components(key, control, |_, value| {
+            if let ValueRef::Text(name) = value {
+                owner = uqa_storage::mvcc::HeapRetirementKeys::table_for_key(name).map(|table| {
+                    NativeRecordOwner::Object {
+                        identity: table.object,
+                        generation: table.generation,
+                    }
+                });
+            }
+            Ok(())
+        })?;
+        Ok(owner)
+    }
+
+    pub(super) fn retirement_marker(
+        owner: NativeRecordOwner,
+        control: &StorageReadControl,
+    ) -> uqa_storage::mvcc::VersionResult<uqa_core::memory::BudgetedVec<u8>> {
+        Self::new(Family::RetiredHeaps, owner)?.encode_key(&[], control)
+    }
+
+    /// The marker is the only record under this generation's complete key.
+    /// Probe it on the same committed and private view as the proof.
+    pub(crate) fn metadata_visible(
+        read: &dyn uqa_storage::key_value::KeyValueRead,
+        key: &[u8],
+        control: &StorageReadControl,
+    ) -> uqa_storage::StorageBackendResult<bool> {
+        let Some(owner) =
+            Self::retirement_owner(key, control).map_err(VersionError::into_storage_error)?
+        else {
+            return Ok(true);
+        };
+        let marker =
+            Self::retirement_marker(owner, control).map_err(VersionError::into_storage_error)?;
+        Ok(!read.contains_prefix_budgeted(&marker, control)?)
+    }
+}
+
 fn proofs(owner: NativeRecordOwner) -> uqa_storage::mvcc::HeapRetirementKeys {
     let NativeRecordOwner::Object {
         identity,

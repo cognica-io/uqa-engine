@@ -6,7 +6,7 @@
 
 //! Catalog text reads use the connection's record representation and retain the caller's memory allowance.
 
-use super::{string_ref, text, Catalog, Family, NativeRecordOwner};
+use super::{string_ref, text, Catalog, Family, NativeRecordOwner, NativeSnapshot};
 use crate::mvcc::native::{decode_record, NativeRecordIdentity};
 use crate::read_control::{payload_length, read_snapshot, reserve_bindings};
 use rusqlite::types::ValueRef;
@@ -22,6 +22,35 @@ use uqa_storage::{
     StorageBackendError, StorageBackendResult,
 };
 
+impl NativeSnapshot {
+    pub(in crate::catalog) fn metadata_input(
+        &self,
+        name_prefix: &str,
+        limits: CatalogTextLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<CatalogTextInput> {
+        self.control.check()?;
+        control.check()?;
+        limits.validate()?;
+        control.check_value_size(name_prefix.len(), limits.maximum_key_bytes)?;
+        let prefix =
+            NativeRecordIdentity::new(Family::Metadata, NativeRecordOwner::Database(self.database))
+                .and_then(|identity| identity.encode_text_prefix(name_prefix.as_bytes(), control))
+                .map_err(uqa_storage::mvcc::VersionError::into_storage_error)?;
+        let markers = NativeRecordIdentity::family_prefix(Family::RetiredHeaps, control)
+            .map_err(uqa_storage::mvcc::VersionError::into_storage_error)?;
+        let read = self.record_read().retain(&[&prefix, &markers])?;
+        CatalogTextInput::new_snapshot_filtered(
+            read,
+            &prefix,
+            NativeRecordIdentity::metadata_visible,
+            decode,
+            limits,
+            control,
+        )
+    }
+}
+
 impl Catalog {
     pub(in crate::catalog) fn native_metadata_input(
         &self,
@@ -30,19 +59,10 @@ impl Catalog {
         control: &StorageReadControl,
     ) -> StorageBackendResult<CatalogTextInput> {
         control.check()?;
-        limits.validate()?;
-        control.check_value_size(name_prefix.len(), limits.maximum_key_bytes)?;
         let snapshot = self.conn.native_snapshot()?.ok_or_else(|| {
             StorageBackendError::Other("retained catalog input requires native records".into())
         })?;
-        let prefix = NativeRecordIdentity::new(
-            Family::Metadata,
-            NativeRecordOwner::Database(snapshot.database),
-        )
-        .and_then(|identity| identity.encode_text_prefix(name_prefix.as_bytes(), control))
-        .map_err(uqa_storage::mvcc::VersionError::into_storage_error)?;
-        let read = snapshot.record_read().retain(&[&prefix])?;
-        CatalogTextInput::new(read, &prefix, decode, limits, control)
+        snapshot.metadata_input(name_prefix, limits, control)
     }
 
     pub(in crate::catalog) fn text_point_with_control(
@@ -76,6 +96,11 @@ impl Catalog {
             .map_err(uqa_storage::mvcc::VersionError::into_storage_error)?;
         control.check_value_size(key.len(), limits.maximum_key_bytes)?;
         let read = snapshot.record_read();
+        if family == Family::Metadata
+            && !NativeRecordIdentity::metadata_visible(&read, &key, control)?
+        {
+            return Ok(None);
+        }
         let mut result = None;
         version.visit_bounded(
             &read,
@@ -116,7 +141,7 @@ impl Catalog {
         control: &StorageReadControl,
     ) -> StorageBackendResult<CatalogTextInput> {
         let (family, decoder): (_, CatalogTextDecoder) = match family {
-            CatalogTextFamily::Metadata => (Family::Metadata, decode),
+            CatalogTextFamily::Metadata => return self.native_metadata_input("", limits, control),
             CatalogTextFamily::Models => (Family::Models, decode),
             CatalogTextFamily::ScoringParameters => (Family::ScoringParams, decode),
             CatalogTextFamily::Analyzers => (Family::Analyzers, decode),

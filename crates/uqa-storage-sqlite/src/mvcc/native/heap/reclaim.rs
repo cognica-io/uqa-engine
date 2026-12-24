@@ -44,8 +44,7 @@ fn reclaim_generation(
     row: &[ValueRef<'_>],
 ) -> PhysicalResult<u64> {
     let owner = owners::embedded_owner(LAYOUT.embedded_owner_columns().expect("heap owner"), row)?;
-    let marker =
-        NativeRecordIdentity::new(Family::RetiredHeaps, owner)?.encode_key(&[], control)?;
+    let marker = NativeRecordIdentity::retirement_marker(owner, control)?;
     let retired = codec::head(connection, &marker)?
         .ok_or_else(|| invalid("heap retirement lacks history"))?;
     if retired > horizon {
