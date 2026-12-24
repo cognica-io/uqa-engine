@@ -343,9 +343,7 @@ fn revision_scope(
             if heap {
                 // Heap addresses append their generation after the SQL name. Keep
                 // cache keys in the same logical namespace as their MVCC records.
-                let name = format!("{image}.table_name");
-                let boundary = format!("instr(CAST({name} AS BLOB), x'00')");
-                format!("CASE WHEN {boundary} > 0 THEN CAST(substr(CAST({name} AS BLOB), 1, {boundary} - 1) AS TEXT) ELSE {name} END")
+                crate::mvcc::native::heap_revision_name(&format!("{image}.table_name"))
             } else {
                 format!("{image}.table_name")
             },

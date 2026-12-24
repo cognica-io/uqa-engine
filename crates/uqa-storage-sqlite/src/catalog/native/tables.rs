@@ -58,7 +58,7 @@ impl Catalog {
                 identity,
                 generation,
             };
-            snapshot.check_table_identity(&name, identity)?;
+            snapshot.check_table_identity(&name, identity, generation)?;
             if contents == HeapContents::Discard
                 && (old_id != identity || old_generation == generation)
             {

@@ -1388,7 +1388,8 @@ fn truncated_heap_and_reused_index_keys_survive_incremental_restore(#[case] prov
                 "CREATE TABLE replaced (id INTEGER PRIMARY KEY, v INTEGER UNIQUE);
                  CREATE TABLE kept (id INTEGER PRIMARY KEY);
                  INSERT INTO kept VALUES (8);
-                 INSERT INTO replaced VALUES (1,10),(2,20)",
+                 INSERT INTO replaced VALUES (1,10),(2,20),(4,40);
+                 DELETE FROM replaced WHERE id=4",
                 &[],
             )
             .unwrap();

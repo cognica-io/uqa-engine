@@ -15,34 +15,20 @@ use uqa_engine::Engine;
 use uqa_sql::SQLResult;
 use uqa_storage::RelationIdentity;
 
-fn persisted_index_count(path: &std::path::Path, table: &str, field: &str) -> i64 {
+/// A separate session reads the durable definition and postings of the
+/// active generation. A missing index differs from a present, empty index.
+fn persisted_index_count(path: &std::path::Path, table: &str, field: &str) -> Option<usize> {
     let table = RelationIdentity::from_legacy_name(table)
         .unwrap()
         .qualified_name();
-    rusqlite::Connection::open(path)
+    let connection = uqa_storage_sqlite::ManagedConnection::open(path).unwrap();
+    connection
+        .bind_native_records(uqa_storage::mvcc::VersionedSessionOptions::default())
+        .unwrap();
+    uqa_storage_sqlite::SQLiteBTreeIndexStore::new(connection)
+        .load(&table, &uqa_storage::ValueIndexKey::Column(field.into()))
         .unwrap()
-        .query_row(
-            "SELECT COUNT(*) FROM _btree_index_entries
-             WHERE table_name = ?1 AND field = ?2",
-            [&table, field],
-            |row| row.get(0),
-        )
-        .unwrap()
-}
-
-fn persisted_index_definition_count(path: &std::path::Path, table: &str, field: &str) -> i64 {
-    let table = RelationIdentity::from_legacy_name(table)
-        .unwrap()
-        .qualified_name();
-    rusqlite::Connection::open(path)
-        .unwrap()
-        .query_row(
-            "SELECT COUNT(*) FROM _btree_indexes
-             WHERE table_name = ?1 AND field = ?2",
-            [&table, field],
-            |row| row.get(0),
-        )
-        .unwrap()
+        .map(|entries| entries.len())
 }
 
 fn ids(result: &SQLResult) -> Vec<i64> {
@@ -334,10 +320,10 @@ fn persistent_reopen_keeps_index_semantics() {
 
     // PRIMARY KEY plus both explicit btree indexes are complete durable
     // posting sets. The scan-only shadow table has no durable value index.
-    assert_eq!(persisted_index_count(&path, "indexed", "id"), 500);
-    assert_eq!(persisted_index_count(&path, "indexed", "qty"), 500);
-    assert_eq!(persisted_index_count(&path, "indexed", "owner"), 500);
-    assert_eq!(persisted_index_definition_count(&path, "shadow", "id"), 0);
+    assert_eq!(persisted_index_count(&path, "indexed", "id"), Some(500));
+    assert_eq!(persisted_index_count(&path, "indexed", "qty"), Some(500));
+    assert_eq!(persisted_index_count(&path, "indexed", "owner"), Some(500));
+    assert_eq!(persisted_index_count(&path, "shadow", "id"), None);
 
     // Reopen and indexed reads must only hydrate the compact postings. A
     // rebuild would insert all 1,500 rows again and fail this tripwire.
@@ -485,7 +471,7 @@ fn assert_sparse_repair(path: &std::path::Path) {
         .unwrap();
     assert_eq!(
         persisted_index_count(path, "engine_meta", "key"),
-        document_count
+        Some(usize::try_from(document_count).unwrap())
     );
     let audit_connection = rusqlite::Connection::open(path).unwrap();
     let mut audit_statement = audit_connection
@@ -633,10 +619,25 @@ fn persistent_btree_tracks_rollback_savepoint_and_truncate() {
     engine.commit().unwrap();
 
     engine.sql("TRUNCATE indexed", &[]).unwrap();
-    assert_eq!(persisted_index_definition_count(&path, "indexed", "qty"), 1);
-    assert_eq!(persisted_index_count(&path, "indexed", "id"), 0);
-    assert_eq!(persisted_index_count(&path, "indexed", "qty"), 0);
-    assert_eq!(persisted_index_count(&path, "indexed", "owner"), 0);
+    assert_eq!(persisted_index_count(&path, "indexed", "id"), Some(0));
+    assert_eq!(persisted_index_count(&path, "indexed", "qty"), Some(0));
+    assert_eq!(persisted_index_count(&path, "indexed", "owner"), Some(0));
+    assert!(engine
+        .sql("SELECT id FROM indexed WHERE id=250 OR qty=999", &[])
+        .unwrap()
+        .rows
+        .is_empty());
+
+    // Once the snapshot horizon permits reclamation, the detached postings
+    // must also disappear from the physical database.
+    engine.sql("VACUUM", &[]).unwrap();
+    let remaining: i64 = rusqlite::Connection::open(&path)
+        .unwrap()
+        .query_row("SELECT count(*) FROM _btree_index_entries", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(remaining, 0);
 }
 
 #[test]
@@ -693,18 +694,18 @@ fn persistent_btree_metadata_follows_ddl_lifecycle() {
             &[],
         )
         .unwrap();
-    assert_eq!(persisted_index_count(&path, "messages", "public_id"), 2);
+    assert_eq!(
+        persisted_index_count(&path, "messages", "public_id"),
+        Some(2)
+    );
 
     engine
         .sql("ALTER TABLE messages RENAME TO archived_messages", &[])
         .unwrap();
-    assert_eq!(
-        persisted_index_definition_count(&path, "messages", "public_id"),
-        0
-    );
+    assert_eq!(persisted_index_count(&path, "messages", "public_id"), None);
     assert_eq!(
         persisted_index_count(&path, "archived_messages", "public_id"),
-        2
+        Some(2)
     );
 
     engine
@@ -714,12 +715,12 @@ fn persistent_btree_metadata_follows_ddl_lifecycle() {
         )
         .unwrap();
     assert_eq!(
-        persisted_index_definition_count(&path, "archived_messages", "public_id"),
-        0
+        persisted_index_count(&path, "archived_messages", "public_id"),
+        None
     );
     assert_eq!(
         persisted_index_count(&path, "archived_messages", "message_id"),
-        2
+        Some(2)
     );
     let result = engine
         .sql(
@@ -733,10 +734,13 @@ fn persistent_btree_metadata_follows_ddl_lifecycle() {
         .sql("DROP INDEX messages_public_id_idx", &[])
         .unwrap();
     assert_eq!(
-        persisted_index_definition_count(&path, "archived_messages", "message_id"),
-        0
+        persisted_index_count(&path, "archived_messages", "message_id"),
+        None
     );
-    assert_eq!(persisted_index_count(&path, "archived_messages", "id"), 2);
+    assert_eq!(
+        persisted_index_count(&path, "archived_messages", "id"),
+        Some(2)
+    );
 
     engine.sql("DROP TABLE archived_messages", &[]).unwrap();
     let remaining: i64 = rusqlite::Connection::open(&path)
@@ -768,9 +772,9 @@ fn schema_v10_database_backfills_btree_once() {
     assert_same(&engine, "owner = 'owner3'");
     assert_same(&engine, "qty IN (1, 2, 3)");
     assert_same(&engine, "id BETWEEN 1 AND 500");
-    assert_eq!(persisted_index_count(&path, "indexed", "id"), 500);
-    assert_eq!(persisted_index_count(&path, "indexed", "qty"), 500);
-    assert_eq!(persisted_index_count(&path, "indexed", "owner"), 500);
+    assert_eq!(persisted_index_count(&path, "indexed", "id"), Some(500));
+    assert_eq!(persisted_index_count(&path, "indexed", "qty"), Some(500));
+    assert_eq!(persisted_index_count(&path, "indexed", "owner"), Some(500));
     let version: i64 = rusqlite::Connection::open(&path)
         .unwrap()
         .query_row(

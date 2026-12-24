@@ -257,7 +257,6 @@ fn replaced_families(connection: &Connection) -> PhysicalResult<Vec<u16>> {
     Ok(families)
 }
 
-/// The positions of the records of `prepared` in publication order: by family in [`ORDER`], and within a family as prepared. A family outside the order is not published.
 /// Publish the rows of the commit's records, families in `ORDER` and each family's rows in the order of its records.
 fn publish_rows(
     connection: &Connection,
@@ -270,7 +269,7 @@ fn publish_rows(
             let record = &records[*index];
             let Some(row) = record.value() else { continue };
             let (identity, mut values) = decode_record(record.key(), row, control)?;
-            addresses.project(connection, identity, &mut values)?;
+            addresses.project(connection, identity, &mut values, control)?;
             publish_row(connection, identity.family(), &values, control)?;
         }
         return Ok(());
@@ -287,7 +286,7 @@ fn publish_rows(
             }
             let Some(row) = record.value() else { continue };
             let (identity, mut values) = decode_record(record.key(), row, control)?;
-            addresses.project(connection, identity, &mut values)?;
+            addresses.project(connection, identity, &mut values, control)?;
             publish_row(connection, identity.family(), &values, control)?;
         }
     }
@@ -428,13 +427,14 @@ fn seed_targets(
         }
         if family == Family::Metadata
             && values[0] == ValueRef::Text(b"schema_version")
-            && values[1] != ValueRef::Text(b"49")
+            && values[1]
+                != ValueRef::Text(super::format::NATIVE_CATALOG_VERSION.to_string().as_bytes())
         {
             return Err(
                 invalid("native format version cannot be changed by a record commit").into(),
             );
         }
-        addresses.project(connection, identity, &mut values)?;
+        addresses.project(connection, identity, &mut values, control)?;
         let key = physical::physical_key(family.layout(), &values, control)?;
         let _bindings = crate::read_control::reserve_bindings(control, &[&key, record.key()])?;
         let changed = connection.prepare_cached("INSERT INTO _uqa_mvcc_native_expected(family, physical_key, new_key, new_value) VALUES (?1, ?2, ?3, x'') ON CONFLICT(family, physical_key) DO UPDATE SET new_key = excluded.new_key, new_value = excluded.new_value WHERE _uqa_mvcc_native_expected.new_key IS NULL")?.execute(params![family.id(), &key[..], record.key()])?;

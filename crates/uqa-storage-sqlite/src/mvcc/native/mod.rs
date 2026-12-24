@@ -23,6 +23,7 @@ mod graph_guards;
 mod graph_lifetimes;
 mod graph_lookup;
 pub(super) mod heap;
+pub(crate) use heap::revision_name as heap_revision_name;
 mod key;
 mod layout;
 mod maintenance;

@@ -100,7 +100,7 @@ impl Engine {
             &self.index_registry_context(),
             name,
             || {
-                self.detach_heap_generation(table)?;
+                self.detach_heap_generation(table, Some(change))?;
                 let catalog =
                     self.storage.catalog.as_deref().filter(|_| {
                         table.persistence != uqa_sql::ast::RelationPersistence::Temporary
@@ -212,6 +212,60 @@ impl Engine {
 mod tests {
     use crate::tests::providers::Provider;
     use uqa_core::Value;
+
+    #[rstest::rstest]
+    #[case::memory(Provider::Memory)]
+    #[case::sqlite_native(Provider::SQLiteNative)]
+    #[case::sqlite_kv(Provider::SQLiteKeyValue)]
+    #[case::redb(Provider::Redb)]
+    fn truncate_resets_postings_and_preserves_the_text_index(#[case] provider: Provider) {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("text-generation");
+        let db = provider.open(&path);
+        let matches = |engine: &crate::Engine, term: &str| {
+            engine
+                .sql(
+                    "SELECT id FROM docs WHERE text_match(body, $1)",
+                    &[uqa_sql::SQLParam::Scalar(Value::Str(term.into()))],
+                )
+                .unwrap()
+                .rows
+                .len()
+        };
+        db.sql(
+            "CREATE TABLE docs(id integer PRIMARY KEY, body text);
+                CREATE INDEX body_idx ON docs USING gin(body);
+                INSERT INTO docs VALUES (1, 'orchard apple')",
+            &[],
+        )
+        .unwrap();
+        assert_eq!(matches(&db, "orchard"), 1);
+        db.sql(
+            "BEGIN; TRUNCATE docs RESTART IDENTITY;
+                INSERT INTO docs VALUES (1, 'winter forest'); ROLLBACK",
+            &[],
+        )
+        .unwrap();
+        assert_eq!(matches(&db, "orchard"), 1);
+        assert_eq!(matches(&db, "winter"), 0);
+        db.sql(
+            "TRUNCATE docs RESTART IDENTITY;
+                INSERT INTO docs VALUES (1, 'winter forest')",
+            &[],
+        )
+        .unwrap();
+        let check = |engine: &crate::Engine| {
+            assert_eq!(matches(engine, "orchard"), 0);
+            assert_eq!(matches(engine, "winter"), 1);
+        };
+        check(&db);
+        if !matches!(provider, Provider::Memory) {
+            drop(db);
+            let db = provider.open(&path);
+            db.sql("VACUUM", &[]).unwrap();
+            check(&db);
+        }
+    }
 
     #[rstest::rstest]
     #[case::memory(Provider::Memory)]

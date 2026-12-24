@@ -66,9 +66,9 @@ impl NativeSnapshot {
             if !stores_alone(connection, table, owner, control)? {
                 return Ok(None);
             }
-            let slot = super::super::heap::address(connection, table, owner)
+            let slot = super::super::heap::address(connection, table, owner, control)
                 .map_err(crate::mvcc::Error::into_version)?;
-            read(connection, slot.as_deref().unwrap_or(table))
+            read(connection, slot.as_deref().map_or(table, String::as_str))
         })
     }
 

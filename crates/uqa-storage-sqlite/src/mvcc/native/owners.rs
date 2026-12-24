@@ -222,10 +222,16 @@ pub(super) fn validate_among(
     if table_owner(owners, connection, database, family, values, control)? != identity.owner() {
         return Err(invalid("native row targets a different active owner generation").into());
     }
-    if family == Family::RetiredHeaps
-        && lookup(connection, values[0], control)? == Some(identity.owner())
-    {
-        return Err(invalid("retired native heap still has an active binding").into());
+    if family == Family::RetiredHeaps {
+        // A transaction can also rename the relation. The generation must no
+        // longer be bound under any name when its retirement becomes visible.
+        let bound: bool = connection.prepare_cached(
+            "SELECT EXISTS(SELECT 1 FROM _uqa_mvcc_native_owners WHERE object_id = ?1 AND generation = ?2)"
+        )?.query_row(params![ToSqlOutput::Borrowed(values[1]), ToSqlOutput::Borrowed(values[2])], |row| row.get(0))?;
+        if bound {
+            return Err(invalid("retired native heap still has an active binding").into());
+        }
+        super::heap::validate_binding(connection, values[0], identity.owner(), control)?;
     }
     if family == Family::Tables {
         let name = canonical_name(values, control)?;
@@ -246,6 +252,12 @@ pub(super) fn validate_among(
             identity: nonzero(values[1])?,
             generation: nonzero(values[2])?,
         };
+        let marker =
+            NativeRecordIdentity::new(Family::RetiredHeaps, owner)?.encode_key(&[], control)?;
+        if crate::mvcc::codec::head(connection, &marker)?.is_some() {
+            return Err(invalid("cannot bind a retired native heap").into());
+        }
+        super::heap::validate_binding(connection, values[0], owner, control)?;
         if !matches!(values[3], ValueRef::Integer(0 | 1)) {
             return Err(invalid("invalid native table owner kind").into());
         }
@@ -359,7 +371,9 @@ pub(super) fn seed(connection: &Connection, control: &StorageReadControl) -> Phy
     Ok(())
 }
 
-/// A retired generation must include every original physical row in its evaluated batch. Otherwise rows could survive under a new owner while retaining the old MVCC identity.
+/// A change of owner must account for each physical row. A heap retirement
+/// covers all projected rows of that generation. Other rows require individual
+/// entries in the evaluated batch.
 pub(super) fn validate_retirement(
     connection: &Connection,
     name: ValueRef<'_>,
@@ -372,6 +386,7 @@ pub(super) fn validate_retirement(
         connection,
         name.as_str().map_err(|_| invalid("invalid owner name"))?,
         owner,
+        control,
     )?;
     for family in Family::all() {
         if discard && family.heap_projection() {
@@ -419,7 +434,7 @@ pub(super) fn validate_retirement(
         .map_err(VersionError::from)?;
     if let Ok(relation) = uqa_storage::RelationIdentity::from_legacy_name(text) {
         if relation.qualified_name() == text {
-            let omitted: Option<bool> = connection.query_row("SELECT NOT EXISTS(SELECT 1 FROM _uqa_mvcc_native_expected WHERE family = 41 AND physical_key = __uqa_mvcc_native_key(41, ?1, ?2) AND old_key IS NOT NULL) FROM _tables WHERE schema_name = ?1 AND relation_name = ?2", params![relation.schema, relation.name], |row| row.get(0)).optional()?;
+            let omitted: Option<bool> = connection.query_row("SELECT NOT EXISTS(SELECT 1 FROM _uqa_mvcc_native_expected WHERE family = ?3 AND physical_key = __uqa_mvcc_native_key(?3, ?1, ?2) AND old_key IS NOT NULL) FROM _tables WHERE schema_name = ?1 AND relation_name = ?2", params![relation.schema, relation.name, Family::Tables.id()], |row| row.get(0)).optional()?;
             if omitted == Some(true) {
                 return Err(invalid("native owner change omits its table definition").into());
             }

@@ -18,7 +18,17 @@ impl NativeSnapshot {
         &self,
         name: &str,
         identity: [u8; 16],
+        generation: [u8; 16],
     ) -> Result<()> {
+        let owner = NativeRecordOwner::Object {
+            identity,
+            generation,
+        };
+        if self.contains_row(Family::RetiredHeaps, owner, &[])? {
+            return Err(SQLiteError::StorageBackend(
+                "cannot bind a retired native heap".into(),
+            ));
+        }
         self.visit_rows(
             Family::TableOwners,
             Some(NativeRecordOwner::Database(self.database)),
@@ -139,9 +149,9 @@ impl NativeSnapshot {
                 updated[column] = text(name);
                 self.put_row(batch, family, to, &updated)
             })?;
-            if discard && family.heap_projection() {
-                self.discard_private_rows(batch, from, family)?;
-            } else if from != to {
+            // These are declarations, including the occurrence format fenced
+            // above. Supersede that fence even when the old format was committed.
+            if from != to {
                 self.delete_prefix(batch, family, from, &[])?;
             }
         }

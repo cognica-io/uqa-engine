@@ -50,6 +50,30 @@ struct Mapping {
     header: [u8; HEADER_BYTES],
     namespace: DatabaseId,
     notification: BudgetedVec<u8>,
+    // A mapping belongs to one immutable backup cut. Consecutive documents
+    // and index entries of a generation share its membership decision.
+    last_heap: parking_lot::Mutex<Option<(NativeRecordOwner, bool)>>,
+}
+
+impl Mapping {
+    fn heap_visible(
+        &self,
+        records: &dyn CommittedRecordSnapshot,
+        owner: NativeRecordOwner,
+        control: &StorageReadControl,
+    ) -> BackupResult<bool> {
+        let last = *self.last_heap.lock();
+        if let Some((_, visible)) = last.filter(|(previous, _)| *previous == owner) {
+            return Ok(visible);
+        }
+        let marker = NativeRecordIdentity::new(NativeRecordFamily::RetiredHeaps, owner)?
+            .encode_key(&[], control)?;
+        let visible = !records
+            .metadata(&marker, control)?
+            .is_some_and(|record| record.live);
+        *self.last_heap.lock() = Some((owner, visible));
+        Ok(visible)
+    }
 }
 
 impl BackupRecordMapping for Mapping {
@@ -144,16 +168,23 @@ impl BackupRecordMapping for Mapping {
         if identity.family() == NativeRecordFamily::RetiredHeaps {
             return Ok((false, 0));
         }
-        if identity.family().heap_projection() {
-            let marker =
-                NativeRecordIdentity::new(NativeRecordFamily::RetiredHeaps, identity.owner())?
-                    .encode_key(&[], control)?;
-            if records
-                .metadata(&marker, control)?
-                .is_some_and(|record| record.live)
-            {
-                return Ok((false, marker.len()));
-            }
+        let mut heap = identity.family().heap_record().then_some(identity.owner());
+        if identity.family() == NativeRecordFamily::Metadata {
+            NativeRecordIdentity::visit_key_components(key, control, |_, value| {
+                if let ValueRef::Text(name) = value {
+                    heap =
+                        uqa_storage::mvcc::HeapRetirementKeys::table_for_key(name).map(|table| {
+                            NativeRecordOwner::Object {
+                                identity: table.object,
+                                generation: table.generation,
+                            }
+                        });
+                }
+                Ok(())
+            })?;
+        }
+        if let Some(owner) = heap {
+            return Ok((self.heap_visible(records, owner, control)?, 0));
         }
         if identity.family() != NativeRecordFamily::DiskANNRecords {
             return Ok((true, 0));
@@ -232,6 +263,7 @@ impl SQLiteNativeBackupImage {
         header[52..54].copy_from_slice(&last_family.id().to_be_bytes());
         header[54..].copy_from_slice(&super::format::NATIVE_CATALOG_VERSION.to_be_bytes());
         let mapping = Mapping {
+            last_heap: parking_lot::Mutex::default(),
             header,
             namespace,
             notification: NativeRecordNamespace(namespace).key(control)?,

@@ -273,6 +273,7 @@ fn native_backup_membership_uses_the_captured_generation_state_without_payload_r
     let setup = StorageReadControl::with_limit(1 << 20);
     let namespace = DatabaseId::from_bytes([12; 16]);
     let mapping = Mapping {
+        last_heap: parking_lot::Mutex::default(),
         header: [0; HEADER_BYTES],
         namespace,
         notification: NativeRecordNamespace(namespace).key(&control).unwrap(),
@@ -407,6 +408,7 @@ fn native_backup_membership_rejects_missing_corrupt_and_misaddressed_state() {
     let control = StorageReadControl::with_limit(4096);
     let namespace = DatabaseId::from_bytes([12; 16]);
     let mapping = Mapping {
+        last_heap: parking_lot::Mutex::default(),
         header: [0; HEADER_BYTES],
         namespace,
         notification: NativeRecordNamespace(namespace).key(&control).unwrap(),

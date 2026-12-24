@@ -6,7 +6,11 @@
 
 //! Committed document rows read from their physical projection when it holds exactly a snapshot's records.
 //!
-//! At a snapshot that is the latest commit, the projection holds the snapshot's committed records (see [`NativeSnapshot::read_latest_projection`]). Commit validation binds every document row's table name to its owner, and a name is retired only after its rows are gone, so the rows under a table's name are the records of the owner bound to that name. When that owner has no other bound name, the physical rows in document order stand in for the record scan, one sequential cursor instead of a version lookup per record. Private records of other tables are not among these rows. The session's private document records of the owner, which the projection does not hold, are merged into them in document order: a private record before a row inserts a document, one at a row replaces or deletes it, and the work is that of the private records rather than a version lookup for every row.
+//! At the latest commit, [`NativeSnapshot::read_latest_projection`] can read
+//! the committed documents in one ordered scan. The owner's name binding and
+//! heap generation select the physical rows. The session merges private
+//! document records in key order. Each private key can insert, replace or
+//! remove a document without looking up every committed version.
 
 use rusqlite::{params, types::ValueRef, Connection, OptionalExtension, Row, Statement};
 use uqa_core::memory::{MemoryError, MemoryReservation};

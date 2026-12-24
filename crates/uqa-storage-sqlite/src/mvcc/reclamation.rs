@@ -97,8 +97,9 @@ pub(super) fn reclaim(
         }
     }
     if let VersionReclamation::Database { oldest_metadata } = scope {
-        if mapped.is_some() {
-            let heaps = native::heap::reclaim(&transaction, horizon.sequence(), control)?;
+        if let Some(namespace) = mapped {
+            let heaps =
+                native::heap::reclaim(&transaction, namespace.0, horizon.sequence(), control)?;
             removed = removed
                 .checked_add(heaps)
                 .ok_or(VersionError::InvalidEncoding(

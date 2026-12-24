@@ -62,8 +62,8 @@ impl NativeSnapshot {
                 "SELECT EXISTS(SELECT 1 FROM _uqa_mvcc_runs WHERE key_length = ?1 AND first_key < ?2 AND last_key >= ?3 AND sequence > ?4)"
             )?.query_row(params![i64::try_from(prefix.len() + 9).map_err(|_| VersionError::InvalidEncoding("native document key is too large"))?, upper.as_deref(), &*prefix, self.view.sequence().as_u64().to_be_bytes().as_slice()], |row| row.get(0))?;
             if compacted { return Ok(None); }
-            let slot = super::super::super::heap::address(connection, table, owner)?;
-            let rows = HistoricalDocuments { connection, table: slot.as_deref().unwrap_or(table), snapshot: self, documents, control };
+            let slot = super::super::super::heap::address(connection, table, owner, control)?;
+            let rows = HistoricalDocuments { connection, table: slot.as_deref().map_or(table, String::as_str), snapshot: self, documents, control };
             Ok(Some(read(&rows)?))
         })?;
         self.control.check()?;

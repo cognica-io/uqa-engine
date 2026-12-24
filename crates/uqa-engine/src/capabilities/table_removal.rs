@@ -67,7 +67,7 @@ impl TableRemovalPublication for Engine {
                 catalog.drop_table_and_data(name)?;
                 Self::delete_table_stats_extensions(catalog.as_ref(), name)?;
                 if let Some(table) = &table {
-                    self.detach_heap_generation(table)?;
+                    self.detach_heap_generation(table, None)?;
                     table
                         .storage_generation
                         .read()
