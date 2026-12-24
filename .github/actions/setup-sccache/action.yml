@@ -46,6 +46,6 @@ runs:
         # Keep its configuration and socket outside the saved cache and the host user's service.
         runtime=$(mktemp -d "$RUNNER_TEMP/sccache-job.XXXXXXXX")
         : > "$runtime/config"
-        printf '%s\n' 'RUSTC_WRAPPER=sccache' "SCCACHE_CONF=$runtime/config" \
+        printf '%s\n' "RUSTC_WRAPPER=$GITHUB_ACTION_PATH/cache-rustc" "SCCACHE_CONF=$runtime/config" \
           "SCCACHE_SERVER_UDS=$runtime/socket" "SCCACHE_DIR=$directory" \
           "SCCACHE_CACHE_SIZE=$size" 'SCCACHE_IDLE_TIMEOUT=0' >> "$GITHUB_ENV"

@@ -127,9 +127,7 @@ jobs:
         run: python3 scripts/verify-c-configurations.py --group '${{ matrix.group }}' --consumer-jobs '${{ runner.os == 'macOS' && 8 || env.RUST_TEST_THREADS }}'
       - name: Report compiler cache usage and stop the job server
         if: always() && steps.compiler-cache.outcome == 'success'
-        shell: bash
-        run: |
-          if [[ -S "$SCCACHE_SERVER_UDS" ]]; then sccache --stop-server; fi
+        run: python3 .github/actions/setup-sccache/finish.py
 
   native-sanitizers:
     needs: scope

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Unified Query Algebra
+# Copyright (c) 2023-2026 Cognica, Inc.
+
+# Cargo passes the Rust compiler and its arguments here. A general-purpose
+# RUSTC_WRAPPER also lets cc-rs intercept unrelated native compiler probes.
+exec sccache "$@"
