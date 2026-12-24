@@ -69,9 +69,10 @@ jobs:
         # Post-job Cargo metadata must not restart the server after shutdown.
         env:
           RUSTC_WRAPPER: ""
+          RUSTC_WORKSPACE_WRAPPER: ""
         with:
           cache-bin: false
-          cache-targets: ${{ steps.compiler-cache.outputs.archive == '' }}
+          cache-targets: true
           cache-directories: ${{ steps.compiler-cache.outputs.archive }}
           save-if: ${{ (runner.os != 'macOS' || runner.environment != 'self-hosted') && github.ref == 'refs/heads/main' }}
       - uses: ./.github/actions/setup-nextest
@@ -228,9 +229,10 @@ jobs:
         # Post-job Cargo metadata must not restart the server after shutdown.
         env:
           RUSTC_WRAPPER: ""
+          RUSTC_WORKSPACE_WRAPPER: ""
         with:
           cache-bin: false
-          cache-targets: ${{ steps.compiler-cache.outputs.archive == '' }}
+          cache-targets: true
           cache-directories: ${{ steps.compiler-cache.outputs.archive }}
           save-if: ${{ (runner.os != 'macOS' || runner.environment != 'self-hosted') && github.ref == 'refs/heads/main' }}
       - name: Test morphology bundle tools and embedded models
