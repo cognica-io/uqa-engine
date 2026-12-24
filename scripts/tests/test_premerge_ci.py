@@ -210,8 +210,13 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
         # The nextest scheduler waits for every slot at an exclusive test.
         # Put it ahead of the bounded group, leaving later slots schedulable.
         def priority(rule: str) -> int:
-            value = re.search(r"(?m)^priority = (-?\d+)$", rule)
-            return int(value[1]) if value else 0
+            # The policy suite runs on Python 3.9, before tomllib. Parse the
+            # integer only after identifying the key so bad values fail.
+            for line in rule.splitlines():
+                key, _, value = line.partition("#")[0].partition("=")
+                if key.strip() in ("priority", '"priority"', "'priority'"):
+                    return int(value.strip(), 0)
+            return 0
 
         self.assertGreater(priority(exclusive), priority(storage))
 
