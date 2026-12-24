@@ -448,6 +448,84 @@ fn truncate_rejects_rebinding_a_retained_heap() {
 }
 
 #[test]
+fn retirement_metadata_follows_the_heap_at_each_catalog_read_boundary() {
+    use uqa_storage::{
+        catalog::text_input::{CatalogTextFamily, CatalogTextLimits, CatalogTextStep},
+        document_store::identifiers::DocumentIdNamespace,
+        mvcc::HeapRetirementKeys,
+    };
+
+    let (connection, catalog) = fixture();
+    let mut table = catalog.load_tables().unwrap().remove(0);
+    let keys = HeapRetirementKeys::for_table(DocumentIdNamespace {
+        object: table.object_id,
+        generation: table.storage_generation,
+    });
+    let location = uqa_core::TupleLocation::new(0, 1).unwrap();
+    let control = StorageReadControl::with_limit(4 << 20);
+    let limits = CatalogTextLimits {
+        maximum_key_bytes: control.memory().limit(),
+        maximum_value_bytes: control.memory().limit(),
+    };
+    keys.record(&catalog, location, std::num::NonZeroU32::MIN, None)
+        .unwrap();
+    let rows = catalog.metadata_with_prefix(keys.prefix()).unwrap();
+    assert_eq!(rows.len(), 1);
+    let (key, value) = &rows[0];
+    let check = |visible: bool| {
+        assert_eq!(
+            catalog.get_metadata(key).unwrap().as_ref(),
+            visible.then_some(value)
+        );
+        assert_eq!(
+            keys.read(&catalog, location, None, &control)
+                .unwrap()
+                .is_some(),
+            visible
+        );
+        assert_eq!(
+            catalog
+                .metadata_with_prefix(keys.prefix())
+                .unwrap()
+                .as_slice(),
+            if visible { rows.as_slice() } else { &[] }
+        );
+        let found = catalog
+            .heap_retirement_locations(&keys, &control)
+            .unwrap()
+            .collect::<uqa_storage::StorageBackendResult<Vec<_>>>()
+            .unwrap();
+        assert_eq!(found, visible.then_some(location).as_slice());
+        let mut input = catalog
+            .begin_text_input(CatalogTextFamily::Metadata, limits, &control)
+            .unwrap();
+        let mut hits = 0;
+        loop {
+            match input.advance().unwrap() {
+                CatalogTextStep::Pending => (),
+                CatalogTextStep::Row(row) => hits += usize::from(row.name == *key),
+                CatalogTextStep::Complete => break,
+            }
+        }
+        assert_eq!(hits, usize::from(visible));
+    };
+    check(true);
+    table.storage_generation = [9; 16];
+    connection.begin_transaction().unwrap();
+    catalog.save_truncated_table(&table).unwrap();
+    check(false);
+    let hidden = catalog.heap_retirement_locations(&keys, &control).unwrap();
+    connection.rollback_transaction().unwrap();
+    check(true);
+    assert_eq!(hidden.count(), 0);
+    let mut retained = catalog.heap_retirement_locations(&keys, &control).unwrap();
+    catalog.save_truncated_table(&table).unwrap();
+    check(false);
+    assert_eq!(retained.next().unwrap().unwrap(), location);
+    assert!(retained.next().is_none());
+}
+
+#[test]
 fn truncate_keeps_a_committed_reader_and_vacuum_collects_only_after_its_release() {
     use uqa_storage::mvcc::{MultiXactStatus, TupleVersionMark, TupleXmax};
     let (connection, catalog) = fixture();

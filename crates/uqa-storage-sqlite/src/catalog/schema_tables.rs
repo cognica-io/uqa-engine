@@ -17,6 +17,7 @@ use super::{
     VectorFieldSchema,
 };
 use crate::mvcc::native::NativeRecordFamily as Family;
+use uqa_storage::catalog::text_input::CatalogTextLimits;
 
 fn visit_metadata_rows(
     connection: &rusqlite::Connection,
@@ -82,19 +83,21 @@ impl Catalog {
             if key_bytes.is_some_and(|length| length < prefix.len()) {
                 return Ok(());
             }
-            snapshot.visit_text_prefix_rows(
-                Family::Metadata,
-                crate::mvcc::native::NativeRecordOwner::Database(snapshot.database),
-                prefix,
-                |row| {
-                    let key = super::native::string_ref(row[0])?;
-                    if key_bytes.is_none_or(|length| key.len() == length) {
-                        visit(key, super::native::string_ref(row[1])?)?;
+            let limits = CatalogTextLimits {
+                maximum_key_bytes: snapshot.control.memory().limit(),
+                maximum_value_bytes: snapshot.control.memory().limit(),
+            };
+            return snapshot
+                .metadata_records(prefix, limits, &snapshot.control)?
+                .visit(|key, value, control| {
+                    let (_, row) = crate::mvcc::native::decode_record(key, value, control)
+                        .map_err(uqa_storage::mvcc::VersionError::into_storage_error)?;
+                    let name = super::native::string_ref(row[0])?;
+                    if key_bytes.is_none_or(|length| name.len() == length) {
+                        visit(name, super::native::string_ref(row[1])?)?;
                     }
-                    snapshot.control.check()
-                },
-            )?;
-            return snapshot.control.check();
+                    Ok(())
+                });
         }
         // Preserve the callback's storage error independently of physical connection failures.
         self.conn
