@@ -220,6 +220,16 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
 
         self.assertGreater(priority(exclusive), priority(storage))
 
+        # Large transactions share the storage group and the normal deadline.
+        # Only their queue position changes relative to ordinary provider tests.
+        spills, = (rule for rule in rules if "test(/^storage::large_transactions::/)" in rule)
+        self.assertIn('platform = \'cfg(target_os = "macos")\'', spills)
+        self.assertIn("binary_id(=uqa-engine::integration)", spills)
+        self.assertLess(priority(spills), min(0, priority(storage)))
+        self.assertLess(rules.index(spills), rules.index(storage))
+        for setting in ("test-group", "threads-required", "slow-timeout", "retries"):
+            self.assertNotIn(setting, spills)
+
     def test_macos_runs_complete_local_archives_before_reporting_success(self) -> None:
         workspace = (ROOT / ".github/workflows/workspace-tests.yml").read_text(encoding="utf-8")
         build = workspace.split("  build:\n", 1)[1].split("  features:\n", 1)[0]
