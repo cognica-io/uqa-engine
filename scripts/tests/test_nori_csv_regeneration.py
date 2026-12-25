@@ -132,6 +132,7 @@ class NoriCSVRegenerationTest(unittest.TestCase):
             manifest["dictionary_source"]["name"] = "source"
             output = root / "output"
             runtime = "\n".join(manifest["runtime"][name] for name in regenerate.RUNTIME_FIELDS) + "\n"
+            cached = subprocess.CompletedProcess([], 0, "linux/arm64")
             failures = [
                 (subprocess.CalledProcessError(1, "docker"), subprocess.CalledProcessError),
                 (subprocess.CompletedProcess([], 0, "wrong\nruntime\nidentity\n"), RuntimeError),
@@ -146,9 +147,12 @@ class NoriCSVRegenerationTest(unittest.TestCase):
                         mock.patch.object(regenerate, "prepare_jars", return_value=manifest), \
                         mock.patch.object(regenerate, "verify_dictionary_resources"), \
                         mock.patch.object(regenerate, "prepare_source", return_value=archive), \
-                        mock.patch.object(regenerate.subprocess, "run", side_effect=[subprocess.CompletedProcess([], 0, "linux/arm64"), result]):
+                        mock.patch.object(regenerate.subprocess, "run", side_effect=[cached, result]) as run:
                     with self.assertRaises(error):
                         regenerate.main()
+                    self.assertEqual(run.call_args.args[0][:2], ["docker", "run"])
+                    self.assertIn("/src/" + regenerate.ENTRYPOINT, run.call_args.args[0])
+                    self.assertTrue(run.call_args.kwargs["check"])
                 self.assertFalse(output.exists())
                 self.assertEqual(expected.read_text(), "retain")
                 self.assertFalse(list(root.glob("uqa-nori-csv-*")))
