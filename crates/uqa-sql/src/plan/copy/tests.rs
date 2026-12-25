@@ -13,7 +13,6 @@ use uqa_core::{
 };
 
 mod attached_queries;
-mod parameters;
 mod syntax;
 
 fn one(sql: &str) -> UnifiedPlan {

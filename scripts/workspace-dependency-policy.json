@@ -3,8 +3,10 @@
   "dependency_budgets": {
     "uqa": 2,
     "uqa-engine": 14,
-    "uqa-sql": 3,
-    "uqa-planner": 3
+    "uqa-sql": 4,
+    "uqa-planner": 3,
+    "uqa-sql-types": 2,
+    "uqa-client": 2
   },
   "runtime_workspace_dependencies": {
     "example-extensibility": [
@@ -56,7 +58,7 @@
     ],
     "uqa-client": [
       "uqa-core",
-      "uqa-sql"
+      "uqa-sql-types"
     ],
     "uqa-core": [],
     "uqa-engine": [
@@ -168,7 +170,12 @@
     "uqa-sql": [
       "uqa-core",
       "uqa-pg-query",
-      "uqa-pg-regex"
+      "uqa-pg-regex",
+      "uqa-sql-types"
+    ],
+    "uqa-sql-types": [
+      "uqa-core",
+      "uqa-pg-query"
     ],
     "uqa-storage": [
       "uqa-analysis",
@@ -198,7 +205,8 @@
     "uqa-sql": [
       "uqa-core",
       "uqa-pg-query",
-      "uqa-pg-regex"
+      "uqa-pg-regex",
+      "uqa-sql-types"
     ],
     "uqa-execution": [
       "uqa-analysis",
@@ -215,6 +223,7 @@
       "uqa-pg-regex",
       "uqa-scoring",
       "uqa-sql",
+      "uqa-sql-types",
       "uqa-storage"
     ],
     "uqa-storage": [
@@ -234,6 +243,7 @@
       "uqa-pg-regex",
       "uqa-scoring",
       "uqa-sql",
+      "uqa-sql-types",
       "uqa-storage"
     ],
     "uqa-graph": [
@@ -246,6 +256,10 @@
       "uqa-pg-regex",
       "uqa-scoring",
       "uqa-storage"
+    ],
+    "uqa-sql-types": [
+      "uqa-core",
+      "uqa-pg-query"
     ]
   },
   "crate_path_rules": {
@@ -419,6 +433,15 @@
     "uqa-storage-sqlite": [
       "redb",
       "uqa-storage-redb"
+    ],
+    "uqa-sql-types": [
+      "libsqlite3-sys",
+      "redb",
+      "rusqlite",
+      "uqa-libsqlite3-sys",
+      "uqa-rusqlite",
+      "uqa-storage-redb",
+      "uqa-storage-sqlite"
     ]
   },
   "forbidden_dependencies": {
@@ -439,6 +462,15 @@
       "uqa-rusqlite",
       "uqa-storage-redb",
       "uqa-storage-sqlite"
+    ]
+  },
+  "standalone_workspace_dependencies": {
+    "uqa-client": [
+      "uqa-core",
+      "uqa-sql-types"
+    ],
+    "uqa-sql-types": [
+      "uqa-core"
     ]
   }
 }

@@ -4,8 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{Input, InputError, JSONToken};
-
+use super::{Input, InputError, JSONToken, TypeInput};
 impl<'a> Input<'a, '_> {
     pub fn fields(
         &mut self,
@@ -26,7 +25,14 @@ impl<'a> Input<'a, '_> {
         sequence_required: u64,
         field: impl FnMut(&mut Self, usize, JSONToken<'a>) -> Result<(), InputError>,
     ) -> Result<(), InputError> {
-        self.field_set(first, names, [required, sequence_required], false, field)
+        TypeInput::field_set(
+            self,
+            first,
+            names,
+            [required, sequence_required],
+            false,
+            field,
+        )
     }
 
     pub fn closed_fields(
@@ -36,29 +42,6 @@ impl<'a> Input<'a, '_> {
         required: [u64; 2],
         field: impl FnMut(&mut Self, usize, JSONToken<'a>) -> Result<(), InputError>,
     ) -> Result<(), InputError> {
-        self.field_set(first, names, required, true, field)
-    }
-
-    fn field_set(
-        &mut self,
-        first: JSONToken<'a>,
-        names: &[&str],
-        [required, sequence_required]: [u64; 2],
-        reject_unknown: bool,
-        mut field: impl FnMut(&mut Self, usize, JSONToken<'a>) -> Result<(), InputError>,
-    ) -> Result<(), InputError> {
-        let mut cursor =
-            self.field_cursor(first, names, [required, sequence_required], reject_unknown)?;
-        while let Some((index, token)) = cursor.next(self)? {
-            field(self, index, token)?;
-        }
-        Ok(())
-    }
-
-    pub(super) fn content_number_fields(&self, token: JSONToken<'_>) -> bool {
-        let JSONToken::Number(text) = token else {
-            return false;
-        };
-        self.content_numbers && uqa_core::json::IntegerToken::from_lexeme(text.as_bytes()).is_none()
+        TypeInput::field_set(self, first, names, required, true, field)
     }
 }

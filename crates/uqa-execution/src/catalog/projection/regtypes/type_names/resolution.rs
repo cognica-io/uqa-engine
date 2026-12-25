@@ -6,6 +6,8 @@
 
 //! Type-name lookup projects the selected catalog definition without materializing a type catalog.
 
+use uqa_sql::ExpressionTypeName as _;
+
 use super::{
     catalog_user_type_identity_with_control, catalog_user_type_name_with_control,
     CATALOG_NAMED_TYPES,

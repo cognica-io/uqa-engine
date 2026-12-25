@@ -202,7 +202,7 @@ impl SyntaxCopy for crate::ast::MergeTargetColumnBinding {
     }
 }
 
-observe_syntax!(struct crate::ast::MergeTargetColumnBinding {object_id, attribute_number, domain_dependencies});
+uqa_sql_types::observe_syntax!(struct crate::ast::MergeTargetColumnBinding {object_id, attribute_number, domain_dependencies});
 
 native_enum!(observe crate::ast::MergeWhen {
     UpdateMatched { condition, assignments },

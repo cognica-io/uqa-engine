@@ -6,6 +6,8 @@
 
 //! Type input selects the first namespace identity before applying array syntax or shell validation.
 
+use uqa_sql::ExpressionTypeName as _;
+
 use super::{
     object_name, routine, schemas, CatalogContext, CatalogReadView, ProductionControl,
     QualifiedNames, SQLError,

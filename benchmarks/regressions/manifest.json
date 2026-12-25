@@ -1710,11 +1710,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "admitted_routine_diagnostic_preserves_primary_state_context_and_original_owner",
       "cases": 1,
-      "source": "crates/uqa-sql/src/error/retained/tests.rs",
+      "source": "crates/uqa-sql-types/src/error/retained/tests.rs",
       "capability": "Retained routine diagnostics",
       "workload": "Retain native message ownership through cloning, SQL context/position adapters and denied header admission.",
       "invariant": "Primary message and SQLSTATE remain unchanged; only the final diagnostic owner releases its admitted payload.",
@@ -1723,11 +1723,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "admitted_routine_diagnostic_releases_payloads_when_header_admission_fails",
       "cases": 1,
-      "source": "crates/uqa-sql/src/error/retained/tests.rs",
+      "source": "crates/uqa-sql-types/src/error/retained/tests.rs",
       "capability": "Retained routine diagnostics",
       "workload": "Retain native message ownership through cloning, SQL context/position adapters and denied header admission.",
       "invariant": "Primary message and SQLSTATE remain unchanged; only the final diagnostic owner releases its admitted payload.",
@@ -2568,11 +2568,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "stored_type_input_preserves_every_variant_and_owned_identity_field",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/input/tests.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/input/tests.rs",
       "capability": "Stored type representation preservation",
       "workload": "Decode every stored type variant, interval restriction and range subtype with ordinary and object unit tags.",
       "invariant": "All names, identifiers, modifiers and recursively owned fields match the original public decoder.",
@@ -2581,11 +2581,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "stored_type_fields_preserve_maps_sequences_defaults_and_duplicate_errors",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/input/tests/compatibility.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/input/tests/compatibility.rs",
       "capability": "Stored type field compatibility",
       "workload": "Decode maps and positional sequences, omit each field, duplicate fields and discard unknown values.",
       "invariant": "Original defaults, required positions, duplicate failures and ignored-value semantics remain unchanged.",
@@ -2594,11 +2594,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "stored_type_numbers_and_unit_tags_match_the_public_json_decoder",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/input/tests/compatibility.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/input/tests/compatibility.rs",
       "capability": "Bounded stored type scalar input",
       "workload": "Exercise integer boundaries, negative zero, floating tokens, escaped tags and enormous numeric tokens.",
       "invariant": "Fixed-width fields preserve original acceptance while scalar conversion visits at most eleven bytes.",
@@ -2607,11 +2607,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "stored_type_input_preserves_recursion_ignored_values_and_truncation_rules",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/input/tests/compatibility.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/input/tests/compatibility.rs",
       "capability": "Stored type grammar boundaries",
       "workload": "Cross recognized nesting limits, read deeper ignored values and reject each truncated declaration.",
       "invariant": "The original recursion, trailing-input and discarded-value contracts are preserved.",
@@ -2620,11 +2620,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "stored_type_input_matches_original_errors_for_mutated_declarations",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/input/tests/compatibility.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/input/tests/compatibility.rs",
       "capability": "Stored type malformed input parity",
       "workload": "Replace each byte of every structured declaration with seven independent token characters.",
       "invariant": "Original and admitted decoders agree on rejection and on every resulting valid declaration.",
@@ -2633,11 +2633,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "stored_type_output_retains_exact_live_allocations_and_admits_before_copy",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/input/tests/retention.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/input/tests/retention.rs",
       "capability": "Stored type input allocation ownership",
       "workload": "Measure live output allocations, exact peak and peak-minus-one admission; deny a one-MiB name.",
       "invariant": "Every retained payload is charged exactly and denial precedes oversized materialization.",
@@ -2646,11 +2646,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "stored_type_failures_and_both_cancellation_owners_retire_partial_payloads",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/input/tests/retention.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/input/tests/retention.rs",
       "capability": "Stored type failed input retirement",
       "workload": "Deny partial declarations, reject late duplicates and cancel either original or invoking owner.",
       "invariant": "All failed paths retire their payloads and reservations with original SQLSTATEs for cancellation and memory denial.",
@@ -2659,11 +2659,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "stored_type_input_cancels_during_original_name_production",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/input/tests/retention.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/input/tests/retention.rs",
       "capability": "Stored type active input cancellation",
       "workload": "Cancel each independent owner after observing an actual name output allocation.",
       "invariant": "Active string construction stops and releases all partial payloads.",
@@ -7431,7 +7431,7 @@
       "kind": "lib",
       "test": "deferred_parameter_keeps_scalar_carriers_compact_and_errors_lazy",
       "cases": 1,
-      "source": "crates/uqa-sql/src/params.rs",
+      "source": "crates/uqa-sql/src/params/mod.rs",
       "capability": "Bounded procedural diagnostic carrier",
       "workload": "A typed deferred unassigned-record error and the ordinary SQLParam layout.",
       "invariant": "Retain type and lazy DETAIL/HINT diagnostics without enlarging every scalar parameter beyond its value/type/tag carrier.",
@@ -12241,14 +12241,14 @@
       "invariant": "Copying retains every selected identity and charges exactly the owned names and boxed types; insufficient admission returns 53200 and releases all partial reservations."
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "type_defaults_need_no_collation_payload_and_replacement_discards_old_selection",
       "cases": 1,
       "case_names": [
         ""
       ],
-      "source": "crates/uqa-sql/src/schema/collations/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/collations/tests.rs",
       "capability": "Row schema collation retention",
       "workload": "Default and explicitly collated schemas, resetting selections, and remapping between collatable and noncollatable types.",
       "invariant": "Type-default schemas allocate no selected-collation payload; replacing the last selection releases it, and type remapping preserves only applicable identities."
@@ -12644,14 +12644,14 @@
       "invariant": "Each call is resolved once in pure inference or binding and twice in strict analysis; fields retain distinct direct and derived collations without reanalyzing the ROW inputs."
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "projection_alias_join_and_compaction_preserve_record_field_slots",
       "cases": 1,
       "case_names": [
         ""
       ],
-      "source": "crates/uqa-sql/src/schema/record_fields.rs",
+      "source": "crates/uqa-sql-types/src/schema/record_fields.rs",
       "capability": "Shared selectable record descriptors",
       "workload": "Record metadata crosses projection, qualification, physical compaction, an outer schema and dense public result projection.",
       "invariant": "Field types and selectable descriptors retain their original Arc identities through slot remapping without copying field arrays or exposing removed source namespaces."
@@ -13286,14 +13286,14 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "result_metadata_survives_empty_rows_and_shared_result_clones",
       "cases": 1,
       "case_names": [
         ""
       ],
-      "source": "crates/uqa-sql/src/result.rs",
+      "source": "crates/uqa-sql-types/src/result.rs",
       "capability": "Empty result metadata retention",
       "workload": "Duplicate text labels with C and POSIX selections produce empty and NULL results and remain usable through shared result clones.",
       "invariant": "Native metadata is borrowed independently of row presence and preserves positional collations and result kind."
@@ -14674,7 +14674,7 @@
       "case_names": [
         ""
       ],
-      "source": "crates/uqa-sql/src/catalog/type_metadata.rs",
+      "source": "crates/uqa-sql/src/catalog/type_metadata/mod.rs",
       "capability": "Catalog routine call nodes",
       "workload": "Nineteen PostgreSQL routine pseudo-type identities in both lookup directions.",
       "invariant": "Forward declared names and reverse catalog identities share one canonical mapping."
@@ -14752,7 +14752,7 @@
       "case_names": [
         ""
       ],
-      "source": "crates/uqa-sql/src/schema/relation_types/tests.rs",
+      "source": "crates/uqa-sql/src/schema/tests/relation_types.rs",
       "capability": "Named relation expression scopes",
       "workload": "Zero-column and ordinary relation scopes, a column named as its relation and invalid scope declarations.",
       "invariant": "Named row identity adds no physical slot or ordinary column; real columns take lexical precedence and non-composite identities are rejected."
@@ -14765,7 +14765,7 @@
       "case_names": [
         ""
       ],
-      "source": "crates/uqa-sql/src/schema/relation_types/tests.rs",
+      "source": "crates/uqa-sql/src/schema/tests/relation_types.rs",
       "capability": "Named relation expression scopes",
       "workload": "Relation alias, explicit projection boundary, shared hidden-slot extension and canonical projection.",
       "invariant": "The matching namespace retains its actual type, hidden physical extension shares the same Arc, and a new anonymous projection cannot inherit a stale named identity."
@@ -14778,7 +14778,7 @@
       "case_names": [
         ""
       ],
-      "source": "crates/uqa-sql/src/schema/relation_types/tests.rs",
+      "source": "crates/uqa-sql/src/schema/tests/relation_types.rs",
       "capability": "Named relation expression scopes",
       "workload": "Empty local relation shadowing a same-named outer relation, and an unshadowed outer scope.",
       "invariant": "Lexical precedence applies to both the named row type and qualified fields, including empty local descriptors."
@@ -14791,7 +14791,7 @@
       "case_names": [
         ""
       ],
-      "source": "crates/uqa-sql/src/schema/relation_types/tests.rs",
+      "source": "crates/uqa-sql/src/schema/tests/relation_types.rs",
       "capability": "Named relation expression scopes",
       "workload": "Joining independent empty and nonempty named relations, followed by aliasing the complete joined row.",
       "invariant": "Each independent source retains its type; a combined relation has an anonymous record rather than either source type."
@@ -15134,14 +15134,14 @@
       "invariant": "Column removal preserves independent ordinary/foreign CHECK identities, flags and enforcement through savepoints, rollback and persistent reopening."
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "catalog_names_retain_bpchar_input_length_and_type_modifiers",
       "cases": 1,
       "case_names": [
         ""
       ],
-      "source": "crates/uqa-sql/src/ast/types/production/tests.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/production/tests.rs",
       "capability": "Catalog-qualified character type identity",
       "workload": "Quoted/qualified bpchar, explicit character lengths, internal char and array types under a fixed allocation allowance.",
       "invariant": "Preserve exact declared types and release each allocation without changing cancellation or dimension validation."
@@ -25758,11 +25758,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "correlated_scope_builds_lookup_maps_once_with_or_without_virtual_columns",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/outer_scope/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/outer_scope/tests.rs",
       "capability": "Single construction of correlated lookup maps",
       "workload": "Overlay 1-, 64- and 1024-column scopes with and without a hidden virtual column and distinct inner/outer collations.",
       "invariant": "Construct the composite lookup index once, preserving local shadowing, shifted outer slots, hidden-column typing and collations.",
@@ -25771,11 +25771,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "unchanged_virtual_bindings_share_indexes_and_new_bindings_preserve_the_source",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/outer_scope/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/outer_scope/tests.rs",
       "capability": "Immutable virtual-column metadata updates",
       "workload": "Add empty, already visible and genuinely new virtual bindings to a collated row schema.",
       "invariant": "No-op additions share the original index; real additions preserve source immutability, physical layout and existing collation without rebuilding lookup maps.",
@@ -31078,27 +31078,27 @@
       "invariant": "A query without a derived source allocates no pull-up workspace: zero allocations and zero bytes."
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "output_capture_keeps_positional_metadata_without_sql_aliases",
       "cases": 1,
       "case_names": [
         ""
       ],
-      "source": "crates/uqa-sql/src/schema/schema_projection.rs",
+      "source": "crates/uqa-sql-types/src/schema/schema_projection.rs",
       "capability": "Derived input identity and evaluation order",
       "workload": "Noncompact duplicate-label outputs with record types and collations, captured twice and joined.",
       "invariant": "Opaque attributes preserve positional types, collations, record descriptors and physical offsets without SQL-visible names."
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "output_capture_assigns_a_slot_to_implicit_null_values",
       "cases": 1,
       "case_names": [
         ""
       ],
-      "source": "crates/uqa-sql/src/schema/schema_projection.rs",
+      "source": "crates/uqa-sql-types/src/schema/schema_projection.rs",
       "capability": "Derived input identity and evaluation order",
       "workload": "A selected missing value represented by an implicit NULL slot.",
       "invariant": "Capture assigns implicit NULL to an appended owned slot while preserving existing value and score slots."
@@ -31541,53 +31541,53 @@
       "invariant": "Whole-row window counts, filters, partition/order keys, lag/lead, frames, views and prepared inputs preserve rows and types."
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "nullable_relations_keep_hidden_identity_through_join_projection_and_scope",
       "cases": 1,
       "case_names": [
         ""
       ],
-      "source": "crates/uqa-sql/src/schema/relation_presence/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/relation_presence/tests.rs",
       "capability": "Whole-row join identity",
       "workload": "Joined, canonical, correlated, aliased and projected namespaces.",
       "invariant": "Opaque presence follows the owning relation namespace without changing visible columns."
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "presence_relayout_uses_relation_identity_when_internal_ids_change",
       "cases": 1,
       "case_names": [
         ""
       ],
-      "source": "crates/uqa-sql/src/schema/relation_presence/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/relation_presence/tests.rs",
       "capability": "Whole-row join identity",
       "workload": "Two physical layouts with fresh internal relation identities.",
       "invariant": "Relayout preserves the source marker through its semantic relation qualifier."
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "restored_presence_rejects_missing_wrong_type_and_duplicate_bindings",
       "cases": 1,
       "case_names": [
         ""
       ],
-      "source": "crates/uqa-sql/src/schema/relation_presence/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/relation_presence/tests.rs",
       "capability": "Whole-row join identity",
       "workload": "Missing, non-Boolean and duplicate marker bindings.",
       "invariant": "Malformed metadata cannot expose a whole-row identity."
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "removing_internal_attributes_retires_only_their_presence_bindings",
       "cases": 1,
       "case_names": [
         ""
       ],
-      "source": "crates/uqa-sql/src/schema/relation_presence/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/relation_presence/tests.rs",
       "capability": "Whole-row join identity",
       "workload": "Removal of one, all or no marker identities across joined scopes.",
       "invariant": "No dangling internal binding remains and independent markers survive."
@@ -31707,7 +31707,7 @@
       "case_names": [
         ""
       ],
-      "source": "crates/uqa-sql/src/schema/relation_types/tests.rs",
+      "source": "crates/uqa-sql/src/schema/tests/relation_types.rs",
       "capability": "Whole-row join identity",
       "workload": "Empty anonymous sources, aliases, joins, canonical layouts and discarded projections.",
       "invariant": "Namespace existence is independent of named composite identity; nonempty anonymous sources allocate no namespace map."
@@ -31720,7 +31720,7 @@
       "case_names": [
         ""
       ],
-      "source": "crates/uqa-sql/src/schema/relation_types/tests.rs",
+      "source": "crates/uqa-sql/src/schema/tests/relation_types.rs",
       "capability": "Whole-row join identity",
       "workload": "A zero-column local alias shadows a named outer relation.",
       "invariant": "Whole-row and qualified-field resolution obey the same lexical scope."
@@ -36961,7 +36961,7 @@
       "kind": "lib",
       "test": "name_type_and_collation_probes_borrow_each_visible_and_hidden_identity",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/identity_lookup/tests.rs",
+      "source": "crates/uqa-sql/src/schema/tests/identity_lookup.rs",
       "capability": "Borrowed column identity probes",
       "workload": "Resolve visible, hidden and missing names, their collations and their projection slots sixteen times, including 4 KiB names.",
       "invariant": "All resolutions retain their original types, slots, ambiguity and collation with zero heap allocations.",
@@ -36970,11 +36970,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "metadata_overlays_preserve_name_scope_without_rebuilding_lookup_indexes",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/identity_lookup/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/identity_lookup/tests.rs",
       "capability": "Row schema metadata changes",
       "workload": "Attach internal, score, wildcard and open-column metadata to a row with an outer scope.",
       "invariant": "All six metadata operations preserve the outer boundary, leave the input schema intact and rebuild zero lookup indexes.",
@@ -37035,11 +37035,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "borrowed_column_keys_preserve_owned_hash_and_identity",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/identity_lookup/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/identity_lookup/tests.rs",
       "capability": "Positional source demand ownership",
       "workload": "Unqualified and qualified structured identities with dots, quotes, empty strings and Unicode.",
       "invariant": "Keep the owned key hash and equality for borrowed qualifier/column lookup without conflating punctuation with qualification.",
@@ -37048,11 +37048,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "schema_slot_observation_borrows_wide_keys_and_wildcard_metadata",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/identity_lookup/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/identity_lookup/tests.rs",
       "capability": "Positional source demand ownership",
       "workload": "64 KiB qualifiers, column names and hidden aliases read repeatedly through physical-slot lookup.",
       "invariant": "Look up existing slots and wildcard membership without allocating key, label or type copies.",
@@ -37143,7 +37143,7 @@
       "kind": "lib",
       "test": "joined_input_slots_preserve_ambiguity_hidden_aliases_and_physical_offsets",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/input_slots/tests.rs",
+      "source": "crates/uqa-sql/src/schema/tests/input_slots.rs",
       "capability": "Join input demand ownership",
       "workload": "Joined visible duplicates, NULL slots, hidden alias replacement, physical offsets, wildcard hiding and executor attributes.",
       "invariant": "Borrowed input observation resolves the same physical membership as the owned concatenation, including recomputed ambiguity and right-alias precedence.",
@@ -37152,11 +37152,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "joined_input_indexes_borrow_payloads_and_admit_each_node_before_allocation",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/input_slots/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/input_slots/tests.rs",
       "capability": "Join input demand ownership",
       "workload": "Two 64 KiB source identities and a child allowance exhausted during index construction.",
       "invariant": "Borrow original identity bytes, admit each index node before allocation and release partial scratch without consuming a sibling allowance.",
@@ -37169,7 +37169,7 @@
       "kind": "lib",
       "test": "joined_input_observation_stops_on_failure_cancellation_and_unwind",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/input_slots/tests.rs",
+      "source": "crates/uqa-sql/src/schema/tests/input_slots.rs",
       "capability": "Join input demand ownership",
       "workload": "Wildcard observation with a failing or unwinding callback and cancellation by either retained owner.",
       "invariant": "Stop at the first failure, do not invoke cancelled callbacks and retire every temporary name-index node with its view.",
@@ -39633,9 +39633,9 @@
       "invariant": "Scoped reference substitution preserves original plan structure and lazy top-level binding with exact final allocation ownership."
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "test": "canonical_capture_preserves_hidden_alias_order_null_slots_and_internal_types",
-      "source": "crates/uqa-sql/src/schema/production/canonical/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/production/canonical/tests.rs",
       "kind": "lib",
       "cases": 1,
       "case_names": [
@@ -39646,9 +39646,9 @@
       "invariant": "Canonical order and schema metadata match the existing boundary; exact live payload leases survive shared consumers."
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "test": "canonical_capture_rejects_before_wide_name_copies_and_releases_partial_layouts",
-      "source": "crates/uqa-sql/src/schema/production/canonical/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/production/canonical/tests.rs",
       "kind": "lib",
       "cases": 1,
       "case_names": [
@@ -41358,11 +41358,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "retained_parameter_copies_preserve_carriers_types_and_deferred_diagnostics",
       "cases": 1,
-      "source": "crates/uqa-sql/src/plan/copy/tests/parameters.rs",
+      "source": "crates/uqa-sql-types/src/params/copy_tests.rs",
       "capability": "Retained INSERT source ownership",
       "workload": "Copy every SQL parameter representation, including typed scalars, deferred diagnostics, nested vectors and empty/nonempty packed tensors.",
       "invariant": "Retain exact live payload leases without forcing deferred errors or losing declared types or tensor dimensions.",
@@ -41371,11 +41371,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "retained_parameter_copy_admits_before_allocation_and_preserves_both_cancellations",
       "cases": 1,
-      "source": "crates/uqa-sql/src/plan/copy/tests/parameters.rs",
+      "source": "crates/uqa-sql-types/src/params/copy_tests.rs",
       "capability": "Retained INSERT source ownership",
       "workload": "Capture a deferred four-MiB diagnostic under 64 KiB available memory, cancel each control, then recover.",
       "invariant": "Reject before copying the payload and release partial destinations without evaluating the deferred error.",
@@ -41758,11 +41758,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "physical_projection_schema_preserves_slots_duplicates_types_and_internal_metadata",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/production/projection/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/production/projection/tests.rs",
       "capability": "Physical projection layout ownership",
       "workload": "Build replacing and appending layouts with duplicate names, computed and NULL slots, and internal columns.",
       "invariant": "Preserve column identities, types, qualifiers, physical positions and collations; retain output leases until the last schema reader drops.",
@@ -41771,11 +41771,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "physical_schema_admission_precedes_large_label_copy_and_observes_both_cancellations",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/production/projection/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/production/projection/tests.rs",
       "capability": "Physical projection layout ownership",
       "workload": "Produce a four-MiB output label under 64 KiB and cancel each request owner.",
       "invariant": "Reject before the large copy and release all partial output metadata.",
@@ -43115,11 +43115,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "nullable_layout_admits_growth_and_keeps_shared_marker_owners",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/relation_presence/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/relation_presence/tests.rs",
       "capability": "Native nullable JOIN metadata ownership",
       "workload": "Wide nullable labels under a 32 KiB allowance, both cancellations and cloned nested-marker layouts.",
       "invariant": "Admit before copies, retain existing marker identities and keep shared owners until the last schema retires.",
@@ -43187,7 +43187,7 @@
       "kind": "lib",
       "test": "join_output_layout_retains_original_metadata_and_deduplicates_computed_positions",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/production/remapping/tests.rs",
+      "source": "crates/uqa-sql/src/schema/tests/remapping.rs",
       "capability": "Native JOIN output ownership",
       "workload": "FULL JOIN computed output with duplicate aliases, collations, record fields, scores and nullable presence.",
       "invariant": "Keep first-occurrence computed slots and original metadata, including final shared-schema ownership.",
@@ -43200,7 +43200,7 @@
       "kind": "lib",
       "test": "physical_join_alias_replaces_namespaces_and_preserves_hidden_values_and_scores",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/production/remapping/tests.rs",
+      "source": "crates/uqa-sql/src/schema/tests/remapping.rs",
       "capability": "Native JOIN output ownership",
       "workload": "A fresh JOIN alias with repeated labels, hidden slots, scores and an empty descriptor.",
       "invariant": "Match the original positional remap, hide prior namespaces and rebind scores without losing their values.",
@@ -43213,7 +43213,7 @@
       "kind": "lib",
       "test": "join_output_rejects_wide_types_and_alias_names_before_allocation",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/production/remapping/tests.rs",
+      "source": "crates/uqa-sql/src/schema/tests/remapping.rs",
       "capability": "Native JOIN output ownership",
       "workload": "One-MiB nested type and qualifier payloads with 32 KiB available, followed by invalid source positions.",
       "invariant": "Reject before 128 KiB attempted allocation, restore admission and retain original ordered layout errors.",
@@ -43306,11 +43306,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "canonical_relation_attributes_preserve_declared_order_repeated_records_and_nulls",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/production/canonical/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/production/canonical/tests.rs",
       "capability": "Native JOIN output ownership",
       "workload": "A new relation over permuted/repeated record inputs, NULL slots and hidden executor attributes.",
       "invariant": "Every declared attribute has its own physical ordinal; hidden values, shared record metadata, both cancellation tokens and last-owner retirement are preserved.",
@@ -43362,7 +43362,7 @@
       "kind": "lib",
       "test": "controlled_selection_preserves_exact_lookup_collations_and_executor_metadata",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/production/remapping/tests.rs",
+      "source": "crates/uqa-sql/src/schema/tests/remapping.rs",
       "capability": "Native source descriptor ownership",
       "workload": "Selected and repeated fields, absent inputs, record metadata, hidden attributes, collations and scores.",
       "invariant": "Preserve the original exact selector and metadata policy with bounded rejection and final-owner retirement.",
@@ -43375,7 +43375,7 @@
       "kind": "lib",
       "test": "admitted_named_row_types_preserve_namespace_replacement_and_last_reader",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/relation_types/tests.rs",
+      "source": "crates/uqa-sql/src/schema/tests/relation_types.rs",
       "capability": "Native source descriptor ownership",
       "workload": "Named row-type replacement over unique and shared descriptors, wide identities and both cancellations.",
       "invariant": "Reuse unique physical metadata, independently admit shared copies and preserve every other relation identity.",
@@ -43730,11 +43730,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "physical_scan_attributes_keep_slots_types_collations_and_alias_precedence",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/production/physical_attributes.rs",
+      "source": "crates/uqa-sql-types/src/schema/production/physical_attributes.rs",
       "capability": "Native table scan ownership",
       "workload": "Build native table predicates and selected scan metadata with large retained values or aliases and a constrained original planning allowance. Retain row-lock names beyond the producing scan.",
       "invariant": "Admit owned scan predicates, labels, physical metadata and wrappers before allocation; preserve physical slots, declared types, collations, metadata precedence and row-lock lineage; release failures and final readers exactly.",
@@ -43743,11 +43743,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "physical_scan_aliases_admit_large_names_before_copying_and_release_failures",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/production/physical_attributes.rs",
+      "source": "crates/uqa-sql-types/src/schema/production/physical_attributes.rs",
       "capability": "Native table scan ownership",
       "workload": "Build native table predicates and selected scan metadata with large retained values or aliases and a constrained original planning allowance. Retain row-lock names beyond the producing scan.",
       "invariant": "Admit owned scan predicates, labels, physical metadata and wrappers before allocation; preserve physical slots, declared types, collations, metadata precedence and row-lock lineage; release failures and final readers exactly.",
@@ -43850,11 +43850,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "both_cancellation_scopes_precede_schema_allocation_and_keep_retained_input",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/production/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/production/tests.rs",
       "capability": "Cancelled schema construction",
       "workload": "Each cancellation scope rejects a new schema before metadata construction.",
       "invariant": "Cancellation attempts no allocations and preserves the existing sibling reservation.",
@@ -50492,11 +50492,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "deep_type_copies_and_retirement_use_constant_stack_and_exact_payload_leases",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/production/tests/deep.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/production/tests/deep.rs",
       "capability": "Native type ownership",
       "workload": "Copy 10,000 nested array/domain nodes on a 256 KiB stack through ordinary and admitted producers; compare native fields and count live heap ownership.",
       "invariant": "Copies preserve every node and exact payload admission; retirement allocates no scratch and releases all owners.",
@@ -50505,11 +50505,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "deep_type_copy_failure_retires_every_admitted_partial_node",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/production/tests/deep.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/production/tests/deep.rs",
       "capability": "Native type ownership",
       "workload": "Deny allocation at multiple points of a 10,000-node native type copy and retain the original type for independent inspection.",
       "invariant": "Every failed prefix releases its native allocations and reservation without changing its source or exhausting the stack.",
@@ -50518,11 +50518,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "deep_array_modifier_removal_preserves_shape_and_domain_base_modifiers",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/production/tests/deep.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/production/tests/deep.rs",
       "capability": "Native type ownership",
       "workload": "Remove modifiers through 10,000 array nodes and compare against a mixed domain/array chain on a 256 KiB stack.",
       "invariant": "Array shape remains exact; domain base modifiers remain bound to their original identity and all leases retire.",
@@ -72450,11 +72450,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "retained_type_identity_parsing_matches_original_whitespace_decimal_and_array_grammar",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/identity/input/tests.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/identity/input/tests.rs",
       "capability": "Retained stored type identities",
       "workload": "Compare 745 original type-identity parser observations; scan long Unicode whitespace, leading zeroes and array suffixes, then render exact admitted identities across bounded work windows.",
       "invariant": "Ordinary and retained paths preserve the original grammar without parser allocation; output retains its original allowance and both cancellation owners retire pending work.",
@@ -72463,11 +72463,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "retained_type_identity_parsing_bounds_long_zeroes_dimensions_and_unicode_whitespace",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/identity/input/tests.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/identity/input/tests.rs",
       "capability": "Retained stored type identities",
       "workload": "Compare 745 original type-identity parser observations; scan long Unicode whitespace, leading zeroes and array suffixes, then render exact admitted identities across bounded work windows.",
       "invariant": "Ordinary and retained paths preserve the original grammar without parser allocation; output retains its original allowance and both cancellation owners retire pending work.",
@@ -72476,11 +72476,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "retained_type_identity_rendering_retains_native_allowance_and_exact_suffixes",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/identity/input/tests.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/identity/input/tests.rs",
       "capability": "Retained stored type identities",
       "workload": "Compare 745 original type-identity parser observations; scan long Unicode whitespace, leading zeroes and array suffixes, then render exact admitted identities across bounded work windows.",
       "invariant": "Ordinary and retained paths preserve the original grammar without parser allocation; output retains its original allowance and both cancellation owners retire pending work.",
@@ -72736,11 +72736,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "builtin_name_occupancy_matches_scalar_array_and_pseudo_type_declarations",
       "cases": 1,
-      "source": "crates/uqa-sql/src/catalog/type_metadata/builtins.rs",
+      "source": "crates/uqa-sql-types/src/catalog/type_metadata/builtins.rs",
       "capability": "Builtin catalog type name occupancy",
       "workload": "Look up declared scalar, array and pseudo-type names, SQL aliases, case variants, trailing spaces and unknown names.",
       "invariant": "Scalar and pseudo-type names occupy their declared catalog spellings. An array name is occupied exactly when its scalar declaration has an array OID.",
@@ -73255,11 +73255,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "retained_type_copy_preserves_complete_metadata_and_native_payload_ownership",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/production/input/tests.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/production/input/tests.rs",
       "capability": "Retained routine type copying",
       "workload": "Copy nested array/domain types and long Unicode catalog names through one-step native windows; exercise both cancellation owners, every partial prefix, memory refusal and a 10,000-node chain on a 256 KiB stack.",
       "invariant": "Native and inline construction preserve every type field and original source, admit payloads before allocation and retire partial outputs without releasing sibling reservations.",
@@ -73268,11 +73268,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "retained_type_copy_retires_each_suspended_prefix_and_both_cancellation_owners",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/production/input/tests.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/production/input/tests.rs",
       "capability": "Retained routine type copying",
       "workload": "Copy nested array/domain types and long Unicode catalog names through one-step native windows; exercise both cancellation owners, every partial prefix, memory refusal and a 10,000-node chain on a 256 KiB stack.",
       "invariant": "Native and inline construction preserve every type field and original source, admit payloads before allocation and retire partial outputs without releasing sibling reservations.",
@@ -73281,11 +73281,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "retained_type_copy_admits_payloads_before_construction_and_keeps_scalar_zero_allowance",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/production/input/tests.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/production/input/tests.rs",
       "capability": "Retained routine type copying",
       "workload": "Copy nested array/domain types and long Unicode catalog names through one-step native windows; exercise both cancellation owners, every partial prefix, memory refusal and a 10,000-node chain on a 256 KiB stack.",
       "invariant": "Native and inline construction preserve every type field and original source, admit payloads before allocation and retire partial outputs without releasing sibling reservations.",
@@ -73294,11 +73294,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "retained_deep_type_copy_uses_constant_stack_and_retires_partial_chains",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/production/input/tests.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/production/input/tests.rs",
       "capability": "Retained routine type copying",
       "workload": "Copy nested array/domain types and long Unicode catalog names through one-step native windows; exercise both cancellation owners, every partial prefix, memory refusal and a 10,000-node chain on a 256 KiB stack.",
       "invariant": "Native and inline construction preserve every type field and original source, admit payloads before allocation and retire partial outputs without releasing sibling reservations.",
@@ -73307,11 +73307,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "retained_parameter_layout_preserves_native_names_duplicates_types_and_empty_namespaces",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/production/input/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/production/input/tests.rs",
       "capability": "Retained routine parameter namespaces",
       "workload": "Construct typed parameter namespaces with duplicate, empty and long Unicode names through one-step windows; visit every pending cancellation boundary and deny native buffer and index allocation.",
       "invariant": "Visible and internal slots match ordinary SQL binding, immutable publication preserves type metadata and selected names, and partial or shared owners retain exactly their original allowances.",
@@ -73320,11 +73320,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "retained_parameter_layout_retires_every_pending_index_and_preserves_sibling_allowances",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/production/input/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/production/input/tests.rs",
       "capability": "Retained routine parameter namespaces",
       "workload": "Construct typed parameter namespaces with duplicate, empty and long Unicode names through one-step windows; visit every pending cancellation boundary and deny native buffer and index allocation.",
       "invariant": "Visible and internal slots match ordinary SQL binding, immutable publication preserves type metadata and selected names, and partial or shared owners retain exactly their original allowances.",
@@ -73333,11 +73333,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "retained_parameter_layout_admits_all_native_buffers_and_indexes_before_publication",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/production/input/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/production/input/tests.rs",
       "capability": "Retained routine parameter namespaces",
       "workload": "Construct typed parameter namespaces with duplicate, empty and long Unicode names through one-step windows; visit every pending cancellation boundary and deny native buffer and index allocation.",
       "invariant": "Visible and internal slots match ordinary SQL binding, immutable publication preserves type metadata and selected names, and partial or shared owners retain exactly their original allowances.",
@@ -73346,11 +73346,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "retained_parameter_layout_accounts_for_wide_comparisons_and_every_parameter_visit",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/production/input/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/production/input/tests.rs",
       "capability": "Retained routine parameter namespaces",
       "workload": "Construct typed parameter namespaces with duplicate, empty and long Unicode names through one-step windows; visit every pending cancellation boundary and deny native buffer and index allocation.",
       "invariant": "Visible and internal slots match ordinary SQL binding, immutable publication preserves type metadata and selected names, and partial or shared owners retain exactly their original allowances.",
@@ -78137,11 +78137,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "schema_index_retirement_preserves_original_entries_and_buffer_allowances",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/lookup_map/retirement/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/lookup_map/retirement/tests.rs",
       "capability": "Retained schema index retirement",
       "workload": "Consume admitted hashed and sorted schema indexes with exhausted destination capacity.",
       "invariant": "Every original pointer and payload reservation survives; sorted order and exact slot counts hold without copying or allocation.",
@@ -78150,11 +78150,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "schema_index_last_owner_retires_each_partial_prefix_without_affecting_shared_readers",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/lookup_map/retirement/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/lookup_map/retirement/tests.rs",
       "capability": "Retained schema index retirement",
       "workload": "Retain an independent schema lookup reader and abandon every private slot prefix.",
       "invariant": "Readers keep the original lookup generation; final or partial cleanup releases only its own allowance without allocation.",
@@ -78163,11 +78163,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "schema_index_entries_keep_their_original_owners_after_detached_storage_retires",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/lookup_map/retirement/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/lookup_map/retirement/tests.rs",
       "capability": "Retained schema index retirement",
       "workload": "Keep a produced key/value pair after the hashed or sorted schema-index storage retires.",
       "invariant": "Each returned payload independently retains its original allowance until its own owner is released.",
@@ -78176,11 +78176,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "concurrent_schema_index_retirement_selects_exactly_one_last_owner",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/lookup_map/retirement/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/lookup_map/retirement/tests.rs",
       "capability": "Retained schema index retirement",
       "workload": "Release four shared hashed or sorted index owners concurrently through the consuming interface.",
       "invariant": "Exactly one thread acquires the original entries; every key/value pointer survives and all allowance retires after completion.",
@@ -78189,11 +78189,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "ordinary_row_schema_drop_releases_shared_and_final_owners_without_stepped_field_visits",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/retirement/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/retirement/tests.rs",
       "capability": "Retained row schema retirement",
       "workload": "Release a shared reader and the last owner of a 32-column schema with 16-level types under exhausted allowance, then retire an identical schema incrementally.",
       "invariant": "Ordinary release allocates nothing, preserves the reader and visits zero scheduler fields. Explicit retirement visits fields and returns all reserved memory.",
@@ -78202,11 +78202,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "row_schema_retirement_preserves_readers_and_releases_native_fields_without_allocation",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/retirement/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/retirement/tests.rs",
       "capability": "Retained row schema retirement",
       "workload": "128-column admitted schema with 16-level types, a shared reader and exhausted allowance.",
       "invariant": "The reader retains original storage; productive retirement allocates nothing, bounds each deallocation window and releases only the final owned generation.",
@@ -78215,11 +78215,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "every_row_schema_retirement_prefix_keeps_independent_reservations",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/retirement/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/retirement/tests.rs",
       "capability": "Retained row schema retirement",
       "workload": "Abandon every retirement prefix of a multi-column typed schema.",
       "invariant": "Every prefix retires without allocation and leaves an independent reservation intact.",
@@ -78228,11 +78228,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "owned_record_fields_keep_the_original_vector_and_shared_external_fields_keep_their_identity",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/retirement/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/retirement/tests.rs",
       "capability": "Retained row schema retirement",
       "workload": "Owned vectors and externally shared unsized field arrays with nested SQL types.",
       "invariant": "Owned construction preserves the vector pointer; both representations preserve independent readers and release without allocating.",
@@ -78241,11 +78241,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "concurrent_schema_owners_select_one_original_generation_for_retirement",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/retirement/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/retirement/tests.rs",
       "capability": "Retained row schema retirement",
       "workload": "Four concurrent owners release a shared typed row schema.",
       "invariant": "Exactly one owner acquires the original fields; the entire original allowance retires.",
@@ -78258,7 +78258,7 @@
       "kind": "lib",
       "test": "deep_analyzed_sources_and_type_metadata_retire_on_a_small_stack",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/retirement/tests.rs",
+      "source": "crates/uqa-sql/src/schema/tests/retirement.rs",
       "capability": "Retained row schema retirement",
       "workload": "8,192 source levels sharing an 8,192-level type on a 256 KiB stack.",
       "invariant": "Ordinary analyzed-source destruction uses the existing tree and type owners without allocation or stack growth with depth.",
@@ -78267,11 +78267,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "nested_schema_metadata_keeps_independent_descriptors_and_diagnostic_generations",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/retirement/tests/metadata.rs",
+      "source": "crates/uqa-sql-types/src/schema/retirement/tests/metadata.rs",
       "capability": "Retained row schema retirement",
       "workload": "Shared admitted record fields, named descriptors, collations and lateral diagnostic generations.",
       "invariant": "Schema retirement preserves independent descriptor storage and reservations until the last original reader releases them.",
@@ -78280,11 +78280,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "last_schema_descriptor_retires_native_types_and_names_one_work_unit_at_a_time",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/retirement/tests/metadata.rs",
+      "source": "crates/uqa-sql-types/src/schema/retirement/tests/metadata.rs",
       "capability": "Retained row schema retirement",
       "workload": "128-field admitted record descriptor with 32-level types and exhausted allowance.",
       "invariant": "Productive retirement releases nested types through existing transitions without allocation or unbounded deallocation batches.",
@@ -78605,11 +78605,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "catalog_spelling_input_preserves_identity_modifiers_and_original_named_text",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/catalog_names/tests.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/catalog_names/tests.rs",
       "capability": "Shared selected scalar input application",
       "workload": "Render builtin modifiers, OID identity and quoted Unicode names with two array dimensions through one-step input.",
       "invariant": "Explicit spellings match both ordinary and suspended production; retained bytes equal the actual destination capacity.",
@@ -78618,11 +78618,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "catalog_spelling_input_releases_every_cancelled_prefix_and_denied_destination",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/catalog_names/tests.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/catalog_names/tests.rs",
       "capability": "Shared selected scalar input application",
       "workload": "Render a long Unicode named type, abandon or cancel every suspended prefix and deny the destination allowance.",
       "invariant": "Both cancellation owners preserve 57014, denial preserves 53200 and private output retires without affecting a sibling reservation.",
@@ -78631,11 +78631,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "catalog_spelling_input_bounds_deep_arrays_without_recursive_formatting",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/catalog_names/tests.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/catalog_names/tests.rs",
       "capability": "Shared selected scalar input application",
       "workload": "Render an 8192-level array type through ordinary and one-step work on a 256 KiB stack.",
       "invariant": "The same formatter retains the exact scalar spelling and every suffix while traversal and output consume bounded work.",
@@ -78648,7 +78648,7 @@
       "kind": "lib",
       "test": "wildcard_metadata_schedules_each_visible_field_and_retires_qualified_sort_scratch",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/production/wildcards/tests.rs",
+      "source": "crates/uqa-sql/src/schema/tests/wildcards.rs",
       "capability": "Stored SQL wildcard projection",
       "workload": "Expand a bare or qualified wildcard over 2 and 32 visible fields and a reordered layout with a hidden alias and an absent physical attribute.",
       "invariant": "One-step work emits at most one field. Qualified collection and ordering advance before publication, preserve physical field order and release all scratch after cancellation or denial.",
@@ -79063,11 +79063,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "retained_sql_type_parsing_preserves_scalar_modifiers_aliases_and_diagnostics",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/parsing/tests.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/parsing/tests.rs",
       "capability": "Shared bounded SQL type parsing",
       "workload": "Parse explicit scalar, catalog, array and modifier cases through immediate and suspended work and compare integer boundaries with standard integer parsing.",
       "invariant": "Original declarations, quoted names, ignored array-alias modifiers, numeric limits and first diagnostics remain unchanged; no temporary owner survives completion.",
@@ -79076,11 +79076,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "retained_sql_type_parsing_bounds_long_text_digits_and_deep_arrays",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/parsing/tests.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/parsing/tests.rs",
       "capability": "Shared bounded SQL type parsing",
       "workload": "Parse Unicode whitespace, 32769 leading zeroes per numeric modifier and 8192 array suffixes on a 256 KiB stack.",
       "invariant": "One shared type grammar consumes bounded text and constructor work without recursion; result shape and exact reservations agree with immediate parsing.",
@@ -79089,11 +79089,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "retained_sql_type_parsing_retires_every_interrupted_or_denied_prefix",
       "cases": 1,
-      "source": "crates/uqa-sql/src/ast/types/parsing/tests.rs",
+      "source": "crates/uqa-sql-types/src/ast/types/parsing/tests.rs",
       "capability": "Shared bounded SQL type parsing",
       "workload": "Abandon, cancel either original owner or exhaust the destination allowance at every suspended type-parsing prefix.",
       "invariant": "Partial normalized names and constructed arrays retire without cleanup allocation, preserve sibling reservations and return 57014 or 53200 at their original resource boundaries.",
@@ -79741,11 +79741,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "constructing_empty_schema_indexes_does_not_allocate",
       "cases": 1,
-      "source": "crates/uqa-sql/src/schema/production/tests.rs",
+      "source": "crates/uqa-sql-types/src/schema/production/tests.rs",
       "capability": "SQL schema lookup storage",
       "workload": "Construct, clone and drop empty hash and sorted schema indexes under a request memory limit.",
       "invariant": "Both indexes return empty lookups, allocate zero bytes after hasher initialization and honor cancellation from either caller.",

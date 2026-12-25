@@ -9,6 +9,7 @@ use crate::ast::{
     AutoIncrement, AutoIncrementKind, AutoIncrementOwner, FunctionResolutionError, GeneratedColumn,
     GeneratedColumnKind, RoutineInvocationBinding, RoutineVariadicMode, Statement,
 };
+use uqa_core::{QueryCancelled, ValueRetentionError};
 
 mod validation;
 

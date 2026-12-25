@@ -257,7 +257,7 @@ Completion requires the implemented protocol, language binding artifacts, confor
 | `uqa-node` | Bind the embedded handle and implement HTTP subscriptions in the existing HTTP-only JavaScript path, with matching declarations and cancellation. Only embedded use requires the native addon. |
 | `uqa-wasm` and browser JavaScript | Connect embedded listeners to the existing runtime bridge and implement authenticated HTTP subscriptions through `fetch`, preserving the distinction between the two paths. |
 
-These boundaries follow the inspected workspace dependency policy: `uqa-client` can depend on `uqa-core` and `uqa-sql`, but not `uqa-engine`; Engine does not acquire a dependency on the HTTP client. No new query algebra, transport-through-loopback shortcut or duplicate notification publication queue is required.
+The HTTP client depends on `uqa-core` and `uqa-sql-types`. The embedded engine and the client implement the same asynchronous SQL interface. Each owns its connection and notification delivery path.
 
 ## 12. Preservation argument
 

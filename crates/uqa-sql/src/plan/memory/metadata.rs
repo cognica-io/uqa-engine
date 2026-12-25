@@ -8,11 +8,10 @@ use uqa_core::memory::{AllocationObserver, ObserveAllocations};
 use uqa_core::ValueRetentionError;
 
 use crate::ast::{
-    AssignmentBinding, AssignmentPathStep, ColumnType, CompositeFieldBinding, CompositeRowBinding,
-    CompositeTypeReference, EnumTypeReference, FunctionBinding, FunctionResolutionError,
-    FunctionValueBinding, InternalRelationId, IntervalFields, JoinUsing, LockWait, LockingClause,
-    OperatorJoinRelations, OperatorResolutionError, RangeSubtype, RangeTypeReference,
-    ReturningAliases, RoutineInvocationBinding,
+    AssignmentBinding, AssignmentPathStep, CompositeFieldBinding, CompositeRowBinding,
+    FunctionBinding, FunctionResolutionError, FunctionValueBinding, JoinUsing, LockWait,
+    LockingClause, OperatorJoinRelations, OperatorResolutionError, ReturningAliases,
+    RoutineInvocationBinding,
 };
 use crate::expr::composites::{
     CompositeAttribute, CompositeConstantSource, CompositeTypeDescriptor, DroppedCompositeAttribute,
@@ -30,44 +29,12 @@ macro_rules! inline {
         }
     )*};
 }
-impl ObserveAllocations for crate::ast::BaseTypeReference {
-    fn observe_allocations<'a>(
-        &'a self,
-        observer: &mut AllocationObserver<'a, '_>,
-    ) -> Result<(), ValueRetentionError> {
-        observer.child(&self.schema)?;
-        observer.child(&self.name)
-    }
-}
-
 inline!(
     AssignmentPathStep,
     crate::catalog::extensions::models::ModelOrder,
-    IntervalFields,
-    RangeSubtype,
     DroppedCompositeAttribute,
     LockWait,
-    InternalRelationId,
-    crate::ast::InternalColumnRef
 );
-
-impl ObserveAllocations for RangeTypeReference {
-    fn observe_allocations<'a>(
-        &'a self,
-        observer: &mut AllocationObserver<'a, '_>,
-    ) -> Result<(), ValueRetentionError> {
-        let Self {
-            schema,
-            name,
-            oid: _,
-            array_oid: _,
-            alignment: _,
-        } = self;
-        observer.child(schema)?;
-        observer.child(name)
-    }
-}
-
 impl ObserveAllocations for FunctionBinding {
     fn observe_allocations<'a>(
         &'a self,
@@ -198,145 +165,6 @@ impl ObserveAllocations for AssignmentBinding {
             value_argument: _,
         } = self;
         observer.child(path)?;
-        Ok(())
-    }
-}
-
-impl ObserveAllocations for ColumnType {
-    fn observe_allocations<'a>(
-        &'a self,
-        observer: &mut AllocationObserver<'a, '_>,
-    ) -> Result<(), ValueRetentionError> {
-        match self {
-            Self::Named(value0) => {
-                observer.child(value0)?;
-            }
-            Self::SmallInteger | Self::Integer | Self::BigInteger => {}
-            Self::Oid | Self::Xid => {}
-            Self::CommandId | Self::TupleIdentifier | Self::LogSequenceNumber => {}
-            Self::Boolean | Self::Void => {}
-            Self::Text | Self::RefCursor | Self::Name => {}
-            Self::Uuid | Self::Inet | Self::Point | Self::JSONPath => {}
-            Self::Varchar(_) => {}
-            Self::Bpchar => {}
-            Self::Character(_) => {}
-            Self::Real | Self::DoublePrecision => {}
-            Self::Numeric {
-                precision: _,
-                scale: _,
-            } => {}
-            Self::JSON | Self::Xml | Self::TsVector | Self::JSONB => {}
-            Self::Bytea => {}
-            Self::Bit(_) | Self::VarBit(_) => {}
-            Self::InternalChar => {}
-            Self::Regproc => {}
-            Self::Regprocedure => {}
-            Self::Regoper => {}
-            Self::Regoperator => {}
-            Self::Regclass => {}
-            Self::Regnamespace => {}
-            Self::Regcollation => {}
-            Self::Regrole => {}
-            Self::Regtype => {}
-            Self::PgNodeTree => {}
-            Self::Statistics(_) => {}
-            Self::ACLItem => {}
-            Self::Int2Vector => {}
-            Self::OidVector => {}
-            Self::AnyArray | Self::Pseudo(_) => {}
-            Self::Record => {}
-            Self::Array(value0) => {
-                observer.child(value0)?;
-            }
-            Self::Date => {}
-            Self::Time => {}
-            Self::TimePrecision(_) => {}
-            Self::TimeTz => {}
-            Self::TimeTzPrecision(_) => {}
-            Self::Timestamp => {}
-            Self::TimestampPrecision(_) => {}
-            Self::TimestampTz => {}
-            Self::TimestampTzPrecision(_) => {}
-            Self::Interval => {}
-            Self::IntervalWithFields {
-                fields,
-                precision: _,
-            } => {
-                observer.child(fields)?;
-            }
-            Self::Range(value0) => {
-                observer.child(value0)?;
-            }
-            Self::Multirange(value0) => {
-                observer.child(value0)?;
-            }
-            Self::DeclaredRange(value0) => {
-                observer.child(value0)?;
-            }
-            Self::DeclaredMultirange(value0) => {
-                observer.child(value0)?;
-            }
-            Self::Vector(_) => {}
-            Self::Tensor(_) => {}
-            Self::Domain {
-                schema,
-                name,
-                oid: _,
-                array_oid: _,
-                collation_oid: _,
-                base,
-            } => {
-                observer.child(schema)?;
-                observer.child(name)?;
-                observer.child(base)?;
-            }
-            Self::Shell(reference) => {
-                observer.child(&reference.schema)?;
-                observer.child(&reference.name)?;
-            }
-            Self::Base(reference) => observer.child(reference)?,
-            Self::Enum(value0) => {
-                observer.child(value0)?;
-            }
-            Self::Composite(value0) => {
-                observer.child(value0)?;
-            }
-        }
-        Ok(())
-    }
-}
-
-impl ObserveAllocations for EnumTypeReference {
-    fn observe_allocations<'a>(
-        &'a self,
-        observer: &mut AllocationObserver<'a, '_>,
-    ) -> Result<(), ValueRetentionError> {
-        let Self {
-            schema,
-            name,
-            oid: _,
-            array_oid: _,
-        } = self;
-        observer.child(schema)?;
-        observer.child(name)?;
-        Ok(())
-    }
-}
-
-impl ObserveAllocations for CompositeTypeReference {
-    fn observe_allocations<'a>(
-        &'a self,
-        observer: &mut AllocationObserver<'a, '_>,
-    ) -> Result<(), ValueRetentionError> {
-        let Self {
-            schema,
-            name,
-            oid: _,
-            array_oid: _,
-            relation_oid: _,
-        } = self;
-        observer.child(schema)?;
-        observer.child(name)?;
         Ok(())
     }
 }

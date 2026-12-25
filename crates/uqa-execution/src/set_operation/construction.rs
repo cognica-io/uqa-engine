@@ -18,6 +18,7 @@ use crate::{
 use std::sync::Arc;
 use uqa_core::memory::{ProductionControl, ProductionVec};
 use uqa_sql::ast::{ColumnType, SetOpKind};
+use uqa_sql::schema::SetColumnCollation;
 use uqa_sql::SQLError;
 
 fn output_schema(

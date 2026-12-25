@@ -227,3 +227,19 @@ fn alter_preserves_serial_and_existing_modifier_free_types() {
         );
     }
 }
+
+#[test]
+fn expression_type_modifiers_preserve_array_diagnostics_and_shape() {
+    let control = &ProductionControl::uncontrolled();
+    for name in ["pg_catalog.int4(7)[]", "pg_catalog.int4(7) [] []"] {
+        let error = ColumnType::from_expression_type_name_with_control(name, control).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42601"));
+        assert_eq!(
+            error.to_string(),
+            "type modifier is not allowed for type \"pg_catalog.int4[]\""
+        );
+    }
+    let name = "pg_catalog.varchar(3)[][]";
+    let ty = ColumnType::from_expression_type_name_with_control(name, control).unwrap();
+    assert_eq!(*ty, ColumnType::from_sql_name(name).unwrap());
+}

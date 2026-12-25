@@ -41,7 +41,29 @@ INTEGRATION = load_script(
 LICENSES = load_script("uqa_check_release_licenses", "check-release-licenses.py")
 
 
+def crate_manifest(name: str) -> bytes:
+    return f'[package]\nname = "{name}"\nversion = "0.0.0"\n'.encode()
+
+
 class RepositoryPolicyCheckerTest(unittest.TestCase):
+    def test_shared_types_and_compiler_archives_use_their_own_notices(self) -> None:
+        for crate in ("uqa-sql-types", "uqa-sql"):
+            path = pathlib.Path(f"{crate}-0.0.0.crate")
+            members = {
+                f"{path.stem}/Cargo.toml": crate_manifest(crate),
+                f"{path.stem}/LICENSE-NOTICE.md": b"notice",
+                f"{path.stem}/LICENSE": b"license",
+            }
+            with self.subTest(crate=crate), mock.patch.object(LICENSES, "archive_members", return_value=members):
+                if crate == "uqa-sql-types":
+                    LICENSES.check_archive(path, {"LICENSE": b"license"})
+                    members[f"{path.stem}/Cargo.toml"] = crate_manifest("uqa-sql")
+                    with self.assertRaisesRegex(RuntimeError, "disagrees"):
+                        LICENSES.check_archive(path, {"LICENSE": b"license"})
+                else:
+                    with self.assertRaisesRegex(RuntimeError, LICENSES.SQL_SORT_NOTICE):
+                        LICENSES.check_archive(path, {"LICENSE": b"license"})
+
     def test_integration_commands_do_not_borrow_another_commands_target(self) -> None:
         library = "cargo test -p " + "uqa-execution --lib copy::tests"
         integration = "cargo test -p " + 'uqa-engine --features "arrow duckdb" --test integration copy'
@@ -149,6 +171,7 @@ class RepositoryPolicyCheckerTest(unittest.TestCase):
         for crate, license_files in LICENSES.SEPARATELY_LICENSED_CRATES.items():
             path = pathlib.Path(f"{crate}-0.0.0.crate")
             members = {f"{crate}-0.0.0/{relative}": b"upstream" for relative in license_files}
+            members[f"{path.stem}/Cargo.toml"] = crate_manifest(crate)
             with mock.patch.object(LICENSES, "archive_members", return_value=members):
                 LICENSES.check_archive(path, canonical)
             for relative in license_files:
@@ -202,7 +225,8 @@ class RepositoryPolicyCheckerTest(unittest.TestCase):
             payloads[attribution] = source.read_bytes()
             archive_path = root / "uqa-analysis-0.0.0.crate"
             for mode in ("valid", "missing", "changed", "attribution"):
-                files = {**payloads, "LICENSE": b"license", "LICENSE-NOTICE.md": b"notice"}
+                files = {**payloads, "LICENSE": b"license", "LICENSE-NOTICE.md": b"notice",
+                         "Cargo.toml": crate_manifest("uqa-analysis")}
                 if mode == "missing":
                     del files[LICENSES.LUCENE_FILES[0]]
                 elif mode == "changed":
@@ -258,6 +282,7 @@ class RepositoryPolicyCheckerTest(unittest.TestCase):
                 archive_path = root / f"uqa-{language}-data-0.0.0.crate"
                 for mode in ("valid", "missing", "changed"):
                     files = {**payloads, "data/resource_manifest.json": manifest,
+                             "Cargo.toml": crate_manifest(f"uqa-{language}-data"),
                              "LICENSE": b"license", "LICENSE-NOTICE.md": b"notice"}
                     if mode == "missing":
                         del files["THIRD-PARTY/LUCENE-NOTICE.txt"]

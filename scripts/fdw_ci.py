@@ -23,6 +23,7 @@ import subprocess
 INPUTS = (
     "Cargo.toml", "Cargo.lock", "crates/*/Cargo.toml", "rust-toolchain.toml", ".cargo/*",
     "crates/uqa-fdw/*", "crates/uqa-core/src/*",
+    "crates/uqa-sql-types/*",
     "crates/uqa-sql/src/ast.rs", "crates/uqa-sql/src/ast/*",
     "crates/*/src/fdw.rs", "crates/*/src/fdw/*",
     "crates/*/src/*/foreign.rs", "crates/*/src/*/foreign/*",

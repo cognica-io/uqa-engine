@@ -170,7 +170,7 @@ async fn inspect_parameter_types<'a, W: Work>(
             continue;
         };
         inputs.internal |= is_input && kind == RoutinePseudoType::Internal;
-        if let Some(family) = kind.family() {
+        if let Some(family) = crate::catalog::type_metadata::routine_family(kind) {
             if is_input {
                 match family {
                     RoutinePolymorphicFamily::Simple => inputs.simple = true,
@@ -229,7 +229,7 @@ async fn validate_routine_output_types<W: Work>(
                 RoutinePseudoType::Expression(p) if p.is_trigger_handler() => {
                     def.language == RoutineLanguage::PLpgSQL
                 }
-                _ => kind.family().is_some(),
+                _ => crate::catalog::type_metadata::routine_family(kind).is_some(),
             };
             if !permitted && def.language != RoutineLanguage::C {
                 unsupported_result = Some(kind.name());
@@ -251,7 +251,7 @@ async fn validate_routine_output_types<W: Work>(
 
 fn validate_result_signature(inputs: &ParameterTypes<'_>, type_name: &str) -> Result<(), SQLError> {
     let kind = RoutinePseudoType::resolve(type_name);
-    match kind.and_then(RoutinePseudoType::family) {
+    match kind.and_then(crate::catalog::type_metadata::routine_family) {
         Some(RoutinePolymorphicFamily::Simple) if !inputs.simple => {
             return Err(polymorphic_result_error(
                 type_name,

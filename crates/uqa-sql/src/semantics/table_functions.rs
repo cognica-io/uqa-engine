@@ -20,7 +20,7 @@ pub use columns::{
 };
 mod production;
 mod record;
-pub(crate) use record::FixedRecordOutput;
+pub(crate) use record::{fixed_record_for_call, FixedRecordOutput};
 mod scalar;
 mod selection;
 mod types;

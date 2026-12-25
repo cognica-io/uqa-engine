@@ -11,6 +11,7 @@ mod binary_oid;
 mod bit_string;
 mod inet;
 use super::scalar_geospatial as point;
+use crate::ExpressionTypeName as _;
 mod legacy_vector;
 pub(crate) mod numeric;
 pub(crate) mod resolved;
@@ -957,31 +958,7 @@ pub fn invalid_boolean_input(text: &str) -> SQLError {
 }
 
 /// Text read as `PostgreSQL`'s `int2in`, `int4in` and `int8in` read it, whose out-of-range error names the text and the type.
-pub(crate) fn integer_from_text(text: &str, target: IntegerWidth) -> Result<i64> {
-    use crate::expr::integer_input::{parse_int8, IntegerInputError};
-    let out_of_range = || SQLError::Routine {
-        sqlstate: "22003".into(),
-        message: format!(
-            "value \"{text}\" is out of range for type {}",
-            crate::ColumnType::from(target).regtype_name()
-        ),
-    };
-    let value = parse_int8(text).map_err(|error| match error {
-        IntegerInputError::OutOfRange => out_of_range(),
-        IntegerInputError::InvalidSyntax => SQLError::Routine {
-            sqlstate: "22P02".into(),
-            message: format!(
-                "invalid input syntax for type {}: \"{text}\"",
-                crate::ColumnType::from(target).regtype_name()
-            ),
-        },
-    })?;
-    if target.contains(value) {
-        Ok(value)
-    } else {
-        Err(out_of_range())
-    }
-}
+pub(crate) use uqa_sql_types::expr::integer_from_text;
 
 /// CAST to boolean: strings follow `PostgreSQL`'s `parse_bool`
 /// (prefixes of true/false/yes/no, on/off, 1/0); numbers are non-zero

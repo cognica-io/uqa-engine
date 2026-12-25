@@ -7,7 +7,7 @@
 //! Read stored type properties directly from the admitted input buffer.
 
 use super::{invalid, Input, InputError, JSONToken, Parts, Produced};
-use crate::catalog::base_type::{BaseTypeDefinition, BaseTypeMetadata, TypeFields};
+use crate::catalog::base_type::BaseTypeDefinition;
 
 impl<'a> Input<'a, '_> {
     pub(super) fn stored_base(
@@ -37,27 +37,5 @@ impl<'a> Input<'a, '_> {
             metadata: metadata.ok_or_else(invalid)?,
             default,
         })
-    }
-
-    pub(crate) fn stored_type_metadata(
-        &mut self,
-        first: JSONToken<'a>,
-    ) -> Result<BaseTypeMetadata, InputError> {
-        let mut fields = TypeFields::default();
-        let names = ["attributes", "oids", "input", "output", "receive", "send"];
-        let required = (1 << names.len()) - 1;
-        self.closed_fields(first, &names, [required; 2], |input, index, token| {
-            match index {
-                0 => fields.attributes = input.integer_array(token)?,
-                1 => fields.oids = input.integer_array(token)?,
-                2 => fields.input = input.integer_array(token)?,
-                3 => fields.output = input.integer_array(token)?,
-                4 => fields.receive = input.integer_array(token)?,
-                5 => fields.send = input.integer_array(token)?,
-                _ => unreachable!(),
-            }
-            Ok(())
-        })?;
-        fields.try_into().map_err(|_| invalid())
     }
 }

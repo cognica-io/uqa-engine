@@ -27,7 +27,7 @@ impl ExpressionType {
         if self.ty.as_deref() != Some(&ColumnType::Record) {
             return Ok(());
         }
-        let Some(output) = crate::semantics::FixedRecordOutput::for_call(name, binding) else {
+        let Some(output) = crate::semantics::fixed_record_for_call(name, binding) else {
             return Ok(());
         };
         let metadata = output.metadata(control)?;

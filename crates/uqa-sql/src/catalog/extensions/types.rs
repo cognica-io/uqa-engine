@@ -62,14 +62,7 @@ pub struct TypeIO {
     pub send: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub enum TypeFunction {
-    Input,
-    Output,
-    Receive,
-    Send,
-}
-
+pub use uqa_sql_types::catalog::extensions::TypeFunction;
 impl TypeIO {
     pub fn symbols(&self) -> impl Iterator<Item = (&str, TypeFunction)> {
         [

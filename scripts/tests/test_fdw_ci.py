@@ -28,6 +28,7 @@ class ForeignHandlerScopeTests(unittest.TestCase):
             "crates/uqa-execution/src/schema/foreign_wrapper_removal.rs",
             "crates/uqa-engine/src/capabilities/foreign_catalog.rs",
             "crates/uqa-engine/src/capabilities/foreign_table_alteration.rs",
+            "crates/uqa-sql-types/src/schema/mod.rs",
             "crates/uqa-sql/src/compiler/foreign_servers.rs",
             "crates/uqa-sql/src/catalog/foreign_wrapper/tests.rs",
             "crates/uqa-sql/src/catalog/foreign_relations.rs",

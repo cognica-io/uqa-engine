@@ -9,34 +9,7 @@
 use super::{CommandTag, IndexKey, RoleSpecification};
 use serde::{Deserialize, Serialize};
 
-/// The selectable multivariate kinds, in catalog order. Expressions also collect their own univariate statistics.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum StatisticsKind {
-    NDistinct,
-    Dependencies,
-    MCV,
-}
-
-impl StatisticsKind {
-    pub const ALL: [Self; 3] = [Self::NDistinct, Self::Dependencies, Self::MCV];
-
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::NDistinct => "ndistinct",
-            Self::Dependencies => "dependencies",
-            Self::MCV => "mcv",
-        }
-    }
-
-    pub const fn code(self) -> char {
-        match self {
-            Self::NDistinct => 'd',
-            Self::Dependencies => 'f',
-            Self::MCV => 'm',
-        }
-    }
-}
-
+pub use uqa_sql_types::ast::StatisticsKind;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StatisticsSelection {
     Kinds(Vec<StatisticsKind>),

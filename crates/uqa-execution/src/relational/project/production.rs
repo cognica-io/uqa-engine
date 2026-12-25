@@ -280,12 +280,12 @@ impl<'a, 'e> Layout<'a, 'e> {
         } else {
             evaluator.projection_type_with_control(&expression, input, control)?
         };
-        let source = if let Some(source) = input.projection_input(&expression) {
+        let source = if let Some(source) = input.projection_input(&*expression) {
             source
         } else {
             let source = ProjectedSlot::Computed {
                 position: self.computed.len(),
-                collation: input.input_collation(&expression),
+                collation: input.input_collation(&*expression),
             };
             self.computed.push_produced(expression.finish(control)?)?;
             source

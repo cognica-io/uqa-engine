@@ -28,7 +28,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "process", "time"] }
 uqa-core.workspace = true
-uqa-sql.workspace = true
+uqa-sql-types.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]

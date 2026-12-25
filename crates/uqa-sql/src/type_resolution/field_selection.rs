@@ -31,7 +31,7 @@ pub(super) fn function_record_output(
     else {
         return Ok(None);
     };
-    let output = crate::semantics::FixedRecordOutput::for_call(name, binding.as_ref());
+    let output = crate::semantics::fixed_record_for_call(name, binding.as_ref());
     let Some(resolver) = resolver.filter(|_| binding.is_none() && output.is_some()) else {
         return Ok(output);
     };
@@ -65,7 +65,7 @@ pub(super) fn function_record_output(
             control,
         )?
     };
-    Ok(crate::semantics::FixedRecordOutput::for_call(
+    Ok(crate::semantics::fixed_record_for_call(
         name,
         selected.as_ref().map(|routine| &routine.binding),
     ))
@@ -197,13 +197,7 @@ pub(crate) fn is_column_reference(expression: &crate::ScalarExpr) -> bool {
     )
 }
 
-/// The zero-based position of an anonymous row's `fN` field.
-#[must_use]
-pub fn anonymous_field_position(field: &str, width: usize) -> Option<usize> {
-    crate::expr::composites::AnonymousFieldName::position(field)
-        .filter(|position| *position < width)
-}
-
+pub use uqa_sql_types::schema::anonymous_field_position;
 /// Copy only the selected attribute while its immutable catalog descriptor is borrowed.
 pub(crate) fn value_field_type_with_control(
     base: Option<&ColumnType>,

@@ -3904,7 +3904,7 @@ dependencies = [
  "tokio",
  "tracing",
  "uqa-core",
- "uqa-sql",
+ "uqa-sql-types",
  "zeroize",
 ]
 
@@ -4338,8 +4338,22 @@ dependencies = [
  "uqa-core",
  "uqa-pg-query",
  "uqa-pg-regex",
+ "uqa-sql-types",
  "writeable",
  "zerovec",
+]
+
+[[package]]
+name = "uqa-sql-types"
+version = "0.8.0"
+dependencies = [
+ "ahash",
+ "allocation-counter",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
+ "uqa-core",
+ "uqa-pg-query",
 ]
 
 [[package]]

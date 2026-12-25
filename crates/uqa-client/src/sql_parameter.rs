@@ -6,7 +6,7 @@
 
 use serde::Serialize;
 use uqa_core::{TemporalValue, Value};
-use uqa_sql::SQLParam;
+use uqa_sql_types::SQLParam;
 
 use crate::HttpEngineError;
 
@@ -225,7 +225,10 @@ mod tests {
         let position = Value::LogSequenceNumber(uqa_core::LogSequenceNumber(u64::MAX));
         for parameter in [
             SQLParam::scalar(position.clone()),
-            SQLParam::typed_scalar(position.clone(), uqa_sql::ColumnType::LogSequenceNumber),
+            SQLParam::typed_scalar(
+                position.clone(),
+                uqa_sql_types::ColumnType::LogSequenceNumber,
+            ),
             SQLParam::scalar(Value::List(vec![position.clone(), Value::Null])),
         ] {
             let encoded =

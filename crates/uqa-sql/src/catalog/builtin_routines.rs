@@ -456,7 +456,7 @@ mod series;
 pub use series::{SeriesFunction, UnnestFunction};
 mod shells;
 mod sleep_bodies;
-mod statistics_io;
+pub(crate) mod statistics_io;
 mod substrings;
 mod support;
 mod temporal;
@@ -478,8 +478,7 @@ pub(crate) use operator_support::{
     TID_HASH, TID_HASH_EXTENDED, TID_LARGER, TID_LESS, TID_LESS_EQUAL, TID_NOT_EQUAL, TID_SMALLER,
 };
 pub(crate) use type_io::{
-    BYTEA_SEND, CID_INPUT, CID_IO, CID_OUTPUT, CID_SEND, INT4_SEND, TID_INPUT, TID_IO, TID_OUTPUT,
-    TID_SEND,
+    BYTEA_SEND, CID_INPUT, CID_OUTPUT, CID_SEND, INT4_SEND, TID_INPUT, TID_OUTPUT, TID_SEND,
 };
 pub(crate) use unary::UnaryFunction;
 pub(crate) mod standard;
