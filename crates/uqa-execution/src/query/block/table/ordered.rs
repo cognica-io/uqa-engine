@@ -31,7 +31,8 @@ pub(in crate::query::block) fn ordered_read<'a, S: Clone + Send + Sync + 'static
     params: &[SQLParam],
     ctes: &CTEScope<S>,
 ) -> Result<Option<OrderedRead<'a>>, SQLError> {
-    if statement.limit.is_none()
+    // A portal can stop pulling at any FETCH boundary even without a SQL LIMIT.
+    if (statement.limit.is_none() && !ctes.streams_command_progress())
         || statement.order_by.len() != 1
         || !matches!(
             statement.access,
@@ -39,7 +40,6 @@ pub(in crate::query::block) fn ordered_read<'a, S: Clone + Send + Sync + 'static
         )
         || !statement.locking.is_empty()
         || ctes.lock_identities.emit
-        || ctes.scans_backwards()
     {
         return Ok(None);
     }
