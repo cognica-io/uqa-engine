@@ -27,6 +27,13 @@ priority = 1
 # The round retains all 138 executions; its deadline follows fixture progress instead of their sum.
 slow-timeout = "30s"
 
+# Queue large spills after ordinary tests. The storage group below still
+# bounds them while SQLite provider tests on the shared disk drain.
+[[profile.ci.overrides]]
+platform = 'cfg(target_os = "macos")'
+filter = 'binary_id(=uqa-engine::integration) & test(/^storage::large_transactions::/)'
+priority = -1
+
 # Bound simultaneous storage tests without reserving slots for unrelated tests.
 # The exclusive native session rule above takes precedence.
 [[profile.ci.overrides]]
