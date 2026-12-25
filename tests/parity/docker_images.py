@@ -14,6 +14,24 @@ import sys
 ECR_LIBRARY = "public.ecr.aws/docker/library/"
 
 
+def cached_image(docker, image, platform):
+    inspect = [docker, "image", "inspect"]
+    if not platform:
+        return subprocess.run([*inspect, image], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+    # Classic image stores expose a single platform per reference. Only a
+    # multi-platform store needs a lookup beyond its default image.
+    cached = subprocess.run([*inspect, "--format", "{{.Os}}/{{.Architecture}}", image],
+                            capture_output=True, text=True)
+    if cached.returncode:
+        return False
+    if cached.stdout.strip() == platform:
+        return True
+    selected = subprocess.run([*inspect, "--platform", platform, image],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return selected.returncode == 0
+
+
 def official_image(docker, reference, *, platform=None, offline=False):
     """Use either cached reference before pulling the same manifest from a registry."""
     image = reference.removeprefix(ECR_LIBRARY)
@@ -22,8 +40,7 @@ def official_image(docker, reference, *, platform=None, offline=False):
     images = (ECR_LIBRARY + image, "docker.io/library/" + image)
     target = ["--platform", platform] if platform else []
     for image in images:
-        cached = subprocess.run([docker, "image", "inspect", *target, image], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if cached.returncode == 0:
+        if cached_image(docker, image, platform):
             return image
 
     if offline:

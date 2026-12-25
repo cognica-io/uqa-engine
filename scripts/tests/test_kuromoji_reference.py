@@ -184,7 +184,8 @@ class KuromojiReferenceTest(unittest.TestCase):
         manifest = json.loads((ROOT / "manifest.json").read_text())
         args = mock.Mock(platform="linux/amd64", offline=True)
         result = subprocess.CompletedProcess([], 0, json.dumps({"runtime": manifest["runtime"]}))
-        with mock.patch.object(sys.modules["lucene_model"].subprocess, "run", return_value=result) as run:
+        cached = subprocess.CompletedProcess([], 0, args.platform)
+        with mock.patch.object(sys.modules["lucene_model"].subprocess, "run", side_effect=[cached, result]) as run:
             export.EXPORTER.run_model(manifest, Path("/cache"), args, Path("/model"), True)
         command = run.call_args.args[0]
         self.assertIn("type=bind,source=/model,target=/output,readonly", command)

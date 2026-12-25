@@ -146,14 +146,14 @@ class NoriCSVRegenerationTest(unittest.TestCase):
                         mock.patch.object(regenerate, "prepare_jars", return_value=manifest), \
                         mock.patch.object(regenerate, "verify_dictionary_resources"), \
                         mock.patch.object(regenerate, "prepare_source", return_value=archive), \
-                        mock.patch.object(regenerate.subprocess, "run", side_effect=[subprocess.CompletedProcess([], 0), result]):
+                        mock.patch.object(regenerate.subprocess, "run", side_effect=[subprocess.CompletedProcess([], 0, "linux/arm64"), result]):
                     with self.assertRaises(error):
                         regenerate.main()
                 self.assertFalse(output.exists())
                 self.assertEqual(expected.read_text(), "retain")
                 self.assertFalse(list(root.glob("uqa-nori-csv-*")))
 
-    @mock.patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0))
+    @mock.patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "linux/amd64\n"))
     def test_docker_uses_the_pinned_jvm_and_read_only_input_mount(self, run):
         manifest = json.loads((ROOT / "manifest.json").read_text())
         command = regenerate.docker_command(manifest, Path("/cache"), "linux/amd64", True,
@@ -163,7 +163,7 @@ class NoriCSVRegenerationTest(unittest.TestCase):
         primary = "public.ecr.aws/docker/library/" + manifest["docker_image"]
         self.assertIn(primary, command)
         self.assertEqual([call.args[0] for call in run.call_args_list],
-                         [["docker", "image", "inspect", "--platform", "linux/amd64", primary]])
+                         [["docker", "image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", primary]])
         self.assertIn("type=bind,source=/source,target=/input,readonly", command)
         self.assertEqual(command[command.index("--network") + 1], "none")
         self.assertEqual(command[command.index("--pull") + 1], "never")
@@ -174,15 +174,15 @@ class NoriCSVRegenerationTest(unittest.TestCase):
         manifest = json.loads((ROOT / "manifest.json").read_text())
         images = [prefix + manifest["docker_image"] for prefix in ("public.ecr.aws/docker/library/", "docker.io/library/")]
         miss = subprocess.CompletedProcess([], 1)
-        cached = subprocess.CompletedProcess([], 0)
         limited = subprocess.CompletedProcess([], 1, stderr="toomanyrequests: Data limit exceeded")
         for platform in ("linux/amd64", "linux/arm64"):
+            cached = subprocess.CompletedProcess([], 0, platform)
             with self.subTest(platform=platform), mock.patch.object(
                 subprocess, "run", side_effect=[miss, miss, limited, cached, miss, cached]
             ) as run:
                 online = regenerate.docker_command(manifest, Path("/cache"), platform, False, regenerate.ENTRYPOINT)
                 offline = regenerate.docker_command(manifest, Path("/cache"), platform, True, regenerate.ENTRYPOINT)
-            inspect = [["docker", "image", "inspect", "--platform", platform, image] for image in images]
+            inspect = [["docker", "image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", image] for image in images]
             pulls = [["docker", "pull", "--platform", platform, image] for image in images]
             self.assertEqual([call.args[0] for call in run.call_args_list], inspect + pulls + inspect)
             self.assertIn(limited.stderr, stderr.getvalue())
@@ -190,6 +190,17 @@ class NoriCSVRegenerationTest(unittest.TestCase):
             self.assertIn(images[1], online)
             self.assertEqual(online[online.index("--pull") + 1], "never")
             self.assertEqual(online[online.index("--platform") + 1], platform)
+
+    def test_foreign_default_platform_requires_a_matching_local_variant(self):
+        manifest = json.loads((ROOT / "manifest.json").read_text())
+        default = subprocess.CompletedProcess([], 0, "linux/arm64")
+        variant = subprocess.CompletedProcess([], 0)
+        miss = subprocess.CompletedProcess([], 1)
+        with mock.patch.object(subprocess, "run", side_effect=[default, miss, default, variant]) as run:
+            command = regenerate.docker_command(manifest, Path("/cache"), "linux/amd64", True, regenerate.ENTRYPOINT)
+        self.assertIn("docker.io/library/" + manifest["docker_image"], command)
+        self.assertEqual([call.args[0][1:-1] for call in run.call_args_list[1::2]],
+                         [["image", "inspect", "--platform", "linux/amd64"]] * 2)
 
     def test_offline_cache_miss_never_pulls_either_image(self):
         manifest = json.loads((ROOT / "manifest.json").read_text())
