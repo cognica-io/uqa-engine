@@ -437,27 +437,19 @@ def container_run(args: argparse.Namespace) -> int:
 
 def postgres_image(docker: str) -> str:
     """Acquire the pinned manifest before building the regression drivers."""
-    recipe = (HERE / "Dockerfile").read_text(encoding="utf-8")
-    base = re.search(r"^ARG POSTGRES_IMAGE=(\S+)@(sha256:[0-9a-f]{64})$", recipe, re.MULTILINE)
-    if not base:
-        raise ValueError("the PostgreSQL base image requires a SHA-256 digest")
-    primary, digest = base.groups()
-    images = [f"{repository}@{digest}" for repository in (primary, "docker.io/library/postgres")]
-    for image in images:
-        cached = subprocess.run([docker, "image", "inspect", image], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if cached.returncode == 0:
-            return image
+    # Only the host builds images. The isolated regression container runs this
+    # harness without the host's image resolver or a Docker installation.
+    sys.path.insert(0, str(HERE.parents[1]))
+    try:
+        from docker_images import official_image
+    finally:
+        sys.path.pop(0)
 
-    pull = subprocess.run([docker, "pull", images[0]], stderr=subprocess.PIPE, text=True)
-    if pull.stderr:
-        print(pull.stderr, end="", file=sys.stderr)
-    if pull.returncode == 0:
-        return images[0]
-    if not re.search(r"\b429\b|too\s*many\s*requests", pull.stderr, re.IGNORECASE):
-        pull.check_returncode()
-    print(f"Base image rate limited. Fetching {images[1]} from Docker Hub.", file=sys.stderr)
-    subprocess.run([docker, "pull", images[1]], check=True)
-    return images[1]
+    recipe = (HERE / "Dockerfile").read_text(encoding="utf-8")
+    base = re.search(r"^ARG POSTGRES_IMAGE=(\S+)$", recipe, re.MULTILINE)
+    if not base:
+        raise ValueError("the PostgreSQL base image is missing")
+    return official_image(docker, base.group(1))
 
 
 def build_image(args: argparse.Namespace) -> None:

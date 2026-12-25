@@ -84,6 +84,18 @@ class OwnershipTests(unittest.TestCase):
                 self.assertTrue(SCOPE.affected("packages", path))
                 self.assertFalse(SCOPE.affected("bindings", path))
 
+    def test_package_tests_share_the_distribution_build_profile(self):
+        steps = (ROOT / SCOPE.WORKFLOWS["packages"]).read_text(encoding="utf-8").split("\n      - ")
+        producers = [line.split(":", 1)[1].strip() for step in steps if "scripts/build-c-bindings.py" in step
+                     for line in step.splitlines() if line.strip().startswith("id:")]
+        self.assertEqual(len(producers), 1, "The distribution build must expose its Cargo profile")
+        tests = [line for step in steps for line in step.splitlines() if "cargo test " in line]
+        self.assertTrue(tests)
+        for command in tests:
+            with self.subTest(command=command):
+                self.assertIn("--profile '${{ steps." + producers[0] + ".outputs.cargo-profile }}'", command)
+                self.assertNotIn("--release", command)
+
     def test_selection_wiring_does_not_change_execution_contract(self):
         for kind in SCOPE.WORKFLOWS:
             self.assertEqual(SCOPE.execution_definition(kind, workflow(kind)),

@@ -207,6 +207,9 @@ opt-level = 3
 [profile.release.package.uqa-sql]
 opt-level = 3
 
+[profile.release.package.uqa-sql-types]
+opt-level = 3
+
 [profile.release.package.uqa-planner]
 opt-level = 3
 

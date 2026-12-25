@@ -55,7 +55,7 @@ jobs:
     if: needs.scope.outputs.required == 'true'
     name: C package (${{ matrix.target }})
     runs-on: ${{ matrix.os == 'macos-26-arm64' && fromJSON('["self-hosted","macOS","ARM64","macos-arm64","macos-26-arm64"]') || matrix.os }}
-    # Compile both release feature graphs and qualify the installed consumers.
+    # Build both feature graphs in the distribution profile so Cargo can reuse unchanged dependencies.
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -98,6 +98,7 @@ jobs:
           cache-bin: false
           save-if: ${{ (runner.os != 'macOS' || runner.environment != 'self-hosted') && github.ref == 'refs/heads/main' }}
       - name: Build and install the C distribution
+        id: distribution
         # Native Perl must remain ahead of Git Bash for Windows dependencies.
         run: python scripts/build-c-bindings.py --target '${{ matrix.target }}' --profile release --prefix '${{ runner.temp }}/uqa-c-package/installed' --build-directory '${{ runner.temp }}/uqa-c-package/build'
       - name: Install native Windows pkgconf
@@ -119,10 +120,10 @@ jobs:
           python scripts/verify-c-package.py --prefix '${{ runner.temp }}/uqa-c-package/relocated C package'
       - name: Qualify native allocator failures and panic cleanup
         run: |
-          cargo test --locked --release --target '${{ matrix.target }}' -p uqa-ffi --features test-support --lib
+          cargo test --locked --profile '${{ steps.distribution.outputs.cargo-profile }}' --target '${{ matrix.target }}' -p uqa-ffi --features test-support --lib
       - name: Verify file I/O records under Windows file locks
         if: runner.os == 'Windows'
-        run: cargo test --locked --release --target '${{ matrix.target }}' -p uqa-storage --lib file_io::shared::record::tests
+        run: cargo test --locked --profile '${{ steps.distribution.outputs.cargo-profile }}' --target '${{ matrix.target }}' -p uqa-storage --lib file_io::shared::record::tests
       - name: Archive the qualified native package
         shell: bash
         run: |
