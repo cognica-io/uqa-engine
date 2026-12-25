@@ -14,6 +14,8 @@ use uqa_core::{
 
 use crate::ast::ColumnType;
 
+#[cfg(test)]
+mod copy_tests;
 mod diagnostics;
 pub use diagnostics::{parameter_type_mismatch, parameter_type_mismatch_with_control};
 mod packed;

@@ -41358,11 +41358,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "retained_parameter_copies_preserve_carriers_types_and_deferred_diagnostics",
       "cases": 1,
-      "source": "crates/uqa-sql/src/plan/copy/tests/parameters.rs",
+      "source": "crates/uqa-sql-types/src/params/copy_tests.rs",
       "capability": "Retained INSERT source ownership",
       "workload": "Copy every SQL parameter representation, including typed scalars, deferred diagnostics, nested vectors and empty/nonempty packed tensors.",
       "invariant": "Retain exact live payload leases without forcing deferred errors or losing declared types or tensor dimensions.",
@@ -41371,11 +41371,11 @@
       ]
     },
     {
-      "package": "uqa-sql",
+      "package": "uqa-sql-types",
       "kind": "lib",
       "test": "retained_parameter_copy_admits_before_allocation_and_preserves_both_cancellations",
       "cases": 1,
-      "source": "crates/uqa-sql/src/plan/copy/tests/parameters.rs",
+      "source": "crates/uqa-sql-types/src/params/copy_tests.rs",
       "capability": "Retained INSERT source ownership",
       "workload": "Capture a deferred four-MiB diagnostic under 64 KiB available memory, cancel each control, then recover.",
       "invariant": "Reject before copying the payload and release partial destinations without evaluating the deferred error.",
