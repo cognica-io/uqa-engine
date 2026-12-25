@@ -227,7 +227,12 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
         self.assertIn("if: runner.os == 'macOS'", run)
         self.assertIn('NEXTEST_TEST_THREADS: "8"', run)
         self.assertIn('scripts/run-performance-checks.py --record-workspace "$RUNNER_TEMP/workspace-results"', run)
-        self.assertIn("cargo nextest run --profile ci --workspace --locked", run)
+        prepare = build.split("      - name: Check macOS workspace command startup\n", 1)[1].split("      - name:", 1)[0]
+        self.assertIn("if: runner.os == 'macOS'", prepare)
+        self.assertIn('scripts/run-performance-checks.py --prepare-workspace "$RUNNER_TEMP/workspace-results"', prepare)
+        self.assertNotIn("continue-on-error", prepare)
+        self.assertLess(build.index(prepare), build.index(run))
+        self.assertIn('cargo nextest run --profile ci --binaries-metadata "$RUNNER_TEMP/workspace-results/binaries-metadata.json"', run)
         self.assertIn("timeout-minutes: 180", run)
         self.assertNotIn("continue-on-error", run)
         self.assertIn("workspace-results-${{ inputs.os }}", build)

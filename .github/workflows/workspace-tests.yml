@@ -93,6 +93,10 @@ jobs:
         run: |
           archive_checksum="$(shasum -a 256 "$RUNNER_TEMP/uqa-tests.tar.zst")"
           echo "sha256=${archive_checksum%% *}" >> "$GITHUB_OUTPUT"
+      - name: Check macOS workspace command startup
+        if: runner.os == 'macOS'
+        timeout-minutes: 15
+        run: python3 scripts/run-performance-checks.py --prepare-workspace "$RUNNER_TEMP/workspace-results"
       - name: Run every macOS workspace test on its build worker
         if: runner.os == 'macOS'
         id: workspace
@@ -107,7 +111,7 @@ jobs:
           if [[ "$CHECK_REGRESSIONS" == true ]]; then
             python3 scripts/run-performance-checks.py --record-workspace "$RUNNER_TEMP/workspace-results"
           else
-            cargo nextest run --profile ci --workspace --locked
+            cargo nextest run --profile ci --binaries-metadata "$RUNNER_TEMP/workspace-results/binaries-metadata.json"
           fi
       - name: Retain macOS workspace test results
         if: always() && steps.workspace.outcome != '' && steps.workspace.outcome != 'skipped'
