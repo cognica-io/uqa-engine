@@ -56,10 +56,6 @@ LIBXML2_NOTICE = "THIRD-PARTY/LIBXML2-NOTICE.txt"
 # Bindings ship the PostgreSQL regular expression engine with a notice that reproduces its upstream license files unchanged.
 POSTGRESQL_REGEX_NOTICE = "THIRD-PARTY/POSTGRESQL-REGEX-NOTICE.txt"
 POSTGRESQL_REGEX_LICENSES = ("postgres/COPYRIGHT", "postgres/src/backend/regex/COPYRIGHT")
-PROJECT_TABLE = re.compile(
-    r"^\[project\][ \t]*(?:#.*)?$(.*?)(?=^\[[^\n]+\][ \t]*(?:#.*)?$|\Z)",
-    re.MULTILINE | re.DOTALL,
-)
 
 
 def toml_structure(source: str) -> str:
@@ -132,19 +128,28 @@ def toml_structure(source: str) -> str:
             structure[position] = " "
         position += 1
     if state not in {"normal", "comment"}:
-        raise RuntimeError("Python package has an unterminated TOML string")
+        raise RuntimeError("Package manifest has an unterminated TOML string")
     return "".join(structure)
 
 
-def project_assignment(table: str, key: str) -> object:
-    structure = toml_structure(table)
+def manifest_assignment(source: str, section: str, key: str) -> object:
+    structure = toml_structure(source)
+    header = re.search(
+        rf"^\[{re.escape(section)}\][ \t]*$(.*?)(?=^\[[^\n]+\][ \t]*$|\Z)",
+        structure,
+        re.MULTILINE | re.DOTALL,
+    )
+    if header is None:
+        raise RuntimeError(f"Package must declare a [{section}] table")
+    table = source[header.start(1) : header.end(1)]
+    structure = header.group(1)
     match = re.search(
         rf"^[ \t]*{re.escape(key)}[ \t]*=",
         structure,
         re.MULTILINE,
     )
     if match is None:
-        raise RuntimeError(f"Python package must declare project.{key}")
+        raise RuntimeError(f"Package must declare {section}.{key}")
     value_start = match.end()
     while value_start < len(table) and table[value_start] in " \t":
         value_start += 1
@@ -157,7 +162,7 @@ def project_assignment(table: str, key: str) -> object:
         except (SyntaxError, ValueError) as error:
             parse_error = error
     raise RuntimeError(
-        f"Python package has an invalid project.{key} declaration"
+        f"Package has an invalid {section}.{key} declaration"
     ) from parse_error
 
 
@@ -367,13 +372,9 @@ def check_maturin_sources() -> None:
         source = pyproject_path.read_text(encoding="utf-8")
     except OSError as error:
         raise RuntimeError(f"cannot read {pyproject_path}: {error}") from error
-    match = PROJECT_TABLE.search(toml_structure(source))
-    if match is None:
-        raise RuntimeError("Python package must declare a [project] table")
-    project = source[match.start(1) : match.end(1)]
-    if project_assignment(project, "license") != "Apache-2.0":
+    if manifest_assignment(source, "project", "license") != "Apache-2.0":
         raise RuntimeError("Python package must declare the Apache-2.0 SPDX license")
-    declared = project_assignment(project, "license-files")
+    declared = manifest_assignment(source, "project", "license-files")
     required = {"LICENSE", "LICENSING.md", "python/uqa/THIRD-PARTY/*"}
     declared_paths = (
         {value for value in declared if isinstance(value, str)}
@@ -418,12 +419,26 @@ def matching_members(members: dict[str, bytes], relative: str) -> list[tuple[str
     ]
 
 
+def archive_crate(path: pathlib.Path, members: dict[str, bytes]) -> str | None:
+    """Use Cargo's package identity even when two crates share a name prefix."""
+    if path.suffix != ".crate":
+        return None
+    manifest = members.get(f"{path.stem}/Cargo.toml")
+    if manifest is None:
+        raise RuntimeError(f"{path} omits its packaged Cargo.toml")
+    source = manifest.decode("utf-8")
+    name = manifest_assignment(source, "package", "name")
+    version = manifest_assignment(source, "package", "version")
+    if not isinstance(name, str) or not isinstance(version, str) or path.stem != f"{name}-{version}":
+        raise RuntimeError(f"{path} disagrees with the packaged Cargo.toml")
+    return name
+
+
 def check_archive(path: pathlib.Path, payloads: dict[str, bytes], require_nori: bool = False, require_kuromoji: bool = False) -> None:
     members = archive_members(path)
-    for crate, license_files in SEPARATELY_LICENSED_CRATES.items():
-        if not (path.name.startswith(f"{crate}-") and path.name.endswith(".crate")):
-            continue
-        for relative in license_files:
+    crate = archive_crate(path, members)
+    if crate in SEPARATELY_LICENSED_CRATES:
+        for relative in SEPARATELY_LICENSED_CRATES[crate]:
             if not matching_members(members, relative):
                 raise RuntimeError(f"{path} omits {relative}")
         if matching_members(members, "LICENSING.md"):
@@ -445,7 +460,7 @@ def check_archive(path: pathlib.Path, payloads: dict[str, bytes], require_nori: 
             matches = matching_members(members, relative)
             if not matches or any(payload != expected for _, payload in matches):
                 raise RuntimeError(f"{path} omits or changes attribution or source-resource identity: {relative}")
-    if re.fullmatch(r"uqa-sql-\d+\.\d+\.\d+[^/]*\.crate", path.name):
+    if crate == "uqa-sql":
         for relative in (SQL_SORT_NOTICE, ICU_COLLATION_NOTICE, LIBXML2_NOTICE, "vendor/libxml2/Copyright"):
             matches = matching_members(members, relative)
             expected = (ROOT / "crates/uqa-sql" / relative).read_bytes()
@@ -454,21 +469,21 @@ def check_archive(path: pathlib.Path, payloads: dict[str, bytes], require_nori: 
     for language, required in (("nori", require_nori), ("kuromoji", require_kuromoji)):
         if required:
             check_embedded_dictionary(path, members, language)
-    if path.name.startswith(("uqa-analysis-", "uqa-nori-data-", "uqa-kuromoji-data-")) and path.name.endswith(".crate"):
+    if crate in {"uqa-analysis", "uqa-nori-data", "uqa-kuromoji-data"}:
         def read_resource(relative: str) -> bytes:
             matches = matching_members(members, relative)
             if len(matches) != 1:
                 raise RuntimeError(f"{path} requires exactly one {relative}")
             return matches[0][1]
 
-        if path.name.startswith("uqa-analysis-"):
+        if crate == "uqa-analysis":
             check_lucene_payloads(read_resource)
             source = "THIRD-PARTY/LUCENE-SOURCE.md"
             if read_resource(source) != (ROOT / "crates/uqa-analysis" / source).read_bytes():
                 raise RuntimeError(f"{path} contains different Lucene source attribution")
             return
         manifest = read_resource("data/resource_manifest.json")
-        language = "kuromoji" if path.name.startswith("uqa-kuromoji-data-") else "nori"
+        language = "kuromoji" if crate == "uqa-kuromoji-data" else "nori"
         expected = (ROOT / f"crates/uqa-{language}-data/data/resource_manifest.json").read_bytes()
         if manifest != expected:
             raise RuntimeError(f"{path} contains a different {language} resource manifest")
