@@ -62,6 +62,8 @@ mod sources;
 #[cfg(test)]
 mod tests;
 
+use crate::ExpressionTypeName as _;
+
 use super::{BindingContext, RowSchema, SchemaScope};
 use crate::plan::{QueryPlan, UnifiedPlan};
 use crate::routines::RoutineResolution;

@@ -41,7 +41,7 @@ pub mod lock_status;
 pub mod named_definitions;
 pub mod namespace_names;
 pub mod node_tree;
-pub mod oids;
+pub use uqa_sql_types::catalog::oids;
 pub mod operators;
 pub mod prepared_transactions;
 pub mod query_layout;
@@ -64,7 +64,7 @@ pub(crate) use type_production::is_system_catalog_type_oid;
 pub use type_production::system_catalog_domain_with_control;
 
 /// Namespace of the `PostgreSQL` system catalogs and bootstrap types.
-pub const PG_CATALOG_SCHEMA: &str = "pg_catalog";
+pub use uqa_sql_types::catalog::PG_CATALOG_SCHEMA;
 /// First existing explicit namespace in a fresh database.
 pub const PUBLIC_SCHEMA: &str = "public";
 

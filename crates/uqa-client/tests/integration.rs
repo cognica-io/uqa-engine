@@ -19,7 +19,10 @@ use axum::Router;
 use secrecy::SecretString;
 use serde_json::{json, Value as JSONValue};
 use tokio::task::JoinHandle;
-use uqa_client::{HttpEngine, HttpEngineError, SQLParam, SQLStreamFrame};
+use uqa_client::{
+    AsyncSQLEngine, ColumnType, HttpEngine, HttpEngineError, SQLParam, SQLResult, SQLResultKind,
+    SQLStreamFrame,
+};
 use uqa_core::Value;
 
 const TOKEN: &str = "uqa_db_http-engine-test-token";
@@ -94,6 +97,22 @@ async fn sql_posts_typed_parameters_and_returns_engine_result() {
         execution.rows[0].get("label"),
         Some(&Value::Str("remote".to_owned()))
     );
+
+    let result: SQLResult = AsyncSQLEngine::sql(
+        &engine,
+        "SELECT $1 AS id, $2 AS embedding",
+        &[
+            SQLParam::typed_scalar(Value::Int(42), ColumnType::BigInteger),
+            SQLParam::vector(vec![0.25, 0.75]),
+        ],
+    )
+    .await
+    .unwrap();
+    assert_eq!(result.columns, execution.columns);
+    assert_eq!(result.rows, execution.rows);
+    assert_eq!(result.kind, SQLResultKind::Unknown);
+    assert_eq!(result.column_types, [None, None]);
+    assert!(result.row_schema.is_none());
     server.abort();
 }
 

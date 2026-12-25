@@ -36,7 +36,7 @@ CATALOG_MANIFEST = CATALOGS / "manifest.json"
 CATALOG_FILES = tuple(CATALOGS / f"{provider}-empty.db" for provider in ("sqlite", "redb"))
 SUPPORTING = (SUPPORT, SEED_SUPPORT, ROOT / "benchmarks/nori/seed_tree.rs", CATALOG_MANIFEST, *CATALOG_FILES)
 OWNERS = ("uqa", "uqa-engine", "uqa-core", "uqa-analysis", "uqa-nori-data", "uqa-storage",
-          "uqa-storage-sqlite", "uqa-sql", "uqa-pg-query", "uqa-planner", "uqa-execution",
+          "uqa-storage-sqlite", "uqa-sql", "uqa-sql-types", "uqa-pg-query", "uqa-planner", "uqa-execution",
           "uqa-operators", "uqa-scoring", "uqa-fusion", "uqa-graph", "uqa-joins", "uqa-ml", "uqa-fdw")
 PROTOCOL = {"samples": 7, "warmup": 1, "timed_operations_per_sample": 1, "insert_batch_rows": 64}
 MUTATIONS = {"commit_256/0": 256, "commit_16/256": 272, "commit_16/2048": 2064, "rollback_16/256": 256}

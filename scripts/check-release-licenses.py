@@ -445,7 +445,7 @@ def check_archive(path: pathlib.Path, payloads: dict[str, bytes], require_nori: 
             matches = matching_members(members, relative)
             if not matches or any(payload != expected for _, payload in matches):
                 raise RuntimeError(f"{path} omits or changes attribution or source-resource identity: {relative}")
-    if path.name.startswith("uqa-sql-") and path.name.endswith(".crate"):
+    if re.fullmatch(r"uqa-sql-\d+\.\d+\.\d+[^/]*\.crate", path.name):
         for relative in (SQL_SORT_NOTICE, ICU_COLLATION_NOTICE, LIBXML2_NOTICE, "vendor/libxml2/Copyright"):
             matches = matching_members(members, relative)
             expected = (ROOT / "crates/uqa-sql" / relative).read_bytes()

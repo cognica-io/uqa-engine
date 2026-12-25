@@ -112,27 +112,7 @@ pub(crate) fn polymorphic_unknown() -> SQLError {
     }
 }
 
-pub(crate) fn base_type(ty: &ColumnType) -> &ColumnType {
-    crate::catalog::work::inline(base_type_with_work(
-        ty,
-        &ProductionControl::uncontrolled(),
-        &mut (),
-    ))
-    .expect("ordinary base type lookup has no resource limit or cancellation")
-}
-
-pub(crate) async fn base_type_with_work<'a, W: crate::ast::ColumnTypeInputWork>(
-    mut ty: &'a ColumnType,
-    control: &ProductionControl<'_>,
-    work: &mut W,
-) -> Result<&'a ColumnType, W::Error> {
-    while let ColumnType::Domain { base, .. } = ty {
-        work.position(control).await?;
-        ty = base;
-    }
-    Ok(ty.without_temporal_modifiers())
-}
-
+pub(crate) use uqa_sql_types::ast::base::{base_type, base_type_with_work};
 /// `coerce_type` reads a scalar domain through its base input, but array input keeps each element's domain checks. Input functions receive interval modifiers; other modifiers remain on the outer coercion.
 pub(crate) fn literal_input_type_with_control(
     mut ty: &ColumnType,

@@ -273,7 +273,7 @@ fn builtin_types<'a>(
     {
         return fixed(function.columns(), control);
     }
-    if let Some(outputs) = super::FixedRecordOutput::for_call(name.as_str(), request.binding) {
+    if let Some(outputs) = super::fixed_record_for_call(name.as_str(), request.binding) {
         return fixed(outputs.types, control);
     }
     match name.as_str() {

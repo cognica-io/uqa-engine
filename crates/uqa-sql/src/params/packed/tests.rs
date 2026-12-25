@@ -4,8 +4,10 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::*;
+use crate::expr::bit_string::BitStringKind;
+use crate::{ColumnType, SQLError, SQLParam};
 use serde_json::Value as Json;
+use uqa_core::memory::ProductionControl;
 use uqa_core::{memory::MemoryBudget, CancellationToken};
 
 #[test]

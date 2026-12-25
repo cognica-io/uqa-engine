@@ -6,6 +6,8 @@
 
 //! Selected routine metadata borrows immutable declarations and admits its independent output.
 
+use crate::ExpressionTypeName as _;
+
 use super::{RoutineCallKind, RoutineOverloadContext};
 use crate::{
     ast::{

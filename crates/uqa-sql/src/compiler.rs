@@ -60,6 +60,7 @@ mod tree;
 pub(crate) use tree::OperatorLowering;
 mod type_lifecycle;
 mod types;
+pub use types::ExpressionTypeName;
 
 pub use dispatch::{
     compile, parse_statements, parse_statements_with_control, plan_only_for_test,
@@ -91,10 +92,7 @@ pub(crate) fn compile_pg_select(
 }
 
 pub(in crate::compiler) use hierarchy::compile_table_hierarchy;
-pub(crate) use names::{
-    check_relation_database, local_relation_name, render_relation_component,
-    write_relation_component,
-};
+pub(crate) use names::{check_relation_database, local_relation_name, render_relation_component};
 pub(super) use names::{
     compile_on_commit, compile_qualified_name, range_var_alias, range_var_name,
     relation_persistence, validate_create_table_envelope,

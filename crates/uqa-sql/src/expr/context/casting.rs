@@ -6,6 +6,8 @@
 
 //! Catalog-aware cast selection shares controlled type, array and value constructors.
 
+use crate::ExpressionTypeName as _;
+
 use uqa_core::{
     memory::{Produced, ProductionControl, ProductionString, ProductionVec},
     ArrayValue, Value,

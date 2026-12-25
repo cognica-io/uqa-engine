@@ -6,7 +6,7 @@
 
 //! Connection-local type modifiers of anonymous SQL row descriptors.
 
-use std::{fmt, sync::Mutex};
+use std::sync::Mutex;
 use uqa_core::{
     memory::{Budgeted, BudgetedVec, MemoryBudget, OwnedMap, ProductionControl},
     RecordFieldType,
@@ -48,32 +48,7 @@ impl TupleType {
     }
 }
 
-/// The default name of a zero-based ROW constructor field.
-pub struct AnonymousFieldName(pub usize);
-
-impl AnonymousFieldName {
-    const PREFIX: char = 'f';
-
-    pub(crate) fn position(name: &str) -> Option<usize> {
-        let position = name.strip_prefix(Self::PREFIX)?;
-        if position.starts_with('0') || !position.bytes().all(|byte| byte.is_ascii_digit()) {
-            return None;
-        }
-        position.parse::<usize>().ok()?.checked_sub(1)
-    }
-}
-
-impl fmt::Display for AnonymousFieldName {
-    fn fmt(&self, output: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            output,
-            "{}{}",
-            Self::PREFIX,
-            self.0.checked_add(1).ok_or(fmt::Error)?
-        )
-    }
-}
-
+pub use uqa_sql_types::schema::AnonymousFieldName;
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 struct Attribute<N> {
     name: Option<N>,

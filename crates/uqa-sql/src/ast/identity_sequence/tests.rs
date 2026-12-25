@@ -5,6 +5,7 @@
 //
 
 use super::*;
+use crate::SQLError;
 
 #[test]
 fn deferred_diagnostic_preserves_primary_fields_and_old_serialization() {

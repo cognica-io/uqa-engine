@@ -390,7 +390,10 @@ impl DeclarationSite {
     fn accepts(self, ty: RoutinePseudoType) -> bool {
         match self {
             Self::Signature => true,
-            Self::Variable => ty == RoutinePseudoType::Record || ty.family().is_some(),
+            Self::Variable => {
+                ty == RoutinePseudoType::Record
+                    || crate::catalog::type_metadata::routine_family(ty).is_some()
+            }
         }
     }
 }

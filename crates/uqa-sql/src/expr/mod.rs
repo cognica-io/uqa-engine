@@ -30,7 +30,7 @@ mod encoding;
 pub(crate) use encoding::{base64_encode, decode_base64, md5_hex_with_control, Base64Whitespace};
 mod floating;
 mod in_range;
-pub(crate) mod integer_input;
+pub(crate) use uqa_sql_types::expr::integer_input;
 mod json;
 pub use json::{json_function_rows, json_member_rows, json_source_rows};
 mod json_strip;

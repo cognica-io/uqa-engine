@@ -18,6 +18,7 @@ exclude.workspace = true
 test-support = []
 
 [dependencies]
+uqa-sql-types = { workspace = true, features = ["parser-diagnostics"] }
 uqa-core = { workspace = true }
 uqa-pg-query = { workspace = true }
 uqa-pg-regex = { workspace = true }
@@ -54,6 +55,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
+uqa-sql-types = { workspace = true, features = ["test-support"] }
 icu_collator = { workspace = true, features = ["compiled_data"] }
 pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 ciborium = { workspace = true }

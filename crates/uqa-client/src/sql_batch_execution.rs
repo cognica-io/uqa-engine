@@ -9,7 +9,7 @@ use std::fmt;
 
 use serde::Deserialize;
 use uqa_core::Value;
-use uqa_sql::SQLResult;
+use uqa_sql_types::SQLResult;
 
 /// Results from one atomically executed HTTP SQL batch.
 pub struct SQLBatchExecution {
@@ -38,7 +38,7 @@ impl SQLBatchExecution {
             .map(|result| {
                 let column_types = vec![None; result.columns.len()];
                 SQLResult {
-                    kind: uqa_sql::SQLResultKind::Unknown,
+                    kind: uqa_sql_types::SQLResultKind::Unknown,
                     command_tag: None,
                     row_schema: None,
                     columns: result.columns,

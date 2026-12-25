@@ -93,13 +93,24 @@ pub(crate) fn compile_retained_type_reference(name: &str) -> Result<ColumnType, 
     )
 }
 
-impl ColumnType {
-    /// Decode a selected catalog scalar using the same `PostgreSQL` syntax as column declarations.
-    pub(crate) fn modified_builtin_element(
+/// Resolve expression type spellings with the SQL compiler's modifier grammar.
+pub trait ExpressionTypeName: Sized {
+    fn from_expression_type_name_with_control(
         name: &str,
         control: &ProductionControl<'_>,
-    ) -> Result<Self, SQLError> {
-        compile_retained_type(name, super::compile_type_element, control)
+    ) -> Result<uqa_core::memory::Produced<Self>, SQLError>;
+}
+
+impl ExpressionTypeName for ColumnType {
+    fn from_expression_type_name_with_control(
+        name: &str,
+        control: &ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<Self>, SQLError> {
+        Self::from_expression_type_name_with(
+            |name, control| compile_retained_type(name, super::compile_type_element, control),
+            name,
+            control,
+        )
     }
 }
 

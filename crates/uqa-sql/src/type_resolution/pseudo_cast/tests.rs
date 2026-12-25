@@ -4,6 +4,8 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
+use crate::ExpressionTypeName as _;
+
 use super::*;
 use uqa_core::{memory::MemoryBudget, CancellationToken};
 

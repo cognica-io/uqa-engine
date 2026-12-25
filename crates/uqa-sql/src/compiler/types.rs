@@ -20,6 +20,7 @@ use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 use super::tree::extract_string;
 
 mod declarations;
+pub use declarations::ExpressionTypeName;
 mod regtype;
 pub use regtype::parse_regtype_name_from_input;
 mod object_names;

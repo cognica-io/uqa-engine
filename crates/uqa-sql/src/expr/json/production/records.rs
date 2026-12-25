@@ -12,6 +12,8 @@ mod conversion;
 #[cfg(test)]
 mod tests;
 
+use crate::ExpressionTypeName as _;
+
 use super::{argument_slots, inline, lexical_access, members, writer};
 use crate::{
     ast::FunctionBinding,

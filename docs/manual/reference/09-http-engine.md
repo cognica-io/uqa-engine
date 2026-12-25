@@ -2,6 +2,8 @@
 
 The `uqa-client` crate provides `HttpEngine`, an asynchronous Rust SQL interface for the HTTP data plane shared by local and Cloud UQA nodes. Native Rust, Python, and Node.js applications can resolve a project name through the installed `uqa` CLI once during construction; every SQL operation after construction goes directly to the data plane over HTTP.
 
+The standalone Rust client builds `uqa-core` and `uqa-sql-types` without the SQL compiler or the PostgreSQL parser. The server parses and executes the SQL. The client and embedded engine share the same `SQLParam`, `SQLResult` and `AsyncSQLEngine` definitions. Import them from `uqa_client` in a remote application.
+
 ## Install a released binding
 
 UQA Engine release artifacts are attached to the [GitHub release](https://github.com/cognica-io/uqa-engine/releases/tag/v0.8.0). Public Rust crates are published separately to crates.io, the Python package is published to PyPI as `uqa`, and tagged Node.js and Browser WASM releases are published to npm as `@cognica-io/uqa` and `@cognica-io/uqa-wasm`. The GitHub release notes record the independent registry publication status for the exact version. To use the Rust source from GitHub, pin an application to the same release tag:

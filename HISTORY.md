@@ -31,6 +31,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Rust applications that use only `uqa-client` no longer build the SQL compiler or PostgreSQL parser. The embedded engine and HTTP client share SQL parameters, result types and the asynchronous interface through `uqa-sql-types`. The `uqa_client` and `uqa_sql` imports for these types and the HTTP wire format are unchanged. SQL compiler users can import `uqa_sql::ExpressionTypeName` for `from_expression_type_name_with_control` and `uqa_sql::SetColumnCollation` for `common_column_collation`.
+
 - `TRUNCATE` on native SQLite switches to an empty heap and keeps index definitions without deleting each committed row and index entry. Catalog reads and backups exclude the detached generation while older snapshots retain it. Database vacuum reclaims the detached storage once those snapshots release it.
 
 - Workspace release builds optimize the SQL engine, planner, executor, storage and core libraries for throughput. Other packages keep their existing optimization settings.

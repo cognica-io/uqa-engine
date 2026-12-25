@@ -9,7 +9,10 @@ use crate::ast::{UserTypeIdentity, UserTypeKind};
 use crate::catalog::type_metadata::{
     pg_type_array_oid, pg_type_by_value, pg_type_len, pg_type_oid,
 };
-use uqa_core::{memory::MemoryBudget, CancellationToken, RelationIdentity};
+use uqa_core::{
+    memory::{MemoryBudget, ProductionControl},
+    CancellationToken, RelationIdentity,
+};
 
 fn reference() -> RangeTypeReference {
     RangeTypeReference {

@@ -154,7 +154,7 @@ cargo run -p uqa-engine --example compressed_encrypted_catalog
 
 ## Connect to a local or Cloud UQA node
 
-`uqa-client::HttpEngine` sends SQL directly to the authenticated HTTP data plane shared by local and Cloud nodes. Native applications can resolve a project through the installed CLI once during construction, while services can continue to supply an explicit URL and token or trusted `UQA_URL` and `UQA_TOKEN` environment variables.
+The Rust HTTP client builds without the SQL compiler and PostgreSQL parser. `uqa-client::HttpEngine` sends SQL directly to the authenticated HTTP data plane shared by local and Cloud nodes. Native applications can resolve a project through the installed CLI once during construction, while services can continue to supply an explicit URL and token or trusted `UQA_URL` and `UQA_TOKEN` environment variables.
 
 ```rust
 use uqa_client::{HttpEngine, SQLParam};

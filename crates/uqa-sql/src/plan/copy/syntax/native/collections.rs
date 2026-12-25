@@ -5,9 +5,8 @@
 //
 
 use super::{Field, Input, Result, Window};
-use crate::catalog::work::{ReferenceWork, Work};
+use crate::catalog::work::ReferenceWork;
 use crate::construction;
-use std::cmp::Ordering;
 use uqa_core::memory::{MapKeyInput, OwnedMap, OwnedSet, ProductionControl};
 
 impl<T: Field + Ord> Field for OwnedSet<T>
@@ -64,31 +63,3 @@ impl<V: Field> Field for OwnedMap<String, V> {
         Ok(output)
     }
 }
-
-impl<W: Work + Send> MapKeyInput<String> for ReferenceWork<'_, '_, W> {
-    type Error = crate::SQLError;
-
-    async fn checkpoint(&mut self) -> Result<()> {
-        Self::checkpoint(self).await
-    }
-
-    async fn compare(&mut self, left: &String, right: &String) -> Result<Ordering> {
-        MapKeyInput::<String, &str>::compare(self, left, &right.as_str()).await
-    }
-}
-
-macro_rules! fixed_key {
-    ($($ty:ty),+) => { $(
-        impl<W: Work + Send> MapKeyInput<$ty> for ReferenceWork<'_, '_, W> {
-            type Error = crate::SQLError;
-            async fn checkpoint(&mut self) -> Result<()> {
-                Self::checkpoint(self).await
-            }
-            async fn compare(&mut self, left: &$ty, right: &$ty) -> Result<Ordering> {
-                self.checkpoint().await?;
-                Ok(left.cmp(right))
-            }
-        }
-    )+ };
-}
-fixed_key!(usize, u32);
