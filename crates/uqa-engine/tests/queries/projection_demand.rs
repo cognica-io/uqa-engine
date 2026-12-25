@@ -727,3 +727,63 @@ fn sort_inputs_and_output_evaluation_follow_postgresql_demand() {
         .unwrap_err();
     assert_eq!(error.sqlstate(), Some("22012"));
 }
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite(1)]
+#[case::sqlite_key_value(2)]
+#[case::redb(3)]
+fn ordered_cursor_evaluates_stable_targets_at_the_postgresql_scan_or_sort_boundary(
+    #[case] provider: usize,
+) {
+    use uqa_core::Value;
+    let directory = tempfile::tempdir().unwrap();
+    let engine = open(provider, &directory.path().join("ordered-cursor.db"));
+    engine
+        .sql(
+            "CREATE TABLE demand_rows (id int PRIMARY KEY, title text NOT NULL);
+         INSERT INTO demand_rows VALUES (4, 'd'), (2, 'b'), (1, 'a'), (3, 'c')",
+            &[],
+        )
+        .unwrap();
+    engine.sql("BEGIN", &[]).unwrap();
+    for sql in [
+        "DECLARE by_key SCROLL CURSOR FOR SELECT id, title, current_setting('TimeZone') AS zone FROM demand_rows ORDER BY id",
+        "DECLARE by_expression SCROLL CURSOR FOR SELECT id, title, current_setting('TimeZone') AS zone FROM demand_rows ORDER BY id + 1",
+        "DECLARE reversed NO SCROLL CURSOR FOR SELECT id, title, current_setting('TimeZone') AS zone FROM demand_rows WHERE id < 4 ORDER BY id DESC LIMIT 3",
+        "SET LOCAL TimeZone = 'America/New_York'",
+    ] {
+        engine.sql(sql, &[]).unwrap();
+    }
+    // PostgreSQL 18 sorts the expression once. A scan projects each row again when a later fetch reaches it.
+    let fetch = |sql: &str, keys: &[i64], zone: &str| {
+        let rows = engine.sql(sql, &[]).unwrap().rows;
+        assert_eq!(rows.len(), keys.len(), "{sql}");
+        for (row, key) in rows.iter().zip(keys) {
+            assert_eq!(row["id"], Value::Int(*key), "{sql}");
+            assert_eq!(row["zone"], Value::Str(zone.into()), "{sql}");
+        }
+    };
+    fetch("FETCH FORWARD 2 FROM by_key", &[1, 2], "America/New_York");
+    fetch(
+        "FETCH FORWARD 2 FROM by_expression",
+        &[1, 2],
+        "America/New_York",
+    );
+    fetch("FETCH FORWARD 1 FROM reversed", &[3], "America/New_York");
+    engine.sql("SET LOCAL TimeZone = 'UTC'", &[]).unwrap();
+    fetch("FETCH FORWARD 1 FROM by_key", &[3], "UTC");
+    fetch("FETCH BACKWARD 1 FROM by_key", &[2], "UTC");
+    fetch(
+        "FETCH FORWARD 1 FROM by_expression",
+        &[3],
+        "America/New_York",
+    );
+    fetch(
+        "FETCH BACKWARD 1 FROM by_expression",
+        &[2],
+        "America/New_York",
+    );
+    fetch("FETCH FORWARD 1 FROM reversed", &[2], "UTC");
+    engine.sql("ROLLBACK", &[]).unwrap();
+}
