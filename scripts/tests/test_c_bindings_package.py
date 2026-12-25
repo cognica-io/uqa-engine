@@ -285,9 +285,17 @@ class CPackageVerification(unittest.TestCase):
                 METADATA.msvc_pkg_config_libraries(flags)
 
     def test_cargo_metadata_and_logs_preserve_utf8_on_a_legacy_locale(self):
+        self.check_native_build("dev")
+
+    def test_qualification_reuses_the_installed_cargo_profile(self):
+        self.check_native_build("release")
+
+    def check_native_build(self, mode):
         with tempfile.TemporaryDirectory() as temporary:
             work = Path(temporary)
             prefix, build = work / "prefix", work / "build"
+            outputs = work / "outputs"
+            profile = BUILD.CARGO_PROFILES[mode]
             fixture(prefix, "x86_64-pc-windows-msvc")
             metadata = json.dumps({"target_directory": str(work / "Łibrary target"),
                                    "authors": ["Łucja"]}, ensure_ascii=False).encode("utf-8")
@@ -306,22 +314,29 @@ class CPackageVerification(unittest.TestCase):
 
             def run(command, **options):
                 if command[:2] == ["cargo", "rustc"]:
+                    self.assertEqual(command[command.index("--profile") + 1], profile)
                     data = build_log.decode(options.get("encoding", "cp1252")) if options.get("text") else build_log
                     return subprocess.CompletedProcess(command, 0, data)
                 if command[0] == sys.executable:
                     return original_run(command, **options)
                 self.assertEqual(command[0], "cmake")
+                if "-S" in command:
+                    directory = "debug" if mode == "dev" else profile
+                    archive = work / "Łibrary target" / "x86_64-pc-windows-msvc" / directory / "uqa.lib"
+                    self.assertIn(f"-DUQA_RUST_STATIC_LIBRARY={archive}", command)
                 return subprocess.CompletedProcess(command, 0)
 
             original_run = subprocess.run
             console = mock.Mock(buffer=io.BytesIO())
             arguments = ["build-c-bindings.py", "--target", "x86_64-pc-windows-msvc",
-                         "--prefix", str(prefix), "--build-directory", str(build)]
+                         "--profile", mode, "--prefix", str(prefix), "--build-directory", str(build)]
             with mock.patch.object(sys, "argv", arguments), mock.patch.object(sys, "stdout", console), \
+                    mock.patch.dict(os.environ, GITHUB_OUTPUT=str(outputs)), \
                     mock.patch.object(BUILD.subprocess, "check_output", side_effect=output), \
                     mock.patch.object(BUILD.subprocess, "run", side_effect=run), \
                     mock.patch.object(BUILD, "dynamic_dependencies", return_value=["KERNEL32.dll"]):
                 BUILD.main()
+            self.assertEqual(outputs.read_text().splitlines(), [f"cargo-profile={profile}"])
             self.assertEqual((build / "cargo-metadata.json").read_bytes(), metadata)
             self.assertEqual((build / "native-build.log").read_bytes(), build_log)
             self.assertEqual(console.buffer.getvalue(), build_log)
