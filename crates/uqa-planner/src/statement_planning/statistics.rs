@@ -245,15 +245,16 @@ impl crate::SourceStatistics for CatalogSourceStatistics<'_, '_> {
                 }
             };
         }
-        match self.context.catalog.storage_table(table) {
-            Ok(Some(_)) => {}
+        // Physical index declarations are keyed by the resolved table, including its schema.
+        let resolved = match self.context.catalog.resolved_table_name(table) {
+            Ok(Some(resolved)) => resolved,
             Ok(None) => return None,
             Err(error) => {
                 self.record_error(error);
                 return None;
             }
-        }
-        match self.context.retrieval.local_access(table, predicate) {
+        };
+        match self.context.retrieval.local_access(&resolved, predicate) {
             Ok(estimate) => estimate,
             Err(error) => {
                 self.record_error(error);

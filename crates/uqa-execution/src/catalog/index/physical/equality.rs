@@ -14,6 +14,7 @@ use uqa_sql::catalog::index::lookup::EqualityDomain;
 /// A complete unique tuple or its leading column. The complete SQL predicate is always rechecked.
 pub struct EqualityProbe {
     pub owner: CatalogObjectIdentity,
+    pub unique: bool,
     pub field: String,
     pub predicate: Predicate,
     pub tuple: Option<(ValueIndexKey, Predicate)>,
@@ -92,6 +93,7 @@ impl PhysicalIndexDefinitions {
                     rank,
                     EqualityProbe {
                         owner,
+                        unique,
                         field: field.to_owned(),
                         predicate: Predicate::Equals(leading.clone()),
                         tuple,

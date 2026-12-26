@@ -31,6 +31,41 @@ fn filter(field: impl Into<String>, value: Value) -> OperatorTree {
 }
 
 #[test]
+fn equality_costs_only_the_bound_key() {
+    let key = Predicate::Equals(Value::Int(7));
+    let probe = |field: &str, predicate: &Predicate| {
+        assert_eq!(field, "id");
+        assert_eq!(predicate, &key);
+        Ok(Some(15))
+    };
+    let catalog = IndexCatalog {
+        events: RefCell::default(),
+        rows: vec![index()].into(),
+        probe: Some(&probe),
+    };
+    for (unique, rows) in [(true, 1.0_f64), (false, 15.0)] {
+        let estimate = crate::retrieval_planning::estimate_equality_access(
+            &catalog, "docs", "id", &key, unique,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(estimate.output_rows.to_bits(), rows.to_bits());
+        let costs = crate::CostEstimator::default();
+        let expected = costs
+            .estimate_unary(crate::OperatorKind::IndexScan, rows)
+            .total()
+            + costs
+                .estimate_unary(crate::OperatorKind::Filter, rows)
+                .total();
+        assert_eq!(estimate.cost.to_bits(), expected.to_bits());
+    }
+    assert_eq!(
+        *catalog.events.borrow(),
+        ["row count", "cardinality", "row count"]
+    );
+}
+
+#[test]
 fn a_selected_index_costs_the_observed_postings_without_column_statistics() {
     for count in [0, 1, 7] {
         let probe = |_: &str, _: &Predicate| Ok(Some(count));

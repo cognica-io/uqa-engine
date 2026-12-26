@@ -475,6 +475,8 @@ A correlated invocation can substitute an unshadowed outer column with its typed
 
 For a scalar conjunction, every matching row must satisfy each direct conjunct. A complete unique key in declaration order can supply the candidate identities. If a required leading equality bounds a disjunction, its matches contain every possible result regardless of which branch succeeds. The scan checks the whole predicate on the visible candidates before ordering and limiting the result. An equality inside one branch cannot restrict the other branches. Scored retrieval keeps its original posting and payload operations.
 
+The cost estimate uses the selected equality. A complete unique key bounds the estimate at one row without reading the posting counts for its individual columns. A covered scan can project resident index values. When the column values are unavailable, the scan fetches only the selected rows and reports the heap fetches in `EXPLAIN ANALYZE`. Row locks require the stored rows.
+
 For `UPDATE` and `DELETE`, the read generation supplies the target identities before row effects begin. An equality with a joined input can restrict the target to the union of the source keys. Removing duplicate target identities preserves the original source rows and their order for qualification. The executor retains the statement snapshot, target order, subquery evaluation and lock rechecks. A volatile predicate or a target policy keeps qualification in the row loop.
 
 The optimizer chooses among three broad query access shapes inside one `UnifiedPlan` hierarchy:

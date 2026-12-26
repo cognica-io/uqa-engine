@@ -36,6 +36,22 @@ pub trait RelationRetrievalPlanner: Sync {
         table: &str,
         terms: &[OperatorTree],
     ) -> Result<Option<EqualityProbe>, SQLError>;
+    /// Costing and execution must select the same necessary equality before visiting individual posting lists.
+    fn selected_equality(
+        &self,
+        table: &str,
+        expression: &ScalarExpr,
+        tree: &OperatorTree,
+    ) -> Result<Option<EqualityProbe>, SQLError> {
+        let OperatorTree::Intersect(terms) = tree else {
+            return Ok(None);
+        };
+        if !tree.is_membership_only() || uqa_sql::semantics::contains_retrieval(expression) {
+            return Ok(None);
+        }
+        self.equality_probe(table, terms)
+    }
+
     fn accelerated_tree(
         &self,
         table: &str,
@@ -119,14 +135,9 @@ impl<'a> RetrievalQueryContext<'a> {
             return Ok(None);
         };
         let tree = tree_for_output(tree, output);
-        if let OperatorTree::Intersect(terms) = &tree {
-            if output != RetrievalOutput::Bitmap
-                && tree.is_membership_only()
-                && !uqa_sql::semantics::contains_retrieval(expression)
-            {
-                if let Some(probe) = self.planner.equality_probe(table, terms)? {
-                    return Ok(Some(AcceleratedAccess::Equality(probe)));
-                }
+        if output != RetrievalOutput::Bitmap {
+            if let Some(probe) = self.planner.selected_equality(table, expression, &tree)? {
+                return Ok(Some(AcceleratedAccess::Equality(probe)));
             }
         }
         Ok(self

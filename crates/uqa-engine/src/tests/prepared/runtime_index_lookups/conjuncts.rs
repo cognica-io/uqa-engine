@@ -34,6 +34,27 @@ fn index_counts(db: &Engine, index: &str) -> (i64, i64) {
     (*scans, *rows)
 }
 
+fn check_parts(db: &Engine, query: &str, keys: &[&str]) {
+    let result = db.sql(query, &[]).unwrap();
+    assert_eq!(result.rows.len(), keys.len() * 2, "{query}");
+    let mut actual = result
+        .rows
+        .iter()
+        .map(|row| {
+            let (Value::Str(id), Value::Int(part)) = (&row["id"], &row["part"]) else {
+                panic!("unexpected part {row:?}");
+            };
+            (id.as_str(), *part)
+        })
+        .collect::<Vec<_>>();
+    actual.sort_unstable();
+    let expected = keys
+        .iter()
+        .flat_map(|&key| [(key, 1), (key, 2)])
+        .collect::<Vec<_>>();
+    assert_eq!(actual, expected, "{query}");
+}
+
 fn text_lookups(db: &Engine) {
     let correlated = "SELECT p.id, (SELECT count(*) FROM parts c WHERE c.id=p.id) AS n FROM parents p ORDER BY p.id";
     let result = db.sql(correlated, &[]).unwrap();
@@ -53,28 +74,71 @@ fn text_lookups(db: &Engine) {
     let plan = explain(db, nested);
     assert!(scans(&plan).iter().sum::<f64>() <= 7.0, "{plan}");
     for query in [
-        "SELECT part FROM parts WHERE id = ANY(ARRAY['k7','k9'])",
-        "SELECT part FROM public.parts c WHERE c.id = ANY('{k7,k9}'::text[])",
-        "SELECT part FROM parts WHERE id = ANY(ARRAY['k9',NULL,'k7','k9']::text[])",
-        "SELECT part FROM parts WHERE id IN (SELECT unnest(ARRAY['k7','k9']))",
+        "SELECT id, part FROM parts WHERE id = ANY(ARRAY['k7','k9'])",
+        "SELECT id, part FROM public.parts c WHERE c.id = ANY('{k7,k9}'::text[])",
+        "SELECT id, part FROM parts WHERE id = ANY(ARRAY['k9',NULL,'k7','k9']::text[])",
+        "SELECT id, part FROM parts WHERE id IN (SELECT unnest(ARRAY['k7','k9']))",
         "EXECUTE part_keys(ARRAY['k7','k9'])",
     ] {
-        assert_eq!(db.sql(query, &[]).unwrap().rows.len(), 4, "{query}");
+        check_parts(db, query, &["k7", "k9"]);
         let plan = explain(db, query);
         assert_eq!(scans(&plan), [4.0], "{query} {plan}");
     }
-    for (argument, count) in [
-        ("ARRAY['k9']", 2),
-        ("ARRAY['k2','k2',NULL]", 2),
-        ("ARRAY[]::text[]", 0),
-        ("NULL", 0),
+    for (argument, keys) in [
+        ("ARRAY['k9']", &["k9"][..]),
+        ("ARRAY['k2','k2',NULL]", &["k2"][..]),
+        ("ARRAY[]::text[]", &[]),
+        ("NULL", &[]),
     ] {
         let query = format!("EXECUTE part_keys({argument})");
-        assert_eq!(db.sql(&query, &[]).unwrap().rows.len(), count, "{query}");
+        check_parts(db, &query, keys);
     }
     let nulls = db.sql("SELECT NULL::text = ANY(ARRAY[]::text[]) AS empty_set, 'missing'=ANY(ARRAY['k7',NULL]) AS unknown", &[]).unwrap();
     assert_eq!(nulls.rows[0]["empty_set"], Value::Bool(false));
     assert_eq!(nulls.rows[0]["unknown"], Value::Null);
+}
+
+fn tuple_projection(db: &Engine, projected: u64, fetched: u64) {
+    let held = || crate::tests::index_columns::held_fields(db, "packets");
+    let fields = held();
+    let resident = ["k", "kind"]
+        .iter()
+        .all(|field| fields.iter().any(|(name, _)| name == field));
+    assert_eq!(resident, projected == 1, "{fields:?}");
+    let covered = "SELECT k, kind FROM packets WHERE k='shared' AND kind='ok'";
+    let plan = explain(db, covered);
+    assert_eq!(plan["Plan"]["Node Type"], "Index Only Scan", "{plan}");
+    let observed = plan["Node Executions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node| node.get("Index-only Rows").is_some())
+        .unwrap_or_else(|| panic!("missing projection for {plan}"));
+    assert_eq!(observed["Index-only Rows"], projected, "{plan}");
+    assert_eq!(observed["Heap Fetches"], fetched, "{plan}");
+    if !resident {
+        assert_eq!(held(), fields, "projection must not load cold indexes");
+    }
+    let locked = explain(db, &format!("{covered} FOR UPDATE"));
+    assert_eq!(
+        locked["Plan"]["Plans"][0]["Node Type"], "Index Scan",
+        "{locked}"
+    );
+    assert!(
+        locked["Node Executions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|node| node.get("Index-only Rows").is_none()),
+        "{locked}"
+    );
+    for comparison in ["k=('shared' COLLATE folded)", "('shared' COLLATE folded)=k"] {
+        let query = format!("SELECT k FROM packets WHERE {comparison} AND kind='ok' ORDER BY k");
+        let result = db.sql(&query, &[]).unwrap();
+        assert_eq!(result.rows.len(), 2, "{query}");
+        assert_eq!(result.rows[0]["k"], Value::Str("SHARED".into()));
+        assert_eq!(result.rows[1]["k"], Value::Str("shared".into()));
+    }
 }
 
 fn conjuncts(db: &Engine) {
@@ -113,14 +177,16 @@ fn bounded_text_and_conjunct_access(#[case] provider: Provider) {
             CREATE TABLE packets(k text, kind text, body text, PRIMARY KEY(k,kind));
             INSERT INTO packets SELECT 'k'||i, 'ok', 'other' FROM generate_series(1,64) g(i);
             INSERT INTO packets SELECT 'shared', 'x'||i, 'other' FROM generate_series(1,64) g(i);
-            INSERT INTO packets VALUES ('shared','ok','match');
+            INSERT INTO packets VALUES ('shared','ok','match'),('SHARED','ok','folded');
+            CREATE COLLATION folded (provider=icu, locale='und-u-ks-level2', deterministic=false);
             CREATE TABLE samples(k text PRIMARY KEY, stream text, ts bigint, seq bigint);
             CREATE INDEX by_stream ON samples(stream,seq,k);
             INSERT INTO samples VALUES ('a','a',1,1),('b','a',2,2),('c','a',2,3),('d','a',2,4);
             INSERT INTO samples SELECT 'z'||i, 'b', 2, i FROM generate_series(1,128) g(i);
-            PREPARE part_keys(text[]) AS SELECT part FROM parts WHERE id=ANY($1)", &[]).unwrap();
+            PREPARE part_keys(text[]) AS SELECT id, part FROM parts WHERE id=ANY($1)", &[]).unwrap();
     text_lookups(&db);
     conjuncts(&db);
+    tuple_projection(&db, 1, 0);
     db.sql(
         "ANALYZE parts; ANALYZE packets; ANALYZE samples; SET plan_cache_mode=force_generic_plan",
         &[],
@@ -128,6 +194,7 @@ fn bounded_text_and_conjunct_access(#[case] provider: Provider) {
     .unwrap();
     text_lookups(&db);
     conjuncts(&db);
+    tuple_projection(&db, 1, 0);
     db.sql(
         "BEGIN; UPDATE packets SET kind='changed' WHERE k='shared' AND kind='ok'",
         &[],
@@ -150,4 +217,19 @@ fn bounded_text_and_conjunct_access(#[case] provider: Provider) {
         .is_empty());
     db.sql("ROLLBACK", &[]).unwrap();
     conjuncts(&db);
+    // Rollback retires the column projections. The tuple key still finds the one row.
+    tuple_projection(&db, 0, 1);
+    db.sql(
+        "CREATE SCHEMA shadow;
+            CREATE TABLE shadow.packets(k text, kind text);
+            SET search_path = shadow, public",
+        &[],
+    )
+    .unwrap();
+    let local = "SELECT k, kind FROM packets WHERE k='shared' AND kind='ok'";
+    let public = "SELECT k, kind FROM public.packets WHERE k='shared' AND kind='ok'";
+    assert!(db.sql(local, &[]).unwrap().rows.is_empty());
+    assert_eq!(db.sql(public, &[]).unwrap().rows.len(), 1);
+    assert_eq!(explain(&db, local)["Plan"]["Node Type"], "Seq Scan");
+    assert_eq!(explain(&db, public)["Plan"]["Index Name"], "packets_pkey");
 }

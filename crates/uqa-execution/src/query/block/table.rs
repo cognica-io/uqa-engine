@@ -420,7 +420,8 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
             ctes.recheck_docs_for_scan(origin_qualifier, storage_name)
         });
     // An access path that yields row identities needs the documents only for the projected fields. When the table's indexes hold all of them, the rows are projected from the index entries. A row-locking read and a pinned recheck read the current documents.
-    let index_only = (pending.is_some() || ordered.is_some())
+    let indexed_candidates = equality.is_some() && matches!(scored, ScoredInput::Candidates(_));
+    let index_only = (pending.is_some() || ordered.is_some() || indexed_candidates)
         && can_project_index(
             context.scans.tables,
             table,
