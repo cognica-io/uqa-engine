@@ -78,7 +78,17 @@ pub fn membership_operands(expression: &ScalarExpr) -> Option<MembershipOperands
         } => {
             let comparison = ArrayComparison::native(binding, args)?;
             let value = comparison.operand;
-            let items = match comparison.array {
+            // An analyzed array may carry its result collation after folding. The call owns the comparison collation. A bytewise set cannot represent a provider-specific or indeterminate equality.
+            if binding.input_collation.is_some_and(|selection| {
+                crate::catalog::collations::equality_key_collation(None, selection.oid()).is_some()
+            }) {
+                return None;
+            }
+            let array = match comparison.array {
+                ScalarExpr::Collated { expr, .. } => expr.as_ref(),
+                array => array,
+            };
+            let items = match array {
                 ScalarExpr::Array(items) => MembershipItems::Expressions(items),
                 ScalarExpr::Literal(Value::Array(array))
                 | ScalarExpr::TypedLiteral {
