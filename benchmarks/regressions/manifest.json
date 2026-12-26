@@ -59,6 +59,35 @@
       ]
     },
     {
+      "package": "uqa-engine",
+      "kind": "lib",
+      "test": "bounded_text_and_conjunct_access",
+      "cases": 4,
+      "source": "crates/uqa-engine/src/tests/prepared/runtime_index_lookups/conjuncts.rs",
+      "capability": "Bounded text, tuple and disjunctive lookups",
+      "workload": "Use a correlated count, nested EXISTS, text arrays, a composite primary key with frequent values in both columns, and a sort boundary with an unrelated stream. Repeat after ANALYZE and check a private key change and rollback.",
+      "invariant": "Correlated and array lookups scan only matching keys. The tuple needs one index entry. The sort boundary reads only the selected stream and preserves tie ordering.",
+      "case_names": [
+        "case_1_memory",
+        "case_2_sqlite_native",
+        "case_3_sqlite_kv",
+        "case_4_redb"
+      ]
+    },
+    {
+      "package": "uqa-engine",
+      "kind": "lib",
+      "test": "indexed_mutation_subqueries_do_not_enumerate_the_target",
+      "cases": 1,
+      "source": "crates/uqa-engine/src/tests/storage_consistency.rs",
+      "capability": "Selective target capture for UPDATE and DELETE",
+      "workload": "Change one or two rows among 257 targets with scalar subqueries and joined values. Include repeated source keys, a missing target, and a source-only predicate as a control.",
+      "invariant": "No indexed statement enumerates the target store. The source-only control qualifies every remaining row.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
       "package": "uqa-storage-sqlite",
       "kind": "lib",
       "test": "an_appended_commit_replaces_only_the_chunks_it_published",

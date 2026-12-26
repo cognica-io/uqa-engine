@@ -471,6 +471,12 @@ A definition changes metadata and supplies no row transformation or optimizer re
 
 ## Access path selection
 
+A correlated invocation can substitute an unshadowed outer column with its typed value and implicit collation when both support the same physical comparison. SQL can borrow a folded array for native membership when the selected comparison admits ordinary equality. A cast or a collation that requires a provider still controls the comparison.
+
+For a scalar conjunction, every matching row must satisfy each direct conjunct. A complete unique key in declaration order can supply the candidate identities. If a required leading equality bounds a disjunction, its matches contain every possible result regardless of which branch succeeds. The scan checks the whole predicate on the visible candidates before ordering and limiting the result. An equality inside one branch cannot restrict the other branches. Scored retrieval keeps its original posting and payload operations.
+
+For `UPDATE` and `DELETE`, the read generation supplies the target identities before row effects begin. An equality with a joined input can restrict the target to the union of the source keys. Removing duplicate target identities preserves the original source rows and their order for qualification. The executor retains the statement snapshot, target order, subquery evaluation and lock rechecks. A volatile predicate or a target policy keeps qualification in the row loop.
+
 The optimizer chooses among three broad query access shapes inside one `UnifiedPlan` hierarchy:
 
 | Shape | Use |
