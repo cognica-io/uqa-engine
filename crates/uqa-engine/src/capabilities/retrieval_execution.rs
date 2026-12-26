@@ -88,7 +88,7 @@ impl uqa_execution::query::block::context::RelationRetrieval for Engine {
         predicate: Option<&ScalarExpr>,
         params: &[SQLParam],
         output: RetrievalOutput,
-    ) -> Result<Option<uqa_operators::OperatorTree>, SQLError> {
+    ) -> Result<Option<uqa_execution::operator_tree::query::AcceleratedAccess>, SQLError> {
         self.retrieval_query_context()
             .plan_accelerated(table, predicate, params, output)
     }

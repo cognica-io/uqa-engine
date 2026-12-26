@@ -121,35 +121,48 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
     };
     let ordered = ordered_read(context, stmt, bound_relation, table_snapshot, params, ctes)?;
     let mut traversal = IndexTraversal::Membership;
-    let optimised: Option<crate::query::scored_input::ScoredEntriesProducer<'_>> =
-        if ordered.is_some() || !block.access.uses_operator_tree() {
-            None
-        } else if let (Some(top_k), Some(ScalarExpr::Func { name, args, .. })) =
-            (score_top_k, stmt.r#where.as_ref())
-        {
-            Some(Box::new(move || {
-                retrieval
-                    .function(
-                        table,
-                        reference_name,
-                        name,
-                        args,
-                        params,
-                        RetrievalOutput::RankedScores(top_k),
-                    )
-                    .map(Into::into)
-            }))
-        } else if let Some(tree) =
-            retrieval.plan_accelerated(table, predicate.as_ref(), params, output)?
-        {
-            if let Some(access) = DirectIndex::selected(&tree) {
-                traversal =
-                    access.traversal(context, stmt, params, ctes, schema, table_snapshot)?;
+    let mut equality = None;
+    let optimised: Option<crate::query::scored_input::ScoredEntriesProducer<'_>> = if ordered
+        .is_some()
+        || !block.access.uses_operator_tree()
+    {
+        None
+    } else if let (Some(top_k), Some(ScalarExpr::Func { name, args, .. })) =
+        (score_top_k, stmt.r#where.as_ref())
+    {
+        Some(Box::new(move || {
+            retrieval
+                .function(
+                    table,
+                    reference_name,
+                    name,
+                    args,
+                    params,
+                    RetrievalOutput::RankedScores(top_k),
+                )
+                .map(Into::into)
+        }))
+    } else if let Some(tree) =
+        retrieval.plan_accelerated(table, predicate.as_ref(), params, output)?
+    {
+        use crate::operator_tree::query::AcceleratedAccess;
+        match tree {
+            AcceleratedAccess::Equality(probe) => {
+                traversal = IndexTraversal::Point;
+                equality = Some(probe);
+                None
             }
-            Some(retrieval.accelerated_entries(table, reference_name, tree, params, output))
-        } else {
-            None
-        };
+            AcceleratedAccess::Tree(tree) => {
+                if let Some(access) = DirectIndex::selected(&tree) {
+                    traversal =
+                        access.traversal(context, stmt, params, ctes, schema, table_snapshot)?;
+                }
+                Some(retrieval.accelerated_entries(table, reference_name, tree, params, output))
+            }
+        }
+    } else {
+        None
+    };
     let mut pending = optimised;
     let (mut scored, mut physical_filter) = if ordered.is_some() {
         // The ordered interval supplies candidates. The complete predicate still filters them before the slice counts a row.
@@ -235,22 +248,16 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
         physical_filter.as_ref(),
     )?;
 
-    if let Some(facet_fields) = facet_projection_fields(&stmt.projections)? {
-        let execution = FacetExecution {
-            fields: &facet_fields,
-            source_schema,
-            params,
-            ctes,
-            output_mode,
-        };
-        return build_facet_output(
-            context,
-            table,
-            scored,
-            pending,
-            physical_filter.take(),
-            execution,
-        );
+    let facets = facet_projection_fields(&stmt.projections)?;
+    if let Some(fields) = &facets {
+        if let Some(field) = fields.iter().find(|field| {
+            !table_snapshot
+                .columns
+                .iter()
+                .any(|column| column.name == **field)
+        }) {
+            return Err(SQLError::UnknownColumn(field.clone()));
+        }
     }
 
     let table_state = context.scans.tables.table(table)?;
@@ -329,7 +336,7 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
     }
     if allow_candidates && matches!(scored, ScoredInput::All) {
         if let Some(filter) = physical_filter.as_ref() {
-            if let Some(identities) = (crate::query::index_candidates::IndexCandidates {
+            let candidates = crate::query::index_candidates::IndexCandidates {
                 reads: context.scans.tables,
                 table,
                 columns: &table_snapshot.columns,
@@ -338,9 +345,12 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
                 command_visible: ctes.reads_command_overlay(),
                 cancellation: &context.scans.runtime.cancellation_token(),
                 bytes: context.scans.runtime.work_mem_bytes()?,
-            })
-            .select(filter)?
-            {
+            };
+            let selected = match &equality {
+                Some(probe) => candidates.probe(probe)?,
+                None => candidates.select(filter)?,
+            };
+            if let Some(identities) = selected {
                 access = identities.source.clone();
                 let changes = overlay()?;
                 scored = ScoredInput::Candidates(identities.into_heap_order(
@@ -404,7 +414,8 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
             ctes.recheck_docs_for_scan(origin_qualifier, storage_name)
         });
     // An access path that yields row identities needs the documents only for the projected fields. When the table's indexes hold all of them, the rows are projected from the index entries. A row-locking read and a pinned recheck read the current documents.
-    let index_only = (pending.is_some() || ordered.is_some())
+    let indexed_candidates = equality.is_some() && matches!(scored, ScoredInput::Candidates(_));
+    let index_only = (pending.is_some() || ordered.is_some() || indexed_candidates)
         && can_project_index(
             context.scans.tables,
             table,
@@ -467,11 +478,29 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
             recheck_pins,
         )
     };
-    let source = if index_only {
-        diagnostics.observe_index_projection(build)?
+    let scan = if facets.is_some() {
+        "Facet Scan"
     } else {
-        diagnostics.observe(build(None)?, crate::query::diagnostics::RELATION_SCAN)?
+        crate::query::diagnostics::RELATION_SCAN
     };
+    let source = if index_only {
+        diagnostics.observe_index_projection(scan, build)?
+    } else {
+        diagnostics.observe(build(None)?, scan)?
+    };
+    if let Some(fields) = &facets {
+        return build_facet_output(
+            context,
+            source,
+            physical_filter,
+            FacetExecution {
+                fields,
+                params,
+                ctes,
+                output_mode,
+            },
+        );
+    }
     let (source, columns) = crate::physical::construction::OperatorBuild::run(source, |source| {
         expand_from_star_columns(
             projection_columns(&stmt.projections),

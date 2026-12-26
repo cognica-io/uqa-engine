@@ -116,7 +116,7 @@ pub trait RelationRetrieval: Sync {
         predicate: Option<&ScalarExpr>,
         params: &[SQLParam],
         output: RetrievalOutput,
-    ) -> Result<Option<uqa_operators::OperatorTree>, SQLError>;
+    ) -> Result<Option<crate::operator_tree::query::AcceleratedAccess>, SQLError>;
     fn accelerated_entries<'a>(
         &'a self,
         table: &'a str,

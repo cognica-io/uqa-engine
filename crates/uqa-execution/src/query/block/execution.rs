@@ -14,6 +14,7 @@ use super::{
     QueryOutput, QueryOutputMode, SQLError, SQLParam, ScalarExpr, SingleRelation, SourceContext,
     SourcePlan,
 };
+use crate::operator_tree::query::AcceleratedAccess;
 use crate::query::binding::sources::{
     prepare_query_block, validate_block_set_contexts, QueryBlockRewrites, SourceBindings,
 };
@@ -672,7 +673,11 @@ fn selected_access<S: Clone + Send + Sync + 'static>(
                 table,
                 stmt.r#where.as_ref(),
                 params,
-                RetrievalOutput::CompleteScores,
+                if matches!(stmt.access, AccessPathPlan::Bitmap) {
+                    RetrievalOutput::Bitmap
+                } else {
+                    RetrievalOutput::CompleteScores
+                },
             )?
         } else {
             None
@@ -680,18 +685,29 @@ fn selected_access<S: Clone + Send + Sync + 'static>(
         let Some(tree) = &tree else {
             return Ok(Some(ScanAccess::Sequential));
         };
-        let Some(access) = table::DirectIndex::selected(tree) else {
-            return Ok(None);
-        };
-        let traversal = access.traversal(context, stmt, params, ctes, schema, local.definition)?;
-        let ordered = traversal == table::IndexTraversal::Ordered
-            && table::identities_follow_keys(table_state.as_ref())?;
-        (
-            access.key,
-            ordered,
-            crate::PhysicalScanDirection::default(),
-            None,
-        )
+        match tree {
+            AcceleratedAccess::Equality(probe) => (
+                crate::query::table_read::ScanIndex::Owner(probe.owner),
+                false,
+                crate::PhysicalScanDirection::default(),
+                stmt.r#where.as_ref(),
+            ),
+            AcceleratedAccess::Tree(tree) => {
+                let Some(access) = table::DirectIndex::selected(tree) else {
+                    return Ok(None);
+                };
+                let traversal =
+                    access.traversal(context, stmt, params, ctes, schema, local.definition)?;
+                let ordered = traversal == table::IndexTraversal::Ordered
+                    && table::identities_follow_keys(table_state.as_ref())?;
+                (
+                    access.key,
+                    ordered,
+                    crate::PhysicalScanDirection::default(),
+                    None,
+                )
+            }
+        }
     };
     let (fields, _) = table::read_projection(context, stmt, bound, ctes, local.definition, filter)?;
     let Some(index) = reads.index_projection(table, local.definition, key, &fields, control)?

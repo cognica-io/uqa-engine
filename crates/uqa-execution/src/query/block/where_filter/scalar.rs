@@ -8,6 +8,7 @@
 
 use super::{CTEScope, DocId, SQLError, SQLParam, ScalarExpr, SourceContext};
 use crate::physical::physical_exec_error;
+use crate::query::index_candidates::{IndexCandidates, ScalarCandidates};
 use crate::{Filter, PhysicalOperator, PhysicalRowIteratorScan};
 use std::collections::BTreeSet;
 
@@ -74,33 +75,21 @@ pub(super) fn visit<S: Clone + Send + Sync + 'static>(
     let ordered = |ids: crate::query::SelectedIds| {
         ids.into_heap_order(source.as_ref(), Some(&changes), bytes)
     };
-    let candidates = if let Some((keys, access)) = crate::query::key_candidates::key_selection(
-        filter,
+    let selected = IndexCandidates {
+        reads: context.scans.tables,
+        table,
+        columns: &definitions,
+        visible: &str::to_owned,
         params,
-        crate::query::key_candidates::IdentityColumns::new(
-            &definitions,
-            source.maps_integer_keys(),
-            |name| name,
-        ),
-    ) {
-        let keys =
-            crate::query::SelectedIds::from_sorted(keys, bytes, cancellation)?.with_source(access);
-        Some(rows::Candidates::Keys(ordered(keys)?.cursor()))
-    } else {
-        crate::query::index_candidates::IndexCandidates {
-            reads: context.scans.tables,
-            table,
-            columns: &definitions,
-            visible: &str::to_owned,
-            params,
-            command_visible: ctes.reads_command_overlay(),
-            cancellation,
-            bytes,
-        }
-        .select(filter)?
-        .map(ordered)
-        .transpose()?
-        .map(|ids| rows::Candidates::Index(ids.cursor()))
+        command_visible: ctes.reads_command_overlay(),
+        cancellation,
+        bytes,
+    }
+    .target_ids(filter, source.maps_integer_keys())?;
+    let candidates = match selected {
+        Some(ScalarCandidates::Keys(ids)) => Some(rows::Candidates::Keys(ordered(ids)?.cursor())),
+        Some(ScalarCandidates::Index(ids)) => Some(rows::Candidates::Index(ordered(ids)?.cursor())),
+        None => None,
     };
     let rows = rows::ScalarRows::new(
         context, table, qualifier, source, &columns, projected, metadata, table_oid, candidates,

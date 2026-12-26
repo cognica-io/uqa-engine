@@ -15,6 +15,9 @@ use crate::physical::physical_exec_error;
 use crate::query::document_changes::{DocumentChanges, VisibleDocumentIds};
 use crate::{Batch, PhysicalRow, RowSchema, SharedSpill, SpillBuffer};
 
+mod targets;
+pub(super) use targets::TargetSelection;
+
 const ID_PAGE_SIZE: usize = 128;
 // Provider decode scratch and the visible-page merge have a fixed bound independent of relation size.
 const ID_PAGE_MEMORY: usize = 64 * 1024;

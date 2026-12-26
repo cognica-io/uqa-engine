@@ -57,13 +57,7 @@ pub(super) fn parameterized_access(
             .raw();
     if let Some(candidate_rows) = index_rows(predicate, &stats, &fields, statistics, table)? {
         output_rows = output_rows.min(candidate_rows);
-        let index_cost = costs
-            .estimate_unary(OperatorKind::IndexScan, candidate_rows)
-            .total()
-            + costs
-                .estimate_unary(OperatorKind::Filter, candidate_rows)
-                .total();
-        cost = cost.min(index_cost);
+        cost = cost.min(costs.indexed_filter_cost(candidate_rows));
     }
     Ok(Some(LocalAccessEstimate {
         output_rows,

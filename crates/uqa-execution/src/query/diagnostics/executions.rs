@@ -39,7 +39,7 @@ pub(super) struct Executions {
 #[derive(Clone, Copy)]
 pub(super) enum ExecutionKind {
     Operator(&'static str),
-    IndexProjection,
+    IndexProjection(&'static str),
 }
 
 impl From<&'static str> for ExecutionKind {
@@ -114,8 +114,8 @@ impl Executions {
         if !self.nodes.contains_key(&id) {
             let (kind, projection) = match kind {
                 ExecutionKind::Operator(label) => (label, None),
-                ExecutionKind::IndexProjection => {
-                    (RELATION_SCAN, Some(IndexProjectionMetrics::default()))
+                ExecutionKind::IndexProjection(label) => {
+                    (label, Some(IndexProjectionMetrics::default()))
                 }
             };
             self.nodes.insert(

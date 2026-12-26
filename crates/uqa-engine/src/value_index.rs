@@ -107,9 +107,20 @@ impl crate::Engine {
         visit: &mut dyn FnMut(DocId) -> Result<(), SQLError>,
     ) -> Result<bool, SQLError> {
         let state = self.require_table(table)?;
+        self.visit_value_index_key_state(table, &state, field, predicate, visit)
+    }
+
+    pub(crate) fn visit_value_index_key_state(
+        &self,
+        table: &str,
+        state: &std::sync::Arc<TableState>,
+        field: &ValueIndexKey,
+        predicate: &Predicate,
+        visit: &mut dyn FnMut(DocId) -> Result<(), SQLError>,
+    ) -> Result<bool, SQLError> {
         if !state.value_indexes.read().contains_key(field) {
             let selected = self
-                .value_index_probe_backend(table, &state, field)
+                .value_index_probe_backend(table, state, field)
                 .map_err(|error| {
                     uqa_execution::storage_errors::storage_error(
                         "select stored value index",
@@ -125,7 +136,7 @@ impl crate::Engine {
             }
         }
         Ok(self
-            .read_value_index_state(table, &state, field, |index| {
+            .read_value_index_state(table, state, field, |index| {
                 Ok(index
                     .visit_key_candidates_with_catalog(
                         predicate,

@@ -422,6 +422,7 @@ mod function_statistics;
 mod graph_path_indexes;
 mod index_bindings;
 mod index_build_order;
+mod indexed_mutations;
 mod json_members;
 mod json_path;
 mod json_records;

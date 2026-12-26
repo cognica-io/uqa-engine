@@ -31,7 +31,105 @@ pub(crate) struct IndexCandidates<'a> {
     pub bytes: usize,
 }
 
+/// A document address can name an absent row. An index hit must name a stored row.
+pub(crate) enum ScalarCandidates {
+    Keys(SelectedIds),
+    Index(SelectedIds),
+}
+
+pub(crate) fn column_position(expr: &ScalarExpr, schema: &crate::RowSchema) -> Option<usize> {
+    match expr {
+        ScalarExpr::QualifiedColumn { qualifier, column } => {
+            schema.qualified_position(qualifier, column.as_str())
+        }
+        ScalarExpr::Column(column) => schema.unqualified_position(column.as_str()),
+        _ => None,
+    }
+}
+
+pub(crate) fn column_domain(
+    schema: &crate::RowSchema,
+    position: usize,
+) -> Option<uqa_sql::catalog::index::lookup::EqualityDomain> {
+    uqa_sql::catalog::index::lookup::EqualityDomain::of(
+        schema.column_type(position)?,
+        schema.column_collation(position),
+    )
+}
+
+pub(crate) fn column_equality(
+    qualifier: &str,
+    column: &str,
+    value: &uqa_core::Value,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<uqa_sql::plan::OwnedScalarExpr, SQLError> {
+    use uqa_sql::plan::OwnedScalarExpr;
+    let field = OwnedScalarExpr::column(
+        control.copy_text(column)?,
+        Some(control.copy_text(qualifier)?),
+        control,
+    )?;
+    let key = OwnedScalarExpr::literal(control.copy_value(value)?, control)?;
+    Ok(OwnedScalarExpr::binary(
+        uqa_sql::ast::BinaryOp::Equal,
+        field,
+        key,
+        control,
+    )?)
+}
+
 impl IndexCandidates<'_> {
+    /// Mutation targets use stored names. A mapped integer primary key can supply identities without opening an accelerator.
+    pub(crate) fn target_ids(
+        &self,
+        filter: &ScalarExpr,
+        maps_integer_keys: bool,
+    ) -> Result<Option<ScalarCandidates>, SQLError> {
+        use super::key_candidates::{key_selection, IdentityColumns};
+        if let Some((keys, source)) = key_selection(
+            filter,
+            self.params,
+            IdentityColumns::new(self.columns, maps_integer_keys, |name| name),
+        ) {
+            let ids =
+                SelectedIds::from_sorted(keys, self.bytes, self.cancellation)?.with_source(source);
+            return Ok(Some(ScalarCandidates::Keys(ids)));
+        }
+        Ok(self.select(filter)?.map(ScalarCandidates::Index))
+    }
+
+    pub(crate) fn probe(
+        &self,
+        probe: &crate::catalog::index::physical::EqualityProbe,
+    ) -> Result<Option<SelectedIds>, SQLError> {
+        // A private version may have changed any component. The column reader reconciles its cached matches and masks before the full predicate runs.
+        if probe.tuple.is_some()
+            && !(self.command_visible
+                && self
+                    .reads
+                    .command_overlay_changes(self.table)?
+                    .as_ref()
+                    .is_some_and(crate::query::document_changes::DocumentChanges::has_changes))
+        {
+            let mut accepted = false;
+            let ids = SelectedIds::capture_visit(self.bytes, self.cancellation, |visit| {
+                accepted = self.reads.visit_unique_tuple(self.table, probe, visit)?;
+                Ok(())
+            })?;
+            if accepted {
+                return Ok(Some(ids.with_source(
+                    crate::cumulative::access::ScanSource::index(probe.owner),
+                )));
+            }
+            if !ids.is_empty() {
+                return Err(SQLError::Internal(
+                    "declined tuple lookup returned candidates".into(),
+                ));
+            }
+        }
+        capture::capture(self, &probe.field, &probe.predicate)
+    }
+
     pub(crate) fn select(&self, filter: &ScalarExpr) -> Result<Option<SelectedIds>, SQLError> {
         self.select_with(filter, &|tree| self.select_tree(tree))
     }

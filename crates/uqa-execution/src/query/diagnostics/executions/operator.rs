@@ -36,12 +36,13 @@ impl QueryDiagnostics {
     /// reader and its operator report to the same invocation and execution ID.
     pub(crate) fn observe_index_projection<'a>(
         &'a self,
+        scan: &'static str,
         build: impl FnOnce(
             Option<super::IndexProjection>,
         ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError>,
     ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
         let instance = self.instance(
-            super::ExecutionKind::IndexProjection,
+            super::ExecutionKind::IndexProjection(scan),
             size_of::<ObservedOperator<'_>>(),
         )?;
         let input = build(instance.as_ref().map(Instance::index_projection))?;

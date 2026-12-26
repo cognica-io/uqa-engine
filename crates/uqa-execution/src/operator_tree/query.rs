@@ -22,8 +22,36 @@ use uqa_core::ScoredEntry;
 use uqa_operators::OperatorTree;
 use uqa_sql::{SQLError, SQLParam, ScalarExpr};
 
+use crate::catalog::index::physical::EqualityProbe;
+
+pub enum AcceleratedAccess {
+    Tree(OperatorTree),
+    Equality(EqualityProbe),
+}
+
 /// Planner-owned access selection and physical text limits.
 pub trait RelationRetrievalPlanner: Sync {
+    fn equality_probe(
+        &self,
+        table: &str,
+        terms: &[OperatorTree],
+    ) -> Result<Option<EqualityProbe>, SQLError>;
+    /// Costing and execution must select the same necessary equality before visiting individual posting lists.
+    fn selected_equality(
+        &self,
+        table: &str,
+        expression: &ScalarExpr,
+        tree: &OperatorTree,
+    ) -> Result<Option<EqualityProbe>, SQLError> {
+        let OperatorTree::Intersect(terms) = tree else {
+            return Ok(None);
+        };
+        if !tree.is_membership_only() || uqa_sql::semantics::contains_retrieval(expression) {
+            return Ok(None);
+        }
+        self.equality_probe(table, terms)
+    }
+
     fn accelerated_tree(
         &self,
         table: &str,
@@ -99,7 +127,7 @@ impl<'a> RetrievalQueryContext<'a> {
         where_expr: Option<&ScalarExpr>,
         params: &[SQLParam],
         output: RetrievalOutput,
-    ) -> Result<Option<OperatorTree>, SQLError> {
+    ) -> Result<Option<AcceleratedAccess>, SQLError> {
         let Some(expression) = where_expr else {
             return Ok(None);
         };
@@ -107,7 +135,15 @@ impl<'a> RetrievalQueryContext<'a> {
             return Ok(None);
         };
         let tree = tree_for_output(tree, output);
-        self.planner.accelerated_tree(table, expression, tree)
+        if output != RetrievalOutput::Bitmap {
+            if let Some(probe) = self.planner.selected_equality(table, expression, &tree)? {
+                return Ok(Some(AcceleratedAccess::Equality(probe)));
+            }
+        }
+        Ok(self
+            .planner
+            .accelerated_tree(table, expression, tree)?
+            .map(AcceleratedAccess::Tree))
     }
 
     /// Defer execution of the exact tree selected by `plan_accelerated`.

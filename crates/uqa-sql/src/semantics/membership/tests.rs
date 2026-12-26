@@ -68,12 +68,22 @@ fn retained_membership_borrows_resident_arrays_without_reading_or_copying() {
             let ScalarExpr::Func { args, .. } = &mut expression else {
                 panic!("analyzed membership");
             };
-            args[1] = ScalarExpr::RetainedLiteral(RetainedScalarLiteral::new(
+            let literal = ScalarExpr::RetainedLiteral(RetainedScalarLiteral::new(
                 RetainedConstantValue::new(source, 0),
                 None,
                 None,
                 None,
             ));
+            args[1] = ScalarExpr::Collated {
+                expr: Box::new(literal),
+                ty: crate::ColumnType::Array(Box::new(crate::ColumnType::Text)),
+                collation: crate::ir::ResultCollation::new(
+                    crate::catalog::collations::derivation::Derivation::Implicit(
+                        crate::catalog::collations::DEFAULT_COLLATION_OID,
+                    ),
+                    0,
+                ),
+            };
             let allocation = allocation_counter::measure(|| {
                 let operands = membership_operands(&expression);
                 if !visible || nested || (empty && negated) {
@@ -92,4 +102,18 @@ fn retained_membership_borrows_resident_arrays_without_reading_or_copying() {
             assert_eq!(allocation.bytes_current, 0);
         }
     }
+}
+
+#[test]
+fn a_membership_key_cannot_discard_an_indeterminate_comparison() {
+    let mut expression = analyzed(false);
+    let ScalarExpr::Func {
+        binding: Some(binding),
+        ..
+    } = &mut expression
+    else {
+        panic!("analyzed membership");
+    };
+    binding.input_collation = Some(crate::catalog::collations::CollationSelection::INDETERMINATE);
+    assert!(membership_operands(&expression).is_none());
 }

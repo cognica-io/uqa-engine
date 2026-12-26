@@ -48,6 +48,9 @@ UQA Engine 0.8.5 adds deferrable keys, partition key collations and scan details
 
 ### Fixed
 
+- Correlated subqueries and `= ANY` can use indexed text keys. `EXPLAIN` resolves unqualified relations inside nested subqueries using the statement's namespace. [#1722](https://github.com/cognica-io/uqa-engine/issues/1722) [#1730](https://github.com/cognica-io/uqa-engine/issues/1730)
+- A full composite key can locate a row directly even when its individual columns have many duplicates. A required equality can bound both branches of an `OR` in a pagination filter. [#1728](https://github.com/cognica-io/uqa-engine/issues/1728) [#1729](https://github.com/cognica-io/uqa-engine/issues/1729)
+- `UPDATE` and `DELETE` can use indexed target keys with subqueries, `FROM` and `USING`. [#1727](https://github.com/cognica-io/uqa-engine/issues/1727)
 - Keyset queries can stop an ordered index scan once enough rows pass the filter for `OFFSET` and `LIMIT`. Cursors can also read in index order and evaluate output expressions at each `FETCH`, including after a session time zone change. When a sort is necessary, volatile and expensive output expressions independent of the sort run on demand. [#1716](https://github.com/cognica-io/uqa-engine/issues/1716)
 - Direct vector writes survive composite attribute changes and renames or drops of unrelated columns.
 - Altering a composite type preserves the stored row's position and tuple metadata. Index lookups use the updated fields, including after a full or incremental restore.

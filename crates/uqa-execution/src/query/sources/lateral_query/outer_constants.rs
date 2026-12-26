@@ -10,6 +10,7 @@ use super::{CTEScope, SQLError, SourceContext};
 use crate::{OwnedPhysicalRow, RowSchema};
 use uqa_sql::{
     ast::ColumnType,
+    catalog::index::lookup::EqualityDomain,
     plan::OwnedScalarExpr,
     plan::{source_projection::QualifierFilters, QueryBlockPlan},
     ScalarExpr,
@@ -116,7 +117,7 @@ fn bind(
                 control.copy_value(value)?,
                 ty.catalog_name_with_control(control)?,
                 Some(ty.clone_with_control(control)?),
-                None,
+                outer_row.schema.inherited_column_collation(position),
                 None,
                 control,
             )?;
@@ -156,34 +157,35 @@ fn outer_constant<'a>(
         }
         _ => return None,
     };
-    if !comparable_as_literal(ty) {
+    if !comparable_as_literal(ty, outer.column_collation(position)) {
         return None;
     }
     Some((position, ty))
 }
 
-/// Builtin types without a collation or catalog descriptor, whose literal compares exactly as the column value it replaces.
-const fn comparable_as_literal(ty: &ColumnType) -> bool {
-    matches!(
-        ty,
-        ColumnType::SmallInteger
-            | ColumnType::Integer
-            | ColumnType::BigInteger
-            | ColumnType::Oid
-            | ColumnType::Boolean
-            | ColumnType::Real
-            | ColumnType::DoublePrecision
-            | ColumnType::Numeric { .. }
-            | ColumnType::Date
-            | ColumnType::Time
-            | ColumnType::TimePrecision(_)
-            | ColumnType::Timestamp
-            | ColumnType::TimestampPrecision(_)
-            | ColumnType::TimestampTz
-            | ColumnType::TimestampTzPrecision(_)
-            | ColumnType::Interval
-            | ColumnType::Uuid
-    )
+/// The current value must compare as the outer column, including its implicit collation. Keep provider-specific text in the overlaid row.
+fn comparable_as_literal(ty: &ColumnType, collation: Option<u32>) -> bool {
+    EqualityDomain::of(ty, collation) == Some(EqualityDomain::Text)
+        || matches!(
+            ty,
+            ColumnType::SmallInteger
+                | ColumnType::Integer
+                | ColumnType::BigInteger
+                | ColumnType::Oid
+                | ColumnType::Boolean
+                | ColumnType::Real
+                | ColumnType::DoublePrecision
+                | ColumnType::Numeric { .. }
+                | ColumnType::Date
+                | ColumnType::Time
+                | ColumnType::TimePrecision(_)
+                | ColumnType::Timestamp
+                | ColumnType::TimestampPrecision(_)
+                | ColumnType::TimestampTz
+                | ColumnType::TimestampTzPrecision(_)
+                | ColumnType::Interval
+                | ColumnType::Uuid
+        )
 }
 
 #[cfg(test)]

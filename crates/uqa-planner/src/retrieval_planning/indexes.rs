@@ -14,6 +14,29 @@ use uqa_operators::OperatorTree;
 use uqa_sql::catalog::access_methods::{stored_index_method, BTREE};
 use uqa_sql::SQLError;
 
+/// Estimate only the selected equality. A complete unique key needs at most one candidate, independently of the cardinality of each component. A leading key restricts every branch of the residual disjunction.
+pub fn estimate_equality_access(
+    catalog: &dyn RetrievalPlanningCatalog,
+    table: &str,
+    field: &str,
+    predicate: &uqa_core::Predicate,
+    unique: bool,
+) -> PlanningResult<Option<crate::LocalAccessEstimate>> {
+    let candidates = if unique {
+        1
+    } else if let Some(rows) = catalog.value_index_cardinality(table, field, predicate)? {
+        rows
+    } else {
+        return Ok(None);
+    };
+    let output_rows = (candidates as f64).min(catalog.table_doc_count(table)? as f64);
+    Ok(Some(crate::LocalAccessEstimate {
+        output_rows,
+        cost: CostEstimator::default().indexed_filter_cost(output_rows),
+        paradigm: crate::AccessParadigm::Relational,
+    }))
+}
+
 pub(super) fn index_candidates(
     catalog: &dyn RetrievalPlanningCatalog,
     table: &str,

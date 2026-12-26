@@ -532,7 +532,11 @@ impl<'a> ScanExpressions<'a> {
         source: ScanSource<'_>,
         verbose: bool,
     ) -> Self {
-        let deparser = indented_deparser(Some(output), catalog, resolution, false);
+        // An executable scan can still have subqueries in the statement's lookup mode. Only stored definitions always have canonical source names.
+        let deparser = Deparser {
+            bound: resolution.clone(),
+            ..indented_deparser(Some(output), catalog, resolution, false)
+        };
         let scope = Scope {
             columns: sources::source_scope_columns(
                 Some(source.canonical.to_owned()),
