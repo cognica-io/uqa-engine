@@ -66,7 +66,7 @@
       "source": "crates/uqa-engine/src/tests/prepared/runtime_index_lookups/conjuncts.rs",
       "capability": "Bounded text, tuple and disjunctive lookups",
       "workload": "Use a correlated count, nested EXISTS, text arrays, a composite primary key with frequent values in both columns, and a sort boundary with an unrelated stream. Repeat after ANALYZE and check a private key change and rollback.",
-      "invariant": "Correlated and array lookups scan only matching keys. The tuple needs one index entry. Covered reads project the resident columns. After rollback a cold read fetches one row and leaves the column indexes cold. The sort boundary reads only the selected stream and preserves tie ordering.",
+      "invariant": "Correlated and array lookups scan only matching keys. The tuple needs one index entry for either a regular projection or facet aggregation. Covered reads project the resident columns. After rollback a cold read fetches one row and leaves the column indexes cold. The sort boundary reads only the selected stream and preserves tie ordering.",
       "case_names": [
         "case_1_memory",
         "case_2_sqlite_native",

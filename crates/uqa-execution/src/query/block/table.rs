@@ -248,22 +248,16 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
         physical_filter.as_ref(),
     )?;
 
-    if let Some(facet_fields) = facet_projection_fields(&stmt.projections)? {
-        let execution = FacetExecution {
-            fields: &facet_fields,
-            source_schema,
-            params,
-            ctes,
-            output_mode,
-        };
-        return build_facet_output(
-            context,
-            table,
-            scored,
-            pending,
-            physical_filter.take(),
-            execution,
-        );
+    let facets = facet_projection_fields(&stmt.projections)?;
+    if let Some(fields) = &facets {
+        if let Some(field) = fields.iter().find(|field| {
+            !table_snapshot
+                .columns
+                .iter()
+                .any(|column| column.name == **field)
+        }) {
+            return Err(SQLError::UnknownColumn(field.clone()));
+        }
     }
 
     let table_state = context.scans.tables.table(table)?;
@@ -484,11 +478,29 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
             recheck_pins,
         )
     };
-    let source = if index_only {
-        diagnostics.observe_index_projection(build)?
+    let scan = if facets.is_some() {
+        "Facet Scan"
     } else {
-        diagnostics.observe(build(None)?, crate::query::diagnostics::RELATION_SCAN)?
+        crate::query::diagnostics::RELATION_SCAN
     };
+    let source = if index_only {
+        diagnostics.observe_index_projection(scan, build)?
+    } else {
+        diagnostics.observe(build(None)?, scan)?
+    };
+    if let Some(fields) = &facets {
+        return build_facet_output(
+            context,
+            source,
+            physical_filter,
+            FacetExecution {
+                fields,
+                params,
+                ctes,
+                output_mode,
+            },
+        );
+    }
     let (source, columns) = crate::physical::construction::OperatorBuild::run(source, |source| {
         expand_from_star_columns(
             projection_columns(&stmt.projections),

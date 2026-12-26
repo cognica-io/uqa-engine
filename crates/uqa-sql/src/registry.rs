@@ -201,6 +201,20 @@ pub fn lookup(name: &str) -> Option<FunctionKind> {
     }
 }
 
+/// Resolve a call left to the operator registry. A selected SQL routine already owns its dispatch, even if it shares a registry name.
+#[must_use]
+pub fn operator_call(expr: &crate::ScalarExpr) -> Option<FunctionKind> {
+    let crate::ScalarExpr::Func {
+        name,
+        binding: None,
+        ..
+    } = expr
+    else {
+        return None;
+    };
+    lookup(&crate::semantics::builtin_function_dispatch_name(name))
+}
+
 pub fn is_registered(name: &str) -> bool {
     lookup(name).is_some()
 }

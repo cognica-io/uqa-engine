@@ -141,6 +141,27 @@ fn tuple_projection(db: &Engine, projected: u64, fetched: u64) {
     }
 }
 
+fn facet_lookup(db: &Engine) {
+    let query = "SELECT uqa_facets(kind) FROM packets WHERE k='shared' AND kind='ok'";
+    let before = index_counts(db, "packets_pkey");
+    let result = db.sql(query, &[]).unwrap();
+    assert_eq!(result.rows.len(), 1);
+    assert_eq!(result.rows[0]["facet_value"], Value::Str("ok".into()));
+    assert_eq!(result.rows[0]["facet_count"], Value::Int(1));
+    let after = index_counts(db, "packets_pkey");
+    assert_eq!((after.0 - before.0, after.1 - before.1), (1, 1));
+    let plan = explain(db, query);
+    let scan = plan["Node Executions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node| node["Node Type"] == "Facet Scan")
+        .unwrap_or_else(|| panic!("{plan}"));
+    assert_eq!(scan["Actual Rows"].as_f64(), Some(1.0), "{plan}");
+    let rejected = db.sql(&format!("{query} AND body='other'"), &[]).unwrap();
+    assert!(rejected.rows.is_empty());
+}
+
 fn conjuncts(db: &Engine) {
     let query = "SELECT body FROM packets p WHERE p.kind='ok' AND 'shared'=p.k";
     let before = index_counts(db, "packets_pkey");
@@ -149,6 +170,7 @@ fn conjuncts(db: &Engine) {
     assert_eq!(result.rows[0]["body"], Value::Str("match".into()));
     let after = index_counts(db, "packets_pkey");
     assert_eq!((after.0 - before.0, after.1 - before.1), (1, 1));
+    facet_lookup(db);
     let page = "SELECT k FROM samples WHERE (ts<2 OR (ts=2 AND k>'c')) AND stream='a' ORDER BY ts DESC,k ASC LIMIT 2";
     let unrelated = index_counts(db, "samples_pkey");
     let stream = index_counts(db, "by_stream");
@@ -232,4 +254,23 @@ fn bounded_text_and_conjunct_access(#[case] provider: Provider) {
     assert_eq!(db.sql(public, &[]).unwrap().rows.len(), 1);
     assert_eq!(explain(&db, local)["Plan"]["Node Type"], "Seq Scan");
     assert_eq!(explain(&db, public)["Plan"]["Index Name"], "packets_pkey");
+    db.sql(
+        "CREATE FUNCTION shadow.uqa_facets(text) RETURNS text LANGUAGE SQL AS 'SELECT upper($1)'",
+        &[],
+    )
+    .unwrap();
+    for name in ["shadow.uqa_facets", "uqa_facets"] {
+        let query = format!(
+            "SELECT {name}(kind) AS value FROM public.packets WHERE k='shared' AND kind='ok'"
+        );
+        let result = db.sql(&query, &[]).unwrap();
+        assert_eq!(result.rows[0]["value"], Value::Str("OK".into()));
+    }
+    let builtin = db
+        .sql(
+            "SELECT pg_catalog.uqa_facets(kind) FROM public.packets WHERE k='shared' AND kind='ok'",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(builtin.rows[0]["facet_count"], Value::Int(1));
 }

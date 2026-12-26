@@ -9,7 +9,7 @@
 use super::{
     expect_column_name, physical_work_mem_bytes, CTEScope, ComputePlan, ProjectionPlan,
     QueryBlockPlan, QueryOutput, QueryOutputMode, QueryRows, SQLError, SQLParam, ScalarExpr,
-    ScoredDocumentSource, ScoredInput, SourceContext, Value, SCORE_COLUMN,
+    SourceContext, Value, SCORE_COLUMN,
 };
 
 pub fn facet_projection_fields(
@@ -21,19 +21,21 @@ pub fn facet_projection_fields(
     let ScalarExpr::Func { name, args, .. } = &projections[0].expr else {
         return Ok(None);
     };
-    if !name.eq_ignore_ascii_case("uqa_facets") {
+    if uqa_sql::registry::operator_call(&projections[0].expr)
+        != Some(uqa_sql::registry::FunctionKind::UQAFacets)
+    {
         return Ok(None);
     }
     let mut fields = Vec::with_capacity(args.len());
+    let label = format!("{name}.field");
     for arg in args {
-        fields.push(expect_column_name(arg, "uqa_facets.field")?);
+        fields.push(expect_column_name(arg, &label)?);
     }
     Ok(Some(fields))
 }
 
 pub struct FacetExecution<'a, S: Clone> {
     pub(super) fields: &'a [String],
-    pub(super) source_schema: Vec<String>,
     pub(super) params: &'a [SQLParam],
     pub(super) ctes: &'a CTEScope<S>,
     pub(super) output_mode: QueryOutputMode<'a>,
@@ -45,9 +47,7 @@ pub struct FacetExecution<'a, S: Clone> {
 )]
 pub fn build_facet_output<'a, S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'a, S>,
-    table: &str,
-    scored: ScoredInput,
-    pending: Option<crate::query::scored_input::ScoredEntriesProducer<'_>>,
+    source: Box<dyn crate::PhysicalOperator + '_>,
     predicate: Option<ScalarExpr>,
     execution: FacetExecution<'a, S>,
 ) -> Result<QueryOutput, SQLError> {
@@ -57,52 +57,16 @@ pub fn build_facet_output<'a, S: Clone + Send + Sync + 'static>(
     };
 
     let include_field = execution.fields.len() > 1;
-    let table_state = context.scans.tables.table(table)?;
-    let table_columns = table_state
-        .column_definitions()
-        .iter()
-        .map(|column| column.name.clone())
-        .collect::<std::collections::BTreeSet<_>>();
-    if let Some(field) = execution
-        .fields
-        .iter()
-        .find(|field| !table_columns.contains(field.as_str()))
-    {
-        return Err(SQLError::UnknownColumn(field.clone()));
-    }
-    let source = ScoredDocumentSource::new(
-        table,
-        table_state,
-        scored,
-        execution.source_schema,
-        None,
-        None,
-    )
-    .with_scan_batch_bytes(context.scans.runtime.work_mem_bytes()?)
-    .with_serializable_read(context.scans.tables.serializable_read(table)?)
-    .with_table_oid(crate::catalog::projection::table_relation_oid(
-        &context.catalog,
-        table,
-    )?);
-    let source = crate::query::scored_input::defer_entries(
-        source,
-        pending,
-        crate::query::scored_input::DeferredOrder::Retrieval(None),
-        None,
-    )?;
-    let mut source = context
-        .scans
-        .runtime
-        .diagnostics
-        .observe(source, "Facet Scan")?;
-    if let Some(predicate) = predicate {
+    let source: Box<dyn PhysicalOperator + '_> = if let Some(predicate) = predicate {
         let (input, evaluator) = crate::physical::construction::OperatorBuild::run(source, |_| {
             context
                 .relational
                 .evaluator(execution.params, execution.ctes)
         })?;
-        source = Box::new(Filter::with_evaluator(input, predicate, evaluator));
-    }
+        Box::new(Filter::with_evaluator(input, predicate, evaluator))
+    } else {
+        source
+    };
 
     let facet_columns = if include_field {
         vec!["facet_field".into(), "facet_value".into()]
@@ -216,18 +180,12 @@ pub fn order_by_references_field(stmt: &QueryBlockPlan) -> bool {
     })
 }
 
-/// Collect bare column names referenced by an ORDER BY expression.
-/// Returns `false` (ineligible) when the expression contains anything
-/// that cannot be resolved against a stored document alone: function
-/// calls, subqueries, window calls, `*`, or a bare literal (which
-/// `PostgreSQL` would treat as an output-ordinal reference).
+/// Only the plain text retrieval operators can provide a score-limited candidate stream.
 pub fn score_limited_text_filter(expr: Option<&ScalarExpr>) -> bool {
-    let Some(ScalarExpr::Func { name, .. }) = expr else {
-        return false;
-    };
+    use uqa_sql::registry::{operator_call, FunctionKind};
     matches!(
-        name.to_ascii_lowercase().as_str(),
-        "text_match" | "bayesian_match"
+        expr.and_then(operator_call),
+        Some(FunctionKind::TextMatch | FunctionKind::BayesianMatch)
     )
 }
 
