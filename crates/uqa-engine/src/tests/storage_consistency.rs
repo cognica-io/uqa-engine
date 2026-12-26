@@ -294,6 +294,49 @@ impl DocumentStore for PortalSnapshotProbeStore {
 }
 
 #[test]
+fn indexed_mutation_subqueries_do_not_enumerate_the_target() {
+    use std::sync::atomic::Ordering;
+    let engine = Engine::new();
+    engine.drive_statistics_manually();
+    engine
+        .sql(
+            "CREATE TABLE item(id text PRIMARY KEY, body text);
+         INSERT INTO item SELECT 'k'||i, 'initial' FROM generate_series(1,257) AS g(i);
+         SELECT body FROM item WHERE id='k5'",
+            &[],
+        )
+        .unwrap();
+    let probe = PortalSnapshotProbeStore::from_table(&engine, "item");
+    let enumerations = Arc::clone(&probe.doc_id_calls);
+    let reads = Arc::clone(&probe.row_reads);
+    *engine
+        .table("item")
+        .unwrap()
+        .unwrap()
+        .document_store
+        .write() = uqa_storage::StorageHandle::new(Box::new(probe));
+    for (query, expected) in [
+        ("UPDATE item SET body=body WHERE id='k5' AND EXISTS(SELECT 1)", 1),
+        ("UPDATE item SET body=body WHERE (SELECT TRUE) AND id='k5'", 1),
+        ("UPDATE item SET body=(SELECT 'y') WHERE id='k5'", 1),
+        ("UPDATE item AS i SET body=v.b FROM (VALUES ('k5','y')) AS v(k,b) WHERE i.id=v.k", 1),
+        ("UPDATE item AS i SET body=v.b FROM (VALUES ('k3','a'), ('k5','b'), ('k3','a'), (NULL,'c')) AS v(k,b) WHERE v.k=i.id", 2),
+        ("DELETE FROM item WHERE id='none' AND EXISTS(SELECT 1)", 0),
+        ("DELETE FROM item AS i USING (VALUES ('k3'),('k5')) AS v(k) WHERE i.id=v.k AND (SELECT TRUE)", 2),
+    ] {
+        let before = reads.load(Ordering::Relaxed);
+        let result = engine.sql(&format!("{query} RETURNING id"), &[]).unwrap_or_else(|err| panic!("{query} {err}"));
+        assert_eq!(result.rows.len(), expected, "{query}");
+        assert_eq!(enumerations.load(Ordering::Relaxed), 0, "{query}");
+        assert!(reads.load(Ordering::Relaxed) - before < 257, "{query}");
+    }
+    // The source's key alone cannot identify any particular target.
+    let all = engine.sql("UPDATE item AS i SET body='verified' FROM (VALUES ('k1')) AS v(id) WHERE v.id='k1' RETURNING i.id", &[]).unwrap();
+    assert_eq!(all.rows.len(), 255);
+    assert!(enumerations.load(Ordering::Relaxed) > 0);
+}
+
+#[test]
 fn parameter_expression_index_probes_do_not_enumerate_the_document_store() {
     use std::sync::atomic::Ordering;
     let engine = Engine::new();

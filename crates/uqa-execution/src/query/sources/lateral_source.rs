@@ -11,6 +11,7 @@ use super::{
     validate_table_function_column_definition_with_control, CTEScope, SQLError, SQLParam,
     ScalarExpr, SourceContext, SourcePlan, TableFunctionCall,
 };
+use crate::query::index_candidates::{column_domain as domain, column_position as position};
 use uqa_sql::expr::RowLookup;
 use uqa_sql::semantics::TableFunctionAnalysis;
 
@@ -105,13 +106,6 @@ impl IndexKey {
         let field = right.public_name(inner_column).ok_or_else(|| {
             SQLError::Internal("index join key is outside its table descriptor".into())
         })?;
-        let position = |expr: &ScalarExpr, schema: &crate::RowSchema| match expr {
-            ScalarExpr::QualifiedColumn { qualifier, column } => {
-                schema.qualified_position(qualifier, column.as_str())
-            }
-            ScalarExpr::Column(column) => schema.unqualified_position(column.as_str()),
-            _ => None,
-        };
         let mut outer_position = None;
         uqa_sql::semantics::visit_filter_parts_with_control(on, control, &mut |term| {
             if let ScalarExpr::Binary {
@@ -123,14 +117,6 @@ impl IndexKey {
                 for (outer, inner) in [(lhs, rhs), (rhs, lhs)] {
                     if position(inner, right) == Some(inner_column) {
                         if let Some(slot) = position(outer, left) {
-                            let domain = |schema: &crate::RowSchema, position| {
-                                schema.column_type(position).and_then(|ty| {
-                                    uqa_sql::catalog::index::lookup::EqualityDomain::of(
-                                        ty,
-                                        schema.column_collation(position),
-                                    )
-                                })
-                            };
                             if domain(left, slot)
                                 .is_some_and(|outer| Some(outer) == domain(right, inner_column))
                             {
@@ -159,14 +145,12 @@ impl IndexKey {
         value: &uqa_core::Value,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<uqa_sql::plan::source_projection::QualifierFilters, SQLError> {
-        use uqa_sql::plan::OwnedScalarExpr;
-        let field = OwnedScalarExpr::column(
-            control.copy_text(&self.column)?,
-            Some(control.copy_text(&self.qualifier)?),
+        let equality = crate::query::index_candidates::column_equality(
+            &self.qualifier,
+            &self.column,
+            value,
             control,
         )?;
-        let key = OwnedScalarExpr::literal(control.copy_value(value)?, control)?;
-        let equality = OwnedScalarExpr::binary(uqa_sql::ast::BinaryOp::Equal, field, key, control)?;
         let mut filters = uqa_sql::plan::source_projection::QualifierFilters::new();
         filters.push_owned(&self.qualifier, equality, control)?;
         Ok(filters)
