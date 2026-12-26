@@ -184,7 +184,7 @@ impl QueryTableAccess for Engine {
                 relation = selected;
                 ScanIndex::Catalog(&relation.name)
             }
-            ScanIndex::Field(field) => ScanIndex::Field(field),
+            ScanIndex::Field(_) | ScanIndex::Owner(_) => index,
         };
         let declarations = self.physical_index_definitions().map_err(|error| {
             uqa_execution::storage_errors::storage_error("resolve index scan", &error)
@@ -216,6 +216,27 @@ impl uqa_execution::query::indexed_filter::QueryIndexRead for Engine {
         descending: bool,
     ) -> Result<Option<uqa_execution::query::indexed_filter::OrderedIndexRead>, SQLError> {
         self.ordered_column_read(table, field, predicate, descending)
+    }
+
+    fn visit_unique_tuple(
+        &self,
+        table: &str,
+        probe: &uqa_execution::catalog::index::physical::EqualityProbe,
+        visit: &mut dyn FnMut(uqa_core::DocId) -> Result<(), SQLError>,
+    ) -> Result<bool, SQLError> {
+        let Some((key, predicate)) = &probe.tuple else {
+            return Ok(false);
+        };
+        let state = self.require_query_table(table)?;
+        if let Some(read) = self.serializable_table_read(table)? {
+            // Serializable writes publish column ranges. The leading range covers absent tuples as well as hits.
+            read.observe_column_index(
+                &state.columns.snapshot(),
+                &uqa_storage::ValueIndexKey::Column(probe.field.clone()),
+                &probe.predicate,
+            )?;
+        }
+        self.visit_value_index_key_state(table, &state, key, predicate, visit)
     }
 
     fn visit_value_index(

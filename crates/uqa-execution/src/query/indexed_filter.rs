@@ -37,6 +37,16 @@ pub trait QueryIndexRead: Sync {
         Ok(None)
     }
 
+    /// Visit the complete unique tuple on the query generation. A declined probe has emitted no identities.
+    fn visit_unique_tuple(
+        &self,
+        _table: &str,
+        _probe: &crate::catalog::index::physical::EqualityProbe,
+        _visit: &mut dyn FnMut(uqa_core::DocId) -> Result<(), SQLError>,
+    ) -> Result<bool, SQLError> {
+        Ok(false)
+    }
+
     /// Probe stored values and record the original serializable predicate observation.
     fn value_index_scan(
         &self,

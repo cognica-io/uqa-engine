@@ -115,6 +115,7 @@ pub struct IndexProjection {
 /// uses the same physical owner as cumulative access accounting.
 #[derive(Clone, Copy)]
 pub enum ScanIndex<'a> {
+    Owner(uqa_core::catalog_identity::CatalogObjectIdentity),
     Catalog(&'a str),
     Field(&'a str),
 }

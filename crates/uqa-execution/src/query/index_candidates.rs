@@ -98,6 +98,38 @@ impl IndexCandidates<'_> {
         Ok(self.select(filter)?.map(ScalarCandidates::Index))
     }
 
+    pub(crate) fn probe(
+        &self,
+        probe: &crate::catalog::index::physical::EqualityProbe,
+    ) -> Result<Option<SelectedIds>, SQLError> {
+        // A private version may have changed any component. The column reader reconciles its cached matches and masks before the full predicate runs.
+        if probe.tuple.is_some()
+            && !(self.command_visible
+                && self
+                    .reads
+                    .command_overlay_changes(self.table)?
+                    .as_ref()
+                    .is_some_and(crate::query::document_changes::DocumentChanges::has_changes))
+        {
+            let mut accepted = false;
+            let ids = SelectedIds::capture_visit(self.bytes, self.cancellation, |visit| {
+                accepted = self.reads.visit_unique_tuple(self.table, probe, visit)?;
+                Ok(())
+            })?;
+            if accepted {
+                return Ok(Some(ids.with_source(
+                    crate::cumulative::access::ScanSource::index(probe.owner),
+                )));
+            }
+            if !ids.is_empty() {
+                return Err(SQLError::Internal(
+                    "declined tuple lookup returned candidates".into(),
+                ));
+            }
+        }
+        capture::capture(self, &probe.field, &probe.predicate)
+    }
+
     pub(crate) fn select(&self, filter: &ScalarExpr) -> Result<Option<SelectedIds>, SQLError> {
         self.select_with(filter, &|tree| self.select_tree(tree))
     }

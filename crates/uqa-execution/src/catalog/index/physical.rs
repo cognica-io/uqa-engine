@@ -381,6 +381,9 @@ impl PhysicalIndexDefinitions {
         let columns = &definition.columns;
         control.check()?;
         let selected = match key {
+            ScanIndex::Owner(owner) => self
+                .local_indexes(table)
+                .find(|binding| binding.index.scan_owner(definition.object_id) == Some(owner)),
             ScanIndex::Catalog(name) => self.local_indexes(table).find(|binding| {
                 binding.index.name == name
                     && binding.index.scan_owner(definition.object_id).is_some()
@@ -741,6 +744,8 @@ fn index_tuple(
 }
 
 pub mod build;
+mod equality;
+pub use equality::EqualityProbe;
 mod capture;
 
 mod comparison;
