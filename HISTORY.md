@@ -6,10 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-26
+
+UQA Engine 0.8.5 adds deferrable keys, partition key collations and scan details in `EXPLAIN`. Ordered queries can stop an index scan once they have enough matching rows. Rust applications that use only `uqa-client` no longer compile the SQL parser or analyzer. Native SQLite upgrades its storage mapping on first open. Read the [upgrade guide](https://github.com/cognica-io/uqa-engine/blob/v0.8.5/docs/manual/reference/10-upgrading.md#085) before opening an existing database.
+
 ### Added
 
 - `ANALYZE` records physical order correlation and its ordering operator for table columns and index expressions. The statistics survive reopening and full or incremental restore.
-
 - `EXPLAIN` identifies sequential, index, index-only and bitmap scans for direct table reads, including the selected relation, index and condition. `EXPLAIN ANALYZE` shows how many rows an index-only reader served from index entries and how many required fetching the underlying row.
 - Partition keys accept `COLLATE` on columns and expressions. Range comparisons, list membership, hash routing and unique index checks use the selected collation after reopening and restoring a database.
 - `PRIMARY KEY` and `UNIQUE` support `DEFERRABLE` and `INITIALLY DEFERRED`. Key swaps can complete in one statement, and `SET CONSTRAINTS` can postpone or force transaction checks.
@@ -32,16 +35,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 
 - Rust applications that use only `uqa-client` no longer build the SQL compiler or PostgreSQL parser. The embedded engine and HTTP client share SQL parameters, result types and the asynchronous interface through `uqa-sql-types`. The `uqa_client` and `uqa_sql` imports for these types and the HTTP wire format are unchanged. SQL compiler users can import `uqa_sql::ExpressionTypeName` for `from_expression_type_name_with_control` and `uqa_sql::SetColumnCollation` for `common_column_collation`.
-
 - `TRUNCATE` on native SQLite switches to an empty heap and keeps index definitions without deleting each committed row and index entry. Catalog reads and backups exclude the detached generation while older snapshots retain it. Database vacuum reclaims the detached storage once those snapshots release it.
-
 - Workspace release builds optimize the SQL engine, planner, executor, storage and core libraries for throughput. Other packages keep their existing optimization settings.
 - In-memory scans reuse the field layout across a page when all rows share it. Grouping on two short text columns can encode both values directly from the projected row.
 - SQL comparisons can read scalar values directly from a prepared column or a resident constant. Joins and correlated subqueries build fewer copies of column lookup metadata.
 - Rust callers constructing a raw `PartitionSpec` initialize `collations` with an empty vector. Analyzed keys retain their collation OIDs in ordinal order. Implementations of `unique_index_keys` return both the key definitions and the index column order for inherited unique indexes.
-
 - Rust callers constructing `TableKeyConstraint` or `ForeignKey` directly set `partition_copy` to false for local declarations. The catalog image records the origin of copied keys across detach and restore.
-
 - Rust `FunctionCallSyntax` adds `Normalize`, `IsNormalized`, `Position`, `Overlay`, `TrimBoth`, `TrimLeading`, `TrimTrailing`, `Substring`, `SimilarSubstring`, `TimeZone`, `Overlaps`, `CollationFor` and `SystemUser`. Exhaustive matches must cover these forms.
 - The Rust variant `FunctionValueBinding::SQLValue` carries a `SQLValueExpression`. Exhaustive matches on function value bindings need an arm for this variant.
 - Rust `ColumnType` and `OperandType` now use `JSON` and `JSONB`. The dispatch variant for sorting a JSON array is `ArraySortJSON`. The JSON extraction variants are `JSONExtractPath` and `JSONExtract`. The function declaration type is `JSONExtractPathFunction`. The serialized dispatch tags are unchanged.
@@ -57,9 +56,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Catalog deletions lock parent tables before their descendants in the same order as statistics collection, preventing a deadlock when dropping a collation used by a partition key.
 - Distinct rows, grouped outputs, window peers, set operations and recursive queries use the selected collation. Conflicts identify both collations by their current catalog names.
 - Concurrent transactions can rename different constraint indexes on one table independently. A conflicting relation name reports a duplicate name after the competing transaction commits.
-
 - A partition can supply an existing UNIQUE index for a primary key added to its parent. The child keeps its constraint name and kind. `pg_constraint` and `pg_depend` link each partition key and foreign key to its direct parent.
-
 - `ALTER COLUMN TYPE` reports dependent views, rules, triggers, policies, SQL routines and generated columns before rewriting data. Collation changes rebind CHECK constraints and index expressions and reject conflicting existing rows atomically.
 - Triggered commands reject conflicting schema changes on tables in use by the running statement, including data-modifying common table expressions and cascaded truncations.
 - Trigger `WHEN` and rule `WHERE` conditions resolve whole rows and individual fields in their event scope. Table events expose the applicable row version attributes. Statement triggers skip false and NULL predicates, including on commands that affect no rows.
