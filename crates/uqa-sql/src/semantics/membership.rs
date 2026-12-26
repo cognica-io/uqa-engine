@@ -61,64 +61,91 @@ impl<'a> MembershipItems<'a> {
 /// Borrow an IN list or its analyzed scalar-array comparison without dropping conversions. Empty ALL arrays stay scalar because they also accept a NULL left operand.
 #[must_use]
 pub fn membership_operands(expression: &ScalarExpr) -> Option<MembershipOperands<'_>> {
-    match expression {
-        ScalarExpr::InList {
-            expr,
-            list,
-            negated,
-        } => Some(MembershipOperands {
+    membership_operands_with_params(expression, &[])
+}
+
+/// A generic plan can select membership access without retaining the keys of any invocation.
+#[must_use]
+pub fn parameter_membership_operand(expression: &ScalarExpr) -> Option<&ScalarExpr> {
+    let comparison = native_membership(expression)?;
+    matches!(comparison.array, ScalarExpr::Param(_)).then_some(comparison.operand)
+}
+
+fn native_membership(expression: &ScalarExpr) -> Option<ArrayComparison<'_>> {
+    let ScalarExpr::Func {
+        binding: Some(binding),
+        args,
+        ..
+    } = expression
+    else {
+        return None;
+    };
+    let mut comparison = ArrayComparison::native(binding, args)?;
+    if !matches!(
+        (comparison.quantifier, comparison.operator),
+        (Quantifier::Any, ComparisonOperator::Equal)
+            | (Quantifier::All, ComparisonOperator::NotEqual)
+    ) {
+        return None;
+    }
+    // Folding can leave the array's result collation around a literal. The call owns equality. Keep casts and comparisons requiring a provider or a collation diagnostic in the evaluator.
+    if binding.input_collation.is_some_and(|selection| {
+        crate::catalog::collations::equality_key_collation(None, selection.oid()).is_some()
+    }) {
+        return None;
+    }
+    if let ScalarExpr::Collated { expr, .. } = comparison.array {
+        comparison.array = expr;
+    }
+    Some(comparison)
+}
+
+/// Borrow a plain array parameter from this invocation. Deferred errors and NULL arrays remain scalar.
+#[must_use]
+pub fn membership_operands_with_params<'a>(
+    expression: &'a ScalarExpr,
+    params: &'a [crate::SQLParam],
+) -> Option<MembershipOperands<'a>> {
+    if let ScalarExpr::InList {
+        expr,
+        list,
+        negated,
+    } = expression
+    {
+        return Some(MembershipOperands {
             value: expr,
             items: MembershipItems::Expressions(list),
             negated: *negated,
-        }),
-        ScalarExpr::Func {
-            binding: Some(binding),
-            args,
-            ..
-        } => {
-            let comparison = ArrayComparison::native(binding, args)?;
-            let value = comparison.operand;
-            // An analyzed array may carry its result collation after folding. The call owns the comparison collation. A bytewise set cannot represent a provider-specific or indeterminate equality.
-            if binding.input_collation.is_some_and(|selection| {
-                crate::catalog::collations::equality_key_collation(None, selection.oid()).is_some()
-            }) {
+        });
+    }
+    let comparison = native_membership(expression)?;
+    let items = match comparison.array {
+        ScalarExpr::Array(items) => MembershipItems::Expressions(items),
+        expr => {
+            let value = match expr {
+                ScalarExpr::Literal(value) | ScalarExpr::TypedLiteral { value, .. } => value,
+                ScalarExpr::RetainedLiteral(literal) => literal.value.resident_value()?,
+                ScalarExpr::Param(number) => params.get(number.checked_sub(1)?)?.scalar_value()?,
+                _ => return None,
+            };
+            let Value::Array(array) = value else {
+                return None;
+            };
+            if array.dimensions().len() > 1 {
                 return None;
             }
-            let array = match comparison.array {
-                ScalarExpr::Collated { expr, .. } => expr.as_ref(),
-                array => array,
-            };
-            let items = match array {
-                ScalarExpr::Array(items) => MembershipItems::Expressions(items),
-                ScalarExpr::Literal(Value::Array(array))
-                | ScalarExpr::TypedLiteral {
-                    value: Value::Array(array),
-                    ..
-                } if array.dimensions().len() <= 1 => MembershipItems::Constants(array.elements()),
-                ScalarExpr::RetainedLiteral(literal) => {
-                    let Some(Value::Array(array)) = literal.value.resident_value() else {
-                        return None;
-                    };
-                    if array.dimensions().len() > 1 {
-                        return None;
-                    }
-                    MembershipItems::Constants(array.elements())
-                }
-                _ => return None,
-            };
-            let negated = match (comparison.quantifier, comparison.operator) {
-                (Quantifier::Any, ComparisonOperator::Equal) => false,
-                (Quantifier::All, ComparisonOperator::NotEqual) if !items.is_empty() => true,
-                _ => return None,
-            };
-            Some(MembershipOperands {
-                value,
-                items,
-                negated,
-            })
+            MembershipItems::Constants(array.elements())
         }
-        _ => None,
+    };
+    let negated = comparison.quantifier == Quantifier::All;
+    if negated && items.is_empty() {
+        return None;
     }
+    Some(MembershipOperands {
+        value: comparison.operand,
+        items,
+        negated,
+    })
 }
 
 #[cfg(test)]
