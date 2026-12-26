@@ -1,8 +1,16 @@
 # Upgrading UQA Engine
 
-This page covers the next UQA Engine release and earlier releases. Use the guide paired with the version you install. [0.8.0 upgrade guide](https://github.com/cognica-io/uqa-engine/blob/v0.8.0/docs/manual/reference/10-upgrading.md)
+This page covers UQA Engine 0.8.5 and earlier releases. Use the guide paired with the version you install. [0.8.5 upgrade guide](https://github.com/cognica-io/uqa-engine/blob/v0.8.5/docs/manual/reference/10-upgrading.md)
 
-## Unreleased
+## 0.8.5
+
+Upgrade all applications that share a database together. Close every process and keep a consistent copy of the database files before opening them with 0.8.5. SQLite catalog schema 54 stores the root offset used by index entries. Native SQLite upgrades the mapping from version 24 to 26 to retain that offset and track heap generations after `TRUNCATE`. Active snapshots can keep the previous heap alive until they finish. Database vacuum can then reclaim its storage.
+
+Use the release that created a backup to restore it. After upgrading the database, take a full backup to start a new incremental chain.
+
+The Rust HTTP client and embedded engine now share `uqa-sql-types`. Existing imports of parameters, results and the asynchronous engine trait continue to work. Compiler callers using `from_expression_type_name_with_control` or `common_column_collation` should import `uqa_sql::ExpressionTypeName` or `uqa_sql::SetColumnCollation`, respectively. See the [release history](../../../HISTORY.md#085---2026-12-26) for changes to Rust enum variants and catalog structures.
+
+In Node.js, use `new Engine()` for an in-memory database and `Engine.open(path)` for a file. The constructor rejects paths and extra arguments with a `TypeError`.
 
 Existing HASH partition keys without stored collation identities keep hashing the base type's bytes, including for text domains with a nondeterministic collation. Existing rows stay in their original partitions and `pg_partitioned_table.partcollation` continues to report the declared type’s collation. Newly declared keys store the selected collation and hash its equality keys. To change an existing table to these semantics, recreate the partition hierarchy and insert the rows through its parent so each row reaches the corresponding partition.
 
