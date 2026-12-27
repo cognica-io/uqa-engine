@@ -56,6 +56,7 @@ impl SumState {
         Ok(())
     }
 
+    #[inline(never)]
     fn add_integer_to_decimal(&mut self, n: i64) -> Result<(), SQLError> {
         let next = DecimalValue::from_i64(n);
         self.decimal_sum = Some(
