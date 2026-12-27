@@ -41,6 +41,20 @@ fn check_image(value: &Statement) {
     assert_eq!(memory.used(), 0);
 }
 
+#[test]
+fn statement_images_distinguish_row_positions_from_array_subqueries() {
+    let mut statement = crate::compile("VALUES (ARRAY(SELECT 1))")
+        .unwrap()
+        .remove(0);
+    let Statement::Values { rows } = &mut statement else {
+        panic!("values statement")
+    };
+    assert!(matches!(rows[0][0], Expr::ArraySubquery(_)));
+    rows[0].insert(0, Expr::Position(0));
+    rows[0].push(Expr::Position(1));
+    check_image(&statement);
+}
+
 const QUERY_SOURCES: &[&str] = &[
         "SELECT t.a AS named, (SELECT 1) FROM t LEFT JOIN u USING (a) WHERE t.a > 0 ORDER BY named LIMIT 3 OFFSET 1 FOR UPDATE OF t",
         "SELECT sum(a) OVER w FROM t WINDOW w AS (PARTITION BY b ORDER BY a ROWS BETWEEN 2 PRECEDING AND 1 FOLLOWING)",
