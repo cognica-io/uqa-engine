@@ -73,6 +73,48 @@ fn nested_scalar_subqueries_keep_the_outer_binding_across_restores(#[case] provi
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_scalar_projection_keeps_its_selected_column_and_collation(#[case] provider: Provider) {
+    let (original, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(r#"CREATE TABLE readings(id integer PRIMARY KEY, label text COLLATE "C", display_label text COLLATE "C");
+                INSERT INTO readings VALUES (1, 'Alpha', 'Alpha'), (2, 'Écho', 'Echo'), (3, 'Retire', 'Retire');
+                CREATE VIEW selected_labels AS SELECT r.id, (SELECT (SELECT r.label)) AS label FROM readings AS r"#, &[]).unwrap();
+        },
+        |db| {
+            db.sql("UPDATE readings SET display_label = 'Ähre' WHERE id = 2;
+                DELETE FROM readings WHERE id = 3;
+                INSERT INTO readings VALUES (4, 'New', 'Zulu');
+                CREATE OR REPLACE VIEW selected_labels AS SELECT r.id, (SELECT (SELECT r.display_label)) AS label FROM readings AS r", &[]).unwrap();
+        },
+        |db| {
+            db.sql("SELECT id, label, ascii(lower(label)) AS first_code FROM selected_labels ORDER BY id", &[]).unwrap().rows
+        },
+    );
+    for (rows, expected) in [
+        (
+            original,
+            [(1, "Alpha", 97), (2, "Écho", 201), (3, "Retire", 114)],
+        ),
+        (
+            changed,
+            [(1, "Alpha", 97), (2, "Ähre", 196), (4, "Zulu", 122)],
+        ),
+    ] {
+        assert_eq!(rows.len(), expected.len());
+        for (row, (id, label, code)) in rows.iter().zip(expected) {
+            assert_eq!(row["id"], Value::Int(id));
+            assert_eq!(row["label"], Value::Str(label.into()));
+            assert_eq!(row["first_code"], Value::Int(code));
+        }
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_view_keeps_its_cte_definition(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,
