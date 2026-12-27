@@ -1,0 +1,232 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE dictionary_words(id integer PRIMARY KEY, source text COLLATE \"unicode\")",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "setup"
+    },
+    {
+      "sql": "INSERT INTO dictionary_words VALUES (0,'ไทยๆๆistanbul'), (1,'ไทยๆistanbul'), (2,'ລາວໆistanbul'), (3,'ខ្មែរៗistanbul'), (4,'မြန်မာꧦistanbul'), (5,'ไทยๆๆijssel'), (6,'カタカナカタカナカタカナカタカナカタカナー_istanbul'), (7,'ไทยๆไทยๆๆxyz'), (8,'𠮷ー_abc'), (9,'ไทยฯๆabc'), (10,'ไทยๆๆαΒγ'), (11,'กๆๆabc')",
+      "command_tags": [
+        "INSERT 0 12"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "seed"
+    },
+    {
+      "sql": "CREATE VIEW dictionary_titles AS SELECT id, initcap(source) AS title, initcap(source COLLATE \"tr-x-icu\") AS turkish, initcap(source COLLATE \"nl-x-icu\") AS dutch, initcap(source COLLATE \"th-x-icu\") AS thai, initcap(source COLLATE \"ja-x-icu\") AS japanese, initcap(source COLLATE \"pg_unicode_fast\") AS builtin, initcap(source COLLATE \"C\") AS ascii_title FROM dictionary_words",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "view"
+    },
+    {
+      "sql": "SELECT * FROM dictionary_titles ORDER BY id",
+      "command_tags": [
+        "SELECT 12"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "title",
+            "turkish",
+            "dutch",
+            "thai",
+            "japanese",
+            "builtin",
+            "ascii_title"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "0",
+              "ไทยๆๆIstanbul",
+              "ไทยๆๆİstanbul",
+              "ไทยๆๆIstanbul",
+              "ไทยๆๆIstanbul",
+              "ไทยๆๆIstanbul",
+              "ไทยๆๆistanbul",
+              "ไทยๆๆIstanbul"
+            ],
+            [
+              "1",
+              "ไทยๆistanbul",
+              "ไทยๆistanbul",
+              "ไทยๆistanbul",
+              "ไทยๆistanbul",
+              "ไทยๆistanbul",
+              "ไทยๆistanbul",
+              "ไทยๆIstanbul"
+            ],
+            [
+              "2",
+              "ລາວໆIstanbul",
+              "ລາວໆİstanbul",
+              "ລາວໆIstanbul",
+              "ລາວໆIstanbul",
+              "ລາວໆIstanbul",
+              "ລາວໆistanbul",
+              "ລາວໆIstanbul"
+            ],
+            [
+              "3",
+              "ខ្មែរៗIstanbul",
+              "ខ្មែរៗİstanbul",
+              "ខ្មែរៗIstanbul",
+              "ខ្មែរៗIstanbul",
+              "ខ្មែរៗIstanbul",
+              "ខ្មែរៗistanbul",
+              "ខ្មែរៗIstanbul"
+            ],
+            [
+              "4",
+              "မြန်မာꧦistanbul",
+              "မြန်မာꧦistanbul",
+              "မြန်မာꧦistanbul",
+              "မြန်မာꧦistanbul",
+              "မြန်မာꧦistanbul",
+              "မြန်မာꧦistanbul",
+              "မြန်မာꧦIstanbul"
+            ],
+            [
+              "5",
+              "ไทยๆๆIjssel",
+              "ไทยๆๆİjssel",
+              "ไทยๆๆIJssel",
+              "ไทยๆๆIjssel",
+              "ไทยๆๆIjssel",
+              "ไทยๆๆijssel",
+              "ไทยๆๆIjssel"
+            ],
+            [
+              "6",
+              "カタカナカタカナカタカナカタカナカタカナー_Istanbul",
+              "カタカナカタカナカタカナカタカナカタカナー_İstanbul",
+              "カタカナカタカナカタカナカタカナカタカナー_Istanbul",
+              "カタカナカタカナカタカナカタカナカタカナー_Istanbul",
+              "カタカナカタカナカタカナカタカナカタカナー_Istanbul",
+              "カタカナカタカナカタカナカタカナカタカナー_Istanbul",
+              "カタカナカタカナカタカナカタカナカタカナー_Istanbul"
+            ],
+            [
+              "7",
+              "ไทยๆไทยๆๆXyz",
+              "ไทยๆไทยๆๆXyz",
+              "ไทยๆไทยๆๆXyz",
+              "ไทยๆไทยๆๆXyz",
+              "ไทยๆไทยๆๆXyz",
+              "ไทยๆไทยๆๆxyz",
+              "ไทยๆไทยๆๆXyz"
+            ],
+            [
+              "8",
+              "𠮷ー_Abc",
+              "𠮷ー_Abc",
+              "𠮷ー_Abc",
+              "𠮷ー_Abc",
+              "𠮷ー_Abc",
+              "𠮷ー_Abc",
+              "𠮷ー_Abc"
+            ],
+            [
+              "9",
+              "ไทยฯๆabc",
+              "ไทยฯๆabc",
+              "ไทยฯๆabc",
+              "ไทยฯๆabc",
+              "ไทยฯๆabc",
+              "ไทยฯๆabc",
+              "ไทยฯๆAbc"
+            ],
+            [
+              "10",
+              "ไทยๆๆΑβγ",
+              "ไทยๆๆΑβγ",
+              "ไทยๆๆΑβγ",
+              "ไทยๆๆΑβγ",
+              "ไทยๆๆΑβγ",
+              "ไทยๆๆαβγ",
+              "ไทยๆๆαΒγ"
+            ],
+            [
+              "11",
+              "กๆๆabc",
+              "กๆๆabc",
+              "กๆๆabc",
+              "กๆๆabc",
+              "กๆๆabc",
+              "กๆๆabc",
+              "กๆๆAbc"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    }
+  ]
+}

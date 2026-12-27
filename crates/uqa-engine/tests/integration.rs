@@ -11,6 +11,8 @@
 
 use uqa_engine::{sql, Engine};
 
+#[path = "support/diagnostics.rs"]
+mod diagnostics;
 #[path = "support/legacy_vectors.rs"]
 mod legacy_vectors;
 #[path = "support/native_storage.rs"]

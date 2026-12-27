@@ -437,7 +437,7 @@ fn cast_with_resolved_types(
             if let Some(value) = convert_declared(
                 engine,
                 value,
-                source,
+                Some(source).into(),
                 target,
                 crate::ast::CastContext::Explicit,
                 control,

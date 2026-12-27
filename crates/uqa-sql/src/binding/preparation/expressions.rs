@@ -301,7 +301,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             self.scope
                 .routine_parameter_reference(expression, input, self.routines)?
         {
-            let value = self.parameters.named_reference(expression, index)?;
+            let value = self
+                .parameters
+                .named_reference(expression, index, self.scope)?;
             if let crate::binding::routine_parameters::ParameterReference::Field(_) = index {
                 return self.parameter_field(expression, value).map(Some);
             }

@@ -16,12 +16,12 @@ use crate::{
 };
 use icu_normalizer::{
     properties::{CanonicalCombiningClassMap, CanonicalComposition},
-    DecomposingNormalizer,
+    ComposingNormalizer, DecomposingNormalizer,
 };
 use icu_properties::{props::GeneralCategory, CodePointMapData};
 use uqa_core::{
     memory::{Produced, ProductionString},
-    Value,
+    Value, ValueRetentionError,
 };
 
 // PostgreSQL 18 and the pinned ICU4X 2.0 data share this Unicode release.
@@ -60,12 +60,11 @@ impl Form {
         })
     }
 
-    fn convert(
+    fn scalars(
         self,
         text: &str,
-        check: bool,
         control: &ProductionControl<'_>,
-    ) -> Result<Produced<Value>> {
+    ) -> std::result::Result<(Produced<Vec<char>>, usize), ValueRetentionError> {
         let decomposer = match self {
             Self::NFC | Self::NFD => DecomposingNormalizer::new_nfd(),
             Self::NFKC | Self::NFKD => DecomposingNormalizer::new_nfkd(),
@@ -76,6 +75,16 @@ impl Form {
         } else {
             scalars.len()
         };
+        Ok((scalars, length))
+    }
+
+    fn convert(
+        self,
+        text: &str,
+        check: bool,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Value>> {
+        let (scalars, length) = self.scalars(text, control)?;
         let normalized = &scalars[..length];
         if check {
             let mut input = text.chars();
@@ -95,10 +104,47 @@ impl Form {
     }
 }
 
+/// Visit the normalized scalars of each NFKC fragment with the starting byte of its source.
+/// ICU can handle a single scalar in bounded space. Combining sequences use the
+/// same admitted ordering and composition as SQL NORMALIZE.
+pub(in crate::expr) fn nfkc_fragments(
+    text: &str,
+    control: &ProductionControl<'_>,
+    mut emit: impl FnMut(usize, char) -> std::result::Result<(), ValueRetentionError>,
+) -> std::result::Result<(), ValueRetentionError> {
+    let decomposer = DecomposingNormalizer::new_nfkd();
+    let normalizer = ComposingNormalizer::new_nfkc();
+    let mut input = text.char_indices().peekable();
+    while let Some((start, first)) = input.next() {
+        while let Some(&(_, next)) = input.peek() {
+            if super::identical::composition_boundary_before(next, &decomposer) {
+                break;
+            }
+            control.check()?;
+            input.next();
+        }
+        let end = input.peek().map_or(text.len(), |&(offset, _)| offset);
+        if end - start == first.len_utf8() {
+            for scalar in normalizer.normalize_iter(std::iter::once(first)) {
+                emit(start, scalar)?;
+            }
+        } else {
+            let (scalars, length) = Form::NFKC.scalars(&text[start..end], control)?;
+            for &scalar in &scalars[..length] {
+                emit(start, scalar)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Compact in place. An intervening character blocks a pair when its combining
 /// class is at least the current class. A successful composition consumes the
 /// character and therefore leaves the previous blocking class unchanged.
-fn recompose(scalars: &mut [char], control: &ProductionControl<'_>) -> Result<usize> {
+fn recompose(
+    scalars: &mut [char],
+    control: &ProductionControl<'_>,
+) -> std::result::Result<usize, ValueRetentionError> {
     let classes = CanonicalCombiningClassMap::new();
     let composition = CanonicalComposition::new();
     let mut starter: Option<usize> = None;

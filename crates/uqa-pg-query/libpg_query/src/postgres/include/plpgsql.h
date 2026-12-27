@@ -216,6 +216,7 @@ typedef struct PLpgSQL_type
 	bool		typbyval;
 	char		typtype;
 	Oid			collation;		/* from pg_type, but can be overridden */
+	List	   *collation_name; /* explicit SQL identifiers for catalog lookup */
 	bool		typisarray;		/* is "true" array, or domain over one */
 	int32		atttypmod;		/* typmod (taken from someplace else) */
 	/* Remaining fields are used only for named composite types (not RECORD) */

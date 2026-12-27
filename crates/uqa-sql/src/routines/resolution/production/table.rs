@@ -58,12 +58,8 @@ impl RoutineOverloadContext<'_> {
                 }
                 diagnostics::kind(name, call, kind, &function.def, control)?;
                 check_invocation_result(self, invocation, control)?;
-                return selected_binding(
-                    &function,
-                    copy_syntax_with_control(invocation.as_ref(), control)?,
-                    control,
-                )
-                .map(Some);
+                // The call already owns its selected invocation and input collation.
+                return Ok(Some(copy_syntax_with_control(binding, control)?));
             }
             matching::match_candidate(
                 &self.catalog.routine_type_snapshot(),
@@ -88,7 +84,13 @@ impl RoutineOverloadContext<'_> {
             return Err(diagnostics::default_type(self.catalog, error, control)?);
         }
         check_invocation_result(self, &matched.invocation, control)?;
-        selected_binding(&matched.function, matched.invocation, control).map(Some)
+        selected_binding(
+            &matched.function,
+            matched.invocation,
+            binding.and_then(|binding| binding.input_collation),
+            control,
+        )
+        .map(Some)
     }
 
     pub fn resolve_table_function_overload_with_builtins_and_control(

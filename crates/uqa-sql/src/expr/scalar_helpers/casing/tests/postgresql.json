@@ -1100,6 +1100,462 @@
     "initcap": "\u0e46Abc",
     "lower": "\u0e46abc"
    }
+  },
+  {
+   "input": "\u0e44\u0e17\u0e22\u0e46\u0e46abc",
+   "unicode": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46\u0e46Abc",
+    "lower": "\u0e44\u0e17\u0e22\u0e46\u0e46abc"
+   },
+   "pg_unicode_fast": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46\u0e46abc",
+    "lower": "\u0e44\u0e17\u0e22\u0e46\u0e46abc"
+   },
+   "pg_c_utf8": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46\u0e46abc",
+    "lower": "\u0e44\u0e17\u0e22\u0e46\u0e46abc"
+   },
+   "C": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46\u0e46Abc",
+    "lower": "\u0e44\u0e17\u0e22\u0e46\u0e46abc"
+   }
+  },
+  {
+   "input": "\u0e44\u0e17\u0e22\u0e46abc",
+   "unicode": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46abc",
+    "lower": "\u0e44\u0e17\u0e22\u0e46abc"
+   },
+   "pg_unicode_fast": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46abc",
+    "lower": "\u0e44\u0e17\u0e22\u0e46abc"
+   },
+   "pg_c_utf8": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46abc",
+    "lower": "\u0e44\u0e17\u0e22\u0e46abc"
+   },
+   "C": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46Abc",
+    "lower": "\u0e44\u0e17\u0e22\u0e46abc"
+   }
+  },
+  {
+   "input": "\u0e44\u0e17\u0e22\u0e46\u0e44\u0e17\u0e22\u0e46\u0e46abc",
+   "unicode": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46\u0e44\u0e17\u0e22\u0e46\u0e46Abc",
+    "lower": "\u0e44\u0e17\u0e22\u0e46\u0e44\u0e17\u0e22\u0e46\u0e46abc"
+   },
+   "pg_unicode_fast": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46\u0e44\u0e17\u0e22\u0e46\u0e46abc",
+    "lower": "\u0e44\u0e17\u0e22\u0e46\u0e44\u0e17\u0e22\u0e46\u0e46abc"
+   },
+   "pg_c_utf8": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46\u0e44\u0e17\u0e22\u0e46\u0e46abc",
+    "lower": "\u0e44\u0e17\u0e22\u0e46\u0e44\u0e17\u0e22\u0e46\u0e46abc"
+   },
+   "C": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46\u0e44\u0e17\u0e22\u0e46\u0e46Abc",
+    "lower": "\u0e44\u0e17\u0e22\u0e46\u0e44\u0e17\u0e22\u0e46\u0e46abc"
+   }
+  },
+  {
+   "input": "\u0e44\u0e17\u0e22\u0e2f\u0e46abc",
+   "unicode": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e2f\u0e46abc",
+    "lower": "\u0e44\u0e17\u0e22\u0e2f\u0e46abc"
+   },
+   "pg_unicode_fast": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e2f\u0e46abc",
+    "lower": "\u0e44\u0e17\u0e22\u0e2f\u0e46abc"
+   },
+   "pg_c_utf8": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e2f\u0e46abc",
+    "lower": "\u0e44\u0e17\u0e22\u0e2f\u0e46abc"
+   },
+   "C": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e2f\u0e46Abc",
+    "lower": "\u0e44\u0e17\u0e22\u0e2f\u0e46abc"
+   }
+  },
+  {
+   "input": "\u0e17\u0e46\u0e46abc",
+   "unicode": {
+    "initcap": "\u0e17\u0e46\u0e46abc",
+    "lower": "\u0e17\u0e46\u0e46abc"
+   },
+   "pg_unicode_fast": {
+    "initcap": "\u0e17\u0e46\u0e46abc",
+    "lower": "\u0e17\u0e46\u0e46abc"
+   },
+   "pg_c_utf8": {
+    "initcap": "\u0e17\u0e46\u0e46abc",
+    "lower": "\u0e17\u0e46\u0e46abc"
+   },
+   "C": {
+    "initcap": "\u0e17\u0e46\u0e46Abc",
+    "lower": "\u0e17\u0e46\u0e46abc"
+   }
+  },
+  {
+   "input": "\u0ea5\u0eb2\u0ea7\u0ec6abc",
+   "unicode": {
+    "initcap": "\u0ea5\u0eb2\u0ea7\u0ec6Abc",
+    "lower": "\u0ea5\u0eb2\u0ea7\u0ec6abc"
+   },
+   "pg_unicode_fast": {
+    "initcap": "\u0ea5\u0eb2\u0ea7\u0ec6abc",
+    "lower": "\u0ea5\u0eb2\u0ea7\u0ec6abc"
+   },
+   "pg_c_utf8": {
+    "initcap": "\u0ea5\u0eb2\u0ea7\u0ec6abc",
+    "lower": "\u0ea5\u0eb2\u0ea7\u0ec6abc"
+   },
+   "C": {
+    "initcap": "\u0ea5\u0eb2\u0ea7\u0ec6Abc",
+    "lower": "\u0ea5\u0eb2\u0ea7\u0ec6abc"
+   }
+  },
+  {
+   "input": "\u1781\u17d2\u1798\u17c2\u179a\u17d7abc",
+   "unicode": {
+    "initcap": "\u1781\u17d2\u1798\u17c2\u179a\u17d7Abc",
+    "lower": "\u1781\u17d2\u1798\u17c2\u179a\u17d7abc"
+   },
+   "pg_unicode_fast": {
+    "initcap": "\u1781\u17d2\u1798\u17c2\u179a\u17d7abc",
+    "lower": "\u1781\u17d2\u1798\u17c2\u179a\u17d7abc"
+   },
+   "pg_c_utf8": {
+    "initcap": "\u1781\u17d2\u1798\u17c2\u179a\u17d7abc",
+    "lower": "\u1781\u17d2\u1798\u17c2\u179a\u17d7abc"
+   },
+   "C": {
+    "initcap": "\u1781\u17d2\u1798\u17c2\u179a\u17d7Abc",
+    "lower": "\u1781\u17d2\u1798\u17c2\u179a\u17d7abc"
+   }
+  },
+  {
+   "input": "\u1019\u103c\u1014\u103a\u1019\u102c\ua9e6abc",
+   "unicode": {
+    "initcap": "\u1019\u103c\u1014\u103a\u1019\u102c\ua9e6abc",
+    "lower": "\u1019\u103c\u1014\u103a\u1019\u102c\ua9e6abc"
+   },
+   "pg_unicode_fast": {
+    "initcap": "\u1019\u103c\u1014\u103a\u1019\u102c\ua9e6abc",
+    "lower": "\u1019\u103c\u1014\u103a\u1019\u102c\ua9e6abc"
+   },
+   "pg_c_utf8": {
+    "initcap": "\u1019\u103c\u1014\u103a\u1019\u102c\ua9e6abc",
+    "lower": "\u1019\u103c\u1014\u103a\u1019\u102c\ua9e6abc"
+   },
+   "C": {
+    "initcap": "\u1019\u103c\u1014\u103a\u1019\u102c\ua9e6Abc",
+    "lower": "\u1019\u103c\u1014\u103a\u1019\u102c\ua9e6abc"
+   }
+  },
+  {
+   "input": "\u65e5\u672c\u8a9eabc",
+   "unicode": {
+    "initcap": "\u65e5\u672c\u8a9eAbc",
+    "lower": "\u65e5\u672c\u8a9eabc"
+   },
+   "pg_unicode_fast": {
+    "initcap": "\u65e5\u672c\u8a9eabc",
+    "lower": "\u65e5\u672c\u8a9eabc"
+   },
+   "pg_c_utf8": {
+    "initcap": "\u65e5\u672c\u8a9eabc",
+    "lower": "\u65e5\u672c\u8a9eabc"
+   },
+   "C": {
+    "initcap": "\u65e5\u672c\u8a9eAbc",
+    "lower": "\u65e5\u672c\u8a9eabc"
+   }
+  },
+  {
+   "input": "\u65e5\u672c\u303babc",
+   "unicode": {
+    "initcap": "\u65e5\u672c\u303bAbc",
+    "lower": "\u65e5\u672c\u303babc"
+   },
+   "pg_unicode_fast": {
+    "initcap": "\u65e5\u672c\u303babc",
+    "lower": "\u65e5\u672c\u303babc"
+   },
+   "pg_c_utf8": {
+    "initcap": "\u65e5\u672c\u303babc",
+    "lower": "\u65e5\u672c\u303babc"
+   },
+   "C": {
+    "initcap": "\u65e5\u672c\u303bAbc",
+    "lower": "\u65e5\u672c\u303babc"
+   }
+  },
+  {
+   "input": "\u30c8\u30fc_abc",
+   "unicode": {
+    "initcap": "\u30c8\u30fc_abc",
+    "lower": "\u30c8\u30fc_abc"
+   },
+   "pg_unicode_fast": {
+    "initcap": "\u30c8\u30fc_Abc",
+    "lower": "\u30c8\u30fc_abc"
+   },
+   "pg_c_utf8": {
+    "initcap": "\u30c8\u30fc_Abc",
+    "lower": "\u30c8\u30fc_abc"
+   },
+   "C": {
+    "initcap": "\u30c8\u30fc_Abc",
+    "lower": "\u30c8\u30fc_abc"
+   }
+  },
+  {
+   "input": "\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30fc_abc",
+   "unicode": {
+    "initcap": "\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30fc_Abc",
+    "lower": "\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30fc_abc"
+   },
+   "pg_unicode_fast": {
+    "initcap": "\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30fc_Abc",
+    "lower": "\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30fc_abc"
+   },
+   "pg_c_utf8": {
+    "initcap": "\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30fc_Abc",
+    "lower": "\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30fc_abc"
+   },
+   "C": {
+    "initcap": "\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30fc_Abc",
+    "lower": "\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30fc_abc"
+   }
+  },
+  {
+   "input": "\uff76\uff80\uff76\uff85\uff70_abc",
+   "unicode": {
+    "initcap": "\uff76\uff80\uff76\uff85\uff70_abc",
+    "lower": "\uff76\uff80\uff76\uff85\uff70_abc"
+   },
+   "pg_unicode_fast": {
+    "initcap": "\uff76\uff80\uff76\uff85\uff70_Abc",
+    "lower": "\uff76\uff80\uff76\uff85\uff70_abc"
+   },
+   "pg_c_utf8": {
+    "initcap": "\uff76\uff80\uff76\uff85\uff70_Abc",
+    "lower": "\uff76\uff80\uff76\uff85\uff70_abc"
+   },
+   "C": {
+    "initcap": "\uff76\uff80\uff76\uff85\uff70_Abc",
+    "lower": "\uff76\uff80\uff76\uff85\uff70_abc"
+   }
+  },
+  {
+   "input": "\ud842\udfb7\u30fc_abc",
+   "unicode": {
+    "initcap": "\ud842\udfb7\u30fc_Abc",
+    "lower": "\ud842\udfb7\u30fc_abc"
+   },
+   "pg_unicode_fast": {
+    "initcap": "\ud842\udfb7\u30fc_Abc",
+    "lower": "\ud842\udfb7\u30fc_abc"
+   },
+   "pg_c_utf8": {
+    "initcap": "\ud842\udfb7\u30fc_Abc",
+    "lower": "\ud842\udfb7\u30fc_abc"
+   },
+   "C": {
+    "initcap": "\ud842\udfb7\u30fc_Abc",
+    "lower": "\ud842\udfb7\u30fc_abc"
+   }
+  },
+  {
+   "input": "\ud55c\uae00abc",
+   "unicode": {
+    "initcap": "\ud55c\uae00Abc",
+    "lower": "\ud55c\uae00abc"
+   },
+   "pg_unicode_fast": {
+    "initcap": "\ud55c\uae00abc",
+    "lower": "\ud55c\uae00abc"
+   },
+   "pg_c_utf8": {
+    "initcap": "\ud55c\uae00abc",
+    "lower": "\ud55c\uae00abc"
+   },
+   "C": {
+    "initcap": "\ud55c\uae00Abc",
+    "lower": "\ud55c\uae00abc"
+   }
+  },
+  {
+   "input": "\u0e44\u0e17\u0e22\u0e46\u0e46\u0301abc",
+   "unicode": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46\u0e46\u0301Abc",
+    "lower": "\u0e44\u0e17\u0e22\u0e46\u0e46\u0301abc"
+   },
+   "pg_unicode_fast": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46\u0e46\u0301Abc",
+    "lower": "\u0e44\u0e17\u0e22\u0e46\u0e46\u0301abc"
+   },
+   "pg_c_utf8": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46\u0e46\u0301Abc",
+    "lower": "\u0e44\u0e17\u0e22\u0e46\u0e46\u0301abc"
+   },
+   "C": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46\u0e46\u0301Abc",
+    "lower": "\u0e44\u0e17\u0e22\u0e46\u0e46\u0301abc"
+   }
+  },
+  {
+   "input": "\u0e44\u0e17\u0e22\u0e46\u0e46\u02bcabc",
+   "unicode": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46\u0e46\u02bcAbc",
+    "lower": "\u0e44\u0e17\u0e22\u0e46\u0e46\u02bcabc"
+   },
+   "pg_unicode_fast": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46\u0e46\u02bcabc",
+    "lower": "\u0e44\u0e17\u0e22\u0e46\u0e46\u02bcabc"
+   },
+   "pg_c_utf8": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46\u0e46\u02bcabc",
+    "lower": "\u0e44\u0e17\u0e22\u0e46\u0e46\u02bcabc"
+   },
+   "C": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46\u0e46\u02bcAbc",
+    "lower": "\u0e44\u0e17\u0e22\u0e46\u0e46\u02bcabc"
+   }
+  },
+  {
+   "input": "\u0e44\u0e17\u0e22\u0e46\u0e44\u0e17\u0e22\u0e46\u0e46xyz",
+   "unicode": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46\u0e44\u0e17\u0e22\u0e46\u0e46Xyz",
+    "lower": "\u0e44\u0e17\u0e22\u0e46\u0e44\u0e17\u0e22\u0e46\u0e46xyz"
+   },
+   "pg_unicode_fast": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46\u0e44\u0e17\u0e22\u0e46\u0e46xyz",
+    "lower": "\u0e44\u0e17\u0e22\u0e46\u0e44\u0e17\u0e22\u0e46\u0e46xyz"
+   },
+   "pg_c_utf8": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46\u0e44\u0e17\u0e22\u0e46\u0e46xyz",
+    "lower": "\u0e44\u0e17\u0e22\u0e46\u0e44\u0e17\u0e22\u0e46\u0e46xyz"
+   },
+   "C": {
+    "initcap": "\u0e44\u0e17\u0e22\u0e46\u0e44\u0e17\u0e22\u0e46\u0e46Xyz",
+    "lower": "\u0e44\u0e17\u0e22\u0e46\u0e44\u0e17\u0e22\u0e46\u0e46xyz"
+   }
+  },
+  {
+   "input": "x\u0ea5\u0eb2\u0ea7\u0ec6xy",
+   "unicode": {
+    "initcap": "X\u0ea5\u0eb2\u0ea7\u0ec6Xy",
+    "lower": "x\u0ea5\u0eb2\u0ea7\u0ec6xy"
+   },
+   "pg_unicode_fast": {
+    "initcap": "X\u0ea5\u0eb2\u0ea7\u0ec6xy",
+    "lower": "x\u0ea5\u0eb2\u0ea7\u0ec6xy"
+   },
+   "pg_c_utf8": {
+    "initcap": "X\u0ea5\u0eb2\u0ea7\u0ec6xy",
+    "lower": "x\u0ea5\u0eb2\u0ea7\u0ec6xy"
+   },
+   "C": {
+    "initcap": "X\u0ea5\u0eb2\u0ea7\u0ec6Xy",
+    "lower": "x\u0ea5\u0eb2\u0ea7\u0ec6xy"
+   }
+  },
+  {
+   "input": "\u1781\u17d2\u1798\u17c2\u179a\u17d7xyz",
+   "unicode": {
+    "initcap": "\u1781\u17d2\u1798\u17c2\u179a\u17d7Xyz",
+    "lower": "\u1781\u17d2\u1798\u17c2\u179a\u17d7xyz"
+   },
+   "pg_unicode_fast": {
+    "initcap": "\u1781\u17d2\u1798\u17c2\u179a\u17d7xyz",
+    "lower": "\u1781\u17d2\u1798\u17c2\u179a\u17d7xyz"
+   },
+   "pg_c_utf8": {
+    "initcap": "\u1781\u17d2\u1798\u17c2\u179a\u17d7xyz",
+    "lower": "\u1781\u17d2\u1798\u17c2\u179a\u17d7xyz"
+   },
+   "C": {
+    "initcap": "\u1781\u17d2\u1798\u17c2\u179a\u17d7Xyz",
+    "lower": "\u1781\u17d2\u1798\u17c2\u179a\u17d7xyz"
+   }
+  },
+  {
+   "input": "\u0e44\u0e17\u0e22\u17d7\u0e46abc",
+   "unicode": {
+    "initcap": "\u0e44\u0e17\u0e22\u17d7\u0e46abc",
+    "lower": "\u0e44\u0e17\u0e22\u17d7\u0e46abc"
+   },
+   "pg_unicode_fast": {
+    "initcap": "\u0e44\u0e17\u0e22\u17d7\u0e46abc",
+    "lower": "\u0e44\u0e17\u0e22\u17d7\u0e46abc"
+   },
+   "pg_c_utf8": {
+    "initcap": "\u0e44\u0e17\u0e22\u17d7\u0e46abc",
+    "lower": "\u0e44\u0e17\u0e22\u17d7\u0e46abc"
+   },
+   "C": {
+    "initcap": "\u0e44\u0e17\u0e22\u17d7\u0e46Abc",
+    "lower": "\u0e44\u0e17\u0e22\u17d7\u0e46abc"
+   }
+  },
+  {
+   "input": "\u65e5\u672c\ud842\udfb7\u30fc_abc",
+   "unicode": {
+    "initcap": "\u65e5\u672c\ud842\udfb7\u30fc_Abc",
+    "lower": "\u65e5\u672c\ud842\udfb7\u30fc_abc"
+   },
+   "pg_unicode_fast": {
+    "initcap": "\u65e5\u672c\ud842\udfb7\u30fc_Abc",
+    "lower": "\u65e5\u672c\ud842\udfb7\u30fc_abc"
+   },
+   "pg_c_utf8": {
+    "initcap": "\u65e5\u672c\ud842\udfb7\u30fc_Abc",
+    "lower": "\u65e5\u672c\ud842\udfb7\u30fc_abc"
+   },
+   "C": {
+    "initcap": "\u65e5\u672c\ud842\udfb7\u30fc_Abc",
+    "lower": "\u65e5\u672c\ud842\udfb7\u30fc_abc"
+   }
+  },
+  {
+   "input": "\uff76\uff9e\uff70_abc",
+   "unicode": {
+    "initcap": "\uff76\uff9e\uff70_Abc",
+    "lower": "\uff76\uff9e\uff70_abc"
+   },
+   "pg_unicode_fast": {
+    "initcap": "\uff76\uff9e\uff70_Abc",
+    "lower": "\uff76\uff9e\uff70_abc"
+   },
+   "pg_c_utf8": {
+    "initcap": "\uff76\uff9e\uff70_Abc",
+    "lower": "\uff76\uff9e\uff70_abc"
+   },
+   "C": {
+    "initcap": "\uff76\uff9e\uff70_Abc",
+    "lower": "\uff76\uff9e\uff70_abc"
+   }
+  },
+  {
+   "input": "\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\uff70_abc",
+   "unicode": {
+    "initcap": "\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\uff70_Abc",
+    "lower": "\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\uff70_abc"
+   },
+   "pg_unicode_fast": {
+    "initcap": "\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\uff70_Abc",
+    "lower": "\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\uff70_abc"
+   },
+   "pg_c_utf8": {
+    "initcap": "\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\uff70_Abc",
+    "lower": "\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\uff70_abc"
+   },
+   "C": {
+    "initcap": "\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\uff70_Abc",
+    "lower": "\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\uff70_abc"
+   }
   }
  ]
 }

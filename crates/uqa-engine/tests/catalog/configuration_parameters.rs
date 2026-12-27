@@ -43,15 +43,11 @@ fn show(engine: &Engine, name: &str) -> (String, String) {
 }
 
 fn diagnostic(error: &SQLError) -> (String, Option<String>, Option<String>) {
-    match error {
-        SQLError::Diagnostic {
-            message,
-            detail,
-            hint,
-            ..
-        } => (message.clone(), detail.clone(), hint.clone()),
-        other => (other.to_string(), None, None),
-    }
+    (
+        error.to_string(),
+        error.detail().map(str::to_owned),
+        error.hint().map(str::to_owned),
+    )
 }
 
 #[test]

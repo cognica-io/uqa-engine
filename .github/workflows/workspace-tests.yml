@@ -77,6 +77,8 @@ jobs:
           save-if: ${{ (runner.os != 'macOS' || runner.environment != 'self-hosted') && github.ref == 'refs/heads/main' }}
       - uses: ./.github/actions/setup-nextest
         id: nextest
+        with:
+          export-archive: ${{ runner.temp }}/cargo-nextest.tar.gz
       - name: Build workspace tests once
         timeout-minutes: ${{ runner.os == 'Linux' && 210 || 60 }}
         env:
@@ -100,8 +102,8 @@ jobs:
       - name: Run every macOS workspace test on its build worker
         if: runner.os == 'macOS'
         id: workspace
-        # The whole-suite budget is separate from the unchanged per-case CI deadlines.
-        timeout-minutes: 180
+        # The job bounds the build and full suite together. A shorter step deadline
+        # can interrupt nextest before it writes the JUnit results used below.
         env:
           # Bound durable test concurrency independently of the other workers sharing this host.
           NEXTEST_TEST_THREADS: "8"
@@ -176,6 +178,7 @@ jobs:
           path: |
             ${{ runner.temp }}/uqa-performance-tests.tar.zst
             ${{ runner.temp }}/uqa-claim-fixture.tar.gz
+            ${{ runner.temp }}/cargo-nextest.tar.gz
           compression-level: 0
           retention-days: 1
           if-no-files-found: error
@@ -184,7 +187,9 @@ jobs:
         if: ${{ !cancelled() && steps.archive.outcome == 'success' }}
         with:
           name: workspace-tests-${{ inputs.os }}
-          path: ${{ runner.temp }}/uqa-tests.tar.zst
+          path: |
+            ${{ runner.temp }}/uqa-tests.tar.zst
+            ${{ runner.temp }}/cargo-nextest.tar.gz
           compression-level: 0
           retention-days: 1
           if-no-files-found: error
@@ -285,12 +290,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-nextest
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: workspace-tests-${{ inputs.os }}
           path: ${{ runner.temp }}
           digest-mismatch: error
+      - uses: ./.github/actions/setup-nextest
+        with:
+          archive-file: ${{ runner.temp }}/cargo-nextest.tar.gz
       - name: Verify the downloaded test archive
         shell: bash
         env:

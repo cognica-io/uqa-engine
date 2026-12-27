@@ -306,12 +306,19 @@ impl EnumLabelCatalog for Engine {
             .copied()
     }
 
-    fn value_operator_procedure(
+    fn value_support_procedure(
         &self,
         oid: u32,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<uqa_core::memory::Produced<uqa_sql::ast::FunctionBinding>, uqa_sql::SQLError> {
         self.catalog_read_view().support_binding(oid, control)
+    }
+
+    fn value_routine_revision(&self, oid: u32) -> Result<Option<[u8; 16]>, uqa_sql::SQLError> {
+        Ok(self
+            .catalog_read_view()
+            .sql_function_by_oid(oid)?
+            .and_then(|routine| routine.catalog_revision()))
     }
 
     fn value_cast(

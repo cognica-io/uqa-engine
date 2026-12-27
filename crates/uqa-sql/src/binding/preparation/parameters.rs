@@ -91,6 +91,7 @@ pub(super) struct ParameterTypes<'a, I = InputCatalogs<'a>> {
     canonicalize_parameters: bool,
     composite_inputs: Option<AnalysisMap<AnalysisIdentity<ScalarExpr>, OwnedScalarExpr>>,
     reference_sites: Option<AnalysisMap<AnalysisIdentity<ScalarExpr>, ParameterReference>>,
+    reference_results: results::SelectedResults,
     reference_inputs: Option<AnalysisMap<AnalysisIdentity<ScalarExpr>, ConvertedInput>>,
     control: OwnedProductionControl,
 }
@@ -655,6 +656,7 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
             canonicalize_parameters: false,
             composite_inputs: None,
             reference_sites: None,
+            reference_results: results::SelectedResults::new(control),
             reference_inputs: None,
             control: control.capture(),
         })
@@ -685,6 +687,7 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
             .reference_inputs
             .take()
             .expect("reference input observation mode");
+        references.4 = std::mem::take(&mut self.reference_results);
         references.9 = std::mem::take(&mut self.row_expansions);
         references.10 = std::mem::take(&mut self.rewritten_blocks);
         references.14 = std::mem::take(&mut self.field_expansions);
@@ -728,18 +731,39 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
         &mut self,
         expression: &ScalarExpr,
         selected: ParameterReference,
+        scope: &crate::binding::SchemaScope,
     ) -> Result<ExpressionType, SQLError> {
+        let mut value = self.reference(selected.number())?;
+        let input_collation = scope
+            .routine_parameters
+            .as_ref()
+            .and_then(|scope| scope.input_collation);
+        let collated = input_collation.filter(|_| {
+            value
+                .ty
+                .as_deref()
+                .is_some_and(crate::schema::composites::type_is_collatable)
+        });
+        if let Some(oid) = collated {
+            value.derivation = Derivation::implicit(i64::from(oid));
+            value.initial_collation = oid;
+        }
+        let identity = AnalysisIdentity::from(expression);
         if let Some(sites) = &mut self.reference_sites {
-            sites.insert(AnalysisIdentity::from(expression), selected)?;
+            sites.insert(identity, selected)?;
+            if collated.is_some() {
+                self.reference_results.record_selected(expression, &value)?;
+            }
         }
         if self.canonicalize_parameters {
             if let Some(constants) = &mut self.input_constants {
-                constants
-                    .11
-                    .insert(AnalysisIdentity::from(expression), selected)?;
+                constants.11.insert(identity, selected)?;
+                if collated.is_some() {
+                    constants.4.record_selected(expression, &value)?;
+                }
             }
         }
-        self.reference(selected.number())
+        Ok(value)
     }
 
     pub(super) fn with_stored_inputs(mut self, stored_literal_syntax: bool) -> Self {

@@ -463,21 +463,15 @@ impl AggregateAccumulator {
         value: &Value,
         enums: Option<&dyn EnumLabelCatalog>,
     ) -> Result<(), SQLError> {
-        match value {
-            Value::Int(value) => self.observe_projected_integer(*value),
-            _ => self.observe_with_enum_catalog(value, enums),
-        }
-    }
-
-    #[inline]
-    pub(super) fn observe_projected_integer(&mut self, value: i64) -> Result<(), SQLError> {
-        match &mut self.transition {
-            Transition::Count(count) => increment(count),
-            Transition::Sum(sum) => {
+        // Keep the input borrowed for every other transition, including the
+        // cases that need a catalog to decode a stored datum.
+        match (&mut self.transition, value) {
+            (Transition::Count(count), Value::Int(_)) => increment(count),
+            (Transition::Sum(sum), Value::Int(n)) => {
                 increment(&mut sum.count)?;
-                sum.add_integer(value)
+                sum.add_integer(*n)
             }
-            _ => self.observe(&Value::Int(value)),
+            _ => self.observe_with_enum_catalog(value, enums),
         }
     }
 

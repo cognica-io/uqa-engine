@@ -389,10 +389,15 @@ fn lower_statement(
                     1 => super::RaiseOptionKind::Message,
                     2 => super::RaiseOptionKind::Detail,
                     3 => super::RaiseOptionKind::Hint,
-                    _ => {
-                        return Err(SQLError::Unsupported(
-                            "RAISE ... USING object diagnostic fields".into(),
-                        ));
+                    4 => super::RaiseOptionKind::Column,
+                    5 => super::RaiseOptionKind::Constraint,
+                    6 => super::RaiseOptionKind::DataType,
+                    7 => super::RaiseOptionKind::Table,
+                    8 => super::RaiseOptionKind::Schema,
+                    kind => {
+                        return Err(SQLError::Internal(format!(
+                            "unknown PL/pgSQL RAISE option {kind}"
+                        )))
                     }
                 };
                 options.push(super::RaiseOption {
@@ -624,9 +629,7 @@ fn lower_statement(
         });
     }
     if let Some(stmt) = raw.get("PLpgSQL_stmt_getdiag") {
-        if json_bool_or_false(stmt, "is_stacked")? {
-            return Err(SQLError::Unsupported("GET STACKED DIAGNOSTICS".into()));
-        }
+        let stacked = json_bool_or_false(stmt, "is_stacked")?;
         let mut items = Vec::new();
         if let Some(list) = optional_array(stmt, "diag_items")? {
             for item in list {
@@ -635,7 +638,7 @@ fn lower_statement(
                     require_nonempty_str(item, "kind", "diagnostics item")?.to_ascii_uppercase();
                 let target = json_usize_or_zero(item, "target")?;
                 validate_scalar_datum(datums, target, "diagnostics target")?;
-                items.push((kind, target));
+                items.push((super::DiagnosticItem::from_parser(&kind)?, target));
             }
         }
         if items.is_empty() {
@@ -643,7 +646,7 @@ fn lower_statement(
                 "PL/pgSQL GET DIAGNOSTICS without items".into(),
             ));
         }
-        return Ok(PLpgSQLStmt::GetDiagnostics { items });
+        return Ok(PLpgSQLStmt::GetDiagnostics { stacked, items });
     }
     Err(SQLError::Unsupported(format!(
         "PL/pgSQL statement {}",

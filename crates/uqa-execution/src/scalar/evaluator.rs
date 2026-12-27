@@ -567,6 +567,7 @@ fn execute_array_subquery(
         .function_hook()
         .map(uqa_sql::expr::EngineValueCatalog);
     result.into_array(
+        runner.output_schema(subquery),
         catalog
             .as_ref()
             .map(|c| c as &dyn uqa_sql::expr::SQLValueCatalog),

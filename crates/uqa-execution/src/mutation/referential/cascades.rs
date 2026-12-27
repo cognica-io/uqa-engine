@@ -44,6 +44,71 @@ pub struct ReferentialAction {
 }
 
 impl ReferentialAction {
+    /// Format the equivalent SPI statement from the operation, the selected
+    /// targets and the retained types of each foreign key operand.
+    fn statement_text(
+        &self,
+        statement: &StatementEvent,
+        comparison: &ForeignKeyComparison,
+        partitioned: bool,
+    ) -> Option<String> {
+        use std::fmt::Write;
+        use uqa_sql::{
+            catalog::{operators::builtin_operator, PG_CATALOG_SCHEMA},
+            expr::delimited_identifier as quote,
+            type_resolution::stored_foreign_key_operators,
+        };
+        let table = uqa_core::RelationIdentity::from_legacy_name(&statement.relation).ok()?;
+        let mut query = String::from(match statement.event {
+            TriggerEvent::Delete => "DELETE FROM ",
+            TriggerEvent::Update => "UPDATE ",
+            _ => return None,
+        });
+        if !partitioned {
+            query.push_str("ONLY ");
+        }
+        write!(query, "{}.{}", quote(&table.schema), quote(&table.name)).ok()?;
+        let mut position = 1;
+        for (i, column) in statement.columns.iter().enumerate() {
+            query.push_str(if i == 0 { " SET " } else { ", " });
+            write!(query, "{} = ", quote(column)).ok()?;
+            match self.action() {
+                ForeignKeyAction::Cascade => {
+                    write!(query, "${position}").ok()?;
+                    position += 1;
+                }
+                ForeignKeyAction::SetDefault => query.push_str("DEFAULT"),
+                ForeignKeyAction::SetNull => query.push_str("NULL"),
+                ForeignKeyAction::Restrict | ForeignKeyAction::NoAction => return None,
+            }
+        }
+        let fk = &self.foreign_key;
+        for (i, column) in fk.local_columns.iter().enumerate() {
+            let left = comparison.referenced_types.get(i)?;
+            let right = comparison.local_types.get(i)?;
+            let selected = stored_foreign_key_operators(
+                right,
+                left,
+                fk.period && i + 1 == fk.local_columns.len(),
+            )
+            .ok()??;
+            let operator = builtin_operator(selected.parent_child)?;
+            query.push_str(if i == 0 { " WHERE " } else { " AND " });
+            write!(query, "${position}").ok()?;
+            append_operand_cast(&mut query, left, operator.left)?;
+            write!(
+                query,
+                " OPERATOR({PG_CATALOG_SCHEMA}.{}) {}",
+                operator.name,
+                quote(column)
+            )
+            .ok()?;
+            append_operand_cast(&mut query, right, operator.right)?;
+            position += 1;
+        }
+        Some(query)
+    }
+
     fn action(&self) -> ForeignKeyAction {
         if self.new_key.is_some() {
             self.foreign_key.on_update
@@ -69,13 +134,33 @@ impl ReferentialAction {
             (ForeignKeyAction::NoAction | ForeignKeyAction::Restrict, _) => {
                 return Err(SQLError::Internal(format!(
                     "foreign key `{}` queued a referential action under {:?}",
-                    foreign_key.name.as_deref().unwrap_or("<unnamed>"),
+                    uqa_sql::semantics::foreign_keys::foreign_key_name(foreign_key)?,
                     self.action()
                 )))
             }
         };
         Ok(StatementEvent::new(&self.constraint_table, event, &columns))
     }
+}
+
+/// SPI qualifies the operator and casts each operand to the exact catalog
+/// type in its signature. The cast uses the catalog name without a typmod.
+fn append_operand_cast(
+    query: &mut String,
+    declared: &uqa_sql::ColumnType,
+    expected: uqa_sql::catalog::operators::OperandType,
+) -> Option<()> {
+    use std::fmt::Write;
+    use uqa_sql::catalog::{type_metadata::pg_type_oid, PG_CATALOG_SCHEMA};
+    if pg_type_oid(declared) != i64::from(expected as u32) {
+        write!(
+            query,
+            "::{PG_CATALOG_SCHEMA}.{}",
+            uqa_sql::expr::quote_ident(expected.catalog_name())
+        )
+        .ok()?;
+    }
+    Some(())
 }
 
 /// The columns that `ON DELETE SET NULL` or `ON DELETE SET DEFAULT` sets: the listed ones, or every column of the foreign key.
@@ -96,27 +181,47 @@ pub(super) fn run_referential_action<S: Clone + 'static>(
     let referential = &context.preparation.referential;
     let foreign_key = action.foreign_key.as_ref();
     let table = action.constraint_table.as_str();
-    let kind = action.action();
     let statement = action.statement()?;
     referential
         .locking
         .session
         .lock_relation(table, crate::row_locks::RelationLockMode::RowExclusive)?;
-    queue.fire_before_statement(&referential.triggers, &statement)?;
     let comparison = foreign_key_comparison_types(
         referential.constraints.partitions.catalog,
         table,
         foreign_key,
     )?;
+    let hierarchy = referential
+        .constraints
+        .partitions
+        .catalog
+        .try_table_hierarchy(table)
+        .map_err(|error| {
+            SQLError::Internal(format!("read foreign key action hierarchy: {error}"))
+        })?;
+    let query = action.statement_text(&statement, &comparison, hierarchy.partition_spec.is_some());
+    crate::routines::with_action_statement(
+        referential.triggers.routines.routine_session_id(),
+        query,
+        || execute_action(context, action, queue, &statement, &comparison),
+    )
+}
+
+fn execute_action<S: Clone + 'static>(
+    context: &MutationExecutionContext<'_, S>,
+    action: &ReferentialAction,
+    queue: &AfterTriggerQueue,
+    statement: &StatementEvent,
+    comparison: &ForeignKeyComparison,
+) -> Result<(), SQLError> {
+    let referential = &context.preparation.referential;
+    let foreign_key = action.foreign_key.as_ref();
+    let table = action.constraint_table.as_str();
+    let kind = action.action();
+    queue.fire_before_statement(&referential.triggers, statement)?;
     let expected = comparison.normalize_referenced(action.key.clone())?;
-    let referencing = referencing_rows(
-        referential,
-        table,
-        foreign_key,
-        &comparison,
-        &expected,
-        kind,
-    )?;
+    let referencing =
+        referencing_rows(referential, table, foreign_key, comparison, &expected, kind)?;
     let deleting = statement.event == TriggerEvent::Delete;
     let work_mem = referential.constraints.memory.work_mem_bytes()?;
     let cancellation = referential.triggers.runtime.cancellation;
@@ -147,9 +252,9 @@ pub(super) fn run_referential_action<S: Clone + 'static>(
         let Some(mut rewrite) = prepare_child_rewrite(
             referential,
             action,
-            &statement,
+            statement,
             &child,
-            &comparison,
+            comparison,
             &expected,
         )?
         else {
@@ -185,7 +290,11 @@ pub(super) fn run_referential_action<S: Clone + 'static>(
         finish_mutation_publication(context.publication, &mut publication)?;
         crate::mutation::statement_end::note_action_rows(&mut publication);
     }
-    queue.queue_command(&referential.triggers, &[statement], events)
+    queue.queue_command(
+        &referential.triggers,
+        std::slice::from_ref(statement),
+        events,
+    )
 }
 
 fn collect_deleted_children(

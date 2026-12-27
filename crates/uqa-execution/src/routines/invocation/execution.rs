@@ -177,7 +177,11 @@ fn execute_entry(
                     message: "trigger functions can only be called as triggers".into(),
                 });
             }
-            context.session.plpgsql_body(function, definition, None)?
+            context.session.plpgsql_body(
+                function,
+                definition,
+                super::context::PLpgSQLCall::Routine(context.input_collation),
+            )?
         } else {
             context.lookup.routine_body(function).map_err(|error| {
                 error.with_context(uqa_sql::routines::diagnostics::sql_context(
@@ -279,9 +283,11 @@ fn with_trigger_interpreter<T>(
     let _guard = DepthGuard::enter(context.session)?;
     let _transaction_context = RoutineTransactionGuard::enter(context.runtime.session, false);
     invoke(context.session, function, &function.def, || {
-        let body = context
-            .session
-            .plpgsql_body(function, &function.def, relation_oid)?;
+        let body = context.session.plpgsql_body(
+            function,
+            &function.def,
+            super::context::PLpgSQLCall::Trigger(relation_oid),
+        )?;
         let CompiledFunctionBody::PLpgSQL(parsed) = &**body else {
             return Err(SQLError::Unsupported(
                 "only LANGUAGE plpgsql trigger functions are executable".into(),
@@ -323,6 +329,7 @@ fn execute_sql_language(
         context.types,
         &context.overloads,
         crate::routines::sql_body::SQLBody {
+            input_collation: context.input_collation,
             function,
             definition,
             plans,

@@ -2,10 +2,8 @@
 
 use std::ffi::{c_void, CStr, CString};
 
-use prost::Message;
-
 use crate::bindings::*;
-use crate::{protobuf, Error, ParseMode, ParseResult, Result};
+use crate::{Error, ParseMode, ParseResult, Result};
 
 /// Scanner settings captured when a complete SQL message is parsed. PostgreSQL's
 /// safe_encoding and on values for backslash_quote are equivalent for UTF-8.
@@ -149,7 +147,7 @@ pub fn parse_with_options(statement: &str, options: ParseOptions) -> ParseOutcom
         let data = unsafe {
             std::slice::from_raw_parts(result.parse_tree.data as *const u8, result.parse_tree.len)
         };
-        protobuf::ParseResult::decode(data)
+        crate::tree_decoder::decode(data)
             .map_err(Error::Decode)
             .map(|tree| ParseResult::new(tree, String::new()))
     };

@@ -21,6 +21,35 @@ use uqa_storage::document_store::Document;
 /// The bytes of a value that a description shows; it cuts a longer value at a character boundary and marks the cut with `...` (`maxfieldlen`).
 const DESCRIBED_VALUE_BYTES: usize = 64;
 
+pub(crate) fn existing_null(table: &uqa_core::RelationIdentity, column: &str) -> SQLError {
+    SQLError::Routine {
+        sqlstate: "23502".into(),
+        message: format!(
+            "column \"{column}\" of relation \"{}\" contains null values",
+            table.name
+        ),
+    }
+    .with_objects(uqa_sql::error::DiagnosticObjects::relation(table).with_column(column))
+}
+
+pub(crate) fn null_values(table: &str, column: &str) -> SQLError {
+    match uqa_core::RelationIdentity::from_legacy_name(table) {
+        Ok(table) => existing_null(&table, column),
+        Err(error) => SQLError::Internal(error),
+    }
+}
+
+pub(crate) fn existing_check(table: &str, constraint: &str) -> SQLError {
+    let relation = relation_name(table);
+    SQLError::Routine {
+        sqlstate: "23514".into(),
+        message: format!(
+            "check constraint \"{constraint}\" of relation \"{relation}\" is violated by some row"
+        ),
+    }
+    .on_table_constraint(table, constraint)
+}
+
 /// A NULL in a NOT NULL column: `null value in column "c" of relation "t" violates not-null constraint` for a row a statement writes (`ReportNotNullViolationError`), `column "c" of relation "t" contains null values` for an existing row (`ATRewriteTable`).
 pub(super) fn not_null_violation(
     context: ConstraintContext<'_>,
@@ -29,15 +58,12 @@ pub(super) fn not_null_violation(
     column: &str,
     document: &Document,
 ) -> SQLError {
-    let relation = relation_name(table);
     let Some(statement) = statement else {
-        return violation(
-            "23502",
-            format!("column \"{column}\" of relation \"{relation}\" contains null values"),
-            Ok(None),
-        );
+        return null_values(table, column);
     };
+    let relation = relation_name(table);
     violation(
+        Some((table,Some(Attribute::Column(column)))),
         "23502",
         format!(
             "null value in column \"{column}\" of relation \"{relation}\" violates not-null constraint"
@@ -54,17 +80,12 @@ pub(super) fn check_violation(
     constraint: &str,
     document: &Document,
 ) -> SQLError {
-    let relation = relation_name(table);
     let Some(statement) = statement else {
-        return violation(
-            "23514",
-            format!(
-                "check constraint \"{constraint}\" of relation \"{relation}\" is violated by some row"
-            ),
-            Ok(None),
-        );
+        return existing_check(table, constraint);
     };
+    let relation = relation_name(table);
     violation(
+        Some((table, Some(Attribute::Constraint(constraint)))),
         "23514",
         format!("new row for relation \"{relation}\" violates check constraint \"{constraint}\""),
         failing_row_detail(context, statement, table, document),
@@ -80,6 +101,7 @@ pub fn partition_rejection_error(
 ) -> SQLError {
     match rejection {
         PartitionRejection::Constraint { relation } => violation(
+            Some((&relation, None)),
             "23514",
             format!(
                 "new row for relation \"{}\" violates partition constraint",
@@ -88,6 +110,7 @@ pub fn partition_rejection_error(
             failing_row_detail(context, statement, &relation, document),
         ),
         PartitionRejection::NoPartition { relation, keys } => violation(
+            Some((&relation, None)),
             "23514",
             format!(
                 "no partition of relation \"{}\" found for row",
@@ -107,6 +130,7 @@ pub fn view_check_violation(
     document: &Document,
 ) -> SQLError {
     violation(
+        None,
         "44000",
         format!(
             "new row violates check option for view \"{}\"",
@@ -125,6 +149,7 @@ pub fn trigger_view_check_violation(
     values: &[Value],
 ) -> SQLError {
     violation(
+        None,
         "44000",
         format!(
             "new row violates check option for view \"{}\"",
@@ -134,21 +159,40 @@ pub fn trigger_view_check_violation(
     )
 }
 
+enum Attribute<'a> {
+    Column(&'a str),
+    Constraint(&'a str),
+}
+
 /// The violation, or the error that describing the row raised instead.
 fn violation(
+    object: Option<(&str, Option<Attribute<'_>>)>,
     sqlstate: &str,
     message: String,
     detail: Result<Option<String>, SQLError>,
 ) -> SQLError {
-    match detail {
-        Ok(detail) => SQLError::Diagnostic {
-            sqlstate: sqlstate.into(),
-            message,
-            detail,
-            hint: None,
-        },
-        Err(error) => error,
-    }
+    let detail = match detail {
+        Ok(detail) => detail,
+        Err(error) => return error,
+    };
+    let error = SQLError::Diagnostic {
+        sqlstate: sqlstate.into(),
+        message,
+        detail,
+        hint: None,
+    };
+    let Some((table, field)) = object else {
+        return error;
+    };
+    let names = match uqa_sql::error::DiagnosticObjects::table(table) {
+        Ok(names) => names,
+        Err(error) => return error,
+    };
+    error.with_objects(match field {
+        Some(Attribute::Column(column)) => names.with_column(column),
+        Some(Attribute::Constraint(name)) => names.with_constraint(name),
+        None => names,
+    })
 }
 
 /// `Failing row contains (1, x).` (`ExecBuildSlotValueDescription`). The row is described in the columns of the relation the statement names when it stores the row in one of that relation's partitions or inheritance children. A role that may read that relation sees every column; any other role sees the columns it may read or the statement supplies, as `Failing row contains (a, b) = (1, x).`, and nothing when there is no such column.

@@ -418,6 +418,7 @@ fn restored_array_subqueries_use_current_rows_and_stored_order(#[case] provider:
             engine
                 .sql(
                     "SELECT items::text AS readings, earlier(4)::text AS prior,
+                        earlier(0) AS empty_items, ARRAY[]::integer[] AS typed_empty,
                         ARRAY(SELECT attndims FROM pg_attribute WHERE attrelid='saved_arrays'::regclass AND attnum>0 ORDER BY attnum)::text AS dimensions,
                         ARRAY(SELECT attisdropped FROM pg_attribute WHERE attrelid='saved_arrays'::regclass AND attnum>0 ORDER BY attnum)::text AS dropped
                       FROM history",
@@ -433,6 +434,13 @@ fn restored_array_subqueries_use_current_rows_and_stored_order(#[case] provider:
     ] {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["readings"], Value::Str(readings.into()));
+        let empty = rows[0]["empty_items"].array_view().unwrap();
+        let typed = rows[0]["typed_empty"].array_view().unwrap();
+        assert!(empty.elements().is_empty());
+        assert_eq!(
+            empty.element_type_oid(),
+            Some(typed.element_type_oid().unwrap())
+        );
         assert_eq!(rows[0]["prior"], Value::Str(prior.into()));
         assert_eq!(rows[0]["dimensions"], Value::Str(dimensions.into()));
         assert_eq!(rows[0]["dropped"], Value::Str(dropped.into()));

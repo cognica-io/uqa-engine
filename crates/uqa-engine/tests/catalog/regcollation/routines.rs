@@ -7,6 +7,20 @@
 use super::open;
 
 #[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn routine_input_collations_match_postgresql(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = open(provider, &directory.path().join("inputs.db"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../../../tests/parity/pg18/routine_input_collations.expected.json"),
+    );
+}
+
+#[rstest::rstest]
 fn conditional_syntax_and_quoted_routines_keep_their_identities(
     #[values(0, 1, 2, 3)] provider: usize,
 ) {

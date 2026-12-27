@@ -93,6 +93,9 @@ impl RoutineParameterScope {
                 control.combine(function_memory, names_memory),
             )?
             .into_shared(control)?;
-        Ok(Self { data })
+        Ok(Self {
+            data,
+            input_collation: None,
+        })
     }
 }

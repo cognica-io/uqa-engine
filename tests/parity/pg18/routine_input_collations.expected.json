@@ -1,0 +1,1298 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE FUNCTION src_sql(t text) RETURNS text LANGUAGE sql AS 'SELECT lower(t)'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "src_sql"
+    },
+    {
+      "sql": "CREATE FUNCTION src_position(t text) RETURNS text LANGUAGE sql AS 'SELECT lower($1)'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "src_position"
+    },
+    {
+      "sql": "CREATE FUNCTION src_inline(t text) RETURNS text LANGUAGE sql IMMUTABLE AS 'SELECT lower(src_inline.t)'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "src_inline"
+    },
+    {
+      "sql": "CREATE FUNCTION src_stored(t text) RETURNS text LANGUAGE sql RETURN lower(t)",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "src_stored"
+    },
+    {
+      "sql": "CREATE FUNCTION src_pl(t text) RETURNS text LANGUAGE plpgsql AS $$BEGIN RETURN lower(t); END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "src_pl"
+    },
+    {
+      "sql": "CREATE FUNCTION src_local(t text) RETURNS text LANGUAGE plpgsql AS $$DECLARE v text := t; BEGIN RETURN lower(v); END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "src_local"
+    },
+    {
+      "sql": "CREATE FUNCTION src_override(t text) RETURNS text LANGUAGE plpgsql AS $$DECLARE v text COLLATE pg_catalog.\"pg_unicode_fast\" := t; BEGIN RETURN lower(v); END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "src_override"
+    },
+    {
+      "sql": "CREATE FUNCTION src_nested(t text) RETURNS text LANGUAGE sql AS 'SELECT src_local($1)'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "src_nested"
+    },
+    {
+      "sql": "CREATE TABLE inputs(id int, c text COLLATE \"C\", unicode_value text COLLATE \"pg_unicode_fast\", p text COLLATE \"POSIX\")",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "data"
+    },
+    {
+      "sql": "INSERT INTO inputs VALUES (1,chr(201),chr(201),chr(201)),(2,chr(233),chr(233),chr(233))",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "seed"
+    },
+    {
+      "sql": "SELECT ascii(src_sql(chr(201) COLLATE \"C\")) AS src_sql, ascii(src_position(chr(201) COLLATE \"C\")) AS src_position, ascii(src_inline(chr(201) COLLATE \"C\")) AS src_inline, ascii(src_stored(chr(201) COLLATE \"C\")) AS src_stored, ascii(src_pl(chr(201) COLLATE \"C\")) AS src_pl, ascii(src_local(chr(201) COLLATE \"C\")) AS src_local, ascii(src_override(chr(201) COLLATE \"C\")) AS src_override, ascii(src_nested(chr(201) COLLATE \"C\")) AS src_nested",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "src_sql",
+            "src_position",
+            "src_inline",
+            "src_stored",
+            "src_pl",
+            "src_local",
+            "src_override",
+            "src_nested"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23,
+            23,
+            23,
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "201",
+              "201",
+              "201",
+              "233",
+              "201",
+              "201",
+              "233",
+              "201"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "explicit"
+    },
+    {
+      "sql": "SELECT ascii(src_sql(chr(201))) AS src_sql, ascii(src_position(chr(201))) AS src_position, ascii(src_inline(chr(201))) AS src_inline, ascii(src_stored(chr(201))) AS src_stored, ascii(src_pl(chr(201))) AS src_pl, ascii(src_local(chr(201))) AS src_local, ascii(src_override(chr(201))) AS src_override, ascii(src_nested(chr(201))) AS src_nested",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "src_sql",
+            "src_position",
+            "src_inline",
+            "src_stored",
+            "src_pl",
+            "src_local",
+            "src_override",
+            "src_nested"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23,
+            23,
+            23,
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "233",
+              "233",
+              "233",
+              "233",
+              "233",
+              "233",
+              "233",
+              "233"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "default"
+    },
+    {
+      "sql": "SELECT ascii(src_sql(chr(201) COLLATE \"pg_unicode_fast\")) AS src_sql, ascii(src_position(chr(201) COLLATE \"pg_unicode_fast\")) AS src_position, ascii(src_inline(chr(201) COLLATE \"pg_unicode_fast\")) AS src_inline, ascii(src_stored(chr(201) COLLATE \"pg_unicode_fast\")) AS src_stored, ascii(src_pl(chr(201) COLLATE \"pg_unicode_fast\")) AS src_pl, ascii(src_local(chr(201) COLLATE \"pg_unicode_fast\")) AS src_local, ascii(src_override(chr(201) COLLATE \"pg_unicode_fast\")) AS src_override, ascii(src_nested(chr(201) COLLATE \"pg_unicode_fast\")) AS src_nested",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "src_sql",
+            "src_position",
+            "src_inline",
+            "src_stored",
+            "src_pl",
+            "src_local",
+            "src_override",
+            "src_nested"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23,
+            23,
+            23,
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "233",
+              "233",
+              "233",
+              "233",
+              "233",
+              "233",
+              "233",
+              "233"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unicode"
+    },
+    {
+      "sql": "SELECT ascii(src_sql(chr(201) COLLATE \"C\")) AS src_sql, ascii(src_position(chr(201) COLLATE \"C\")) AS src_position, ascii(src_inline(chr(201) COLLATE \"C\")) AS src_inline, ascii(src_stored(chr(201) COLLATE \"C\")) AS src_stored, ascii(src_pl(chr(201) COLLATE \"C\")) AS src_pl, ascii(src_local(chr(201) COLLATE \"C\")) AS src_local, ascii(src_override(chr(201) COLLATE \"C\")) AS src_override, ascii(src_nested(chr(201) COLLATE \"C\")) AS src_nested",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "src_sql",
+            "src_position",
+            "src_inline",
+            "src_stored",
+            "src_pl",
+            "src_local",
+            "src_override",
+            "src_nested"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23,
+            23,
+            23,
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "201",
+              "201",
+              "201",
+              "233",
+              "201",
+              "201",
+              "233",
+              "201"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "again"
+    },
+    {
+      "sql": "SELECT ascii(src_sql(c)) AS src_sql, ascii(src_position(c)) AS src_position, ascii(src_inline(c)) AS src_inline, ascii(src_stored(c)) AS src_stored, ascii(src_pl(c)) AS src_pl, ascii(src_local(c)) AS src_local, ascii(src_override(c)) AS src_override, ascii(src_nested(c)) AS src_nested FROM inputs ORDER BY id",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "src_sql",
+            "src_position",
+            "src_inline",
+            "src_stored",
+            "src_pl",
+            "src_local",
+            "src_override",
+            "src_nested"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23,
+            23,
+            23,
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "201",
+              "201",
+              "201",
+              "233",
+              "201",
+              "201",
+              "233",
+              "201"
+            ],
+            [
+              "233",
+              "233",
+              "233",
+              "233",
+              "233",
+              "233",
+              "233",
+              "233"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "column"
+    },
+    {
+      "sql": "SELECT ascii(public.src_inline(t => c)) AS named_sql, ascii(public.src_local(t => c)) AS named_pl FROM inputs ORDER BY id",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "named_sql",
+            "named_pl"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "201",
+              "201"
+            ],
+            [
+              "233",
+              "233"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "named"
+    },
+    {
+      "sql": "CREATE FUNCTION observe_sql(a text, b text) RETURNS text LANGUAGE sql AS 'SELECT pg_collation_for(a)'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "observer_sql"
+    },
+    {
+      "sql": "CREATE FUNCTION observe_pl(a text, b text) RETURNS text LANGUAGE plpgsql AS $$DECLARE v text; BEGIN RETURN pg_collation_for(v); END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "observer_pl"
+    },
+    {
+      "sql": "CREATE FUNCTION observe_std(a text, b text) RETURNS text LANGUAGE sql RETURN pg_collation_for(a)",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "observer_std"
+    },
+    {
+      "sql": "SELECT observe_sql(NULL, c) AS observe_sql, observe_pl(NULL, c) AS observe_pl, observe_std(NULL, c) AS observe_std FROM inputs WHERE id = 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "observe_sql",
+            "observe_pl",
+            "observe_std"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "\"C\"",
+              "\"C\"",
+              "\"default\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "second_arg"
+    },
+    {
+      "sql": "SELECT observe_sql(c, p) AS observe_sql, observe_pl(c, p) AS observe_pl, observe_std(c, p) AS observe_std FROM inputs WHERE id = 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "observe_sql",
+            "observe_pl",
+            "observe_std"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "\"default\"",
+              "\"default\"",
+              "\"default\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "mixed"
+    },
+    {
+      "sql": "SELECT observe_sql(b => p, a => NULL) AS observe_sql, observe_pl(b => p, a => NULL) AS observe_pl, observe_std(b => p, a => NULL) AS observe_std FROM inputs WHERE id = 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "observe_sql",
+            "observe_pl",
+            "observe_std"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "\"POSIX\"",
+              "\"POSIX\"",
+              "\"default\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reverse_named"
+    },
+    {
+      "sql": "SELECT observe_sql(c, p COLLATE \"pg_unicode_fast\") AS observe_sql, observe_pl(c, p COLLATE \"pg_unicode_fast\") AS observe_pl, observe_std(c, p COLLATE \"pg_unicode_fast\") AS observe_std FROM inputs WHERE id = 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "observe_sql",
+            "observe_pl",
+            "observe_std"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "pg_unicode_fast",
+              "pg_unicode_fast",
+              "\"default\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "override"
+    },
+    {
+      "sql": "SELECT observe_sql(c, c) AS observe_sql, observe_pl(c, c) AS observe_pl, observe_std(c, c) AS observe_std FROM inputs WHERE id = 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "observe_sql",
+            "observe_pl",
+            "observe_std"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "\"C\"",
+              "\"C\"",
+              "\"default\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "same"
+    },
+    {
+      "sql": "SELECT observe_sql(unicode_value, p) AS observe_sql, observe_pl(unicode_value, p) AS observe_pl, observe_std(unicode_value, p) AS observe_std FROM inputs WHERE id = 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "observe_sql",
+            "observe_pl",
+            "observe_std"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "\"default\"",
+              "\"default\"",
+              "\"default\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_indeterminate"
+    },
+    {
+      "sql": "CREATE FUNCTION local_override(t text) RETURNS text LANGUAGE plpgsql AS $$DECLARE v text COLLATE \"POSIX\"; BEGIN RETURN pg_collation_for(v); END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "declared"
+    },
+    {
+      "sql": "SELECT local_override(c) AS declared, local_override(unicode_value) AS unchanged FROM inputs WHERE id = 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "declared",
+            "unchanged"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "\"POSIX\"",
+              "\"POSIX\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "local"
+    },
+    {
+      "sql": "CREATE FUNCTION scan_inline(t text) RETURNS SETOF text LANGUAGE sql STABLE AS 'SELECT lower(t) UNION ALL SELECT upper($1)'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "scan_inline"
+    },
+    {
+      "sql": "SELECT ascii(x) AS code FROM scan_inline(chr(201) COLLATE \"C\") AS x ORDER BY code",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "code"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "201"
+            ],
+            [
+              "201"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "scan_inline_range"
+    },
+    {
+      "sql": "SELECT id, ascii(x) AS code FROM inputs CROSS JOIN LATERAL scan_inline(c) AS x ORDER BY id, code",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "code"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "201"
+            ],
+            [
+              "1",
+              "201"
+            ],
+            [
+              "2",
+              "233"
+            ],
+            [
+              "2",
+              "233"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "scan_inline_lateral"
+    },
+    {
+      "sql": "SELECT scan_inline(chr(201) COLLATE \"C\") AS letter",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "letter"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "É"
+            ],
+            [
+              "É"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "scan_inline_projection"
+    },
+    {
+      "sql": "CREATE FUNCTION scan_sql(t text) RETURNS SETOF text LANGUAGE sql VOLATILE AS 'SELECT lower(t) UNION ALL SELECT upper($1)'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "scan_sql"
+    },
+    {
+      "sql": "SELECT ascii(x) AS code FROM scan_sql(chr(201) COLLATE \"C\") AS x ORDER BY code",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "code"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "201"
+            ],
+            [
+              "201"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "scan_sql_range"
+    },
+    {
+      "sql": "SELECT id, ascii(x) AS code FROM inputs CROSS JOIN LATERAL scan_sql(c) AS x ORDER BY id, code",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "code"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "201"
+            ],
+            [
+              "1",
+              "201"
+            ],
+            [
+              "2",
+              "233"
+            ],
+            [
+              "2",
+              "233"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "scan_sql_lateral"
+    },
+    {
+      "sql": "SELECT scan_sql(chr(201) COLLATE \"C\") AS letter",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "letter"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "É"
+            ],
+            [
+              "É"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "scan_sql_projection"
+    },
+    {
+      "sql": "CREATE PROCEDURE pick_locale(t text, INOUT r text) LANGUAGE plpgsql AS $$BEGIN r := lower(t); END$$",
+      "command_tags": [
+        "CREATE PROCEDURE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "proc"
+    },
+    {
+      "sql": "CREATE PROCEDURE pick_sql(t text, INOUT r text) LANGUAGE sql AS 'SELECT lower(t)'",
+      "command_tags": [
+        "CREATE PROCEDURE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "proc_sql"
+    },
+    {
+      "sql": "CALL pick_locale(chr(201) COLLATE \"C\", NULL)",
+      "command_tags": [
+        "CALL"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "r"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "É"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pick_locale_c"
+    },
+    {
+      "sql": "CALL pick_locale(chr(201), NULL)",
+      "command_tags": [
+        "CALL"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "r"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "é"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pick_locale_default"
+    },
+    {
+      "sql": "CALL pick_locale(r => NULL, t => chr(201) COLLATE \"C\")",
+      "command_tags": [
+        "CALL"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "r"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "É"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pick_locale_named"
+    },
+    {
+      "sql": "CALL pick_sql(chr(201) COLLATE \"C\", NULL)",
+      "command_tags": [
+        "CALL"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "r"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "É"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pick_sql_c"
+    },
+    {
+      "sql": "CALL pick_sql(chr(201), NULL)",
+      "command_tags": [
+        "CALL"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "r"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "é"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pick_sql_default"
+    },
+    {
+      "sql": "CALL pick_sql(r => NULL, t => chr(201) COLLATE \"C\")",
+      "command_tags": [
+        "CALL"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "r"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "É"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pick_sql_named"
+    },
+    {
+      "sql": "CREATE FUNCTION shadow_param(c text) RETURNS text LANGUAGE sql AS 'SELECT lower(c) FROM inputs WHERE id = 1'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow"
+    },
+    {
+      "sql": "SELECT ascii(shadow_param(chr(201) COLLATE \"pg_unicode_fast\")) AS code",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "code"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "201"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shadowed"
+    },
+    {
+      "sql": "CREATE FUNCTION src_sql(t integer) RETURNS text LANGUAGE sql AS 'SELECT t::text'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "overload"
+    },
+    {
+      "sql": "SELECT src_sql(10) AS number, ascii(src_sql(c)) AS code FROM inputs WHERE id = 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "number",
+            "code"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "10",
+              "201"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "overloaded"
+    },
+    {
+      "sql": "CREATE COLLATION \"other case\" FROM \"C\"",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "custom"
+    },
+    {
+      "sql": "CREATE FUNCTION explicit_local(t text) RETURNS text LANGUAGE plpgsql AS $$DECLARE v text COLLATE public.\"other case\" := t; BEGIN RETURN lower(v); END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "local_custom"
+    },
+    {
+      "sql": "SELECT ascii(explicit_local(chr(201))) AS code, ascii(src_sql(chr(201) COLLATE \"other case\")) AS argument",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "code",
+            "argument"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "201",
+              "201"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "custom_call"
+    },
+    {
+      "sql": "CREATE FUNCTION missing_locale(t text) RETURNS text LANGUAGE plpgsql AS $$DECLARE v text COLLATE \"missing\" := t; BEGIN RETURN v; END$$",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "collation \"missing\" for encoding \"UTF8\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing"
+    },
+    {
+      "sql": "CREATE FUNCTION wrong_locale() RETURNS text LANGUAGE plpgsql AS $$DECLARE v integer COLLATE \"C\"; BEGIN RETURN v::text; END$$",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "collations are not supported by type integer",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "invalid"
+    }
+  ],
+  "provenance": {
+    "reference": "PostgreSQL 18.4, independent libpq session",
+    "capture_script_sha256": "d74ec69cd54adf7dae4a2c79fa59d3bc1e22209cfe0e9acb2b8e9f5740240368",
+    "input_sha256": "fa672c7a10e2552a460e3212c18506f9f631e8a35b6589f1ae5ba2313c4649a8",
+    "options": [
+      "--rows",
+      "--details",
+      "--notices"
+    ]
+  }
+}

@@ -1,0 +1,519 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE FUNCTION current_trace() RETURNS text LANGUAGE plpgsql AS $$\nDECLARE x text; BEGIN GET CURRENT DIAGNOSTICS x=PG_CONTEXT; RETURN x; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "inner"
+    },
+    {
+      "sql": "SELECT current_trace()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "current_trace"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PL/pgSQL function current_trace() line 2 at GET DIAGNOSTICS"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read"
+    },
+    {
+      "sql": "CREATE FUNCTION outer0() RETURNS text LANGUAGE plpgsql AS $$\nDECLARE x text; y oid;\nBEGIN RETURN current_trace(); END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "outer0"
+    },
+    {
+      "sql": "SELECT outer0()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "outer0"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PL/pgSQL function current_trace() line 2 at GET DIAGNOSTICS\nPL/pgSQL function outer0() line 3 at RETURN"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "outer0_read"
+    },
+    {
+      "sql": "CREATE FUNCTION outer1() RETURNS text LANGUAGE plpgsql AS $$\nDECLARE x text; y oid;\nBEGIN SELECT current_trace() INTO x; RETURN x; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "outer1"
+    },
+    {
+      "sql": "SELECT outer1()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "outer1"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PL/pgSQL function current_trace() line 2 at GET DIAGNOSTICS\nSQL statement \"SELECT current_trace()\"\nPL/pgSQL function outer1() line 3 at SQL statement"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "outer1_read"
+    },
+    {
+      "sql": "CREATE FUNCTION outer2() RETURNS text LANGUAGE plpgsql AS $$\nDECLARE x text; y oid;\nBEGIN EXECUTE 'SELECT current_trace()' INTO x; RETURN x; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "outer2"
+    },
+    {
+      "sql": "SELECT outer2()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "outer2"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PL/pgSQL function current_trace() line 2 at GET DIAGNOSTICS\nSQL statement \"SELECT current_trace()\"\nPL/pgSQL function outer2() line 3 at EXECUTE"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "outer2_read"
+    },
+    {
+      "sql": "CREATE FUNCTION outer3() RETURNS text LANGUAGE plpgsql AS $$\nDECLARE x text; y oid;\nBEGIN BEGIN RAISE EXCEPTION 'failure'; EXCEPTION WHEN OTHERS THEN GET STACKED DIAGNOSTICS x=PG_CONTEXT; RETURN x; END; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "outer3"
+    },
+    {
+      "sql": "SELECT outer3()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "outer3"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PL/pgSQL function outer3() line 3 at GET STACKED DIAGNOSTICS"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "outer3_read"
+    },
+    {
+      "sql": "CREATE FUNCTION outer4() RETURNS text LANGUAGE plpgsql AS $$\nDECLARE x text; y oid;\nBEGIN GET CURRENT DIAGNOSTICS y=PG_ROUTINE_OID; RETURN (y='outer4()'::regprocedure::oid)::text; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "outer4"
+    },
+    {
+      "sql": "SELECT outer4()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "outer4"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "true"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "outer4_read"
+    },
+    {
+      "sql": "CREATE FUNCTION outer5() RETURNS text LANGUAGE plpgsql AS $$\nDECLARE x text; y oid;\nBEGIN BEGIN RAISE EXCEPTION 'failure'; EXCEPTION WHEN OTHERS THEN GET STACKED DIAGNOSTICS y=PG_ROUTINE_OID; RETURN y::text; END; END$$",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "diagnostics item PG_ROUTINE_OID is not allowed in GET STACKED DIAGNOSTICS",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "outer5"
+    },
+    {
+      "sql": "SELECT outer5()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function outer5() does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "outer5_read"
+    },
+    {
+      "sql": "CREATE FUNCTION outer_sql() RETURNS text LANGUAGE SQL VOLATILE AS $$SELECT current_trace()$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "call_sql"
+    },
+    {
+      "sql": "SELECT outer_sql()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "outer_sql"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PL/pgSQL function current_trace() line 2 at GET DIAGNOSTICS"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "call_sql_read"
+    },
+    {
+      "sql": "DO $$DECLARE x text;BEGIN PERFORM current_trace(); x:=current_trace(); RAISE NOTICE '%',x; END$$",
+      "command_tags": [
+        "DO"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "PL/pgSQL function current_trace() line 2 at GET DIAGNOSTICS\nPL/pgSQL function inline_code_block line 1 at assignment",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "call_do"
+    },
+    {
+      "sql": "CREATE FUNCTION outer_init() RETURNS text LANGUAGE plpgsql AS $$DECLARE\n  n integer;\n  label text := current_trace();\nBEGIN\n  RETURN label;\nEND$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "initializer"
+    },
+    {
+      "sql": "SELECT outer_init()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "outer_init"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PL/pgSQL function current_trace() line 2 at GET DIAGNOSTICS\nPL/pgSQL function outer_init() line 3 during statement block local variable initialization"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "outer_initializer"
+    },
+    {
+      "sql": "CREATE FUNCTION scope_init() RETURNS text LANGUAGE plpgsql AS $$\nBEGIN\n  DECLARE\n    label text := current_trace();\n  BEGIN\n    RETURN label || chr(10) || current_trace();\n  END;\nEND$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "inner_initializer"
+    },
+    {
+      "sql": "SELECT scope_init()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "scope_init"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PL/pgSQL function current_trace() line 2 at GET DIAGNOSTICS\nPL/pgSQL function scope_init() line 4 during statement block local variable initialization\nPL/pgSQL function current_trace() line 2 at GET DIAGNOSTICS\nPL/pgSQL function scope_init() line 6 at RETURN"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "scope_and_restoration"
+    },
+    {
+      "sql": "CREATE FUNCTION init_error() RETURNS integer LANGUAGE plpgsql AS $$\nDECLARE\n  x integer := 1 / 0;\nBEGIN\n  RETURN x;\nEND$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "invalid_initializer"
+    },
+    {
+      "sql": "CREATE FUNCTION catch_init() RETURNS text LANGUAGE plpgsql AS $$\nDECLARE v text;\nBEGIN\n  PERFORM init_error();\n  RETURN 'ok';\nEXCEPTION WHEN OTHERS THEN\n  GET STACKED DIAGNOSTICS v = PG_EXCEPTION_CONTEXT;\n  RETURN v;\nEND$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "catch_initializer"
+    },
+    {
+      "sql": "SELECT catch_init()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "catch_init"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PL/pgSQL expression \"1 / 0\"\nPL/pgSQL function init_error() line 3 during statement block local variable initialization\nSQL statement \"SELECT init_error()\"\nPL/pgSQL function catch_init() line 4 at PERFORM"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "initializer_error"
+    },
+    {
+      "sql": "SELECT outer1()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "outer1"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PL/pgSQL function current_trace() line 2 at GET DIAGNOSTICS\nSQL statement \"SELECT current_trace()\"\nPL/pgSQL function outer1() line 3 at SQL statement"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    }
+  ]
+}
