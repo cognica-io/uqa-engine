@@ -74,6 +74,9 @@ impl Workspace {
     }
 }
 
+mod storage;
+pub(in crate::plan) use storage::Storage;
+
 #[derive(Clone)]
 pub(in crate::plan) struct Context {
     workspace: Arc<Produced<Mutex<Workspace>>>,
