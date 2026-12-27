@@ -24,6 +24,9 @@ pub(crate) enum Decision {
 
 /// Observe all metadata on the selected scalar before inspecting its first child.
 pub(crate) trait ScalarObserver {
+    /// When false, the observer receives each root and owns its child traversal.
+    const VISIT_SCALAR_CHILDREN: bool = true;
+
     fn scalar<W: Work + Send>(
         &mut self,
         value: &ScalarExpr,
@@ -31,16 +34,18 @@ pub(crate) trait ScalarObserver {
     ) -> impl Future<Output = Result<(), SQLError>> + Send;
 }
 
-pub(crate) async fn visit_all<W: Work + Send>(
+pub(crate) async fn visit_all<W: Work + Send, O: ScalarObserver>(
     expression: &ScalarExpr,
     control: &ProductionControl<'_>,
     work: &mut W,
-    observer: &mut impl ScalarObserver,
+    observer: &mut O,
 ) -> Result<(), SQLError> {
     let mut nodes = Nodes::<_, 32>::new(expression, Scope::Complete, control)?;
     while let Some(node) = nodes.next(control, work).await? {
         observer.scalar(node, work).await?;
-        nodes.descend(node)?;
+        if O::VISIT_SCALAR_CHILDREN {
+            nodes.descend(node)?;
+        }
     }
     Ok(())
 }

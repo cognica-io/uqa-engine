@@ -61,6 +61,34 @@ pub(crate) async fn visit_stored_definition_scalars<W: Work + Send>(
     walk(plan, control, work, visit, MutationOrder::Definition).await
 }
 
+/// Observe borrowed roots in definition order, including mutation targets,
+/// query inputs and RETURNING expressions at their original positions.
+pub(crate) fn visit_definition_scalar_roots(
+    plan: PlanRef<'_>,
+    visit: &mut dyn FnMut(&ScalarExpr) -> Result<(), SQLError>,
+) -> Result<(), SQLError> {
+    struct Roots<'a>(&'a mut dyn FnMut(&ScalarExpr) -> Result<(), SQLError>);
+
+    impl ScalarObserver for Roots<'_> {
+        const VISIT_SCALAR_CHILDREN: bool = false;
+
+        fn scalar<W: Work + Send>(
+            &mut self,
+            value: &ScalarExpr,
+            _: &mut W,
+        ) -> impl std::future::Future<Output = Result<(), SQLError>> + Send {
+            std::future::ready((self.0)(value))
+        }
+    }
+
+    crate::catalog::work::inline(visit_stored_definition_scalars(
+        plan,
+        &ProductionControl::uncontrolled(),
+        &mut (),
+        &mut Roots(visit),
+    ))
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum MutationOrder {
     Visit,

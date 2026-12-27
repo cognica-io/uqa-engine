@@ -141,19 +141,27 @@ fn scalar_effect_classification_borrows_nested_literals() {
         catalog: &Catalog,
         graph_effects: |_| Ok(false),
     };
-    let allocated = |text: &str| {
-        let statement = crate::compile(&format!("SELECT (SELECT '{text}')"))
-            .unwrap()
-            .remove(0);
-        let UnifiedPlan::Query(query) = UnifiedPlan::lower(statement) else {
-            panic!("expected a query");
+    for sql in ["SELECT (SELECT $value)", "UPDATE t SET v = (SELECT $value)"] {
+        let allocated = |text: &str| {
+            let statement = crate::compile(&sql.replace("$value", &format!("'{text}'")))
+                .unwrap()
+                .remove(0);
+            let plan = UnifiedPlan::lower(statement);
+            allocation_counter::measure(|| {
+                let writes = match &plan {
+                    UnifiedPlan::Query(query) => {
+                        super::super::query_may_mutate_engine(&context, query)
+                    }
+                    UnifiedPlan::Command(command) => {
+                        super::super::command_payload_may_write_database(&context, command)
+                    }
+                };
+                assert!(!writes.unwrap());
+            })
+            .bytes_total
         };
-        allocation_counter::measure(|| {
-            assert!(!super::super::query_may_mutate_engine(&context, &query).unwrap());
-        })
-        .bytes_total
-    };
-    assert_eq!(allocated("x"), allocated(&"x".repeat(4096)));
+        assert_eq!(allocated("x"), allocated(&"x".repeat(4096)), "{sql}");
+    }
 }
 
 #[test]

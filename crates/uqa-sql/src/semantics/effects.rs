@@ -7,7 +7,7 @@
 //! Classify SQL plans by database, session, and transaction effects.
 
 use crate::catalog::languages::RoutineLanguage;
-use crate::plan::SourceTree;
+use crate::plan::{PlanRef, SourceTree};
 use crate::{ast::RelationPersistence, catalog::domain::StoredDomain, plan::QueryPlan};
 use crate::{expr::EngineHook, routines::RoutineResolution, SQLError};
 use std::collections::BTreeSet;
@@ -135,28 +135,13 @@ pub fn command_payload_may_write_database(
     context: &QueryEffectContext<'_>,
     command: &crate::plan::CommandPlan,
 ) -> Result<bool, SQLError> {
-    let mut plan = crate::plan::UnifiedPlan::Command(Box::new(command.clone()));
-    let mut writes = false;
-    let mut classification_error = None;
-    plan.rewrite_scalar_expressions(&mut |expression| {
-        if classification_error.is_some() {
-            return;
-        }
-        match scalar_node_may_mutate_engine(
-            context,
-            expression,
-            &mut BTreeSet::new(),
-            &mut BTreeSet::new(),
-            MutabilityClassification::DATABASE_WRITES,
-        ) {
-            Ok(value) => writes |= value,
-            Err(error) => classification_error = Some(error),
-        }
-    });
-    if let Some(error) = classification_error {
-        return Err(error);
-    }
-    if writes {
+    if scalar_effects(
+        context,
+        PlanRef::Command(command),
+        &mut BTreeSet::new(),
+        &mut BTreeSet::new(),
+        MutabilityClassification::DATABASE_WRITES,
+    )? {
         return Ok(true);
     }
     match command {
@@ -277,8 +262,24 @@ fn query_may_mutate_engine_inner(
     )? {
         return Ok(true);
     }
+    scalar_effects(
+        context,
+        PlanRef::Query(query),
+        visiting_views,
+        visiting_routines,
+        classification,
+    )
+}
+
+fn scalar_effects(
+    context: &QueryEffectContext<'_>,
+    plan: PlanRef<'_>,
+    visiting_views: &mut BTreeSet<String>,
+    visiting_routines: &mut BTreeSet<String>,
+    classification: MutabilityClassification,
+) -> Result<bool, SQLError> {
     let mut mutates = false;
-    query.try_visit_scalar_expressions(&mut |root| {
+    crate::plan::visit_definition_scalar_roots(plan, &mut |root| {
         root.try_visit_post(&mut |expression| {
             mutates |= scalar_node_may_mutate_engine(
                 context,
@@ -585,7 +586,10 @@ fn source_effect(
     classification: MutabilityClassification,
 ) -> Result<bool, SQLError> {
     match source {
-        crate::plan::SourcePlan::RetainedRows(_) => Ok(false),
+        crate::plan::SourcePlan::RetainedRows(_)
+        | crate::plan::SourcePlan::Values { .. }
+        | crate::plan::SourcePlan::Join { .. }
+        | crate::plan::SourcePlan::Subquery { .. } => Ok(false),
         crate::plan::SourcePlan::Function {
             name,
             binding,
@@ -616,9 +620,6 @@ fn source_effect(
             }
             Ok(false)
         }
-        crate::plan::SourcePlan::Join { .. } | crate::plan::SourcePlan::Subquery { .. } => {
-            Ok(false)
-        }
         crate::plan::SourcePlan::Table { name, .. } => {
             let key = name.to_ascii_lowercase();
             if !visiting_views.insert(key.clone()) {
@@ -636,7 +637,6 @@ fn source_effect(
             visiting_views.remove(&key);
             result
         }
-        crate::plan::SourcePlan::Values { .. } => Ok(false),
     }
 }
 
