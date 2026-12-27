@@ -6,7 +6,7 @@
 
 //! Foreign keys are checked once a statement has written its rows, as `PostgreSQL`'s internal RI triggers are: a row may reference a row the statement writes later, a later row's unique or NOT NULL violation is reported first, a removed key that another row holds again satisfies `NO ACTION` but not `RESTRICT`, and a violation reports the key.
 
-use crate::pg18_oracle::error_with_detail as failure;
+use crate::diagnostics::error_with_detail as failure;
 use uqa_engine::Engine;
 
 fn exec(engine: &Engine, sql: &str) {

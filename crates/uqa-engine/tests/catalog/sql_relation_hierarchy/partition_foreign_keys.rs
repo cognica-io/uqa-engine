@@ -7,7 +7,7 @@
 //! Each partition of a partitioned referencing table holds a foreign key for each of the partitioned table's foreign keys: an equivalent foreign key of its own that it attaches, or a copy, as `PostgreSQL`'s `addFkRecurseReferencing` and `CloneFkReferencing` give it one, validated partition by partition.
 
 use super::{exec, Engine, Value};
-use crate::pg18_oracle::diagnostic_fields as diagnostic;
+use crate::diagnostics::diagnostic;
 
 fn constraints(engine: &Engine, sql: &str) -> Vec<(String, String)> {
     engine
@@ -417,12 +417,8 @@ fn altering_a_partitioned_foreign_key_alters_its_copies() {
     }
     assert_eq!(
         diagnostic(
-            engine
-                .sql(
-                    "ALTER TABLE ONLY fk ALTER CONSTRAINT fk_a_fkey DEFERRABLE",
-                    &[]
-                )
-                .unwrap_err()
+            &engine,
+            "ALTER TABLE ONLY fk ALTER CONSTRAINT fk_a_fkey DEFERRABLE"
         ),
         (
             "42P16".into(),
@@ -465,14 +461,7 @@ fn altering_a_partitioned_foreign_key_alters_its_copies() {
     assert_eq!(flags(&engine, "conenforced"), all(true));
     assert_eq!(flags(&engine, "convalidated"), all(true));
     assert_eq!(
-        diagnostic(
-            engine
-                .sql(
-                    "ALTER TABLE fk11 ALTER CONSTRAINT fk_a_fkey NOT DEFERRABLE",
-                    &[]
-                )
-                .unwrap_err()
-        ),
+        diagnostic(&engine, "ALTER TABLE fk11 ALTER CONSTRAINT fk_a_fkey NOT DEFERRABLE"),
         (
             "55000".into(),
             "cannot alter constraint \"fk_a_fkey\" on relation \"fk11\"".into(),

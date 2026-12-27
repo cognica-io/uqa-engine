@@ -6,7 +6,7 @@
 
 //! A PRIMARY KEY or UNIQUE constraint of a partitioned table holds every partition key column, so that each partition's index enforces it alone, as `PostgreSQL`'s `DefineIndex` requires of the table and of every partition that builds an index for the key; a key added to a partitioned table also checks each partition's rows.
 
-use crate::pg18_oracle::error_with_detail as failure;
+use crate::diagnostics::error_with_detail as failure;
 use uqa_engine::Engine;
 
 fn exec(engine: &Engine, sql: &str) {

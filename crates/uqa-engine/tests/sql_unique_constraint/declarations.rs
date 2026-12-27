@@ -23,10 +23,7 @@ fn error(engine: &Engine, sql: &str, state: &str, message: &str) {
 
 /// The detail of the error `sql` fails with.
 fn detail(engine: &Engine, sql: &str) -> Option<String> {
-    match engine.sql(sql, &[]).unwrap_err().primary() {
-        uqa_sql::SQLError::Diagnostic { detail, .. } => detail.clone(),
-        other => panic!("{sql}: {other} carries no detail"),
-    }
+    crate::diagnostics::diagnostic(engine, sql).2
 }
 
 /// The name and type of each constraint of `table`, by name.
@@ -590,11 +587,8 @@ fn keys_and_indexes_over_system_columns_fail_as_postgresql_resolves_them() {
     ] {
         error(&engine, sql, state, &message);
     }
-    match engine.sql("CREATE INDEX ON sy (xmin)", &[]).unwrap_err() {
-        uqa_sql::SQLError::Diagnostic { hint, .. } => assert_eq!(
-            hint.as_deref(),
-            Some("You must specify an operator class for the index or define a default operator class for the data type.")
-        ),
-        other => panic!("{other} carries no hint"),
-    }
+    assert_eq!(
+        crate::diagnostics::diagnostic(&engine, "CREATE INDEX ON sy (xmin)").3.as_deref(),
+        Some("You must specify an operator class for the index or define a default operator class for the data type.")
+    );
 }

@@ -7,7 +7,7 @@
 //! A foreign key that references a partitioned table derives a constraint on each partition of it, as `PostgreSQL`'s `addFkRecurseReferenced` and `CloneFkReferenced` create one: named from the constraint at the level the partition joins, following the partition tree, and visible in `pg_constraint` and the information schema.
 
 use super::{exec, Engine, Value};
-use crate::pg18_oracle::diagnostic_fields as diagnostic;
+use crate::diagnostics::diagnostic;
 
 fn text(row: &uqa_sql::ResultRow, column: &str) -> String {
     match &row[column] {
@@ -181,14 +181,7 @@ fn derived_constraints_refuse_alteration_and_removal_but_rename() {
     let engine = Engine::new();
     referencing_tree(&engine);
     assert_eq!(
-        diagnostic(
-            engine
-                .sql(
-                    "ALTER TABLE fk ALTER CONSTRAINT fk_a_fkey_1 NOT DEFERRABLE",
-                    &[]
-                )
-                .unwrap_err()
-        ),
+        diagnostic(&engine, "ALTER TABLE fk ALTER CONSTRAINT fk_a_fkey_1 NOT DEFERRABLE"),
         (
             "55000".into(),
             "cannot alter constraint \"fk_a_fkey_1\" on relation \"fk\"".into(),

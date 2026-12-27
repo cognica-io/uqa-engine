@@ -6,7 +6,7 @@
 
 //! NOT NULL, CHECK and partition violations name the relation by its own name and describe the failing row as `PostgreSQL` 18 does, showing a role only what it may read; table alterations report the rows they find without describing them. Every expectation is `PostgreSQL` 18.4's report of the same statement.
 
-use crate::pg18_oracle::error_with_detail as report;
+use crate::diagnostics::error_with_detail as report;
 use uqa_engine::Engine;
 
 fn assert_reports(engine: &Engine, cases: &[(&str, &str, &str, Option<&str>)]) {

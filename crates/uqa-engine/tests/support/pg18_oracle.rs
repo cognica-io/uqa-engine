@@ -12,35 +12,6 @@ use super::{
 };
 use std::borrow::Cow;
 use uqa_core::Value;
-use uqa_sql::SQLError;
-
-/// The primary diagnostic and the DETAIL and HINT visible through any attached context.
-pub(crate) fn diagnostic_fields(
-    error: SQLError,
-) -> (String, String, Option<String>, Option<String>) {
-    let SQLError::Diagnostic {
-        sqlstate, message, ..
-    } = error.primary()
-    else {
-        panic!("expected diagnostic fields: {error:?}");
-    };
-    (
-        sqlstate.clone(),
-        message.clone(),
-        error.detail().map(str::to_owned),
-        error.hint().map(str::to_owned),
-    )
-}
-
-/// Read the SQLSTATE, primary message and DETAIL returned to the SQL caller.
-pub(crate) fn error_with_detail(engine: &Engine, sql: &str) -> (String, String, Option<String>) {
-    let error = engine.sql(sql, &[]).expect_err(sql);
-    (
-        error.sqlstate().unwrap_or_default().to_owned(),
-        error.to_string(),
-        error.detail().map(str::to_owned),
-    )
-}
 
 /// User-defined type OIDs are database-local, so both transcripts compare them by class.
 const FIRST_USER_OID: u32 = 16_384;
