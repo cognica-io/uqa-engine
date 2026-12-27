@@ -31,6 +31,7 @@ pub fn scalar_in_scope_contains_volatile_function_with_control(
     scalar.try_any_node(|node| {
         let index = match node {
             ScalarExpr::ScalarSubquery(index)
+            | ScalarExpr::ArraySubquery(index)
             | ScalarExpr::Exists {
                 subquery: index, ..
             }

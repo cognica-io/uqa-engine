@@ -76,6 +76,7 @@ pub(super) fn get(source: &Expr, index: usize) -> Option<&Expr> {
         | Expr::TypedLiteral { .. }
         | Expr::Param(_)
         | Expr::ScalarSubquery(_)
+        | Expr::ArraySubquery(_)
         | Expr::Exists { .. } => None,
     }
 }

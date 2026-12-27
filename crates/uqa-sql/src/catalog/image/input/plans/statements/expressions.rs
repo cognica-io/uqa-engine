@@ -49,7 +49,7 @@ macro_rules! expression_fields {
     ($owner:expr, $index:expr, $select:ident $(, $args:expr)*) => {{
         let index = $index;
         match $owner {
-            Expr::ScalarSubquery(body) => $select!(index; body; $($args),*),
+            Expr::ScalarSubquery(body) | Expr::ArraySubquery(body) => $select!(index; body; $($args),*),
             Expr::Exists { body, negated } => {
                 $select!(index; negated, body; $($args),*)
             }
@@ -88,6 +88,7 @@ macro_rules! read_expression {
         if !matches!(
             $owner,
             Expr::ScalarSubquery(_)
+                | Expr::ArraySubquery(_)
                 | Expr::Exists { .. }
                 | Expr::InSubquery { .. }
                 | Expr::QuantifiedSubquery { .. }
@@ -182,6 +183,7 @@ macro_rules! statement_expression_header {
             $($async)? fn statement_expression(&mut self, memory: &mut PlanMemory) -> Result<Expr, SQLError> {
                 Ok(match $read!(self.binary.array::<1>())?[0] {
                     24 => Expr::ScalarSubquery(Field::new(memory)?),
+                    29 => Expr::ArraySubquery(Field::new(memory)?),
                     25 => Expr::Exists {
                         body: Field::new(memory)?,
                         negated: false,

@@ -252,6 +252,56 @@ impl SubqueryResult {
         Ok(truth.value())
     }
 
+    pub(super) fn into_array(
+        self,
+        catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<Value>, SQLError> {
+        use crate::aggregation::array_inputs::ArrayInputShape;
+        use uqa_core::memory::ProductionVec;
+        use uqa_sql::ColumnType;
+        let mut rows = self.rows;
+        let mut values = ProductionVec::new(*control);
+        let mut shape = ArrayInputShape::default();
+        control.check()?;
+        let first = rows.next().transpose()?;
+        let ty = first.as_ref().and_then(|row| row.schema.column_type(0));
+        let mut push = |row: &OwnedPhysicalRow| -> Result<(), SQLError> {
+            let value = row
+                .positional_column(0)
+                .ok_or_else(|| SQLError::Internal("array subquery returned no column".into()))?;
+            let item = match value {
+                Value::Datum(datum) if matches!(ty, Some(ColumnType::Array(_))) => {
+                    uqa_sql::expr::datums::read_with_value_catalog_and_control(
+                        datum, catalog, control,
+                    )?
+                }
+                _ => control.copy_value(value)?,
+            };
+            if matches!(ty, Some(ColumnType::Array(_))) {
+                shape.accept(&item)?;
+            }
+            values.push_produced(item)?;
+            Ok(())
+        };
+        if let Some(first) = &first {
+            push(first)?;
+            loop {
+                control.check()?;
+                let Some(row) = rows.next().transpose()? else {
+                    break;
+                };
+                push(&row)?;
+            }
+        }
+        uqa_sql::expr::finish_array_with_control(
+            values.finish()?,
+            ty,
+            shape.lower_bounds(),
+            control,
+        )
+    }
+
     pub fn into_scalar_value(self) -> Result<Value, SQLError> {
         let has_columns = !self.columns.is_empty();
         let Some(first_row) = self.into_single_row()? else {

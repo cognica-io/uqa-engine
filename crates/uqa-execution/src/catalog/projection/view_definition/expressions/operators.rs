@@ -37,11 +37,14 @@ impl Deparser<'_> {
         ) {
             return Ok(None);
         }
-        let oid = binding.operator_oid().or_else(|| match binding.dispatch {
-            Some(FunctionDispatch::Pattern { oid, .. }) => oid,
-            Some(FunctionDispatch::Concat { oid }) => oid.and_then(std::num::NonZeroU32::new),
-            _ => None,
-        });
+        let oid = binding
+            .operator_oid()
+            .or_else(|| binding.array_operator().map(|selected| selected.oid))
+            .or_else(|| match binding.dispatch {
+                Some(FunctionDispatch::Pattern { oid, .. }) => oid,
+                Some(FunctionDispatch::Concat { oid }) => oid.and_then(std::num::NonZeroU32::new),
+                _ => None,
+            });
         let Some(oid) = oid else { return Ok(None) };
         let row = self
             .catalog

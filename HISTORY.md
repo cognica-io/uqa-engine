@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- `ARRAY(SELECT ...)` constructs an array from a single query column in result order. It accepts correlated queries, empty results and rectangular arrays.
+
+### Fixed
+
+- Array comparisons using `ANY`, `SOME` and `ALL` apply the selected Boolean operator to each element, including pattern and regular expression operators in stored functions and views.
+
 ## [0.8.5] - 2026-12-26
 
 UQA Engine 0.8.5 adds deferrable keys, partition key collations and scan details in `EXPLAIN`. Ordered queries can stop an index scan once they have enough matching rows. Rust applications that use only `uqa-client` no longer compile the SQL parser or analyzer. Native SQLite upgrades its storage mapping on first open. Read the [upgrade guide](https://github.com/cognica-io/uqa-engine/blob/v0.8.5/docs/manual/reference/10-upgrading.md#085) before opening an existing database.

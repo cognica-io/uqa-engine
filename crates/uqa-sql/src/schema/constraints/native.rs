@@ -302,6 +302,7 @@ impl<'a> Catalog<'a> {
                     self.column(table, name, input).await?;
                 }
                 Expr::ScalarSubquery(_)
+                | Expr::ArraySubquery(_)
                 | Expr::Exists { .. }
                 | Expr::InSubquery { .. }
                 | Expr::QuantifiedSubquery { .. } => {

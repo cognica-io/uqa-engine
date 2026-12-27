@@ -355,7 +355,7 @@ impl AggregateAccumulator {
                 .saturating_add(decimal_bytes(&state.origin))
                 .saturating_add(decimal_bytes(&state.sum))
                 .saturating_add(decimal_bytes(&state.sum_squares)),
-            Transition::BufferedArrays(shape) => shape.retained_bytes(),
+            Transition::BufferedArrays(shape) => std::mem::size_of_val(shape.as_ref()),
             Transition::Registered(registered) => size_of::<Registered>().saturating_add(
                 registered
                     .scalar_input

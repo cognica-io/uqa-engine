@@ -88,6 +88,7 @@ fn validate_inference_expression(
         has_subquery |= matches!(
             node,
             ScalarExpr::ScalarSubquery(_)
+                | ScalarExpr::ArraySubquery(_)
                 | ScalarExpr::Exists { .. }
                 | ScalarExpr::InSubquery { .. }
                 | ScalarExpr::QuantifiedSubquery { .. }

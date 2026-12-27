@@ -382,6 +382,7 @@ pub(crate) fn expression_calls<S: Clone + Send + Sync + 'static>(
                     )?;
                 }
                 ScalarExpr::ScalarSubquery(index)
+                | ScalarExpr::ArraySubquery(index)
                 | ScalarExpr::Exists {
                     subquery: index, ..
                 }

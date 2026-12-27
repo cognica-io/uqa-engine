@@ -79,8 +79,8 @@ fn native_column_input_rejects_partial_invalid_and_unfunded_images() {
     let mut hostile = bytes.clone();
     hostile[8..16].fill(255);
     assert!(read_columns_image(&mut hostile.as_slice(), &memory, &token).is_err());
-    let literal = literal().1;
-    for position in [0, 25, 30, 47, 50, 66, 67] {
+    let (_, literal, tags) = literal();
+    for position in tags {
         let mut bytes = literal.clone();
         bytes[position] = 255;
         assert!(read_columns_image(&mut bytes.as_slice(), &memory, &token).is_err());

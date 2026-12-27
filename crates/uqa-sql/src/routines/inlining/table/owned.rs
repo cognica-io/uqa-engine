@@ -189,6 +189,7 @@ fn substitutable_arguments(
             subplan |= matches!(
                 node,
                 ScalarExpr::ScalarSubquery(_)
+                    | ScalarExpr::ArraySubquery(_)
                     | ScalarExpr::Exists { .. }
                     | ScalarExpr::InSubquery { .. }
                     | ScalarExpr::QuantifiedSubquery { .. }

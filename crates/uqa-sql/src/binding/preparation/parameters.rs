@@ -842,6 +842,7 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
         }
         if !selected.builtin
             || selected.operator_oid().is_some()
+            || selected.array_operator().is_some()
             || selected
                 .dispatch
                 .and_then(crate::ast::FunctionDispatch::fixed_procedure_oid)

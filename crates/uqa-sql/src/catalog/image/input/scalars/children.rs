@@ -123,6 +123,7 @@ impl Frame {
             | ScalarExpr::Param(_)
             | ScalarExpr::RetainedLiteral(_)
             | ScalarExpr::ScalarSubquery(_)
+            | ScalarExpr::ArraySubquery(_)
             | ScalarExpr::Exists { .. } => None,
             ScalarExpr::WindowCall {
                 args, spec, filter, ..

@@ -69,6 +69,7 @@ impl ObserveAllocations for FunctionValueBinding {
         match self {
             Self::CompositeElement(_)
             | Self::Operator(_)
+            | Self::ArrayOperator(_)
             | Self::OperatorSyntax(_)
             | Self::SQLValue(_)
             | Self::OperatorNamespace(_) => {}

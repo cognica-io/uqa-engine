@@ -379,7 +379,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             return Ok(value);
         }
         let operands = match expression {
-            ScalarExpr::ScalarSubquery(index) => CatalogOperands::Subquery(*index),
+            ScalarExpr::ScalarSubquery(index) | ScalarExpr::ArraySubquery(index) => {
+                CatalogOperands::Subquery(*index)
+            }
             ScalarExpr::Param(index) => return self.parameters.reference(*index),
             ScalarExpr::Literal(Value::Null) => return Ok(ExpressionType::unknown()),
             ScalarExpr::Literal(Value::Str(text)) => {
@@ -501,8 +503,16 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                     self.scalar_query_schema(index, input, subqueries)?
                 };
                 let label = crate::semantics::scalar_subquery_target(schema.columns())?;
-                self.parameters.retain_subquery_label(expression, label)?;
-                self.subquery_output_expression(&schema, 0)
+                let mut output = self.subquery_output_expression(&schema, 0)?;
+                if matches!(expression, ScalarExpr::ArraySubquery(_)) {
+                    output.ty = output
+                        .ty
+                        .map(|ty| ty.array(&self.scope.control()))
+                        .transpose()?;
+                } else {
+                    self.parameters.retain_subquery_label(expression, label)?;
+                }
+                Ok(output)
             }
             CatalogOperands::Cast => {
                 let mut value = if W::MAY_SUSPEND {

@@ -50,6 +50,7 @@ impl<'a> Input<'a, '_> {
                 "check_object_id",
                 "check_catalog_oid",
                 "references",
+                "array_dimensions",
             ],
             0b1100_0011,
             0b1100_0011,
@@ -100,10 +101,11 @@ impl<'a> Input<'a, '_> {
                     24 => column.check_is_local = boolean(token)?,
                     25 => column.check_object_id = input.optional_identity(token)?,
                     26 => column.check_catalog_oid = optional(token)?,
-                    _ => {
+                    27 => {
                         column.references =
                             parts.take(input.maybe(token, Self::foreign_key_reference)?);
                     }
+                    _ => column.array_dimensions = crate::ast::stored_input::number(token)?,
                 }
                 Ok(())
             },

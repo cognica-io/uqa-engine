@@ -232,6 +232,7 @@ fn validate_generation_expression(
     columns: &[ColumnDef],
     expression: &Expr,
 ) -> Result<(), SQLError> {
+    let validate = |child: &Expr| validate_generation_expression(qualifier, columns, child);
     match expression {
         Expr::Column(name) => validate_generation_column_reference(columns, name),
         Expr::QualifiedColumn {
@@ -256,42 +257,29 @@ fn validate_generation_expression(
                     "aggregate syntax is not allowed in column generation expressions".into(),
                 ));
             }
-            for argument in args {
-                validate_generation_expression(qualifier, columns, argument)?;
-            }
-            Ok(())
+            args.iter().try_for_each(validate)
         }
         Expr::Array(items)
         | Expr::Row(items)
         | Expr::CompositeRow { items, .. }
         | Expr::And(items)
-        | Expr::Or(items) => {
-            for item in items {
-                validate_generation_expression(qualifier, columns, item)?;
-            }
-            Ok(())
-        }
+        | Expr::Or(items) => items.iter().try_for_each(validate),
         Expr::Binary { lhs, rhs, .. } => {
-            validate_generation_expression(qualifier, columns, lhs)?;
-            validate_generation_expression(qualifier, columns, rhs)
+            validate(lhs)?;
+            validate(rhs)
         }
         Expr::Not(inner)
         | Expr::UnaryMinus(inner)
         | Expr::IsNull { expr: inner, .. }
-        | Expr::Cast { expr: inner, .. } => {
-            validate_generation_expression(qualifier, columns, inner)
-        }
+        | Expr::Cast { expr: inner, .. } => validate(inner),
         Expr::Between { expr, low, high } => {
-            validate_generation_expression(qualifier, columns, expr)?;
-            validate_generation_expression(qualifier, columns, low)?;
-            validate_generation_expression(qualifier, columns, high)
+            validate(expr)?;
+            validate(low)?;
+            validate(high)
         }
         Expr::InList { expr, list, .. } => {
-            validate_generation_expression(qualifier, columns, expr)?;
-            for item in list {
-                validate_generation_expression(qualifier, columns, item)?;
-            }
-            Ok(())
+            validate(expr)?;
+            list.iter().try_for_each(validate)
         }
         Expr::Case {
             base,
@@ -299,14 +287,14 @@ fn validate_generation_expression(
             else_branch,
         } => {
             if let Some(base) = base {
-                validate_generation_expression(qualifier, columns, base)?;
+                validate(base)?;
             }
             for (condition, result) in when {
-                validate_generation_expression(qualifier, columns, condition)?;
-                validate_generation_expression(qualifier, columns, result)?;
+                validate(condition)?;
+                validate(result)?;
             }
             if let Some(else_branch) = else_branch {
-                validate_generation_expression(qualifier, columns, else_branch)?;
+                validate(else_branch)?;
             }
             Ok(())
         }
@@ -324,6 +312,7 @@ fn validate_generation_expression(
             "window functions are not allowed in column generation expressions",
         )),
         Expr::ScalarSubquery(_)
+        | Expr::ArraySubquery(_)
         | Expr::Exists { .. }
         | Expr::InSubquery { .. }
         | Expr::QuantifiedSubquery { .. } => Err(generation_error(
@@ -421,6 +410,7 @@ pub fn bind_schema_column_references(expression: &mut Expr, qualifier: &str) {
         | Expr::Param(_)
         | Expr::WindowCall { .. }
         | Expr::ScalarSubquery(_)
+        | Expr::ArraySubquery(_)
         | Expr::Exists { .. }
         | Expr::InSubquery { .. }
         | Expr::QuantifiedSubquery { .. } => {}

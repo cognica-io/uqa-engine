@@ -76,6 +76,7 @@ impl<'v, 'c> ControlledScopedReferences<'v, 'c> {
         crate::semantics::try_visit_input_values_with_control(expression, &control, &mut |part| {
             let index = match part {
                 ScalarExpr::ScalarSubquery(index)
+                | ScalarExpr::ArraySubquery(index)
                 | ScalarExpr::Exists {
                     subquery: index, ..
                 }

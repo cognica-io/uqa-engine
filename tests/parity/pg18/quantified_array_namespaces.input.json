@@ -1,0 +1,88 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA pat"
+    },
+    {
+      "id": "routine",
+      "sql": "CREATE FUNCTION pat.flipped(text, text) RETURNS boolean LANGUAGE sql IMMUTABLE AS 'SELECT $1 NOT LIKE $2'"
+    },
+    {
+      "id": "overload",
+      "sql": "CREATE FUNCTION pat.near(integer,integer) RETURNS boolean LANGUAGE sql IMMUTABLE AS 'SELECT $1 + 1 = $2'"
+    },
+    {
+      "id": "shadow",
+      "sql": "CREATE OPERATOR pat.~~ (FUNCTION=pat.flipped, LEFTARG=text, RIGHTARG=text)"
+    },
+    {
+      "id": "numeric",
+      "sql": "CREATE OPERATOR pat.~~ (FUNCTION=pat.near, LEFTARG=integer, RIGHTARG=integer)"
+    },
+    {
+      "id": "native",
+      "sql": "SELECT 'abc'::text OPERATOR(pg_catalog.~~) ANY(ARRAY['a%'])"
+    },
+    {
+      "id": "explicit",
+      "sql": "SELECT 'abc'::text OPERATOR(pat.~~) ANY(ARRAY['a%']), 2 OPERATOR(pat.~~) ALL(ARRAY[3,3])"
+    },
+    {
+      "id": "path",
+      "sql": "SET search_path = pat, pg_catalog, public"
+    },
+    {
+      "id": "selected",
+      "sql": "SELECT 'abc'::text LIKE ANY (ARRAY['a%']), 'abc'::text OPERATOR(pg_catalog.~~) ALL (ARRAY['a%']), 1 ~~ SOME(ARRAY[0,2])"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW public.saved AS SELECT 'abc'::text LIKE ANY (ARRAY['a%']) AS local_op, 'abc'::text OPERATOR(pg_catalog.~~) ALL (ARRAY['a%']) AS system_op, 2 OPERATOR(pat.~~) ANY(ARRAY[3]) AS integer_op"
+    },
+    {
+      "id": "read",
+      "sql": "SELECT * FROM public.saved"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "ordinary",
+      "sql": "SELECT 'abc'::text LIKE ANY(ARRAY['a%']), 'abc'::text OPERATOR(pat.~~) ALL(ARRAY['a%'])"
+    },
+    {
+      "id": "pinned",
+      "sql": "SELECT * FROM public.saved"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM public.saved"
+    },
+    {
+      "id": "update",
+      "sql": "CREATE OR REPLACE FUNCTION pat.flipped(text, text) RETURNS boolean LANGUAGE sql IMMUTABLE AS 'SELECT $1 LIKE $2'"
+    },
+    {
+      "id": "rebound",
+      "sql": "SELECT * FROM public.saved"
+    },
+    {
+      "id": "dep",
+      "sql": "DROP OPERATOR pat.~~ (text,text)"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP VIEW public.saved"
+    },
+    {
+      "id": "final",
+      "sql": "DROP OPERATOR pat.~~ (text,text)"
+    }
+  ]
+}

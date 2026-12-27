@@ -149,7 +149,7 @@ impl ObserveAllocations for ScalarExpr {
                 observer.child(expr)?;
                 observer.child(ty)?;
             }
-            Self::ScalarSubquery(_) => {}
+            Self::ScalarSubquery(_) | Self::ArraySubquery(_) => {}
             Self::Exists {
                 subquery: _,
                 negated: _,

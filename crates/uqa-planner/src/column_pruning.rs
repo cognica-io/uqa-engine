@@ -582,6 +582,7 @@ fn collect_expr_prune_columns(
             | ScalarExpr::InternalColumn(_)
             | ScalarExpr::QualifiedStar(_)
             | ScalarExpr::ScalarSubquery(_)
+            | ScalarExpr::ArraySubquery(_)
             | ScalarExpr::Exists { .. }
             | ScalarExpr::WindowCall { .. }
             | ScalarExpr::InSubquery { .. }

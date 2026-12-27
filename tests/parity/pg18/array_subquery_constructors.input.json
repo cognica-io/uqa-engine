@@ -1,0 +1,108 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "order",
+      "sql": "SELECT ARRAY(SELECT x FROM (VALUES (2), (1)) v(x) ORDER BY x)"
+    },
+    {
+      "id": "series",
+      "sql": "SELECT ARRAY(SELECT generate_series(1, 3))"
+    },
+    {
+      "id": "matrix",
+      "sql": "SELECT ARRAY(SELECT ARRAY[x, x] FROM (VALUES (1), (2)) v(x))"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT ARRAY(SELECT 1 WHERE false), ARRAY(SELECT ARRAY[1,2] WHERE false)"
+    },
+    {
+      "id": "arity",
+      "sql": "SELECT ARRAY(SELECT 1, 2)"
+    },
+    {
+      "id": "zero",
+      "sql": "SELECT ARRAY(SELECT)"
+    },
+    {
+      "id": "type",
+      "sql": "SELECT pg_typeof(ARRAY(SELECT 1)), pg_typeof(ARRAY(SELECT NULL)), pg_typeof(ARRAY(SELECT ARRAY[1]))"
+    },
+    {
+      "id": "nulls",
+      "sql": "SELECT ARRAY(SELECT n FROM (VALUES (1),(NULL),(3)) v(n))"
+    },
+    {
+      "id": "null_array",
+      "sql": "SELECT ARRAY(SELECT NULL::integer[])"
+    },
+    {
+      "id": "empty_array",
+      "sql": "SELECT ARRAY(SELECT ARRAY[]::integer[])"
+    },
+    {
+      "id": "bounds",
+      "sql": "SELECT ARRAY(SELECT '[0:1]={1,2}'::integer[] FROM (VALUES (1),(2)) v(x))"
+    },
+    {
+      "id": "bounds_error",
+      "sql": "SELECT ARRAY(SELECT a FROM (VALUES (ARRAY[1,2]), ('[0:1]={3,4}'::integer[])) v(a))"
+    },
+    {
+      "id": "length_error",
+      "sql": "SELECT ARRAY(SELECT a FROM (VALUES (ARRAY[1,2]),(ARRAY[3])) v(a))"
+    },
+    {
+      "id": "nested",
+      "sql": "SELECT ARRAY(SELECT ARRAY(SELECT x+v.i FROM (VALUES (1),(2)) w(x) ORDER BY x) FROM (VALUES (2),(1)) v(i) ORDER BY i)"
+    },
+    {
+      "id": "predicate",
+      "sql": "SELECT 2=ANY(ARRAY(SELECT x FROM (VALUES (1), (2)) t(x)))"
+    },
+    {
+      "id": "create",
+      "sql": "CREATE TABLE terms(k int, v text COLLATE \"C\")"
+    },
+    {
+      "id": "data",
+      "sql": "INSERT INTO terms VALUES (1,'abc'), (1,'cde'), (1,NULL), (3,'bar')"
+    },
+    {
+      "id": "corr",
+      "sql": "SELECT k, ARRAY(SELECT v FROM terms t WHERE t.k=o.k ORDER BY v DESC NULLS LAST) vals FROM (VALUES (3),(2),(1)) o(k) ORDER BY k"
+    },
+    {
+      "id": "filter",
+      "sql": "SELECT k FROM terms t WHERE 'abc'=ANY(ARRAY(SELECT v FROM terms s WHERE s.k=t.k)) ORDER BY 1"
+    },
+    {
+      "id": "collation",
+      "sql": "SELECT pg_collation_for(ARRAY(SELECT v FROM terms))"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW term_list AS SELECT k, ARRAY(SELECT v FROM terms t WHERE t.k=o.k ORDER BY v DESC NULLS LAST) AS vals FROM (VALUES (3),(2),(1)) o(k)"
+    },
+    {
+      "id": "routine",
+      "sql": "CREATE FUNCTION pick(i int) RETURNS text[] LANGUAGE SQL RETURN ARRAY(SELECT v FROM terms WHERE k=i ORDER BY v)"
+    },
+    {
+      "id": "deparse",
+      "sql": "SELECT pg_get_viewdef('term_list'::regclass, true)"
+    },
+    {
+      "id": "call",
+      "sql": "SELECT k, vals, pick(k) FROM term_list ORDER BY k"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT k, vals, pick(k) FROM term_list ORDER BY k"
+    }
+  ]
+}

@@ -69,6 +69,7 @@ pub(super) fn eval_scalar_inner(
             | ScalarExpr::Param(_)
             | ScalarExpr::Func { .. }
             | ScalarExpr::ScalarSubquery(_)
+            | ScalarExpr::ArraySubquery(_)
     ) {
         return retain_value(value, context, control);
     }
@@ -192,6 +193,7 @@ fn evaluate_expression(
             control,
         ),
         ScalarExpr::Cast { expr, ty, .. } => cast(expr, ty, context, control),
+        ScalarExpr::ArraySubquery(subquery) => execute_array_subquery(*subquery, context, control),
         ScalarExpr::ScalarSubquery(subquery) => {
             ordinary_output(execute_scalar_subquery(*subquery, context), control)
         }
@@ -545,6 +547,31 @@ fn eval_case(
     else_branch.map_or(plain(Value::Null, control), |expression| {
         eval_scalar_inner(expression, context, control)
     })
+}
+
+fn execute_array_subquery(
+    subquery: SubqueryId,
+    context: &ScalarEvalContext<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>, SQLError> {
+    let runner = context
+        .subquery_runner()
+        .ok_or_else(|| SQLError::Unsupported("physical subquery requires a plan runner".into()))?;
+    let result = match context.physical_outer_row() {
+        Some((schema, row)) => {
+            runner.execute_subquery_physical(subquery, schema, row, context.params())?
+        }
+        None => runner.execute_subquery(subquery, context.outer_row(), context.params())?,
+    };
+    let catalog = context
+        .function_hook()
+        .map(uqa_sql::expr::EngineValueCatalog);
+    result.into_array(
+        catalog
+            .as_ref()
+            .map(|c| c as &dyn uqa_sql::expr::SQLValueCatalog),
+        control,
+    )
 }
 
 fn execute_scalar_subquery(

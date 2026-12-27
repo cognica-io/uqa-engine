@@ -275,6 +275,7 @@ fn add_condition(
         let offset = subqueries.len();
         crate::plan::rewrite_scalar_expression(&mut expression.scalar, &mut |node| match node {
             ScalarExpr::ScalarSubquery(index)
+            | ScalarExpr::ArraySubquery(index)
             | ScalarExpr::Exists {
                 subquery: index, ..
             }

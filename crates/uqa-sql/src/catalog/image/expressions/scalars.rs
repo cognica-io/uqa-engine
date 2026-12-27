@@ -138,7 +138,8 @@ impl<'a> DefinitionImageReader<'a> {
             }
             ScalarExpr::Param(index)
             | ScalarExpr::Position(index)
-            | ScalarExpr::ScalarSubquery(index) => self.fields.count(*index),
+            | ScalarExpr::ScalarSubquery(index)
+            | ScalarExpr::ArraySubquery(index) => self.fields.count(*index),
             ScalarExpr::Func {
                 name,
                 binding,
@@ -378,6 +379,7 @@ fn tag(value: &ScalarExpr) -> u8 {
         ScalarExpr::Position(_) => 24,
         ScalarExpr::Collated { .. } => 25,
         ScalarExpr::ScalarSubquery(_) => 26,
+        ScalarExpr::ArraySubquery(_) => 31,
         ScalarExpr::Exists { .. } => 27,
         ScalarExpr::InSubquery { .. } => 28,
         ScalarExpr::WindowCall { .. } => 29,

@@ -24,16 +24,31 @@ impl<'a> ArrayComparison<'a> {
         if binding.operator_oid().is_some() {
             return None;
         }
+        if let Some(selected) = binding.array_operator() {
+            let [operand, array, _] = args else {
+                return None;
+            };
+            return Some(Self {
+                quantifier: Self::quantifier(binding.dispatch?)?,
+                operator: selected.comparison()?,
+                operand,
+                array,
+            });
+        }
         Self::from_call(binding.dispatch?, args)
+    }
+
+    fn quantifier(dispatch: FunctionDispatch) -> Option<Quantifier> {
+        match dispatch {
+            FunctionDispatch::AnyOperator => Some(Quantifier::Any),
+            FunctionDispatch::AllOperator => Some(Quantifier::All),
+            _ => None,
+        }
     }
 
     /// The third argument carries the parser's comparison token for the selected operation.
     pub fn from_call(dispatch: FunctionDispatch, args: &'a [ScalarExpr]) -> Option<Self> {
-        let quantifier = match dispatch {
-            FunctionDispatch::AnyOperator => Quantifier::Any,
-            FunctionDispatch::AllOperator => Quantifier::All,
-            _ => return None,
-        };
+        let quantifier = Self::quantifier(dispatch)?;
         let [operand, array, ScalarExpr::Literal(Value::Str(symbol))] = args else {
             return None;
         };
