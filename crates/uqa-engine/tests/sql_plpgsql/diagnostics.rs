@@ -6,10 +6,12 @@
 
 use super::*;
 
-#[test]
-fn raise_diagnostic_options_match_postgresql() {
+#[rstest::rstest]
+fn raise_diagnostic_options_match_postgresql(#[values(0, 1, 2, 3)] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("source"));
     crate::pg18_oracle::verify(
-        &engine(),
+        &engine,
         include_str!("../../../../tests/parity/pg18/raise_options_oracle.expected.json"),
     );
 }
