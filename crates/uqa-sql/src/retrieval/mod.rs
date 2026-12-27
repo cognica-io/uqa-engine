@@ -114,7 +114,9 @@ impl OptionalStringConstant {
 
 /// Lower representable SQL predicates using the supplied constant evaluator. Unsupported scalar shapes remain relational predicates.
 pub fn lower_where(expr: &ScalarExpr, constants: &RetrievalConstants<'_>) -> Option<RetrievalExpr> {
-    if let Some(membership) = crate::semantics::membership_operands(expr) {
+    if let Some(membership) =
+        crate::semantics::membership_operands_with_params(expr, constants.params)
+    {
         return lower_membership(
             membership.value,
             membership.items,

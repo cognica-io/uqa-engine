@@ -7,7 +7,7 @@
 use std::fmt;
 
 use serde::Serialize;
-use uqa_sql::SQLParam;
+use uqa_sql_types::SQLParam;
 
 use crate::{sql_parameter::SQLParameter, HttpEngineError};
 

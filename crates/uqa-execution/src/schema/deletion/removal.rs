@@ -66,7 +66,7 @@ impl DeletionPlan {
             {
                 context
                     .events
-                    .ensure_no_pending_trigger_events(&identity.qualified_name(), "DROP TABLE")?;
+                    .check_relation_use(&identity.qualified_name(), "DROP TABLE")?;
             }
         }
         Ok(())

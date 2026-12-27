@@ -17,7 +17,7 @@ mod public_result;
 
 pub use capture::CapturedScoredEntries;
 pub(crate) use capture::ScoredEntryCapture;
-pub(in crate::query) use deferred::defer_entries;
+pub(in crate::query) use deferred::{defer_entries, DeferredOrder};
 pub use hierarchy::HierarchyScoredDocumentSource;
 
 /// One execution of already-bound retrieval work under the retained statement inputs.
@@ -298,6 +298,7 @@ pub struct ScoredDocumentSource {
     input_guarantees_presence: bool,
     /// The table's indexes hold every projected field, so rows are projected from index entries without reading a document.
     index_only: bool,
+    projection_observation: Option<crate::query::diagnostics::executions::IndexProjection>,
     lock_origin: Option<crate::query::local_table::SharedLockOrigin>,
     recheck_pinned: bool,
     recheck_documents: std::collections::BTreeMap<DocId, Arc<uqa_storage::StoredDocument>>,
@@ -308,6 +309,7 @@ pub enum ScoredInputCursor {
     Entries(std::vec::IntoIter<ScoredEntry>),
     Captured(Box<CapturedScoredEntries>),
     Candidates(Box<super::SelectedIdCursor>),
+    Ordered(Box<dyn uqa_storage::btree_index::OrderedIndexCursor>),
 }
 
 #[derive(Clone, Copy, Default)]
@@ -459,6 +461,7 @@ impl ScoredDocumentSource {
                 ScoredInputCursor::All { after: None },
                 ScoreOrigin::Unscored,
                 ordered_primary_key
+                    .filter(|_| table.read_documents().ids_follow_tuple_order())
                     .into_iter()
                     .map(|position| crate::PhysicalOrder {
                         position,
@@ -473,6 +476,7 @@ impl ScoredDocumentSource {
                 ScoredInputCursor::Candidates(Box::new(ids.cursor())),
                 ScoreOrigin::Unscored,
                 ordered_primary_key
+                    .filter(|_| ids.ascending)
                     .into_iter()
                     .map(|position| crate::PhysicalOrder {
                         position,
@@ -636,6 +640,7 @@ impl ScoredDocumentSource {
             ordering,
             input_guarantees_presence,
             index_only: false,
+            projection_observation: None,
             lock_origin: None,
             recheck_pinned: false,
             recheck_documents: std::collections::BTreeMap::new(),
@@ -664,6 +669,27 @@ impl ScoredDocumentSource {
         self
     }
 
+    pub(in crate::query) fn with_ordered_index(
+        mut self,
+        cursor: Box<dyn uqa_storage::btree_index::OrderedIndexCursor>,
+        key: &str,
+        descending: bool,
+    ) -> Self {
+        self.input = ScoredInputCursor::Ordered(cursor);
+        self.ordering = self
+            .schema
+            .unqualified_position(key)
+            .into_iter()
+            .map(|position| crate::PhysicalOrder {
+                position,
+                descending,
+                nullable: false,
+                nulls_first: None,
+            })
+            .collect();
+        self
+    }
+
     pub(super) fn with_scan_statistics(
         mut self,
         statistics: crate::cumulative::access::RelationScan,
@@ -687,6 +713,14 @@ impl ScoredDocumentSource {
     }
 
     /// Project rows from the index entries the table holds for every projected field. A row-locking read and a pinned recheck still read their documents.
+    pub(super) fn with_projection_observation(
+        mut self,
+        observation: Option<crate::query::diagnostics::executions::IndexProjection>,
+    ) -> Self {
+        self.projection_observation = observation;
+        self
+    }
+
     pub fn with_index_only(mut self, index_only: bool) -> Self {
         self.index_only = index_only;
         self
@@ -751,7 +785,7 @@ impl ScoredDocumentSource {
                 }
                 true
             }
-            ScoredInputCursor::All { .. } => false,
+            ScoredInputCursor::All { .. } | ScoredInputCursor::Ordered(_) => false,
         };
         let entries = pins
             .iter()
@@ -866,6 +900,17 @@ impl ScoredDocumentSource {
                     let entry = entry?;
                     self.serializable.observe_row(entry.doc_id)?;
                     Ok(entry)
+                })
+                .collect(),
+            ScoredInputCursor::Ordered(cursor) => cursor
+                .next_ids(max_rows)
+                .map_err(|error| {
+                    crate::storage_errors::storage_error("read ordered index", &error)
+                })?
+                .into_iter()
+                .map(|doc_id| {
+                    self.serializable.observe_row(doc_id)?;
+                    Ok(ScoredEntry { doc_id, score: 0.0 })
                 })
                 .collect(),
             ScoredInputCursor::Candidates(ids) => ids

@@ -324,17 +324,12 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
         )?;
         let scope = self.context.queries.statement_scope(None)?;
         let (call_arguments, explicit_variadic) = analyze_physical_call_arguments(arguments)?;
-        let argument_types = uqa_sql::routines::call::infer_call_argument_types(
+        let (argument_types, input_collation) = uqa_sql::binding::bind_procedure_arguments(
+            self.context.routines.resolution,
             arguments,
             &call_arguments,
-            &mut |argument| {
-                crate::query::binding::bind_expression_plan_type(
-                    self.context.routines.resolution,
-                    argument,
-                    self.params,
-                    &scope,
-                )
-            },
+            self.params,
+            &crate::query::binding::binding_context(&scope)?,
         )?;
         let model = model
             .map(|procedure| {
@@ -357,7 +352,10 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                     return Ok(SQLResult::empty());
                 }
                 crate::routines::invocation::run_call(
-                    &self.context.routines.inputs.invocation_context(),
+                    &crate::routines::invocation::context::RoutineInvocationContext {
+                        input_collation,
+                        ..self.context.routines.inputs.invocation_context()
+                    },
                     name,
                     &args,
                     &argument_types,

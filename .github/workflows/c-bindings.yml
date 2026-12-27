@@ -76,9 +76,12 @@ jobs:
     if: needs.scope.outputs.required == 'true' && inputs.group != 'sanitizers'
     name: C and C++ (${{ matrix.os }}, ${{ matrix.group }})
     runs-on: ${{ matrix.os == 'macos-26-arm64' && fromJSON('["self-hosted","macOS","ARM64","macos-arm64","macos-26-arm64"]') || matrix.os }}
-    # The combined group builds and executes all nine configurations, including bundled DuckDB.
-    # Linux runs all nine configurations serially, including both ordinary
-    # and sanitized clients. macOS splits them between core and DuckDB.
+    # Both macOS groups share the same disk and native consumer budget.
+    # Keep each group and its job deadline independent while queued.
+    concurrency:
+      group: c-consumers-${{ matrix.os }}-${{ matrix.os == 'macos-26-arm64' && 'shared-host' || github.run_id }}
+      queue: max
+    # Linux builds all nine configurations in one job.
     timeout-minutes: ${{ matrix.group == 'consumers' && 180 || 120 }}
     strategy:
       fail-fast: false
@@ -103,13 +106,29 @@ jobs:
       - name: Free Linux runner disk
         if: runner.os == 'Linux'
         run: bash .github/scripts/free-linux-runner-disk.sh
+      - uses: ./.github/actions/setup-sccache
+        id: compiler-cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          linux-cache-size: 1G
       - uses: Swatinem/rust-cache@v2
+        # Post-job Cargo metadata must not restart the server after shutdown.
+        env:
+          RUSTC_WRAPPER: ""
+          RUSTC_WORKSPACE_WRAPPER: ""
         with:
           shared-key: c-${{ matrix.group }}
           cache-bin: false
+          cache-targets: true
+          cache-directories: ${{ steps.compiler-cache.outputs.archive }}
           save-if: ${{ (runner.os != 'macOS' || runner.environment != 'self-hosted') && github.ref == 'refs/heads/main' }}
       - name: Execute every grouped configuration on all four storage providers
-        run: python3 scripts/verify-c-configurations.py --group '${{ matrix.group }}'
+        # Independent clients can overlap database I/O without increasing
+        # the shared worker's compiler or Rust test concurrency.
+        run: python3 scripts/verify-c-configurations.py --group '${{ matrix.group }}' --consumer-jobs '${{ runner.os == 'macOS' && 8 || env.RUST_TEST_THREADS }}'
+      - name: Report compiler cache usage and stop the job server
+        if: always() && steps.compiler-cache.outcome == 'success'
+        run: python3 .github/actions/setup-sccache/finish.py
 
   native-sanitizers:
     needs: scope

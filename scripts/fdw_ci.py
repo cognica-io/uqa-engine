@@ -23,6 +23,7 @@ import subprocess
 INPUTS = (
     "Cargo.toml", "Cargo.lock", "crates/*/Cargo.toml", "rust-toolchain.toml", ".cargo/*",
     "crates/uqa-fdw/*", "crates/uqa-core/src/*",
+    "crates/uqa-sql-types/*",
     "crates/uqa-sql/src/ast.rs", "crates/uqa-sql/src/ast/*",
     "crates/*/src/fdw.rs", "crates/*/src/fdw/*",
     "crates/*/src/*/foreign.rs", "crates/*/src/*/foreign/*",
@@ -38,6 +39,7 @@ INPUTS = (
     "crates/uqa-engine/tests/catalog/sql_rules/relation_dependencies.rs",
     "tests/parity/pg18/*foreign*",
     ".github/workflows/fdw-features.yml", ".github/scripts/free-linux-runner-disk.sh",
+    ".github/actions/setup-sccache/*", ".github/scripts/install-pinned-tool.sh",
     "scripts/check-fdw-feature-isolation.py",
 )
 PLATFORMS = ["ubuntu-24.04", "macos-26-arm64"]

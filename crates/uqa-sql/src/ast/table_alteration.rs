@@ -105,6 +105,9 @@ pub enum AlterTableAction {
         declaration: ColumnDeclaration,
     },
     AddKeyConstraint {
+        /// Unresolved syntax. Binding replaces it with the selected index identity and key shape.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        using_index: Option<String>,
         constraint: TableKeyConstraint,
     },
     AddCheckConstraint {

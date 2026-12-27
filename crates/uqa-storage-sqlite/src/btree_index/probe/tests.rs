@@ -863,3 +863,82 @@ fn a_range_probe_declines_an_index_that_holds_a_row_or_a_bit_string() {
         );
     }
 }
+
+#[test]
+fn ordered_pages_seek_and_stop_inside_equal_keys_independently_of_remaining_rows() {
+    let mut costs = Vec::new();
+    for count in [64_u64, 4096] {
+        let values: Vec<_> = (1..=count)
+            .map(|id| (id, Value::Int(i64::try_from((id - 1) / 2).unwrap())))
+            .collect();
+        let (connection, index) = fixture(&values);
+        connection
+            .bind_native_records(VersionedSessionOptions::default())
+            .unwrap();
+        let mut work = Vec::new();
+        for descending in [false, true] {
+            let mut stream = index
+                .ordered_range(
+                    "items",
+                    &"key".into(),
+                    Bound::Excluded(&Value::Int(3)),
+                    Bound::Unbounded,
+                    descending,
+                )
+                .unwrap()
+                .unwrap();
+            PROBE_VM_STEPS.set(0);
+            let mut expected = (9..=count).collect::<Vec<_>>();
+            if descending {
+                expected.reverse();
+            }
+            for size in [3, 1, 9] {
+                assert_eq!(
+                    stream.next_ids(size).unwrap(),
+                    expected.drain(..size).collect::<Vec<_>>()
+                );
+                work.push(PROBE_VM_STEPS.replace(0));
+            }
+            assert_eq!(stream.next_ids(expected.len() + 1).unwrap(), expected);
+            assert!(stream.next_ids(1).unwrap().is_empty());
+        }
+        costs.push(work);
+    }
+    assert!(costs[0].iter().all(|steps| *steps > 0));
+    assert_eq!(costs[0], costs[1], "SQLite instructions for equal demand");
+}
+
+#[test]
+fn ordered_pages_keep_the_original_snapshot_across_commits() {
+    let (connection, index) = fixture(&[
+        (1, Value::Int(20)),
+        (2, Value::Int(10)),
+        (3, Value::Int(20)),
+        (4, Value::Int(30)),
+    ]);
+    connection
+        .bind_native_records(VersionedSessionOptions::default())
+        .unwrap();
+    let other = connection.new_session();
+    let old = SQLiteBTreeIndexStore::new(other.clone());
+    other.begin_deferred_transaction().unwrap();
+    let mut cursor = old
+        .ordered_range(
+            "items",
+            &"key".into(),
+            Bound::Excluded(&Value::Int(10)),
+            Bound::Included(&Value::Int(30)),
+            false,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(cursor.next_ids(1).unwrap(), [1]);
+    connection.begin_transaction().unwrap();
+    index
+        .apply_write("items", 3, Some(&[("key".into(), Value::Int(0))].into()))
+        .unwrap();
+    connection.commit_transaction().unwrap();
+    assert_eq!(cursor.next_ids(5).unwrap(), [3, 4]);
+    assert!(cursor.next_ids(1).unwrap().is_empty());
+    other.rollback_transaction().unwrap();
+}

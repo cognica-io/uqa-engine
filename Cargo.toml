@@ -18,6 +18,7 @@ members = [
     "crates/uqa-execution",
     "crates/uqa-pg-query",
     "crates/uqa-pg-regex",
+    "crates/uqa-sql-types",
     "crates/uqa-sql",
     "crates/uqa-pg-wire",
     "crates/uqa-pg-server",
@@ -42,7 +43,7 @@ members = [
 exclude = ["fuzz"]
 
 [workspace.package]
-version = "0.8.0"
+version = "0.8.5"
 edition = "2021"
 license = "Apache-2.0"
 authors = ["Jaepil Jeong <jaepil@cognica.io>"]
@@ -54,31 +55,32 @@ exclude = ["/tests", "/benches", "/examples"]
 
 [workspace.dependencies]
 # Internal crates
-uqa-core = { version = "0.8.0", path = "crates/uqa-core" }
-uqa-analysis = { version = "0.8.0", path = "crates/uqa-analysis" }
-uqa-nori-data = { version = "0.8.0", path = "crates/uqa-nori-data" }
-uqa-kuromoji-data = { version = "0.8.0", path = "crates/uqa-kuromoji-data" }
-uqa-storage = { version = "0.8.0", path = "crates/uqa-storage" }
-uqa-storage-redb = { version = "0.8.0", path = "crates/uqa-storage-redb" }
-uqa-storage-sqlite = { version = "0.8.0", path = "crates/uqa-storage-sqlite" }
-uqa-scoring = { version = "0.8.0", path = "crates/uqa-scoring" }
-uqa-fusion = { version = "0.8.0", path = "crates/uqa-fusion" }
-uqa-operators = { version = "0.8.0", path = "crates/uqa-operators" }
-uqa-ml = { version = "0.8.0", path = "crates/uqa-ml" }
-uqa-graph = { version = "0.8.0", path = "crates/uqa-graph" }
-uqa-joins = { version = "0.8.0", path = "crates/uqa-joins" }
-uqa-planner = { version = "0.8.0", path = "crates/uqa-planner" }
-uqa-execution = { version = "0.8.0", path = "crates/uqa-execution" }
-uqa-pg-query = { version = "0.8.0", path = "crates/uqa-pg-query", default-features = false, features = ["deparse"] }
-uqa-pg-regex = { version = "0.8.0", path = "crates/uqa-pg-regex" }
-uqa-sql = { version = "0.8.0", path = "crates/uqa-sql" }
-uqa-pg-wire = { version = "0.8.0", path = "crates/uqa-pg-wire" }
-uqa-fdw = { version = "0.8.0", path = "crates/uqa-fdw" }
-uqa-engine = { version = "0.8.0", path = "crates/uqa-engine", default-features = false }
-uqa = { version = "0.8.0", path = "crates/uqa" }
-uqa-client = { version = "0.8.0", path = "crates/uqa-client" }
-uqa-api = { version = "0.8.0", path = "crates/uqa-api" }
-uqa-cli = { version = "0.8.0", path = "crates/uqa-cli", default-features = false }
+uqa-core = { version = "0.8.5", path = "crates/uqa-core" }
+uqa-analysis = { version = "0.8.5", path = "crates/uqa-analysis" }
+uqa-nori-data = { version = "0.8.5", path = "crates/uqa-nori-data" }
+uqa-kuromoji-data = { version = "0.8.5", path = "crates/uqa-kuromoji-data" }
+uqa-storage = { version = "0.8.5", path = "crates/uqa-storage" }
+uqa-storage-redb = { version = "0.8.5", path = "crates/uqa-storage-redb" }
+uqa-storage-sqlite = { version = "0.8.5", path = "crates/uqa-storage-sqlite" }
+uqa-scoring = { version = "0.8.5", path = "crates/uqa-scoring" }
+uqa-fusion = { version = "0.8.5", path = "crates/uqa-fusion" }
+uqa-operators = { version = "0.8.5", path = "crates/uqa-operators" }
+uqa-ml = { version = "0.8.5", path = "crates/uqa-ml" }
+uqa-graph = { version = "0.8.5", path = "crates/uqa-graph" }
+uqa-joins = { version = "0.8.5", path = "crates/uqa-joins" }
+uqa-planner = { version = "0.8.5", path = "crates/uqa-planner" }
+uqa-execution = { version = "0.8.5", path = "crates/uqa-execution" }
+uqa-pg-query = { version = "0.8.5", path = "crates/uqa-pg-query", default-features = false, features = ["deparse"] }
+uqa-pg-regex = { version = "0.8.5", path = "crates/uqa-pg-regex" }
+uqa-sql-types = { version = "0.8.5", path = "crates/uqa-sql-types" }
+uqa-sql = { version = "0.8.5", path = "crates/uqa-sql" }
+uqa-pg-wire = { version = "0.8.5", path = "crates/uqa-pg-wire" }
+uqa-fdw = { version = "0.8.5", path = "crates/uqa-fdw" }
+uqa-engine = { version = "0.8.5", path = "crates/uqa-engine", default-features = false }
+uqa = { version = "0.8.5", path = "crates/uqa" }
+uqa-client = { version = "0.8.5", path = "crates/uqa-client" }
+uqa-api = { version = "0.8.5", path = "crates/uqa-api" }
+uqa-cli = { version = "0.8.5", path = "crates/uqa-cli", default-features = false }
 
 # Shared external dependencies (versions added when first consumer pulls them in)
 serde = { version = "1.0", features = ["derive"] }
@@ -134,6 +136,8 @@ icu_provider_blob = "=2.2.0"
 zerovec = "=0.11.6"
 writeable = { version = "=0.6.3", default-features = false }
 icu_properties = "=2.0.2"
+# Unicode 16 word dictionaries match the casing and property data above.
+icu_segmenter = { version = "=2.0.0", default-features = false, features = ["compiled_data"] }
 libm = "0.2"
 redb = "4.1"
 zstd = "0.14.3"
@@ -197,6 +201,28 @@ opt-level = "z"
 lto = "thin"
 codegen-units = 1
 debug = "line-tables-only"
+
+# Optimize the SQL execution path for throughput in shipped builds.
+[profile.release.package.uqa-core]
+opt-level = 3
+
+[profile.release.package.uqa-sql]
+opt-level = 3
+
+[profile.release.package.uqa-sql-types]
+opt-level = 3
+
+[profile.release.package.uqa-planner]
+opt-level = 3
+
+[profile.release.package.uqa-execution]
+opt-level = 3
+
+[profile.release.package.uqa-storage]
+opt-level = 3
+
+[profile.release.package.uqa-engine]
+opt-level = 3
 
 [profile.release.package.uqa-scoring]
 opt-level = 3

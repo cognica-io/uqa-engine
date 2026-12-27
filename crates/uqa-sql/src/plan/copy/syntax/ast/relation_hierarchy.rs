@@ -21,7 +21,8 @@ syntax_enum!(observe crate::ast::PartitionRangeDatum {
     MaxValue
 });
 
-syntax_struct!(observe crate::ast::PartitionSpec { strategy, keys });
+syntax_struct!(observe crate::ast::PartitionKeyCollation { oid, overrides_collation });
+syntax_struct!(observe crate::ast::PartitionSpec { strategy, keys, collations });
 
 syntax_enum!(observe crate::ast::PartitionStrategy { List, Range, Hash });
 

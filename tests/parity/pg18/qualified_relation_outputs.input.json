@@ -1,0 +1,164 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "order0",
+      "sql": "CREATE SCHEMA alt"
+    },
+    {
+      "id": "order1",
+      "sql": "CREATE SCHEMA third"
+    },
+    {
+      "id": "order2",
+      "sql": "CREATE TABLE t(i integer)"
+    },
+    {
+      "id": "order3",
+      "sql": "CREATE TABLE alt.t(i integer)"
+    },
+    {
+      "id": "order4",
+      "sql": "CREATE TABLE third.t(i integer)"
+    },
+    {
+      "id": "order5",
+      "sql": "CREATE TABLE z(i integer)"
+    },
+    {
+      "id": "order6",
+      "sql": "INSERT INTO t VALUES (1)"
+    },
+    {
+      "id": "order7",
+      "sql": "INSERT INTO alt.t VALUES(2)"
+    },
+    {
+      "id": "order8",
+      "sql": "INSERT INTO third.t VALUES(3)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT public.t.i, alt.t.i FROM public.t FULL JOIN alt.t USING(i) ORDER BY i"
+    },
+    {
+      "id": "ranges1",
+      "sql": "SELECT i FROM public.t JOIN alt.t USING (i)"
+    },
+    {
+      "id": "ranges2",
+      "sql": "SELECT t.* FROM public.t LEFT JOIN alt.t USING (i)"
+    },
+    {
+      "id": "ranges3",
+      "sql": "SELECT public.t.*, alt.t.* FROM public.t LEFT JOIN alt.t USING(i)"
+    },
+    {
+      "id": "ranges4",
+      "sql": "SELECT t FROM public.t,alt.t"
+    },
+    {
+      "id": "ranges5",
+      "sql": "SELECT public.t FROM public.t,alt.t"
+    },
+    {
+      "id": "ranges6",
+      "sql": "SELECT public.t.i,alt.t.i FROM public.t,alt.t GROUP BY public.t.i,alt.t.i ORDER BY alt.t.i"
+    },
+    {
+      "id": "ranges7",
+      "sql": "SELECT public.t.i, (SELECT t.i FROM alt.t) FROM public.t"
+    },
+    {
+      "id": "ranges8",
+      "sql": "SELECT (SELECT t.i FROM third.t) FROM public.t,alt.t"
+    },
+    {
+      "id": "ranges9",
+      "sql": "SELECT (SELECT public.t.i+alt.t.i FROM third.t) FROM public.t,alt.t"
+    },
+    {
+      "id": "ranges10",
+      "sql": "SELECT (SELECT t FROM third.t) FROM public.t,alt.t"
+    },
+    {
+      "id": "ranges11",
+      "sql": "SELECT (SELECT t.i FROM public.t) FROM public.t,alt.t"
+    },
+    {
+      "id": "ranges12",
+      "sql": "SELECT public.t.i,alt.t.i,(SELECT public.t.i+alt.t.i+third.t.i FROM third.t) FROM public.t,alt.t"
+    },
+    {
+      "id": "ranges13",
+      "sql": "SELECT public.t.i,(SELECT public.t.i FROM public.t,alt.t) FROM public.t"
+    },
+    {
+      "id": "ranges14",
+      "sql": "SELECT * FROM public.t,alt.t, LATERAL (SELECT public.t.i+alt.t.i AS sum) s"
+    },
+    {
+      "id": "ranges15",
+      "sql": "SELECT * FROM (public.t JOIN alt.t ON public.t.i<alt.t.i) p"
+    },
+    {
+      "id": "ranges16",
+      "sql": "SELECT * FROM (public.t JOIN alt.t ON t.i>0) z"
+    },
+    {
+      "id": "ranges17",
+      "sql": "SELECT * FROM (public.t LEFT JOIN alt.t USING(i)) p"
+    },
+    {
+      "id": "ranges18",
+      "sql": "SELECT public.t.i FROM (public.t JOIN alt.t ON true) p"
+    },
+    {
+      "id": "ranges19",
+      "sql": "SELECT t.i FROM (public.t JOIN alt.t ON true) p"
+    },
+    {
+      "id": "ranges20",
+      "sql": "SELECT * FROM public.t,alt.t,public.t"
+    },
+    {
+      "id": "ranges21",
+      "sql": "SELECT * FROM public.t,alt.t,t t"
+    },
+    {
+      "id": "ranges22",
+      "sql": "SELECT public.t.i FROM public.t,alt.t FOR UPDATE OF public.t"
+    },
+    {
+      "id": "ranges23",
+      "sql": "SELECT * FROM public.t,alt.t FOR UPDATE OF t"
+    },
+    {
+      "id": "ranges24",
+      "sql": "SELECT public.t.i AS k FROM public.t,alt.t ORDER BY k"
+    },
+    {
+      "id": "ranges25",
+      "sql": "WITH t AS(SELECT 17 AS i) SELECT t.i FROM t,alt.t"
+    },
+    {
+      "id": "ranges26",
+      "sql": "WITH t AS(SELECT 17 AS i) SELECT public.t.i FROM public.t,alt.t"
+    },
+    {
+      "id": "ranges27",
+      "sql": "CREATE VIEW which_rows AS SELECT public.t.i AS x, alt.t.i AS y FROM public.t,alt.t"
+    },
+    {
+      "id": "ranges28",
+      "sql": "SELECT pg_get_viewdef('which_rows'::regclass,true)"
+    },
+    {
+      "id": "ranges29",
+      "sql": "SELECT * FROM which_rows"
+    }
+  ]
+}

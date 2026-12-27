@@ -63,15 +63,46 @@ macro_rules! declaration {
 pub(super) const DECLARATIONS: &[Declaration] = &[
     declaration!(BYTEA_SEND, Send),
     declaration!(INT4_SEND, Send),
-    declaration!(StatisticsKind::NDistinct.input_routine(), Input),
-    declaration!(StatisticsKind::NDistinct.output_routine(), Output),
-    declaration!(StatisticsKind::NDistinct.send_routine(), Send),
-    declaration!(StatisticsKind::Dependencies.input_routine(), Input),
-    declaration!(StatisticsKind::Dependencies.output_routine(), Output),
-    declaration!(StatisticsKind::Dependencies.send_routine(), Send),
-    declaration!(StatisticsKind::MCV.input_routine(), Input),
-    declaration!(StatisticsKind::MCV.output_routine(), Output),
-    declaration!(StatisticsKind::MCV.send_routine(), Send),
+    declaration!(
+        crate::catalog::builtin_routines::statistics_io::input_routine(StatisticsKind::NDistinct),
+        Input
+    ),
+    declaration!(
+        crate::catalog::builtin_routines::statistics_io::output_routine(StatisticsKind::NDistinct),
+        Output
+    ),
+    declaration!(
+        crate::catalog::builtin_routines::statistics_io::send_routine(StatisticsKind::NDistinct),
+        Send
+    ),
+    declaration!(
+        crate::catalog::builtin_routines::statistics_io::input_routine(
+            StatisticsKind::Dependencies
+        ),
+        Input
+    ),
+    declaration!(
+        crate::catalog::builtin_routines::statistics_io::output_routine(
+            StatisticsKind::Dependencies
+        ),
+        Output
+    ),
+    declaration!(
+        crate::catalog::builtin_routines::statistics_io::send_routine(StatisticsKind::Dependencies),
+        Send
+    ),
+    declaration!(
+        crate::catalog::builtin_routines::statistics_io::input_routine(StatisticsKind::MCV),
+        Input
+    ),
+    declaration!(
+        crate::catalog::builtin_routines::statistics_io::output_routine(StatisticsKind::MCV),
+        Output
+    ),
+    declaration!(
+        crate::catalog::builtin_routines::statistics_io::send_routine(StatisticsKind::MCV),
+        Send
+    ),
     declaration!(CID_INPUT, Input),
     declaration!(CID_OUTPUT, Output),
     declaration!(CID_SEND, Send),

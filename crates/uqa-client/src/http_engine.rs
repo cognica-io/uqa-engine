@@ -14,7 +14,7 @@ use reqwest::{Client, Response, Url};
 use secrecy::{ExposeSecret, SecretString};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
-use uqa_sql::{AsyncSQLEngine, SQLParam, SQLResult};
+use uqa_sql_types::{AsyncSQLEngine, SQLParam, SQLResult};
 
 use crate::cli_connection;
 use crate::server_error_envelope::ServerErrorEnvelope;

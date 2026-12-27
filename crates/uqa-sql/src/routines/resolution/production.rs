@@ -6,6 +6,8 @@
 
 //! Selected routine metadata borrows immutable declarations and admits its independent output.
 
+use crate::ExpressionTypeName as _;
+
 use super::{RoutineCallKind, RoutineOverloadContext};
 use crate::{
     ast::{
@@ -321,9 +323,14 @@ pub(super) fn match_ordinary(
 pub(crate) fn selected_binding(
     function: &crate::routines::SQLUserFunction,
     invocation: Produced<RoutineInvocationBinding>,
+    input_collation: Option<crate::catalog::collations::CollationSelection>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<FunctionBinding>, SQLError> {
-    function.catalog_binding(Some(invocation), control)
+    let (mut binding, memory) = function
+        .catalog_binding(Some(invocation), control)?
+        .into_parts();
+    binding.input_collation = input_collation;
+    Ok(control.finish(binding, memory)?)
 }
 
 impl crate::routines::SQLUserFunction {

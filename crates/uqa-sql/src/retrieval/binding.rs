@@ -171,7 +171,7 @@ pub fn lower_where_bound(
     expression: &ScalarExpr,
     constants: &RetrievalConstants<'_>,
 ) -> Result<Option<RetrievalExpr>, SQLError> {
-    if crate::semantics::membership_operands(expression).is_some() {
+    if crate::semantics::membership_operands_with_params(expression, constants.params).is_some() {
         return Ok(lower_where(expression, constants));
     }
     match expression {

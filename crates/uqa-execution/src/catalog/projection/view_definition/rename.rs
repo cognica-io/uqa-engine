@@ -10,9 +10,7 @@ use uqa_sql::ast::BinaryOp;
 use uqa_sql::ir::ScalarExpr;
 use uqa_sql::plan::{QueryBlockPlan, QueryPlan, RelationalPlan, SourcePlan};
 
-use super::{
-    expression_name, query_columns, Column, Deparser, RelationLookupMode, SQLError, Scope,
-};
+use super::{query_columns, Column, Deparser, RelationLookupMode, SQLError, Scope};
 
 pub fn rename_view_column_query(
     context: &crate::catalog::context::CatalogContext<'_>,
@@ -129,9 +127,11 @@ impl Deparser<'_> {
             .transpose()?
             .unwrap_or_default();
         for projection in &mut block.projections {
-            let old_name = expression_name(&projection.expr);
+            let old_name = uqa_sql::semantics::projection_label_at(projection);
             rename_expression(&mut projection.expr, &scope, rename);
-            if projection.alias.is_none() && expression_name(&projection.expr) != old_name {
+            if projection.alias.is_none()
+                && uqa_sql::semantics::projection_label_at(projection) != old_name
+            {
                 projection.alias = Some(old_name);
             }
         }

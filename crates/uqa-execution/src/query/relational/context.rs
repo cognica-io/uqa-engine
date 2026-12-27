@@ -16,6 +16,12 @@ use uqa_sql::{plan::QueryBlockPlan, semantics::sets::SetFunctionCatalog, SQLErro
 
 /// Bind scoped expression services without exposing the owning session or storage state.
 pub trait QueryExpressionFactory<S: Clone + 'static>: Sync {
+    fn projection_analysis(
+        &self,
+    ) -> Option<uqa_sql::routines::inlining::RoutineInliningContext<'_>> {
+        None
+    }
+
     fn production_resources(&self) -> Result<uqa_core::memory::OwnedProductionControl, SQLError>;
     fn bind_scope(&self, scope: &CTEScope<S>)
         -> Result<Arc<dyn SetFunctionRuntime + '_>, SQLError>;

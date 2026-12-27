@@ -76,6 +76,7 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
             "      - .github/workflows/workspace-tests.yml\n"
             "      - .github/workflows/performance-platform.yml\n"
             '      - ".github/actions/setup-nextest/**"\n'
+            '      - ".github/actions/setup-sccache/**"\n'
             "      - .config/nextest.toml\n"
         )
         push_trigger = self.workflow.split("on:\n", 1)[1].split(
@@ -193,6 +194,60 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
         self.assertIn('threads-required = "num-test-threads"', schedule)
         self.assertNotIn('on-timeout = "pass"', profile)
 
+    def test_linux_archive_consumers_install_the_verified_build_tool(self) -> None:
+        workflows = ROOT / ".github/workflows"
+        workspace = (workflows / "workspace-tests.yml").read_text(encoding="utf-8")
+        build, shards = workspace.split("  test:\n", 1)
+        archive, = re.findall(r"(?m)^ +export-archive: (.+)$", build)
+        regression = (workflows / "performance-platform.yml").read_text(encoding="utf-8")
+        for artifact, consumer in [("workspace_artifact", shards), ("regression_artifact", regression)]:
+            with self.subTest(artifact=artifact):
+                upload = build.split(f"        id: {artifact}\n", 1)[1].split("\n      - ", 1)[0]
+                self.assertIn(archive, [line.strip() for line in upload.splitlines()])
+                self.assertLess(consumer.index("uses: actions/download-artifact"), consumer.index("uses: ./.github/actions/setup-nextest"))
+                self.assertEqual(re.findall(r"(?m)^ +archive-file: (.+)$", consumer), [archive])
+
+    def test_macos_storage_limit_leaves_unrelated_test_slots_available(self) -> None:
+        profile = (ROOT / ".config/nextest.toml").read_text(encoding="utf-8")
+        settings, *rules = profile.split("[[profile.ci.overrides]]")
+        storage, = (rule for rule in rules if "test(/^storage::/)" in rule)
+        self.assertIn('platform = \'cfg(target_os = "macos")\'', storage)
+        expected_filter = (
+            "(binary_id(=uqa-engine::integration) & test(/^storage::/)) | "
+            "(binary_id(=uqa-engine) & test(/^backup::restore::tests::explain_access::/))"
+        )
+        self.assertIn(f"filter = '{expected_filter}'", storage.splitlines())
+        self.assertNotIn("threads-required", storage)
+        group = re.search(r"(?m)^test-group = '([^']+)'$", storage)
+        self.assertIsNotNone(group)
+        self.assertIn(f"[test-groups.{group[1]}]\nmax-threads = 2", settings)
+        exclusive, = (rule for rule in rules if "test-group = 'native-session-schedules'" in rule)
+        self.assertLess(rules.index(exclusive), rules.index(storage))
+
+        # The nextest scheduler waits for every slot at an exclusive test.
+        # Put it ahead of the bounded group, leaving later slots schedulable.
+        def priority(rule: str) -> int:
+            # The policy suite runs on Python 3.9, before tomllib. Parse the
+            # integer only after identifying the key so bad values fail.
+            for line in rule.splitlines():
+                key, _, value = line.partition("#")[0].partition("=")
+                if key.strip() in ("priority", '"priority"', "'priority'"):
+                    return int(value.strip(), 0)
+            return 0
+
+        self.assertGreater(priority(exclusive), priority(storage))
+        self.assertGreater(priority(storage), 0)
+
+        # Large transactions share the storage group and the normal deadline.
+        # Only their queue position changes relative to ordinary provider tests.
+        spills, = (rule for rule in rules if "test(/^storage::large_transactions::/)" in rule)
+        self.assertIn('platform = \'cfg(target_os = "macos")\'', spills)
+        self.assertIn("binary_id(=uqa-engine::integration)", spills)
+        self.assertLess(priority(spills), min(0, priority(storage)))
+        self.assertLess(rules.index(spills), rules.index(storage))
+        for setting in ("test-group", "threads-required", "slow-timeout", "retries"):
+            self.assertNotIn(setting, spills)
+
     def test_macos_runs_complete_local_archives_before_reporting_success(self) -> None:
         workspace = (ROOT / ".github/workflows/workspace-tests.yml").read_text(encoding="utf-8")
         build = workspace.split("  build:\n", 1)[1].split("  features:\n", 1)[0]
@@ -200,8 +255,13 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
         self.assertIn("if: runner.os == 'macOS'", run)
         self.assertIn('NEXTEST_TEST_THREADS: "8"', run)
         self.assertIn('scripts/run-performance-checks.py --record-workspace "$RUNNER_TEMP/workspace-results"', run)
-        self.assertIn("cargo nextest run --profile ci --workspace --locked", run)
-        self.assertIn("timeout-minutes: 180", run)
+        prepare = build.split("      - name: Check macOS workspace command startup\n", 1)[1].split("      - name:", 1)[0]
+        self.assertIn("if: runner.os == 'macOS'", prepare)
+        self.assertIn('scripts/run-performance-checks.py --prepare-workspace "$RUNNER_TEMP/workspace-results"', prepare)
+        self.assertNotIn("continue-on-error", prepare)
+        self.assertLess(build.index(prepare), build.index(run))
+        self.assertIn('cargo nextest run --profile ci --binaries-metadata "$RUNNER_TEMP/workspace-results/binaries-metadata.json"', run)
+        self.assertNotIn("timeout-minutes:", run)
         self.assertNotIn("continue-on-error", run)
         self.assertIn("workspace-results-${{ inputs.os }}", build)
         self.assertIn("target/nextest/ci/junit.xml", build)
@@ -626,6 +686,7 @@ class PremergeCITest(unittest.TestCase):
             (".github/workflows/ci.yml", ("ci.yml",), "true"),
             (".github/workflows/workspace-tests.yml", ("ci.yml",), "true"),
             (".github/actions/setup-nextest/action.yml", ("ci.yml",), "true"),
+            (".github/actions/setup-sccache/action.yml", ("ci.yml",), "true"),
             (".config/nextest.toml", ("ci.yml",), "true"),
             (".github/workflows/nori-sql-benchmarks.yml", ("ci.yml",), "true"),
             (".github/workflows/nori-cancellation-benchmarks.yml", ("ci.yml",), "true"),

@@ -20,6 +20,7 @@ import sys
 from c_bindings_native import native_static_flags
 
 ROOT = Path(__file__).resolve().parents[1]
+CARGO_PROFILES = {"dev": "dev", "release": "release-stripped"}
 
 
 def dynamic_dependencies(prefix: Path, target: str) -> list[str]:
@@ -43,8 +44,9 @@ def main() -> None:
     parser.add_argument("--prefix", required=True, type=Path)
     parser.add_argument("--build-directory", required=True, type=Path)
     parser.add_argument("--features", default="nori,kuromoji")
-    parser.add_argument("--profile", choices=("dev", "release"), default="dev")
+    parser.add_argument("--profile", choices=CARGO_PROFILES, default="dev")
     args = parser.parse_args()
+    profile = CARGO_PROFILES[args.profile]
     features = sorted(set(filter(None, args.features.split(","))))
     if set(features) - {"nori", "kuromoji", "arrow", "duckdb", "arrow-export"}:
         parser.error("Unknown C binding feature")
@@ -61,10 +63,7 @@ def main() -> None:
     # A staticlib-only compilation leaves the distribution's export decisions to
     # its linker; PE objects must not inherit a cdylib's implicit export directives.
     command = ["cargo", "rustc", "--locked", "--message-format=json", "-p", "uqa-ffi", "--lib", "--crate-type", "staticlib",
-               "--target", args.target, *feature_args]
-    if args.profile == "release":
-        command += ["--profile", "release-stripped"]
-    command += ["--", "--print=native-static-libs"]
+               "--target", args.target, *feature_args, "--profile", profile, "--", "--print=native-static-libs"]
     result = subprocess.run(command, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     (build / "native-build.log").write_bytes(result.stdout)
     sys.stdout.buffer.write(result.stdout)
@@ -77,7 +76,7 @@ def main() -> None:
     metadata_path = build / "cargo-metadata.json"
     metadata_path.write_bytes(metadata)
     target_directory = Path(json.loads(metadata)["target_directory"])
-    archive = target_directory / args.target / ("release-stripped" if args.profile == "release" else "debug")
+    archive = target_directory / args.target / ("debug" if profile == "dev" else profile)
     archive /= "uqa.lib" if "windows" in args.target else "libuqa.a"
     configure = ["cmake", "-S", str(ROOT / "crates/uqa-ffi"), "-B", str(build / "cmake"),
                  f"-DUQA_RUST_STATIC_LIBRARY={archive}", f"-DUQA_NATIVE_LINK_FLAGS={flags}",
@@ -95,6 +94,9 @@ def main() -> None:
     manifest = json.loads(manifest_path.read_bytes())
     manifest["native_dynamic_libraries"] = dynamic_dependencies(args.prefix, args.target)
     manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    if output := os.environ.get("GITHUB_OUTPUT"):
+        with open(output, "a", encoding="utf-8") as handle:
+            print(f"cargo-profile={profile}", file=handle)
 
 
 if __name__ == "__main__":

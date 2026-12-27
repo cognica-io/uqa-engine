@@ -16,6 +16,7 @@ fn catalog() -> CatalogReadSnapshot {
             "parent",
             TableHierarchy {
                 partition_spec: Some(PartitionSpec {
+                    collations: Vec::new(),
                     strategy: PartitionStrategy::List,
                     keys: vec![Expr::Column("id".into())],
                 }),

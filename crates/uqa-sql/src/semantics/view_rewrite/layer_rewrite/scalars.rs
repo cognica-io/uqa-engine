@@ -134,11 +134,23 @@ pub(super) fn source(
     action: &mut Action<'_>,
 ) -> Result<MutableSourcePlan, SQLError> {
     control.check()?;
+    if matches!(&*input, SourcePlan::Join { .. }) {
+        for slot in [SourceChildSlot::Left, SourceChildSlot::Right] {
+            input = input.map_child(slot, control, |input| source(input, control, action))?;
+        }
+    }
+    source_node(input, control, action)
+}
+
+/// Visit only expressions bound at this node. A JOIN condition sees its
+/// two inputs, not the other ranges in its enclosing FROM list.
+pub(super) fn source_node(
+    mut input: MutableSourcePlan,
+    control: &ProductionControl<'_>,
+    action: &mut Action<'_>,
+) -> Result<MutableSourcePlan, SQLError> {
     match &*input {
         SourcePlan::Join { .. } => {
-            for slot in [SourceChildSlot::Left, SourceChildSlot::Right] {
-                input = input.map_child(slot, control, |input| source(input, control, action))?;
-            }
             input = input.map_scalar(SourceScalarSlot::JoinOn, control, action)?;
         }
         SourcePlan::Values { rows, .. } => {

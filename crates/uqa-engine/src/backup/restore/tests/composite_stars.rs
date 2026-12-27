@@ -43,12 +43,18 @@ fn composite_stars_preserve_attribute_names_and_positions(#[case] provider: Prov
                 "UPDATE people SET location=ROW('Lisbon',5)::address_value WHERE id=1;
                  DELETE FROM people WHERE id=2;
                  INSERT INTO people VALUES(4,ROW('Seoul',6));
-                 DROP FUNCTION previous_city(address_value);
-                 ALTER TYPE address_value RENAME ATTRIBUTE city TO locality;
+                 DROP FUNCTION previous_city(address_value);",
+                &[],
+            )
+            .unwrap();
+            let order = db.sql("SELECT id FROM people", &[]).unwrap().rows;
+            db.sql(
+                "ALTER TYPE address_value RENAME ATTRIBUTE city TO locality;
                  CREATE FUNCTION town_of(a address_value) RETURNS text LANGUAGE sql RETURN a.locality;",
                 &[],
             )
             .unwrap();
+            assert_eq!(db.sql("SELECT id FROM people", &[]).unwrap().rows, order);
         },
         |db| {
             for (sql, expected) in [
@@ -96,9 +102,16 @@ fn composite_stars_preserve_attribute_names_and_positions(#[case] provider: Prov
                 definitions.rows,
                 cities.rows,
                 definition.rows,
+                db.get_query_document_metadata("people", 3)
+                    .unwrap()
+                    .unwrap(),
+                db.sql("SELECT id FROM people", &[]).unwrap().rows,
             )
         },
     );
+    // Re-encoding the renamed field preserves every surviving tuple's position, including the untouched row between the deleted row and the new versions.
+    assert!(before.5.tuple_location().is_some());
+    assert_eq!(before.5, after.5);
     assert_eq!(before.0.len(), 3);
     assert_eq!(after.0.len(), 3);
     assert_eq!(text(&before.0[0]["city"]), "Paris");
@@ -339,4 +352,204 @@ fn stored_range_definitions_reparse_after_restore(#[case] provider: Provider) {
     assert_eq!(before.2[0]["pair"], Value::Str("(7,8)".into()));
     assert_eq!(after.2[0]["pair"], Value::Str("(7,9)".into()));
     assert_eq!(before.0[0]["f"], after.0[0]["f"]);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn composite_rewrite_replaces_value_keys(#[case] provider: Provider) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TYPE station AS (city text,zone int);
+                CREATE TABLE stations (location station);
+                CREATE INDEX by_place ON stations (location);
+                INSERT INTO stations VALUES (ROW('Paris',1)), (NULL);",
+                &[],
+            )
+            .unwrap();
+            db.add_document(
+                "stations",
+                3,
+                [(
+                    "location".into(),
+                    Value::Record(uqa_core::RecordValue::new(vec![
+                        ("city".into(), Value::Str("Busan".into())),
+                        ("zone".into(), Value::Int(2)),
+                    ])),
+                )]
+                .into_iter()
+                .collect(),
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql("ALTER TYPE station ADD ATTRIBUTE line text", &[])
+                .unwrap();
+        },
+        |db| {
+            let row = db.get_raw_live_document("stations", 3).unwrap().unwrap();
+            let key = &row["location"];
+            let field = uqa_storage::ValueIndexKey::from("location");
+            let mut ids = Vec::new();
+            assert!(db
+                .visit_value_index_equal("stations", &field, key, &mut |id| {
+                    ids.push(id);
+                    Ok(())
+                })
+                .unwrap());
+            assert_eq!(ids, [3], "{key:?}");
+            key.clone()
+        },
+    );
+    assert_ne!(before, after);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn composite_rewrite_preserves_virtual_text_postings(#[case] provider: Provider) {
+    fn hits(db: &crate::Engine) -> Vec<uqa_core::DocId> {
+        let table = db.require_table("notes").unwrap();
+        let postings = table
+            .inverted_index
+            .read()
+            .get_posting_list("label", "orchid")
+            .unwrap();
+        postings.doc_ids().collect()
+    }
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TYPE detail AS (color text, size int);
+                 CREATE TABLE notes (body text, data detail, label text GENERATED ALWAYS AS (lower(body)) VIRTUAL);
+                 INSERT INTO notes VALUES ('Orchid', ROW('red',1));",
+                &[],
+            ).unwrap();
+            db.add_fts_field("notes", "label".into()).unwrap();
+            assert_eq!(hits(db), [1]);
+            db.sql(
+                "INSERT INTO notes VALUES ('Orchid', ROW('pink',2)), ('Orchid', NULL)",
+                &[],
+            )
+            .unwrap();
+            assert_eq!(hits(db), [1, 2, 3]);
+        },
+        |db| {
+            db.sql("ALTER TYPE detail RENAME ATTRIBUTE size TO height", &[])
+                .unwrap();
+            assert_eq!(hits(db), [1, 2, 3]);
+            db.sql(
+                "UPDATE notes SET body='Lily' WHERE (data).height=2;
+                DELETE FROM notes WHERE data IS NULL;
+                INSERT INTO notes VALUES ('ORCHID', ROW('blue',3))",
+                &[],
+            )
+            .unwrap();
+            assert_eq!(hits(db), [1, 4]);
+        },
+        |db| {
+            let raw = db.get_raw_live_document("notes", 1).unwrap().unwrap();
+            assert!(!raw.contains_key("label"));
+            let colors = db.sql("SELECT (data).color AS color FROM notes WHERE text_match(label, 'orchid') AND data IS NOT NULL ORDER BY color", &[]).unwrap();
+            (
+                hits(db),
+                colors
+                    .rows
+                    .iter()
+                    .map(|row| text(&row["color"]))
+                    .collect::<Vec<_>>(),
+            )
+        },
+    );
+    assert_eq!(before.0, [1, 2, 3]);
+    assert_eq!(after.0, [1, 4]);
+    assert_eq!(before.1, ["pink", "red"]);
+    assert_eq!(after.1, ["blue", "red"]);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn schema_rewrites_preserve_direct_vectors(#[case] provider: Provider) {
+    fn hits(db: &crate::Engine) -> [Vec<uqa_core::DocId>; 2] {
+        let table = db.require_table("stops").unwrap();
+        let fields = table.vector_indexes.read();
+        let index = fields.get("direction").unwrap();
+        [[1.0, 0.0], [0.0, 1.0]].map(|query| {
+            index
+                .search_threshold(&query, 0.9)
+                .unwrap()
+                .iter()
+                .map(|p| p.doc_id)
+                .collect()
+        })
+    }
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TYPE station AS (city text, zone int);
+                CREATE TABLE stops(location station, detail int);
+                INSERT INTO stops VALUES (ROW('Paris',1), 7), (NULL, 8), (ROW('Seoul',2), 9)",
+                &[],
+            )
+            .unwrap();
+            db.create_vector_field("stops", "direction", 2).unwrap();
+            db.add_vector_values(
+                "stops",
+                1,
+                "direction",
+                vec![vec![1.0, 0.0], vec![0.0, 1.0]],
+            )
+            .unwrap();
+            db.add_vector("stops", 2, "direction", vec![1.0, 0.0])
+                .unwrap();
+            db.add_vector("stops", 3, "direction", vec![0.0, 1.0])
+                .unwrap();
+            assert_eq!(hits(db), [vec![1, 2], vec![1, 3]]);
+        },
+        |db| {
+            for change in [
+                "ALTER TYPE station ADD ATTRIBUTE line text",
+                "ALTER TYPE station RENAME ATTRIBUTE city TO name",
+                "ALTER TYPE station DROP ATTRIBUTE zone",
+                "ALTER TABLE stops RENAME COLUMN detail TO distance",
+                "ALTER TABLE stops DROP COLUMN distance",
+            ] {
+                db.sql(change, &[]).unwrap();
+                assert_eq!(hits(db), [vec![1, 2], vec![1, 3]], "{change}");
+            }
+            assert!(db
+                .update_document_fields(
+                    "stops",
+                    2,
+                    [("location".into(), Value::Null)].into_iter().collect(),
+                    std::collections::BTreeMap::new(),
+                )
+                .unwrap());
+            assert_eq!(hits(db), [vec![1], vec![1, 3]]);
+            db.add_vector_values("stops", 2, "direction", vec![vec![0.0, 1.0]])
+                .unwrap();
+            db.sql(
+                "DELETE FROM stops WHERE (location).name='Seoul';
+                INSERT INTO stops VALUES(ROW('Busan','Blue'))",
+                &[],
+            )
+            .unwrap();
+            db.add_vector("stops", 4, "direction", vec![1.0, 0.0])
+                .unwrap();
+        },
+        hits,
+    );
+    assert_eq!(before, [vec![1, 2], vec![1, 3]]);
+    assert_eq!(after, [vec![1, 4], vec![1, 2]]);
 }

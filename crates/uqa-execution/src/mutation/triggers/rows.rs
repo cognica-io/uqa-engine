@@ -10,7 +10,27 @@ use super::{
     VariableResolver,
 };
 
+use uqa_sql::{
+    ast::{ColumnType, Expr, InternalColumnRef},
+    catalog::events::{TriggerField, TriggerInput, TriggerPredicate},
+    schema::columns::SystemAttribute,
+};
+use uqa_storage::DocumentMetadata;
+
+/// BEFORE sees the current source tuple. AFTER sees the headers selected by
+/// the mutation, even when UPDATE reused the same document identifier.
+pub(super) enum TriggerHeaders {
+    Before(DocId),
+    Captured {
+        old: Option<DocumentMetadata>,
+        new: Option<DocumentMetadata>,
+    },
+}
+
 pub(super) struct TriggerVariableResolver<'a> {
+    pub(super) predicate: &'a TriggerPredicate,
+    pub(super) row_type: &'a dyn Fn() -> Result<uqa_sql::ast::CompositeTypeReference>,
+    pub(super) system_attribute: &'a mut dyn FnMut(TriggerInput, SystemAttribute) -> Result<Value>,
     pub(super) old: &'a Value,
     pub(super) new: &'a Value,
     pub(super) columns: &'a BTreeMap<String, TriggerColumnMetadata>,
@@ -19,6 +39,36 @@ pub(super) struct TriggerVariableResolver<'a> {
 pub(super) struct TriggerColumnMetadata {
     type_name: String,
     collation_oid: Option<u32>,
+}
+
+impl TriggerHeaders {
+    pub(super) fn system_attribute(
+        &mut self,
+        context: &TriggerContext<'_>,
+        table: &str,
+        input: TriggerInput,
+        attribute: SystemAttribute,
+    ) -> Result<Value> {
+        if attribute == SystemAttribute::TableOID {
+            return context.tuples.table_relation_oid(table).map(Value::Int);
+        }
+        if let TriggerHeaders::Before(id) = *self {
+            *self = TriggerHeaders::Captured {
+                old: context.tuples.document_metadata(table, id)?,
+                new: None,
+            };
+        }
+        let TriggerHeaders::Captured { old, new } = *self else {
+            unreachable!()
+        };
+        let header = match input {
+            TriggerInput::Old => old,
+            TriggerInput::New => new,
+        };
+        Ok(header.map_or(Value::Null, |header| {
+            crate::query::document_projection::tuple_value(attribute, header)
+        }))
+    }
 }
 
 impl TriggerVariableResolver<'_> {
@@ -52,18 +102,30 @@ impl VariableResolver for TriggerVariableResolver<'_> {
         Ok(None)
     }
 
-    fn resolve_qualified(
-        &mut self,
-        qualifier: &str,
-        column: &str,
-    ) -> Result<Option<ResolvedVariable>> {
-        if qualifier.eq_ignore_ascii_case("old") {
-            return self.record_field(self.old, column).map(Some);
-        }
-        if qualifier.eq_ignore_ascii_case("new") {
-            return self.record_field(self.new, column).map(Some);
-        }
+    fn resolve_qualified(&mut self, _: &str, _: &str) -> Result<Option<ResolvedVariable>> {
         Ok(None)
+    }
+
+    fn rewrite_internal(&mut self, slot: InternalColumnRef) -> Result<Option<Expr>> {
+        let reference = self.predicate.reference(slot)?;
+        let record = match reference.input {
+            TriggerInput::Old => self.old,
+            TriggerInput::New => self.new,
+        };
+        let selected = match &reference.field {
+            TriggerField::Whole => ResolvedVariable {
+                value: record.clone(),
+                declared_type: Some(ColumnType::Composite((self.row_type)()?).catalog_name()),
+                collation_oid: None,
+            },
+            TriggerField::Declared(column) => self.record_field(record, column)?,
+            TriggerField::System(attribute) => ResolvedVariable {
+                value: (self.system_attribute)(reference.input, *attribute)?,
+                declared_type: Some(attribute.column_type().catalog_name()),
+                collation_oid: None,
+            },
+        };
+        Ok(Some(selected.into_expression()))
     }
 
     fn resolve_param(&mut self, _index: usize) -> Result<Option<ResolvedVariable>> {

@@ -1,0 +1,132 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "define_ci",
+      "sql": "CREATE COLLATION ci (provider=icu, locale='und-u-ks-level2', deterministic=false)"
+    },
+    {
+      "id": "define_table",
+      "sql": "CREATE TABLE words(code text COLLATE ci, alt text COLLATE \"C\", id int)"
+    },
+    {
+      "id": "populate",
+      "sql": "INSERT INTO words VALUES ('FOO','foo',1),('foo','FOO',2),('qux','QUX',3),('Qux','QuX',4),('one','one',5), (NULL,NULL,6)"
+    },
+    {
+      "id": "mix0_0",
+      "sql": "SELECT count(*) FROM (SELECT code AS k FROM words UNION SELECT alt FROM words WHERE id<=3) AS z"
+    },
+    {
+      "id": "mix0_1",
+      "sql": "SELECT count(*) FROM (SELECT code COLLATE ci AS k FROM words UNION SELECT alt FROM words WHERE id<=3) AS z"
+    },
+    {
+      "id": "mix0_2",
+      "sql": "SELECT count(*) FROM (SELECT code COLLATE \"C\" AS k FROM words UNION SELECT alt FROM words WHERE id<=3) AS z"
+    },
+    {
+      "id": "mix1_0",
+      "sql": "SELECT count(*) FROM (SELECT code AS k FROM words UNION ALL SELECT alt FROM words WHERE id<=3) AS z"
+    },
+    {
+      "id": "mix1_1",
+      "sql": "SELECT count(*) FROM (SELECT code COLLATE ci AS k FROM words UNION ALL SELECT alt FROM words WHERE id<=3) AS z"
+    },
+    {
+      "id": "mix1_2",
+      "sql": "SELECT count(*) FROM (SELECT code COLLATE \"C\" AS k FROM words UNION ALL SELECT alt FROM words WHERE id<=3) AS z"
+    },
+    {
+      "id": "mix2_0",
+      "sql": "SELECT count(*) FROM (SELECT code AS k FROM words INTERSECT SELECT alt FROM words WHERE id<=3) AS z"
+    },
+    {
+      "id": "mix2_1",
+      "sql": "SELECT count(*) FROM (SELECT code COLLATE ci AS k FROM words INTERSECT SELECT alt FROM words WHERE id<=3) AS z"
+    },
+    {
+      "id": "mix2_2",
+      "sql": "SELECT count(*) FROM (SELECT code COLLATE \"C\" AS k FROM words INTERSECT SELECT alt FROM words WHERE id<=3) AS z"
+    },
+    {
+      "id": "mix3_0",
+      "sql": "SELECT count(*) FROM (SELECT code AS k FROM words INTERSECT ALL SELECT alt FROM words WHERE id<=3) AS z"
+    },
+    {
+      "id": "mix3_1",
+      "sql": "SELECT count(*) FROM (SELECT code COLLATE ci AS k FROM words INTERSECT ALL SELECT alt FROM words WHERE id<=3) AS z"
+    },
+    {
+      "id": "mix3_2",
+      "sql": "SELECT count(*) FROM (SELECT code COLLATE \"C\" AS k FROM words INTERSECT ALL SELECT alt FROM words WHERE id<=3) AS z"
+    },
+    {
+      "id": "mix4_0",
+      "sql": "SELECT count(*) FROM (SELECT code AS k FROM words EXCEPT SELECT alt FROM words WHERE id<=3) AS z"
+    },
+    {
+      "id": "mix4_1",
+      "sql": "SELECT count(*) FROM (SELECT code COLLATE ci AS k FROM words EXCEPT SELECT alt FROM words WHERE id<=3) AS z"
+    },
+    {
+      "id": "mix4_2",
+      "sql": "SELECT count(*) FROM (SELECT code COLLATE \"C\" AS k FROM words EXCEPT SELECT alt FROM words WHERE id<=3) AS z"
+    },
+    {
+      "id": "mix5_0",
+      "sql": "SELECT count(*) FROM (SELECT code AS k FROM words EXCEPT ALL SELECT alt FROM words WHERE id<=3) AS z"
+    },
+    {
+      "id": "mix5_1",
+      "sql": "SELECT count(*) FROM (SELECT code COLLATE ci AS k FROM words EXCEPT ALL SELECT alt FROM words WHERE id<=3) AS z"
+    },
+    {
+      "id": "mix5_2",
+      "sql": "SELECT count(*) FROM (SELECT code COLLATE \"C\" AS k FROM words EXCEPT ALL SELECT alt FROM words WHERE id<=3) AS z"
+    },
+    {
+      "id": "distinct_union",
+      "sql": "SELECT count(*) FROM (SELECT DISTINCT k FROM (SELECT code COLLATE ci AS k FROM words UNION ALL SELECT alt FROM words) z) f"
+    },
+    {
+      "id": "recursive",
+      "sql": "WITH RECURSIVE r(k) AS (SELECT code FROM words UNION SELECT alt COLLATE ci FROM words JOIN r ON id=1) SELECT count(*) FROM r"
+    },
+    {
+      "id": "nested",
+      "sql": "SELECT count(*) FROM ((SELECT alt COLLATE ci AS k FROM words UNION ALL SELECT code FROM words) EXCEPT SELECT alt COLLATE \"C\" FROM words WHERE id<4) z"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT code,id,dense_rank() OVER (ORDER BY code),count(*) OVER (ORDER BY code GROUPS CURRENT ROW) FROM words ORDER BY id"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "cursor",
+      "sql": "DECLARE cw SCROLL CURSOR FOR SELECT DISTINCT k FROM (SELECT code COLLATE ci AS k FROM words UNION ALL SELECT alt FROM words) z ORDER BY 1"
+    },
+    {
+      "id": "fetch",
+      "sql": "FETCH ALL FROM cw"
+    },
+    {
+      "id": "fetch2",
+      "sql": "FETCH BACKWARD ALL FROM cw"
+    },
+    {
+      "id": "close",
+      "sql": "CLOSE cw"
+    },
+    {
+      "id": "end",
+      "sql": "COMMIT"
+    }
+  ]
+}

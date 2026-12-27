@@ -6,6 +6,8 @@
 
 //! Column definition lists of functions in FROM, checked against the class of each function's result.
 
+use crate::ExpressionTypeName as _;
+
 use crate::ast::{ColumnType, FunctionBinding, RoutineInvocationBinding};
 use crate::routines::{RoutineResolution, SQLUserFunction};
 use crate::type_resolution::FunctionTypeResolver;
@@ -205,7 +207,7 @@ fn builtin_result_class(
     }
     let builtin =
         crate::semantics::builtin_function_dispatch_name_with_control(request.name, control)?;
-    if super::FixedRecordOutput::for_call(builtin.as_str(), request.binding).is_some() {
+    if super::fixed_record_for_call(builtin.as_str(), request.binding).is_some() {
         return Ok(ResultClass::OutParameters);
     }
     if let Some(function) =

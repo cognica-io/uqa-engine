@@ -63,6 +63,7 @@ fn trigger_when_values_retain_postgresql_types_and_collations() {
         else {
             panic!("trigger")
         };
+        let predicate = TriggerPredicate::bind(trigger.when.as_ref().unwrap()).unwrap();
         for present in [true, false] {
             let row = if present {
                 Value::Record(
@@ -76,12 +77,21 @@ fn trigger_when_values_retain_postgresql_types_and_collations() {
             } else {
                 Value::Null
             };
-            let mut resolver = TriggerVariableResolver {
-                old: &row,
-                new: &row,
-                columns: &columns,
+            let bind = |predicate: &TriggerPredicate| {
+                bind_expr(
+                    predicate.expression(),
+                    &mut TriggerVariableResolver {
+                        predicate,
+                        row_type: &|| panic!("unexpected whole-row input"),
+                        system_attribute: &mut |_, _| panic!("unexpected system attribute"),
+                        old: &row,
+                        new: &row,
+                        columns: &columns,
+                    },
+                )
+                .unwrap()
             };
-            let condition = bind_expr(trigger.when.as_ref().unwrap(), &mut resolver).unwrap();
+            let condition = bind(&predicate);
             let plan = uqa_sql::plan::ExpressionPlan::lower(condition);
             assert_eq!(
                 crate::eval_scalar(&plan.scalar, &crate::ScalarEvalContext::new(None, &[]))
@@ -94,11 +104,12 @@ fn trigger_when_values_retain_postgresql_types_and_collations() {
                     2 => "new",
                     _ => panic!("event side"),
                 };
-                let bound = bind_expr(
-                    &Expr::qualified_column(side, names[variable.attribute - 1]),
-                    &mut resolver,
-                )
+                let field = TriggerPredicate::bind(&Expr::qualified_column(
+                    side,
+                    names[variable.attribute - 1],
+                ))
                 .unwrap();
+                let bound = bind(&field);
                 let bound =
                     serde_json::from_slice::<Expr>(&serde_json::to_vec(&bound).unwrap()).unwrap();
                 let Expr::TypedLiteral {

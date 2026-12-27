@@ -88,7 +88,7 @@ fn eval_inner(expr: &Expr, ctx: &EvalContext<'_>) -> Result<Value> {
                 .row_lookup()?
                 .qualified_column_is_ambiguous(qualifier, column)
             {
-                return Err(SQLError::AmbiguousColumn(format!("{qualifier}.{column}")));
+                return Err(SQLError::AmbiguousColumn(column.to_string()));
             }
             Ok(ctx
                 .row_lookup()?

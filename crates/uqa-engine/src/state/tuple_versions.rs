@@ -192,6 +192,7 @@ impl crate::Engine {
     pub(crate) fn detach_heap_generation(
         &self,
         table: &crate::TableState,
+        replacement: Option<super::HeapReplacement>,
     ) -> StorageBackendResult<()> {
         let control = self.query_retention_control().map_err(|error| {
             uqa_execution::storage_errors::catalog_read_error("clear heap retirements", error)
@@ -216,10 +217,16 @@ impl crate::Engine {
                         &self.session.query_retention,
                     )?;
                 }
-                catalog.delete_heap_retirements(
-                    &uqa_storage::mvcc::HeapRetirementKeys::for_table(namespace),
-                    &control,
-                )?;
+                // A generation-owned TRUNCATE detaches retirement evidence together with
+                // the heap. Deleting each proof here would scan all previously deleted rows.
+                if !matches!(replacement, Some(super::HeapReplacement::Truncate { .. }))
+                    || !catalog.generation_owned_heap()
+                {
+                    catalog.delete_heap_retirements(
+                        &uqa_storage::mvcc::HeapRetirementKeys::for_table(namespace),
+                        &control,
+                    )?;
+                }
                 if let Some(catalog) = self.serialized_tuple_catalog(table) {
                     namespace.retire_serialized_tuple_end(catalog)?;
                 }

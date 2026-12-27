@@ -22,15 +22,113 @@ enum IdentityStorage {
     Spill(SharedSpill),
 }
 
-/// An immutable, ascending, duplicate-free candidate set. Independent cursors share its captured source, with bounded resident state.
+/// An immutable, duplicate-free scan in index identity order or heap location order. Independent cursors share its captured source, with bounded resident state.
 #[derive(Clone)]
 pub struct SelectedIds {
     pub(crate) source: crate::cumulative::access::ScanSource,
     storage: IdentityStorage,
+    pub(crate) ascending: bool,
     cancellation: CancellationToken,
 }
 
 impl SelectedIds {
+    /// A proven monotone source keeps its streaming cursor. Otherwise freeze
+    /// the visible heap order in bounded storage before evaluating predicates.
+    pub(crate) fn heap(
+        table: &dyn crate::query::table_read::TableRead,
+        changes: Option<&crate::query::document_changes::DocumentChanges>,
+        bytes: usize,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<Self>, SQLError> {
+        let documents = table.read_documents();
+        let empty = crate::query::document_changes::DocumentChanges::default();
+        let control = uqa_storage::read_control::StorageReadControl::new(
+            &uqa_core::memory::MemoryBudget::new(bytes),
+            cancellation,
+        );
+        let visible = crate::query::document_changes::VisibleDocumentIds {
+            source: documents.as_ref(),
+            changes: changes.unwrap_or(&empty),
+            control: &control,
+        };
+        if visible.in_heap_order() {
+            return Ok(None);
+        }
+        let mut builder = IdentityBuilder::new(bytes / 2, cancellation);
+        visible.visit_heap(bytes - bytes / 2, &mut |id| builder.push(id))?;
+        Ok(Some(
+            builder
+                .finish(false)?
+                .with_source(crate::cumulative::access::ScanSource::Heap),
+        ))
+    }
+
+    /// Candidate selection identifies a set of rows. Read their locations
+    /// only after masks, intersections and unions have selected that set.
+    pub(crate) fn into_heap_order(
+        self,
+        table: &dyn crate::query::table_read::TableRead,
+        changes: Option<&crate::query::document_changes::DocumentChanges>,
+        bytes: usize,
+    ) -> Result<Self, SQLError> {
+        if self.len() <= 1 {
+            return Ok(self);
+        }
+        let Some(ids) = Self::heap_selection(
+            table,
+            changes,
+            bytes,
+            &self.cancellation,
+            self.source.tuple_scan(),
+            self.ascending,
+            self.cursor(),
+        )?
+        else {
+            return Ok(self);
+        };
+        Ok(ids.with_source(self.source))
+    }
+
+    /// Order a completed membership stream without changing the order used
+    /// to merge posting lists or intersect identities upstream.
+    pub(in crate::query) fn heap_selection(
+        table: &dyn crate::query::table_read::TableRead,
+        changes: Option<&crate::query::document_changes::DocumentChanges>,
+        bytes: usize,
+        cancellation: &CancellationToken,
+        scan: uqa_storage::document_store::TupleScan,
+        ascending: bool,
+        ids: impl Iterator<Item = Result<DocId, SQLError>>,
+    ) -> Result<Option<Self>, SQLError> {
+        let documents = table.read_documents();
+        let empty = crate::query::document_changes::DocumentChanges::default();
+        let control = uqa_storage::read_control::StorageReadControl::new(
+            &uqa_core::memory::MemoryBudget::new(bytes),
+            cancellation,
+        );
+        let visible = crate::query::document_changes::VisibleDocumentIds {
+            source: documents.as_ref(),
+            changes: changes.unwrap_or(&empty),
+            control: &control,
+        };
+        if ascending && visible.in_heap_order() {
+            return Ok(None);
+        }
+        let mut output = IdentityBuilder::new(bytes / 2, cancellation);
+        visible.visit_in_tuple_order(
+            scan,
+            bytes - bytes / 2,
+            |take| {
+                for id in ids {
+                    take(id?)?;
+                }
+                Ok(())
+            },
+            &mut |id| output.push(id),
+        )?;
+        Ok(Some(output.finish(false)?))
+    }
+
     pub(crate) fn with_source(mut self, source: crate::cumulative::access::ScanSource) -> Self {
         self.source = source;
         self
@@ -92,6 +190,7 @@ impl SelectedIds {
             return Ok(Self {
                 source: crate::cumulative::access::ScanSource::Direct,
                 storage: IdentityStorage::Memory(ids.into()),
+                ascending: true,
                 cancellation: cancellation.clone(),
             });
         }
@@ -259,6 +358,7 @@ impl IdentityBuilder {
                 return Ok(SelectedIds {
                     source: crate::cumulative::access::ScanSource::Direct,
                     storage: IdentityStorage::Memory(ids.into()),
+                    ascending: sort || self.ascending,
                     cancellation: self.cancellation,
                 });
             }
@@ -271,6 +371,7 @@ impl IdentityBuilder {
                 storage: IdentityStorage::Spill(
                     rows.into_shared(schema).map_err(physical_exec_error)?,
                 ),
+                ascending: self.ascending,
                 cancellation: self.cancellation,
             });
         }

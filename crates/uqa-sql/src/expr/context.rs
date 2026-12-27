@@ -771,7 +771,7 @@ impl<'a> EvalContext<'a> {
         control.check()?;
         let row = self.row_lookup()?;
         if row.qualified_column_is_ambiguous(qualifier, column) {
-            return Err(SQLError::AmbiguousColumn(format!("{qualifier}.{column}")));
+            return Err(SQLError::AmbiguousColumn(column.to_string()));
         }
         Ok(control.copy_value(
             row.qualified_column(qualifier, column)

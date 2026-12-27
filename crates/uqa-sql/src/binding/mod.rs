@@ -27,6 +27,7 @@ pub mod legacy_patterns;
 mod merge_scopes;
 pub(crate) mod ordered_calls;
 mod preparation;
+pub(crate) use preparation::analyze_event_predicate;
 pub(crate) use preparation::analyze_merge_action_scopes;
 pub(crate) use preparation::analyze_stored_scalar_with_work;
 pub(crate) use preparation::analyze_stored_statement_output;
@@ -43,6 +44,7 @@ mod routine_parameters;
 mod scope;
 pub mod scoped_references;
 mod source_schemas;
+pub(crate) use source_schemas::join_condition_input;
 mod sources;
 pub use sources::{bind_source_plan_schema_in_scope, bind_table_function_result_schema};
 pub mod statements;
@@ -59,7 +61,7 @@ pub use execution::{
 pub(crate) use preparation::bind_expression_plan_routines_for_storage_with_work;
 pub(crate) use preparation::bind_routine_parameter_references_from;
 pub use preparation::{
-    analyze_column_type_transform, assign_stored_query_input_collations,
+    analyze_column_type_transform, assign_stored_query_input_collations, bind_procedure_arguments,
     bind_routine_parameter_references_owned, infer_prepared_parameter_types,
     parameter_input_types_with_control, prepare_routine_body_inputs_owned,
     read_prepared_inputs_owned, read_procedural_inputs_owned, read_procedure_inputs_owned,
@@ -269,7 +271,7 @@ impl SchemaScope {
             .await;
         self.restore_cte_schemas(previous);
         let output = result?;
-        self.collations.validate_query(plan)?;
+        self.collations.validate_query(plan, routines)?;
         // Execution can receive a folded ROW value whose selectable descriptor belongs to this statement's analysis. Fresh analysis derives fields from the current scope.
         match &plan.analyzed_output {
             Some(analyzed) if !self.validate_references => {

@@ -38,7 +38,9 @@ pub use sql_execution::SQLExecution;
 pub use sql_statement::SQLStatement;
 pub use sql_stream::SQLStream;
 pub use sql_stream_frame::SQLStreamFrame;
-pub use uqa_sql::{AsyncSQLEngine, SQLParam, SQLResult};
+pub use uqa_sql_types::{
+    AsyncSQLEngine, ColumnType, RowSchema, SQLParam, SQLResult, SQLResultKind,
+};
 
 pub(crate) fn apply_tls_config(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
     let provider = rustls::crypto::CryptoProvider::get_default()

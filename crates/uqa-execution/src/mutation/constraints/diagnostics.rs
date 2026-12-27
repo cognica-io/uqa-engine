@@ -152,11 +152,8 @@ pub(crate) fn foreign_key_key(
         return Ok(None);
     }
     let output = projection::CatalogOutput(diagnostics.catalog);
-    let names = columns
-        .iter()
-        .map(|column| uqa_sql::expr::quote_ident(column))
-        .collect::<Vec<_>>()
-        .join(", ");
+    // Referential integrity reports the attribute names from the tuple descriptor.
+    let names = columns.join(", ");
     let values = value_columns
         .iter()
         .zip(values)

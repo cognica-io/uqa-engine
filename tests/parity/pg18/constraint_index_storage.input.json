@@ -1,0 +1,84 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "src",
+      "sql": "CREATE TABLE before_use(k int, payload text, spare int)"
+    },
+    {
+      "id": "idx",
+      "sql": "CREATE UNIQUE INDEX stable ON before_use (k) INCLUDE(payload)"
+    },
+    {
+      "id": "wrong",
+      "sql": "CREATE TABLE invalid (k int, UNIQUE USING INDEX stable)"
+    },
+    {
+      "id": "cl",
+      "sql": "CLUSTER before_use USING stable"
+    },
+    {
+      "id": "rebuild",
+      "sql": "REINDEX INDEX stable"
+    },
+    {
+      "id": "ids",
+      "sql": "CREATE TABLE original AS SELECT oid,relfilenode FROM pg_class WHERE oid='stable'::regclass"
+    },
+    {
+      "id": "check",
+      "sql": "SELECT conname::text FROM pg_constraint WHERE conrelid='before_use'::regclass ORDER BY 1"
+    },
+    {
+      "id": "start",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "try",
+      "sql": "ALTER TABLE before_use ADD CONSTRAINT trial PRIMARY KEY USING INDEX stable"
+    },
+    {
+      "id": "undo",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "adopt",
+      "sql": "ALTER TABLE before_use ADD CONSTRAINT selected UNIQUE USING INDEX stable"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT i.relname::text,r.oid=i.oid AS same_oid,r.relfilenode=i.relfilenode AS same_file,k.indisclustered,k.indisunique,k.indisprimary FROM pg_class i JOIN pg_index k ON k.indexrelid=i.oid CROSS JOIN original r WHERE i.oid='selected'::regclass"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO before_use VALUES (1,'a',10),(2,'b',11)"
+    },
+    {
+      "id": "insert2",
+      "sql": "INSERT INTO before_use VALUES(1,'x',10) ON CONFLICT ON CONSTRAINT selected DO UPDATE SET payload=EXCLUDED.payload RETURNING k,payload"
+    },
+    {
+      "id": "name",
+      "sql": "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='before_use'::regclass ORDER BY 1"
+    },
+    {
+      "id": "drop",
+      "sql": "ALTER TABLE before_use DROP CONSTRAINT selected"
+    },
+    {
+      "id": "again",
+      "sql": "CREATE UNIQUE INDEX stable ON before_use(k)"
+    },
+    {
+      "id": "new",
+      "sql": "ALTER TABLE before_use ADD UNIQUE USING INDEX stable"
+    },
+    {
+      "id": "new1",
+      "sql": "SELECT i.oid=r.oid AS same_oid FROM pg_class i CROSS JOIN original r WHERE i.oid='stable'::regclass"
+    }
+  ]
+}

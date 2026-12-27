@@ -39,7 +39,8 @@ fn alter_key_repetition_is_checked_after_binding_and_before_naming_the_index() {
         else {
             panic!("expected ALTER TABLE");
         };
-        let Some(AlterTableAction::AddKeyConstraint { constraint }) = alter.actions.pop() else {
+        let Some(AlterTableAction::AddKeyConstraint { constraint, .. }) = alter.actions.pop()
+        else {
             panic!("expected ADD key");
         };
         assert!(constraint.name.is_none());
@@ -121,7 +122,8 @@ fn primary_key_not_null_preparation_matches_postgresql() {
         else {
             panic!("expected ALTER TABLE");
         };
-        let AlterTableAction::AddKeyConstraint { mut constraint } = alter.actions.remove(0) else {
+        let AlterTableAction::AddKeyConstraint { mut constraint, .. } = alter.actions.remove(0)
+        else {
             panic!("expected key action");
         };
         let column = &mut table.columns[0];

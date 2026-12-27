@@ -10,6 +10,8 @@ import hashlib
 import json
 from urllib.request import urlopen
 
+from docker_images import official_image
+
 
 def sha256(path):
     digest = hashlib.sha256()
@@ -45,7 +47,7 @@ def docker_command(source_root, manifest, cache, platform, offline, entrypoint, 
     )
     command = [
         "docker", "run", "--rm", "--platform", platform,
-        "--pull", "never" if offline else "missing",
+        "--pull", "never",
         "--network", "none", "--read-only", "--tmpfs", "/tmp:rw,nosuid,nodev,size=256m",
         "--mount", f"type=bind,source={cache},target=/jars,readonly",
         "--mount", f"type=bind,source={source_root},target=/src,readonly",
@@ -54,7 +56,5 @@ def docker_command(source_root, manifest, cache, platform, offline, entrypoint, 
         command += ["--mount", f"type=bind,source={output},target=/output" + (",readonly" if output_readonly else "")]
     if input_directory is not None:
         command += ["--mount", f"type=bind,source={input_directory},target=/input,readonly"]
-    # The recorded Docker Official Image name and digest remain part of the
-    # fixture. Select the same distribution as the PostgreSQL reference jobs.
-    image = "public.ecr.aws/docker/library/" + manifest["docker_image"]
+    image = official_image(command[0], manifest["docker_image"], platform=platform, offline=offline)
     return command + [image, "java", "-Xmx1g", "--class-path", classpath, "/src/" + entrypoint, *arguments]

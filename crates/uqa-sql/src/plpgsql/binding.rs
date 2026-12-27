@@ -30,7 +30,8 @@ impl ResolvedVariable {
         }
     }
 
-    pub(crate) fn into_expression(self) -> Expr {
+    /// Preserve the selected variable type and collation while substituting its value.
+    pub fn into_expression(self) -> Expr {
         match self.declared_type {
             Some(ty) => Expr::TypedLiteral {
                 collation_oid: self.collation_oid,

@@ -12,7 +12,7 @@ use crate::ast::ExpressionPseudoType;
 use crate::catalog::operators::OperandType;
 
 pub(crate) const CID_INPUT: BuiltinRoutineCatalogEntry = routine(
-    52,
+    CID_IO.input,
     "cidin",
     &[ExpressionPseudoType::CString as i64],
     OperandType::Cid as i64,
@@ -20,7 +20,7 @@ pub(crate) const CID_INPUT: BuiltinRoutineCatalogEntry = routine(
     false,
 );
 pub(crate) const CID_OUTPUT: BuiltinRoutineCatalogEntry = routine(
-    53,
+    CID_IO.output,
     "cidout",
     &[OperandType::Cid as i64],
     ExpressionPseudoType::CString as i64,
@@ -28,7 +28,7 @@ pub(crate) const CID_OUTPUT: BuiltinRoutineCatalogEntry = routine(
     false,
 );
 const CID_RECEIVE: BuiltinRoutineCatalogEntry = routine(
-    2442,
+    CID_IO.receive,
     "cidrecv",
     &[2281],
     OperandType::Cid as i64,
@@ -36,7 +36,7 @@ const CID_RECEIVE: BuiltinRoutineCatalogEntry = routine(
     false,
 );
 pub(crate) const CID_SEND: BuiltinRoutineCatalogEntry = routine(
-    2443,
+    CID_IO.send,
     "cidsend",
     &[OperandType::Cid as i64],
     OperandType::Bytea as i64,
@@ -44,16 +44,10 @@ pub(crate) const CID_SEND: BuiltinRoutineCatalogEntry = routine(
     false,
 );
 
-pub(crate) const CID_IO: crate::catalog::type_metadata::PgTypeRoutineOids =
-    crate::catalog::type_metadata::PgTypeRoutineOids::new(
-        CID_INPUT.oid,
-        CID_OUTPUT.oid,
-        CID_RECEIVE.oid,
-        CID_SEND.oid,
-    );
+use crate::catalog::type_metadata::CID_IO;
 
 pub(crate) const TID_INPUT: BuiltinRoutineCatalogEntry = routine(
-    48,
+    TID_IO.input,
     "tidin",
     &[ExpressionPseudoType::CString as i64],
     OperandType::Tid as i64,
@@ -61,7 +55,7 @@ pub(crate) const TID_INPUT: BuiltinRoutineCatalogEntry = routine(
     false,
 );
 pub(crate) const TID_OUTPUT: BuiltinRoutineCatalogEntry = routine(
-    49,
+    TID_IO.output,
     "tidout",
     &[OperandType::Tid as i64],
     ExpressionPseudoType::CString as i64,
@@ -69,7 +63,7 @@ pub(crate) const TID_OUTPUT: BuiltinRoutineCatalogEntry = routine(
     false,
 );
 const TID_RECEIVE: BuiltinRoutineCatalogEntry = routine(
-    2438,
+    TID_IO.receive,
     "tidrecv",
     &[2281],
     OperandType::Tid as i64,
@@ -77,20 +71,14 @@ const TID_RECEIVE: BuiltinRoutineCatalogEntry = routine(
     false,
 );
 pub(crate) const TID_SEND: BuiltinRoutineCatalogEntry = routine(
-    2439,
+    TID_IO.send,
     "tidsend",
     &[OperandType::Tid as i64],
     OperandType::Bytea as i64,
     "i",
     false,
 );
-pub(crate) const TID_IO: crate::catalog::type_metadata::PgTypeRoutineOids =
-    crate::catalog::type_metadata::PgTypeRoutineOids::new(
-        TID_INPUT.oid,
-        TID_OUTPUT.oid,
-        TID_RECEIVE.oid,
-        TID_SEND.oid,
-    );
+use crate::catalog::type_metadata::TID_IO;
 
 pub(crate) const BYTEA_SEND: BuiltinRoutineCatalogEntry =
     routine(2413, "byteasend", &[17], 17, "i", false);

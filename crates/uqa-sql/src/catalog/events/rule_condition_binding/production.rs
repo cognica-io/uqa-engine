@@ -6,7 +6,7 @@
 
 //! Live rule-condition identities and row metadata retain their admitted destinations.
 
-use super::RuleConditionBinding;
+use super::{RuleConditionBinding, SystemAttribute};
 use crate::{
     ast::{ColumnDef, InternalRelationId},
     plan::{copy::SyntaxProduction, MutableExecutablePlan, MutableExpressionPlan, OwnedScalarExpr},
@@ -108,11 +108,7 @@ impl RuleConditionBinding {
         control: &ProductionControl<'_>,
     ) -> Result<Option<OwnedScalarExpr>, SQLError> {
         control.check()?;
-        let Some(relation) = (match qualifier {
-            "old" => self.old_relation,
-            "new" => self.new_relation,
-            _ => None,
-        }) else {
+        let Some(relation) = self.relation_for(qualifier) else {
             return Ok(None);
         };
         let mut items = crate::production::Buffer::new(control);
@@ -136,23 +132,48 @@ impl RuleConditionBinding {
         control: &ProductionControl<'_>,
     ) -> Result<RowSchema, SQLError> {
         let mut schema = RowSchema::empty_with_control(control)?;
-        for (side, relation) in [("old", self.old_relation), ("new", self.new_relation)] {
+        for (side, relation) in self.inputs() {
             let Some(relation) = relation else {
                 continue;
             };
+            let inputs = columns
+                .iter()
+                .enumerate()
+                .map(|(index, column)| {
+                    (
+                        index,
+                        column.name.as_str(),
+                        &column.ty,
+                        column.collation_oid,
+                    )
+                })
+                .chain(
+                    SystemAttribute::ROW_ATTRIBUTES
+                        .into_iter()
+                        .filter(|attribute| {
+                            !columns.iter().any(|column| column.name == attribute.name())
+                        })
+                        .map(|attribute| {
+                            (
+                                Self::system_position(attribute),
+                                attribute.name(),
+                                attribute.column_type(),
+                                None,
+                            )
+                        }),
+                );
             let row = RowSchema::with_column_metadata_with_control(
                 Some(side),
-                columns
-                    .iter()
-                    .map(|column| (column.name.as_str(), Some(&column.ty), column.collation_oid)),
+                inputs
+                    .clone()
+                    .map(|(_, name, ty, oid)| (name, Some(ty), oid)),
                 control,
             )?;
             let row = RowSchema::with_physical_internal_aliases_with_control(
                 &row,
-                columns
-                    .iter()
+                inputs
                     .enumerate()
-                    .map(|(index, column)| (relation.column(index), index, Some(&column.ty))),
+                    .map(|(slot, (index, _, ty, _))| (relation.column(index), slot, Some(ty))),
                 control,
             )?;
             schema = RowSchema::join_with_control(&schema, &row, std::iter::empty(), control)?;

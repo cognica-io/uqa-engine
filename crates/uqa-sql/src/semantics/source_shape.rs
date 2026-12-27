@@ -94,6 +94,49 @@ pub fn collect_subquery_ids(expression: &ScalarExpr, output: &mut BTreeSet<usize
     });
 }
 
+/// Track which scalar-query slots have already been visited in their owning
+/// expression scope. Rewritten expressions can reference a slot more than once.
+pub(crate) struct SubquerySlots<'a>(uqa_core::memory::ProductionSmallVec<'a, [bool; 8]>);
+
+impl<'a> SubquerySlots<'a> {
+    pub(crate) fn new(
+        count: usize,
+        control: uqa_core::memory::ProductionControl<'a>,
+    ) -> Result<Self, crate::SQLError> {
+        let mut slots = uqa_core::memory::ProductionSmallVec::new(control);
+        for _ in 0..count {
+            slots.push(false)?;
+        }
+        Ok(Self(slots))
+    }
+    pub(crate) fn contains(&self, index: usize) -> bool {
+        self.0[index]
+    }
+    pub(crate) fn observe(
+        &mut self,
+        expression: &ScalarExpr,
+        control: &uqa_core::memory::ProductionControl<'_>,
+        mut visit: impl FnMut(usize) -> Result<(), crate::SQLError>,
+    ) -> Result<(), crate::SQLError> {
+        if self.0.is_empty() {
+            return Ok(());
+        }
+        expression.try_visit(&mut |node| {
+            control.check()?;
+            if let Some(slot) = subquery_reference(node) {
+                let seen = self.0.get_mut(slot).ok_or_else(|| {
+                    crate::SQLError::Internal(format!("missing subquery slot {slot}"))
+                })?;
+                if !*seen {
+                    visit(slot)?;
+                    *seen = true;
+                }
+            }
+            Ok(true)
+        })
+    }
+}
+
 pub(crate) fn subquery_reference(node: &ScalarExpr) -> Option<usize> {
     match node {
         ScalarExpr::ScalarSubquery(id)

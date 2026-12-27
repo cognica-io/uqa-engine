@@ -1,0 +1,606 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE shuffled (n integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "t"
+    },
+    {
+      "sql": "INSERT INTO shuffled VALUES (2),(1),(1),(3),(2),(5),(7)",
+      "command_tags": [
+        "INSERT 0 7"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rows0"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"check_key\"",
+        "detail": "Key (n)=(1) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "build0"
+    },
+    {
+      "sql": "TRUNCATE shuffled",
+      "command_tags": [
+        "TRUNCATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset1"
+    },
+    {
+      "sql": "INSERT INTO shuffled VALUES (5),(4),(2),(3),(4),(2),(5)",
+      "command_tags": [
+        "INSERT 0 7"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rows1"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n DESC)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"check_key\"",
+        "detail": "Key (n)=(2) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "build1"
+    },
+    {
+      "sql": "TRUNCATE shuffled",
+      "command_tags": [
+        "TRUNCATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset2"
+    },
+    {
+      "sql": "INSERT INTO shuffled VALUES (2),(3),(1),(4),(1),(4),(3)",
+      "command_tags": [
+        "INSERT 0 7"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rows2"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"check_key\"",
+        "detail": "Key (n)=(4) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "build2"
+    },
+    {
+      "sql": "TRUNCATE shuffled",
+      "command_tags": [
+        "TRUNCATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset3"
+    },
+    {
+      "sql": "INSERT INTO shuffled VALUES (1),(2),(3),(1),(3),(4),(4),(2)",
+      "command_tags": [
+        "INSERT 0 8"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rows3"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n DESC)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"check_key\"",
+        "detail": "Key (n)=(2) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "build3"
+    },
+    {
+      "sql": "TRUNCATE shuffled",
+      "command_tags": [
+        "TRUNCATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset4"
+    },
+    {
+      "sql": "INSERT INTO shuffled VALUES (9),(8),(7),(1),(5),(1),(8),(6),(4),(7)",
+      "command_tags": [
+        "INSERT 0 10"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rows4"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"check_key\"",
+        "detail": "Key (n)=(7) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "build4"
+    },
+    {
+      "sql": "TRUNCATE shuffled",
+      "command_tags": [
+        "TRUNCATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset5"
+    },
+    {
+      "sql": "INSERT INTO shuffled VALUES (1),(2),(3),(3),(4),(4),(5)",
+      "command_tags": [
+        "INSERT 0 7"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rows5"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n DESC)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"check_key\"",
+        "detail": "Key (n)=(3) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "build5"
+    },
+    {
+      "sql": "TRUNCATE shuffled",
+      "command_tags": [
+        "TRUNCATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset6"
+    },
+    {
+      "sql": "INSERT INTO shuffled VALUES (3),(2),(3),(1),(2),(1)",
+      "command_tags": [
+        "INSERT 0 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rows6"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"check_key\"",
+        "detail": "Key (n)=(3) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "build6"
+    },
+    {
+      "sql": "TRUNCATE shuffled",
+      "command_tags": [
+        "TRUNCATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset7"
+    },
+    {
+      "sql": "INSERT INTO shuffled VALUES (4),(7),(9),(NULL),(4),(9),(NULL),(5)",
+      "command_tags": [
+        "INSERT 0 8"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rows7"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n DESC)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"check_key\"",
+        "detail": "Key (n)=(4) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "build7"
+    },
+    {
+      "sql": "TRUNCATE shuffled",
+      "command_tags": [
+        "TRUNCATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset8"
+    },
+    {
+      "sql": "INSERT INTO shuffled VALUES (3),(4),(NULL),(8),(3),(NULL),(4),(7)",
+      "command_tags": [
+        "INSERT 0 8"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rows8"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n) NULLS NOT DISTINCT",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"check_key\"",
+        "detail": "Key (n)=(3) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "build8"
+    },
+    {
+      "sql": "TRUNCATE shuffled",
+      "command_tags": [
+        "TRUNCATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset9"
+    },
+    {
+      "sql": "INSERT INTO shuffled VALUES (3),(11),(-4),(4),(12),(-3),(5),(13),(-2),(6),(14),(-1),(7),(15),(0),(8),(16),(1),(9),(17),(2),(10),(18),(3),(11),(-4),(4),(12),(-3),(5),(13),(-2),(6),(14),(-1),(7),(15),(0),(8),(16)",
+      "command_tags": [
+        "INSERT 0 40"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rows9"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n DESC)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"check_key\"",
+        "detail": "Key (n)=(3) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "build9"
+    },
+    {
+      "sql": "TRUNCATE shuffled",
+      "command_tags": [
+        "TRUNCATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset10"
+    },
+    {
+      "sql": "INSERT INTO shuffled VALUES (3),(11),(-4),(4),(12),(-3),(5),(13),(-2),(6),(14),(-1),(7),(15),(0),(8),(16),(1),(9),(17),(2),(10),(18),(3),(11),(-4),(4),(12),(-3),(5),(13),(-2),(6),(14),(-1),(7),(15),(0),(8),(16),(1)",
+      "command_tags": [
+        "INSERT 0 41"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rows10"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"check_key\"",
+        "detail": "Key (n)=(3) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "build10"
+    },
+    {
+      "sql": "TRUNCATE shuffled",
+      "command_tags": [
+        "TRUNCATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset11"
+    },
+    {
+      "sql": "INSERT INTO shuffled VALUES (3),(11),(-4),(4),(12),(-3),(5),(13),(-2),(6),(14),(-1),(7),(15),(0),(8),(16),(1),(9),(17),(2),(10),(18),(3),(11),(-4),(4),(12),(-3),(5),(13),(-2),(6),(14),(-1),(7),(15),(0),(8),(16),(1),(9),(17),(2),(10),(18),(3),(11),(-4),(4),(12),(-3),(5),(13),(-2),(6),(14),(-1),(7),(15),(0),(8),(16),(1),(9),(17),(2)",
+      "command_tags": [
+        "INSERT 0 67"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rows11"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX check_key ON shuffled(n DESC)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"check_key\"",
+        "detail": "Key (n)=(7) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "build11"
+    },
+    {
+      "sql": "ALTER TABLE shuffled ADD CONSTRAINT added UNIQUE(n)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"added\"",
+        "detail": "Key (n)=(7) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT count(*) AS installed FROM pg_indexes WHERE tablename = 'shuffled'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "installed"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "distinct"
+    }
+  ]
+}

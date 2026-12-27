@@ -7,7 +7,7 @@
 //! Projection labels, star expansion, and DML row-image schemas.
 
 use super::DOC_ID_COLUMN;
-use crate::ast::ReturningAliases;
+use crate::ast::{Expr, ReturningAliases, SelectStmt};
 use crate::plan::ProjectionPlan;
 use crate::schema::columns::SystemAttribute;
 use crate::{ColumnIdentity, RowSchema, SQLError, ScalarExpr};
@@ -30,8 +30,37 @@ pub(crate) use stars::{
 };
 pub use stars::{visit_bound_projection_star_metadata, ProjectionStarMetadata};
 
+/// Label for a target without an explicit or derived name.
+pub const UNNAMED_COLUMN: &str = "?column?";
+
 pub fn projection_columns(projections: &[ProjectionPlan]) -> Vec<String> {
     projections.iter().map(projection_label_at).collect()
+}
+
+/// Find the subquery supplying a written target's name before lowering.
+/// The caller derives the label in the namespace that expanded its stars.
+pub(crate) fn target_query(mut expr: &Expr) -> Option<&SelectStmt> {
+    loop {
+        expr = match expr {
+            Expr::ScalarSubquery(query) => return Some(query),
+            Expr::Cast { expr, .. } => expr,
+            Expr::Case {
+                else_branch: Some(value),
+                ..
+            } => value,
+            Expr::Func {
+                binding: Some(binding),
+                args,
+                ..
+            } if binding
+                .dispatch
+                .is_some_and(crate::ast::FunctionDispatch::inherits_operand_name) =>
+            {
+                args.first()?
+            }
+            _ => return None,
+        };
+    }
 }
 
 /// A scalar subquery takes its value from exactly one visible output after star expansion.
@@ -41,6 +70,32 @@ pub(crate) fn scalar_subquery_target<T>(outputs: &[T]) -> Result<&T, SQLError> {
         _ => Err(SQLError::Parse(
             "subquery must return only one column".into(),
         )),
+    }
+}
+
+/// Resolve a direct output name or ordinal against the visible select list.
+pub fn direct_output_position<'s>(
+    expression: &ScalarExpr,
+    labels: impl ExactSizeIterator<Item = &'s str>,
+    clause: &str,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<Option<usize>, SQLError> {
+    control.check()?;
+    match expression {
+        ScalarExpr::Literal(uqa_core::Value::Int(position)) => {
+            query_output_position(*position, labels.len(), clause).map(Some)
+        }
+        ScalarExpr::Column(name) => {
+            let mut found = None;
+            for (position, label) in labels.enumerate() {
+                control.check()?;
+                if label == name.as_str() && found.replace(position).is_some() {
+                    return Err(SQLError::AmbiguousColumn(name.to_string()));
+                }
+            }
+            Ok(found)
+        }
+        _ => Ok(None),
     }
 }
 

@@ -7,19 +7,14 @@
 //! Durable views and logical-session catalog/runtime state.
 
 use super::{
-    Arc, BTreeMap, CatalogFacade, CatalogIndexRow, ColumnStatsInput, DocId, DocumentStore, Engine,
-    SQLError, StorageBackendError, StorageBackendResult, StoredView, StoredViewKind, TableState,
-    Value,
+    Arc, BTreeMap, CatalogFacade, CatalogIndexRow, ColumnStatsInput, Engine, SQLError,
+    StorageBackendError, StorageBackendResult, StoredView, StoredViewKind, TableState,
 };
 #[cfg(test)]
 use uqa_planner::QueryPlan;
 
-type AnalyzeValues = BTreeMap<String, analyze_helpers::ColumnAnalyzeValues>;
-type AnalyzeNullCounts = BTreeMap<String, u64>;
-
 mod activity;
 mod analyze;
-mod analyze_helpers;
 mod backend_memory;
 mod clocks;
 mod portals;
@@ -40,8 +35,6 @@ pub(crate) use settings::restore_runtime_parameter;
 mod index_build;
 mod vacuum;
 mod views;
-
-use analyze_helpers::collect_analyze_values;
 
 #[cfg(test)]
 use uqa_sql::binding::view_dependencies::sequence_function_reference_mut;

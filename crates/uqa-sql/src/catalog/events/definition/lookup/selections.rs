@@ -115,7 +115,20 @@ impl EventLookupContext<'_> {
         updated_columns: Option<&[String]>,
     ) -> Result<Vec<ResolvedTrigger>, SQLError> {
         let relation = self.analysis.resolve_trigger_table(table)?;
-        self.matching_triggers(&relation, timing, event, row, updated_columns)
+        let mut triggers =
+            self.matching_triggers(&relation, timing, event, row, updated_columns)?;
+        if row {
+            for selected in &mut triggers {
+                selected.predicate = selected
+                    .trigger
+                    .definition
+                    .when
+                    .as_ref()
+                    .map(crate::catalog::events::TriggerPredicate::bind)
+                    .transpose()?;
+            }
+        }
+        Ok(triggers)
     }
 
     fn matching_triggers(
@@ -146,7 +159,11 @@ impl EventLookupContext<'_> {
                 });
                 candidates
                     .entry(trigger.definition.name.clone())
-                    .or_insert(ResolvedTrigger { trigger, cloned_to });
+                    .or_insert(ResolvedTrigger {
+                        trigger,
+                        predicate: None,
+                        cloned_to,
+                    });
             }
         }
         Ok(candidates

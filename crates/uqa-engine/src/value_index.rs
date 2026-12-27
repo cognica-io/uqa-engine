@@ -79,13 +79,6 @@ impl crate::Engine {
             .filter(|backend| backend.persists_btree_indexes())
     }
 
-    fn value_index_table_is_temporary(&self, table: &str) -> Result<bool, SQLError> {
-        self.try_table(table)
-            .map_err(|err| SQLError::Internal(format!("resolve value-index table: {err}")))?
-            .map(|table| table.persistence == uqa_sql::ast::RelationPersistence::Temporary)
-            .ok_or_else(|| SQLError::UnknownTable(table.to_string()))
-    }
-
     pub(crate) fn value_index_scan_key(
         &self,
         table: &str,
@@ -114,9 +107,20 @@ impl crate::Engine {
         visit: &mut dyn FnMut(DocId) -> Result<(), SQLError>,
     ) -> Result<bool, SQLError> {
         let state = self.require_table(table)?;
+        self.visit_value_index_key_state(table, &state, field, predicate, visit)
+    }
+
+    pub(crate) fn visit_value_index_key_state(
+        &self,
+        table: &str,
+        state: &std::sync::Arc<TableState>,
+        field: &ValueIndexKey,
+        predicate: &Predicate,
+        visit: &mut dyn FnMut(DocId) -> Result<(), SQLError>,
+    ) -> Result<bool, SQLError> {
         if !state.value_indexes.read().contains_key(field) {
             let selected = self
-                .value_index_probe_backend(table, &state, field)
+                .value_index_probe_backend(table, state, field)
                 .map_err(|error| {
                     uqa_execution::storage_errors::storage_error(
                         "select stored value index",
@@ -132,7 +136,7 @@ impl crate::Engine {
             }
         }
         Ok(self
-            .read_value_index_state(table, &state, field, |index| {
+            .read_value_index_state(table, state, field, |index| {
                 Ok(index
                     .visit_key_candidates_with_catalog(
                         predicate,
@@ -162,6 +166,90 @@ impl crate::Engine {
         )
     }
 
+    fn column_scan_source(
+        &self,
+        table: &str,
+        state: &TableState,
+        field: &ValueIndexKey,
+    ) -> Result<uqa_execution::cumulative::access::ScanSource, SQLError> {
+        use uqa_execution::cumulative::access::ScanSource;
+        if !self.session.track_counts() {
+            return Ok(ScanSource::Direct);
+        }
+        let select = || -> StorageBackendResult<_> {
+            let Some(name) = self.try_resolve_query_table_name(table)? else {
+                return Ok(None);
+            };
+            Ok(self.physical_index_definitions()?.field_scan_owner(
+                &name,
+                state.object_id(),
+                &state.columns.snapshot(),
+                field,
+            ))
+        };
+        select()
+            .map(|owner| owner.map_or(ScanSource::Direct, ScanSource::index))
+            .map_err(|error| {
+                uqa_execution::storage_errors::storage_error(
+                    "bind a selected index to its declaration",
+                    &error,
+                )
+            })
+    }
+
+    pub(crate) fn ordered_column_read(
+        &self,
+        table: &str,
+        column: &str,
+        predicate: &Predicate,
+        descending: bool,
+    ) -> Result<Option<uqa_execution::query::indexed_filter::OrderedIndexRead>, SQLError> {
+        let Some((low, high)) = uqa_execution::catalog::index::value::ordered_interval(predicate)
+        else {
+            return Ok(None);
+        };
+        let state = self.require_query_table(table)?;
+        let field = ValueIndexKey::Column(column.into());
+        let mut cursor = None;
+        if !state.value_indexes.read().contains_key(&field) {
+            let access = self
+                .value_index_probe_backend(table, &state, &field)
+                .map_err(|error| {
+                    uqa_execution::storage_errors::storage_error(
+                        "select ordered value index",
+                        &error,
+                    )
+                })?;
+            if let Some((name, backend)) = access {
+                cursor = backend
+                    .ordered_btree_range(&name, &field, low, high, descending)
+                    .map_err(|error| {
+                        uqa_execution::storage_errors::storage_error(
+                            "open ordered value index",
+                            &error,
+                        )
+                    })?;
+            }
+        }
+        if cursor.is_none() {
+            cursor = self.read_value_index_state(table, &state, &field, |index| {
+                index.ordered_range(predicate, descending, &self.query_retention_control()?)
+            })?;
+        }
+        let Some(cursor) = cursor else {
+            return Ok(None);
+        };
+        if let Some(read) = self.serializable_table_read(table)? {
+            read.observe_column_index(&state.columns.snapshot(), &field, predicate)?;
+        }
+        Ok(Some(
+            uqa_execution::query::indexed_filter::OrderedIndexRead {
+                cursor,
+                source: self.column_scan_source(table, &state, &field)?,
+            },
+        ))
+    }
+
     pub(crate) fn value_index_query_visit(
         &self,
         table: &str,
@@ -169,35 +257,11 @@ impl crate::Engine {
         predicate: &Predicate,
         visit: &mut dyn FnMut(DocId) -> Result<(), SQLError>,
     ) -> Result<Option<uqa_execution::cumulative::access::ScanSource>, SQLError> {
-        use uqa_execution::cumulative::access::ScanSource;
         let read = self.serializable_table_read(table)?;
         let state = self.require_query_table(table)?;
         let field = ValueIndexKey::Column(field.into());
         let columns = state.columns.snapshot();
-        let selected = || -> Result<_, SQLError> {
-            if !self.session.track_counts() {
-                return Ok(ScanSource::Direct);
-            }
-            let select = || -> StorageBackendResult<_> {
-                let Some(name) = self.try_resolve_query_table_name(table)? else {
-                    return Ok(None);
-                };
-                Ok(self.physical_index_definitions()?.field_scan_owner(
-                    &name,
-                    state.object_id(),
-                    &columns,
-                    &field,
-                ))
-            };
-            select()
-                .map(|owner| owner.map_or(ScanSource::Direct, ScanSource::index))
-                .map_err(|error| {
-                    uqa_execution::storage_errors::storage_error(
-                        "bind a selected index to its declaration",
-                        &error,
-                    )
-                })
-        };
+        let selected = || self.column_scan_source(table, &state, &field);
         if !state.value_indexes.read().contains_key(&field) {
             if let Some((name, backend)) = self
                 .value_index_probe_backend(table, &state, &field)
@@ -423,7 +487,9 @@ impl crate::Engine {
         Ok(supported)
     }
 
-    /// Bind an index-only read to accelerators already retained by the selected live table. A cold equality probe does not hydrate a complete field just to project a few matching rows; those rows use the document reader instead.
+    /// Bind coverage to the live table and its declared indexes. A cold reader
+    /// can decline the projection and fetch the selected documents without
+    /// hydrating a complete field for a bounded equality probe.
     pub(crate) fn prepare_index_only_read(
         &self,
         name: &str,
@@ -443,10 +509,21 @@ impl crate::Engine {
             if !std::ptr::addr_eq(std::sync::Arc::as_ptr(&live), std::sync::Arc::as_ptr(table)) {
                 return Ok(false);
             }
-            let indexes = live.value_indexes.read();
-            Ok(fields
-                .iter()
-                .all(|field| indexes.contains_key(&ValueIndexKey::Column(field.clone()))))
+            {
+                let indexes = live.value_indexes.read();
+                if fields
+                    .iter()
+                    .all(|field| indexes.contains_key(&ValueIndexKey::Column(field.clone())))
+                {
+                    return Ok(true);
+                }
+            }
+            let declared = self.value_indexable_fields_in_state(&table_name, &live)?;
+            Ok(fields.iter().all(|field| {
+                declared
+                    .iter()
+                    .any(|key| matches!(key, ValueIndexKey::Column(name) if name == field))
+            }))
         };
         prepare().map_err(|error| {
             uqa_execution::storage_errors::storage_error("prepare index-only read", &error)
@@ -843,34 +920,24 @@ impl crate::Engine {
         Ok(())
     }
 
+    /// Use the resolved table generation already held by the row writer. Resolving its name again under the store write lock can re-enter snapshot refresh and try to replace the same store.
     /// `unused` names the namespace in which no document ever had `doc_id`, so that the document's entries replace none.
     pub(crate) fn persist_value_indexes_apply_write(
         &self,
-        table: &str,
+        table_name: &str,
+        state: &TableState,
         doc_id: DocId,
         new: Option<&BTreeMap<ValueIndexKey, Value>>,
         unused: Option<uqa_storage::document_store::identifiers::DocumentIdNamespace>,
     ) -> Result<(), SQLError> {
-        let Some(backend) = self
-            .storage
-            .backend
-            .as_ref()
-            .filter(|backend| backend.persists_btree_indexes())
-        else {
+        let Some(backend) = self.persistent_value_index_backend(state) else {
             return Ok(());
         };
-        let table_name = self
-            .try_resolve_table_name(table)
-            .map_err(|err| SQLError::Internal(format!("resolve value-index table: {err}")))?
-            .ok_or_else(|| SQLError::UnknownTable(table.to_string()))?;
-        if self.value_index_table_is_temporary(&table_name)? {
-            return Ok(());
-        }
         match (new, unused) {
             (Some(new), Some(namespace)) => {
-                backend.apply_unused_btree_index_write(&table_name, doc_id, new, namespace)
+                backend.apply_unused_btree_index_write(table_name, doc_id, new, namespace)
             }
-            (new, _) => backend.apply_btree_index_write(&table_name, doc_id, new),
+            (new, _) => backend.apply_btree_index_write(table_name, doc_id, new),
         }
         .map_err(|err| SQLError::Internal(format!("btree index write failed: {err}")))
     }

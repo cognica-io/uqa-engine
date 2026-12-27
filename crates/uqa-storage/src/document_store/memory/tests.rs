@@ -722,3 +722,47 @@ fn iter_all_yields_in_id_order() {
     let collected: Vec<u64> = s.iter_all().unwrap().map(|(id, _)| id).collect();
     assert_eq!(collected, vec![1, 2, 3]);
 }
+
+#[test]
+fn tuple_order_is_local_to_the_visible_document_generation() {
+    let mut store = MemoryDocumentStore::new();
+    let row = |offset| {
+        StoredDocument::with_metadata(
+            Document::new(),
+            DocumentMetadata::default()
+                .with_tuple_location(uqa_core::TupleLocation::new(0, offset).unwrap()),
+        )
+    };
+    store.put_stored(1, row(1)).unwrap();
+    store.put_stored(2, row(2)).unwrap();
+    store.put_stored(3, row(3)).unwrap();
+    store.delete(2).unwrap();
+    assert!(store.ids_follow_tuple_order());
+    let snapshot = store.snapshot().unwrap();
+    store.put_stored(1, row(4)).unwrap();
+    assert!(snapshot.ids_follow_tuple_order());
+    assert!(!store.ids_follow_tuple_order());
+    assert_eq!(
+        snapshot
+            .visible_tuple_location(1, crate::document_store::TupleScan::Heap)
+            .unwrap(),
+        uqa_core::TupleLocation::new(0, 1)
+    );
+    assert_eq!(
+        store
+            .visible_tuple_location(1, crate::document_store::TupleScan::Heap)
+            .unwrap(),
+        uqa_core::TupleLocation::new(0, 4)
+    );
+    assert_eq!(
+        store
+            .visible_tuple_location(2, crate::document_store::TupleScan::Heap)
+            .unwrap(),
+        None
+    );
+    store.clear().unwrap();
+    store.put_stored(8, row(7)).unwrap();
+    assert!(store.ids_follow_tuple_order());
+    store.put_stored(9, row(6)).unwrap();
+    assert!(!store.ids_follow_tuple_order());
+}

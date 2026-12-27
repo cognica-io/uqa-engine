@@ -114,6 +114,12 @@ impl Default for CostEstimator {
 }
 
 impl CostEstimator {
+    /// A candidate index supplies row identities and the complete predicate qualifies each candidate.
+    pub(crate) fn indexed_filter_cost(&self, rows: f64) -> f64 {
+        self.estimate_unary(OperatorKind::IndexScan, rows).total()
+            + self.estimate_unary(OperatorKind::Filter, rows).total()
+    }
+
     pub fn new(coefficients: CostCoefficients) -> Self {
         Self { coefficients }
     }

@@ -22,6 +22,10 @@ struct Documents {
 }
 
 impl DocumentStore for Documents {
+    fn ids_follow_tuple_order(&self) -> bool {
+        self.rows.ids_follow_tuple_order()
+    }
+
     fn put_stored(&mut self, _: DocId, _: StoredDocument) -> StorageBackendResult<()> {
         unreachable!()
     }

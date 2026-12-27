@@ -137,6 +137,52 @@ impl RelationScan<'_> {
         self.visit_batches(batch_size, cancellation, control, None, visit)
     }
 
+    /// A statistic's sample order follows visible tuple locations after
+    /// replacement writes, including HOT chains. The ordered runs spill.
+    pub(super) fn visit_heap_batches(
+        &self,
+        bytes: usize,
+        cancellation: &CancellationToken,
+        control: ProductionControl<'_>,
+        mut visit: impl FnMut(&[DocId]) -> Result<(), SQLError>,
+    ) -> Result<(), SQLError> {
+        if self.store.ids_follow_tuple_order() {
+            return self.visit_id_batches(ROW_BATCH, cancellation, control, visit);
+        }
+        let mut positions = crate::mutation::HeapPositions::new(bytes, cancellation.clone());
+        self.visit_id_batches(ROW_BATCH, cancellation, control, |ids| {
+            for &id in ids {
+                control.check()?;
+                let location = self
+                    .store
+                    .visible_tuple_location(id, uqa_storage::document_store::TupleScan::Heap)
+                    .map_err(|error| {
+                        crate::storage_errors::storage_error(
+                            "read maintenance tuple position",
+                            &error,
+                        )
+                    })?;
+                positions.insert(id, location)?;
+            }
+            Ok(())
+        })?;
+        let mut ids = [0; ROW_BATCH];
+        let mut filled = 0;
+        positions.visit(&mut |id| {
+            ids[filled] = id;
+            filled += 1;
+            if filled == ROW_BATCH {
+                visit(&ids)?;
+                filled = 0;
+            }
+            Ok(())
+        })?;
+        if filled != 0 {
+            visit(&ids[..filled])?;
+        }
+        Ok(())
+    }
+
     fn visit_batches(
         &self,
         batch_size: usize,

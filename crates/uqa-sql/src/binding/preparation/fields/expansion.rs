@@ -88,7 +88,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             return Ok(None);
         };
         let reference = crate::binding::routine_parameters::ParameterReference::Expand(index + 1);
-        self.parameters.named_reference(item, reference).map(Some)
+        self.parameters
+            .named_reference(item, reference, self.scope)
+            .map(Some)
     }
 
     async fn range_fields<W: Work + Send>(

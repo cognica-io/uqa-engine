@@ -47,7 +47,9 @@ impl NativeDocumentRead<'_> {
         };
         self.snapshot
             .read_row(Family::Documents, owner, &[ValueRef::Integer(id)], |row| {
-                crate::document_store::stored_metadata(row[3], row[4], row[5], self.table, doc_id)
+                crate::document_store::stored_metadata(
+                    row[3], row[4], row[5], row[6], self.table, doc_id,
+                )
             })
     }
 

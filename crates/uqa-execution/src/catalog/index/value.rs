@@ -8,7 +8,7 @@
 //!
 //! An accelerator holds the stored value of its field for every row. A search key also orders its non-null values in a B-tree for predicates. A column that an index only carries beside its key holds the values alone: it answers the projection of an index-only read and no predicate, and a write maintains no value bucket for it.
 
-use std::ops::Bound;
+use std::{ops::Bound, sync::Arc};
 use uqa_core::{DocId, Payload, PostingEntry, PostingList, Predicate, Value};
 use uqa_storage::BTreeIndex;
 
@@ -31,7 +31,7 @@ use values::StoredValues;
 #[derive(Clone)]
 pub struct ColumnValueIndex {
     /// `None` for a column that an index only carries.
-    index: Option<BTreeIndex>,
+    index: Option<Arc<BTreeIndex>>,
     values: StoredValues,
     /// Sorted doc ids with a missing or `Value::Null` field, kept for a search key.
     nulls: identities::NullIdentities,
@@ -97,6 +97,13 @@ pub fn probe_durable(
 }
 
 /// The interval of a comparison with scalar ends of the durable domain. A comparison selects no null, which Core orders before every other value, so an open low end begins after it. A null end and ends that the comparison orders differently from Core have no interval. Ends in the wrong order still have one: it holds nothing among values that the index orders as the comparison does, and only the provider knows whether the stored values are of such a domain, so the catalog does not answer for it.
+pub fn ordered_interval(predicate: &Predicate) -> Option<(Bound<&Value>, Bound<&Value>)> {
+    if matches!(predicate, Predicate::IsNotNull) {
+        return Some((Bound::Excluded(&Value::Null), Bound::Unbounded));
+    }
+    durable_range(predicate)
+}
+
 fn durable_range(predicate: &Predicate) -> Option<(Bound<&Value>, Bound<&Value>)> {
     // A row compares field by field with the meaning of its declared types, which the order of the index does not have.
     let durable = |value: &Value| {
@@ -249,7 +256,7 @@ impl ColumnValueIndex {
     /// Build a search key.
     pub fn build(field: &str, values: impl Iterator<Item = (DocId, Value)>) -> Self {
         let mut built = Self {
-            index: Some(BTreeIndex::new(field)),
+            index: Some(Arc::new(BTreeIndex::new(field))),
             values: StoredValues::new(),
             nulls: identities::NullIdentities::default(),
             has_temporal: false,
@@ -283,7 +290,7 @@ impl ColumnValueIndex {
         if carried == self.is_carried() {
             return self;
         }
-        self.index = (!carried).then(|| BTreeIndex::new(field));
+        self.index = (!carried).then(|| Arc::new(BTreeIndex::new(field)));
         self.nulls.clear();
         self.has_temporal = false;
         self.comparison = comparison::StoredComparison::default();
@@ -310,7 +317,7 @@ impl ColumnValueIndex {
                 self.has_temporal |= value_is_temporal(value);
                 self.has_row_values |= value_is_row(value);
                 self.comparison.include(value);
-                index.insert(doc_id, value.clone());
+                Arc::make_mut(index).insert(doc_id, value.clone());
             }
         }
     }
@@ -330,7 +337,7 @@ impl ColumnValueIndex {
                 self.has_temporal |= value_is_temporal(value);
                 self.has_row_values |= value_is_row(value);
                 self.comparison.include(value);
-                index.insert(doc_id, value.clone());
+                Arc::make_mut(index).insert(doc_id, value.clone());
             }
         }
     }
@@ -348,14 +355,14 @@ impl ColumnValueIndex {
                     self.nulls.remove(pos);
                 }
             }
-            value => index.remove(doc_id, value),
+            value => Arc::make_mut(index).remove(doc_id, value),
         }
         self.values.remove(doc_id);
     }
 
     pub fn clear(&mut self) {
         if let Some(index) = self.index.as_mut() {
-            index.clear();
+            Arc::make_mut(index).clear();
         }
         self.values.clear();
         self.nulls.clear();

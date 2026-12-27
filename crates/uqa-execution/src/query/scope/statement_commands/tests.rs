@@ -261,3 +261,37 @@ fn statement_owner_and_empty_schedule_admission_precede_state_publication() {
     drop(commands);
     assert_eq!(ancestor.used(), 0);
 }
+
+#[test]
+fn relation_references_are_statement_scoped_and_transaction_local() {
+    use crate::mutation::statement_end::{enter_statement, open_relation, relation_in_use};
+    let budget = MemoryBudget::new(1 << 20);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    let first = Arc::<TransactionCommandCounter>::default();
+    let second = Arc::<TransactionCommandCounter>::default();
+    let start = |counter: &Arc<TransactionCommandCounter>| {
+        enter_statement(StatementCommands::with_control(&control, || counter.allocate()).unwrap())
+    };
+    let outer = start(&first);
+    open_relation(&first, 1).unwrap();
+    let held = budget.used();
+    open_relation(&first, 1).unwrap();
+    assert_eq!(held, budget.used());
+    {
+        let _remote = start(&second);
+        assert!(!relation_in_use(&second, 1));
+        open_relation(&second, 1).unwrap();
+        let _nested = start(&first);
+        open_relation(&first, 2).unwrap();
+        assert!(relation_in_use(&first, 1));
+        assert!(relation_in_use(&first, 2));
+        assert!(!relation_in_use(&second, 2));
+    }
+    assert!(relation_in_use(&first, 1));
+    assert!(!relation_in_use(&second, 1));
+    assert!(!relation_in_use(&first, 2));
+    drop(outer);
+    assert!(!relation_in_use(&first, 1));
+    assert_eq!(budget.used(), 0);
+}

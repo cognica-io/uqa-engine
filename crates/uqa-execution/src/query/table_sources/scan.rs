@@ -348,6 +348,13 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
         } else {
             None
         };
+        if let Some(ids) = candidates.take() {
+            candidates = Some(ids.into_heap_order(
+                table.as_ref(),
+                command_changes.as_ref(),
+                context.runtime.work_mem_bytes()?,
+            )?);
+        }
         let estimated_cardinality = match &candidates {
             Some(candidates) => u64::try_from(candidates.len()).unwrap_or(u64::MAX),
             None => context.tables.table_row_estimate(table_name)?,

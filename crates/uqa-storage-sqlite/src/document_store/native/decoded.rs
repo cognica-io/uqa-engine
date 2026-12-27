@@ -75,7 +75,7 @@ impl NativeDocumentRead<'_> {
             .map_err(|_| SQLiteError::StorageBackend("native document body must be text".into()))?;
         let fields = decode_legacy_document_text_fields_budgeted(body, self.control)?;
         let metadata =
-            crate::document_store::stored_metadata(row[3], row[4], row[5], self.table, id)?;
+            crate::document_store::stored_metadata(row[3], row[4], row[5], row[6], self.table, id)?;
         let (fields, memory) = fields.into_parts();
         Ok(Decoded {
             fields,

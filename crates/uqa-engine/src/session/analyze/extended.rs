@@ -72,7 +72,7 @@ impl AnalyzePopulation<'_> {
                         |ty, collation, stats| {
                             let column =
                                 Engine::project_column_statistics("", &stats.distribution, false);
-                            expression_statistic(ty, collation, &column, stats.correlation)
+                            expression_statistic(ty, collation, &column)
                         },
                     )
                 },

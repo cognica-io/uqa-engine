@@ -471,6 +471,14 @@ A definition changes metadata and supplies no row transformation or optimizer re
 
 ## Access path selection
 
+A correlated invocation can substitute an unshadowed outer column with its typed value and implicit collation when both support the same physical comparison. SQL can borrow a folded array for native membership when the selected comparison admits ordinary equality. A cast or a collation that requires a provider still controls the comparison.
+
+For a scalar conjunction, every matching row must satisfy each direct conjunct. A complete unique key in declaration order can supply the candidate identities. If a required leading equality bounds a disjunction, its matches contain every possible result regardless of which branch succeeds. The scan checks the whole predicate on the visible candidates before ordering and limiting the result. An equality inside one branch cannot restrict the other branches. Facet aggregation consumes the same filtered scan as a regular projection. Scored retrieval keeps its original posting and payload operations.
+
+The cost estimate uses the selected equality. A complete unique key bounds the estimate at one row without reading the posting counts for its individual columns. A covered scan can project resident index values. When the column values are unavailable, the scan fetches only the selected rows and reports the heap fetches in `EXPLAIN ANALYZE`. Row locks require the stored rows.
+
+For `UPDATE` and `DELETE`, the read generation supplies the target identities before row effects begin. An equality with a joined input can restrict the target to the union of the source keys. Removing duplicate target identities preserves the original source rows and their order for qualification. The executor retains the statement snapshot, target order, subquery evaluation and lock rechecks. A volatile predicate or a target policy keeps qualification in the row loop.
+
 The optimizer chooses among three broad query access shapes inside one `UnifiedPlan` hierarchy:
 
 | Shape | Use |
@@ -634,6 +642,10 @@ Graph estimates bind live graph size, edge count, label distribution, average de
 
 `uqa_sql::schema::RowSchema` owns logical output identities, declared types, ambiguity, and slot layouts. Execution imports the same type and implements `RowSchemaExecution` for physical row views and relayout; materialization and buffer ownership remain in `uqa-execution`. `PhysicalRow` stores a small vector of shared value fragments. Selection and renaming usually remap schema slots, while joins concatenate fragment handles instead of rebuilding string-keyed maps and cloning every value.
 
+[Schema construction](../../../crates/uqa-sql/src/schema/production/indexes.rs) counts distinct qualified and unqualified names before allocating their lookup tables. A join can change the visibility of system columns while keeping its newly built physical layout. Once another reader shares the layout, namespace changes produce an independent schema. A correlated scope selects its aliases and types from both inputs and takes wildcard visibility from the local projection.
+
+A [prepared column reference](../../../crates/uqa-execution/src/scalar/state.rs) retains a physical key after its first successful lookup. The key applies only to the same row layout, key space and name resolution context. Moving the prepared expression preserves the identity of its owned identifier. Cloning it creates fresh state. A read-only scalar operator can borrow a leaf value until the operation returns. Nested values, results that outlive the row and copies under a memory budget retain their usual ownership and cancellation checks.
+
 Executor-only attributes are addressed by `InternalRelationId` and `InternalColumnRef`; wildcard visibility and retrieval-score provenance are likewise structural metadata. The public binding-only `_meta.score` and `_meta.doc_id` identities alias those physical metadata slots without copying values or occupying wildcard positions. This follows PostgreSQL 18's `resjunk`, `resno`, `Var`, and tuple-slot model: the planner does not fabricate SQL-visible labels that can collide with user columns such as `_score`, `_doc_id`, or `_merge_action`, or with the former `__uqa_*` namespace. Catalog restore upgrades version 0.1.6 compiler dispatch markers to structural dispatch values while preserving bound user routines with the same spelling.
 
 Correlated subqueries use a positional `ScopeOverlay`: current-query columns remain visible, one shared outer-row fragment is addressable only through hidden lookup aliases, current names shadow outer names, and ambiguity remains scoped without rebuilding a merged map for every inner row.
@@ -643,6 +655,10 @@ Duplicate projected labels remain separate slots through execution and the colum
 Owned columnar transfer resolves output positions once per batch and moves exclusive selected values into their result columns. Fragment projections and repeated slots are resolved before donation; row-local aliases share one materialization owner, while independent retained readers keep their original values. Only shared or repeated selected values are copied, unselected payloads are not materialized, and zero-column batches retain their row count.
 
 Stored scored-document sources [prepare projection properties](../../../crates/uqa-execution/src/query/scored_input/projection.rs) once from their captured column definitions, selected fields and positional mapping. Shared rows reuse the identity decision; page and aggregate paths reuse the generated-column/tuple-xmin decision. Locking, pinned rechecks and the current candidate-input variant remain dynamic, and structural metadata still follows its original append and error boundaries.
+
+A borrowed page from the [memory document store](../../../crates/uqa-storage/src/document_store/memory/projection.rs) holds its immutable snapshot for the entire visit. If the snapshot has a single field layout, the first row selects the projection for the page. Empty pages select nothing. A snapshot with several layouts selects by each row’s layout identity. Early termination includes the last row visited and leaves the next row available to the next page.
+
+[Projected grouping](../../../crates/uqa-execution/src/aggregation/projected.rs) can encode two text values with bytewise equality in one key. Each component distinguishes NULL from the empty string and includes the length of a short UTF-8 value. A stored datum passes through the SQL value reader before the same encoding. Wider values and collations with different equality rules follow the general grouping path.
 
 ## Pull execution and blocking operators
 

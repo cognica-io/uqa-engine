@@ -318,6 +318,12 @@ fn validation_pages_past_deleted_entries_without_loading_large_values() {
 }
 
 fn validation_steps(connection: &ManagedConnection, catalog: &Catalog, limit: usize) -> usize {
+    sqlite_steps(connection, limit, || {
+        catalog.migrate_relation_namespace().unwrap();
+    })
+}
+
+fn sqlite_steps(connection: &ManagedConnection, limit: usize, action: impl FnOnce()) -> usize {
     let steps = Arc::new(AtomicUsize::new(0));
     let counter = Arc::clone(&steps);
     connection
@@ -329,7 +335,7 @@ fn validation_steps(connection: &ManagedConnection, catalog: &Catalog, limit: us
             Ok(())
         })
         .unwrap();
-    catalog.migrate_relation_namespace().unwrap();
+    action();
     connection
         .with_physical(|sqlite| {
             sqlite.progress_handler(0, None::<fn() -> bool>)?;
@@ -337,6 +343,275 @@ fn validation_steps(connection: &ManagedConnection, catalog: &Catalog, limit: us
         })
         .unwrap();
     steps.load(Ordering::Relaxed)
+}
+
+#[test]
+fn truncate_publishes_the_same_work_for_different_heap_and_index_sizes() {
+    let work = |entries| {
+        let (connection, catalog) = fixture_with_entries(entries);
+        let mut schema = catalog.load_tables().unwrap().remove(0);
+        let versions = || {
+            connection
+                .with_physical(|sql| {
+                    Ok(
+                        sql.query_row("SELECT count(*) FROM _uqa_mvcc_versions", [], |row| {
+                            row.get::<_, i64>(0)
+                        })?,
+                    )
+                })
+                .unwrap()
+        };
+        let before = versions();
+        schema.storage_generation = [3; 16];
+        let steps = sqlite_steps(&connection, usize::MAX, || {
+            catalog.save_truncated_table(&schema).unwrap();
+        });
+        let written = versions() - before;
+        assert!(steps > 0 && written > 0);
+        let snapshot = connection.native_snapshot().unwrap().unwrap();
+        let owner = snapshot.table_owner("app.docs").unwrap().unwrap();
+        for family in [Family::Documents, Family::BtreeIndexEntries] {
+            snapshot
+                .visit_rows(family, Some(owner), &[], |_| panic!("retained {family:?}"))
+                .unwrap();
+        }
+        let mut indexes = 0;
+        snapshot
+            .visit_rows(Family::BtreeIndexes, Some(owner), &[], |_| {
+                indexes += 1;
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(indexes, 2);
+        (steps, written)
+    };
+    assert_eq!(work(70), work(7_000));
+}
+
+#[test]
+fn truncate_keeps_standalone_names_distinct_from_generation_addresses() {
+    let (connection, catalog) = fixture();
+    let mut replacement = catalog.load_tables().unwrap().remove(0);
+    replacement.storage_generation = [9; 16];
+    catalog.save_truncated_table(&replacement).unwrap();
+    let address: String = connection
+        .with_physical(|sql| {
+            Ok(sql.query_row(
+                "SELECT table_name FROM _btree_indexes WHERE table_name != ?1 LIMIT 1",
+                [replacement.relation.qualified_name()],
+                |r| r.get(0),
+            )?)
+        })
+        .unwrap();
+    let bind = |name: &str| {
+        connection.with_native_write(|snapshot, batch| snapshot.ensure_table_owner(name, batch))
+    };
+    let error = bind(&address).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("standalone name overlaps a native heap address"),
+        "{error}"
+    );
+    let separate = format!("{}\0日本語", replacement.relation.qualified_name());
+    let owner = bind(&separate).unwrap().unwrap();
+    connection.reclaim_obsolete().unwrap();
+    assert_eq!(
+        connection
+            .native_snapshot()
+            .unwrap()
+            .unwrap()
+            .table_owner(&separate)
+            .unwrap(),
+        Some(owner)
+    );
+}
+
+#[test]
+fn truncate_rejects_rebinding_a_retained_heap() {
+    let (_connection, catalog) = fixture();
+    let original = catalog.load_tables().unwrap().remove(0);
+    let mut replacement = original.clone();
+    replacement.storage_generation = [9; 16];
+    catalog.save_truncated_table(&replacement).unwrap();
+    let error = catalog.save_table(&original).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("cannot bind a retired native heap"),
+        "{error}"
+    );
+    assert_eq!(
+        catalog.load_tables().unwrap()[0].storage_generation,
+        replacement.storage_generation
+    );
+}
+
+#[test]
+fn retirement_metadata_follows_the_heap_at_each_catalog_read_boundary() {
+    use uqa_storage::{
+        catalog::text_input::{CatalogTextFamily, CatalogTextLimits, CatalogTextStep},
+        document_store::identifiers::DocumentIdNamespace,
+        mvcc::HeapRetirementKeys,
+    };
+
+    let (connection, catalog) = fixture();
+    let mut table = catalog.load_tables().unwrap().remove(0);
+    let keys = HeapRetirementKeys::for_table(DocumentIdNamespace {
+        object: table.object_id,
+        generation: table.storage_generation,
+    });
+    let location = uqa_core::TupleLocation::new(0, 1).unwrap();
+    let control = StorageReadControl::with_limit(4 << 20);
+    let limits = CatalogTextLimits {
+        maximum_key_bytes: control.memory().limit(),
+        maximum_value_bytes: control.memory().limit(),
+    };
+    keys.record(&catalog, location, std::num::NonZeroU32::MIN, None)
+        .unwrap();
+    let rows = catalog.metadata_with_prefix(keys.prefix()).unwrap();
+    assert_eq!(rows.len(), 1);
+    let (key, value) = &rows[0];
+    let check = |visible: bool| {
+        assert_eq!(
+            catalog.get_metadata(key).unwrap().as_ref(),
+            visible.then_some(value)
+        );
+        assert_eq!(
+            keys.read(&catalog, location, None, &control)
+                .unwrap()
+                .is_some(),
+            visible
+        );
+        assert_eq!(
+            catalog
+                .metadata_with_prefix(keys.prefix())
+                .unwrap()
+                .as_slice(),
+            if visible { rows.as_slice() } else { &[] }
+        );
+        let found = catalog
+            .heap_retirement_locations(&keys, &control)
+            .unwrap()
+            .collect::<uqa_storage::StorageBackendResult<Vec<_>>>()
+            .unwrap();
+        assert_eq!(found, visible.then_some(location).as_slice());
+        let mut input = catalog
+            .begin_text_input(CatalogTextFamily::Metadata, limits, &control)
+            .unwrap();
+        let mut hits = 0;
+        loop {
+            match input.advance().unwrap() {
+                CatalogTextStep::Pending => (),
+                CatalogTextStep::Row(row) => hits += usize::from(row.name == *key),
+                CatalogTextStep::Complete => break,
+            }
+        }
+        assert_eq!(hits, usize::from(visible));
+    };
+    check(true);
+    table.storage_generation = [9; 16];
+    connection.begin_transaction().unwrap();
+    catalog.save_truncated_table(&table).unwrap();
+    check(false);
+    let hidden = catalog.heap_retirement_locations(&keys, &control).unwrap();
+    connection.rollback_transaction().unwrap();
+    check(true);
+    assert_eq!(hidden.count(), 0);
+    let mut retained = catalog.heap_retirement_locations(&keys, &control).unwrap();
+    catalog.save_truncated_table(&table).unwrap();
+    check(false);
+    assert_eq!(retained.next().unwrap().unwrap(), location);
+    assert!(retained.next().is_none());
+}
+
+#[test]
+fn truncate_keeps_a_committed_reader_and_vacuum_collects_only_after_its_release() {
+    use uqa_storage::mvcc::{MultiXactStatus, TupleVersionMark, TupleXmax};
+    let (connection, catalog) = fixture();
+    let location = uqa_core::TupleLocation::new(0, 1).unwrap().to_le_bytes();
+    let mark = TupleVersionMark {
+        xmax: TupleXmax::single(
+            std::num::NonZeroU32::new(501).unwrap(),
+            MultiXactStatus::ForShare,
+        ),
+        retiring_command: None,
+    };
+    connection
+        .with_native_write(|snapshot, batch| {
+            let owner = snapshot.table_owner("app.docs")?.unwrap();
+            let NativeRecordOwner::Object {
+                identity,
+                generation,
+            } = owner
+            else {
+                unreachable!()
+            };
+            let payload = mark.encode(&snapshot.control)?;
+            snapshot.put_row(
+                batch,
+                Family::TupleMarks,
+                owner,
+                &[
+                    ValueRef::Blob(&identity),
+                    ValueRef::Blob(&generation),
+                    ValueRef::Blob(&location),
+                    ValueRef::Blob(&payload),
+                ],
+            )
+        })
+        .unwrap()
+        .unwrap();
+    let reader = connection.native_snapshot().unwrap().unwrap();
+    let original = reader.table_owner("app.docs").unwrap().unwrap();
+    let mut schema = catalog.load_tables().unwrap().remove(0);
+    schema.storage_generation = [9; 16];
+    catalog.save_truncated_table(&schema).unwrap();
+    let revisions = catalog.cache_revisions().unwrap();
+    connection.reclaim_obsolete().unwrap();
+    assert!(reader
+        .contains_row(Family::Documents, original, &[ValueRef::Integer(1)])
+        .unwrap());
+    assert!(reader
+        .contains_row(
+            Family::BtreeIndexEntries,
+            original,
+            &[text("id"), ValueRef::Integer(1)]
+        )
+        .unwrap());
+    assert!(reader
+        .contains_row(Family::TupleMarks, original, &[ValueRef::Blob(&location)])
+        .unwrap());
+    let physical_rows = || {
+        connection
+            .with_physical(|sql| {
+                Ok(sql.query_row(
+            "SELECT (SELECT count(*) FROM _documents), (SELECT count(*) FROM _btree_index_entries),
+             (SELECT count(*) FROM _uqa_mvcc_native_tuple_marks)",
+            [], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?)),
+        )?)
+            })
+            .unwrap()
+    };
+    assert_eq!(physical_rows(), (70, 140, 1));
+    drop(reader);
+    connection.reclaim_obsolete().unwrap();
+    assert_eq!(physical_rows(), (0, 0, 0));
+    assert_eq!(revisions, catalog.cache_revisions().unwrap());
+    let reader = connection.native_snapshot().unwrap().unwrap();
+    assert!(!reader
+        .contains_row(Family::TupleMarks, original, &[ValueRef::Blob(&location)])
+        .unwrap());
+    assert!(!reader
+        .contains_row(Family::Documents, original, &[ValueRef::Integer(1)])
+        .unwrap());
+    assert!(!reader
+        .contains_row(
+            Family::BtreeIndexEntries,
+            original,
+            &[text("id"), ValueRef::Integer(1)]
+        )
+        .unwrap());
 }
 
 #[test]

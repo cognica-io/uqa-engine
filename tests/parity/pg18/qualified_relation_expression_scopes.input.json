@@ -1,0 +1,128 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "index",
+      "sql": "SELECT (SELECT p.* FROM (VALUES (ARRAY[7])) AS p(p))[1]"
+    },
+    {
+      "id": "slice",
+      "sql": "SELECT (SELECT p.* FROM (VALUES (ARRAY[7,8])) AS p(first_name))[1:2]"
+    },
+    {
+      "id": "matrix",
+      "sql": "SELECT (SELECT p.* FROM (VALUES (ARRAY[[1,2],[3,4]])) AS p(data))[1][2]"
+    },
+    {
+      "id": "explicit_alias",
+      "sql": "SELECT (SELECT p.* FROM (VALUES (ARRAY[7,8])) AS p(k))[1] AS v"
+    },
+    {
+      "id": "cast",
+      "sql": "SELECT (SELECT * FROM (VALUES (ARRAY['hi'])) AS p(abc))[1]::varchar"
+    },
+    {
+      "id": "local_star",
+      "sql": "SELECT (SELECT new.* FROM (VALUES (7)) AS new(new))"
+    },
+    {
+      "id": "derived_name",
+      "sql": "SELECT new FROM (SELECT (SELECT new.* FROM (VALUES (7)) AS new(new))) AS q"
+    },
+    {
+      "id": "event_source",
+      "sql": "CREATE TABLE event_src(id int)"
+    },
+    {
+      "id": "event_target",
+      "sql": "CREATE TABLE event_dst(id int)"
+    },
+    {
+      "id": "rule",
+      "sql": "CREATE RULE event_insert AS ON INSERT TO event_src DO ALSO INSERT INTO event_dst SELECT new FROM (SELECT (SELECT new.* FROM (VALUES (7)) AS new(new))) AS q"
+    },
+    {
+      "id": "write",
+      "sql": "INSERT INTO event_src VALUES (2)"
+    },
+    {
+      "id": "fired",
+      "sql": "SELECT * FROM event_dst"
+    },
+    {
+      "id": "create_schema",
+      "sql": "CREATE SCHEMA alt"
+    },
+    {
+      "id": "public_table",
+      "sql": "CREATE TABLE public.t(i integer)"
+    },
+    {
+      "id": "alt_table",
+      "sql": "CREATE TABLE alt.t(i integer)"
+    },
+    {
+      "id": "load_public",
+      "sql": "INSERT INTO public.t VALUES (1),(2)"
+    },
+    {
+      "id": "load_alt",
+      "sql": "INSERT INTO alt.t VALUES (9)"
+    },
+    {
+      "id": "aliased_inputs",
+      "sql": "SELECT j.* FROM (public.t JOIN alt.t ON (SELECT public.t.i)=1) AS j(x,y) ORDER BY 1"
+    },
+    {
+      "id": "correlated_inputs",
+      "sql": "SELECT j.* FROM (public.t JOIN alt.t ON EXISTS (SELECT 1 WHERE public.t.i+alt.t.i=10)) AS j(x,y) ORDER BY 1"
+    },
+    {
+      "id": "ambiguous_input",
+      "sql": "SELECT j.* FROM (public.t JOIN alt.t ON (SELECT t.i)=1) AS j(x,y) ORDER BY 1"
+    },
+    {
+      "id": "lateral_input",
+      "sql": "SELECT public.t.i,l.x FROM public.t, LATERAL (VALUES ((SELECT public.t.i))) l(x), alt.t ORDER BY 1"
+    },
+    {
+      "id": "lateral_empty",
+      "sql": "SELECT public.t.i,l.x FROM public.t, LATERAL (VALUES ((SELECT public.t.i WHERE public.t.i=2))) l(x), alt.t ORDER BY 1"
+    },
+    {
+      "id": "lateral_exists",
+      "sql": "SELECT public.t.i,l.x FROM public.t, LATERAL (VALUES (EXISTS(SELECT 1 WHERE public.t.i=2))) l(x), alt.t ORDER BY 1"
+    },
+    {
+      "id": "inner_input",
+      "sql": "SELECT public.t.i,(SELECT j.i FROM (public.t JOIN (VALUES (1)) AS v(n) ON (SELECT public.t.i) = v.n) AS j) FROM public.t, alt.t ORDER BY 1"
+    },
+    {
+      "id": "nested_input",
+      "sql": "SELECT public.t.i,(SELECT j.i FROM (public.t JOIN (VALUES (1)) AS v(n) ON (SELECT (SELECT public.t.i)) = v.n) AS j) FROM public.t, alt.t ORDER BY 1"
+    },
+    {
+      "id": "joined_exists",
+      "sql": "SELECT public.t.i,(SELECT j.i FROM (public.t JOIN (VALUES (1)) AS v(n) ON EXISTS (SELECT 1 WHERE public.t.i = v.n)) AS j) FROM public.t, alt.t ORDER BY 1"
+    },
+    {
+      "id": "distinct_outer",
+      "sql": "SELECT public.t.i,(SELECT j.i FROM (public.t JOIN (VALUES (1)) AS v(n) ON (SELECT public.t.i) = v.n AND (SELECT alt.t.i) = 9) AS j) FROM public.t, alt.t ORDER BY 1"
+    },
+    {
+      "id": "create_view",
+      "sql": "CREATE VIEW v_review AS SELECT public.t.i,(SELECT j.i FROM (public.t JOIN (VALUES (1)) AS v(n) ON (SELECT public.t.i) = v.n) AS j) AS matched FROM public.t, alt.t"
+    },
+    {
+      "id": "read_view",
+      "sql": "SELECT * FROM v_review ORDER BY 1"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM v_review ORDER BY 1"
+    }
+  ]
+}

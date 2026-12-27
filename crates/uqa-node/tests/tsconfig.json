@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "types": [
+      "node"
+    ],
+    "noEmit": true,
+    "target": "ES2022",
+    "module": "node16",
+    "rootDirs": [
+      "..",
+      "../../uqa-wasm/js"
+    ]
+  },
+  "files": [
+    "backup-handles.types.ts",
+    "sql-results.types.ts",
+    "extensions.types.ts",
+    "../../../tests/wasm/extensions.types.mts"
+  ]
+}

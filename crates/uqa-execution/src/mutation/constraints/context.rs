@@ -28,6 +28,14 @@ pub trait MutationRead {
         control: &uqa_storage::read_control::StorageReadControl,
     ) -> Result<uqa_core::memory::BudgetedVec<DocId>, SQLError>;
     fn live_table_doc_ids(&self, table: &str) -> Result<Vec<DocId>, SQLError>;
+    /// A physical source lends version metadata while candidate identities
+    /// are captured. Identity-only inputs already publish their scan order.
+    fn live_heap_source(
+        &self,
+        _table: &str,
+    ) -> Result<Option<std::sync::Arc<dyn crate::query::table_read::TableRead>>, SQLError> {
+        Ok(None)
+    }
     fn live_table_doc_id_page(
         &self,
         table: &str,
@@ -118,6 +126,12 @@ pub trait MutationIndexRead {
 }
 pub trait ConstraintTransactions {
     fn reservation_manager(&self) -> &crate::row_locks::RowLockManager;
+    fn defer_key_recheck(
+        &self,
+        identity: uqa_sql::catalog::constraints::ConstraintIdentity,
+        row: crate::row_locks::RowLockKey,
+        timing: uqa_sql::ast::ConstraintDeferrability,
+    ) -> Result<bool, SQLError>;
     fn foreign_key_is_deferred(&self, table: &str, key: &ForeignKey) -> Result<bool, SQLError>;
     /// Whether the checks that a change to a referenced row fires are deferred, under the constraint `derived` names when the foreign key derives one on the firing partition.
     fn referenced_key_is_deferred(

@@ -125,7 +125,40 @@ def source_path_errors(policy: dict[str, object], paths: list[str]) -> list[str]
     return errors
 
 
-def check(policy: dict[str, object], metadata: dict[str, object], paths: list[str]) -> int:
+def standalone_errors(
+    root: pathlib.Path, metadata: dict[str, object], policy: dict[str, object], *, offline: bool
+) -> list[str]:
+    """Resolve each consumer separately so workspace feature unification cannot hide a new edge."""
+    workspace = set(metadata["workspace_members"])
+    members = {pkg["name"] for pkg in metadata["packages"] if pkg["id"] in workspace}
+    errors = []
+    for owner, expected in policy.get("standalone_workspace_dependencies", {}).items():
+        if owner not in members:
+            errors.append(f"Standalone dependency rule names missing crate {owner}")
+            continue
+        command = [
+            "cargo", "tree", "--locked", "--package", owner, "--edges", "normal,build",
+            "--prefix", "none", "--format", "{p}", "--color", "never",
+        ]
+        if offline:
+            command.append("--offline")
+        result = subprocess.run(command, cwd=root, capture_output=True, text=True, check=True)
+        packages = {line.split()[0] for line in result.stdout.splitlines() if line.strip()}
+        if owner not in packages:
+            errors.append(f"Cargo did not resolve standalone crate {owner}")
+            continue
+        resolved = (packages & members) - {owner}
+        for name in sorted(resolved - set(expected)):
+            errors.append(f"Standalone build of {owner} unexpectedly includes {name}")
+        for name in sorted(set(expected) - resolved):
+            errors.append(f"Standalone build of {owner} no longer includes {name}")
+    return errors
+
+
+def check(
+    policy: dict[str, object], metadata: dict[str, object], paths: list[str],
+    *, root: pathlib.Path = ROOT, offline: bool = False,
+) -> int:
     if policy.get("schema_version") != 1:
         print(f"Unsupported dependency policy schema: {policy.get('schema_version')}", file=sys.stderr)
         return 2
@@ -166,6 +199,7 @@ def check(policy: dict[str, object], metadata: dict[str, object], paths: list[st
             "forbidden_dependencies",
         )
         + source_path_errors(policy, paths)
+        + standalone_errors(root, metadata, policy, offline=offline)
     ):
         failed = True
         print(error, file=sys.stderr)
@@ -209,7 +243,7 @@ def check_staged(root: pathlib.Path) -> int:
                 destination.write_bytes(index_bytes(root, path))
             else:
                 destination.touch()
-        return check(policy, cargo_metadata(snapshot), paths)
+        return check(policy, cargo_metadata(snapshot), paths, root=snapshot, offline=True)
 
 
 def main() -> int:

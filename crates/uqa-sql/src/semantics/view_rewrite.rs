@@ -271,6 +271,7 @@ fn view_query_shape_from_definition(
 }
 
 mod layer_rewrite;
+pub(crate) use layer_rewrite::ranges;
 
 pub fn has_instead_of_trigger(
     services: ViewRewriteContext<'_>,

@@ -115,26 +115,16 @@ pub(super) fn table_lineage(
             })
             .transpose()?;
         let relation = captured.as_deref().unwrap_or(&relation);
-        let mut lineage = relation_lineage(
-            relation,
-            [alias.unwrap_or(qualifier)],
-            column_aliases,
+        let identity = crate::catalog::resolution::bound_relation_identity_with_control(
+            &relation.canonical,
             &control,
         )?;
-        if alias.is_none() {
-            let identity = crate::catalog::resolution::bound_relation_identity_with_control(
-                &relation.canonical,
-                &control,
-            )?;
-            for extra in [name, identity.name.as_str()] {
-                insert(
-                    &mut lineage.qualifiers,
-                    extra,
-                    lineage.output.copy(&control)?,
-                    &control,
-                )?;
-            }
-        }
+        let qualifiers = std::iter::once(alias.unwrap_or(qualifier)).chain(
+            [name, identity.name.as_str()]
+                .into_iter()
+                .filter(|_| alias.is_none()),
+        );
+        let lineage = relation_lineage(relation, qualifiers, column_aliases, &control)?;
         return Ok(lineage);
     }
     relation_lineage(

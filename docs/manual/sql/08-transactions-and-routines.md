@@ -128,6 +128,8 @@ FROM pg_catalog.pg_stat_progress_copy;
 
 During `computing extended statistics`, `ext_stats_total` counts the statistics objects on the target table and `ext_stats_computed` counts the objects computed for the current sample. A disabled object or an object missing a required column can leave the computed count below the total.
 
+`pg_stats.correlation` measures how closely the physical order of sampled rows follows the column's sort order. An ascending sample gives 1 and a descending sample with distinct values gives −1. Equal values keep their sample order. For an ordered column with at least two retained non-null values, the corresponding `pg_statistic` slot has kind 3 and records the less-than operator and its collation. Local and inherited samples have separate coefficients.
+
 During `computing statistics`, a full-table `ANALYZE` evaluates index expressions on its local sample. For a partial index, only rows that satisfy its predicate contribute. The resulting distributions appear under the index name in `pg_stats` and under the index OID in `pg_statistic`. Naming individual table columns in `ANALYZE` preserves the index’s expression distributions. After `ALTER TABLE index_name RENAME COLUMN old_name TO new_name`, `pg_stats` shows the existing distribution under the new column name.
 
 ```sql execute
@@ -271,7 +273,7 @@ Each table view returns one row per table or materialized view, including graph 
 | Cumulative table | `n_live_tup`, `n_dead_tup`, `n_mod_since_analyze`, `n_ins_since_vacuum`, `vacuum_count`, `autovacuum_count`, `analyze_count`, `autoanalyze_count` | `bigint` |
 | Cumulative table | `total_vacuum_time`, `total_autovacuum_time`, `total_analyze_time`, `total_autoanalyze_time` | `double precision` in milliseconds |
 
-A sequential scan counts visible tuples before filtering. A primary key lookup increments the scan count even when it finds no row. When several indexes contribute to a bitmap, each index counts its own entries and the table counts the distinct heap rows fetched. A table without indexes has NULL index totals. Scan timestamps use the most recent transaction stop time for the published counts. A scan time is NULL until the first scan is reported.
+A sequential scan counts visible tuples before filtering. A primary key lookup increments the scan count even when it finds no row. In a simple index scan, `idx_tup_read` counts entries and `idx_tup_fetch` counts live rows retrieved by identity. An indexed column cache can supply the values for such a row. In a bitmap scan each contributing index counts its own entries, and the table counts the distinct heap rows visited. A `LIMIT` can stop those visits after the bitmap is complete. A table without indexes has NULL index totals. Scan timestamps use the most recent transaction stop time for the published counts. A scan time is NULL until the first scan is reported.
 
 Scan counts survive rollback. Resetting the table clears its own statistics. To reset an index, pass its `indexrelid` to `pg_stat_reset_single_table_counters`. Renaming an index preserves its history. Committing its removal retires that history.
 
@@ -491,6 +493,12 @@ This instrumentation covers UQA-owned temporary block files on Memory, native SQ
 BUFFERS also supplies a separate `Planning` group for native optimization and physical descriptions, including EXPLAIN EXECUTE parameter evaluation and prepared-plan selection. Planning closes before ANALYZE begins. Requested SERIALIZE measures each row's conversion separately under `Serialization`, including catalog lookups performed by that conversion; relation destinations retain zero serialization work. JSON, XML and YAML include the requested zero block totals, while TEXT omits empty buffer groups. These groups do not require SUMMARY or operator TIMING. Their structured I/O time fields use the final `track_io_timing` setting, including changes made while evaluating EXECUTE arguments or running the explained query.
 
 The Boolean session parameter `track_io_timing` defaults to `off` and requires superuser authority to change. When enabled at an I/O operation's start, it measures the physical read or write independently of EXPLAIN TIMING. JSON, XML and YAML include `Temp I/O Read Time` and `Temp I/O Write Time` in milliseconds when the setting is enabled at rendering; TEXT prints positive measured durations under `I/O Timings: temp`. The live setting follows SET, SET LOCAL, startup values, function-local settings, RESET and transaction or savepoint restoration. Nested execution and worker requests share their invoking session's setting; unrelated sessions keep their own counters and clock policy.
+
+For direct table reads, `EXPLAIN` shows the selected `Seq Scan`, `Index Scan` or `Index Only Scan` in TEXT, JSON, XML and YAML. The scan identifies the table and any selected index. `VERBOSE` includes the schema. An index lookup shows its `Index Cond` and a sequential scan with a predicate shows its `Filter`. A limit or row lock appears above the scan. Plain `EXPLAIN` selects a plan without reading its results.
+
+When choosing between a sequential scan and an index, the planner considers the measured table size, column distribution and requested row count. An index built on a populated table can change the row and page estimates. A sequential scan may cost less than even a unique index lookup on a small table.
+
+With `ANALYZE`, a reader that can project indexed columns also reports `Index-only Rows` and `Heap Fetches` in `Node Executions`. These count row identities served by index entries and by fetching the underlying document, respectively. An empty lookup counts zero of each. A cold index after reopen can require a document read even when the plan calls for an index-only scan. The counters measure reads before later filters and do not imply a physical disk access.
 
 `Node Executions` reports constructed native source and query-pipeline instances during ANALYZE. Each record has a local `Execution ID`, `Node Type`, average `Actual Rows` per loop and `Actual Loops`; TIMING additionally supplies average startup and total milliseconds. A consumed empty instance has one loop, while an instance that is never pulled has zero. Successful rewind starts a new loop. Timings cover the instance's open, pull, rewind and close operations, including its upstream input and excluding downstream aggregate or result collection; construction before publication is outside that instance's clock. A record is a runtime instance, so repeated lateral construction produces separate records. Its identifier does not reference `Node Estimates`.
 
@@ -848,11 +856,52 @@ SELECT manual_foreach_sum(ARRAY[1, 2, 3]);
 
 A `%` placeholder in a PL/pgSQL `RAISE` message uses the expression’s declared SQL type for text output. For example, `pg_typeof(1)` prints `integer`. A NULL argument prints `<NULL>`, and `%%` prints a literal percent sign.
 
-`RAISE DEBUG`, `LOG`, `INFO`, `NOTICE` and `WARNING` report a notice, and `RAISE EXCEPTION` raises an error with SQLSTATE `P0001`. A `RAISE` that names a condition, as in `RAISE NOTICE division_by_zero`, or a SQLSTATE, as in `RAISE NOTICE SQLSTATE '22012'`, reports that SQLSTATE; any other notice carries `00000`, or `01000` for a warning. `RAISE ... USING ERRCODE = expression, MESSAGE = expression, DETAIL = expression, HINT = expression` evaluates those diagnostic fields in written order and formats each non-NULL value with its declared type's text output. ERRCODE accepts a condition name or five-character uppercase SQLSTATE. NULL reports `22004`; repeated fields report `42601` after evaluating the repeated expression. DETAIL and HINT remain separate from SQLERRM and survive a bare RAISE in an exception handler.
+`RAISE DEBUG`, `LOG`, `INFO`, `NOTICE` and `WARNING` report a notice. `RAISE EXCEPTION` raises an error with SQLSTATE `P0001` by default. A condition name such as `division_by_zero` or an explicit `SQLSTATE '22012'` supplies the code. Other notices use `00000` by default, and warnings use `01000`.
 
-Statements report their own notices with the SQLSTATE PostgreSQL gives each, such as `42P07` for `relation "t" already exists, skipping` and `25P01` for `there is no transaction in progress`. `Engine::take_sql_notices` drains a session's notices in the order they were reported, as `SQLNotice` values with `level`, `sqlstate`, `message`, `detail` and `hint`. The Python binding returns them as dictionaries with those keys, and the Node.js and WASM bindings as objects whose `detail` and `hint` are present when set. The PostgreSQL server sends each notice as a NoticeResponse with these fields, and `usql` prints it on standard error with its detail and hint on lines of their own.
+`RAISE ... USING` accepts `ERRCODE`, `MESSAGE`, `DETAIL`, `HINT`, `SCHEMA`, `TABLE`, `COLUMN`, `DATATYPE` and `CONSTRAINT`. Write each option as `option = expression` or `option := expression` and separate successive options with commas. PL/pgSQL evaluates the expression for each field in written order and uses its declared type for text output. `ERRCODE` accepts a condition name or a five-character uppercase SQLSTATE. A NULL value raises `22004`. PL/pgSQL evaluates the repeated expression before reporting `42601` for a duplicate field. If the stored SQLSTATE is `00000`, a later `ERRCODE` can replace it. Object names are separate fields and need not identify existing objects. A bare `RAISE` in an exception handler propagates the original error and its fields.
+
+```sql execute
+DO $$
+BEGIN
+    RAISE NOTICE USING MESSAGE = 'Import complete', TABLE := 'orders';
+END;
+$$;
+```
+
+Statements report their own notices with the SQLSTATE PostgreSQL gives each, such as `42P07` for `relation "t" already exists, skipping` and `25P01` for `there is no transaction in progress`. `Engine::take_sql_notices` drains a session's notices in the order they were reported, as `SQLNotice` values with `level`, `sqlstate`, `message`, `detail` and `hint`. The Python binding returns dictionaries with these five keys, and the Node.js and WASM bindings as objects whose `detail` and `hint` are present when set. `usql` prints notices on standard error with detail and hint on separate lines. In Rust, `SQLNotice::objects` and `SQLError::objects()` expose the optional object names. The PostgreSQL server includes each available name in its own `NoticeResponse` or `ErrorResponse` field.
 
 `Engine::try_take_sql_notice_with` admits a destination for one notice before removing it. Its preparation closure receives a borrowed view of the oldest notice and runs once under the queue lock; it must not reenter the Engine or the notice queue. Success returns the original notice and the prepared owner without copying notice fields. Rejection or unwinding preserves the queued notice. An empty queue returns `Ok(None)` without running the closure. Each admitted dequeue visits one notice, preserving the original emission order and emission-time filtering.
+
+### Reading diagnostics
+
+`GET CURRENT DIAGNOSTICS` reports the most recent SQL command's `ROW_COUNT`, the routine's `PG_ROUTINE_OID` or the active call stack in `PG_CONTEXT`. The keyword `CURRENT` is optional.
+
+Inside an exception handler, `GET STACKED DIAGNOSTICS` reads the exception being handled. It accepts `RETURNED_SQLSTATE`, `MESSAGE_TEXT`, `PG_EXCEPTION_DETAIL`, `PG_EXCEPTION_HINT`, `PG_EXCEPTION_CONTEXT`, `SCHEMA_NAME`, `TABLE_NAME`, `COLUMN_NAME`, `PG_DATATYPE_NAME` and `CONSTRAINT_NAME`. An absent field yields an empty string. `PG_EXCEPTION_CONTEXT` describes the point of failure, including SQL run by a foreign key action. `PG_CONTEXT` describes the current location in the handler. After a nested handler finishes, the outer handler can still inspect its original exception. Reading stacked diagnostics outside a handler raises `0Z002`.
+
+Each item uses the assignment rules for its SQL type. `ROW_COUNT` is `bigint`, `PG_ROUTINE_OID` is `oid` and the other fields are `text`. Assigning `MESSAGE_TEXT` to an integer variable reuses the session's selected conversion from `text` to `integer`. When the session has no cached conversion for that pair, PL/pgSQL selects a declared assignment cast if one exists. Otherwise it uses the text output and integer input functions.
+
+Diagnostic assignments share conversions across functions in the same session. Each prepared `:=` statement selects its own conversion. Creating or dropping a cast affects later selections. Replacing the selected function or executing `DISCARD PLANS` or `DISCARD ALL` causes the next use to select the conversion again.
+
+The first call below returns `created`. The second catches the duplicate key and returns `customer.customer_key`.
+
+```sql
+CREATE SCHEMA order_app;
+CREATE TABLE order_app.customer (id int CONSTRAINT customer_key PRIMARY KEY);
+CREATE FUNCTION add_customer(new_id int) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE
+    failed_table text;
+    failed_key text;
+BEGIN
+    INSERT INTO order_app.customer VALUES (new_id);
+    RETURN 'created';
+EXCEPTION WHEN unique_violation THEN
+    GET STACKED DIAGNOSTICS failed_table = TABLE_NAME, failed_key = CONSTRAINT_NAME;
+    RETURN failed_table || '.' || failed_key;
+END;
+$$;
+SELECT add_customer(42);
+SELECT add_customer(42);
+```
 
 ### Assertions
 
@@ -883,6 +932,8 @@ This is a deliberate subset. Validate every routine body during migration instea
 
 ## Triggers
 
+A trigger cannot alter, drop or truncate a table that its statement is writing. UQA reports SQLSTATE `55006` even for a statement trigger that fires without any matching rows. Nested triggers retain the outer statement's table references until its queued events finish. A later statement in the same transaction can alter the table when no deferred trigger events remain.
+
 PL/pgSQL uses the resolved return type to identify a trigger function. A function returning `pg_catalog.trigger` or `pg_catalog.event_trigger` can be described by a query. An ordinary SQL call that invokes either handler raises `0A000`. A `STRICT` function returns `NULL` without invoking its handler when any input argument is `NULL`. A function returning a user-defined type with either name follows the ordinary function calling rules.
 
 ### Syntax
@@ -892,6 +943,12 @@ The implemented ordinary creation form is `CREATE [OR REPLACE] TRIGGER name { BE
 ### Arguments
 
 The relation, optional referenced relation, trigger, constraint, function, transition-table, and `UPDATE OF` column names are identifiers. The `WHEN` clause is a Boolean expression over the event row images allowed at that timing and level. Function arguments are stored string values exposed through `TG_ARGV`; the trigger function itself has no declared ordinary arguments and returns `trigger`.
+
+A row trigger condition can read the entire row or individual fields. Use `NEW` for the inserted row, `OLD` for the deleted row and both for an update. For example, `WHEN (OLD IS DISTINCT FROM NEW)` compares the declared fields, including nulls. A change to a row version alone does not satisfy this condition. A column reference such as `id` that matches both row images is ambiguous (`42702`). A qualifier outside the event namespace gives `42P01`.
+
+On tables, `OLD.ctid` identifies the original version. An `AFTER UPDATE` condition can compare it with `NEW.ctid` to detect a new version. The system columns of `NEW` are unavailable in a `BEFORE` condition (`0A000`). The same restriction applies to generated fields of `NEW` and to the whole new row when it includes such a field.
+
+Only a true condition fires the trigger. False and NULL both suppress the call. Statement triggers can use a condition without row references, even when the command affects no rows. Each `BEFORE` handler runs before the next condition is tested, so a later trigger sees changes made by earlier handlers, including a change to `session_replication_role`. UQA evaluates an `AFTER` condition when it selects events to queue. Changes made by a queued row handler do not change that selection.
 
 A row trigger may assign `NEW` or `OLD` to a local `record` and return that variable. Assigning one of its fields changes the local record independently. Fields such as `tsvector` retain their values and positions across the assignment.
 
@@ -984,6 +1041,8 @@ The implemented creation form is `CREATE [OR REPLACE] RULE name AS ON { INSERT |
 The rule and relation names are identifiers. `OLD` and `NEW` expose the event-row fields valid for the selected event, the optional condition is a Boolean expression over the supported event scope, and each action is an implemented `SELECT`, `INSERT`, `UPDATE`, `DELETE`, or unconditional `NOTIFY` statement, including `INSERT DEFAULT VALUES`. `ALSO` preserves the original command; `INSTEAD` conditionally or unconditionally replaces it; `NOTHING` suppresses it for matching rows.
 
 ### Result and effects
+
+A rule condition sees `NEW` on insert, `OLD` on delete and both on update. Qualify a column that occurs in both rows. A table alias inside a subquery can hide a transition name. A table rule can reference system columns in its condition and actions. For an update, `NEW` takes assigned fields from the input expressions and retains the original row's system attributes. For example, `OLD.ctid = NEW.ctid` compares two references to the same original version during the rewrite. On insert there is no original version and `NEW.xmin` is NULL. The rule fires only when the condition is true.
 
 Rule DDL has no row result. Definitions, enable state, rename, replacement, and removal are durable and transactional, update `pg_rewrite` and `pg_rules`, participate in relation and column lifecycle, and invalidate affected prepared plans. Active row-bearing actions execute once over the qualified OLD/NEW row set rather than once as an independent SQL statement per event row. An unconditional `NOTIFY` action executes once for its event statement even when the event affects zero or multiple rows, follows outer-transaction commit and rollback, and participates in transaction-wide notification deduplication. `OLD.*` and `NEW.*` list items in action `VALUES` rows, `SELECT` target lists, and `ROW` constructors expand to the event relation's columns in declaration order when the rule is created; the stored expressions remain fixed when columns are added, follow column rename and drop dependencies, and persist across reopen.
 
@@ -1081,6 +1140,8 @@ Routine identity includes schema, name, and input identity argument types. Funct
 Ordinary scalar SQL and PL/pgSQL, table-returning, and `SETOF` function overloads retain declared argument types from direct casts and scalar subqueries, while procedures retain direct-cast and concrete PL/pgSQL datum declarations, including typed NULL variables, until candidate selection. Named and default arguments are matched before effective-signature search-path shadowing, typed routine identities survive catalog reopen, and exact implemented information-schema domain overloads outrank their base-type overloads, including when a nested cast restores the domain at the call boundary. PostgreSQL's unqualified `COALESCE`, `GREATEST`, `LEAST`, and `NULLIF` syntax keeps built-in identity, while quoted or schema-qualified calls and ordinary function names such as `upper` and `concat` remain catalog routines selected through the search path. `SETOF` calls in a select list keep the selected scalar or set-returning signature stable through projection expansion, including when a visible user overload shadows a built-in. Table-function sources and every member of a `ROWS FROM` group keep their exact binding through UPDATE, DELETE, MERGE, correlated LATERAL execution, and stored-view serialization and reopen. A stored view owns an exact dependency on each bound user-function signature, so the default `DROP FUNCTION` RESTRICT behavior rejects removal with dependent-objects-still-exist (`2BP01`) instead of leaving the view to fall through to another overload or same-named built-in. `CALL` uses PostgreSQL's visible signature for OUT and TABLE parameters: omitting a required output placeholder reports undefined procedure (`42883`), while supplying the placeholder to a structurally matching function reports wrong object type (`42809`); PostgreSQL also rejects subqueries in `CALL` arguments.
 
 Visible functions and procedures participate in the same overload ranking before the selected routine kind is validated. A procedure can therefore shadow a built-in with the same effective signature; using that selected procedure in a scalar or table-function call reports wrong object type (`42809`) and the hint `To call a procedure, use CALL.` Named arguments remain present in the diagnostic signature. An earlier explicit or implicit `pg_catalog` entry still gives the built-in precedence for the same signature.
+
+String-form SQL routines and PL/pgSQL routines use the input collation selected for that call when evaluating collatable parameters. SQL-standard routine bodies keep the collation bound when the routine was defined. For example, a function defined with `AS 'SELECT lower($1)' LANGUAGE SQL` applies the collation of its text argument. A PL/pgSQL variable of a collatable type inherits the call's collation. A declaration such as `label text COLLATE "C"` selects the variable's own collation.
 
 ### Polymorphic and VARIADIC routines
 

@@ -152,6 +152,8 @@ impl MutableQueryPlan {
         let access = match access {
             AccessPathPlan::Row => AccessPathPlan::Row,
             AccessPathPlan::Hybrid => AccessPathPlan::Hybrid,
+            AccessPathPlan::Sequential => AccessPathPlan::Sequential,
+            AccessPathPlan::Bitmap => AccessPathPlan::Bitmap,
             AccessPathPlan::OperatorTree {
                 score_limit_pushdown,
             } => AccessPathPlan::OperatorTree {

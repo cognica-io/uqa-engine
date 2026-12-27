@@ -30,6 +30,7 @@ pub struct CatalogIndexRelation {
     pub columns: Vec<uqa_sql::ast::IndexKey>,
     pub definition: IndexDefinition,
     pub constraint_kind: Option<uqa_sql::ast::TableKeyConstraintKind>,
+    pub deferrability: uqa_sql::ast::ConstraintDeferrability,
     pub exclusion: bool,
     pub relkind: CatalogRelationKind,
     pub is_partition: bool,
@@ -215,6 +216,7 @@ fn build_index_relations(catalog: &CatalogReadView) -> Result<Vec<CatalogIndexRe
                 index_type: row.index_type.clone(),
                 columns: index_columns(&row.columns_json)?,
                 constraint_kind: key.map(|key| key.kind),
+                deferrability: key.map(|key| key.deferrability).unwrap_or_default(),
                 exclusion: key.is_some_and(|key| key.without_overlaps),
                 relkind: RelationKind::Index.catalog_kind(table.hierarchy.partition_spec.is_some()),
                 is_partition: parent_index_oid.is_some(),
@@ -298,7 +300,10 @@ pub fn build_pg_index(
             ),
             ("indisprimary", bool_value(index.is_primary())),
             ("indisexclusion", bool_value(index.exclusion)),
-            ("indimmediate", bool_value(true)),
+            (
+                "indimmediate",
+                bool_value(!index.deferrability.is_deferrable()),
+            ),
             ("indisclustered", bool_value(index.definition.clustered)),
             ("indisvalid", bool_value(index.definition.state.valid())),
             ("indcheckxmin", bool_value(false)),
@@ -315,22 +320,7 @@ pub fn build_pg_index(
             ("indcollation", index_collations(index, table_cols)?),
             (
                 "indclass",
-                match table.operator_classes {
-                    Some(classes) => catalog_oidvector(
-                        classes.iter().copied().map(Value::Int).collect(),
-                        "pg_index.indclass",
-                    )?,
-                    None => (0..index.columns.len())
-                        .map(|pos| {
-                            index
-                                .key_operator_class(pos)
-                                .map(|oid| Value::Int(i64::from(oid)))
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .map(|ids| catalog_oidvector(ids, "pg_index.indclass"))
-                        .transpose()?
-                        .unwrap_or(Value::Null),
-                },
+                index_operator_classes(index, table.operator_classes)?,
             ),
             ("indoption", index_options(index)?),
             ("indexprs", expressions),
@@ -358,6 +348,29 @@ pub fn build_pg_index(
         ]));
     }
     Ok(rows)
+}
+
+fn index_operator_classes(
+    index: &CatalogIndexRelation,
+    classes: Option<&[i64]>,
+) -> Result<Value, SQLError> {
+    let ids = match classes {
+        Some(classes) => classes.iter().copied().map(Value::Int).collect(),
+        None => {
+            let Some(ids) = (0..index.columns.len())
+                .map(|pos| {
+                    index
+                        .key_operator_class(pos)
+                        .map(|oid| Value::Int(i64::from(oid)))
+                })
+                .collect::<Option<Vec<_>>>()
+            else {
+                return Ok(Value::Null);
+            };
+            ids
+        }
+    };
+    catalog_oidvector(ids, "pg_index.indclass")
 }
 
 fn index_collations(

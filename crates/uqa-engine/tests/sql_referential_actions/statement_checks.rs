@@ -6,26 +6,13 @@
 
 //! Foreign keys are checked once a statement has written its rows, as `PostgreSQL`'s internal RI triggers are: a row may reference a row the statement writes later, a later row's unique or NOT NULL violation is reported first, a removed key that another row holds again satisfies `NO ACTION` but not `RESTRICT`, and a violation reports the key.
 
+use crate::diagnostics::error_with_detail as failure;
 use uqa_engine::Engine;
 
 fn exec(engine: &Engine, sql: &str) {
     engine
         .sql(sql, &[])
         .unwrap_or_else(|error| panic!("{sql}: {error}"));
-}
-
-/// The SQLSTATE, message and detail of the error `sql` fails with.
-fn failure(engine: &Engine, sql: &str) -> (String, String, Option<String>) {
-    let error = engine.sql(sql, &[]).unwrap_err();
-    let detail = match &error {
-        uqa_sql::SQLError::Diagnostic { detail, .. } => detail.clone(),
-        _ => None,
-    };
-    (
-        error.sqlstate().unwrap_or_default().to_string(),
-        error.to_string(),
-        detail,
-    )
 }
 
 fn error(state: &str, message: &str, detail: &str) -> (String, String, Option<String>) {

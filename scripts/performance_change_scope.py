@@ -19,7 +19,7 @@ def requires_regression_build(paths):
              ".github/workflows/workspace-tests.yml", ".github/workflows/performance-platform.yml", "scripts/run-performance-checks.py",
              ".github/scripts/install-pinned-tool.sh", "scripts/tests/test_performance_checks.py"}
     for path in paths:
-        if path in exact or path.startswith(("crates/", ".github/actions/setup-nextest/")):
+        if path in exact or path.startswith(("crates/", ".github/actions/setup-nextest/", ".github/actions/setup-sccache/")):
             return True
         if path.startswith("benchmarks/regressions/") and PurePosixPath(path).suffix != ".md":
             return True

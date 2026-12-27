@@ -29,30 +29,6 @@ macro_rules! syntax_field {
 }
 
 // Copying and observation describe the same owned fields. Observation borrows the live graph and uses the allocation observer's iterative work stack.
-macro_rules! observe_syntax {
-    (struct $ty:ty { $($field:ident $(= $stored:expr)?),* $(,)? }) => {
-        impl uqa_core::memory::ObserveAllocations for $ty {
-            fn observe_allocations<'a>(&'a self, observer: &mut uqa_core::memory::AllocationObserver<'a, '_>) -> std::result::Result<(), uqa_core::ValueRetentionError> {
-                let Self { $($field),* } = self;
-                $(observer.child($field)?;)*
-                Ok(())
-            }
-        }
-    };
-    (enum $ty:ty { $($variant:ident $(($($item:ident),+))? $({$($field:ident $(= $stored:expr)?),*})?),* $(,)? }) => {
-        impl uqa_core::memory::ObserveAllocations for $ty {
-            fn observe_allocations<'a>(&'a self, _observer: &mut uqa_core::memory::AllocationObserver<'a, '_>) -> std::result::Result<(), uqa_core::ValueRetentionError> {
-                match self {
-                    $(Self::$variant $(($($item),+))? $({$($field),*})? => {
-                        $($(_observer.child($item)?;)+)?
-                        $($(_observer.child($field)?;)*)?
-                    }),*
-                }
-                Ok(())
-            }
-        }
-    };
-}
 
 macro_rules! observe_inline {
     ($($ty:ty),+ $(,)?) => {$(
@@ -68,7 +44,7 @@ macro_rules! syntax_struct {
     };
     (observe $ty:ty { $($fields:tt)* }) => {
         syntax_struct!($ty { $($fields)* });
-        observe_syntax!(struct $ty { $($fields)* });
+        uqa_sql_types::observe_syntax!(struct $ty { $($fields)* });
     };
     ([$($ty:ty),+] $fields:tt) => {
         $(syntax_struct!($ty $fields);)+
@@ -86,7 +62,7 @@ macro_rules! syntax_struct {
 macro_rules! syntax_enum {
     (observe $ty:ty { $($variants:tt)* }) => {
         syntax_enum!($ty { $($variants)* });
-        observe_syntax!(enum $ty { $($variants)* });
+        uqa_sql_types::observe_syntax!(enum $ty { $($variants)* });
     };
     ($ty:ty { $($variant:ident $(($($item:ident),+))? $({$($field:ident $(= $stored:expr)?),*})?),* $(,)? }) => {
         impl SyntaxCopy for $ty {
@@ -114,11 +90,11 @@ macro_rules! fields_fit {
 macro_rules! native_struct {
     (observe $ty:ty { $($fields:tt)* }) => {
         native_struct!($ty { $($fields)* });
-        observe_syntax!(struct $ty { $($fields)* });
+        uqa_sql_types::observe_syntax!(struct $ty { $($fields)* });
     };
     (observe $mode:ident, $ty:ty { $($fields:tt)* } $(observe $visit:ident)?) => {
         native_struct!($mode, $ty { $($fields)* } $(observe $visit)?);
-        observe_syntax!(struct $ty { $($fields)* });
+        uqa_sql_types::observe_syntax!(struct $ty { $($fields)* });
     };
     ($ty:ty { $($field:ident),* $(,)? }) => {
         native_struct!(inline, $ty { $($field),* });
@@ -135,11 +111,11 @@ macro_rules! native_struct {
 macro_rules! native_enum {
     (observe $ty:ty { $($variants:tt)* }) => {
         native_enum!($ty { $($variants)* });
-        observe_syntax!(enum $ty { $($variants)* });
+        uqa_sql_types::observe_syntax!(enum $ty { $($variants)* });
     };
     (observe $mode:ident, $ty:ty { $($variants:tt)* }) => {
         native_enum!($mode, $ty { $($variants)* });
-        observe_syntax!(enum $ty { $($variants)* });
+        uqa_sql_types::observe_syntax!(enum $ty { $($variants)* });
     };
     ($ty:ty { $($variants:tt)* }) => {
         native_enum!(inline, $ty { $($variants)* });
@@ -366,10 +342,7 @@ impl uqa_core::memory::ObserveAllocations for crate::ast::RetainedInputLiteral {
     }
 }
 
-syntax_enum!(observe crate::SQLParam {
-    Scalar(value), TypedScalar { value, ty }, DeferredError { ty, error },
-    Vector(values), Tensor(values), TypedTensor(tensor)
-});
+owned_copy!(crate::SQLParam => clone_with_control);
 
 mod ast;
 mod catalog_authority;
@@ -380,9 +353,6 @@ mod catalog_graphs;
 mod catalog_types;
 mod catalog_views;
 mod command;
-
-observe_syntax!(struct crate::ast::DefinitionOption {name, value});
-observe_syntax!(enum crate::ast::DefinitionOptionValue { Boolean(value), Integer(value), Float(value), String(value) });
 
 syntax_struct!(observe crate::ast::ObjectACLEntry {
     role,

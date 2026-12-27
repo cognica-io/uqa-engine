@@ -14,6 +14,20 @@ pub struct KeyValidationContext<'a> {
     pub catalog: &'a dyn HierarchyCatalog,
     pub constraints: ConstraintContext<'a>,
 }
+
+impl KeyValidationContext<'_> {
+    fn heap_rows(
+        &self,
+        table: &str,
+    ) -> Result<crate::mutation::candidate_ids::CapturedCandidateIds, SQLError> {
+        crate::mutation::candidate_ids::CandidateIds::from_live_heap(
+            self.constraints.reads,
+            table,
+            self.constraints.memory.work_mem_bytes()?,
+            self.constraints.cancellation,
+        )
+    }
+}
 fn ddl_storage_error(action: &str, error: uqa_storage::StorageBackendError) -> SQLError {
     uqa_sql::catalog::errors::storage_error(action, &error)
 }
@@ -58,22 +72,13 @@ pub fn validate_key_constraint_rows(
                     .zip(&values)
                     .find_map(|(column, value)| matches!(value, Value::Null).then_some(column))
                 {
-                    return Err(null_key_column(table, column));
+                    return Err(crate::mutation::constraints::null_values(table, column));
                 }
             }
-            if constraint.kind == uqa_sql::ast::TableKeyConstraintKind::Unique
-                && values.iter().any(|value| matches!(value, Value::Null))
-                && !constraint.nulls_not_distinct
-            {
-                continue;
-            }
+            // Nullable keys still take part in pivot selection and ordering.
             keys.push(values)?;
         }
-        if let Some(values) = keys.first_duplicate(
-            true,
-            constraint.nulls_not_distinct,
-            Some(context.constraints.values),
-        )? {
+        if let Some(values) = keys.first_duplicate(true, constraint.nulls_not_distinct)? {
             return Err(duplicated_key(context, table, &constraint, &values)?);
         }
     }
@@ -105,6 +110,7 @@ fn duplicated_key(
     values: &[Value],
 ) -> Result<SQLError, SQLError> {
     Ok(super::indexes::unique_build::duplicated_index_key(
+        table,
         index_name(constraint)?,
         crate::mutation::constraints::enforced_key_description(
             context.constraints,
@@ -130,7 +136,9 @@ pub fn validate_key_index_rows(
 ) -> Result<(), SQLError> {
     if constraint.without_overlaps {
         let key = constraint.clone().into();
-        for doc_id in context.constraints.reads.live_table_doc_ids(table)? {
+        let ids = context.heap_rows(table)?;
+        for row in ids.read_rows()? {
+            let (_, doc_id) = row?;
             let Some(document) = context.constraints.reads.get_document(table, doc_id)? else {
                 continue;
             };
@@ -199,7 +207,9 @@ pub fn validate_primary_key_rows(
         .map(|column| column.name)
         .filter(|column| constraint.columns.contains(column))
         .collect::<Vec<_>>();
-    for doc_id in context.constraints.reads.live_table_doc_ids(table)? {
+    let ids = context.heap_rows(table)?;
+    for row in ids.read_rows()? {
+        let (_, doc_id) = row?;
         let Some(document) = context.constraints.reads.get_document(table, doc_id)? else {
             continue;
         };
@@ -209,18 +219,8 @@ pub fn validate_primary_key_rows(
                 Value::Null
             )
         }) {
-            return Err(null_key_column(table, column));
+            return Err(crate::mutation::constraints::null_values(table, column));
         }
     }
     Ok(())
-}
-
-/// `column "a" of relation "t" contains null values`, for a NOT NULL constraint that a row violates.
-fn null_key_column(table: &str, column: &str) -> SQLError {
-    let relation = uqa_core::RelationIdentity::from_legacy_name(table)
-        .map_or_else(|_| table.to_string(), |identity| identity.name);
-    SQLError::Routine {
-        sqlstate: "23502".into(),
-        message: format!("column \"{column}\" of relation \"{relation}\" contains null values"),
-    }
 }

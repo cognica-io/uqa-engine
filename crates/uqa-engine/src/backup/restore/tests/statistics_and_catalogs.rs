@@ -227,3 +227,64 @@ fn full_and_incremental_restore_preserve_statistics_and_catalog_metadata(
         assert_eq!(control.memory().used(), 0);
     }
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_key_value(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn correlation_stats_follow_each_population_across_restore(#[case] provider: Provider) {
+    let (before, after) = super::providers::compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE ordersample(id integer PRIMARY KEY,k int,d int);
+            CREATE TABLE ordersample_child() INHERITS(ordersample);
+            CREATE INDEX ordersample_idx ON ordersample ((-k));
+            INSERT INTO ordersample VALUES (1,9,1),(2,NULL,1),(3,4,1),(4,NULL,1),(5,7,1);
+            INSERT INTO ordersample_child VALUES (6,8,1),(7,9,1);
+            ANALYZE ordersample",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "UPDATE ordersample SET k=k+2 WHERE id=1;
+            DELETE FROM ordersample WHERE id=4;
+            INSERT INTO ordersample VALUES (8,3,1);
+            ANALYZE ordersample",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let rows = db
+                .sql(
+                    "SELECT tablename,attname,inherited,correlation FROM pg_stats
+            WHERE tablename IN ('ordersample','ordersample_idx') ORDER BY 1,2,3",
+                    &[],
+                )
+                .unwrap()
+                .rows;
+            let slots=db.sql("SELECT stakind2,staop2='<(integer,integer)'::regoperator AS ordered
+            FROM pg_statistic WHERE starelid='ordersample'::regclass AND NOT stainherit ORDER BY staattnum",&[]).unwrap().rows;
+            assert_eq!(slots.len(), 3);
+            for row in slots {
+                assert_eq!(row["stakind2"], Value::Int(3));
+                assert_eq!(row["ordered"], Value::Bool(true));
+            }
+            rows.into_iter()
+                .map(|row| row["correlation"].clone())
+                .collect::<Vec<_>>()
+        },
+    );
+    // PostgreSQL ranks equal keys by their retained sample positions.
+    // The child contributes to inherited statistics and the index sees only local rows.
+    let numbers = |ranks: [f32; 7]| ranks.map(|rank| Value::Float(f64::from(rank)));
+    assert_eq!(before, numbers([1., 1., 1., 1., -0.5, 0.4, 0.5]));
+    assert_eq!(
+        after,
+        numbers([1., 1., 0.4, 0.678_571_4, -0.2, 0.371_428_58, 0.2])
+    );
+}

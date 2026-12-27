@@ -216,7 +216,7 @@ impl ExplainOptions {
                             "off" | "none" => ExplainSerialization::None,
                             "text" => ExplainSerialization::Text,
                             "binary" => ExplainSerialization::Binary,
-                            value => return Err(option.unrecognized_value(value)),
+                            value => return Err(unrecognized_value(option, value)),
                         }
                     };
                 }
@@ -226,7 +226,7 @@ impl ExplainOptions {
                         "xml" => ExplainFormat::Xml,
                         "json" => ExplainFormat::Json,
                         "yaml" => ExplainFormat::Yaml,
-                        value => return Err(option.unrecognized_value(value)),
+                        value => return Err(unrecognized_value(option, value)),
                     };
                 }
                 name => {
@@ -265,16 +265,14 @@ impl ExplainOptions {
     }
 }
 
-impl ExplainOption {
-    fn unrecognized_value(&self, value: &str) -> SQLError {
-        diagnostic(
-            "22023",
-            format!(
-                "unrecognized value for EXPLAIN option \"{}\": \"{value}\"",
-                self.name
-            ),
-        )
-    }
+fn unrecognized_value(option: &ExplainOption, value: &str) -> SQLError {
+    diagnostic(
+        "22023",
+        format!(
+            "unrecognized value for EXPLAIN option \"{}\": \"{value}\"",
+            option.name
+        ),
+    )
 }
 
 fn diagnostic(sqlstate: &str, message: String) -> SQLError {

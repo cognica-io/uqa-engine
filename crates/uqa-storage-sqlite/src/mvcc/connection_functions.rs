@@ -41,6 +41,7 @@ pub(in crate::mvcc) struct ConnectionFunctions {
 struct CaptureScope {
     control: StorageReadControl,
     error: Option<VersionError>,
+    retiring_heap: bool,
 }
 
 /// Removes a connection's entry when `SQLite` destroys its token function as the connection closes.
@@ -106,6 +107,19 @@ impl ConnectionFunctions {
                 | FunctionFlags::SQLITE_INNOCUOUS
                 | FunctionFlags::SQLITE_DETERMINISTIC,
             move |context| capture.capture_key(context),
+        )?;
+        let retiring = Arc::clone(&functions);
+        connection.create_scalar_function(
+            "__uqa_mvcc_retiring_heap",
+            0,
+            FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_INNOCUOUS,
+            move |_| {
+                Ok(retiring
+                    .capture
+                    .lock()
+                    .as_ref()
+                    .is_some_and(|scope| scope.retiring_heap))
+            },
         )?;
         let fingerprints = Arc::clone(&functions);
         connection.create_scalar_function(
@@ -173,6 +187,14 @@ impl ConnectionFunctions {
         &self,
         control: &StorageReadControl,
     ) -> PhysicalResult<()> {
+        self.begin_materialization(control, false)
+    }
+
+    pub(in crate::mvcc) fn begin_materialization(
+        &self,
+        control: &StorageReadControl,
+        retiring_heap: bool,
+    ) -> PhysicalResult<()> {
         let mut capture = self.capture.lock();
         if capture.is_some() {
             return Err(VersionError::InvalidEncoding(
@@ -183,6 +205,7 @@ impl ConnectionFunctions {
         *capture = Some(CaptureScope {
             control: control.clone(),
             error: None,
+            retiring_heap,
         });
         Ok(())
     }

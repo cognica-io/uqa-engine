@@ -65,7 +65,7 @@ pub trait ScalarTypeSchema {
                 let field = schema
                     .identities()
                     .iter()
-                    .chain(schema.index.aliases.keys())
+                    .chain(schema.alias_identities())
                     .find(|field| field.qualifier() == Some(name.as_str()))?;
                 self.qualified_collation(name, field.column())
             }
@@ -134,7 +134,7 @@ impl ScalarTypeSchema for RowSchema {
         Self::has_qualifier(self, qualifier)
     }
     fn whole_row_type(&self, qualifier: &str) -> Option<&ColumnType> {
-        self.index.cold.row_types.get(qualifier)
+        self.relation_row_type(qualifier)
     }
     fn has_qualified_column(&self, qualifier: &str, name: &str) -> bool {
         Self::has_qualified_column(self, qualifier, name)

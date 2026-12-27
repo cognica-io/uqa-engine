@@ -4,6 +4,8 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
+mod conjuncts;
+
 use crate::{tests::providers::Provider, Engine};
 use serde_json::Value as Json;
 use uqa_core::Value;

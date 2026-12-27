@@ -81,7 +81,9 @@ pub(super) struct ParameterTypes<'a, I = InputCatalogs<'a>> {
     inputs: I,
     stored_literal_syntax: bool,
     call_collations: Option<CallCollations>,
-    query_schemas: Option<QuerySchemas>,
+    /// Layout restoration supplies its own output. Ordinary plan preparation records layouts in the input selections.
+    query_schemas: Option<&'a mut QuerySchemas>,
+    subquery_labels: SubqueryLabels,
     /// Generated field references remain at stable addresses throughout analysis, including inference that does not retain an executable plan.
     row_expansions: RowExpansions,
     field_expansions: FieldExpansions,
@@ -89,6 +91,7 @@ pub(super) struct ParameterTypes<'a, I = InputCatalogs<'a>> {
     canonicalize_parameters: bool,
     composite_inputs: Option<AnalysisMap<AnalysisIdentity<ScalarExpr>, OwnedScalarExpr>>,
     reference_sites: Option<AnalysisMap<AnalysisIdentity<ScalarExpr>, ParameterReference>>,
+    reference_results: results::SelectedResults,
     reference_inputs: Option<AnalysisMap<AnalysisIdentity<ScalarExpr>, ConvertedInput>>,
     control: OwnedProductionControl,
 }
@@ -174,17 +177,50 @@ mod rewritten_blocks;
 mod sources;
 use rewritten_blocks::{install_rewritten_block, RewrittenBlocks};
 
+/// A scalar subquery supplies a strong target name even through casts,
+/// subscripts, explicit collations or the default branch of a CASE expression.
+fn subquery_label<'a>(labels: &'a SubqueryLabels, mut expr: &ScalarExpr) -> Option<&'a str> {
+    loop {
+        expr = match expr {
+            ScalarExpr::ScalarSubquery(_) => {
+                return labels
+                    .get(&AnalysisIdentity::from(expr))
+                    .map(|name| name.as_str())
+            }
+            ScalarExpr::Cast { expr, .. } | ScalarExpr::Collated { expr, .. } => expr,
+            ScalarExpr::Case {
+                else_branch: Some(value),
+                ..
+            } => value,
+            ScalarExpr::Func {
+                binding: Some(binding),
+                args,
+                ..
+            } if binding
+                .dispatch
+                .is_some_and(crate::ast::FunctionDispatch::inherits_operand_name) =>
+            {
+                args.first()?
+            }
+            _ => return None,
+        };
+    }
+}
+
+type SubqueryLabels = AnalysisMap<AnalysisIdentity<ScalarExpr>, Produced<String>>;
 #[derive(Default)]
-struct QuerySchemas {
+pub(super) struct QuerySchemas {
+    subquery_labels: SubqueryLabels,
     groupings: grouping::GroupingInputs,
     outputs: AnalysisMap<AnalysisIdentity<crate::plan::QueryPlan>, crate::RowSchema>,
     sources: AnalysisMap<AnalysisIdentity<crate::plan::SourcePlan>, crate::RowSchema>,
 }
 
 impl QuerySchemas {
-    fn new(control: &ProductionControl<'_>) -> Self {
+    pub(super) fn new(control: &ProductionControl<'_>) -> Self {
         Self {
             groupings: grouping::GroupingInputs::new(control),
+            subquery_labels: SubqueryLabels::new(control),
             outputs: AnalysisMap::new(control),
             sources: AnalysisMap::new(control),
         }
@@ -298,6 +334,11 @@ impl<'a> ParameterTypes<'a, ()> {
 }
 
 impl<'a, I: LiteralInput> ParameterTypes<'a, I> {
+    pub(super) fn with_query_schemas(mut self, layouts: &'a mut QuerySchemas) -> Self {
+        self.query_schemas = Some(layouts);
+        self
+    }
+
     pub(super) fn fixed_with_inputs(
         values: &'a [SQLParam],
         inputs: I,
@@ -328,10 +369,6 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
         }
         Ok(())
     }
-    pub(super) fn with_query_schemas(mut self) -> Self {
-        self.query_schemas = Some(QuerySchemas::new(&self.control()));
-        self
-    }
 
     pub(super) fn apply_query_schemas(
         mut self,
@@ -339,7 +376,7 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
         routines: &dyn super::RoutineResolution,
         params: &[SQLParam],
     ) -> Result<(), SQLError> {
-        let mut schemas = self.query_schemas.unwrap_or_default();
+        let schemas = self.query_schemas.expect("query layout observation");
         query.try_visit_queries_mut(&mut |query| {
             install_rewritten_block(&mut self.rewritten_blocks, query)?;
             schemas.apply_query(query)
@@ -351,14 +388,14 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
         self.input_constants
             .as_ref()
             .map(|constants| &constants.8)
-            .or(self.query_schemas.as_ref())
+            .or(self.query_schemas.as_deref())
     }
 
     fn query_schemas_mut(&mut self) -> Option<&mut QuerySchemas> {
         self.input_constants
             .as_mut()
             .map(|constants| &mut constants.8)
-            .or(self.query_schemas.as_mut())
+            .or(self.query_schemas.as_deref_mut())
     }
 
     pub(super) fn retain_source_schema(
@@ -452,6 +489,22 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
             &control,
         )?;
         Ok(())
+    }
+
+    pub(super) fn retain_subquery_label(
+        &mut self,
+        expr: &ScalarExpr,
+        name: &str,
+    ) -> Result<(), SQLError> {
+        let control = self.control.clone();
+        self.subquery_labels
+            .insert_if_missing(AnalysisIdentity::from(expr), || {
+                Ok(control.control().copy_text(name)?)
+            })
+    }
+
+    pub(super) fn subquery_label(&self, expr: &ScalarExpr) -> Option<&str> {
+        subquery_label(&self.subquery_labels, expr)
     }
 
     pub(super) fn retain_query_output(
@@ -596,12 +649,14 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
             stored_literal_syntax: false,
             call_collations: None,
             query_schemas: None,
+            subquery_labels: SubqueryLabels::new(control),
             row_expansions: RowExpansions::new(control),
             field_expansions: FieldExpansions::new(control),
             rewritten_blocks: RewrittenBlocks::new(control),
             canonicalize_parameters: false,
             composite_inputs: None,
             reference_sites: None,
+            reference_results: results::SelectedResults::new(control),
             reference_inputs: None,
             control: control.capture(),
         })
@@ -632,6 +687,7 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
             .reference_inputs
             .take()
             .expect("reference input observation mode");
+        references.4 = std::mem::take(&mut self.reference_results);
         references.9 = std::mem::take(&mut self.row_expansions);
         references.10 = std::mem::take(&mut self.rewritten_blocks);
         references.14 = std::mem::take(&mut self.field_expansions);
@@ -675,18 +731,39 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
         &mut self,
         expression: &ScalarExpr,
         selected: ParameterReference,
+        scope: &crate::binding::SchemaScope,
     ) -> Result<ExpressionType, SQLError> {
+        let mut value = self.reference(selected.number())?;
+        let input_collation = scope
+            .routine_parameters
+            .as_ref()
+            .and_then(|scope| scope.input_collation);
+        let collated = input_collation.filter(|_| {
+            value
+                .ty
+                .as_deref()
+                .is_some_and(crate::schema::composites::type_is_collatable)
+        });
+        if let Some(oid) = collated {
+            value.derivation = Derivation::implicit(i64::from(oid));
+            value.initial_collation = oid;
+        }
+        let identity = AnalysisIdentity::from(expression);
         if let Some(sites) = &mut self.reference_sites {
-            sites.insert(AnalysisIdentity::from(expression), selected)?;
+            sites.insert(identity, selected)?;
+            if collated.is_some() {
+                self.reference_results.record_selected(expression, &value)?;
+            }
         }
         if self.canonicalize_parameters {
             if let Some(constants) = &mut self.input_constants {
-                constants
-                    .11
-                    .insert(AnalysisIdentity::from(expression), selected)?;
+                constants.11.insert(identity, selected)?;
+                if collated.is_some() {
+                    constants.4.record_selected(expression, &value)?;
+                }
             }
         }
-        self.reference(selected.number())
+        Ok(value)
     }
 
     pub(super) fn with_stored_inputs(mut self, stored_literal_syntax: bool) -> Self {
@@ -893,6 +970,7 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
                 retained
             })
             .unwrap_or_default();
+        constants.8.subquery_labels = std::mem::take(&mut self.subquery_labels);
         constants.9 = std::mem::take(&mut self.row_expansions);
         constants.10 = std::mem::take(&mut self.rewritten_blocks);
         constants.14 = std::mem::take(&mut self.field_expansions);

@@ -58,12 +58,7 @@ impl From<uqa_sql::schema::SchemaLayoutError> for ExecError {
 
 pub type ExecResult<T> = std::result::Result<T, ExecError>;
 
-/// Direction requested by a scrollable query consumer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PhysicalScanDirection {
-    Forward,
-    Backward,
-}
+pub use uqa_sql::result::PhysicalScanDirection;
 
 /// How an operator participates in a backwards-capable pipeline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

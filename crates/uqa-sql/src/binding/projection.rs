@@ -158,7 +158,9 @@ fn projection_output_schema(
         output.push(label, metadata)?;
     }
     for projection in projections {
-        scope.collations.validate_expression(&projection.expr)?;
+        scope
+            .collations
+            .validate_expression(&projection.expr, routines)?;
     }
     output.finish()
 }
@@ -193,11 +195,16 @@ pub fn validate_query_block_expression_types_with_control(
 ) -> Result<(), SQLError> {
     control.check()?;
     let mut scalar_subquery_schemas = crate::production::Buffer::new(control);
-    let privilege_only = statement.privilege_only_subquery_slots(*control)?;
+    // FROM inputs and join conditions bind against their own schemas.
+    // An alias can hide those inputs before the block expressions are bound.
+    let mut local = crate::semantics::SubquerySlots::new(statement.subqueries.len(), *control)?;
+    if !statement.subqueries.is_empty() {
+        for expression in statement.query_expressions() {
+            local.observe(expression, control, |_| Ok(()))?;
+        }
+    }
     for (slot, plan) in statement.subqueries.iter().enumerate() {
-        let output = if privilege_only.get(&slot).is_some() {
-            None
-        } else {
+        let output = if local.contains(slot) {
             Some(super::production::bind_query_plan_schema_with_control(
                 routines,
                 plan,
@@ -206,6 +213,8 @@ pub fn validate_query_block_expression_types_with_control(
                 Some(schema),
                 control,
             )?)
+        } else {
+            None
         };
         scalar_subquery_schemas.push(output, control)?;
     }

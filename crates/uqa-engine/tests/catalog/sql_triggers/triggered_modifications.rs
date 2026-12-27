@@ -19,14 +19,10 @@ fn failure(engine: &Engine, sql: &str) -> (String, String, Option<String>) {
         .sql(sql, &[])
         .err()
         .unwrap_or_else(|| panic!("{sql} succeeded"));
-    let hint = match &error {
-        uqa_sql::SQLError::Diagnostic { hint, .. } => hint.clone(),
-        _ => None,
-    };
     (
         error.sqlstate().unwrap_or_default().to_string(),
         error.to_string(),
-        hint,
+        error.hint().map(str::to_owned),
     )
 }
 

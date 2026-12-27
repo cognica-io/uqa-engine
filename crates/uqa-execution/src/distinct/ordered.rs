@@ -7,7 +7,7 @@
 //! Stable DISTINCT for keys with fallible SQL comparison. Existing external runs bound the sort; the first row never invokes a key comparison.
 
 use crate::physical::construction::OperatorBuild;
-use crate::relational::{DefaultExpressionEvaluator, SortComparisonDomain, SortTerm};
+use crate::relational::{DefaultExpressionEvaluator, SortComparisonDomain, SortKeyType, SortTerm};
 use crate::{
     Batch, ExecError, ExecResult, ExternalSort, PhysicalOperator, RowSchema, ScalarExpr,
     SharedExpressionEvaluator,
@@ -24,6 +24,11 @@ pub(crate) fn operator<'a>(
     work_mem: usize,
 ) -> Box<dyn PhysicalOperator + 'a> {
     let control = ProductionControl::uncontrolled();
+    let key_types = key_types
+        .into_iter()
+        .zip(&keys)
+        .map(|(ty, key)| SortKeyType::bound(ty, key, child.row_schema()))
+        .collect();
     with_control(
         child,
         control.finish(keys, None).unwrap(),
@@ -38,7 +43,7 @@ pub(crate) fn operator<'a>(
 pub(crate) fn with_control<'a>(
     child: Box<dyn PhysicalOperator + 'a>,
     keys: Produced<Vec<ScalarExpr>>,
-    key_types: Produced<Vec<Option<uqa_sql::ColumnType>>>,
+    key_types: Produced<Vec<SortKeyType>>,
     evaluator: SharedExpressionEvaluator<'a>,
     work_mem: usize,
     control: &ProductionControl<'_>,
@@ -53,13 +58,11 @@ pub(crate) fn with_control<'a>(
             let ordinal_type = uqa_sql::ColumnType::Bytea;
             let columns = slots
                 .iter()
-                .map(|&slot| child.row_schema().physical_type(slot))
-                .chain(key_types.iter().map(Option::as_ref))
-                .chain(std::iter::once(Some(&ordinal_type)));
+                .map(|&slot| (child.row_schema().physical_type(slot), None))
+                .chain(key_types.iter().map(SortKeyType::column_metadata))
+                .chain(std::iter::once((Some(&ordinal_type), None)));
             let record_schema = RowSchema::with_internal_relation_metadata_with_control(
-                relation,
-                columns.map(|ty| (ty, None)),
-                control,
+                relation, columns, control,
             )?;
             let keys = crate::scalar::PreparedExpressions::produced_scalars(keys, control)?;
             let mut output_slots = ProductionVec::new(*control);
@@ -101,6 +104,7 @@ pub(crate) fn with_control<'a>(
     let unique = Box::new(Adjacent {
         sorted,
         key_count,
+        resources: control.capture(),
         key_types,
         evaluator,
         width,
@@ -187,7 +191,8 @@ impl PhysicalOperator for Decorate<'_> {
 struct Adjacent<'a> {
     sorted: Box<dyn PhysicalOperator + 'a>,
     key_count: usize,
-    key_types: Produced<Vec<Option<uqa_sql::ColumnType>>>,
+    resources: uqa_core::memory::OwnedProductionControl,
+    key_types: Produced<Vec<SortKeyType>>,
     evaluator: SharedExpressionEvaluator<'a>,
     width: usize,
     previous: Option<Vec<Value>>,
@@ -210,10 +215,11 @@ impl PhysicalOperator for Adjacent<'_> {
                     .map(|position| row.value(position).unwrap_or(&Value::Null).clone())
                     .collect::<Vec<_>>();
                 if let Some(previous) = &self.previous {
-                    if crate::relational::equal_typed_sort_key_values(
+                    if crate::relational::equal_bound_sort_key_values(
                         previous,
                         &values,
                         &self.key_types,
+                        &self.resources.control(),
                         self.evaluator.enum_labels(),
                     )? {
                         continue;

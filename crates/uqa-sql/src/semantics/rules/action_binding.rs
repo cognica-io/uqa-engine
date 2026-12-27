@@ -698,16 +698,19 @@ fn bind_projections(
                 })?;
             }
         } else {
-            bound.push(Projection {
-                expr: bind_rule_expr_with_scope(
-                    &projection.expr,
-                    resolver,
-                    scope,
-                    context,
-                    production,
-                )?,
-                alias: production.copy(&projection.alias)?,
-            })?;
+            let expr =
+                bind_rule_expr_with_scope(&projection.expr, resolver, scope, context, production)?;
+            // Substitution can turn a named event column into a parameter
+            // or a value. Its table expression still exposes the column name.
+            let alias = match (&projection.alias, &projection.expr, &expr) {
+                (None, Expr::QualifiedColumn { column, .. } | Expr::Column(column), value)
+                    if !matches!(value, Expr::QualifiedColumn { .. } | Expr::Column(_)) =>
+                {
+                    Some(production.text(column)?)
+                }
+                _ => production.copy(&projection.alias)?,
+            };
+            bound.push(Projection { expr, alias })?;
         }
     }
     bound.finish()

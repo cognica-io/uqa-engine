@@ -240,7 +240,8 @@ impl SchemaScope {
                 return Err(error);
             }
             for projection in &returning {
-                self.collations.validate_expression(&projection.expr)?;
+                self.collations
+                    .validate_expression(&projection.expr, routines)?;
             }
             output.finish()
         })();

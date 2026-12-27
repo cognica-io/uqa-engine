@@ -164,6 +164,8 @@ class KuromojiReferenceTest(unittest.TestCase):
             output = root / "output"
             provenance = root / "csv_manifest.json"
             provenance.write_text("retain")
+            cached = subprocess.CompletedProcess([], 0, "linux/arm64")
+            failure = subprocess.CalledProcessError(1, "docker")
             manifest = json.loads((ROOT / "manifest.json").read_text())
             with mock.patch.object(sys, "argv", ["regenerate_dictionary.py", "--output", str(output), "--write-manifest"]), \
                     mock.patch.object(regenerate, "MANIFEST_PATH", provenance), \
@@ -173,9 +175,12 @@ class KuromojiReferenceTest(unittest.TestCase):
                     mock.patch.object(regenerate, "prepare_patch", return_value=provenance), \
                     mock.patch.object(regenerate, "extract_inputs", return_value=[]), \
                     mock.patch.object(regenerate, "apply_patch"), \
-                    mock.patch.object(regenerate.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "docker")):
+                    mock.patch.object(regenerate.subprocess, "run", side_effect=[cached, failure]) as run:
                 with self.assertRaises(subprocess.CalledProcessError):
                     regenerate.main()
+            self.assertEqual(run.call_args.args[0][:2], ["docker", "run"])
+            self.assertIn("/src/" + regenerate.ENTRYPOINT, run.call_args.args[0])
+            self.assertTrue(run.call_args.kwargs["check"])
             self.assertFalse(output.exists())
             self.assertEqual(provenance.read_text(), "retain")
             self.assertFalse(list(root.glob("uqa-kuromoji-csv-*")))
@@ -184,7 +189,8 @@ class KuromojiReferenceTest(unittest.TestCase):
         manifest = json.loads((ROOT / "manifest.json").read_text())
         args = mock.Mock(platform="linux/amd64", offline=True)
         result = subprocess.CompletedProcess([], 0, json.dumps({"runtime": manifest["runtime"]}))
-        with mock.patch.object(sys.modules["lucene_model"].subprocess, "run", return_value=result) as run:
+        cached = subprocess.CompletedProcess([], 0, args.platform)
+        with mock.patch.object(sys.modules["lucene_model"].subprocess, "run", side_effect=[cached, result]) as run:
             export.EXPORTER.run_model(manifest, Path("/cache"), args, Path("/model"), True)
         command = run.call_args.args[0]
         self.assertIn("type=bind,source=/model,target=/output,readonly", command)

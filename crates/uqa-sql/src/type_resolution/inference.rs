@@ -6,6 +6,8 @@
 
 //! Ordinary and retained callers share scalar inference while every synthesized type keeps its constructor lease.
 
+use crate::ExpressionTypeName as _;
+
 use super::{cast_compatibility, common, operators, qualified_column, FunctionTypeResolver};
 use crate::{ast::ColumnType, schema::ScalarTypeSchema, SQLError, SQLParam, ScalarExpr};
 use uqa_core::memory::{Produced, ProductionControl};

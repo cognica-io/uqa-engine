@@ -1,0 +1,305 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE t1 (a text COLLATE \"C\");",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "i1052_1"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX t1i ON t1 (lower(a));",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "i1052_2"
+    },
+    {
+      "sql": "ALTER TABLE t1 ALTER COLUMN a TYPE text COLLATE pg_unicode_fast;",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "i1052_3"
+    },
+    {
+      "sql": "INSERT INTO t1 VALUES (chr(192)), (chr(224));",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "duplicate key value violates unique constraint \"t1i\"",
+        "detail": "Key (lower(a))=(à) already exists.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1052_4"
+    },
+    {
+      "sql": "CREATE TABLE t2 (a text COLLATE \"C\", CHECK (lower(a) = a));",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "i1052_6"
+    },
+    {
+      "sql": "INSERT INTO t2 VALUES (chr(192));",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "i1052_7"
+    },
+    {
+      "sql": "ALTER TABLE t2 ALTER COLUMN a TYPE text COLLATE pg_unicode_fast;",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23514",
+        "message": "check constraint \"t2_a_check\" of relation \"t2\" is violated by some row",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1052_8"
+    },
+    {
+      "sql": "CREATE TABLE t3 (a text, CHECK (lower(a) <> a));",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "i1052_10"
+    },
+    {
+      "sql": "ALTER TABLE t3 ALTER COLUMN a TYPE text COLLATE \"C\";",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "i1052_11"
+    },
+    {
+      "sql": "INSERT INTO t3 VALUES (chr(201));",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23514",
+        "message": "new row for relation \"t3\" violates check constraint \"t3_a_check\"",
+        "detail": "Failing row contains (É).",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1052_12"
+    },
+    {
+      "sql": "CREATE TABLE t4 (a text COLLATE \"C\");",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "i1052_14"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX t4i ON t4 (a) WHERE lower(a) = chr(192) || 'b';",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "i1052_15"
+    },
+    {
+      "sql": "ALTER TABLE t4 ALTER COLUMN a TYPE text COLLATE pg_unicode_fast;",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "i1052_16"
+    },
+    {
+      "sql": "INSERT INTO t4 VALUES (chr(192) || 'B'), (chr(192) || 'B');",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "i1052_17"
+    },
+    {
+      "sql": "CREATE TABLE t5 (a text COLLATE \"C\");",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "i1052_19"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX t5i ON t5 (a) WHERE a ILIKE chr(224) || 'b';",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "i1052_20"
+    },
+    {
+      "sql": "ALTER TABLE t5 ALTER COLUMN a TYPE text COLLATE pg_unicode_fast;",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "i1052_21"
+    },
+    {
+      "sql": "INSERT INTO t5 VALUES (chr(192) || 'B'), (chr(192) || 'B');",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "duplicate key value violates unique constraint \"t5i\"",
+        "detail": "Key (a)=(ÀB) already exists.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1052_22"
+    }
+  ]
+}

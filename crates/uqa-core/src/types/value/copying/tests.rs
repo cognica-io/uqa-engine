@@ -398,3 +398,62 @@ fn caller_cancellation_callback_checks_both_scopes_during_literal_copy() {
         assert!(budget.peak() > 0);
     }
 }
+
+#[test]
+fn leaf_production_uses_the_same_admission_without_entering_container_traversal() {
+    use crate::{BitStringValue, DatumValue, EnumLabelKey, EnumValue};
+    let original = CancellationToken::new();
+    let invoking = CancellationToken::new();
+    let mut cases = values();
+    cases.extend([
+        Value::BitString(BitStringValue::try_from_packed(vec![0b1010_0000], 3).unwrap()),
+        Value::Datum(DatumValue::new(90005, u32::MAX, vec![1, 2, 3])),
+        Value::Enum(
+            EnumValue::new(90003, EnumLabelKey::from_bytes(vec![64, 1]).unwrap())
+                .with_label_oid(Some(90004)),
+        ),
+    ]);
+    for source in cases {
+        let reference_budget = MemoryBudget::new(1 << 22);
+        let reference = source.clone_budgeted(&reference_budget, &original).unwrap();
+        let expected = reference.reserved_bytes();
+        let nested = matches!(
+            source,
+            Value::List(_)
+                | Value::Map(_)
+                | Value::Row(_)
+                | Value::Array(_)
+                | Value::LegacyVector(_)
+                | Value::Record(_)
+        );
+        assert_eq!(source.is_leaf(), !nested);
+        let baseline = TRAVERSALS.with(std::cell::Cell::get);
+        let ordinary = ProductionControl::uncontrolled()
+            .copy_value(&source)
+            .unwrap();
+        assert!(source.has_same_representation(&ordinary));
+        assert!(!ordinary.is_controlled());
+        let budget = MemoryBudget::new(reference_budget.peak());
+        let control = ProductionControl::new(&budget, &original, &invoking);
+        let copied = control.copy_value(&source).unwrap();
+        assert!(copied.is_controlled());
+        assert!(source.has_same_representation(&copied));
+        assert_eq!(copied.reserved_bytes(), expected);
+        assert_eq!(budget.used(), expected);
+        assert_eq!(
+            TRAVERSALS.with(std::cell::Cell::get) - baseline,
+            if nested { 2 } else { 0 }
+        );
+        drop(copied);
+        assert_eq!(budget.used(), 0);
+        if expected != 0 {
+            let short = MemoryBudget::new(expected - 1);
+            let control = ProductionControl::new(&short, &original, &invoking);
+            assert!(matches!(
+                control.copy_value(&source),
+                Err(ValueRetentionError::Memory(_))
+            ));
+            assert_eq!(short.used(), 0);
+        }
+    }
+}

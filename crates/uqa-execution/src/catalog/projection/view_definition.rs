@@ -363,51 +363,8 @@ fn render_column(column: &Column, qualified: bool) -> String {
     }
 }
 
-fn expression_name(expression: &ScalarExpr) -> String {
-    match expression {
-        ScalarExpr::Collated { expr, .. } => expression_name(expr),
-        ScalarExpr::Column(name) | ScalarExpr::QualifiedColumn { column: name, .. } => {
-            name.to_string()
-        }
-        ScalarExpr::Func { name, binding, .. } => {
-            uqa_sql::semantics::function_projection_label(name, binding.as_ref())
-        }
-        ScalarExpr::WindowCall { name, .. } => {
-            uqa_sql::semantics::function_projection_label(name, None)
-        }
-        ScalarExpr::Cast { expr, ty, .. } => {
-            let name = expression_name(expr);
-            if name == "?column?" {
-                ty.clone()
-            } else {
-                name
-            }
-        }
-        ScalarExpr::Case { .. } => "case".into(),
-        ScalarExpr::Array(_) => "array".into(),
-        ScalarExpr::Row(_) | ScalarExpr::CompositeRow { .. } => "row".into(),
-        ScalarExpr::Exists { .. } => "exists".into(),
-        _ => "?column?".into(),
-    }
-}
-
 fn query_columns(query: &QueryPlan) -> Vec<String> {
-    match &query.root {
-        uqa_sql::plan::RelationalPlan::QueryBlock(block) => block
-            .projections
-            .iter()
-            .map(|projection| {
-                projection
-                    .alias
-                    .clone()
-                    .unwrap_or_else(|| expression_name(&projection.expr))
-            })
-            .collect(),
-        uqa_sql::plan::RelationalPlan::SetOp { left, .. } => query_columns(left),
-        uqa_sql::plan::RelationalPlan::Values { rows, .. } => (0..rows.first().map_or(0, Vec::len))
-            .map(|index| format!("column{}", index + 1))
-            .collect(),
-    }
+    uqa_sql::semantics::query_plan_output_columns(query).unwrap_or_default()
 }
 
 /// Reconstruct a stored catalog expression with the same literal casts, precedence, and routine visibility as a view definition.
@@ -554,6 +511,79 @@ pub fn routine_body_definition(
     Ok(body)
 }
 
+/// A resolved table with its separate SQL range name.
+pub(crate) struct ScanSource<'a> {
+    pub canonical: &'a str,
+    pub qualifier: &'a str,
+    pub definition: &'a crate::catalog::CatalogTableSnapshot,
+}
+
+/// The scan condition and sort keys share a range namespace, including
+/// the alias and verbose qualification of the underlying relation.
+pub(crate) struct ScanExpressions<'a> {
+    deparser: Deparser<'a>,
+    scope: Scope,
+}
+impl<'a> ScanExpressions<'a> {
+    pub(crate) fn new(
+        output: &'a dyn uqa_sql::expr::EngineHook,
+        catalog: &'a CatalogReadView,
+        resolution: &RelationNameResolution,
+        source: ScanSource<'_>,
+        verbose: bool,
+    ) -> Self {
+        // An executable scan can still have subqueries in the statement's lookup mode. Only stored definitions always have canonical source names.
+        let deparser = Deparser {
+            bound: resolution.clone(),
+            ..indented_deparser(Some(output), catalog, resolution, false)
+        };
+        let scope = Scope {
+            columns: sources::source_scope_columns(
+                Some(source.canonical.to_owned()),
+                source
+                    .definition
+                    .columns
+                    .iter()
+                    .map(|column| column.name.clone())
+                    .collect(),
+                (source.qualifier.to_owned(), source.qualifier.to_owned()),
+                &[],
+            ),
+            qualify: verbose,
+            range_table: true,
+            ..Scope::default()
+        };
+        Self { deparser, scope }
+    }
+    pub(crate) fn condition(
+        &self,
+        statement: &uqa_sql::plan::QueryBlockPlan,
+    ) -> Result<Option<String>, SQLError> {
+        statement
+            .r#where
+            .as_ref()
+            .map(|condition| {
+                self.deparser
+                    .expression(condition, &self.scope, &statement.subqueries)
+            })
+            .transpose()
+    }
+    pub(crate) fn sort_key(
+        &self,
+        statement: &uqa_sql::plan::QueryBlockPlan,
+        term: &uqa_sql::plan::OrderPlan,
+        expr: &uqa_sql::ScalarExpr,
+    ) -> Result<String, SQLError> {
+        self.deparser.order_expression(
+            expr,
+            term.descending,
+            term.nulls,
+            &self.scope,
+            &statement.subqueries,
+        )
+    }
+}
+
 /// A trigger's `WHEN` condition as `pg_get_triggerdef` prints it: `get_rule_expr` over the trigger relation's `old` and `new` entries at the standard indentation, with constants spelled through the catalog.
 pub fn trigger_condition_definition(
     output: Option<&dyn uqa_sql::expr::EngineHook>,
@@ -563,7 +593,7 @@ pub fn trigger_condition_definition(
     pretty: bool,
 ) -> Result<String, SQLError> {
     let expression = uqa_sql::plan::ExpressionPlan::lower(condition.clone());
-    event_deparser(output, catalog, resolution, pretty).expression(
+    indented_deparser(output, catalog, resolution, pretty).expression(
         &expression.scalar,
         &Scope::default(),
         &expression.subqueries,
@@ -579,7 +609,7 @@ pub fn rule_definition(
     relation: &str,
     pretty: bool,
 ) -> Result<String, SQLError> {
-    let deparser = event_deparser(output, catalog, resolution, pretty);
+    let deparser = indented_deparser(output, catalog, resolution, pretty);
     let event = definition.event.sql_name();
     let mut rendered = format!(
         "CREATE RULE {} AS\n    ON {event} TO {relation}",
@@ -640,7 +670,7 @@ fn append_context_text(rendered: &mut String, text: &str) {
 }
 
 /// The deparser of trigger conditions and rewrite rules, which `ruleutils.c` prints with `PRETTYFLAG_INDENT` whether or not the caller asked for pretty output.
-fn event_deparser<'a>(
+fn indented_deparser<'a>(
     output: Option<&'a dyn uqa_sql::expr::EngineHook>,
     catalog: &'a CatalogReadView,
     resolution: &RelationNameResolution,

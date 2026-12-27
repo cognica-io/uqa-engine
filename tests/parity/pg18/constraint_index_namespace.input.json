@@ -1,0 +1,116 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "setup",
+      "sql": "CREATE SCHEMA other"
+    },
+    {
+      "id": "public",
+      "sql": "CREATE TABLE t (id int, val text, d int)"
+    },
+    {
+      "id": "other",
+      "sql": "CREATE TABLE other.t (id int, val text)"
+    },
+    {
+      "id": "uniq",
+      "sql": "CREATE UNIQUE INDEX ix ON other.t(id)"
+    },
+    {
+      "id": "first",
+      "sql": "ALTER TABLE public.t ADD UNIQUE USING INDEX ix"
+    },
+    {
+      "id": "part",
+      "sql": "CREATE INDEX ix ON public.t(id)"
+    },
+    {
+      "id": "adopt",
+      "sql": "ALTER TABLE other.t ADD UNIQUE USING INDEX ix"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER TABLE other.t RENAME CONSTRAINT ix TO u_new"
+    },
+    {
+      "id": "up",
+      "sql": "CREATE UNIQUE INDEX mixed ON public.t(id, d DESC)"
+    },
+    {
+      "id": "new",
+      "sql": "ALTER TABLE t ADD CONSTRAINT mixed_k UNIQUE USING INDEX mixed"
+    },
+    {
+      "id": "pattern",
+      "sql": "CREATE UNIQUE INDEX pat ON t(val text_pattern_ops)"
+    },
+    {
+      "id": "pat",
+      "sql": "ALTER TABLE t ADD UNIQUE USING INDEX pat"
+    },
+    {
+      "id": "col",
+      "sql": "CREATE UNIQUE INDEX coll ON t (val COLLATE \"C\")"
+    },
+    {
+      "id": "coll",
+      "sql": "ALTER TABLE t ADD UNIQUE USING INDEX coll"
+    },
+    {
+      "id": "typ",
+      "sql": "CREATE UNIQUE INDEX \"With.Dot\" ON t (id ASC NULLS LAST) INCLUDE (val)"
+    },
+    {
+      "id": "adopt2",
+      "sql": "ALTER TABLE t ADD CONSTRAINT \"New.Key\" UNIQUE USING INDEX \"With.Dot\""
+    },
+    {
+      "id": "cover",
+      "sql": "SELECT c.conname::text, c.conkey::text, i.indnatts::int, i.indnkeyatts::int FROM pg_constraint c JOIN pg_index i ON i.indexrelid = c.conindid WHERE c.conrelid = 't'::regclass"
+    },
+    {
+      "id": "dup",
+      "sql": "ALTER TABLE t ADD PRIMARY KEY USING INDEX \"New.Key\""
+    },
+    {
+      "id": "ins",
+      "sql": "INSERT INTO t VALUES (NULL,'one')"
+    },
+    {
+      "id": "next",
+      "sql": "CREATE UNIQUE INDEX missing_val ON t(d)"
+    },
+    {
+      "id": "pn",
+      "sql": "ALTER TABLE t ADD CONSTRAINT k2 PRIMARY KEY USING INDEX missing_val"
+    },
+    {
+      "id": "empty",
+      "sql": "TRUNCATE t"
+    },
+    {
+      "id": "conflict",
+      "sql": "ALTER TABLE t ADD CONSTRAINT ix PRIMARY KEY USING INDEX missing_val"
+    },
+    {
+      "id": "finish",
+      "sql": "ALTER TABLE t ADD PRIMARY KEY USING INDEX missing_val"
+    },
+    {
+      "id": "pk2",
+      "sql": "CREATE UNIQUE INDEX unq ON t(val)"
+    },
+    {
+      "id": "err",
+      "sql": "ALTER TABLE t ADD CONSTRAINT next PRIMARY KEY USING INDEX unq"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT conname::text FROM pg_constraint WHERE conrelid='t'::regclass ORDER BY conname"
+    }
+  ]
+}

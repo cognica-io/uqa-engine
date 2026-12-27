@@ -25,10 +25,11 @@ use crate::mutation::{
     locking::lock_tuple_target,
 };
 pub use context::ConstraintContext;
-pub use deferred::validate_deferred_foreign_key_checks;
+pub use deferred::validate_deferred_constraint_checks;
 pub(crate) use diagnostics::enforced_key_description;
 use index_keys::EnforcedKeyExecution;
 pub(crate) use keys::lock_deleted_keys;
+pub(super) use keys::recheck_key;
 pub(crate) use keys::validate_period_exclusion;
 pub(super) use keys::KeyChecks;
 pub use keys::{
@@ -50,6 +51,7 @@ use uqa_sql::{
     SQLError, SQLParam,
 };
 use uqa_storage::document_store::Document;
+pub(crate) use violations::{existing_check, existing_null, null_values};
 pub use violations::{
     partition_rejection_error, trigger_view_check_violation, view_check_violation,
 };
@@ -176,28 +178,25 @@ fn validate_row_checks(
         .catalog
         .try_check_constraint_definitions(table)
         .map_err(|err| dml_storage_error("constraint validation", err))?;
-    let virtual_columns = definitions
+    let required_virtual_columns = definitions
         .iter()
         .filter(|column| {
             column.generated.as_ref().is_some_and(|generated| {
                 generated.kind == uqa_sql::ast::GeneratedColumnKind::Virtual
             })
         })
-        .collect::<Vec<_>>();
-    let mut required_virtual_columns = std::collections::BTreeSet::new();
-    for column in &virtual_columns {
-        if column.not_null
-            || check_constraints.iter().any(|constraint| {
-                constraint.enforced
-                    && uqa_sql::schema::dependencies::schema_expr_references_column(
-                        &constraint.expr,
-                        &column.name,
-                    )
-            })
-        {
-            required_virtual_columns.insert(column.name.clone());
-        }
-    }
+        .filter(|column| {
+            column.not_null
+                || check_constraints.iter().any(|constraint| {
+                    constraint.enforced
+                        && uqa_sql::schema::dependencies::schema_expr_references_column(
+                            &constraint.expr,
+                            &column.name,
+                        )
+                })
+        })
+        .map(|column| column.name.clone())
+        .collect::<std::collections::BTreeSet<_>>();
     let logical_document = if required_virtual_columns.is_empty() {
         None
     } else {
@@ -258,9 +257,12 @@ fn validate_row_checks(
             matches!(result, Value::Null) || uqa_sql::expr::truthy(&result)?
         };
         if !accepted {
-            let label = constraint.name.unwrap_or_else(|| "<unnamed>".into());
+            let label = constraint
+                .name
+                .as_deref()
+                .ok_or_else(|| SQLError::Internal("enforced check has no catalog name".into()))?;
             return Err(violations::check_violation(
-                context, statement, table, &label, document,
+                context, statement, table, label, document,
             ));
         }
     }
@@ -332,7 +334,8 @@ pub(crate) fn referencing_row_violation(
             None => format!("Key is not present in table \"{referenced}\"."),
         }),
         hint: None,
-    })
+    }
+    .on_table_constraint(table, name))
 }
 
 /// Require the row that the referencing row `document` of `table` references through `fk` and lock it `FOR KEY SHARE`, as `RI_FKey_check` does; a temporal key requires referenced rows that cover its period.
@@ -350,7 +353,7 @@ pub(crate) fn require_foreign_key_parent(
             return Err(referencing_row_violation(
                 context,
                 table,
-                fk.name.as_deref().unwrap_or("<unnamed>"),
+                uqa_sql::semantics::foreign_keys::foreign_key_name(fk)?,
                 fk,
                 document,
             )?);
@@ -379,7 +382,7 @@ pub(crate) fn require_foreign_key_parent(
         Err(referencing_row_violation(
             context,
             table,
-            fk.name.as_deref().unwrap_or("<unnamed>"),
+            uqa_sql::semantics::foreign_keys::foreign_key_name(fk)?,
             fk,
             document,
         )?)
@@ -510,4 +513,42 @@ fn lock_foreign_key_parent(
             Some(_) => context.transactions.refresh_explicit_statement_snapshot()?,
         }
     }
+}
+
+/// Immediate and deferred checks both report the identity of the referencing table.
+pub(crate) fn referenced_key_error(
+    relation: &str,
+    owner: &uqa_core::RelationIdentity,
+    constraint: &str,
+    shown: Option<String>,
+    restrict: bool,
+) -> SQLError {
+    let referencing = &owner.name;
+    let (sqlstate, message, reference) = if restrict {
+        (
+            "23001",
+            format!(
+                "update or delete on table \"{relation}\" violates RESTRICT setting of foreign key constraint \"{constraint}\" on table \"{referencing}\""
+            ),
+            "is referenced",
+        )
+    } else {
+        (
+            "23503",
+            format!(
+                "update or delete on table \"{relation}\" violates foreign key constraint \"{constraint}\" on table \"{referencing}\""
+            ),
+            "is still referenced",
+        )
+    };
+    SQLError::Diagnostic {
+        sqlstate: sqlstate.into(),
+        message,
+        detail: Some(match shown {
+            Some(shown) => format!("{shown} {reference} from table \"{referencing}\"."),
+            None => format!("Key {reference} from table \"{referencing}\"."),
+        }),
+        hint: None,
+    }
+    .with_objects(uqa_sql::error::DiagnosticObjects::relation(owner).with_constraint(constraint))
 }

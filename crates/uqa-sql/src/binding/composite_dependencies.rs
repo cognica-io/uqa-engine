@@ -143,6 +143,15 @@ impl SchemaScope {
     }
 }
 
+fn selects_field(plan: &mut crate::plan::UnifiedPlan) -> bool {
+    let mut contains_field = false;
+    plan.rewrite_scalar_expressions(&mut |node| {
+        contains_field |= matches!(node, ScalarExpr::Func { binding: Some(binding), .. }
+            if binding.dispatch == Some(FunctionDispatch::FieldSelect));
+    });
+    contains_field
+}
+
 /// Resolve the typed parameters and source scopes of one stored SQL-standard routine statement without executing its expressions.
 pub fn routine_statement_composite_dependencies(
     routines: &dyn RoutineResolution,
@@ -153,12 +162,7 @@ pub fn routine_statement_composite_dependencies(
     let mut plan = crate::plan::UnifiedPlan::lower_with(statement.clone(), &|name: &str| {
         routines.has_registered_aggregate_function(name)
     });
-    let mut contains_field = false;
-    plan.rewrite_scalar_expressions(&mut |node| {
-        contains_field |= matches!(node, ScalarExpr::Func { binding: Some(binding), .. }
-            if binding.dispatch == Some(FunctionDispatch::FieldSelect));
-    });
-    if !contains_field {
+    if !selects_field(&mut plan) {
         return Ok(Vec::new());
     }
     super::stored_routines::mark_catalog_statement_relations_bound(&mut plan)?;
@@ -189,15 +193,19 @@ pub fn statement_composite_dependencies(
     context: &BindingContext<'_>,
     outer: &RowSchema,
 ) -> Result<Vec<ObjectAddress>, SQLError> {
-    let mut plan = crate::plan::UnifiedPlan::lower_with(statement.clone(), &|name: &str| {
+    let plan = crate::plan::UnifiedPlan::lower_with(statement.clone(), &|name: &str| {
         routines.has_registered_aggregate_function(name)
     });
-    let mut contains_field = false;
-    plan.rewrite_scalar_expressions(&mut |node| {
-        contains_field |= matches!(node, ScalarExpr::Func { binding: Some(binding), .. }
-            if binding.dispatch == Some(FunctionDispatch::FieldSelect));
-    });
-    if !contains_field {
+    plan_composite_dependencies(routines, plan, context, outer)
+}
+
+pub(crate) fn plan_composite_dependencies(
+    routines: &dyn RoutineResolution,
+    mut plan: crate::plan::UnifiedPlan,
+    context: &BindingContext<'_>,
+    outer: &RowSchema,
+) -> Result<Vec<ObjectAddress>, SQLError> {
+    if !selects_field(&mut plan) {
         return Ok(Vec::new());
     }
     super::stored_routines::mark_catalog_statement_relations_bound(&mut plan)?;

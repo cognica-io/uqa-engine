@@ -33,7 +33,7 @@ use lineage::{
 use ownership::{insert_set, require, scopes, Required, SourceLineage};
 use uqa_core::memory::{OwnedSet, ProductionControl};
 
-use crate::schema::columns::is_system_column;
+use crate::schema::columns::SystemAttribute;
 
 fn collect_column(
     qualifier: Option<&str>,
@@ -45,20 +45,23 @@ fn collect_column(
 ) -> Result<(), SQLError> {
     if let Some(qualifier) = qualifier {
         if let Some(scope) = scopes.iter().find(|scope| scope.has_qualifier(qualifier)) {
-            scope.require_qualified(qualifier, column, required, control)?;
-            if is_system_column(column) && purpose != AnalysisPurpose::StoredDependencies {
-                scope.require_qualified_system(qualifier, column, required, control)?;
+            if !scope.require_qualified(qualifier, column, required, control)? {
+                if let Some(attribute) = SystemAttribute::from_name(column) {
+                    scope.require_qualified_system(qualifier, attribute, required, control)?;
+                }
+            }
+        }
+    } else if let Some(attribute) = SystemAttribute::from_name(column) {
+        for scope in scopes {
+            if scope.has_unqualified(column) {
+                return scope.require_unqualified(column, required, control);
+            }
+            if !scope.system_qualifiers.is_empty() && !scope.event_row {
+                return scope.require_unqualified_system(attribute, required, control);
             }
         }
     } else if let Some(scope) = scopes.iter().find(|scope| scope.has_unqualified(column)) {
         scope.require_unqualified(column, required, control)?;
-    } else if is_system_column(column) && purpose != AnalysisPurpose::StoredDependencies {
-        if let Some(scope) = scopes
-            .iter()
-            .find(|scope| !scope.system_qualifiers.is_empty())
-        {
-            scope.require_unqualified_system(column, required, control)?;
-        }
     } else if purpose != AnalysisPurpose::StoredDependencies {
         if let Some(scope) = scopes.iter().find(|scope| scope.has_qualifier(column)) {
             scope.require_qualified_all(column, required, control)?;

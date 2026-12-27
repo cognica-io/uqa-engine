@@ -100,10 +100,23 @@ enum Stage {
     Finished,
 }
 
-pub(super) enum BindingStep {
+pub(super) enum BindingStep<'a> {
     Pending,
     Statement(StoredStatementCompilation),
-    Complete(BoundRoutine),
+    Complete(CompletedBinding<'a>),
+}
+
+/// Completion lends the binding's existing body and validation result for one transfer.
+pub(super) struct CompletedBinding<'a>(&'a mut CatalogRoutineBinding);
+
+impl CompletedBinding<'_> {
+    pub(super) fn into_bound(self) -> BoundRoutine {
+        BoundRoutine {
+            body: self.0.compiled.take().expect("compiled routine"),
+            validated: self.0.validated.take(),
+            changed: self.0.changed,
+        }
+    }
 }
 
 enum StatementStep {
@@ -163,7 +176,7 @@ impl CatalogRoutineBinding {
                 .map(StatementStep::Progress)
         })? {
             BindingStep::Pending => Ok(None),
-            BindingStep::Complete(bound) => Ok(Some(bound)),
+            BindingStep::Complete(complete) => Ok(Some(complete.into_bound())),
             BindingStep::Statement(_) => unreachable!("ordinary statements complete inline"),
         }
     }
@@ -174,7 +187,7 @@ impl CatalogRoutineBinding {
         def: &mut StoredRoutineDefinition,
         lowered: Option<uqa_sql::plan::RetainedExecutablePlan>,
         control: &ProductionControl<'_>,
-    ) -> Result<BindingStep, SQLError> {
+    ) -> Result<BindingStep<'_>, SQLError> {
         self.advance_with(context, def, control, |input, def, analysis| {
             if let Some(plan) = lowered {
                 input.accept_retained(analysis, plan, control)?;
@@ -204,7 +217,7 @@ impl CatalogRoutineBinding {
             &mut D,
             &uqa_sql::routines::compilation::RoutineCompilationContext<'_>,
         ) -> Result<StatementStep, SQLError>,
-    ) -> Result<BindingStep, SQLError> {
+    ) -> Result<BindingStep<'_>, SQLError> {
         control.check()?;
         let scope = self.scope(def.declaration());
         scope.run(context, || {
@@ -326,7 +339,7 @@ impl CatalogRoutineBinding {
             &mut D,
             &uqa_sql::routines::compilation::RoutineCompilationContext<'_>,
         ) -> Result<StatementStep, SQLError>,
-    ) -> Result<BindingStep, SQLError> {
+    ) -> Result<BindingStep<'_>, SQLError> {
         let analysis = &context.compilation.analysis;
         let stored = self.bodies == RoutineBodyCompilation::Stored;
         match &mut self.stage {
@@ -385,13 +398,7 @@ impl CatalogRoutineBinding {
                 let changed = input.advance(analysis.types, context.regclasses, def, control)?;
                 self.accept_regclasses(changed);
             }
-            Stage::Finished => {
-                return Ok(BindingStep::Complete(BoundRoutine {
-                    body: self.compiled.take().expect("compiled routine"),
-                    validated: self.validated.take(),
-                    changed: self.changed,
-                }))
-            }
+            Stage::Finished => return Ok(BindingStep::Complete(CompletedBinding(self))),
         }
         Ok(BindingStep::Pending)
     }

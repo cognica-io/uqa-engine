@@ -60,13 +60,25 @@ jobs:
       - name: Free Linux runner disk
         if: runner.os == 'Linux'
         run: bash .github/scripts/free-linux-runner-disk.sh
+      - uses: ./.github/actions/setup-sccache
+        id: compiler-cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          linux-cache-size: 1G
       - uses: Swatinem/rust-cache@v2
+        # Post-job Cargo metadata must not restart the server after shutdown.
+        env:
+          RUSTC_WRAPPER: ""
+          RUSTC_WORKSPACE_WRAPPER: ""
         with:
           cache-bin: false
           cache-targets: true
+          cache-directories: ${{ steps.compiler-cache.outputs.archive }}
           save-if: ${{ (runner.os != 'macOS' || runner.environment != 'self-hosted') && github.ref == 'refs/heads/main' }}
       - uses: ./.github/actions/setup-nextest
         id: nextest
+        with:
+          export-archive: ${{ runner.temp }}/cargo-nextest.tar.gz
       - name: Build workspace tests once
         timeout-minutes: ${{ runner.os == 'Linux' && 210 || 60 }}
         env:
@@ -83,11 +95,15 @@ jobs:
         run: |
           archive_checksum="$(shasum -a 256 "$RUNNER_TEMP/uqa-tests.tar.zst")"
           echo "sha256=${archive_checksum%% *}" >> "$GITHUB_OUTPUT"
+      - name: Check macOS workspace command startup
+        if: runner.os == 'macOS'
+        timeout-minutes: 15
+        run: python3 scripts/run-performance-checks.py --prepare-workspace "$RUNNER_TEMP/workspace-results"
       - name: Run every macOS workspace test on its build worker
         if: runner.os == 'macOS'
         id: workspace
-        # The whole-suite budget is separate from the unchanged per-case CI deadlines.
-        timeout-minutes: 180
+        # The job bounds the build and full suite together. A shorter step deadline
+        # can interrupt nextest before it writes the JUnit results used below.
         env:
           # Bound durable test concurrency independently of the other workers sharing this host.
           NEXTEST_TEST_THREADS: "8"
@@ -97,7 +113,7 @@ jobs:
           if [[ "$CHECK_REGRESSIONS" == true ]]; then
             python3 scripts/run-performance-checks.py --record-workspace "$RUNNER_TEMP/workspace-results"
           else
-            cargo nextest run --profile ci --workspace --locked
+            cargo nextest run --profile ci --binaries-metadata "$RUNNER_TEMP/workspace-results/binaries-metadata.json"
           fi
       - name: Retain macOS workspace test results
         if: always() && steps.workspace.outcome != '' && steps.workspace.outcome != 'skipped'
@@ -162,6 +178,7 @@ jobs:
           path: |
             ${{ runner.temp }}/uqa-performance-tests.tar.zst
             ${{ runner.temp }}/uqa-claim-fixture.tar.gz
+            ${{ runner.temp }}/cargo-nextest.tar.gz
           compression-level: 0
           retention-days: 1
           if-no-files-found: error
@@ -170,7 +187,9 @@ jobs:
         if: ${{ !cancelled() && steps.archive.outcome == 'success' }}
         with:
           name: workspace-tests-${{ inputs.os }}
-          path: ${{ runner.temp }}/uqa-tests.tar.zst
+          path: |
+            ${{ runner.temp }}/uqa-tests.tar.zst
+            ${{ runner.temp }}/cargo-nextest.tar.gz
           compression-level: 0
           retention-days: 1
           if-no-files-found: error
@@ -182,6 +201,9 @@ jobs:
           args=(--workspace --locked --doc --exclude uqa-node --exclude uqa-ffi)
           if [[ "$RUNNER_OS" == Linux ]]; then args+=(--exclude uqa-fdw); fi
           cargo test "${args[@]}"
+      - name: Report compiler cache usage and stop the job server
+        if: always() && steps.compiler-cache.outcome == 'success'
+        run: python3 .github/actions/setup-sccache/finish.py
 
   linux-regression:
     name: Linux regression checks
@@ -209,10 +231,18 @@ jobs:
       - name: Free Linux runner disk
         if: runner.os == 'Linux'
         run: bash .github/scripts/free-linux-runner-disk.sh
+      - uses: ./.github/actions/setup-sccache
+        id: compiler-cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
       - uses: Swatinem/rust-cache@v2
+        # Post-job Cargo metadata must not restart the server after shutdown.
+        env:
+          RUSTC_WRAPPER: ""
+          RUSTC_WORKSPACE_WRAPPER: ""
         with:
           cache-bin: false
           cache-targets: true
+          cache-directories: ${{ steps.compiler-cache.outputs.archive }}
           save-if: ${{ (runner.os != 'macOS' || runner.environment != 'self-hosted') && github.ref == 'refs/heads/main' }}
       - name: Test morphology bundle tools and embedded models
         run: cargo test -p uqa-analysis -p uqa-nori-data -p uqa-kuromoji-data --features uqa-analysis/nori-tools,uqa-analysis/kuromoji-tools --locked
@@ -234,6 +264,9 @@ jobs:
             echo "Morphology dictionary present in the feature-disabled CLI" >&2
             exit 1
           fi
+      - name: Report compiler cache usage and stop the job server
+        if: always() && steps.compiler-cache.outcome == 'success'
+        run: python3 .github/actions/setup-sccache/finish.py
 
   test:
     name: Test shard ${{ matrix.shard }}/8
@@ -257,12 +290,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-nextest
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: workspace-tests-${{ inputs.os }}
           path: ${{ runner.temp }}
           digest-mismatch: error
+      - uses: ./.github/actions/setup-nextest
+        with:
+          archive-file: ${{ runner.temp }}/cargo-nextest.tar.gz
       - name: Verify the downloaded test archive
         shell: bash
         env:

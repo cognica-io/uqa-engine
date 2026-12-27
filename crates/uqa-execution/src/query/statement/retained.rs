@@ -172,29 +172,20 @@ fn build_set_operator<'a, S: Clone + Send + Sync + 'static>(
             .map_err(crate::physical::physical_exec_error)?;
         return Ok(None);
     };
-    let (left_op, right_op, (work_mem, evaluator, resources)) =
-        OperatorBuild::pair(left_op, right_op, |left_op, right_op| {
-            left_op.attach(|input| project_retained_output(context, input, left, params, scope))?;
-            right_op
-                .attach(|input| project_retained_output(context, input, right, params, scope))?;
-            Ok((
-                context.source.relational.runtime.work_mem_bytes()?,
-                context.source.relational.evaluator(params, scope)?,
-                context.source.ctes.production_resources()?,
-            ))
-        })?;
-    let operator: Box<dyn PhysicalOperator + 'a> = Box::new(
-        crate::ExternalSetOperation::new_with_sort_control(
-            left_op,
-            right_op,
-            (*kind, *all),
-            Some(schema.column_types().to_vec()),
-            work_mem,
-            evaluator,
-            &resources.control(),
-        )
-        .map_err(crate::physical::physical_exec_error)?,
-    );
+    let (left_op, right_op, ()) = OperatorBuild::pair(left_op, right_op, |left_op, right_op| {
+        left_op.attach(|input| project_retained_output(context, input, left, params, scope))?;
+        right_op.attach(|input| project_retained_output(context, input, right, params, scope))
+    })?;
+    let (operator, resources) = super::execution::build_bound_set(
+        context,
+        params,
+        scope,
+        (*kind, *all),
+        &schema,
+        left_op,
+        right_op,
+    )?;
+    let operator: Box<dyn PhysicalOperator + 'a> = Box::new(operator);
     if order_by.is_empty() && limit.is_none() && offset.is_none() {
         return Ok(Some(operator));
     }

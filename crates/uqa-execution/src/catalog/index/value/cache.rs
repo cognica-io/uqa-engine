@@ -183,7 +183,8 @@ impl ValueIndexCache {
 
     pub fn set_use(&mut self, field: &str, carried: bool) {
         if self.retained.is_some() {
-            self.policy.index = (!carried).then(|| uqa_storage::BTreeIndex::new(field));
+            self.policy.index =
+                (!carried).then(|| std::sync::Arc::new(uqa_storage::BTreeIndex::new(field)));
         } else {
             let previous = std::mem::replace(
                 &mut self.policy,

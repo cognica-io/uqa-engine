@@ -324,6 +324,31 @@ class PerformanceChecksTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         ET.ElementTree(root).write(path)
 
+    def test_workspace_startup_checks_each_command_once_before_publishing_metadata(self):
+        directory = self.root / "results"
+        command = self.root / "helper command"
+        command.write_text("#!/bin/sh\ntest \"$1\" = --help || exit 1\necho help >> launches\necho usage\n")
+        command.chmod(0o755)
+        entry = {"kind": "bin-exe", "path": command.name}
+        build = {"target-directory": str(self.root), "non-test-binaries": {
+            "package": [entry, {"kind": "dylib", "path": "library"}], "alias": [entry]}}
+        listing = json.dumps({"rust-build-meta": build})
+        capture = runner.capture
+
+        def launch(*args):
+            return listing if args[0] == "cargo" else capture(*args)
+
+        with mock.patch.object(runner, "capture", side_effect=launch):
+            metadata, _ = runner.build_in_place(directory, ["--workspace", "--locked"], check_commands=True)
+            self.assertEqual(metadata.read_text(), listing)
+            self.assertEqual((self.root / "launches").read_text(), "help\n")
+            for body, error in [("exit 1", subprocess.CalledProcessError), ("exit 0", ValueError)]:
+                command.write_text(f"#!/bin/sh\n{body}\n")
+                metadata.write_text("stale")
+                with self.assertRaises(error):
+                    runner.build_in_place(directory, ["--workspace", "--locked"], check_commands=True)
+                self.assertFalse(metadata.exists())
+
     def test_workspace_execution_uses_the_same_binary_and_preserves_separate_feature_builds(self):
         directory = self.root / "results"
         junit = self.root / "target/nextest/ci/junit.xml"
@@ -338,7 +363,7 @@ class PerformanceChecksTest(unittest.TestCase):
         helper = self.root / "cli"
         helper.write_bytes(b"workspace CLI")
         build = {"target-directory": str(self.root), "platforms": {}, "base-output-directories": ["debug"],
-                 "linked-paths": [], "non-test-binaries": {"uqa-helper": [{"path": "cli"}]}, "build-script-out-dirs": {}}
+                 "linked-paths": [], "non-test-binaries": {"uqa-helper": [{"path": "cli", "kind": "bin-exe"}]}, "build-script-out-dirs": {}}
         metadata = json.dumps({"rust-binaries": suites, "rust-build-meta": build})
         def workspace_run(args, **kwargs):
             self.assertEqual(args, ["cargo", "nextest", "run", "--profile", "ci", "--binaries-metadata",
@@ -346,9 +371,11 @@ class PerformanceChecksTest(unittest.TestCase):
             self.write_junit(junit, {key: ["bounded", "other"] for key in suites})
 
         revision = "a" * 40
-        with mock.patch.object(runner, "capture", side_effect=[metadata, revision]), \
+        with mock.patch.object(runner, "capture", side_effect=[metadata, "usage", revision]) as capture, \
                 mock.patch.object(runner.subprocess, "run", side_effect=workspace_run):
+            runner.build_in_place(directory, ["--workspace", "--locked"], check_commands=True)
             runner.record_workspace(directory)
+        self.assertEqual(capture.call_args_list[1], mock.call(str(helper.resolve()), "--help"))
         self.assertFalse(junit.exists())
         different = self.root / "another-feature-build"
         different.write_bytes(b"another feature build")
@@ -407,8 +434,8 @@ class PerformanceChecksTest(unittest.TestCase):
         (directory / "junit.xml").write_text("previous cases")
         junit = self.root / "target/nextest/ci/junit.xml"
         self.write_junit(junit, {"old": ["success"]})
-        with mock.patch.object(runner, "capture", return_value='{"rust-binaries":{},"rust-build-meta":{}}'), \
-                mock.patch.object(runner.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "nextest")):
+        (directory / "binaries-metadata.json").write_text('{"rust-binaries":{},"rust-build-meta":{}}')
+        with mock.patch.object(runner.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "nextest")):
             with self.assertRaises(subprocess.CalledProcessError):
                 runner.record_workspace(directory)
         self.assertFalse((directory / "workspace.json").exists())

@@ -45,12 +45,12 @@ pub fn indexdef(
                 .copied()
                 .unwrap_or_default();
             if let Some(oid) = order.collation_oid.filter(|_| order.overrides_collation) {
-                let name = crate::catalog::projection::regtypes::format_expression_collation(
-                    catalog, resolution, oid,
-                )
-                .ok_or_else(|| uqa_sql::catalog::collations::missing_error(oid))?;
-                column.push_str(" COLLATE ");
-                column.push_str(&name);
+                super::super::regtypes::append_key_collation(
+                    &mut column,
+                    catalog,
+                    resolution,
+                    oid,
+                )?;
             }
             if let Some(oid) = order.operator_class_oid {
                 if let Some(name) = crate::catalog::index_support::index_class_name(

@@ -18,13 +18,16 @@ use uqa_core::{OwnedValue, Value};
 
 use crate::{ast::ColumnType, SQLError, ScalarExpr};
 
-/// A planning constant in resident storage or a decoded value with its memory reservation.
-pub enum LiteralValue<'a> {
+/// A scalar operand borrowed from its current owner or produced with its own memory reservation.
+pub enum ScalarOperand<'a> {
     Borrowed(&'a Value),
     Owned(Produced<Value>),
 }
 
-impl std::ops::Deref for LiteralValue<'_> {
+/// Planning constants use the same ownership as other read-only scalar operands.
+pub use ScalarOperand as LiteralValue;
+
+impl std::ops::Deref for ScalarOperand<'_> {
     type Target = Value;
     fn deref(&self) -> &Value {
         match self {

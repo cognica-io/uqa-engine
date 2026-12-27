@@ -98,7 +98,7 @@ impl Field for Expr {
 
 macro_rules! syntax_expression {
     ($($variant:ident $(($($item:ident),+))? $({$($member:ident),*})?),* $(,)?) => {
-        observe_syntax!(enum crate::ast::Expr { $($variant $(($($item),+))? $({$($member),*})?),* });
+        uqa_sql_types::observe_syntax!(enum crate::ast::Expr { $($variant $(($($item),+))? $({$($member),*})?),* });
         impl SyntaxCopy for crate::ast::Expr {
             fn copy_syntax(&self, copying: &mut Copying<'_>) -> Result<Self> {
                 copying.check()?;
@@ -246,6 +246,6 @@ impl SyntaxCopy for crate::ast::WindowSpec {
     }
 }
 
-observe_syntax!(struct crate::ast::WindowSpec {
+uqa_sql_types::observe_syntax!(struct crate::ast::WindowSpec {
     raw_definition, definition, reference, partition_by, order_by, frame
 });

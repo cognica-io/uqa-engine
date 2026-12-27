@@ -572,6 +572,18 @@ impl PersistentStorageBackend for SQLiteStorageBackend {
         Ok(SQLiteBTreeIndexStore::new(self.conn.clone()).probe_equal(table, field, value)?)
     }
 
+    fn ordered_btree_range(
+        &self,
+        table: &str,
+        field: &uqa_storage::ValueIndexKey,
+        low: std::ops::Bound<&Value>,
+        high: std::ops::Bound<&Value>,
+        descending: bool,
+    ) -> StorageBackendResult<Option<Box<dyn uqa_storage::btree_index::OrderedIndexCursor>>> {
+        Ok(SQLiteBTreeIndexStore::new(self.conn.clone())
+            .ordered_range(table, field, low, high, descending)?)
+    }
+
     fn probe_btree_index_range(
         &self,
         table: &str,

@@ -161,7 +161,7 @@ fn source_names(
             column_aliases,
             ..
         } => aliased_source_names(
-            select_output_columns(body, context)?,
+            select_output_columns(body, None, context)?,
             alias.as_deref(),
             column_aliases,
             &control,
@@ -347,7 +347,7 @@ pub(super) fn cte_output_columns(
 ) -> Result<Columns, SQLError> {
     use crate::ast::CTEBody;
     let (table, qualifier, aliases, returning, from, ctes) = match body {
-        CTEBody::Query(query) => return select_output_columns(query, context),
+        CTEBody::Query(query) => return select_output_columns(query, None, context),
         CTEBody::Insert(plan) => (
             &plan.table,
             &plan.target_qualifier,
@@ -392,16 +392,24 @@ pub(super) fn cte_output_columns(
     source.insert_qualifier(qualifier, &columns, &control)?;
     source.insert_qualifier(&aliases.old, &columns, &control)?;
     source.insert_qualifier(&aliases.new, &columns, &control)?;
-    projection_output_columns(returning, &source, &control)
+    projection_output_columns(
+        returning,
+        Sources {
+            local: &source,
+            outer: None,
+        },
+        &context,
+    )
 }
-pub(super) fn select_output_columns(
+fn select_output_columns(
     select: &SelectStmt,
+    outer: Option<&Sources<'_>>,
     context: &RuleBindingContext<'_>,
 ) -> Result<Columns, SQLError> {
     let context = context.with_ctes(&select.with)?;
     let control = context.control();
     if let Some(left) = select.set_op.as_ref().and_then(|set| set.left.as_deref()) {
-        return select_output_columns(left, &context);
+        return select_output_columns(left, outer, &context);
     }
     if select.projections.is_empty() && !select.values.is_empty() {
         return value_columns(select.values.first().map_or(0, Vec::len), &control);
@@ -412,13 +420,36 @@ pub(super) fn select_output_columns(
         .map(|source| source_names(source, &context))
         .transpose()?
         .unwrap_or_else(|| RuleSourceNames::new(&control));
-    projection_output_columns(&select.projections, &source, &control)
+    projection_output_columns(
+        &select.projections,
+        Sources {
+            local: &source,
+            outer,
+        },
+        &context,
+    )
 }
+/// Local ranges shadow the same qualifier at an enclosing query level.
+/// Borrow parent columns while inferring names. Only the query binder has
+/// the complete namespace for validating a scalar subquery's width.
+struct Sources<'a> {
+    local: &'a RuleSourceNames,
+    outer: Option<&'a Self>,
+}
+impl Sources<'_> {
+    fn qualified(&self, qualifier: &str) -> Option<&Columns> {
+        self.local
+            .qualified(qualifier)
+            .or_else(|| self.outer?.qualified(qualifier))
+    }
+}
+
 fn projection_output_columns(
     projections: &[crate::ast::Projection],
-    source: &RuleSourceNames,
-    control: &ProductionControl<'_>,
+    source: Sources<'_>,
+    context: &RuleBindingContext<'_>,
 ) -> Result<Columns, SQLError> {
+    let control = &context.control();
     let mut columns = Columns::new(control);
     for projection in projections {
         control.check()?;
@@ -426,9 +457,21 @@ fn projection_output_columns(
             columns.push(alias, control)?;
             continue;
         }
+        if let Some(query) = crate::semantics::target_query(&projection.expr) {
+            let output = select_output_columns(query, Some(&source), context)?;
+            let label = match &output[..] {
+                [name] => name.as_str(),
+                _ => crate::semantics::UNNAMED_COLUMN,
+            };
+            columns.push(label, control)?;
+            continue;
+        }
         match &projection.expr {
             Expr::Star => {
-                columns.extend(source.columns.iter().map(|name| name.as_str()), control)?;
+                columns.extend(
+                    source.local.columns.iter().map(|name| name.as_str()),
+                    control,
+                )?;
             }
             Expr::QualifiedStar(qualifier) => {
                 if let Some(qualified) = source.qualified(qualifier) {
@@ -462,7 +505,7 @@ fn projection_output_columns(
                     control,
                 )?;
             }
-            _ => columns.push("?column?", control)?,
+            _ => columns.push(crate::semantics::UNNAMED_COLUMN, control)?,
         }
     }
     Ok(columns)

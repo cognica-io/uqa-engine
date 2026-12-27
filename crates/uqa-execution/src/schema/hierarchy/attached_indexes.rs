@@ -199,6 +199,7 @@ pub(super) fn validate_attached_indexes(
                     &PartitionedUniqueKey {
                         constraint_type: kind,
                         columns: &columns,
+                        order: &definition.column_order,
                         without_overlaps: index.key.is_some_and(|key| key.without_overlaps),
                     },
                     partition,

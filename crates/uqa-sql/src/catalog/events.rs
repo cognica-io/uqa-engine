@@ -95,6 +95,7 @@ impl uqa_core::memory::ObserveAllocations for StoredTrigger {
 #[derive(Debug, Clone)]
 pub struct ResolvedTrigger {
     pub trigger: StoredTrigger,
+    pub predicate: Option<TriggerPredicate>,
     pub cloned_to: Option<uqa_core::RelationIdentity>,
 }
 
@@ -182,6 +183,11 @@ impl StoredTrigger {
 
 pub type TriggerCatalog = EventCatalog<StoredTrigger>;
 pub type RuleCatalog = EventCatalog<StoredRule>;
+mod transition_rows;
+pub use transition_rows::TriggerInput;
+mod trigger_predicate;
+pub(crate) use transition_rows::EventPredicate;
+pub use trigger_predicate::{TriggerField, TriggerPredicate, TriggerReference};
 pub mod dependencies;
 pub mod renames;
 

@@ -241,12 +241,19 @@ impl uqa_sql::expr::enums::EnumLabelCatalog for CatalogEnumLabels<'_> {
             .operator_candidates(search, self.resolution, control)
     }
 
-    fn value_operator_procedure(
+    fn value_support_procedure(
         &self,
         oid: u32,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<uqa_core::memory::Produced<uqa_sql::ast::FunctionBinding>, uqa_sql::SQLError> {
         self.catalog.support_binding(oid, control)
+    }
+
+    fn value_routine_revision(&self, oid: u32) -> Result<Option<[u8; 16]>, uqa_sql::SQLError> {
+        Ok(self
+            .catalog
+            .sql_function_by_oid(oid)?
+            .and_then(|routine| routine.catalog_revision()))
     }
 
     fn value_cast(

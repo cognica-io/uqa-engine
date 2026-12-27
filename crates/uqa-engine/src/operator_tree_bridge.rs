@@ -11,6 +11,7 @@
 //! [`lower_where`] re-export and [`EngineDriver`] preserve existing Rust entry points.
 //! The driver enters the active statement and transaction before physical execution.
 
+use uqa_execution::operator_tree::query::RelationRetrievalPlanner;
 use uqa_execution::operator_tree::{OperatorOutput, OperatorTreeDriver};
 use uqa_execution::parallel::ParallelExecutor;
 use uqa_execution::ScalarExpr;
@@ -97,6 +98,15 @@ pub(crate) fn estimate_local_access(
     let Some(tree) = lower_relation_where(engine, table, where_expr, params)? else {
         return Ok(None);
     };
+    if let Some(probe) = engine.selected_equality(table, where_expr, &tree)? {
+        return uqa_planner::retrieval_planning::estimate_equality_access(
+            engine,
+            table,
+            &probe.field,
+            &probe.predicate,
+            probe.unique,
+        );
+    }
     estimate_operator_tree_access(engine, table, tree, true).map(Some)
 }
 

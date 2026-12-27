@@ -201,6 +201,33 @@ fn alter_keeps_valid_modifiers_and_named_type_identity() {
 }
 
 #[test]
+fn retained_identifiers_keep_catalog_lookup_and_declaration_semantics() {
+    let types = Types::default();
+    for (source, expected) in [
+        ("MiXeD", r#""mixed""#),
+        (r#""integer""#, r#""integer""#),
+        (r#""A.B""C""#, r#""A.B""C""#),
+        ("serial", r#""serial""#),
+        ("custom.serial", r#""custom"."serial""#),
+    ] {
+        let reference = ColumnType::Named(source.into());
+        assert_eq!(
+            resolve_alter_column_type(&types, &reference).unwrap(),
+            ColumnType::Text
+        );
+        assert_eq!(types.names.lock().unwrap().last().unwrap(), expected);
+    }
+    assert_eq!(
+        compile_retained_type_declaration("serial").unwrap(),
+        ColumnType::Integer
+    );
+    assert_eq!(
+        compile_retained_type_declaration("char").unwrap(),
+        ColumnType::Character(1)
+    );
+}
+
+#[test]
 fn alter_preserves_serial_and_existing_modifier_free_types() {
     for (declaration, expected, serial_array) in [
         ("integer", ColumnType::Integer, false),
@@ -226,4 +253,20 @@ fn alter_preserves_serial_and_existing_modifier_free_types() {
             declaration.starts_with("serial")
         );
     }
+}
+
+#[test]
+fn expression_type_modifiers_preserve_array_diagnostics_and_shape() {
+    let control = &ProductionControl::uncontrolled();
+    for name in ["pg_catalog.int4(7)[]", "pg_catalog.int4(7) [] []"] {
+        let error = ColumnType::from_expression_type_name_with_control(name, control).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42601"));
+        assert_eq!(
+            error.to_string(),
+            "type modifier is not allowed for type \"pg_catalog.int4[]\""
+        );
+    }
+    let name = "pg_catalog.varchar(3)[][]";
+    let ty = ColumnType::from_expression_type_name_with_control(name, control).unwrap();
+    assert_eq!(*ty, ColumnType::from_sql_name(name).unwrap());
 }

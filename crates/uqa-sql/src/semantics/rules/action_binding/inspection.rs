@@ -157,13 +157,13 @@ impl Inspector<'_> {
             | Expr::QualifiedColumn { .. }
             | Expr::Param(_)
             | Expr::InternalColumn(_)
-            | Expr::QualifiedStar(_)
-            | Expr::Position(_)
+            | Expr::QualifiedStar(_) => self.reference(expression, scope)?,
+            Expr::Position(_)
             | Expr::Default
             | Expr::Literal(_)
             | Expr::TypedLiteral { .. }
             | Expr::RetainedLiteral(_)
-            | Expr::Star => self.reference(expression, scope)?,
+            | Expr::Star => {}
             Expr::Func {
                 args,
                 order_by,
@@ -258,11 +258,6 @@ impl Inspector<'_> {
                     self.resolver.rewrite_qualified_whole_row(qualifier)?;
                 }
             }
-            Expr::Default
-            | Expr::Literal(_)
-            | Expr::TypedLiteral { .. }
-            | Expr::RetainedLiteral(_)
-            | Expr::Star => {}
             _ => unreachable!("rule reference reader received a compound expression"),
         }
         Ok(())

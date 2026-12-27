@@ -35,6 +35,7 @@ const TAG_INHERITED: u16 = 10;
 const TAG_PG_STADISTINCT: u16 = 11;
 const TAG_DISTRIBUTION_ROW_COUNT: u16 = 12;
 const TAG_LOCAL_STATS: u16 = 13;
+const TAG_CORRELATION: u16 = 14;
 
 fn invalid(message: &'static str) -> SQLError {
     SQLError::Routine {
@@ -61,6 +62,7 @@ fn field_count(stats: &ColumnStats, include_local: bool) -> u64 {
         + u64::from(stats.avg_width.is_some())
         + u64::from(stats.inherited.is_some())
         + u64::from(stats.pg_stadistinct.is_some())
+        + u64::from(stats.correlation.is_some())
         + u64::from(stats.distribution_row_count.is_some())
         + u64::from(include_local && stats.local_stats.is_some())
 }
@@ -78,19 +80,22 @@ enum DistStage {
     MCVFrequenciesItem(usize),
     Extensions,
     LocalStats,
+    Correlation,
 }
 
 struct Distribution<'a> {
     stats: &'a ColumnStats,
-    is_local: bool,
+    // A local population is the only nested record. Keep its enclosing
+    // distribution so that later parent tags resume after the child.
+    parent: Option<&'a ColumnStats>,
     stage: DistStage,
 }
 
 impl<'a> Distribution<'a> {
-    fn new(stats: &'a ColumnStats, is_local: bool) -> Self {
+    fn new(stats: &'a ColumnStats, parent: Option<&'a ColumnStats>) -> Self {
         Self {
             stats,
-            is_local,
+            parent,
             stage: DistStage::Header,
         }
     }
@@ -237,7 +242,7 @@ impl<'a, I: Iterator<Item = (&'a String, &'a ColumnStats)>> ColumnStatisticsImag
         let Some(dist) = &mut self.distribution else {
             return Ok(false);
         };
-        let (stats, is_local, stage) = (dist.stats, dist.is_local, dist.stage);
+        let (stats, is_local, stage) = (dist.stats, dist.parent.is_some(), dist.stage);
         match stage {
             DistStage::Header => {
                 dist.stage = DistStage::MinValue;
@@ -313,10 +318,23 @@ impl<'a, I: Iterator<Item = (&'a String, &'a ColumnStats)>> ColumnStatisticsImag
                 }
             }
             DistStage::LocalStats => {
-                self.distribution = (!is_local)
-                    .then_some(stats.local_stats.as_deref())
-                    .flatten()
-                    .map(|local| Distribution::new(local, true));
+                dist.stage = DistStage::Correlation;
+                if let Some(local) = stats.local_stats.as_deref().filter(|_| !is_local) {
+                    *dist = Distribution::new(local, Some(stats));
+                }
+            }
+            DistStage::Correlation => {
+                // The child finishes before the parent emits fields whose
+                // tags follow TAG_LOCAL_STATS. This field has its own chunk.
+                self.distribution = dist.parent.map(|stats| Distribution {
+                    stats,
+                    parent: None,
+                    stage: DistStage::Correlation,
+                });
+                if let Some(correlation) = stats.correlation {
+                    self.buf.put_f32(TAG_CORRELATION, false, correlation);
+                    return Ok(true);
+                }
             }
         }
         Ok(false)
@@ -337,7 +355,7 @@ impl<'a, I: Iterator<Item = (&'a String, &'a ColumnStats)>> ColumnStatisticsImag
             if let Some((name, stats)) = self.entries.next() {
                 self.buf.put_count(name.len() as u64);
                 self.name = name.as_bytes();
-                self.distribution = Some(Distribution::new(stats, false));
+                self.distribution = Some(Distribution::new(stats, None));
                 return Ok(true);
             }
             let Some((identity, index)) = self.indexes.as_mut().and_then(Iterator::next) else {

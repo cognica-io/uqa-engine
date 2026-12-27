@@ -157,7 +157,7 @@ pub(super) fn not_null_declarations(
                 }
             }
             DeclaredElement::NotNull(declaration) => declarations.push(declaration.clone()),
-            DeclaredElement::PrimaryKey { .. } | DeclaredElement::DeferrableKey => {
+            DeclaredElement::PrimaryKey { .. } => {
                 return Err(SQLError::Internal(
                     "foreign-table declaration retained an unsupported key".into(),
                 ));

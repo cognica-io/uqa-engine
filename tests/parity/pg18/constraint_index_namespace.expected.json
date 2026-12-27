@@ -1,0 +1,500 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA other",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "setup"
+    },
+    {
+      "sql": "CREATE TABLE t (id int, val text, d int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "public"
+    },
+    {
+      "sql": "CREATE TABLE other.t (id int, val text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "other"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX ix ON other.t(id)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "uniq"
+    },
+    {
+      "sql": "ALTER TABLE public.t ADD UNIQUE USING INDEX ix",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "index \"ix\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "first"
+    },
+    {
+      "sql": "CREATE INDEX ix ON public.t(id)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "part"
+    },
+    {
+      "sql": "ALTER TABLE other.t ADD UNIQUE USING INDEX ix",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "adopt"
+    },
+    {
+      "sql": "ALTER TABLE other.t RENAME CONSTRAINT ix TO u_new",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rename"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX mixed ON public.t(id, d DESC)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "up"
+    },
+    {
+      "sql": "ALTER TABLE t ADD CONSTRAINT mixed_k UNIQUE USING INDEX mixed",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42809",
+        "message": "index \"mixed\" column number 2 does not have default sorting behavior",
+        "detail": "Cannot create a primary key or unique constraint using such an index.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "new"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX pat ON t(val text_pattern_ops)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pattern"
+    },
+    {
+      "sql": "ALTER TABLE t ADD UNIQUE USING INDEX pat",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42809",
+        "message": "index \"pat\" column number 1 does not have default sorting behavior",
+        "detail": "Cannot create a primary key or unique constraint using such an index.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pat"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX coll ON t (val COLLATE \"C\")",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "col"
+    },
+    {
+      "sql": "ALTER TABLE t ADD UNIQUE USING INDEX coll",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42809",
+        "message": "index \"coll\" column number 1 does not have default sorting behavior",
+        "detail": "Cannot create a primary key or unique constraint using such an index.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "coll"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX \"With.Dot\" ON t (id ASC NULLS LAST) INCLUDE (val)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "typ"
+    },
+    {
+      "sql": "ALTER TABLE t ADD CONSTRAINT \"New.Key\" UNIQUE USING INDEX \"With.Dot\"",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "ALTER TABLE / ADD CONSTRAINT USING INDEX will rename index \"With.Dot\" to \"New.Key\"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "adopt2"
+    },
+    {
+      "sql": "SELECT c.conname::text, c.conkey::text, i.indnatts::int, i.indnkeyatts::int FROM pg_constraint c JOIN pg_index i ON i.indexrelid = c.conindid WHERE c.conrelid = 't'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "conname",
+            "conkey",
+            "indnatts",
+            "indnkeyatts"
+          ],
+          "type_oids": [
+            25,
+            25,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "New.Key",
+              "{1}",
+              "2",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cover"
+    },
+    {
+      "sql": "ALTER TABLE t ADD PRIMARY KEY USING INDEX \"New.Key\"",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "index \"New.Key\" is already associated with a constraint",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "dup"
+    },
+    {
+      "sql": "INSERT INTO t VALUES (NULL,'one')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ins"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX missing_val ON t(d)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "next"
+    },
+    {
+      "sql": "ALTER TABLE t ADD CONSTRAINT k2 PRIMARY KEY USING INDEX missing_val",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23502",
+        "message": "column \"d\" of relation \"t\" contains null values",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "ALTER TABLE / ADD CONSTRAINT USING INDEX will rename index \"missing_val\" to \"k2\"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "pn"
+    },
+    {
+      "sql": "TRUNCATE t",
+      "command_tags": [
+        "TRUNCATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "empty"
+    },
+    {
+      "sql": "ALTER TABLE t ADD CONSTRAINT ix PRIMARY KEY USING INDEX missing_val",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P07",
+        "message": "relation \"ix\" already exists",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "ALTER TABLE / ADD CONSTRAINT USING INDEX will rename index \"missing_val\" to \"ix\"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "conflict"
+    },
+    {
+      "sql": "ALTER TABLE t ADD PRIMARY KEY USING INDEX missing_val",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "finish"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX unq ON t(val)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pk2"
+    },
+    {
+      "sql": "ALTER TABLE t ADD CONSTRAINT next PRIMARY KEY USING INDEX unq",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P16",
+        "message": "multiple primary keys for table \"t\" are not allowed",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "ALTER TABLE / ADD CONSTRAINT USING INDEX will rename index \"unq\" to \"next\"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "err"
+    },
+    {
+      "sql": "SELECT conname::text FROM pg_constraint WHERE conrelid='t'::regclass ORDER BY conname",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "conname"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "New.Key"
+            ],
+            [
+              "missing_val"
+            ],
+            [
+              "t_d_not_null"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    }
+  ]
+}

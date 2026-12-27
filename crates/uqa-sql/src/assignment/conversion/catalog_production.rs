@@ -19,6 +19,17 @@ pub fn coerce_assignment_value_with_control(
     source: Option<&ColumnType>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
+    coerce_assignment_input(context, value, target, source.into(), control)
+}
+
+pub(crate) fn coerce_assignment_input(
+    context: &dyn AssignmentContext,
+    value: Produced<Value>,
+    target: &ColumnType,
+    input: crate::assignment::routines::AssignmentSource<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>, SQLError> {
+    let source = input.ty;
     control.check()?;
     let (value, memory) = value.into_parts();
     let value = control.finish(value, memory)?;
@@ -42,17 +53,15 @@ pub fn coerce_assignment_value_with_control(
             return Ok(value);
         }
     }
-    if let Some(source) = source {
-        if let Some(converted) = crate::expr::convert_declared(
-            context,
-            &value,
-            source,
-            target,
-            crate::ast::CastContext::Assignment,
-            control,
-        )? {
-            return Ok(converted);
-        }
+    if let Some(converted) = crate::expr::convert_declared(
+        context,
+        &value,
+        input,
+        target,
+        crate::ast::CastContext::Assignment,
+        control,
+    )? {
+        return Ok(converted);
     }
     let text = if target.is_character_string() {
         source

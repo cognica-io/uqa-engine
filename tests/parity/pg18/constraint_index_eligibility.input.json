@@ -1,0 +1,100 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "orders",
+      "sql": "CREATE TABLE orders(id integer, part integer, price int)"
+    },
+    {
+      "id": "other",
+      "sql": "CREATE TABLE other(id integer)"
+    },
+    {
+      "id": "missing",
+      "sql": "ALTER TABLE orders ADD UNIQUE USING INDEX missing"
+    },
+    {
+      "id": "wrong",
+      "sql": "ALTER TABLE orders ADD UNIQUE USING INDEX other"
+    },
+    {
+      "id": "plain",
+      "sql": "CREATE INDEX ordinary ON orders (id)"
+    },
+    {
+      "id": "nonunique",
+      "sql": "ALTER TABLE orders ADD UNIQUE USING INDEX ordinary"
+    },
+    {
+      "id": "otheridx",
+      "sql": "CREATE UNIQUE INDEX wrongtbl ON other(id)"
+    },
+    {
+      "id": "wrongtbl",
+      "sql": "ALTER TABLE orders ADD UNIQUE USING INDEX wrongtbl"
+    },
+    {
+      "id": "predicate",
+      "sql": "CREATE UNIQUE INDEX filtered ON orders(id) WHERE part > 0"
+    },
+    {
+      "id": "partial",
+      "sql": "ALTER TABLE orders ADD UNIQUE USING INDEX filtered"
+    },
+    {
+      "id": "exp",
+      "sql": "CREATE UNIQUE INDEX expression_key ON orders ((id + part))"
+    },
+    {
+      "id": "expr",
+      "sql": "ALTER TABLE orders ADD UNIQUE USING INDEX expression_key"
+    },
+    {
+      "id": "descending",
+      "sql": "CREATE UNIQUE INDEX rev ON orders(id DESC)"
+    },
+    {
+      "id": "order",
+      "sql": "ALTER TABLE orders ADD UNIQUE USING INDEX rev"
+    },
+    {
+      "id": "nonnull",
+      "sql": "CREATE UNIQUE INDEX notdistinct ON orders(id) NULLS NOT DISTINCT"
+    },
+    {
+      "id": "notpk",
+      "sql": "ALTER TABLE orders ADD PRIMARY KEY USING INDEX notdistinct"
+    },
+    {
+      "id": "usend",
+      "sql": "ALTER TABLE orders ADD UNIQUE USING INDEX notdistinct"
+    },
+    {
+      "id": "null",
+      "sql": "INSERT INTO orders VALUES(NULL,1,3)"
+    },
+    {
+      "id": "dupnull",
+      "sql": "INSERT INTO orders VALUES(NULL,1,4)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT r.relname::text AS tbl, i.relname::text AS idx, c.conname::text AS con, c.contype::text AS kind, k.indisunique AS unq, k.indisprimary AS pk, k.indnullsnotdistinct AS nnd,k.indnkeyatts AS nkey,k.indnatts AS nall, a.attnotnull AS nn FROM pg_index k JOIN pg_class i ON i.oid=k.indexrelid JOIN pg_class r ON r.oid=k.indrelid JOIN pg_attribute a ON a.attrelid=k.indrelid AND a.attname='id' LEFT JOIN pg_constraint c ON c.conindid=k.indexrelid AND c.conrelid=k.indrelid WHERE r.relname IN ('orders','other') ORDER BY 1,2"
+    },
+    {
+      "id": "pt",
+      "sql": "CREATE TABLE pieces(k integer) PARTITION BY RANGE(k)"
+    },
+    {
+      "id": "pt_index",
+      "sql": "CREATE UNIQUE INDEX part_index ON pieces(k)"
+    },
+    {
+      "id": "pt_key",
+      "sql": "ALTER TABLE pieces ADD UNIQUE USING INDEX part_index"
+    }
+  ]
+}

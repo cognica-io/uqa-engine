@@ -1,0 +1,80 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "s",
+      "sql": "CREATE SCHEMA s"
+    },
+    {
+      "id": "t",
+      "sql": "CREATE TABLE s.t(n int)"
+    },
+    {
+      "id": "t2",
+      "sql": "CREATE TABLE public.t(n int)"
+    },
+    {
+      "id": "t3",
+      "sql": "CREATE TABLE log(n int)"
+    },
+    {
+      "id": "fn",
+      "sql": "CREATE FUNCTION update_other() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ALTER TABLE public.t ADD COLUMN b int; RETURN NEW; END $$"
+    },
+    {
+      "id": "trigger",
+      "sql": "CREATE TRIGGER other BEFORE INSERT ON s.t FOR EACH ROW EXECUTE FUNCTION update_other()"
+    },
+    {
+      "id": "ok",
+      "sql": "INSERT INTO s.t VALUES(3)"
+    },
+    {
+      "id": "columns",
+      "sql": "SELECT * FROM public.t"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP TRIGGER other ON s.t"
+    },
+    {
+      "id": "cascade",
+      "sql": "CREATE FUNCTION first() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO log VALUES(1); RETURN NEW; END $$"
+    },
+    {
+      "id": "second",
+      "sql": "CREATE FUNCTION second() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ALTER TABLE s.t ADD COLUMN b int; RETURN NEW; END $$"
+    },
+    {
+      "id": "a",
+      "sql": "CREATE TRIGGER a BEFORE INSERT ON s.t FOR EACH ROW EXECUTE FUNCTION first()"
+    },
+    {
+      "id": "b",
+      "sql": "CREATE TRIGGER b BEFORE INSERT ON log FOR EACH ROW EXECUTE FUNCTION second()"
+    },
+    {
+      "id": "outer",
+      "sql": "INSERT INTO s.t VALUES(2)"
+    },
+    {
+      "id": "restore",
+      "sql": "SELECT * FROM s.t"
+    },
+    {
+      "id": "inner",
+      "sql": "SELECT * FROM log"
+    },
+    {
+      "id": "alter",
+      "sql": "ALTER TABLE s.t ADD COLUMN b int"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT * FROM s.t"
+    }
+  ]
+}

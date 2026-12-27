@@ -1,0 +1,140 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "mix0",
+      "sql": "CREATE TABLE unique_rows (a int CONSTRAINT ua UNIQUE NULLS NOT DISTINCT DEFERRABLE INITIALLY DEFERRED, b int, CONSTRAINT ub UNIQUE(b) DEFERRABLE INITIALLY IMMEDIATE)"
+    },
+    {
+      "id": "mix1",
+      "sql": "INSERT INTO unique_rows VALUES(NULL,1),(2,2)"
+    },
+    {
+      "id": "mix2",
+      "sql": "UPDATE unique_rows SET b=3-b"
+    },
+    {
+      "id": "mix3",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "mix4",
+      "sql": "INSERT INTO unique_rows VALUES(NULL,3)"
+    },
+    {
+      "id": "mix5",
+      "sql": "SET CONSTRAINTS ua IMMEDIATE"
+    },
+    {
+      "id": "mix6",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "mix7",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "mix8",
+      "sql": "INSERT INTO unique_rows VALUES(NULL,4)"
+    },
+    {
+      "id": "mix9",
+      "sql": "UPDATE unique_rows SET a=5 WHERE b=4"
+    },
+    {
+      "id": "mix10",
+      "sql": "SET CONSTRAINTS ua IMMEDIATE"
+    },
+    {
+      "id": "mix11",
+      "sql": "INSERT INTO unique_rows VALUES(NULL,6)"
+    },
+    {
+      "id": "mix12",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "mix13",
+      "sql": "INSERT INTO unique_rows VALUES(NULL,7) ON CONFLICT DO NOTHING"
+    },
+    {
+      "id": "mix14",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "mix15",
+      "sql": "SET CONSTRAINTS ALL DEFERRED"
+    },
+    {
+      "id": "mix16",
+      "sql": "INSERT INTO unique_rows VALUES(NULL,2)"
+    },
+    {
+      "id": "mix17",
+      "sql": "DELETE FROM unique_rows WHERE a IS NULL AND b=2"
+    },
+    {
+      "id": "mix18",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "mix19",
+      "sql": "SELECT a,b FROM unique_rows ORDER BY 2,1"
+    },
+    {
+      "id": "reopen",
+      "sql": "CREATE TABLE recheck(id int primary key, k int constraint uk unique deferrable initially deferred)"
+    },
+    {
+      "id": "mix21",
+      "sql": "INSERT INTO recheck VALUES(1,10),(2,20)"
+    },
+    {
+      "id": "mix22",
+      "sql": "INSERT INTO recheck VALUES (1,20) ON CONFLICT(id) DO UPDATE SET k=excluded.k"
+    },
+    {
+      "id": "mix23",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "mix24",
+      "sql": "INSERT INTO recheck VALUES (1,20) ON CONFLICT(id) DO UPDATE SET k=excluded.k"
+    },
+    {
+      "id": "mix25",
+      "sql": "UPDATE recheck SET k=10 WHERE id=2"
+    },
+    {
+      "id": "mix26",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "mix27",
+      "sql": "SELECT id,k FROM recheck ORDER BY 1"
+    },
+    {
+      "id": "mix28",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "mix29",
+      "sql": "INSERT INTO recheck VALUES(3,10)"
+    },
+    {
+      "id": "mix30",
+      "sql": "ALTER TABLE recheck DROP CONSTRAINT uk"
+    },
+    {
+      "id": "mix31",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "mix32",
+      "sql": "SELECT id,k FROM recheck ORDER BY 1"
+    }
+  ]
+}

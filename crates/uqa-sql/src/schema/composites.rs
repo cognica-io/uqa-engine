@@ -135,35 +135,18 @@ fn prepare_attribute(
 /// `MaxHeapAttributeNumber`.
 pub const MAX_ATTRIBUTES: usize = 1600;
 
-/// Whether values of a type carry a collation.
-#[must_use]
-pub fn type_is_collatable(ty: &ColumnType) -> bool {
-    crate::catalog::work::inline(type_is_collatable_from(
-        ty,
-        &uqa_core::memory::ProductionControl::uncontrolled(),
-        &mut (),
-    ))
-    .expect("ordinary type collation inspection cannot be cancelled")
-}
-
+pub use uqa_sql_types::schema::composites::type_is_collatable;
 pub(crate) async fn type_is_collatable_from<W: crate::plan::ScalarInputWork>(
-    mut ty: &ColumnType,
+    ty: &ColumnType,
     control: &uqa_core::memory::ProductionControl<'_>,
     work: &mut W,
 ) -> Result<bool, W::Error> {
-    loop {
-        control.check()?;
-        work.checkpoint().await?;
-        control.check()?;
-        match ty {
-            ColumnType::Domain { base, .. } | ColumnType::Array(base) => ty = base,
-            _ => break,
-        }
-    }
-    // Only resolved scalar types have pg_type metadata. Arrays and domains
-    // follow their element or base type through the traversal above.
-    Ok(!matches!(ty, ColumnType::Named(_))
-        && crate::catalog::type_metadata::pg_type_collation_oid(ty) != 0)
+    uqa_sql_types::schema::composites::type_is_collatable_from(
+        ty,
+        control,
+        &mut work.column_type_work(),
+    )
+    .await
 }
 
 pub use crate::catalog::collations::builtin_collation_oid;

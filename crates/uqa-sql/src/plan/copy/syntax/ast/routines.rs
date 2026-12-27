@@ -88,7 +88,7 @@ impl SyntaxCopy for crate::ast::CreateFunction {
     }
 }
 
-observe_syntax!(struct crate::ast::CreateFunction {
+uqa_sql_types::observe_syntax!(struct crate::ast::CreateFunction {
     object_id, catalog_revision, catalog_oid, name, or_replace, is_procedure,
     params, returns, return_type_reference, return_written_type, language, body,
     body_origin, sql_body_form, creation_search_path, volatility, strict, owner,
@@ -105,7 +105,12 @@ syntax_struct!(observe crate::ast::DropFunctionStmt {
     items
 });
 
-syntax_enum!(observe crate::catalog::extensions::TypeFunction { Input, Output, Receive, Send });
+syntax_enum!(crate::catalog::extensions::TypeFunction {
+    Input,
+    Output,
+    Receive,
+    Send
+});
 syntax_struct!(observe crate::ast::BoundTypeFunction { contract, export, operation });
 syntax_struct!(observe crate::ast::ExternalFunction { module, symbol, binding });
 syntax_enum!(observe crate::ast::FunctionBody {

@@ -1,0 +1,24 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "setup",
+      "sql": "CREATE TABLE dictionary_words(id integer PRIMARY KEY, source text COLLATE \"unicode\")"
+    },
+    {
+      "id": "seed",
+      "sql": "INSERT INTO dictionary_words VALUES (0,'\u0e44\u0e17\u0e22\u0e46\u0e46istanbul'), (1,'\u0e44\u0e17\u0e22\u0e46istanbul'), (2,'\u0ea5\u0eb2\u0ea7\u0ec6istanbul'), (3,'\u1781\u17d2\u1798\u17c2\u179a\u17d7istanbul'), (4,'\u1019\u103c\u1014\u103a\u1019\u102c\ua9e6istanbul'), (5,'\u0e44\u0e17\u0e22\u0e46\u0e46ijssel'), (6,'\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30ab\u30bf\u30ab\u30ca\u30fc_istanbul'), (7,'\u0e44\u0e17\u0e22\u0e46\u0e44\u0e17\u0e22\u0e46\u0e46xyz'), (8,'\ud842\udfb7\u30fc_abc'), (9,'\u0e44\u0e17\u0e22\u0e2f\u0e46abc'), (10,'\u0e44\u0e17\u0e22\u0e46\u0e46\u03b1\u0392\u03b3'), (11,'\u0e01\u0e46\u0e46abc')"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW dictionary_titles AS SELECT id, initcap(source) AS title, initcap(source COLLATE \"tr-x-icu\") AS turkish, initcap(source COLLATE \"nl-x-icu\") AS dutch, initcap(source COLLATE \"th-x-icu\") AS thai, initcap(source COLLATE \"ja-x-icu\") AS japanese, initcap(source COLLATE \"pg_unicode_fast\") AS builtin, initcap(source COLLATE \"C\") AS ascii_title FROM dictionary_words"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM dictionary_titles ORDER BY id"
+    }
+  ]
+}

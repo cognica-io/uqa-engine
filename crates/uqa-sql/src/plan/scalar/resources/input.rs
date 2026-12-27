@@ -32,6 +32,10 @@ pub(crate) trait Work: Send {
         ty: &ColumnType,
         control: &ProductionControl<'_>,
     ) -> impl Future<Output = Result<Produced<ColumnType>, Self::Error>> + Send;
+    fn column_type_work(&mut self) -> impl crate::ast::ColumnTypeInputWork<Error = Self::Error> {
+        TypeWork(self)
+    }
+
     fn type_name(
         &mut self,
         ty: &ColumnType,

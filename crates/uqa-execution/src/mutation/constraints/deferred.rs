@@ -7,9 +7,8 @@
 //! Validate deferred references against the rows visible at the transaction boundary.
 use super::{
     dml_storage_error, find_exact_foreign_key_parent, foreign_key_comparison_types,
-    foreign_key_lookup_values, foreign_key_parent_index, foreign_key_relation_name,
-    foreign_key_values, period_foreign_key_is_covered, ConstraintContext, ForeignKey,
-    ForeignKeyComparison, SQLError, Value,
+    foreign_key_lookup_values, foreign_key_parent_index, foreign_key_values,
+    period_foreign_key_is_covered, ConstraintContext, ForeignKey, ForeignKeyComparison, SQLError,
 };
 
 struct DeferredForeignKeyValidation {
@@ -20,24 +19,12 @@ struct DeferredForeignKeyValidation {
     cross_type_parent_keys: Option<super::parent_keys::ParentKeys>,
 }
 
-pub fn validate_deferred_foreign_key_checks(
+pub fn validate_deferred_constraint_checks(
     context: ConstraintContext<'_>,
-    checks: &[crate::mutation::deferred::DeferredForeignKeyCheck],
-    targets: Option<&std::collections::BTreeSet<uqa_sql::catalog::constraints::ConstraintIdentity>>,
+    checks: &[crate::mutation::deferred::DeferredConstraintCheck],
 ) -> Result<(), SQLError> {
     let mut validation_by_constraint = std::collections::BTreeMap::new();
     for check in checks {
-        let selected = targets.is_none_or(|targets| {
-            targets.iter().any(|target| {
-                uqa_sql::catalog::constraints::constraint_identities_match(
-                    target,
-                    &check.constraint,
-                )
-            })
-        });
-        if !selected {
-            continue;
-        }
         let Some(row) = check.row else {
             continue;
         };
@@ -46,6 +33,19 @@ pub fn validate_deferred_foreign_key_checks(
             .lock_manager()
             .table_name(row.table)
             .to_string();
+        if check.kind == crate::mutation::deferred::DeferredCheckKind::Unique {
+            super::keys::recheck_key(
+                context,
+                &table,
+                row.doc_id,
+                check
+                    .constraint
+                    .object_id
+                    .ok_or_else(|| SQLError::Internal("deferred key lost its identity".into()))?,
+                false,
+            )?;
+            continue;
+        }
         let cache_key = (check.constraint.clone(), table.clone());
         if !validation_by_constraint.contains_key(&cache_key) {
             let validation = prepare_deferred_foreign_key(context, &table, &check.constraint)?;
@@ -124,14 +124,13 @@ pub fn validate_deferred_foreign_key_checks(
 /// `ri_ReportViolation` for a deferred check: a check that a change to a referenced row fired reports the referenced side with the key it still references, as `PostgreSQL`'s deferred `NO ACTION` triggers do, and a referencing row's check the key missing from the referenced table.
 fn deferred_violation(
     context: ConstraintContext<'_>,
-    check: &crate::mutation::deferred::DeferredForeignKeyCheck,
+    check: &crate::mutation::deferred::DeferredConstraintCheck,
     validation: &DeferredForeignKeyValidation,
     table: &str,
     document: &uqa_storage::document_store::Document,
 ) -> Result<SQLError, SQLError> {
     let foreign_key = &validation.foreign_key;
     if let Some(values) = &check.referenced_values {
-        let referencing = &check.constraint.relation.name;
         let key = super::foreign_key_key(
             context,
             &check.firing_relation.qualified_name(),
@@ -140,46 +139,21 @@ fn deferred_violation(
             &foreign_key.ref_columns,
             values,
         )?;
-        return Ok(SQLError::Diagnostic {
-            sqlstate: "23503".into(),
-            message: format!(
-                "update or delete on table \"{}\" violates foreign key constraint \"{}\" on table \"{referencing}\"",
-                check.firing_relation.name, validation.constraint_name
-            ),
-            detail: Some(match key {
-                Some(key) => format!("{key} is still referenced from table \"{referencing}\"."),
-                None => format!("Key is still referenced from table \"{referencing}\"."),
-            }),
-            hint: None,
-        });
+        return Ok(super::referenced_key_error(
+            &check.firing_relation.name,
+            &check.constraint.relation,
+            &validation.constraint_name,
+            key,
+            false,
+        ));
     }
-    let values = foreign_key
-        .local_columns
-        .iter()
-        .map(|column| document.get(column).cloned().unwrap_or(Value::Null))
-        .collect::<Vec<_>>();
-    let referenced = foreign_key_relation_name(&foreign_key.ref_table);
-    let key = super::foreign_key_key(
+    super::referencing_row_violation(
         context,
         table,
-        &foreign_key.local_columns,
-        table,
-        &foreign_key.local_columns,
-        &values,
-    )?;
-    Ok(SQLError::Diagnostic {
-        sqlstate: "23503".into(),
-        message: format!(
-            "insert or update on table \"{}\" violates foreign key constraint \"{}\"",
-            foreign_key_relation_name(table),
-            validation.constraint_name
-        ),
-        detail: Some(match key {
-            Some(key) => format!("{key} is not present in table \"{referenced}\"."),
-            None => format!("Key is not present in table \"{referenced}\"."),
-        }),
-        hint: None,
-    })
+        &validation.constraint_name,
+        foreign_key,
+        document,
+    )
 }
 
 fn prepare_deferred_foreign_key(

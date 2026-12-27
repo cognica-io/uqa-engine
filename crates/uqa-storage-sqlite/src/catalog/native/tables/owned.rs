@@ -18,7 +18,17 @@ impl NativeSnapshot {
         &self,
         name: &str,
         identity: [u8; 16],
+        generation: [u8; 16],
     ) -> Result<()> {
+        let owner = NativeRecordOwner::Object {
+            identity,
+            generation,
+        };
+        if self.contains_row(Family::RetiredHeaps, owner, &[])? {
+            return Err(SQLiteError::StorageBackend(
+                "cannot bind a retired native heap".into(),
+            ));
+        }
         self.visit_rows(
             Family::TableOwners,
             Some(NativeRecordOwner::Database(self.database)),
@@ -70,6 +80,21 @@ impl NativeSnapshot {
         to: NativeRecordOwner,
         name: &str,
     ) -> Result<()> {
+        self.replace_table_data(batch, from, to, name, super::HeapContents::Preserve)
+    }
+
+    pub(super) fn replace_table_data(
+        &self,
+        batch: &mut dyn KeyValueBatch,
+        from: NativeRecordOwner,
+        to: NativeRecordOwner,
+        name: &str,
+        contents: super::HeapContents,
+    ) -> Result<()> {
+        let discard = contents == super::HeapContents::Discard;
+        if discard {
+            self.retire_heap(batch, from)?;
+        }
         self.reset_occurrence_rows(batch, from)?;
         self.fence_vector_definitions(batch, from, None)?;
         if from != to {
@@ -108,6 +133,9 @@ impl NativeSnapshot {
             else {
                 continue;
             };
+            if discard && family.heap_payload() {
+                continue;
+            }
             self.visit_rows(family, Some(from), &[], |row| {
                 if family == Family::Documents {
                     let id = row[1].as_i64().map_err(|_| {
@@ -121,6 +149,8 @@ impl NativeSnapshot {
                 updated[column] = text(name);
                 self.put_row(batch, family, to, &updated)
             })?;
+            // These are declarations, including the occurrence format fenced
+            // above. Supersede that fence even when the old format was committed.
             if from != to {
                 self.delete_prefix(batch, family, from, &[])?;
             }

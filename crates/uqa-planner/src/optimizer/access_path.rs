@@ -52,6 +52,9 @@ fn root_score_retrieval(expression: &ScalarExpr) -> bool {
 pub use uqa_sql::semantics::contains_retrieval;
 
 fn operator_compatible(expression: &ScalarExpr) -> bool {
+    if let Some(operand) = uqa_sql::semantics::parameter_membership_operand(expression) {
+        return scalar_operand(operand);
+    }
     if let Some(membership) = uqa_sql::semantics::membership_operands(expression) {
         return scalar_operand(membership.value)
             && membership.items.iter().all(|item| match item {

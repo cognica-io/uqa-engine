@@ -293,17 +293,6 @@ pub fn run_table_update<S: Clone + Send + Sync + 'static>(
                 context.query.source.relational.runtime,
             )?;
             let cancel = context.query.source.relational.runtime.cancellation_token();
-            // A non-volatile predicate can still use the accelerated candidate set. A VOLATILE predicate must stay in the row loop because PostgreSQL exposes each preceding logical rewrite before qualifying the next candidate.
-            let predicate_is_volatile = stmt.predicate.as_ref().is_some_and(|predicate| {
-                uqa_sql::semantics::volatility::expr_contains_volatile_function(
-                    context.query.source.volatility,
-                    predicate,
-                )
-            });
-            let preselected = !policies.filters_target()
-                && !has_runtime_scope
-                && stmt.predicate.is_some()
-                && !predicate_is_volatile;
             // Retrieval leaves must retain the command's input even if an earlier callback changes a later candidate. Scalar callbacks still run against the ordinary expression scope.
             let retrieval_snapshot = stmt
                 .predicate
@@ -319,36 +308,19 @@ pub fn run_table_update<S: Clone + Send + Sync + 'static>(
                 .transpose()?;
             let qualification =
                 crate::mutation::qualification::RowQualification::new(retrieval_snapshot);
-            let mut candidates = crate::mutation::candidate_ids::CandidateIds::new(
-                context.mutation.rules.rules.memory.work_mem_bytes()?,
-                cancel.clone(),
-            );
-            for (table_index, table) in target_tables.iter().enumerate() {
-                if preselected {
-                    let filter = stmt.predicate.as_ref().ok_or_else(|| {
-                        SQLError::Internal("UPDATE preselection is missing its predicate".into())
-                    })?;
-                    crate::query::block::where_filter::visit_where_doc_ids(
-                        &read_context.query.source,
-                        table,
-                        &stmt.target_qualifier,
-                        filter,
-                        params,
-                        ctes,
-                        &mut |doc_id| candidates.push(table_index, doc_id),
-                    )?;
-                } else {
-                    let tables = read_context.query.source.scans.tables;
-                    let source = tables.table(table)?;
-                    let changes = tables.command_overlay_changes(table)?.unwrap_or_default();
-                    candidates.capture_table(
-                        table_index,
-                        source.read_documents().as_ref(),
-                        &changes,
-                    )?;
-                }
+            let (candidates, _) = crate::mutation::candidate_ids::TargetSelection {
+                tables: &target_tables,
+                qualifier: &stmt.target_qualifier,
+                predicate: stmt.predicate.as_ref(),
+                params,
+                joined: None,
+                filters_target: policies.filters_target(),
             }
-            let candidates = candidates.finish()?;
+            .capture(
+                &read_context.query.source,
+                ctes,
+                context.mutation.rules.rules.memory.work_mem_bytes()?,
+            )?;
             let snapshot_ctes = ctes.returning_statement_snapshot_scope_with_control(&control)?;
             let overlay = MutationOverlayScope::new(context.mutation.state);
             let action_schema = prepared_mutation_action_schema();

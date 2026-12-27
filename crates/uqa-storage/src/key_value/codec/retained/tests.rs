@@ -50,6 +50,52 @@ fn located_records_preserve_the_address_and_reject_truncated_or_invalid_location
     }
 }
 
+#[test]
+fn heap_only_successors_keep_their_index_root_in_complete_and_projected_reads() {
+    use crate::document_store::TupleScan;
+    use crate::key_value::{
+        codec::{decode_stored_document_slots, document_location},
+        DOCUMENT_VALUE_V4_PREFIX,
+    };
+    use crate::TupleLocation;
+
+    let location = TupleLocation::new(2, 17).unwrap();
+    let metadata = DocumentMetadata::with_tuple_xmin(4)
+        .with_tuple_location(location)
+        .with_index_root_offset(3)
+        .unwrap();
+    let source =
+        StoredDocument::with_metadata(Document::from([("x".into(), Value::Int(33))]), metadata);
+    let mut bytes = encode_stored_document_value(&source).unwrap();
+    assert!(bytes.starts_with(DOCUMENT_VALUE_V4_PREFIX));
+    assert_eq!(parity(&bytes).unwrap().metadata(), metadata);
+    let control = StorageReadControl::with_limit(1 << 20);
+    assert_eq!(
+        decode_stored_document_slots(&bytes, &["x"], &control)
+            .unwrap()
+            .get(0),
+        Some(&Value::Int(33))
+    );
+    assert_eq!(
+        document_location(&bytes, TupleScan::Heap).unwrap(),
+        Some(location)
+    );
+    assert_eq!(
+        document_location(&bytes, TupleScan::Index).unwrap(),
+        TupleLocation::new(2, 3)
+    );
+    let start = DOCUMENT_VALUE_V4_PREFIX.len();
+    for length in start..start + 8 {
+        assert!(document_location(&bytes[..length], TupleScan::Index).is_err());
+    }
+    for root in [0u16, location.offset(), u16::MAX] {
+        bytes[start..start + 2].copy_from_slice(&root.to_le_bytes());
+        assert!(parity(&bytes).is_none());
+        assert!(document_location(&bytes, TupleScan::Heap).is_err());
+        assert!(decode_stored_document_slots(&bytes, &[], &control).is_err());
+    }
+}
+
 fn parity(bytes: &[u8]) -> Option<RetainedStoredDocument> {
     let expected = decode_stored_document_value(bytes);
     let control = StorageReadControl::with_limit(8 * 1024 * 1024);

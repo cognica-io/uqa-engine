@@ -31,6 +31,10 @@ impl<'a> JoinStatistics<'a> {
         Ok(Self { parent, names })
     }
 
+    fn shadows(&self, name: &str) -> bool {
+        uqa_sql::semantics::cte_reference_name(name).is_some_and(|name| self.names.contains(&name))
+    }
+
     pub(super) fn selected(&self) -> &dyn SourceStatistics {
         if self.names.is_empty() {
             self.parent
@@ -62,10 +66,19 @@ impl SourceStatistics for JoinStatistics<'_> {
     ) -> Option<LocalAccessEstimate> {
         self.parent.local_access_estimate(name, predicate)
     }
+    fn heap_estimate(
+        &self,
+        name: &str,
+        current: u64,
+        field: &str,
+    ) -> Result<Option<crate::cardinality::HeapEstimate>, SQLError> {
+        if self.shadows(name) {
+            return Ok(None);
+        }
+        self.parent.heap_estimate(name, current, field)
+    }
     fn lookup_column(&self, name: &str, field: &str) -> Option<LookupColumn> {
-        if uqa_sql::semantics::cte_reference_name(name)
-            .is_some_and(|name| self.names.contains(&name))
-        {
+        if self.shadows(name) {
             return None;
         }
         self.parent.lookup_column(name, field)

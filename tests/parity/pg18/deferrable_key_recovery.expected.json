@@ -1,0 +1,597 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE one (id int PRIMARY KEY NOT DEFERRABLE INITIALLY DEFERRED)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "constraint declared INITIALLY DEFERRED must be DEFERRABLE",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "m0"
+    },
+    {
+      "sql": "CREATE TABLE two (v int UNIQUE DEFERRABLE NOT DEFERRABLE)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "multiple DEFERRABLE/NOT DEFERRABLE clauses not allowed",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "m1"
+    },
+    {
+      "sql": "CREATE TABLE three (v int UNIQUE INITIALLY IMMEDIATE INITIALLY DEFERRED)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "multiple INITIALLY IMMEDIATE/DEFERRED clauses not allowed",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "m2"
+    },
+    {
+      "sql": "CREATE TABLE one(v int, UNIQUE(v) NOT DEFERRABLE INITIALLY DEFERRED)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "constraint declared INITIALLY DEFERRED must be DEFERRABLE",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "m3"
+    },
+    {
+      "sql": "CREATE TABLE s (a int, b int, CONSTRAINT sk PRIMARY KEY(a) DEFERRABLE INITIALLY DEFERRED)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "m4"
+    },
+    {
+      "sql": "INSERT INTO s VALUES (2,20),(1,10)",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "m5"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "m6"
+    },
+    {
+      "sql": "INSERT INTO s VALUES(1,30)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "m7"
+    },
+    {
+      "sql": "UPDATE s SET a=4 WHERE b=30",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "m8"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "m9"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "m10"
+    },
+    {
+      "sql": "INSERT INTO s VALUES (1,40)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "m11"
+    },
+    {
+      "sql": "DELETE FROM s WHERE b=40",
+      "command_tags": [
+        "DELETE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "m12"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "m13"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "m14"
+    },
+    {
+      "sql": "INSERT INTO s VALUES(1,50)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "m15"
+    },
+    {
+      "sql": "SAVEPOINT n",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "m16"
+    },
+    {
+      "sql": "DELETE FROM s WHERE b=50",
+      "command_tags": [
+        "DELETE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "m17"
+    },
+    {
+      "sql": "SET CONSTRAINTS sk IMMEDIATE",
+      "command_tags": [
+        "SET CONSTRAINTS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "m18"
+    },
+    {
+      "sql": "ROLLBACK TO n",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "m19"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "duplicate key value violates unique constraint \"sk\"",
+        "detail": "Key (a)=(1) already exists.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "m20"
+    },
+    {
+      "sql": "SELECT a,b FROM s ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "10"
+            ],
+            [
+              "2",
+              "20"
+            ],
+            [
+              "4",
+              "30"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "m22"
+    },
+    {
+      "sql": "INSERT INTO s VALUES(1,60)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "m23"
+    },
+    {
+      "sql": "ALTER TABLE s RENAME CONSTRAINT sk TO sk2",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "m24"
+    },
+    {
+      "sql": "SET CONSTRAINTS sk2 IMMEDIATE",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "duplicate key value violates unique constraint \"sk2\"",
+        "detail": "Key (a)=(1) already exists.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "m25"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "m26"
+    },
+    {
+      "sql": "INSERT INTO s VALUES (1,80) ON CONFLICT ON CONSTRAINT sk DO UPDATE SET b=excluded.b",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "ON CONFLICT does not support deferrable unique constraints/exclusion constraints as arbiters",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "m27"
+    },
+    {
+      "sql": "INSERT INTO s SELECT 1,58 WHERE FALSE ON CONFLICT(a) DO NOTHING",
+      "command_tags": [
+        "INSERT 0 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "m28"
+    },
+    {
+      "sql": "CREATE TABLE f (v int REFERENCES s(a))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "cannot use a deferrable unique constraint for referenced table \"s\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "m29"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX usable ON s(a)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "m30"
+    },
+    {
+      "sql": "CREATE TABLE allowed (v int REFERENCES s(a))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "m31"
+    },
+    {
+      "sql": "CREATE TABLE implicit (v int REFERENCES s)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "cannot use a deferrable primary key for referenced table \"s\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "m32"
+    },
+    {
+      "sql": "SELECT a,b FROM s ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "10"
+            ],
+            [
+              "2",
+              "20"
+            ],
+            [
+              "4",
+              "30"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "m33"
+    },
+    {
+      "sql": "INSERT INTO s VALUES(NULL,88)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23502",
+        "message": "null value in column \"a\" of relation \"s\" violates not-null constraint",
+        "detail": "Failing row contains (null, 88).",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "m34"
+    }
+  ]
+}

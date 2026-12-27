@@ -111,6 +111,36 @@ class StagedDependencyTests(unittest.TestCase):
             manifest.read_text() + section + 'driver-alias = { package = "storage-driver", path = "../driver" }\n'
         )
 
+    def test_standalone_feature_resolution_uses_the_staged_consumer(self) -> None:
+        # SQL can enable the optional engine, but a standalone consumer must not pull it in.
+        self.add_engine_dependency()
+        sql = self.root / "sql/Cargo.toml"
+        sql.write_text(sql.read_text().replace('path = "../engine"', 'path = "../engine", optional = true'))
+        consumer = self.root / "client"
+        (consumer / "src").mkdir(parents=True)
+        (consumer / "src/lib.rs").touch()
+        workspace = self.root / "Cargo.toml"
+        workspace.write_text(workspace.read_text().replace('"core",', '"client", "core",'))
+        manifest = consumer / "Cargo.toml"
+        manifest.write_text(
+            '[package]\nname = "client"\nversion = "0.1.0"\nedition = "2021"\n'
+            '[dependencies]\napi = { package = "uqa-sql", path = "../sql" }\n'
+            '[dev-dependencies]\nuqa-engine = { path = "../engine" }\n'
+        )
+        self.policy["runtime_workspace_dependencies"]["client"] = ["uqa-sql"]
+        self.policy["runtime_workspace_dependencies"]["uqa-sql"].append("uqa-engine")
+        self.policy["transitive_dependency_boundaries"]["uqa-sql"].append("uqa-engine")
+        self.policy["standalone_workspace_dependencies"] = {"client": ["uqa-core", "uqa-sql"]}
+        self.write_policy()
+        self.stage()
+        manifest.write_text(manifest.read_text().replace('path = "../sql"', 'path = "../sql", features = ["uqa-engine"]'))
+        staged = self.check_index()
+        self.assertEqual(staged.returncode, 0, staged.stderr)
+        self.stage()
+        result = self.check_index()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Standalone build of client unexpectedly includes uqa-engine", result.stderr)
+
     def test_valid_index_can_be_committed(self) -> None:
         result = self.command("git", "commit", "-m", "Validate crate ownership")
         self.assertIn("Workspace dependency policy OK", result.stdout + result.stderr)

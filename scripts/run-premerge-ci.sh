@@ -141,6 +141,7 @@ while IFS= read -r path; do
     docs/manual/* | \
     .github/scripts/* | \
     .github/actions/setup-nextest/* | \
+    .github/actions/setup-sccache/* | \
     .config/nextest.toml | \
     .github/workflows/ci.yml | \
     .github/workflows/workspace-tests.yml | \

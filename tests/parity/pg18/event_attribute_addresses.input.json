@@ -1,0 +1,72 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "booked",
+      "sql": "CREATE TABLE booked(id integer PRIMARY KEY, val int);"
+    },
+    {
+      "id": "log",
+      "sql": "CREATE TABLE action_rows(kind text, entity int);"
+    },
+    {
+      "id": "handler",
+      "sql": "CREATE FUNCTION log_change() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;"
+    },
+    {
+      "id": "field",
+      "sql": "CREATE TRIGGER field_trigger AFTER UPDATE ON booked FOR EACH ROW WHEN (OLD.xmin IS NOT NULL AND NEW.ctid IS NOT NULL AND NEW.id > 0) EXECUTE FUNCTION log_change()"
+    },
+    {
+      "id": "whole",
+      "sql": "CREATE TRIGGER whole_trigger AFTER UPDATE ON booked FOR EACH ROW WHEN (OLD IS DISTINCT FROM NEW) EXECUTE FUNCTION log_change()"
+    },
+    {
+      "id": "rule",
+      "sql": "CREATE RULE before_update AS ON UPDATE TO booked WHERE OLD.xmin = NEW.xmin DO ALSO INSERT INTO action_rows SELECT 'update', NEW.id WHERE OLD.ctid = NEW.ctid;"
+    },
+    {
+      "id": "assign",
+      "sql": "CREATE RULE before_insert AS ON INSERT TO booked DO ALSO INSERT INTO action_rows SELECT 'insert', NEW.id WHERE NEW.xmin IS NULL;"
+    },
+    {
+      "id": "deleted",
+      "sql": "CREATE RULE before_delete AS ON DELETE TO booked WHERE OLD.tableoid IS NOT NULL DO ALSO INSERT INTO action_rows SELECT 'delete', OLD.id WHERE OLD.xmax IS NOT NULL;"
+    },
+    {
+      "id": "tr_dep",
+      "sql": "SELECT t.tgname::text AS event_name,d.refobjsubid::integer AS att FROM pg_depend d JOIN pg_trigger t ON t.oid=d.objid AND d.classid='pg_trigger'::regclass WHERE d.refclassid='pg_class'::regclass AND d.refobjid='booked'::regclass ORDER BY 1,2"
+    },
+    {
+      "id": "rule_dep",
+      "sql": "SELECT r.rulename::text AS event_name,d.refobjsubid::integer AS att FROM pg_depend d JOIN pg_rewrite r ON r.oid=d.objid AND d.classid='pg_rewrite'::regclass WHERE d.refclassid='pg_class'::regclass AND d.refobjid='booked'::regclass ORDER BY 1,2"
+    },
+    {
+      "id": "ins",
+      "sql": "INSERT INTO booked VALUES (1,10),(2,20);"
+    },
+    {
+      "id": "add",
+      "sql": "ALTER TABLE booked ADD COLUMN extra int DEFAULT 4"
+    },
+    {
+      "id": "upd",
+      "sql": "UPDATE booked AS t SET val=11 WHERE t.id=1"
+    },
+    {
+      "id": "drop",
+      "sql": "ALTER TABLE booked DROP COLUMN extra"
+    },
+    {
+      "id": "reopen",
+      "sql": "DELETE FROM booked AS gone WHERE gone.id=2"
+    },
+    {
+      "id": "results",
+      "sql": "SELECT kind,entity FROM action_rows ORDER BY 1,2"
+    }
+  ]
+}

@@ -196,7 +196,7 @@ fn deferred_function_first_pull_admits_result_names(
     }
     if from == ROUTINE {
         assert!(baseline > cold);
-        engine.invalidate_prepared_analysis();
+        engine.discard_session_plans();
     }
     assert_eq!(memory.used(), cold);
 }

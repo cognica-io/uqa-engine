@@ -18,6 +18,8 @@ mod foreign_tables;
 mod instead_of;
 #[path = "sql_triggers/partitions.rs"]
 mod partitions;
+#[path = "sql_triggers/predicates.rs"]
+mod predicates;
 #[path = "sql_triggers/privileges.rs"]
 mod privileges;
 #[path = "sql_triggers/review_regressions.rs"]

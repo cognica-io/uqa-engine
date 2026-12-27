@@ -174,6 +174,8 @@ macro_rules! input_fields {
                         score_limit_pushdown: $read!(self.flag())?,
                     }),
                     2 => Ok(AccessPathPlan::Hybrid),
+                    3 => Ok(AccessPathPlan::Sequential),
+                    4 => Ok(AccessPathPlan::Bitmap),
                     _ => Err(invalid("query access path")),
                 }
             }

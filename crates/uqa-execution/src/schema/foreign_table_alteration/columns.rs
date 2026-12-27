@@ -18,9 +18,7 @@ pub(super) fn drop_columns(
 ) -> Result<(), SQLError> {
     let deletion = context.deletion.catalog_removal_context();
     let name = relation.qualified_name();
-    deletion
-        .events
-        .ensure_no_pending_trigger_events(&name, "ALTER TABLE")?;
+    deletion.events.check_relation_use(&name, "ALTER TABLE")?;
     for action in actions {
         let table = context
             .catalog
@@ -62,7 +60,7 @@ pub(super) fn drop_constraints(
     let deletion = context.deletion.catalog_removal_context();
     deletion
         .events
-        .ensure_no_pending_trigger_events(&relation.qualified_name(), "ALTER TABLE")?;
+        .check_relation_use(&relation.qualified_name(), "ALTER TABLE")?;
     for action in actions {
         perform_deletion(
             &deletion,

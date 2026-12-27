@@ -50,6 +50,11 @@ pub trait AnalyzeCatalog {
     fn all_tables(&self) -> Vec<AnalyzeTarget>;
     fn current_target(&self, object_id: [u8; 16]) -> Option<AnalyzeTarget>;
     fn descendants(&self, name: &str) -> Result<Vec<AnalyzeTarget>, SQLError>;
+
+    /// Catalogs with inheritance supply the direct parents for ordering implicit relation locks. Flat catalogs have no dependencies.
+    fn inheritance_parents(&self, _relation: &uqa_core::RelationIdentity) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 pub trait AnalyzeNotices {
@@ -207,6 +212,25 @@ pub(super) fn lock_identity(
     Ok(None)
 }
 
+/// Keep the sampling order independent of the lock order. Multiple inheritance paths may visit one member more than once.
+fn descendant_lock_order<'a>(
+    context: &AnalyzeContext<'_>,
+    parent_name: &str,
+    members: &'a [AnalyzeTarget],
+) -> Result<Vec<&'a AnalyzeTarget>, SQLError> {
+    let mut selected = std::collections::BTreeMap::new();
+    for member in members.iter().filter(|member| member.name != parent_name) {
+        let relation = uqa_core::RelationIdentity::from_legacy_name(&member.name)
+            .map_err(SQLError::Internal)?;
+        selected.insert(relation, member);
+    }
+    let targets = selected.keys().cloned().collect();
+    let ordered = crate::catalog::hierarchy::relation_lock_order(&targets, |identity| {
+        context.catalog.inheritance_parents(identity)
+    })?;
+    Ok(ordered.iter().map(|identity| selected[identity]).collect())
+}
+
 /// Lock every descendant currently in `parent_name`'s hierarchy under `ACCESS SHARE`,
 /// retrying enumeration if a child is renamed or dropped between enumeration and locking.
 pub fn lock_descendants(
@@ -217,10 +241,7 @@ pub fn lock_descendants(
     loop {
         let mut settled = true;
         let members = context.catalog.descendants(parent_name)?;
-        for member in &members {
-            if member.name == parent_name {
-                continue;
-            }
+        for member in descendant_lock_order(context, parent_name, &members)? {
             let key = (member.name.clone(), member.object_id);
             if locked.contains(&key) {
                 continue;

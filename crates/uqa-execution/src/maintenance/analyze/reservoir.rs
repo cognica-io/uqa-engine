@@ -16,11 +16,10 @@ use uqa_sql::SQLError;
 use uqa_storage::{DocumentStore, StorageBackendResult};
 
 const SAMPLE_ROWS: usize = 4_096;
-const ID_BATCH: usize = 512;
 
 pub struct ReservoirSample<'a> {
     pub stores: ProductionVec<'a, Arc<dyn DocumentStore>>,
-    selected: ProductionVec<'a, (usize, DocId)>,
+    selected: ProductionVec<'a, (usize, u64, DocId)>,
     pub population: u64,
 }
 
@@ -32,18 +31,21 @@ impl ReservoirSample<'_> {
         self.selected.is_empty()
     }
 
-    /// Return the selected IDs in the order needed by the provider's projected reader.
+    /// Return the selected IDs in original heap order within this relation.
     pub fn relation_ids(&self, index: usize) -> impl Iterator<Item = DocId> + '_ {
-        let start = self.selected.partition_point(|&(member, _)| member < index);
+        let start = self
+            .selected
+            .partition_point(|&(member, _, _)| member < index);
         self.selected[start..]
             .iter()
-            .take_while(move |&&(member, _)| member == index)
-            .map(|&(_, id)| id)
+            .take_while(move |&&(member, _, _)| member == index)
+            .map(|&(_, _, id)| id)
     }
 }
 
 pub fn sample_relations<'resource, 'source>(
     sources: impl IntoIterator<Item = StorageBackendResult<AnalyzeSource<'source>>>,
+    bytes: usize,
     control: ProductionControl<'resource>,
     cancellation: &CancellationToken,
 ) -> Result<ReservoirSample<'resource>, SQLError> {
@@ -56,13 +58,13 @@ pub fn sample_relations<'resource, 'source>(
             uqa_sql::catalog::errors::storage_error("ANALYZE reservoir source", &error)
         })?;
         let member = stores.len();
-        source.visit_id_batches(ID_BATCH, cancellation, control, |ids| {
+        source.visit_heap_batches(bytes, cancellation, control, |ids| {
             for &id in ids {
                 population = population
                     .checked_add(1)
                     .ok_or_else(|| SQLError::Internal("ANALYZE population exceeds u64".into()))?;
                 if selected.len() < SAMPLE_ROWS {
-                    selected.push_copy((member, id))?;
+                    selected.push_copy((member, population, id))?;
                     continue;
                 }
                 random ^= random << 13;
@@ -70,7 +72,7 @@ pub fn sample_relations<'resource, 'source>(
                 random ^= random << 17;
                 let position = random % population;
                 if position < SAMPLE_ROWS as u64 {
-                    selected.as_mut_slice()[position as usize] = (member, id);
+                    selected.as_mut_slice()[position as usize] = (member, population, id);
                 }
             }
             Ok(())

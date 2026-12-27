@@ -55,7 +55,9 @@ impl<'a> ProductionControl<'a> {
         Self {
             budget: Some(budget),
             original: Some(original),
-            invoking: Some(invoking),
+            // Clones share both cancellation and deferral state. Retain and
+            // poll each independent signal once per production checkpoint.
+            invoking: (!original.shares_signal(invoking)).then_some(invoking),
         }
     }
 
@@ -92,7 +94,7 @@ impl<'a> ProductionControl<'a> {
             &ordinary
         };
         match (self.original, self.invoking) {
-            (Some(owner), Some(caller)) if !owner.shares_signal(caller) => {
+            (Some(owner), Some(caller)) => {
                 decode_image(reader, memory, owner, async |mut input| {
                     input.with_scope(memory, caller, create).await
                 })
@@ -102,6 +104,7 @@ impl<'a> ProductionControl<'a> {
         }
     }
 
+    #[inline]
     pub fn check_cancellation(&self) -> Result<(), crate::QueryCancelled> {
         if let Some(original) = self.original {
             original.check()?;
@@ -112,6 +115,7 @@ impl<'a> ProductionControl<'a> {
         Ok(())
     }
 
+    #[inline]
     pub fn check(&self) -> Result<(), ValueRetentionError> {
         self.check_cancellation().map_err(Into::into)
     }
@@ -146,6 +150,7 @@ impl<'a> ProductionControl<'a> {
         }
     }
 
+    #[inline]
     fn verify_finish(&self, memory: Option<&MemoryReservation>) -> Result<(), ValueRetentionError> {
         self.assert_owner(memory);
         self.check()?;
@@ -207,8 +212,14 @@ impl<'a> ProductionControl<'a> {
     pub fn copy_text(&self, text: &str) -> Result<Produced<String>, ValueRetentionError> {
         self.check()?;
         let mut output = ProductionString::new(*self);
-        output.reserve(text.len())?;
-        output.push_str(text)?;
+        // The chunk writer admits its own destination. Preallocate only
+        // when multiple chunks would otherwise grow the same buffer.
+        if text.len() <= ProductionString::CHUNK_BYTES {
+            output.push_str_chunk(text)?;
+        } else {
+            output.reserve(text.len())?;
+            output.push_str(text)?;
+        }
         output.finish()
     }
 

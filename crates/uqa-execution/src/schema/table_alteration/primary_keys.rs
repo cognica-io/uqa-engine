@@ -62,6 +62,7 @@ pub(super) fn prepare<S: Clone + 'static>(
         required.push(name.clone());
     }
     let mut action = AlterTableAction::AddKeyConstraint {
+        using_index: None,
         constraint: key.clone(),
     };
     locking::prepare_table_alter_action(

@@ -238,7 +238,17 @@ fn omitted_foreign_key_columns_infer_primary_keys_and_check_types() {
         &engine,
         "CREATE TABLE duplicate_ref_child (tenant_id INTEGER, id INTEGER, FOREIGN KEY (tenant_id, id) REFERENCES composite_parent(tenant_id, tenant_id))",
         "42830",
-        "there is no unique constraint matching given keys",
+        "foreign key referenced-columns list must not contain duplicates",
+    );
+    error(
+        &engine,
+        "CREATE TABLE missing_ref_child (tenant_id INTEGER REFERENCES composite_parent(tenant_id))",
+        "42830",
+        "there is no unique constraint matching given keys for referenced table \"composite_parent\"",
+    );
+    exec(
+        &engine,
+        "CREATE TABLE reversed_ref_child (tenant_id INTEGER, id INTEGER, FOREIGN KEY (id, tenant_id) REFERENCES composite_parent(id, tenant_id))",
     );
 
     exec(

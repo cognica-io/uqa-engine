@@ -18,7 +18,6 @@ use crate::catalog::{
     index::stored::input::{ColumnKeys, StoredColumnKey},
     work::compare_text,
 };
-use crate::schema::inheritance::foreign_keys::attachment::same_columns;
 use uqa_core::memory::MapKeyInput;
 
 pub(super) struct Reference<'a> {
@@ -240,7 +239,7 @@ impl<'a> Catalog<'a> {
                 .catalog_identity
                 .is_some_and(|id| id.object_id == owner)
                 && candidate.without_overlaps
-                && same_columns(&candidate.columns, key.columns, input).await?
+                && input.same_columns(&candidate.columns, key.columns).await?
             {
                 return Ok(());
             }

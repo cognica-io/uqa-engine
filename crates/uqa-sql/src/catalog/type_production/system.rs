@@ -83,8 +83,8 @@ fn domains() -> impl Iterator<Item = Domain> {
     })
     .chain(
         [
-            ("label_id", ColumnType::Integer),
-            ("label_kind", ColumnType::InternalChar),
+            (super::super::LABEL_ID, ColumnType::Integer),
+            (super::super::LABEL_KIND, ColumnType::InternalChar),
         ]
         .into_iter()
         .map(|(name, base)| Domain {

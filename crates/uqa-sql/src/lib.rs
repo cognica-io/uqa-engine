@@ -28,25 +28,25 @@
 )]
 
 pub mod ast;
-mod async_sql_engine;
 pub mod binding;
 pub mod catalog;
 pub mod compiler;
+pub use compiler::ExpressionTypeName;
 mod construction;
 pub mod copy;
-pub mod error;
+pub use uqa_sql_types::error;
 pub mod explain;
 pub mod expr;
 pub mod fts_query;
 pub mod ir;
-mod lexical;
+use uqa_sql_types::lexical;
 pub mod notice;
 pub mod params;
 pub mod parser;
 pub mod plan;
 pub mod plpgsql;
 pub mod postgres_sort;
-mod production;
+use uqa_sql_types::production;
 pub mod registry;
 pub mod render;
 pub mod result;
@@ -62,7 +62,6 @@ pub mod type_resolution;
 pub mod xml;
 
 pub use ast::{ColumnType, Statement};
-pub use async_sql_engine::AsyncSQLEngine;
 pub use compiler::{
     compile, parse_regobject_name, parse_regobject_name_with_control,
     parse_regoperator_signature_with_control, parse_regprocedure_name,
@@ -79,12 +78,13 @@ pub use notice::{NoticeLevel, SQLNotice};
 pub use params::SQLParam;
 pub use result::{ResultRow, SQLResult, SQLResultKind};
 pub use sql_batch_error::SQLBatchError;
+pub use uqa_sql_types::AsyncSQLEngine;
 
 pub use ir::{
     scalar_call_argument, scalar_call_arguments, ScalarExpr, ScalarFrameBound, ScalarOrder,
     ScalarWindowFrame, ScalarWindowSpec, SubqueryId,
 };
-pub use schema::{ColumnIdentity, RowSchema};
+pub use schema::{ColumnIdentity, RowSchema, SetColumnCollation};
 
 pub use type_resolution::*;
 pub use uqa_core::RelationIdentity;

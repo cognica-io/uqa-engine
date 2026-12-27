@@ -139,6 +139,21 @@ impl DocumentStore for ReadOnlySnapshot<dyn DocumentStore> {
         self.0.get_stored_many(doc_ids)
     }
 
+    fn visible_tuple_location(
+        &self,
+        id: DocId,
+        scan: crate::document_store::TupleScan,
+    ) -> StorageBackendResult<Option<crate::TupleLocation>> {
+        if let Some(control) = &self.2 {
+            control.check()?;
+        }
+        self.0.visible_tuple_location(id, scan)
+    }
+
+    fn ids_follow_tuple_order(&self) -> bool {
+        self.0.ids_follow_tuple_order()
+    }
+
     fn get_metadata(&self, doc_id: DocId) -> StorageBackendResult<Option<DocumentMetadata>> {
         self.0.get_metadata(doc_id)
     }

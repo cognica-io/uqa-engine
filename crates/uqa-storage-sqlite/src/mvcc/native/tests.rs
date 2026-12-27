@@ -286,7 +286,7 @@ fn native_record_fixture_pins_family_and_owner_encoding_and_checks_the_row_key()
     assert_eq!(identity.family(), NativeRecordFamily::Documents);
     assert_eq!(record.row(), &*encode_row(&row, &control).unwrap());
     let mut normalized = row.to_vec();
-    normalized.extend([ValueRef::Null, ValueRef::Null]);
+    normalized.resize(identity.family().layout().columns.len(), ValueRef::Null);
     assert_eq!(&*decoded, normalized);
     assert_eq!(
         NativeRecord::encode(
@@ -323,6 +323,28 @@ fn native_record_fixture_pins_family_and_owner_encoding_and_checks_the_row_key()
         let (_, decoded) = decode_record(record.key(), record.row(), &control).unwrap();
         assert_eq!(&*decoded, normalized);
     }
+    let root = normalized.last_mut().unwrap();
+    *root = ValueRef::Integer(2);
+    let record = NativeRecord::encode(
+        NativeRecordFamily::Documents,
+        owner(),
+        &normalized,
+        &control,
+    )
+    .unwrap();
+    let (_, decoded) = decode_record(record.key(), record.row(), &control).unwrap();
+    assert_eq!(&*decoded, normalized);
+    for offset in [0, 13, 14] {
+        *normalized.last_mut().unwrap() = ValueRef::Integer(offset);
+        assert!(NativeRecord::encode(
+            NativeRecordFamily::Documents,
+            owner(),
+            &normalized,
+            &control
+        )
+        .is_err());
+    }
+    *normalized.last_mut().unwrap() = ValueRef::Null;
     for command in [-1, i64::from(u32::MAX) + 1] {
         normalized[5] = ValueRef::Integer(command);
         assert!(NativeRecord::encode(
@@ -333,32 +355,27 @@ fn native_record_fixture_pins_family_and_owner_encoding_and_checks_the_row_key()
         )
         .is_err());
     }
+    check_document_key(&record, row, &control);
+}
+
+fn check_document_key(
+    record: &NativeRecord,
+    mut row: [ValueRef<'_>; 4],
+    control: &StorageReadControl,
+) {
     for length in 0..record.key().len() {
-        assert!(decode_record(&record.key()[..length], record.row(), &control).is_err());
+        assert!(decode_record(&record.key()[..length], record.row(), control).is_err());
     }
     let mut wrong_key = record.key().to_vec();
     *wrong_key.last_mut().unwrap() += 1;
-    assert!(decode_record(&wrong_key, record.row(), &control).is_err());
+    assert!(decode_record(&wrong_key, record.row(), control).is_err());
     let mut trailing_key = record.key().to_vec();
     trailing_key.push(0);
-    assert!(decode_record(&trailing_key, record.row(), &control).is_err());
-    let mut wrong_type = row;
-    wrong_type[1] = ValueRef::Text(b"17");
-    assert!(NativeRecord::encode(
-        NativeRecordFamily::Documents,
-        owner(),
-        &wrong_type,
-        &control
-    )
-    .is_err());
-    wrong_type[1] = ValueRef::Null;
-    assert!(NativeRecord::encode(
-        NativeRecordFamily::Documents,
-        owner(),
-        &wrong_type,
-        &control
-    )
-    .is_err());
+    assert!(decode_record(&trailing_key, record.row(), control).is_err());
+    row[1] = ValueRef::Text(b"17");
+    assert!(NativeRecord::encode(NativeRecordFamily::Documents, owner(), &row, control).is_err());
+    row[1] = ValueRef::Null;
+    assert!(NativeRecord::encode(NativeRecordFamily::Documents, owner(), &row, control).is_err());
 }
 
 #[test]

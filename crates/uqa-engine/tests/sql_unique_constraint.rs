@@ -520,6 +520,9 @@ fn insert_select_without_a_target_list_maps_values_by_target_position() {
     assert!(!document.contains_key("source_payload"));
 }
 
+#[path = "sql_unique_constraint/build_order.rs"]
+mod build_order;
+
 #[path = "sql_unique_constraint/indexes.rs"]
 mod indexes;
 

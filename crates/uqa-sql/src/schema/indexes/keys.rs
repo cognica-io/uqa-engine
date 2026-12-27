@@ -189,27 +189,19 @@ fn finish_index_keys(
                 types.push(column.ty.clone());
             }
             IndexKey::Expression(expression) => {
-                let clause = crate::catalog::collations::expression::ast_clause(expression)?
-                    .map(|clause| {
-                        crate::catalog::collations::expression::select(
-                            clause.name,
-                            clause.oid,
-                            analyzed.as_ref(),
-                            Some(context.catalog),
-                        )
-                    })
-                    .transpose()?;
-                while crate::catalog::collations::expression::discard_ast_clause(expression)? {}
+                let ty = analyzed.as_ref().expect("analyzed index expression");
+                let clause = crate::catalog::collations::expression::take_key_collation(
+                    expression,
+                    context.catalog,
+                    |_| Ok(ty),
+                )?;
                 let natural = super::plan_index_expression(
                     context.catalog,
                     &statement.table,
                     expression,
                     false,
                 )?;
-                let ty = analyzed
-                    .as_ref()
-                    .expect("analyzed index expression")
-                    .clone();
+                let ty = ty.clone();
                 let selected = super::index_key_collation(
                     context.catalog,
                     Some(&ty),

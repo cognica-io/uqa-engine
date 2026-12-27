@@ -6,6 +6,7 @@
 
 //! Column lineage owns each name, ordered node and output buffer independently.
 
+use crate::schema::columns::SystemAttribute;
 use crate::SQLError;
 use uqa_core::memory::{
     MemoryReservation, OwnedMap, OwnedSet, Produced, ProductionControl, ProductionVec,
@@ -30,6 +31,7 @@ pub(super) type Named<T> = OwnedMap<Produced<String>, T>;
 pub(super) struct BaseColumn {
     pub table: Produced<String>,
     pub column: Produced<String>,
+    pub attribute: Option<SystemAttribute>,
 }
 
 pub(super) fn require(
@@ -38,16 +40,26 @@ pub(super) fn require(
     column: &str,
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
+    require_source(required, table, column, None, control)
+}
+
+fn require_source(
+    required: &mut Required,
+    table: &str,
+    column: &str,
+    attribute: Option<SystemAttribute>,
+    control: &ProductionControl<'_>,
+) -> Result<(), SQLError> {
     control.check()?;
-    if !required
-        .columns
-        .contains_by(|key| (table, column).cmp(&(key.table.as_str(), key.column.as_str())))
-    {
+    if !required.columns.contains_by(|key| {
+        (table, column, attribute).cmp(&(key.table.as_str(), key.column.as_str(), key.attribute))
+    }) {
         insert_set(
             &mut required.columns,
             BaseColumn {
                 table: control.copy_text(table)?,
                 column: control.copy_text(column)?,
+                attribute,
             },
             control,
         )?;
@@ -125,7 +137,13 @@ pub(super) fn extend_required(
 ) -> Result<(), SQLError> {
     output.reads_target |= input.reads_target;
     for column in &input.columns {
-        require(output, &column.table, &column.column, control)?;
+        require_source(
+            output,
+            &column.table,
+            &column.column,
+            column.attribute,
+            control,
+        )?;
     }
     Ok(())
 }
@@ -234,17 +252,19 @@ impl SourceLineage {
         column: &str,
         required: &mut Required,
         control: &ProductionControl<'_>,
-    ) -> Result<(), SQLError> {
+    ) -> Result<bool, SQLError> {
+        let mut found = false;
         if let Some(columns) = self.qualifiers.get(qualifier) {
             for output in columns
                 .iter()
                 .filter(|output| output.name.as_str() == column)
             {
+                found = true;
                 required.reads_target |= self.mutation_target;
                 extend_required(required, &output.sources, control)?;
             }
         }
-        Ok(())
+        Ok(found)
     }
     pub fn require_all(
         &self,
@@ -273,27 +293,27 @@ impl SourceLineage {
     }
     pub fn require_unqualified_system(
         &self,
-        column: &str,
+        attribute: SystemAttribute,
         required: &mut Required,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         for table in self.system_qualifiers.values().flatten() {
             required.reads_target |= self.mutation_target;
-            require(required, table, column, control)?;
+            require_source(required, table, attribute.name(), Some(attribute), control)?;
         }
         Ok(())
     }
     pub fn require_qualified_system(
         &self,
         qualifier: &str,
-        column: &str,
+        attribute: SystemAttribute,
         required: &mut Required,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         if let Some(tables) = self.system_qualifiers.get(qualifier) {
             for table in tables {
                 required.reads_target |= self.mutation_target;
-                require(required, table, column, control)?;
+                require_source(required, table, attribute.name(), Some(attribute), control)?;
             }
         }
         Ok(())

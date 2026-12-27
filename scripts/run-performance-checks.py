@@ -153,7 +153,23 @@ def binary_identity(suite: dict, build: dict) -> dict:
             "build_script": build.get("build-script-info", {}).get(package)}
 
 
-def build_in_place(directory: pathlib.Path, source: list[str]) -> tuple[pathlib.Path, dict]:
+def check_workspace_commands(build: dict) -> None:
+    """Let macOS complete first-launch checks before nextest starts per-test clocks."""
+    target = pathlib.Path(build["target-directory"]).resolve(strict=True)
+    commands = set()
+    for helpers in build["non-test-binaries"].values():
+        for helper in helpers:
+            if helper["kind"] == "bin-exe":
+                executable = (target / helper["path"]).resolve(strict=True)
+                executable.relative_to(target)
+                commands.add(executable)
+    for executable in sorted(commands):
+        print(f"Checking workspace command {executable.name} --help", flush=True)
+        if not capture(str(executable), "--help"):
+            raise ValueError(f"{executable} returned empty help output")
+
+
+def build_in_place(directory: pathlib.Path, source: list[str], *, check_commands: bool = False) -> tuple[pathlib.Path, dict]:
     """Freeze the worker's actual executables before starting any bounded test listing."""
     directory.mkdir(parents=True, exist_ok=True)
     metadata = directory / "binaries-metadata.json"
@@ -161,6 +177,8 @@ def build_in_place(directory: pathlib.Path, source: list[str]) -> tuple[pathlib.
     listing_json = capture("cargo", "nextest", "list", "--list-type", "binaries-only",
                            "--message-format", "json", *source)
     listing = json.loads(listing_json)
+    if check_commands:
+        check_workspace_commands(listing["rust-build-meta"])
     metadata.write_text(listing_json, encoding="utf-8")
     return metadata, listing
 
@@ -173,7 +191,8 @@ def record_workspace(directory: pathlib.Path) -> None:
     workspace_junit.unlink(missing_ok=True)
     junit = ROOT / "target/nextest/ci/junit.xml"
     junit.unlink(missing_ok=True)
-    metadata, listing = build_in_place(directory, ["--workspace", "--locked"])
+    metadata = directory / "binaries-metadata.json"
+    listing = json.loads(metadata.read_text(encoding="utf-8"))
     build = listing["rust-build-meta"]
     binaries = {key: binary_identity(suite, build) for key, suite in listing["rust-binaries"].items()}
     try:
@@ -456,9 +475,13 @@ def main() -> int:
     mode.add_argument("--build-claim-fixture", action="store_true", help="compile the claim example with the archive's package features and test profile")
     mode.add_argument("--archive-file", type=pathlib.Path, help="verify and run an already compiled nextest archive")
     mode.add_argument("--built-in-place", action="store_true", help="verify tests already built in this checkout with a bounded discovery step")
-    mode.add_argument("--record-workspace", type=pathlib.Path, help="run the whole workspace and record its executable identities and results")
+    mode.add_argument("--prepare-workspace", type=pathlib.Path, help="check command startup and retain the exact workspace binaries for nextest")
+    mode.add_argument("--record-workspace", type=pathlib.Path, help="run the prepared workspace and record its executable identities and results")
     mode.add_argument("--workspace-results", type=pathlib.Path, help="verify the inventory on the same worker after a successful workspace run")
     args = parser.parse_args()
+    if args.prepare_workspace is not None:
+        build_in_place(args.prepare_workspace, ["--workspace", "--locked"], check_commands=True)
+        return 0
     if args.record_workspace is not None:
         record_workspace(args.record_workspace)
         return 0

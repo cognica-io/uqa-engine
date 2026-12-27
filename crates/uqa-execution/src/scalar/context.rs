@@ -61,6 +61,20 @@ impl<'a> ScalarEvalContext<'a> {
         }
     }
 
+    /// A lateral source supplies the same outer input to ordinary expressions
+    /// and to positional reads inside their subqueries.
+    pub(crate) fn from_outer_row(
+        row: Option<&'a crate::OwnedPhysicalRow>,
+        params: &'a [SQLParam],
+    ) -> Self {
+        match row {
+            Some(row) => {
+                Self::from_row_lookup(row, params).with_physical_outer_row(&row.schema, &row.row)
+            }
+            None => Self::new(None, params),
+        }
+    }
+
     #[must_use]
     pub fn with_function_hook(mut self, hook: &'a dyn EngineHook) -> Self {
         self.function_hook = Some(hook);

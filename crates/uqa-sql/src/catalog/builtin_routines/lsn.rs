@@ -9,7 +9,7 @@
 use super::{strict_scalar as routine, BuiltinRoutineCatalogEntry};
 use crate::{
     ast::ExpressionPseudoType,
-    catalog::{operators::OperandType, type_metadata::PgTypeRoutineOids},
+    catalog::{operators::OperandType, type_metadata::INTERNAL_OID},
 };
 
 const LSN: i64 = OperandType::LogSequenceNumber as i64;
@@ -19,9 +19,9 @@ const INT8: i64 = OperandType::Int8 as i64;
 const CSTRING: i64 = ExpressionPseudoType::CString as i64;
 
 pub(crate) const INPUT: BuiltinRoutineCatalogEntry =
-    routine(3229, "pg_lsn_in", &[CSTRING], LSN, "i", false);
+    routine(LSN_IO.input, "pg_lsn_in", &[CSTRING], LSN, "i", false);
 pub(crate) const OUTPUT: BuiltinRoutineCatalogEntry =
-    routine(3230, "pg_lsn_out", &[LSN], CSTRING, "i", false);
+    routine(LSN_IO.output, "pg_lsn_out", &[LSN], CSTRING, "i", false);
 pub(crate) const LESS: BuiltinRoutineCatalogEntry =
     routine(3231, "pg_lsn_lt", &[LSN, LSN], BOOL, "i", true);
 pub(crate) const LESS_EQUAL: BuiltinRoutineCatalogEntry =
@@ -36,9 +36,16 @@ pub(crate) const NOT_EQUAL: BuiltinRoutineCatalogEntry =
     routine(3236, "pg_lsn_ne", &[LSN, LSN], BOOL, "i", true);
 pub(crate) const DIFFERENCE: BuiltinRoutineCatalogEntry =
     routine(3237, "pg_lsn_mi", &[LSN, LSN], NUMERIC, "i", false);
-const RECEIVE: BuiltinRoutineCatalogEntry = routine(3238, "pg_lsn_recv", &[2281], LSN, "i", false);
+const RECEIVE: BuiltinRoutineCatalogEntry = routine(
+    LSN_IO.receive,
+    "pg_lsn_recv",
+    &[INTERNAL_OID],
+    LSN,
+    "i",
+    false,
+);
 pub(crate) const SEND: BuiltinRoutineCatalogEntry = routine(
-    3239,
+    LSN_IO.send,
     "pg_lsn_send",
     &[LSN],
     OperandType::Bytea as i64,
@@ -80,8 +87,7 @@ pub(crate) const FROM_NUMERIC: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalo
     ..routine(6103, "pg_lsn", &[NUMERIC], LSN, "i", false)
 };
 
-pub(crate) const IO: PgTypeRoutineOids =
-    PgTypeRoutineOids::new(INPUT.oid, OUTPUT.oid, RECEIVE.oid, SEND.oid);
+use crate::catalog::type_metadata::LSN_IO;
 pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     INPUT,
     OUTPUT,

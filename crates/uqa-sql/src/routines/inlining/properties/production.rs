@@ -26,7 +26,7 @@ pub(in crate::routines::inlining) fn can_duplicate_with_control(
         control,
     )?;
     Ok(!properties.subquery
-        && properties.cost <= 10.0
+        && properties.cost <= super::EXPENSIVE_COST
         && properties.volatility != FunctionVolatility::Volatile)
 }
 
@@ -212,18 +212,29 @@ fn inspect_call(
             control,
         )?,
     };
+    if let Some(routine) = binding.and_then(|bound| bound.builtin_oid).and_then(|oid| {
+        crate::catalog::builtin_routines::bootstrap_routine_by_oid(i64::from(oid.get()))
+    }) {
+        properties.nonstrict |= !routine.strict;
+        properties.set_returning |= routine.returns_set();
+        properties.cost += routine.cost();
+        return Ok(volatility);
+    }
+    use crate::catalog::languages::RoutineLanguage;
     properties.nonstrict |= strictness(name, binding, arity, control)? != Some(true);
     let dispatch = crate::semantics::builtin_function_dispatch_name_with_control(name, control)?;
     properties.set_returning |= crate::semantics::sets::validation::builtin_returns_set(&dispatch);
-    properties.cost += if context
-        .routines
-        .has_untyped_function_with_control(name, control)?
-        && binding.is_none_or(|binding| !binding.builtin)
-    {
-        100.0
-    } else {
-        1.0
-    };
+    properties.cost += f64::from(
+        if context
+            .routines
+            .has_untyped_function_with_control(name, control)?
+            && binding.is_none_or(|binding| !binding.builtin)
+        {
+            RoutineLanguage::SQL.default_cost()
+        } else {
+            RoutineLanguage::Internal.default_cost()
+        },
+    );
     Ok(volatility)
 }
 

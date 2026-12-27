@@ -184,12 +184,12 @@ impl ProceduralRoutineDescription<'_> {
 
     /// Declaration initialization and assignment share the original per-value
     /// conversion kernel; each callback and domain predicate still executes.
-    pub fn coerce_datum(
+    pub fn coerce_datum<'input>(
         &self,
         index: usize,
         name: &str,
         value: &Value,
-        source: Option<&ColumnType>,
+        source: impl Into<crate::assignment::routines::AssignmentSource<'input>>,
         environment: RoutineConversionEnvironment<'_>,
     ) -> Result<Value, SQLError> {
         self.coerce(
@@ -201,22 +201,22 @@ impl ProceduralRoutineDescription<'_> {
         )
     }
 
-    pub fn coerce_result(
+    pub fn coerce_result<'input>(
         &self,
         name: &str,
         value: &Value,
-        source: Option<&ColumnType>,
+        source: impl Into<crate::assignment::routines::AssignmentSource<'input>>,
         environment: RoutineConversionEnvironment<'_>,
     ) -> Result<Value, SQLError> {
         self.coerce(Some(&self.slots.result), name, value, source, environment)
     }
 
-    fn coerce(
+    fn coerce<'input>(
         &self,
         slot: Option<&OnceLock<Produced<NamedDatum>>>,
         name: &str,
         value: &Value,
-        source: Option<&ColumnType>,
+        source: impl Into<crate::assignment::routines::AssignmentSource<'input>>,
         environment: RoutineConversionEnvironment<'_>,
     ) -> Result<Value, SQLError> {
         match self.named(slot, name, environment)? {

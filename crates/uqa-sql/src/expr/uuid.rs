@@ -280,21 +280,7 @@ pub(crate) fn format_uuid(bytes: [u8; 16]) -> String {
         .expect("ordinary UUID text")
 }
 
-/// Format network-order UUID octets as canonical text under the original production allowance.
-pub fn format_uuid_with_control(
-    bytes: [u8; 16],
-    control: &ProductionControl<'_>,
-) -> Result<Produced<String>> {
-    Ok(control.format(format_args!(
-        "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
-        bytes[0], bytes[1], bytes[2], bytes[3],
-        bytes[4], bytes[5],
-        bytes[6], bytes[7],
-        bytes[8], bytes[9],
-        bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15],
-    ))?)
-}
-
+pub use uqa_sql_types::expr::format_uuid_with_control;
 fn hex_value(byte: u8) -> u8 {
     match byte {
         b'0'..=b'9' => byte - b'0',

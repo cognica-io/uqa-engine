@@ -95,6 +95,10 @@ fn needs_transformation(
     control: &ProductionControl<'_>,
     selected: impl Fn(&Value) -> bool,
 ) -> Result<bool, SQLError> {
+    if value.is_leaf() {
+        control.check()?;
+        return Ok(selected(value));
+    }
     let mut stack = ProductionSmallVec::<[&[Value]; 8]>::new(*control);
     let mut values = std::slice::from_ref(value);
     loop {

@@ -54,19 +54,13 @@ impl SchemaScope {
                 visible: true,
             }
         } else if let Some(crate::ColumnType::Composite(ty)) = schema.whole_row_type(alias) {
-            let visible = if original.is_some() {
-                true
-            } else if is_cte(&ty.name)
-                || self.resolution.lookup_mode()
-                    == crate::catalog::resolution::RelationLookupMode::Bound
-            {
-                false
-            } else {
-                let local = crate::expr::quote_ident_with_control(&ty.name, &control)?;
-                self.catalog
-                    .relation_row_type_with_control(&self.resolution, &local, &control)?
-                    .is_some_and(|selected| selected.oid == ty.oid)
-            };
+            let visible = original.is_some()
+                || (!is_cte(&ty.name)
+                    && self.catalog.row_type_visible_with_control(
+                        &self.resolution,
+                        ty,
+                        &control,
+                    )?);
             RangeOrigin {
                 name: Some(&ty.name),
                 schema: Some(&ty.schema),

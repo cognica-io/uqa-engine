@@ -7,6 +7,7 @@
 //! OLD/NEW reference analysis for rewrite-rule expressions and stored plans.
 
 mod relation;
+use crate::catalog::events::TriggerInput;
 pub use relation::relation_rule_row_columns_with_control;
 
 use std::collections::BTreeSet;
@@ -59,8 +60,8 @@ impl RuleRowColumnCollector {
     }
     fn accepts(&self, qualifier: &str) -> bool {
         self.qualifier.map_or_else(
-            || qualifier.eq_ignore_ascii_case("old") || qualifier.eq_ignore_ascii_case("new"),
-            |selected| selected.eq_ignore_ascii_case(qualifier),
+            || TriggerInput::resolve(qualifier).is_some(),
+            |selected| selected == qualifier,
         )
     }
 }
@@ -94,9 +95,7 @@ impl VariableResolver for RuleRowColumnCollector {
 
 impl VariableResolver for RuleRowReferenceDetector {
     fn resolve_name(&mut self, name: &str) -> Result<Option<ResolvedVariable>, SQLError> {
-        if name.eq_ignore_ascii_case("old") || name.eq_ignore_ascii_case("new") {
-            self.observe(name, true);
-        }
+        self.observe(name, true);
         Ok(None)
     }
 
@@ -121,14 +120,8 @@ impl VariableResolver for RuleRowReferenceDetector {
 
 impl RuleRowReferenceDetector {
     fn observe(&mut self, qualifier: &str, whole_row: bool) {
-        if qualifier.eq_ignore_ascii_case("old") || qualifier.eq_ignore_ascii_case("new") {
-            if self.qualifier.is_none() {
-                self.qualifier = Some(if qualifier.eq_ignore_ascii_case("old") {
-                    "old"
-                } else {
-                    "new"
-                });
-            }
+        if let Some(input) = TriggerInput::resolve(qualifier) {
+            self.qualifier.get_or_insert(input.qualifier());
             self.whole_row |= whole_row;
         }
     }
@@ -284,8 +277,7 @@ pub(crate) fn condition_plan_expression_references_whole_row(expression: &Scalar
     matches!(
         expression,
         ScalarExpr::Column(qualifier) | ScalarExpr::QualifiedStar(qualifier)
-            if qualifier.eq_ignore_ascii_case("old")
-                || qualifier.eq_ignore_ascii_case("new")
+            if TriggerInput::resolve(qualifier).is_some()
     )
 }
 
@@ -357,7 +349,7 @@ pub fn rule_new_row_columns_with_control(
 ) -> Result<Option<Produced<Vec<String>>>, SQLError> {
     control.check()?;
     let mut collector = RuleRowColumnCollector {
-        qualifier: Some("new"),
+        qualifier: Some(TriggerInput::New.qualifier()),
         ..RuleRowColumnCollector::new(control)
     };
     if let Some(condition) = &rule.definition.condition {

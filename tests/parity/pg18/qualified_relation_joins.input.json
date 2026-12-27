@@ -1,0 +1,168 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "qs0",
+      "sql": "CREATE SCHEMA alt"
+    },
+    {
+      "id": "qs1",
+      "sql": "CREATE SCHEMA third"
+    },
+    {
+      "id": "qs2",
+      "sql": "CREATE TABLE t(i int,a text)"
+    },
+    {
+      "id": "qs3",
+      "sql": "CREATE TABLE alt.t(i int,b text)"
+    },
+    {
+      "id": "qs4",
+      "sql": "CREATE TABLE third.t(i int,c text)"
+    },
+    {
+      "id": "qs5",
+      "sql": "INSERT INTO t VALUES(1,'first'),(2,'second')"
+    },
+    {
+      "id": "qs6",
+      "sql": "INSERT INTO alt.t VALUES(1,'one'),(3,'three')"
+    },
+    {
+      "id": "qs7",
+      "sql": "INSERT INTO third.t VALUES(1,'alpha')"
+    },
+    {
+      "id": "qs8",
+      "sql": "SELECT t.i FROM t,alt.t"
+    },
+    {
+      "id": "qs9",
+      "sql": "SELECT t.a FROM t,alt.t"
+    },
+    {
+      "id": "qs10",
+      "sql": "SELECT t.* FROM t,alt.t"
+    },
+    {
+      "id": "qs11",
+      "sql": "SELECT public.t.i,alt.t.i FROM t,alt.t ORDER BY 1,2"
+    },
+    {
+      "id": "qs12",
+      "sql": "SELECT alt.t.*,public.t.* FROM t,alt.t ORDER BY 1,3"
+    },
+    {
+      "id": "qs13",
+      "sql": "SELECT (public.t.*).a, alt.t.b FROM t,alt.t ORDER BY 1,2"
+    },
+    {
+      "id": "qs14",
+      "sql": "SELECT public.t.a,alt.t.b FROM t JOIN alt.t ON public.t.i=alt.t.i"
+    },
+    {
+      "id": "qs15",
+      "sql": "SELECT public.t.i,alt.t.i FROM t JOIN alt.t USING(i)"
+    },
+    {
+      "id": "qs16",
+      "sql": "SELECT * FROM t JOIN alt.t USING(i)"
+    },
+    {
+      "id": "qs17",
+      "sql": "SELECT i FROM t,alt.t"
+    },
+    {
+      "id": "qs18",
+      "sql": "SELECT a,b FROM t,alt.t ORDER BY 1,2"
+    },
+    {
+      "id": "qs19",
+      "sql": "SELECT public.t.b FROM t,alt.t"
+    },
+    {
+      "id": "qs20",
+      "sql": "SELECT third.t.i FROM t,alt.t"
+    },
+    {
+      "id": "qs21",
+      "sql": "SELECT t FROM t,alt.t"
+    },
+    {
+      "id": "qs22",
+      "sql": "SELECT alt.t FROM t,alt.t ORDER BY alt.t.i,public.t.i"
+    },
+    {
+      "id": "qs23",
+      "sql": "SELECT third.t.c,alt.t.b,public.t.a FROM t JOIN alt.t USING(i) JOIN third.t USING(i)"
+    },
+    {
+      "id": "qs24",
+      "sql": "SELECT 1 FROM t,alt.t,t"
+    },
+    {
+      "id": "qs25",
+      "sql": "SELECT 1 FROM t,alt.t,alt.t"
+    },
+    {
+      "id": "qs26",
+      "sql": "SELECT (SELECT t.i) FROM t,alt.t"
+    },
+    {
+      "id": "qs27",
+      "sql": "SELECT (SELECT public.t.i) FROM t,alt.t ORDER BY 1"
+    },
+    {
+      "id": "qs28",
+      "sql": "SELECT (SELECT t.i FROM third.t) FROM t,alt.t ORDER BY 1"
+    },
+    {
+      "id": "qs29",
+      "sql": "SELECT (SELECT public.t.i FROM third.t) FROM t,alt.t ORDER BY 1"
+    },
+    {
+      "id": "qs30",
+      "sql": "SELECT public.t.i, x.b FROM t,LATERAL (SELECT alt.t.b FROM alt.t WHERE alt.t.i=public.t.i) x"
+    },
+    {
+      "id": "qs31",
+      "sql": "SELECT public.t.i, alt.t.i FROM t AS z,alt.t"
+    },
+    {
+      "id": "qs32",
+      "sql": "SELECT t.i FROM t AS z, alt.t ORDER BY 1"
+    },
+    {
+      "id": "qs33",
+      "sql": "SELECT t.i FROM t, alt.t AS z ORDER BY 1"
+    },
+    {
+      "id": "qs34",
+      "sql": "SET search_path=alt,public"
+    },
+    {
+      "id": "qs35",
+      "sql": "SELECT public.t.i,alt.t.i FROM t,public.t ORDER BY 1,2"
+    },
+    {
+      "id": "qs36",
+      "sql": "SELECT 1 FROM t,alt.t"
+    },
+    {
+      "id": "qs37",
+      "sql": "SELECT count(public.t.*),sum(alt.t.i) FROM public.t,alt.t"
+    },
+    {
+      "id": "qs38",
+      "sql": "CREATE VIEW alt.doubles AS SELECT public.t.i AS p,alt.t.i AS q FROM public.t,alt.t"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM alt.doubles ORDER BY 1,2"
+    }
+  ]
+}

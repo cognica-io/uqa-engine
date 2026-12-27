@@ -24,6 +24,34 @@ pub(in crate::binding) struct ObservedFunctionArguments {
     control: OwnedProductionControl,
 }
 
+/// Procedure argument plans have separate subquery namespaces. The collation
+/// rules for their typed values are shared with ordinary function calls.
+pub(super) struct CallCollation {
+    derivation: Derivation,
+    collatable: bool,
+}
+
+impl CallCollation {
+    pub(super) fn new() -> Self {
+        Self {
+            derivation: Derivation::None,
+            collatable: false,
+        }
+    }
+
+    pub(super) fn observe(&mut self, value: &ExpressionType) {
+        self.derivation = self.derivation.combine(value.derivation);
+        self.collatable |= value
+            .ty
+            .as_deref()
+            .is_some_and(crate::schema::composites::type_is_collatable);
+    }
+
+    pub(super) fn selection(self) -> Result<Option<CollationSelection>, SQLError> {
+        self.derivation.input_selection(self.collatable)
+    }
+}
+
 pub(super) struct ObservedFunctionModifiers {
     pub(super) diagnostics: Derivation,
     order_types: AnalysisVec<Option<AnalysisType>>,
@@ -74,15 +102,11 @@ impl ObservedFunctionArguments {
         } else {
             &self.values[..direct.min(self.values.len())]
         };
-        let merged = contributing.iter().fold(Derivation::None, |state, value| {
-            state.combine(value.derivation)
-        });
-        merged.input_selection(contributing.iter().any(|value| {
-            value
-                .ty
-                .as_deref()
-                .is_some_and(crate::schema::composites::type_is_collatable)
-        }))
+        let mut collation = CallCollation::new();
+        for value in contributing {
+            collation.observe(value);
+        }
+        collation.selection()
     }
 
     pub(super) fn into_collated_result(

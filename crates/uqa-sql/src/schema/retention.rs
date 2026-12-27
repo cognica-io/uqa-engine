@@ -12,7 +12,7 @@ use uqa_core::{
         Budgeted, BudgetedVec, MemoryBudget, MemoryError, MemoryReservation, Produced,
         ProductionControl,
     },
-    CancellationToken, QueryCancelled, Value, ValueRetentionError,
+    CancellationToken, Value,
 };
 
 use crate::ast::{ColumnDef, ColumnType, Expr, FunctionBinding};
@@ -21,47 +21,7 @@ use crate::catalog::table_definition::SharedTableDefinition;
 mod columns;
 mod domains;
 mod expressions;
-mod identities;
-
-#[derive(Debug, thiserror::Error)]
-pub enum CatalogRetentionError {
-    #[error(transparent)]
-    SQL(#[from] crate::SQLError),
-    #[error(transparent)]
-    Memory(#[from] MemoryError),
-    #[error(transparent)]
-    Cancelled(#[from] QueryCancelled),
-    #[error("validated column expression contains a subquery")]
-    UnexpectedSubquery,
-    #[error("malformed {kind} value: {reason}")]
-    Malformed { kind: &'static str, reason: String },
-}
-
-impl From<ValueRetentionError> for CatalogRetentionError {
-    fn from(error: ValueRetentionError) -> Self {
-        match error {
-            ValueRetentionError::Memory(error) => Self::Memory(error),
-            ValueRetentionError::Cancelled(error) => Self::Cancelled(error),
-            ValueRetentionError::Malformed { kind, reason } => Self::Malformed { kind, reason },
-        }
-    }
-}
-
-impl From<CatalogRetentionError> for crate::SQLError {
-    fn from(error: CatalogRetentionError) -> Self {
-        match error {
-            CatalogRetentionError::SQL(error) => error,
-            CatalogRetentionError::Memory(error) => error.into(),
-            CatalogRetentionError::Cancelled(error) => Self::Cancelled(error),
-            CatalogRetentionError::UnexpectedSubquery => Self::Internal(error.to_string()),
-            CatalogRetentionError::Malformed { .. } => Self::Routine {
-                sqlstate: "XX001".into(),
-                message: error.to_string(),
-            },
-        }
-    }
-}
-
+pub use uqa_sql_types::schema::retention::CatalogRetentionError;
 type Result<T> = std::result::Result<T, CatalogRetentionError>;
 
 /// An admitted immutable column generation. Clones share both the original definitions and one reservation; they do not copy ASTs or reacquire an allowance. Strings, vector capacities, boxed payloads and nested Core values are charged. Allocator/reference-count bookkeeping and Core value map node slack are outside the payload allowance.
@@ -117,50 +77,6 @@ impl ColumnDef {
         cancellation: &CancellationToken,
     ) -> Result<MemoryReservation> {
         Walker::new(budget, cancellation).root(Node::Column(self))
-    }
-}
-
-impl ColumnType {
-    /// Retain a type returned by an external catalog resolver. Its constructor belongs to that resolver; SQL retains the exposed payload before deriving names or traversing the type.
-    pub(crate) fn retain_external_with_control(
-        self,
-        control: &ProductionControl<'_>,
-    ) -> Result<Produced<Self>> {
-        struct Handoff {
-            value: ColumnType,
-            memory: Option<MemoryReservation>,
-        }
-        let mut output = Handoff {
-            value: self,
-            memory: control.empty_reservation(),
-        };
-        control.check()?;
-        if let Some(budget) = control.budget() {
-            let mut walker = Walker::with_control(budget, *control);
-            let result = walker
-                .visit(Node::Type(&output.value))
-                .and_then(|()| walker.drain());
-            let Walker {
-                memory, pending, ..
-            } = walker;
-            drop(pending);
-            output
-                .memory
-                .as_mut()
-                .expect("controlled catalog handoff")
-                .absorb(memory);
-            result?;
-        }
-        Ok(control.finish(output.value, output.memory)?)
-    }
-
-    /// Admit nested type names and boxed base types, excluding this type's inline layout.
-    pub fn reserve_retained_payload(
-        &self,
-        budget: &MemoryBudget,
-        cancellation: &CancellationToken,
-    ) -> Result<MemoryReservation> {
-        Walker::new(budget, cancellation).root(Node::Type(self))
     }
 }
 

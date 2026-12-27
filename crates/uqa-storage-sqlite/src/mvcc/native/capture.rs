@@ -78,6 +78,17 @@ impl Capture {
         Ok(Self(functions))
     }
 
+    /// Physical reclamation of detached rows cannot advance a live table's
+    /// revision. The write permit and capture of every affected key still apply.
+    pub(super) fn retiring(
+        connection: &Connection,
+        control: &StorageReadControl,
+    ) -> PhysicalResult<Self> {
+        let functions = ConnectionFunctions::of(connection)?;
+        functions.begin_materialization(control, true)?;
+        Ok(Self(functions))
+    }
+
     pub(super) fn resolve<T>(&self, result: PhysicalResult<T>) -> PhysicalResult<T> {
         match (result, self.0.take_capture_error()) {
             (Err(_), Some(error)) => Err(Error::Version(error)),

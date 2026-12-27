@@ -69,6 +69,7 @@ class OwnershipTests(unittest.TestCase):
                      "scripts/verify-c-clients.py", "scripts/verify-c-configurations.py",
                      "scripts/tests/test_c_consumer_execution.py",
                      "scripts/tests/test_c_configurations.py", ".github/scripts/c-sanitizer-cc.sh",
+                     ".github/actions/setup-sccache/action.yml", ".github/scripts/install-pinned-tool.sh",
                      ".github/scripts/prepare-linux-sanitizer-memory.sh"):
             with self.subTest(path=path):
                 self.assertTrue(SCOPE.affected("bindings", path))
@@ -82,6 +83,18 @@ class OwnershipTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(SCOPE.affected("packages", path))
                 self.assertFalse(SCOPE.affected("bindings", path))
+
+    def test_package_tests_share_the_distribution_build_profile(self):
+        steps = (ROOT / SCOPE.WORKFLOWS["packages"]).read_text(encoding="utf-8").split("\n      - ")
+        producers = [line.split(":", 1)[1].strip() for step in steps if "scripts/build-c-bindings.py" in step
+                     for line in step.splitlines() if line.strip().startswith("id:")]
+        self.assertEqual(len(producers), 1, "The distribution build must expose its Cargo profile")
+        tests = [line for step in steps for line in step.splitlines() if "cargo test " in line]
+        self.assertTrue(tests)
+        for command in tests:
+            with self.subTest(command=command):
+                self.assertIn("--profile '${{ steps." + producers[0] + ".outputs.cargo-profile }}'", command)
+                self.assertNotIn("--release", command)
 
     def test_selection_wiring_does_not_change_execution_contract(self):
         for kind in SCOPE.WORKFLOWS:
@@ -225,18 +238,26 @@ class WorkflowContractTests(unittest.TestCase):
             "perl", "-MCPAN::Meta::YAML=LoadFile", "-MJSON::PP=encode_json", "-e",
             "print encode_json(LoadFile($ARGV[0])->{jobs})", str(path),
         ]))
+        self.assertEqual(jobs["consumers"]["concurrency"], {
+            "group": "c-consumers-${{ matrix.os }}-${{ matrix.os == 'macos-26-arm64' && 'shared-host' || github.run_id }}",
+            "queue": "max",
+        })
+        self.assertNotIn("concurrency", jobs["native-sanitizers"])
         scope = jobs["scope"]
         self.assertEqual(scope["outputs"]["matrices"], "${{ steps.plan.outputs.matrices }}")
         planner = next(step for step in scope["steps"] if step.get("id") == "plan")
         self.assertEqual(planner["env"], {"C_PLATFORM": "${{ inputs.platform || 'all' }}",
                                           "C_GROUP": "${{ inputs.group || 'all' }}"})
         for job, key, arguments in (
-            ("consumers", "consumers", "--group '${{ matrix.group }}'"),
+            ("consumers", "consumers", "--group '${{ matrix.group }}' "
+             "--consumer-jobs '${{ runner.os == 'macOS' && 8 || env.RUST_TEST_THREADS }}'"),
             ("native-sanitizers", "sanitizers", "--group sanitizers --configuration '${{ matrix.configuration }}'"),
         ):
             include = "${{ fromJSON(needs.scope.outputs.matrices)." + key + " }}"
             self.assertEqual(jobs[job]["strategy"]["matrix"], {"include": include})
-            self.assertEqual(jobs[job]["steps"][-1]["run"], "python3 scripts/verify-c-configurations.py " + arguments)
+            steps = jobs[job]["steps"]
+            validation = steps[-2] if job == "consumers" else steps[-1]
+            self.assertEqual(validation["run"], "python3 scripts/verify-c-configurations.py " + arguments)
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "output"
             subprocess.run(["bash", "-e", "-c", planner["run"]], cwd=ROOT, check=True,

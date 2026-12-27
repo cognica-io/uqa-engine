@@ -62,6 +62,8 @@ mod sources;
 #[cfg(test)]
 mod tests;
 
+use crate::ExpressionTypeName as _;
+
 use super::{BindingContext, RowSchema, SchemaScope};
 use crate::plan::{QueryPlan, UnifiedPlan};
 use crate::routines::RoutineResolution;
@@ -319,6 +321,33 @@ pub(crate) fn analyze_row_policy(
     )
 }
 
+/// Resolve references, calls and literal inputs in the event namespace in
+/// evaluation order, with the placement rules of the declaring construct.
+pub(crate) fn analyze_event_predicate(
+    catalog: &crate::catalog::events::definition::EventAnalysisContext<'_>,
+    expression: &mut crate::plan::ExpressionPlan,
+    input: &RowSchema,
+    binding: &BindingContext<'_>,
+    predicate: crate::catalog::events::EventPredicate,
+) -> Result<Option<ColumnType>, SQLError> {
+    use crate::catalog::events::EventPredicate;
+    analyze_expression_inputs(
+        catalog.routines,
+        catalog.namespaces,
+        expression,
+        input,
+        binding,
+        Some(SchemaExpressionContext {
+            aggregates: catalog.returning.aggregates,
+            kind: match predicate {
+                EventPredicate::Trigger => SchemaExpressionKind::TriggerWhen,
+                EventPredicate::Rule(_) => SchemaExpressionKind::RuleWhere,
+            },
+        }),
+    )
+    .map(|(ty, _)| ty)
+}
+
 fn analyze_schema_expression(
     catalog: &dyn crate::schema::SchemaExpressionCatalog,
     expression: &mut crate::plan::ExpressionPlan,
@@ -400,7 +429,7 @@ fn analyze_expression_inputs<'a>(
     analysis
         .parameters
         .collations
-        .validate_expression(&expression.scalar)?;
+        .validate_expression(&expression.scalar, routines)?;
     analysis
         .parameters
         .take_input_constants()
@@ -466,7 +495,7 @@ pub(crate) async fn analyze_stored_scalar_with_work<W: crate::catalog::work::Wor
     analysis
         .parameters
         .collations
-        .validate_expression_with_work(expression, work)
+        .validate_expression_with_work(expression, routines, work)
         .await?;
     control.check()?;
     value.ty.map(|ty| ty.into_produced(control)).transpose()
@@ -525,7 +554,7 @@ pub(crate) async fn validate_stored_rule_condition_with_work<
         analysis
             .parameters
             .collations
-            .validate_expression_with_work(&expression.scalar, work)
+            .validate_expression_with_work(&expression.scalar, routines, work)
             .await?;
         control.check()?;
         drop(analysis);
@@ -653,6 +682,39 @@ pub fn assign_stored_query_input_collations(
 }
 
 /// The input collation of a call whose binding is selected after statement analysis, such as a table function in `FROM`, derived from its arguments as analysis derives every other call's.
+/// Type the decoded CALL operands once and retain their shared input collation.
+pub fn bind_procedure_arguments(
+    routines: &dyn RoutineResolution,
+    arguments: &[crate::plan::ExpressionPlan],
+    decoded: &[crate::ir::ScalarCallArgument<'_>],
+    params: &[crate::SQLParam],
+    binding: &BindingContext<'_>,
+) -> Result<(Vec<Option<ColumnType>>, Option<u32>), SQLError> {
+    let mut scope = SchemaScope::from_context(binding)?;
+    let mut analysis = Preparation {
+        bound_condition_queries: None,
+        routines,
+        parameters: ParameterTypes::fixed_with_control(params, &scope.control())?,
+        scope: &mut scope,
+        schema_expression: (),
+    };
+    let mut collation = function_calls::CallCollation::new();
+    let input = RowSchema::default();
+    let types = crate::routines::call::infer_call_argument_types_from(
+        arguments,
+        decoded,
+        |argument, value| {
+            let typed = analysis.expression(value, &input, &argument.subqueries)?;
+            collation.observe(&typed);
+            Ok(typed.ty.as_deref().cloned())
+        },
+    )?;
+    let selected = collation
+        .selection()?
+        .and_then(|selection| selection.determinate_oid());
+    Ok((types, selected))
+}
+
 pub(super) fn call_input_collation(
     scope: &mut SchemaScope,
     routines: &dyn RoutineResolution,

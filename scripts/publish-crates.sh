@@ -62,6 +62,7 @@ crates=(
   uqa-fusion
   uqa-operators
   uqa-ml
+  uqa-sql-types
   uqa-sql
   uqa-fdw
   uqa-graph

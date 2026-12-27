@@ -66,6 +66,11 @@ impl BackupRecordImportMapping for Mapping {
         let (namespace, last) = self
             .header
             .ok_or(BackupError::Invalid("native record before image header"))?;
+        if identity.family() == NativeRecordFamily::RetiredHeaps {
+            return Err(BackupError::Invalid(
+                "native image contains a detached heap",
+            ));
+        }
         if identity.family().id() > last.id() {
             return Err(BackupError::Invalid(
                 "native record family is outside the image format",

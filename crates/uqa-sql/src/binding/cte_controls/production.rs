@@ -61,8 +61,7 @@ pub fn extend_recursive_cte_binding_schema_with_control(
     control: &ProductionControl<'_>,
 ) -> Result<RowSchema, SQLError> {
     let fields = generated(routines, cte, &schema, params, false, control)?;
-    RowSchema::with_conflicting_virtual_columns_with_control(
-        &schema,
+    schema.add_conflicting_virtual_columns_with_control(
         fields
             .iter()
             .flatten()

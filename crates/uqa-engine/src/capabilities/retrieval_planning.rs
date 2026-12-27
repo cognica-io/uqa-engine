@@ -262,6 +262,18 @@ impl RetrievalPlanningCatalog for Engine {
 }
 
 impl uqa_execution::operator_tree::query::RelationRetrievalPlanner for Engine {
+    fn equality_probe(
+        &self,
+        table: &str,
+        terms: &[uqa_operators::OperatorTree],
+    ) -> Result<Option<uqa_execution::catalog::index::physical::EqualityProbe>, SQLError> {
+        let state = self.require_query_table(table)?;
+        let indexes = self.physical_index_definitions().map_err(|error| {
+            uqa_execution::storage_errors::storage_error("select an equality key", &error)
+        })?;
+        Ok(indexes.equality_probe(table, state.object_id(), &state.columns.snapshot(), terms))
+    }
+
     fn accelerated_tree(
         &self,
         table: &str,

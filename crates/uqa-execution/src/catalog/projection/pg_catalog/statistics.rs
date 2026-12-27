@@ -123,32 +123,11 @@ pub fn expression_statistic(
     ty: &ColumnType,
     collation: u32,
     statistic: &CatalogColumnStatistic,
-    correlation: Option<f32>,
 ) -> Result<Value, SQLError> {
     use uqa_sql::catalog::statistics::StatisticsSample;
     let mut column = ColumnDef::nullable(&statistic.column_name, ty.clone());
     column.collation_oid = Some(collation);
-    let mut entry = project_column_statistic("", "", 0, 0, false, &column, statistic)?;
-    if let Some(correlation) = correlation {
-        let (_, lt) = comparison_operators(ty);
-        if lt != 0 {
-            let slot = entry
-                .slots
-                .iter_mut()
-                .find(|slot| slot.kind == 0)
-                .ok_or_else(|| SQLError::Internal("missing statistic correlation slot".into()))?;
-            *slot = StatisticSlot {
-                kind: STATISTIC_KIND_CORRELATION,
-                operator: lt,
-                collation: i64::from(collation),
-                numbers: catalog_array(
-                    vec![Value::Float(f64::from(correlation))],
-                    "pg_statistic.stanumbers",
-                )?,
-                values: Value::Null,
-            };
-        }
-    }
+    let entry = project_column_statistic("", "", 0, 0, false, &column, statistic)?;
     Ok(Value::Record(uqa_core::RecordValue::from_parts(
         statistic_fields(entry)
             .into_iter()
@@ -485,6 +464,23 @@ fn project_column_statistic(
         }
     }
 
+    if let Some(correlation) = stat.correlation.filter(|_| lt_op != 0) {
+        let slot = slots
+            .iter_mut()
+            .find(|slot| slot.kind == 0)
+            .ok_or_else(|| SQLError::Internal("missing statistic correlation slot".into()))?;
+        *slot = StatisticSlot {
+            kind: STATISTIC_KIND_CORRELATION,
+            operator: lt_op,
+            collation,
+            numbers: catalog_array(
+                vec![Value::Float(f64::from(correlation))],
+                "pg_statistic.stanumbers",
+            )?,
+            values: Value::Null,
+        };
+    }
+
     Ok(ProjectedColumnStatistic {
         schema: schema.to_owned(),
         table: table.to_owned(),
@@ -618,7 +614,7 @@ mod tests {
     }
 
     #[test]
-    fn column_projection_populates_null_const_and_mcv_histogram_slots() {
+    fn null_columns_use_type_width_and_no_distribution_slots() {
         let all_null = project_column_statistic(
             "public",
             "t",
@@ -657,7 +653,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(all_null_text.avg_width, 0);
+    }
 
+    #[test]
+    fn constant_columns_have_only_the_most_common_value_slot() {
         let constant = project_column_statistic(
             "public",
             "t",
@@ -673,6 +672,7 @@ mod tests {
                 avg_width: Some(4),
                 inherited: false,
                 pg_stadistinct: None,
+                correlation: None,
                 min_value: Some(Value::Int(42)),
                 max_value: Some(Value::Int(42)),
                 histogram: Vec::new(),
@@ -689,7 +689,10 @@ mod tests {
             Value::Array(ArrayValue::try_new(vec![Value::Int(42)]).unwrap())
         );
         assert_eq!(constant.slots[1].kind, 0);
+    }
 
+    #[test]
+    fn correlation_uses_the_ordering_operator_after_common_values_and_histogram() {
         let skewed = project_column_statistic(
             "public",
             "t",
@@ -705,6 +708,7 @@ mod tests {
                 avg_width: Some(12),
                 inherited: false,
                 pg_stadistinct: Some(150.0),
+                correlation: Some(-0.75),
                 min_value: Some(Value::Str("a".into())),
                 max_value: Some(Value::Str("x".repeat(101))),
                 histogram: vec![Value::Str("c".into()), Value::Str("d".into())],
@@ -722,6 +726,16 @@ mod tests {
         assert_eq!(skewed.slots[1].kind, STATISTIC_KIND_HISTOGRAM);
         assert_eq!(skewed.slots[1].operator, 664);
         assert_eq!(skewed.slots[1].collation, 100);
+        let correlation = &skewed.slots[2];
+        assert_eq!(correlation.kind, STATISTIC_KIND_CORRELATION);
+        assert_eq!(correlation.operator, skewed.slots[1].operator);
+        assert_eq!(correlation.collation, skewed.slots[1].collation);
+        assert_eq!(
+            correlation.numbers,
+            Value::Array(ArrayValue::try_new(vec![Value::Float(-0.75)]).unwrap())
+        );
+        assert_eq!(correlation.values, Value::Null);
+        assert_eq!(skewed.slots[3].kind, 0);
     }
 
     #[test]
@@ -741,6 +755,7 @@ mod tests {
                 avg_width: Some(4),
                 inherited: false,
                 pg_stadistinct: Some(1.0),
+                correlation: None,
                 min_value: None,
                 max_value: None,
                 histogram: vec![Value::Int(1), Value::Int(2)],

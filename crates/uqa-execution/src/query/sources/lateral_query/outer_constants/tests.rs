@@ -100,17 +100,32 @@ fn unshadowed_outer_keys_become_typed_literals_of_their_current_values() {
 }
 
 #[test]
-fn shadowed_collatable_and_inner_references_stay_columns() {
+fn outer_text_preserves_its_implicit_collation_and_respects_the_lookup_domain() {
+    let filter = qualified("partsupp", "ps_comment");
+    let mut row = partsupp_row();
+    let expected = row.schema.column_collation(1).unwrap();
+    let bound = bind_outer_constants(&filter, &lineitem(), &row).unwrap();
+    assert!(matches!(bound, ScalarExpr::TypedLiteral {
+        value: Value::Str(value),
+        bound_type: Some(ColumnType::Text),
+        collation_oid: Some(oid),
+        ..
+    } if value == "outer" && oid == expected));
+    row.schema = row.schema.with_column_collations([
+        None,
+        Some(uqa_sql::catalog::collations::C_COLLATION_OID),
+        None,
+    ]);
+    assert_eq!(bind_outer_constants(&filter, &lineitem(), &row), None);
+}
+
+#[test]
+fn shadowed_and_inner_references_stay_columns() {
     for filter in [
         // The block's own column shadows the outer column of the same name.
         equal(
             ScalarExpr::Column("l_comment".into()),
             ScalarExpr::Literal(Value::Int(1)),
-        ),
-        // A collatable outer value keeps its column collation.
-        equal(
-            qualified("lineitem", "l_comment"),
-            qualified("partsupp", "ps_comment"),
         ),
         // A qualifier of the block's own sources never reads the outer row.
         equal(

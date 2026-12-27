@@ -39,6 +39,10 @@ pub trait PartitionCatalog {
 
 /// Evaluate declared partition keys and bounds with the caller's expression scope.
 pub trait PartitionExpressions {
+    /// Comparison providers and equality keys use the active statement's resources.
+    fn comparison_control(&self) -> Result<uqa_core::memory::OwnedProductionControl, SQLError> {
+        Ok(uqa_core::memory::ProductionControl::uncontrolled().capture())
+    }
     /// Reconstruct a stored key using its retained type and routine identities and current catalog names.
     fn expression_text(&self, expression: &Expr) -> Result<String, SQLError>;
     fn evaluate_bound(&self, expression: &Expr, params: &[SQLParam]) -> Result<Value, SQLError>;
@@ -66,13 +70,14 @@ fn compare_values(
     context: &PartitionContext<'_>,
     left: &Value,
     right: &Value,
-    ty: &ColumnType,
+    ty: &key::KeyType,
 ) -> Result<Ordering, SQLError> {
-    crate::expr::compare_selected_values_with_catalog(
+    crate::expr::compare_selected_values_with_catalog_and_collation(
         left,
         right,
-        Some(ty),
-        &uqa_core::memory::ProductionControl::uncontrolled(),
+        Some(&ty.ty),
+        ty.collation,
+        &context.expressions.comparison_control()?.control(),
         Some(&crate::expr::EngineValueCatalog(context.assignment)),
         None,
     )
@@ -171,7 +176,7 @@ pub fn partition_constraint_accepts_document(
 /// A row's partition key under one partitioned table, with the row hash of a HASH partition key.
 struct RoutingKey {
     values: Vec<Value>,
-    types: Vec<ColumnType>,
+    types: Vec<key::KeyType>,
     hash: Option<u64>,
 }
 
@@ -193,14 +198,21 @@ fn routing_key_from_values(
     definitions: &[ColumnDef],
     values: Vec<Value>,
 ) -> Result<RoutingKey, SQLError> {
-    let hash = (spec.strategy == crate::ast::PartitionStrategy::Hash)
-        .then(|| hash::row_hash(context, spec, definitions, &values))
-        .transpose()?;
     let types = spec
         .keys
         .iter()
-        .map(|key| key::key_type(context.types, key, definitions))
-        .collect::<Result<_, _>>()?;
+        .enumerate()
+        .map(|(position, expr)| {
+            key::KeyType::select(
+                spec,
+                position,
+                key::key_type(context.types, expr, definitions)?,
+            )
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let hash = (spec.strategy == crate::ast::PartitionStrategy::Hash)
+        .then(|| hash::row_hash(context, &types, &values))
+        .transpose()?;
     Ok(RoutingKey {
         values,
         types,

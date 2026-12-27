@@ -195,14 +195,13 @@ fn build_pg_type_rows(
         ));
     }
     for domain in super::super::schema::ag_catalog_domains() {
-        let ColumnType::Domain { name, base, .. } = &domain else {
+        let ColumnType::Domain { base, .. } = &domain else {
             unreachable!("ag_catalog type constructor returned a non-domain")
         };
-        let category = match name.as_str() {
-            "label_id" => "N",
-            "label_kind" => "Z",
-            other => unreachable!("unknown ag_catalog domain {other}"),
-        };
+        let category = catalog_types
+            .iter()
+            .find_map(|(ty, category, _, _)| (ty == base.as_ref()).then_some(*category))
+            .expect("AGE domain has a builtin base type");
         types.push(pg_type_catalog_row(
             &domain,
             schema_oid(super::super::schema::AG_CATALOG_SCHEMA),

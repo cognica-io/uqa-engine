@@ -1,0 +1,444 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE q(a int,b int,CONSTRAINT uniq UNIQUE(a,b) DEFERRABLE INITIALLY IMMEDIATE)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "t"
+    },
+    {
+      "sql": "INSERT INTO q VALUES (1,2),(2,2),(null,2),(null,2)",
+      "command_tags": [
+        "INSERT 0 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "UPDATE q SET a=3-a",
+      "command_tags": [
+        "UPDATE 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "update"
+    },
+    {
+      "sql": "INSERT INTO q VALUES(5,6),(5,6)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "duplicate key value violates unique constraint \"uniq\"",
+        "detail": "Key (a, b)=(5, 6) already exists.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "dup"
+    },
+    {
+      "sql": "SELECT constraint_name,is_deferrable,initially_deferred FROM information_schema.table_constraints WHERE table_name='q' ORDER BY 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "constraint_name",
+            "is_deferrable",
+            "initially_deferred"
+          ],
+          "type_oids": [
+            19,
+            1043,
+            1043
+          ],
+          "rows": [
+            [
+              "uniq",
+              "YES",
+              "NO"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "flags"
+    },
+    {
+      "sql": "CREATE TABLE tmp (i int, k int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "t0"
+    },
+    {
+      "sql": "INSERT INTO tmp VALUES(1,2),(2,3)",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ins"
+    },
+    {
+      "sql": "ALTER TABLE tmp ADD CONSTRAINT abc PRIMARY KEY(i) DEFERRABLE INITIALLY DEFERRED",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pk"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX byk ON tmp(k)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "index"
+    },
+    {
+      "sql": "ALTER TABLE tmp ADD CONSTRAINT adopted UNIQUE USING INDEX byk DEFERRABLE",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "ALTER TABLE / ADD CONSTRAINT USING INDEX will rename index \"byk\" to \"adopted\"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "uk"
+    },
+    {
+      "sql": "ALTER TABLE tmp ADD COLUMN other int UNIQUE DEFERRABLE",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "col"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "b"
+    },
+    {
+      "sql": "DELETE FROM tmp WHERE i=2",
+      "command_tags": [
+        "DELETE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "del"
+    },
+    {
+      "sql": "INSERT INTO tmp VALUES(1,4,5)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "new"
+    },
+    {
+      "sql": "SET CONSTRAINTS abc IMMEDIATE",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "duplicate key value violates unique constraint \"abc\"",
+        "detail": "Key (i)=(1) already exists.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "try"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rb"
+    },
+    {
+      "sql": "SELECT conname::text,condeferrable,condeferred,pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='tmp'::regclass ORDER BY 1",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "conname",
+            "condeferrable",
+            "condeferred",
+            "pg_get_constraintdef"
+          ],
+          "type_oids": [
+            25,
+            16,
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "abc",
+              "t",
+              "t",
+              "PRIMARY KEY (i) DEFERRABLE INITIALLY DEFERRED"
+            ],
+            [
+              "adopted",
+              "t",
+              "f",
+              "UNIQUE (k) DEFERRABLE"
+            ],
+            [
+              "tmp_i_not_null",
+              "f",
+              "f",
+              "NOT NULL i"
+            ],
+            [
+              "tmp_other_key",
+              "t",
+              "f",
+              "UNIQUE (other) DEFERRABLE"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "UPDATE tmp SET i=3-i,k=5-k",
+      "command_tags": [
+        "UPDATE 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "swap"
+    },
+    {
+      "sql": "SELECT i,k FROM tmp ORDER BY 1",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "i",
+            "k"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "2"
+            ],
+            [
+              "2",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "select"
+    },
+    {
+      "sql": "ALTER TABLE tmp ALTER CONSTRAINT abc NOT DEFERRABLE",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42809",
+        "message": "constraint \"abc\" of relation \"tmp\" is not a foreign key constraint",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "disable"
+    },
+    {
+      "sql": "ALTER TABLE tmp DROP CONSTRAINT abc",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop"
+    },
+    {
+      "sql": "INSERT INTO tmp(i,k) VALUES(2,6)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "after"
+    }
+  ]
+}

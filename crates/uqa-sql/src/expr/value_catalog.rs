@@ -118,7 +118,7 @@ impl<'a> DeclaredComparison<'a> {
                 crate::SQLError::Internal(format!("cache lookup failed for operator {oid}"))
             })?;
         let (mut binding, memory) = catalog
-            .value_operator_procedure(signature.function.get(), control)?
+            .value_support_procedure(signature.function.get(), control)?
             .into_parts();
         binding.input_collation = collation;
         Ok(Self {
@@ -291,12 +291,17 @@ pub trait SQLValueCatalog {
         None
     }
 
-    fn value_operator_procedure(
+    fn value_support_procedure(
         &self,
         _oid: u32,
         _control: &ProductionControl<'_>,
     ) -> Result<Produced<crate::ast::FunctionBinding>> {
         Err(super::missing_type_output())
+    }
+
+    /// Exact catalog revision of a selected routine. Built-ins have no mutable tuple.
+    fn value_routine_revision(&self, _oid: u32) -> Result<Option<[u8; 16]>> {
+        Ok(None)
     }
 
     /// The cast stored under these type identities. Generated range casts are supplied separately.
@@ -602,7 +607,7 @@ impl SQLValueCatalog for EngineValueCatalog<'_> {
         self.0.enum_labels()?.value_operator(oid)
     }
 
-    fn value_operator_procedure(
+    fn value_support_procedure(
         &self,
         oid: u32,
         control: &ProductionControl<'_>,
@@ -610,7 +615,14 @@ impl SQLValueCatalog for EngineValueCatalog<'_> {
         self.0
             .enum_labels()
             .ok_or_else(super::missing_type_output)?
-            .value_operator_procedure(oid, control)
+            .value_support_procedure(oid, control)
+    }
+
+    fn value_routine_revision(&self, oid: u32) -> Result<Option<[u8; 16]>> {
+        self.0
+            .enum_labels()
+            .ok_or_else(super::missing_type_output)?
+            .value_routine_revision(oid)
     }
 
     fn value_cast(

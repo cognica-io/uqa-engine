@@ -12,7 +12,7 @@ mod format_type;
 pub(super) mod input;
 pub(crate) use alias_constants::AliasConstantOutput;
 pub(super) use collations::collation_name_for_address;
-pub(crate) use collations::format_expression_collation;
+pub(crate) use collations::{append_key_collation, format_expression_collation};
 pub use collations::{
     resolve_expression_collation_oid, resolve_expression_collation_oid_with_control,
     resolve_regcollation_oid,

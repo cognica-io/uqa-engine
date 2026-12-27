@@ -99,7 +99,7 @@ fn ensure_partitions_not_in_use(
     {
         context
             .access
-            .ensure_no_pending_events(&partition, "ALTER TABLE")?;
+            .check_relation_use(&partition, "ALTER TABLE")?;
     }
     Ok(())
 }

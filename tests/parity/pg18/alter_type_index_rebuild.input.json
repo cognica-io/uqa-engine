@@ -1,0 +1,108 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "t",
+      "sql": "CREATE TABLE accounts (name text COLLATE \"C\", status integer)"
+    },
+    {
+      "id": "row",
+      "sql": "INSERT INTO accounts VALUES(chr(192), 1)"
+    },
+    {
+      "id": "idx",
+      "sql": "CREATE UNIQUE INDEX lowered ON accounts (lower(name))"
+    },
+    {
+      "id": "alter",
+      "sql": "ALTER TABLE accounts ALTER COLUMN name TYPE text COLLATE pg_unicode_fast"
+    },
+    {
+      "id": "collision",
+      "sql": "INSERT INTO accounts VALUES (chr(224),2)"
+    },
+    {
+      "id": "control",
+      "sql": "SELECT lower(name) AS lowered FROM accounts ORDER BY 1"
+    },
+    {
+      "id": "partial",
+      "sql": "CREATE TABLE partial_key(name text COLLATE \"C\")"
+    },
+    {
+      "id": "old",
+      "sql": "INSERT INTO partial_key VALUES (chr(192)||'B')"
+    },
+    {
+      "id": "policy",
+      "sql": "CREATE UNIQUE INDEX selected ON partial_key(name) WHERE name ILIKE chr(224)||'b'"
+    },
+    {
+      "id": "activate",
+      "sql": "ALTER TABLE partial_key ALTER COLUMN name TYPE text COLLATE pg_unicode_fast"
+    },
+    {
+      "id": "same",
+      "sql": "INSERT INTO partial_key VALUES (chr(192)||'B')"
+    },
+    {
+      "id": "both",
+      "sql": "CREATE TABLE two_cases (name text COLLATE \"C\")"
+    },
+    {
+      "id": "two",
+      "sql": "INSERT INTO two_cases VALUES (chr(192)),(chr(224))"
+    },
+    {
+      "id": "both_idx",
+      "sql": "CREATE UNIQUE INDEX both_lower ON two_cases(lower(name))"
+    },
+    {
+      "id": "reject",
+      "sql": "ALTER TABLE two_cases ALTER COLUMN name TYPE text COLLATE pg_unicode_fast"
+    },
+    {
+      "id": "check",
+      "sql": "CREATE TABLE names (name text COLLATE \"C\" CONSTRAINT same CHECK (lower(name)=name))"
+    },
+    {
+      "id": "changed",
+      "sql": "ALTER TABLE names ALTER COLUMN name TYPE text COLLATE pg_unicode_fast"
+    },
+    {
+      "id": "bad",
+      "sql": "INSERT INTO names VALUES (chr(192))"
+    },
+    {
+      "id": "check2",
+      "sql": "INSERT INTO names VALUES (chr(224))"
+    },
+    {
+      "id": "reopen",
+      "sql": "INSERT INTO names VALUES (chr(192))"
+    },
+    {
+      "id": "checkold",
+      "sql": "SELECT lower(name) AS previous FROM two_cases ORDER BY previous"
+    },
+    {
+      "id": "idx_after",
+      "sql": "INSERT INTO accounts VALUES (chr(224),2)"
+    },
+    {
+      "id": "partial_after",
+      "sql": "INSERT INTO partial_key VALUES (chr(192)||'B')"
+    },
+    {
+      "id": "names_old",
+      "sql": "ALTER TABLE names ALTER COLUMN name TYPE text COLLATE \"C\""
+    },
+    {
+      "id": "accept",
+      "sql": "INSERT INTO names VALUES(chr(192))"
+    }
+  ]
+}

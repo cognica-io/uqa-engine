@@ -93,13 +93,24 @@ pub(crate) fn compile_retained_type_reference(name: &str) -> Result<ColumnType, 
     )
 }
 
-impl ColumnType {
-    /// Decode a selected catalog scalar using the same `PostgreSQL` syntax as column declarations.
-    pub(crate) fn modified_builtin_element(
+/// Resolve expression type spellings with the SQL compiler's modifier grammar.
+pub trait ExpressionTypeName: Sized {
+    fn from_expression_type_name_with_control(
         name: &str,
         control: &ProductionControl<'_>,
-    ) -> Result<Self, SQLError> {
-        compile_retained_type(name, super::compile_type_element, control)
+    ) -> Result<uqa_core::memory::Produced<Self>, SQLError>;
+}
+
+impl ExpressionTypeName for ColumnType {
+    fn from_expression_type_name_with_control(
+        name: &str,
+        control: &ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<Self>, SQLError> {
+        Self::from_expression_type_name_with(
+            |name, control| compile_retained_type(name, super::compile_type_element, control),
+            name,
+            control,
+        )
     }
 }
 
@@ -108,11 +119,31 @@ fn compile_retained_type(
     compile: TypeCompiler,
     control: &ProductionControl<'_>,
 ) -> Result<ColumnType, SQLError> {
-    if parse_regtype_name_with_control(name, control)?.is_none() {
+    let Some(projected) = parse_regtype_name_with_control(name, control)? else {
         return Err(SQLError::TypeMismatch(format!(
             "invalid type declaration `{name}`"
         )));
+    };
+    // An unqualified scalar identifier is complete in the type-name projection.
+    // Keyword types can carry implicit modifiers, and the grammar qualifies them.
+    if projected.names.len() == 1
+        && !projected.has_type_modifiers
+        && projected.array_dimensions == 0
+    {
+        let (mut projected, _names) = projected.into_parts();
+        let _node = control.reserve(size_of::<Node>())?;
+        let identifier = pg_query::protobuf::String {
+            sval: projected.names.remove(0),
+        };
+        let ty = TypeName {
+            names: vec![Node {
+                node: Some(NodeEnum::String(identifier)),
+            }],
+            ..TypeName::default()
+        };
+        return compile(&ty, name);
     }
+    drop(projected);
     let source = control.format(format_args!("SELECT NULL::{name}"))?;
     let parsed = crate::parser::parse(&source)?;
     control.check()?;

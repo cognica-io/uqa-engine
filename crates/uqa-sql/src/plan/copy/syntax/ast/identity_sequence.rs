@@ -6,7 +6,7 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_struct!(observe crate::ast::DeferredSQLError {
+syntax_struct!(crate::ast::DeferredSQLError {
     sqlstate,
     message,
     detail,

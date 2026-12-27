@@ -21,20 +21,9 @@ impl PlanCostEstimator<'_, '_> {
         capture: Option<&Capture<'p, '_>>,
     ) -> Result<Option<(PlanCost, Option<usize>)>, SQLError> {
         if contains_index_join(source) {
-            let filters = self
-                .statistics
-                .placed_filters(block, source, &self.control)?;
-            let Some(filters) = filters else {
-                return Ok(None);
-            };
-            let cost = self.source(
-                source,
-                filters.residual.as_deref(),
-                scope,
-                capture,
-                Some(&filters.local),
-            )?;
-            return Ok(Some((cost, None)));
+            return self
+                .placed_index_join(block, source, scope, capture)
+                .map(|cost| cost.map(|value| (value, None)));
         }
         let SourcePlan::Table {
             name,
@@ -48,6 +37,12 @@ impl PlanCostEstimator<'_, '_> {
         let Some(predicate) = &block.r#where else {
             return Ok(None);
         };
+        if matches!(block.access, uqa_sql::plan::AccessPathPlan::Sequential) {
+            let scan = Capture::node(capture, PlanCostInput::Source(source), || {
+                self.table_path(name, Some(predicate), false)
+            })?;
+            return Ok(Some((scan, None)));
+        }
         if !column_aliases.is_empty()
             || scope.and_then(|scope| scope.resolve(name)).is_some()
             || SubqueryKeys::first_in_filter(predicate, &self.control)?.is_none()
@@ -115,6 +110,29 @@ impl PlanCostEstimator<'_, '_> {
         outer.startup += child.execution;
         outer.add_child(child);
         Ok(Some((outer, Some(keys.slot()))))
+    }
+
+    fn placed_index_join<'p>(
+        &self,
+        block: &'p QueryBlockPlan,
+        source: &'p SourcePlan,
+        scope: Scope<'p, '_>,
+        capture: Option<&Capture<'p, '_>>,
+    ) -> Result<Option<PlanCost>, SQLError> {
+        let filters = self
+            .statistics
+            .placed_filters(block, source, &self.control)?;
+        let Some(filters) = filters else {
+            return Ok(None);
+        };
+        let cost = self.source(
+            source,
+            filters.residual.as_deref(),
+            scope,
+            capture,
+            Some(&filters.local),
+        )?;
+        Ok(Some(cost))
     }
 
     pub(super) fn index_join<'p>(

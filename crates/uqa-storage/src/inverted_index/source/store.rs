@@ -13,7 +13,12 @@ use uqa_core::{CancellationToken, DocId, FieldName, Value};
 
 use super::TextIndexSource;
 use crate::backend::StorageBackendResult;
+use crate::document_store::Document;
 use crate::DocumentStore;
+
+type ProjectText = dyn Fn(&Document, &[FieldName]) -> StorageBackendResult<BTreeMap<FieldName, String>>
+    + Send
+    + Sync;
 
 /// The documents a page holds at most.
 const PAGE_DOCUMENTS: usize = 1024;
@@ -24,6 +29,7 @@ const PAGE_TEXT_BYTES: usize = 4 << 20;
 pub struct DocumentTextSource {
     store: Arc<dyn DocumentStore>,
     fields: Vec<FieldName>,
+    projection: Option<Arc<ProjectText>>,
     /// The last document a page read.
     after: Option<DocId>,
     page: VecDeque<(DocId, BTreeMap<FieldName, String>)>,
@@ -41,11 +47,25 @@ impl DocumentTextSource {
         Self {
             store,
             fields,
+            projection: None,
             after: None,
             page: VecDeque::new(),
             done: false,
             cancellation,
         }
+    }
+
+    /// A field computed from the row needs more than the stored field slices. Evaluate one document at a time inside the same page and cancellation limits.
+    #[must_use]
+    pub fn with_projection(
+        mut self,
+        project: impl Fn(&Document, &[FieldName]) -> StorageBackendResult<BTreeMap<FieldName, String>>
+            + Send
+            + Sync
+            + 'static,
+    ) -> Self {
+        self.projection = Some(Arc::new(project));
+        self
     }
 
     fn check(&self) -> StorageBackendResult<()> {
@@ -66,39 +86,48 @@ impl DocumentTextSource {
             return Ok(());
         };
         let mut page = std::mem::take(&mut self.page);
-        let Self {
-            store,
-            fields,
-            cancellation,
-            ..
-        } = self;
-        let names = fields.iter().map(String::as_str).collect::<Vec<_>>();
         let mut bytes = 0_usize;
         let mut ended = None;
-        store.for_each_fields_multi_ref(&ids, &names, &mut |doc_id, values| {
-            if cancellation
-                .as_ref()
-                .is_some_and(CancellationToken::is_cancelled)
+        let mut append = |doc_id, text: BTreeMap<FieldName, String>| {
+            if !text.is_empty() {
+                for value in text.values() {
+                    bytes = bytes.saturating_add(value.len());
+                }
+                page.push_back((doc_id, text));
+            }
+            if bytes >= PAGE_TEXT_BYTES
+                || self
+                    .cancellation
+                    .as_ref()
+                    .is_some_and(CancellationToken::is_cancelled)
             {
                 ended = Some(doc_id);
                 return false;
             }
-            let mut text = BTreeMap::new();
-            for (field, value) in fields.iter().zip(values) {
-                if let Value::Str(value) = value {
-                    bytes = bytes.saturating_add(value.len());
-                    text.insert(field.clone(), value.clone());
+            true
+        };
+        if let Some(project) = &self.projection {
+            for &id in &ids {
+                self.check()?;
+                if let Some(row) = self.store.get(id)? {
+                    if !append(id, project(&row, &self.fields)?) {
+                        break;
+                    }
                 }
             }
-            if !text.is_empty() {
-                page.push_back((doc_id, text));
-            }
-            if bytes >= PAGE_TEXT_BYTES {
-                ended = Some(doc_id);
-                return false;
-            }
-            true
-        })?;
+        } else {
+            let names = self.fields.iter().map(String::as_str).collect::<Vec<_>>();
+            self.store
+                .for_each_fields_multi_ref(&ids, &names, &mut |doc_id, values| {
+                    let mut text = BTreeMap::new();
+                    for (field, value) in self.fields.iter().zip(values) {
+                        if let Value::Str(value) = value {
+                            text.insert(field.clone(), value.clone());
+                        }
+                    }
+                    append(doc_id, text)
+                })?;
+        }
         self.check()?;
         let count = ended.map_or(ids.len(), |last| ids.partition_point(|id| *id <= last));
         visited(&ids[..count])?;

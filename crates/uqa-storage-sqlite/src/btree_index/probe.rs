@@ -194,43 +194,162 @@ fn interval(
     high: &Bound<BudgetedVec<u8>>,
     control: &StorageReadControl,
 ) -> Result<Option<BudgetedVec<DocId>>> {
-    // An unbounded low end is the empty key, which no key precedes.
-    let (low, above) = match low {
-        Bound::Unbounded => (&[][..], ">="),
-        Bound::Included(low) => (&**low, ">="),
-        Bound::Excluded(low) => (&**low, ">"),
-    };
-    let (high, below) = match high {
-        Bound::Unbounded => (None, ""),
-        Bound::Included(high) => (Some(&**high), " AND equality_key <= ?4"),
-        Bound::Excluded(high) => (Some(&**high), " AND equality_key < ?4"),
-    };
-    let mut statement = connection.prepare_cached(&format!("SELECT doc_id FROM _btree_equality_keys WHERE table_name = ?1 AND field = ?2 AND equality_key {above} ?3{below}"))?;
-    control.check()?;
-    let field = ToSqlOutput::Borrowed(field);
-    let mut rows = match high {
-        Some(high) => statement.query(params![table, field, low, high])?,
-        None => statement.query(params![table, field, low])?,
-    };
     let mut ids = BudgetedVec::new(control.memory());
     let mut fits = true;
-    while let Some(row) = rows.next()? {
-        control.check()?;
-        if ids.push(decode_doc_id(row.get(0)?)?).is_err() {
-            fits = false;
-            break;
-        }
+    Interval {
+        low,
+        high,
+        descending: false,
+        after: None,
     }
-    drop(rows);
-    #[cfg(test)]
-    PROBE_VM_STEPS.set(
-        PROBE_VM_STEPS.get() + statement.reset_status(rusqlite::StatementStatus::VmStep) as usize,
-    );
+    .visit(connection, table, field, control, &mut |id, _| {
+        fits = ids.push(id).is_ok();
+        Ok(fits)
+    })?;
     if !fits {
         return Ok(None);
     }
     ids.sort_unstable();
     Ok(Some(ids))
+}
+
+pub(super) fn ordered_domain(
+    connection: &Connection,
+    table: &str,
+    field: ValueRef<'_>,
+    control: &StorageReadControl,
+) -> Result<bool> {
+    Ok(super::coverage::complete(connection, table, field)?
+        && supported_domain(connection, table, field, control)?
+        && scalar_domain(connection, table, field, control)?)
+}
+
+pub(super) struct Position {
+    pub key: BudgetedVec<u8>,
+    pub id: i64,
+}
+
+struct Interval<'a> {
+    low: &'a Bound<BudgetedVec<u8>>,
+    high: &'a Bound<BudgetedVec<u8>>,
+    descending: bool,
+    after: Option<&'a Position>,
+}
+
+impl Interval<'_> {
+    /// Seek directly to the next (key, identity) pair. Do not keep a statement or connection borrowed across document reads.
+    fn visit(
+        &self,
+        connection: &Connection,
+        table: &str,
+        field: ValueRef<'_>,
+        control: &StorageReadControl,
+        visit: &mut dyn FnMut(DocId, &[u8]) -> Result<bool>,
+    ) -> Result<()> {
+        let direction = if self.descending { "DESC" } else { "ASC" };
+        let mut sql = String::from("SELECT doc_id, equality_key FROM _btree_equality_keys WHERE table_name = ? AND field = ?");
+        let mut bindings = vec![ValueRef::Text(table.as_bytes()), field];
+        for (end, lower) in [(self.low, true), (self.high, false)] {
+            if let Some(position) = self.after.filter(|_| lower != self.descending) {
+                sql.push_str(" AND ");
+                sql.push_str(if lower {
+                    "(equality_key, doc_id) > (?, ?)"
+                } else {
+                    "(equality_key, doc_id) < (?, ?)"
+                });
+                bindings.push(ValueRef::Blob(&position.key));
+                bindings.push(ValueRef::Integer(position.id));
+            } else {
+                let (op, key) = match (lower, end) {
+                    (_, Bound::Unbounded) => continue,
+                    (true, Bound::Included(key)) => (">=", key),
+                    (true, Bound::Excluded(key)) => (">", key),
+                    (false, Bound::Included(key)) => ("<=", key),
+                    (false, Bound::Excluded(key)) => ("<", key),
+                };
+                sql.push_str(" AND equality_key ");
+                sql.push_str(op);
+                sql.push_str(" ?");
+                bindings.push(ValueRef::Blob(key));
+            }
+        }
+        let mut statement = connection.prepare_cached(&format!(
+            "{sql} ORDER BY equality_key {direction}, doc_id {direction}"
+        ))?;
+        control.check()?;
+        let mut rows = statement.query(rusqlite::params_from_iter(
+            bindings.into_iter().map(ToSqlOutput::Borrowed),
+        ))?;
+        while let Some(row) = rows.next()? {
+            control.check()?;
+            if !visit(
+                decode_doc_id(row.get(0)?)?,
+                row.get_ref(1)?.as_blob().map_err(|_| {
+                    super::SQLiteError::StorageBackend("invalid ordered index key".into())
+                })?,
+            )? {
+                break;
+            }
+        }
+        drop(rows);
+        #[cfg(test)]
+        PROBE_VM_STEPS.set(
+            PROBE_VM_STEPS.get()
+                + statement.reset_status(rusqlite::StatementStatus::VmStep) as usize,
+        );
+        Ok(())
+    }
+}
+
+pub(super) struct Page<'a> {
+    pub descending: bool,
+    pub position: &'a mut Option<Position>,
+    pub demand: usize,
+}
+
+impl IndexProbe {
+    pub(super) fn page(
+        &self,
+        connection: &Connection,
+        table: &str,
+        field: ValueRef<'_>,
+        control: &StorageReadControl,
+        page: Page<'_>,
+    ) -> Result<Vec<DocId>> {
+        let Page {
+            descending,
+            position,
+            demand,
+        } = page;
+        let Keys::Between(low, high) = &self.keys else {
+            return Err(super::SQLiteError::StorageBackend(
+                "expected a scalar interval".into(),
+            ));
+        };
+        let mut next = None;
+        let mut ids = BudgetedVec::new(control.memory());
+        Interval {
+            low,
+            high,
+            descending,
+            after: position.as_ref(),
+        }
+        .visit(connection, table, field, control, &mut |id, key| {
+            ids.push(id)?;
+            if ids.len() == demand {
+                let mut bytes = BudgetedVec::new(control.memory());
+                bytes.extend_from_slice(key)?;
+                next = Some(Position {
+                    key: bytes,
+                    id: super::encode_doc_id(id)?,
+                });
+                return Ok(false);
+            }
+            Ok(true)
+        })?;
+        *position = next;
+        Ok(ids.into_parts().0)
+    }
 }
 
 /// Finish the provider-owned workspace before handing the caller its ordinary result buffer.

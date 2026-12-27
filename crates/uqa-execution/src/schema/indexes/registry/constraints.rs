@@ -23,15 +23,7 @@ pub(in crate::schema::indexes) fn prepare(
 ) -> StorageBackendResult<IndexRegistryChange> {
     let relation = RelationIdentity::from_legacy_name(table).map_err(invalid)?;
     let previous = &catalog.snapshot().definitions.catalog_indexes;
-    let mut owned = BTreeMap::new();
-    for row in previous.values().filter(|row| row.table_name == table) {
-        let definition = index_definition(row)?;
-        if let Some(owner) = definition.relationships.owning_constraint {
-            if owned.insert(owner, (row, definition)).is_some() {
-                return Err(invalid("constraint owns more than one index"));
-            }
-        }
-    }
+    let mut owned = bound_indexes(previous, table, constraints)?;
     let mut change = IndexRegistryChange::default();
     for key in &constraints.key_constraints {
         let owner = key
@@ -52,15 +44,7 @@ pub(in crate::schema::indexes) fn prepare(
                 previous_owned.as_ref().map(|(_, definition)| definition),
             )?;
         }
-        let retained = previous_owned
-            .as_ref()
-            .map(|(_, definition)| {
-                definition
-                    .catalog
-                    .clone()
-                    .ok_or_else(|| invalid("owned index has no catalog identity"))
-            })
-            .transpose()?;
+
         if let Some(existing) = previous.get(&name) {
             if previous_owned
                 .as_ref()
@@ -72,19 +56,27 @@ pub(in crate::schema::indexes) fn prepare(
                 )));
             }
         }
-        let identity = if let Some(identity) = retained {
+        let identity = if let Some((old, bound)) = &previous_owned {
+            let identity = bound
+                .catalog
+                .as_ref()
+                .ok_or_else(|| invalid("owned index has no catalog identity"))?;
             identity.validate(table_object_id).map_err(invalid)?;
             allocator
                 .include_catalog_identity(
-                    &previous_owned.as_ref().expect("retained index").0.relation,
+                    &old.relation,
                     CatalogOidClass::Relation,
                     identity.identity,
                 )
                 .map_err(metadata_error)?;
-            definition.relationships.parent_index = previous_owned
-                .as_ref()
-                .and_then(|(_, definition)| definition.relationships.parent_index);
-            identity
+            definition.relationships.parent_index = bound.relationships.parent_index;
+            definition.file_node = bound.file_node;
+            definition.clustered = bound.clustered;
+            definition.state = bound.state;
+            if bound.relationships.owning_constraint.is_none() {
+                definition.key_names.clone_from(&bound.key_names);
+            }
+            identity.clone()
         } else {
             new_key_index_identity(key, &name, table_object_id, allocator)?
         };
@@ -104,7 +96,9 @@ pub(in crate::schema::indexes) fn prepare(
                     .map(IndexKey::Column)
                     .collect::<Vec<_>>(),
             )?,
-            parameters_json: "{}".into(),
+            parameters_json: previous_owned
+                .as_ref()
+                .map_or_else(|| "{}".into(), |(row, _)| row.parameters_json.clone()),
             definition_json: Some(serde_json::to_string(&definition)?),
         };
         if let Some((old, _)) = previous_owned {
@@ -121,6 +115,41 @@ pub(in crate::schema::indexes) fn prepare(
         .removals
         .extend(owned.into_values().map(|(row, _)| row.clone()));
     Ok(change)
+}
+
+type BoundIndexes<'a> = BTreeMap<[u8; 16], (&'a CatalogIndexRow, IndexDefinition)>;
+
+/// A standalone index gains its owner through the relation identity bound by
+/// USING INDEX. A simultaneous rename leaves that identity unchanged.
+fn bound_indexes<'a>(
+    previous: &'a crate::catalog::index::registry::CatalogIndexes,
+    table: &str,
+    constraints: &TableConstraintSet,
+) -> StorageBackendResult<BoundIndexes<'a>> {
+    let selected = constraints
+        .key_constraints
+        .iter()
+        .filter_map(|key| {
+            Some((
+                key.index_identity?.object_id,
+                key.catalog_identity?.object_id,
+            ))
+        })
+        .collect::<BTreeMap<_, _>>();
+    let mut owned = BTreeMap::new();
+    for row in previous.values().filter(|row| row.table_name == table) {
+        let definition = index_definition(row)?;
+        let owner = definition.relationships.owning_constraint.or_else(|| {
+            let identity = definition.catalog.as_ref()?.identity;
+            selected.get(&identity.object_id).copied()
+        });
+        if let Some(owner) = owner {
+            if owned.insert(owner, (row, definition)).is_some() {
+                return Err(invalid("constraint owns more than one index"));
+            }
+        }
+    }
+    Ok(owned)
 }
 
 /// Reuse the original selection for unchanged keys. Newly bound constraint

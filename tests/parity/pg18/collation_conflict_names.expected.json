@@ -1,0 +1,334 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE COLLATION ci (provider=icu, locale='und-u-ks-level2', deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "define_ci"
+    },
+    {
+      "sql": "CREATE COLLATION de (provider=icu, locale='de-DE', deterministic=true)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "define_ci2"
+    },
+    {
+      "sql": "CREATE TABLE words(code text COLLATE ci, alt text COLLATE de, id int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "define_table"
+    },
+    {
+      "sql": "INSERT INTO words VALUES ('Abc','abc',1),('abc','Abc',2)",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "populate"
+    },
+    {
+      "sql": "SELECT code COLLATE ci FROM words UNION SELECT alt COLLATE de FROM words",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P21",
+        "message": "collation mismatch between explicit collations \"ci\" and \"de\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "explicit0"
+    },
+    {
+      "sql": "SELECT (code COLLATE ci)=(alt COLLATE de) FROM words",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P21",
+        "message": "collation mismatch between explicit collations \"ci\" and \"de\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "explicit1"
+    },
+    {
+      "sql": "SELECT CASE WHEN id=1 THEN code COLLATE de ELSE alt COLLATE ci END FROM words",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P21",
+        "message": "collation mismatch between explicit collations \"de\" and \"ci\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "explicit2"
+    },
+    {
+      "sql": "SELECT (code COLLATE ci)||(alt COLLATE de) FROM words",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P21",
+        "message": "collation mismatch between explicit collations \"ci\" and \"de\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "explicit3"
+    },
+    {
+      "sql": "SELECT CASE code COLLATE ci WHEN alt COLLATE de THEN 1 ELSE 0 END FROM words",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "case"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "0"
+            ],
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "explicit4"
+    },
+    {
+      "sql": "SELECT code FROM words UNION SELECT alt FROM words",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P21",
+        "message": "collation mismatch between implicit collations \"ci\" and \"de\"",
+        "detail": null,
+        "hint": "You can choose the collation by applying the COLLATE clause to one or both expressions."
+      },
+      "results": [],
+      "notices": [],
+      "id": "implicit0"
+    },
+    {
+      "sql": "SELECT code=alt FROM words",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P22",
+        "message": "could not determine which collation to use for string comparison",
+        "detail": null,
+        "hint": "Use the COLLATE clause to set the collation explicitly."
+      },
+      "results": [],
+      "notices": [],
+      "id": "implicit1"
+    },
+    {
+      "sql": "SELECT DISTINCT code||alt FROM words",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P21",
+        "message": "collation mismatch between implicit collations \"ci\" and \"de\"",
+        "detail": null,
+        "hint": "You can choose the collation by applying the COLLATE clause to one or both expressions."
+      },
+      "results": [],
+      "notices": [],
+      "id": "implicit2"
+    },
+    {
+      "sql": "SELECT code||alt FROM words ORDER BY 1",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P21",
+        "message": "collation mismatch between implicit collations \"ci\" and \"de\"",
+        "detail": null,
+        "hint": "You can choose the collation by applying the COLLATE clause to one or both expressions."
+      },
+      "results": [],
+      "notices": [],
+      "id": "implicit3"
+    },
+    {
+      "sql": "SELECT pg_collation_for(k) FROM (SELECT code AS k FROM words UNION ALL SELECT alt FROM words) z",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_collation_for"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              null
+            ],
+            [
+              null
+            ],
+            [
+              null
+            ],
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "implicit4"
+    },
+    {
+      "sql": "ALTER COLLATION de RENAME TO \"Order\"",
+      "command_tags": [
+        "ALTER COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rename"
+    },
+    {
+      "sql": "SELECT code FROM words INTERSECT SELECT alt FROM words",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P21",
+        "message": "collation mismatch between implicit collations \"ci\" and \"Order\"",
+        "detail": null,
+        "hint": "You can choose the collation by applying the COLLATE clause to one or both expressions."
+      },
+      "results": [],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT count(*) FROM (SELECT code FROM words EXCEPT SELECT alt COLLATE ci FROM words) a",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "coerce1"
+    },
+    {
+      "sql": "SELECT count(*) FROM (SELECT code COLLATE \"Order\" FROM words EXCEPT SELECT alt FROM words) q",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "coerce2"
+    }
+  ]
+}

@@ -88,7 +88,7 @@ impl<'a, F: Fn(&Value) -> bool> ValueCollector<'a, F> {
         control.check()?;
         let schema = RowSchema::with_internal_relation_types(
             uqa_sql::ast::InternalRelationId::allocate(),
-            vec![None; 2],
+            vec![None; 3],
         );
         Ok(Self {
             column_types,
@@ -118,6 +118,31 @@ impl<'a, F: Fn(&Value) -> bool> ValueCollector<'a, F> {
             return Err(projection_width());
         }
         add(&mut self.row_count, 1)
+    }
+
+    fn project(
+        &mut self,
+        store: &dyn DocumentStore,
+        ids: &[uqa_core::DocId],
+        fields: &[&str],
+    ) -> Result<(), SQLError> {
+        let mut failure = None;
+        let result = store.for_each_fields_multi(ids, fields, &mut |_, values| {
+            let result = self
+                .control
+                .check()
+                .map_err(SQLError::from)
+                .and_then(|()| self.record_row(values));
+            if let Err(error) = result {
+                failure = Some(error);
+                return false;
+            }
+            true
+        });
+        if let Some(error) = failure {
+            return Err(error);
+        }
+        result.map_err(storage)
     }
 
     pub(super) fn finish(
@@ -158,12 +183,19 @@ impl<'a, F: Fn(&Value) -> bool> ValueCollector<'a, F> {
         if uqa_sql::catalog::is_histogram_comparable_value(&value, ordered) {
             add(&mut count.comparable, 1)?;
         }
+        let position = self
+            .row_count
+            .checked_sub(count.nulls)
+            .and_then(|n| n.checked_sub(count.omitted))
+            .and_then(|n| i64::try_from(n).ok())
+            .ok_or_else(overflow)?;
         self.writer
             .push(
                 &mut self.rows,
                 PhysicalRow::from_values(vec![
                     Value::Int(i64::try_from(column).map_err(|_| overflow())?),
                     value,
+                    Value::Int(position),
                 ]),
             )
             .map_err(physical_exec_error)
@@ -215,26 +247,33 @@ pub fn collect_relations<'a>(
     let mut collector = ValueCollector::new(columns.len(), column_types, bytes, control, accepts)?;
     for source in sources {
         let source = source.map_err(storage)?;
-        source.visit_id_batches(ROW_BATCH, cancellation, control, |ids| {
-            let mut failure = None;
-            let result = source
-                .store
-                .for_each_fields_multi(ids, &fields, &mut |_, values| {
-                    let result = cancellation
-                        .check()
-                        .map_err(SQLError::from)
-                        .and_then(|()| collector.record_row(values));
-                    if let Err(error) = result {
-                        failure = Some(error);
-                        return false;
-                    }
-                    true
-                });
-            if let Some(error) = failure {
-                return Err(error);
-            }
-            result.map_err(storage)
+        source.visit_heap_batches(bytes, cancellation, control, |ids| {
+            collector.project(source.store.as_ref(), ids, &fields)
         })?;
+    }
+    collector.finish(bytes, cancellation)
+}
+
+/// Read the same physical sample for column, index and extended statistics.
+pub fn collect_reservoir(
+    sample: &super::reservoir::ReservoirSample<'_>,
+    columns: &[String],
+    types: &[Option<uqa_sql::ColumnType>],
+    bytes: usize,
+    cancellation: &CancellationToken,
+    control: uqa_core::memory::ProductionControl<'_>,
+    accepts: impl Fn(&Value) -> bool,
+) -> Result<AnalyzeObservations, SQLError> {
+    let fields = columns.iter().map(String::as_str).collect::<Vec<_>>();
+    let mut collector = ValueCollector::new(columns.len(), types, bytes, control, accepts)?;
+    for (index, store) in sample.stores.iter().enumerate() {
+        let mut ids = uqa_core::memory::ProductionVec::new(control);
+        for id in sample.relation_ids(index) {
+            ids.push_copy(id)?;
+        }
+        for page in ids.chunks(ROW_BATCH) {
+            collector.project(store.as_ref(), page, &fields)?;
+        }
     }
     collector.finish(bytes, cancellation)
 }
@@ -249,7 +288,7 @@ fn materialize_sorted_values(
     let run_bytes = bytes / (crate::external_sort::EXTERNAL_SORT_MERGE_FAN_IN + 2);
     let sorted = ExternalSort::physical_columns(
         Box::new(SpillScan::new(schema, rows)),
-        vec![0, 1],
+        vec![0, 1, 2],
         run_bytes,
         cancellation,
     )
@@ -284,12 +323,13 @@ impl SortedColumnValues {
     pub fn replay(&self) -> Result<Self, SQLError> {
         Self::new(self.shared.clone(), self.cancellation.clone())
     }
-}
 
-impl Iterator for SortedColumnValues {
-    type Item = Result<(usize, Value), SQLError>;
+    /// Include the retained sample position for rank correlation.
+    pub fn ranked(mut self) -> impl Iterator<Item = Result<(usize, Value, u64), SQLError>> {
+        std::iter::from_fn(move || self.next_ranked())
+    }
 
-    fn next(&mut self) -> Option<Self::Item> {
+    fn next_ranked(&mut self) -> Option<Result<(usize, Value, u64), SQLError>> {
         if self.exhausted {
             return None;
         }
@@ -299,22 +339,34 @@ impl Iterator for SortedColumnValues {
         }
         match self.rows.as_mut()?.next()? {
             Ok(row) => Some((|| {
-                let values: [Value; 2] =
+                let values: [Value; 3] =
                     row.row
-                        .into_prefix(2)
+                        .into_prefix(3)
                         .into_physical_values()
                         .try_into()
                         .map_err(|_| SQLError::Internal("invalid ANALYZE value width".into()))?;
-                let [Value::Int(column), value] = values else {
+                let [Value::Int(column), value, Value::Int(position)] = values else {
                     return Err(SQLError::Internal("invalid ANALYZE column identity".into()));
                 };
-                Ok((usize::try_from(column).map_err(|_| overflow())?, value))
+                Ok((
+                    usize::try_from(column).map_err(|_| overflow())?,
+                    value,
+                    u64::try_from(position).map_err(|_| overflow())?,
+                ))
             })()),
             Err(error) => {
                 self.exhausted = true;
                 Some(Err(physical_exec_error(error)))
             }
         }
+    }
+}
+
+impl Iterator for SortedColumnValues {
+    type Item = Result<(usize, Value), SQLError>;
+    fn next(&mut self) -> Option<Self::Item> {
+        self.next_ranked()
+            .map(|row| row.map(|(column, value, _)| (column, value)))
     }
 }
 

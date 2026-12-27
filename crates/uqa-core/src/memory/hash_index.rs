@@ -47,6 +47,19 @@ impl<K: Eq + Hash, V, H: BuildHasher> BudgetedHashIndex<K, V, H> {
         budget: &MemoryBudget,
         hasher: H,
         entries: impl IntoIterator<Item = Result<(Budgeted<K>, Budgeted<V>), E>>,
+        check: impl FnMut() -> Result<(), E>,
+    ) -> Result<Self, E> {
+        Self::build_with_capacity(budget, hasher, 0, entries, check)
+    }
+
+    /// Admit the initial bucket layout once when the producer already knows
+    /// the distinct key count. A lazy input's length can include duplicates,
+    /// so the ordinary builder grows only as new keys actually arrive.
+    pub fn build_with_capacity<E: From<MemoryError>>(
+        budget: &MemoryBudget,
+        hasher: H,
+        distinct_keys: usize,
+        entries: impl IntoIterator<Item = Result<(Budgeted<K>, Budgeted<V>), E>>,
         mut check: impl FnMut() -> Result<(), E>,
     ) -> Result<Self, E> {
         check()?;
@@ -55,6 +68,7 @@ impl<K: Eq + Hash, V, H: BuildHasher> BudgetedHashIndex<K, V, H> {
             hasher,
             len: 0,
         };
+        output.reserve_keys(distinct_keys, &mut check)?;
         let mut entries = entries.into_iter();
         loop {
             check()?;
@@ -76,7 +90,8 @@ impl<K: Eq + Hash, V, H: BuildHasher> BudgetedHashIndex<K, V, H> {
                     .value = value;
                 continue;
             }
-            output.reserve_next(&mut check)?;
+            let required = output.len.checked_add(1).ok_or(MemoryError::SizeOverflow)?;
+            output.reserve_keys(required, &mut check)?;
             let position = vacant(&output.buckets, hash, &mut check)?;
             output.buckets[position] = Some(Entry { hash, key, value });
             output.len += 1;
@@ -85,11 +100,11 @@ impl<K: Eq + Hash, V, H: BuildHasher> BudgetedHashIndex<K, V, H> {
         Ok(output)
     }
 
-    fn reserve_next<E: From<MemoryError>>(
+    fn reserve_keys<E: From<MemoryError>>(
         &mut self,
+        required: usize,
         check: &mut impl FnMut() -> Result<(), E>,
     ) -> Result<(), E> {
-        let required = self.len.checked_add(1).ok_or(MemoryError::SizeOverflow)?;
         if required <= self.buckets.len() / 2 {
             return Ok(());
         }

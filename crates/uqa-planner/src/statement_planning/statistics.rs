@@ -57,6 +57,14 @@ pub trait PlannerStatisticsCatalog {
     fn measured_relation_rows(&self, _table: &str) -> Result<Option<u64>, SQLError> {
         Ok(None)
     }
+    fn heap_estimate(
+        &self,
+        _table: &str,
+        _current: u64,
+        _field: &str,
+    ) -> Result<Option<crate::cardinality::HeapEstimate>, SQLError> {
+        Ok(None)
+    }
     fn table_row_count(&self, table: &str) -> Result<u64, SQLError>;
     fn column_statistics(&self, table: &str) -> Result<ColumnStatistics, SQLError>;
     fn resolved_table_name(&self, table: &str) -> Result<Option<String>, SQLError>;
@@ -133,6 +141,15 @@ impl crate::SourceStatistics for CatalogSourceStatistics<'_, '_> {
                 None
             })
     }
+    fn heap_estimate(
+        &self,
+        table: &str,
+        current: u64,
+        field: &str,
+    ) -> Result<Option<crate::cardinality::HeapEstimate>, SQLError> {
+        self.context.catalog.heap_estimate(table, current, field)
+    }
+
     fn relation_statistics(&self, table: &str) -> Option<crate::RelationStats> {
         match self.context.catalog.storage_table(table) {
             Ok(None) => None,
@@ -228,15 +245,16 @@ impl crate::SourceStatistics for CatalogSourceStatistics<'_, '_> {
                 }
             };
         }
-        match self.context.catalog.storage_table(table) {
-            Ok(Some(_)) => {}
+        // Physical index declarations are keyed by the resolved table, including its schema.
+        let resolved = match self.context.catalog.resolved_table_name(table) {
+            Ok(Some(resolved)) => resolved,
             Ok(None) => return None,
             Err(error) => {
                 self.record_error(error);
                 return None;
             }
-        }
-        match self.context.retrieval.local_access(table, predicate) {
+        };
+        match self.context.retrieval.local_access(&resolved, predicate) {
             Ok(estimate) => estimate,
             Err(error) => {
                 self.record_error(error);

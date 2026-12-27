@@ -72,7 +72,7 @@ fn candidates(
     params: &[SQLParam],
     columns: IdentityColumns<'_>,
 ) -> Option<(BTreeSet<DocId>, IdentityColumn)> {
-    if let Some(membership) = uqa_sql::semantics::membership_operands(filter) {
+    if let Some(membership) = uqa_sql::semantics::membership_operands_with_params(filter, params) {
         if membership.negated {
             return None;
         }

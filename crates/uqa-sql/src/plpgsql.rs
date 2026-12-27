@@ -43,6 +43,8 @@ pub struct PLpgSQLFunction {
     pub compilation: PLpgSQLCompilationIdentity,
     /// Scalar result identity from the compiled signature, including the implicit void result of an anonymous block.
     pub scalar_result_oid: Option<i64>,
+    /// The call supplies the default collation of parameters and local variables.
+    pub input_collation: Option<u32>,
     pub datums: Vec<PLpgSQLDatum>,
     pub action: PLpgSQLBlock,
     /// Datum holding the implicit `NEW` record for a trigger function.
@@ -172,6 +174,21 @@ pub enum PLpgSQLDatum {
 }
 
 impl PLpgSQLDatum {
+    /// Select the value's implicit collation after the runtime type is known.
+    pub fn collation_oid(&self, ty: Option<&crate::ColumnType>, input: Option<u32>) -> Option<u32> {
+        let Self::Var(variable) = self else {
+            return None;
+        };
+        if !ty.is_some_and(crate::schema::composites::type_is_collatable) {
+            return None;
+        }
+        match variable.collation {
+            VariableCollation::Bound(oid) => Some(oid),
+            VariableCollation::Inherit => input,
+            VariableCollation::Declared(_) => None,
+        }
+    }
+
     pub fn name(&self) -> Option<&str> {
         match self {
             PLpgSQLDatum::Var(v) => Some(&v.name),
@@ -194,6 +211,8 @@ pub struct PLpgSQLVar {
     pub type_name: String,
     /// Exact relation-column identity emitted by the PL/pgSQL parser for a table-backed `%TYPE` declaration.
     pub type_reference: Option<RoutineColumnTypeReference>,
+    /// An explicit declaration overrides the input collation of the call.
+    pub collation: VariableCollation,
     pub default: Option<PLpgSQLExpression>,
     pub constant: bool,
     pub not_null: bool,
@@ -202,6 +221,14 @@ pub struct PLpgSQLVar {
     /// Source line of the declaration; used to disambiguate loop
     /// variables that shadow outer names.
     pub lineno: Option<i64>,
+}
+
+/// The parser retains a name only until the routine catalog binds the declaration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum VariableCollation {
+    Inherit,
+    Declared(String),
+    Bound(u32),
 }
 
 /// The compiler operation that supplies an implicit trigger variable.
@@ -515,7 +542,8 @@ pub enum PLpgSQLStmt {
     },
     /// `GET DIAGNOSTICS var = KIND [, ...]` as `(kind, target datum)`.
     GetDiagnostics {
-        items: Vec<(String, usize)>,
+        stacked: bool,
+        items: Vec<(DiagnosticItem, usize)>,
     },
 }
 
@@ -591,4 +619,5 @@ pub use parameters::{
 
 mod blocks;
 mod raise;
+pub use diagnostics::DiagnosticItem;
 pub use raise::{RaiseDiagnostic, RaiseOption, RaiseOptionKind};

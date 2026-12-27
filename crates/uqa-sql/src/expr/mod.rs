@@ -30,7 +30,7 @@ mod encoding;
 pub(crate) use encoding::{base64_encode, decode_base64, md5_hex_with_control, Base64Whitespace};
 mod floating;
 mod in_range;
-pub(crate) mod integer_input;
+pub(crate) use uqa_sql_types::expr::integer_input;
 mod json;
 pub use json::{json_function_rows, json_member_rows, json_source_rows};
 mod json_strip;
@@ -192,7 +192,9 @@ use scalar_dispatch::eval_scalar_function;
 pub(crate) use scalar_helpers::append_sql_literal;
 pub(crate) use scalar_helpers::point_xy;
 use scalar_helpers::typeof_value;
-pub use scalar_helpers::{quote_ident, quote_ident_with_control, quote_literal_with_control};
+pub use scalar_helpers::{
+    delimited_identifier, quote_ident, quote_ident_with_control, quote_literal_with_control,
+};
 pub use statement_cancellation::{
     check_statement_cancellation, statement_cancellation, StatementCancellationScope,
 };

@@ -27,7 +27,11 @@ syntax_struct!(crate::catalog::statistics::StatisticsKeys {
     expressions,
     kinds
 });
-syntax_enum!(observe crate::ast::StatisticsKind { NDistinct, Dependencies, MCV });
+syntax_enum!(crate::ast::StatisticsKind {
+    NDistinct,
+    Dependencies,
+    MCV
+});
 syntax_enum!(observe crate::ast::StatisticsSelection {
     Kinds(value0), Unrecognized(value0)
 });

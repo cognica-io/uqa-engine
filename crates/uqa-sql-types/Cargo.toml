@@ -1,0 +1,32 @@
+[package]
+name = "uqa-sql-types"
+autotests = false
+description = "Shared SQL parameters, row descriptors, results and asynchronous engine interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+rust-version.workspace = true
+documentation = "https://docs.rs/uqa-sql-types"
+exclude.workspace = true
+
+[features]
+test-support = []
+parser-diagnostics = ["dep:uqa-pg-query"]
+
+[dependencies]
+uqa-core.workspace = true
+uqa-pg-query = { workspace = true, optional = true }
+ahash.workspace = true
+serde = { workspace = true, features = ["rc"] }
+serde_json = { workspace = true, features = ["raw_value"] }
+thiserror.workspace = true
+
+[dev-dependencies]
+allocation-counter = "=0.8.1"
+
+[lints]
+workspace = true

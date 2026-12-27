@@ -13,6 +13,7 @@ use std::borrow::Cow;
 use uqa_core::Value;
 use uqa_sql::{
     ast::{ColumnType, FunctionBinding, RoutineInvocationBinding, RoutineVariadicMode},
+    catalog::collations::CollationSelection,
     routines::{invocation::runtime_argument_types_in, resolution::RoutineCallKind},
     SQLError,
 };
@@ -21,6 +22,7 @@ use uqa_sql::{
 mod tests;
 /// A resolved overload plus its bound argument values.
 pub(super) struct ResolvedRoutine<'a> {
+    pub(super) input_collation: Option<u32>,
     pub(super) function: uqa_sql::routines::SQLRoutine,
     pub(super) bound: Vec<Value>,
     pub(super) invocation: Cow<'a, RoutineInvocationBinding>,
@@ -84,6 +86,7 @@ pub(super) fn resolve_routine(
     Ok(Some(ResolvedRoutine {
         function: matched.function,
         bound,
+        input_collation: context.input_collation,
         invocation: Cow::Owned(*matched.invocation),
     }))
 }
@@ -144,6 +147,9 @@ fn resolve_bound_inputs<'a>(
                 return Ok(Some(ResolvedRoutine {
                     function,
                     bound,
+                    input_collation: binding
+                        .input_collation
+                        .and_then(CollationSelection::determinate_oid),
                     invocation: Cow::Borrowed(invocation),
                 }));
             }
@@ -206,6 +212,9 @@ fn resolve_bound_inputs<'a>(
     Ok(Some(ResolvedRoutine {
         function: matched.function,
         bound,
+        input_collation: binding
+            .input_collation
+            .and_then(CollationSelection::determinate_oid),
         invocation: Cow::Owned(*matched.invocation),
     }))
 }

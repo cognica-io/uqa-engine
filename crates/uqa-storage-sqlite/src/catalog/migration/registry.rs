@@ -121,7 +121,7 @@ impl Catalog {
             MIGRATIONS.last().map(|migration| migration.version),
             Some(CURRENT_SCHEMA_VERSION)
         );
-        for migration in &MIGRATIONS {
+        for migration in MIGRATIONS {
             if migration.version > current {
                 match migration.action {
                     MigrationAction::SQL(sql) => conn.execute_batch(sql)?,

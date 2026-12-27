@@ -74,15 +74,15 @@ pub fn run_update_from<S: Clone + Send + Sync + 'static>(
         &assigned_columns,
     );
     let work_mem = context.mutation.rules.rules.memory.work_mem_bytes()?;
-    let mut target_rows =
-        crate::mutation::candidate_ids::CandidateIds::new(work_mem, cancel.clone());
-    for (table_index, table) in target_tables.iter().enumerate() {
-        let tables = read_context.query.source.scans.tables;
-        let source = tables.table(table)?;
-        let changes = tables.command_overlay_changes(table)?.unwrap_or_default();
-        target_rows.capture_table(table_index, source.read_documents().as_ref(), &changes)?;
+    let (target_rows, _) = crate::mutation::candidate_ids::TargetSelection {
+        tables: target_tables,
+        qualifier: &stmt.target_qualifier,
+        predicate: stmt.predicate.as_ref(),
+        params,
+        joined: Some(&from_rows),
+        filters_target: policies.filters_target(),
     }
-    let target_rows = target_rows.finish()?;
+    .capture(&read_context.query.source, ctes, work_mem)?;
     let snapshot_ctes = ctes.returning_statement_snapshot_scope_with_control(
         &context.query.source.ctes.production_resources()?.control(),
     )?;

@@ -9,7 +9,6 @@
 use super::helpers::rows::{
     catalog_int2vector, catalog_oidvector, catalog_usize, int_value, row, str_value,
 };
-use super::helpers::type_metadata::pg_type_collation_oid;
 use super::pg_catalog::table_relation_oid_from;
 use super::view_definition::stored_expression_definition;
 use crate::catalog::context::CatalogContext;
@@ -58,8 +57,12 @@ pub fn build_pg_partitioned_table(
             .collect();
         let collations = key_types
             .iter()
-            .map(|ty| int_value(pg_type_collation_oid(ty)))
-            .collect();
+            .enumerate()
+            .map(|(position, ty)| {
+                spec.key_collation(position, ty)
+                    .map(|oid| int_value(i64::from(oid)))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         let expressions = spec
             .keys
             .iter()
@@ -334,20 +337,34 @@ pub fn partition_key_columns(
 ) -> Result<String, SQLError> {
     spec.keys
         .iter()
-        .map(|key| match key {
-            Expr::Column(column) => Ok(uqa_sql::expr::quote_ident(column)),
-            expression => {
-                let text = super::view_definition::stored_expression_definition(
-                    output, catalog, resolution, expression, pretty,
-                )?;
-                Ok(
+        .enumerate()
+        .map(|(position, key)| {
+            let mut text = match key {
+                Expr::Column(column) => uqa_sql::expr::quote_ident(column),
+                expression => {
+                    let text = super::view_definition::stored_expression_definition(
+                        output, catalog, resolution, expression, pretty,
+                    )?;
                     if super::view_definition::stored_expression_prints_as_call(expression) {
                         text
                     } else {
                         format!("({text})")
-                    },
-                )
+                    }
+                }
+            };
+            if let Some(selection) = spec
+                .collations
+                .get(position)
+                .filter(|selection| !pretty && selection.overrides_collation)
+            {
+                super::regtypes::append_key_collation(
+                    &mut text,
+                    catalog,
+                    resolution,
+                    selection.oid,
+                )?;
             }
+            Ok(text)
         })
         .collect::<Result<Vec<_>, SQLError>>()
         .map(|keys| keys.join(", "))

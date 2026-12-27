@@ -146,21 +146,14 @@ impl DocumentIdNamespace {
             })
     }
 
-    /// Decode an allocation record while importing a serialized catalog. Projected catalog rows and user rows use the same namespace encoding.
-    pub fn decode_serialized_tuple_end(
-        key: &[u8],
-        value: &[u8],
-    ) -> StorageBackendResult<Option<(Self, TupleLocation)>> {
-        let Some(identity) = key.strip_prefix(SERIALIZED_TUPLE_PREFIX.as_bytes()) else {
-            return Ok(None);
-        };
+    pub(crate) fn decode_metadata_identity(identity: &[u8]) -> Option<Self> {
         let parse_id = |text: &str| {
             if text.len() != ID_HEX_DIGITS || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
                 return None;
             }
             u128::from_str_radix(text, 16).ok().map(u128::to_be_bytes)
         };
-        let namespace = std::str::from_utf8(identity)
+        std::str::from_utf8(identity)
             .ok()
             .and_then(|text| text.split_once(':'))
             .and_then(|(object, generation)| {
@@ -169,9 +162,19 @@ impl DocumentIdNamespace {
                     generation: parse_id(generation)?,
                 })
             })
-            .ok_or_else(|| {
-                StorageBackendError::Other("invalid serialized tuple allocation namespace".into())
-            })?;
+    }
+
+    /// Decode an allocation record while importing a serialized catalog. Projected catalog rows and user rows use the same namespace encoding.
+    pub fn decode_serialized_tuple_end(
+        key: &[u8],
+        value: &[u8],
+    ) -> StorageBackendResult<Option<(Self, TupleLocation)>> {
+        let Some(identity) = key.strip_prefix(SERIALIZED_TUPLE_PREFIX.as_bytes()) else {
+            return Ok(None);
+        };
+        let namespace = Self::decode_metadata_identity(identity).ok_or_else(|| {
+            StorageBackendError::Other("invalid serialized tuple allocation namespace".into())
+        })?;
         let value = std::str::from_utf8(value)
             .map_err(|error| StorageBackendError::Other(error.to_string()))?;
         Ok(Some((namespace, Self::parse_tuple_end(value)?)))

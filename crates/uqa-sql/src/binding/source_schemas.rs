@@ -21,13 +21,13 @@ use crate::{RowSchema, SQLError, SQLParam, ScalarExpr};
 #[cfg(test)]
 mod production_tests;
 
-pub(super) fn join_condition_input(
+pub(crate) fn join_condition_input(
     left: &RowSchema,
     right: &RowSchema,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<RowSchema, SQLError> {
     let joined = RowSchema::join_with_control(left, right, std::iter::empty::<String>(), control)?;
-    joined.with_join_system_columns_with_control(left, right, true, control)
+    joined.into_join_namespace_with_control(left, right, true, control)
 }
 
 impl SchemaScope {
@@ -138,7 +138,7 @@ impl SchemaScope {
             },
         )?;
         let schema =
-            schema.with_join_system_columns_with_control(left, right, comma, &self.control())?;
+            schema.into_join_namespace_with_control(left, right, comma, &self.control())?;
         alias_join_schema_with_control(&schema, alias, column_aliases, &self.control())
     }
 }

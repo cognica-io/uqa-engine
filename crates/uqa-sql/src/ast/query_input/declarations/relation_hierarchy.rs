@@ -6,8 +6,8 @@
 
 use super::{invalid, Input, InputError, JSONToken, Native, Parts, Stored, Values};
 use crate::ast::relation_hierarchy::{
-    PartitionBound, PartitionIdentityOverride, PartitionRangeDatum, PartitionSpec,
-    PartitionStrategy, TableHierarchy,
+    PartitionBound, PartitionIdentityOverride, PartitionKeyCollation, PartitionRangeDatum,
+    PartitionSpec, PartitionStrategy, TableHierarchy,
 };
 
 stored_enum!(PartitionBound {
@@ -34,9 +34,15 @@ stored_enum!(PartitionRangeDatum {
     MaxValue,
 });
 
+stored_struct!(PartitionKeyCollation {
+    oid: required,
+    overrides_collation: required,
+});
+
 stored_struct!(PartitionSpec {
     strategy: required,
     keys: required,
+    collations: defaulted,
 });
 
 stored_enum!(PartitionStrategy { List, Range, Hash });

@@ -22,13 +22,15 @@ use uqa_sql::{
 
 #[derive(Clone, Copy)]
 pub struct SQLBodyIdentity {
+    input_collation: Option<u32>,
     object: [u8; 16],
     version: u64,
 }
 
 impl SQLBodyIdentity {
-    pub fn new(function: &SQLUserFunction) -> Result<Self, SQLError> {
+    pub fn new(function: &SQLUserFunction, input_collation: Option<u32>) -> Result<Self, SQLError> {
         Ok(Self {
+            input_collation,
             object: function
                 .def
                 .object_id
@@ -39,9 +41,18 @@ impl SQLBodyIdentity {
 }
 
 struct StatementInputs {
+    input_collation: Option<u32>,
     position: usize,
     parameter_types: Produced<Vec<ColumnType>>,
     statement: Arc<SQLRoutineStatement>,
+}
+
+impl StatementInputs {
+    fn matches(&self, identity: SQLBodyIdentity, position: usize, types: &[ColumnType]) -> bool {
+        self.position == position
+            && self.input_collation == identity.input_collation
+            && self.parameter_types.as_slice() == types
+    }
 }
 
 struct RoutineInputs {
@@ -49,7 +60,7 @@ struct RoutineInputs {
     statements: OwnedMap<usize, StatementInputs>,
 }
 
-/// Session-local analysis by routine revision, statement position and concrete input types.
+/// Session-local analysis by routine revision, statement position, input collation and concrete input types.
 #[derive(Default)]
 pub struct SQLRoutineInputs {
     routines: Mutex<OwnedMap<[u8; 16], RoutineInputs>>,
@@ -154,10 +165,10 @@ impl SQLRoutineInputs {
             .get(&identity.object)
             .filter(|routine| routine.version == identity.version)
             .and_then(|routine| {
-                routine.statements.values().find(|statement| {
-                    statement.position == position
-                        && statement.parameter_types.as_slice() == parameter_types
-                })
+                routine
+                    .statements
+                    .values()
+                    .find(|statement| statement.matches(identity, position, parameter_types))
             })
             .map(|statement| Arc::clone(&statement.statement));
         if let Some(statement) = retained {
@@ -180,6 +191,7 @@ impl SQLRoutineInputs {
         }
         let input = StatementInputs {
             position,
+            input_collation: identity.input_collation,
             parameter_types: types.finish()?,
             statement: Arc::clone(&statement),
         };
@@ -191,10 +203,7 @@ impl SQLRoutineInputs {
             let slot = routine
                 .statements
                 .iter()
-                .find(|(_, input)| {
-                    input.position == position
-                        && input.parameter_types.as_slice() == parameter_types
-                })
+                .find(|(_, input)| input.matches(identity, position, parameter_types))
                 .map(|(slot, _)| *slot);
             let slot = match slot {
                 Some(slot) => slot,

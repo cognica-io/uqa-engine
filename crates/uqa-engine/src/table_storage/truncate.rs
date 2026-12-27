@@ -7,8 +7,8 @@
 //! Clear table-owned storage state through the public Engine table API.
 
 use crate::state::HeapReplacement;
-use crate::table_storage::document_store_write_error;
-use crate::{DocId, Engine, SQLError};
+use crate::{Engine, SQLError};
+use uqa_execution::storage_errors::storage_error;
 use uqa_sql::catalog::resolution::RelationKind;
 
 impl Engine {
@@ -100,7 +100,7 @@ impl Engine {
             &self.index_registry_context(),
             name,
             || {
-                self.detach_heap_generation(table)?;
+                self.detach_heap_generation(table, Some(change))?;
                 let catalog =
                     self.storage.catalog.as_deref().filter(|_| {
                         table.persistence != uqa_sql::ast::RelationPersistence::Temporary
@@ -111,7 +111,18 @@ impl Engine {
                         .read()
                         .replace(catalog, table.object_id(), change)?;
                 *table.storage_generation.write() = replacement;
-                self.try_save_table_schema(name, table)
+                if matches!(change, HeapReplacement::Truncate { .. }) {
+                    self.try_save_table_schema_candidate(
+                        name,
+                        table,
+                        &table.columns.snapshot(),
+                        &table.declared_constraints(Some(*table.columns_declared.read())),
+                        &table.security(),
+                        uqa_execution::catalog::definition_revision::TablePublicationKind::Truncate,
+                    )
+                } else {
+                    self.try_save_table_schema(name, table)
+                }
             },
         )?;
         uqa_execution::maintenance::reindex::replace_table_storage(
@@ -130,43 +141,35 @@ impl Engine {
         restart_identity: bool,
     ) -> Result<(), SQLError> {
         let t = self.require_table(table_name)?;
-        // Snapshot the doc id set before grabbing any write locks so
-        // we do not deadlock against the read guard inside the loop.
-        let ids: Vec<DocId> = t
-            .document_store
-            .read()
-            .doc_ids()
-            .map_err(|error| SQLError::Internal(format!("read document ids: {error}")))?;
-        let removed_count = (ids.len() as u64).max(1);
-        for doc_id in ids {
+        uqa_execution::serializable::observe_relation_write(self, table_name)?;
+        // The new row generation invalidates all old tuple identities together. No
+        // row survives into it, even if RESTART IDENTITY reuses a document ID.
+        let generation_owned = t.persistence != uqa_sql::ast::RelationPersistence::Temporary
+            && self
+                .storage
+                .catalog
+                .as_ref()
+                .is_some_and(|catalog| catalog.generation_owned_heap());
+        if !generation_owned {
             t.document_store
                 .write()
-                .delete(doc_id)
-                .map_err(|err| document_store_write_error(&err))?;
-            uqa_execution::serializable::text::remove_document(
-                self,
-                table_name,
-                t.columns.snapshot(),
-                t.inverted_index.write().as_mut(),
-                doc_id,
-            )?;
-            for idx in t
-                .vector_indexes
+                .clear()
+                .map_err(|error| storage_error("truncate documents", &error))?;
+            t.inverted_index
                 .write()
-                .live_mut()
-                .map_err(|error| {
-                    uqa_execution::storage_errors::storage_error(
-                        "write vector registrations",
-                        &error,
-                    )
-                })?
-                .values_mut()
-            {
-                idx.delete(doc_id).map_err(|error| {
-                    SQLError::Internal(format!("delete indexed vector: {error}"))
-                })?;
-            }
-            self.note_row_deleted(table_name, doc_id)?;
+                .clear()
+                .map_err(|error| storage_error("truncate text index", &error))?;
+        }
+        for index in t
+            .vector_indexes
+            .write()
+            .live_mut()
+            .map_err(|error| storage_error("write vector registrations", &error))?
+            .values_mut()
+        {
+            index
+                .clear()
+                .map_err(|error| storage_error("truncate vector index", &error))?;
         }
         self.replace_heap_generation(
             table_name,
@@ -199,7 +202,7 @@ impl Engine {
             &t,
             uqa_execution::cumulative::relations::HeapChange::Truncate,
         );
-        self.mark_column_stats_dirty_by_count(table_name, &t, removed_count)
+        self.mark_column_stats_dirty(table_name, &t)
             .map_err(|err| SQLError::Internal(format!("invalidate column stats: {err}")))?;
         Ok(())
     }
@@ -208,6 +211,124 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use crate::tests::providers::Provider;
+    use uqa_core::Value;
+
+    #[rstest::rstest]
+    #[case::memory(Provider::Memory)]
+    #[case::sqlite_native(Provider::SQLiteNative)]
+    #[case::sqlite_kv(Provider::SQLiteKeyValue)]
+    #[case::redb(Provider::Redb)]
+    fn truncate_resets_postings_and_preserves_the_text_index(#[case] provider: Provider) {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("text-generation");
+        let db = provider.open(&path);
+        let matches = |engine: &crate::Engine, term: &str| {
+            engine
+                .sql(
+                    "SELECT id FROM docs WHERE text_match(body, $1)",
+                    &[uqa_sql::SQLParam::Scalar(Value::Str(term.into()))],
+                )
+                .unwrap()
+                .rows
+                .len()
+        };
+        db.sql(
+            "CREATE TABLE docs(id integer PRIMARY KEY, body text);
+                CREATE INDEX body_idx ON docs USING gin(body);
+                INSERT INTO docs VALUES (1, 'orchard apple')",
+            &[],
+        )
+        .unwrap();
+        assert_eq!(matches(&db, "orchard"), 1);
+        db.sql(
+            "BEGIN; TRUNCATE docs RESTART IDENTITY;
+                INSERT INTO docs VALUES (1, 'winter forest'); ROLLBACK",
+            &[],
+        )
+        .unwrap();
+        assert_eq!(matches(&db, "orchard"), 1);
+        assert_eq!(matches(&db, "winter"), 0);
+        db.sql(
+            "TRUNCATE docs RESTART IDENTITY;
+                INSERT INTO docs VALUES (1, 'winter forest')",
+            &[],
+        )
+        .unwrap();
+        let check = |engine: &crate::Engine| {
+            assert_eq!(matches(engine, "orchard"), 0);
+            assert_eq!(matches(engine, "winter"), 1);
+        };
+        check(&db);
+        if !matches!(provider, Provider::Memory) {
+            drop(db);
+            let db = provider.open(&path);
+            db.sql("VACUUM", &[]).unwrap();
+            check(&db);
+        }
+    }
+
+    #[rstest::rstest]
+    #[case::memory(Provider::Memory)]
+    #[case::sqlite_native(Provider::SQLiteNative)]
+    #[case::sqlite_kv(Provider::SQLiteKeyValue)]
+    #[case::redb(Provider::Redb)]
+    fn generation_changes_isolate_index_keys_across_truncate_rename_and_reopen(
+        #[case] provider: Provider,
+    ) {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("generations");
+        let db = provider.open(&path);
+        let sql = |text| db.sql(text, &[]).unwrap();
+        sql(
+            "CREATE TABLE first_heap (k INTEGER PRIMARY KEY, payload INTEGER);
+            CREATE INDEX lookup_payload ON first_heap (payload);
+            INSERT INTO first_heap VALUES (1,44),(2,55);
+            BEGIN;
+            UPDATE first_heap SET payload=11 WHERE k=1;
+            ALTER TABLE first_heap RENAME TO second_heap;
+            TRUNCATE second_heap RESTART IDENTITY;
+            INSERT INTO second_heap VALUES (2,44);
+            COMMIT",
+        );
+        assert_eq!(
+            sql("SELECT k FROM second_heap WHERE payload=44").rows[0]["k"],
+            Value::Int(2)
+        );
+        sql("ALTER TABLE second_heap RENAME TO first_heap;
+            BEGIN;
+            TRUNCATE first_heap;
+            INSERT INTO first_heap VALUES (5,44);
+            TRUNCATE first_heap RESTART IDENTITY;
+            INSERT INTO first_heap VALUES (6,44);
+            COMMIT");
+        assert_eq!(
+            sql("SELECT count(*) AS n FROM first_heap").rows[0]["n"],
+            Value::Int(1)
+        );
+        sql("TRUNCATE first_heap RESTART IDENTITY;
+            INSERT INTO first_heap VALUES (7,55)");
+        let check = |engine: &crate::Engine| {
+            let rows = engine
+                .sql("SELECT k FROM first_heap WHERE payload=55", &[])
+                .unwrap()
+                .rows;
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0]["k"], Value::Int(7));
+            assert!(engine
+                .sql("SELECT k FROM first_heap WHERE payload=44", &[])
+                .unwrap()
+                .rows
+                .is_empty());
+        };
+        check(&db);
+        if !matches!(provider, Provider::Memory) {
+            drop(db);
+            let db = provider.open(&path);
+            check(&db);
+            db.sql("VACUUM", &[]).unwrap();
+            check(&db);
+        }
+    }
 
     #[rstest::rstest]
     #[case::memory(Provider::Memory)]

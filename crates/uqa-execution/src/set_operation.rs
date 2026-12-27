@@ -25,6 +25,13 @@ use crate::{
 
 mod construction;
 
+/// Bound queries have already resolved explicit COLLATE precedence, including nested set operations.
+#[derive(Clone, Copy)]
+pub(crate) enum SetOutput<'a> {
+    Bound(&'a RowSchema),
+    Types(&'a [Option<ColumnType>]),
+}
+
 struct ColumnEvaluator;
 
 impl ExpressionEvaluator for ColumnEvaluator {
@@ -257,6 +264,7 @@ impl<'a> RowCursor<'a> {
     fn take_group(
         &mut self,
         schema: &RowSchema,
+        control: &uqa_core::memory::ProductionControl<'_>,
         enums: Option<&dyn uqa_sql::expr::enums::EnumLabelCatalog>,
     ) -> ExecResult<Option<RowGroup>> {
         let first = match self.lookahead.take() {
@@ -268,7 +276,7 @@ impl<'a> RowCursor<'a> {
         };
         let mut count = 1_usize;
         while let Some(row) = self.next_row()? {
-            if compare_rows(&first, &row, schema, enums)? == Ordering::Equal {
+            if compare_rows(&first, &row, schema, control, enums)? == Ordering::Equal {
                 count = count
                     .checked_add(1)
                     .ok_or_else(|| ExecError::Other("set-operation group count overflow".into()))?;
@@ -300,6 +308,7 @@ fn compare_rows(
     left: &PhysicalRow,
     right: &PhysicalRow,
     schema: &RowSchema,
+    control: &uqa_core::memory::ProductionControl<'_>,
     enums: Option<&dyn uqa_sql::expr::enums::EnumLabelCatalog>,
 ) -> ExecResult<Ordering> {
     let left = schema.view(left);
@@ -312,11 +321,14 @@ fn compare_rows(
             (Value::Null, Value::Null) => Ordering::Equal,
             (Value::Null, _) => Ordering::Less,
             (_, Value::Null) => Ordering::Greater,
-            _ => uqa_sql::expr::compare_selected_grouping_values_with_catalog(
+            _ => uqa_sql::expr::compare_selected_grouping_values_with_catalog_and_collation(
                 left,
                 right,
                 schema.column_type(position),
-                &uqa_core::memory::ProductionControl::uncontrolled(),
+                schema
+                    .column_collation(position)
+                    .unwrap_or(uqa_sql::catalog::collations::DEFAULT_COLLATION_OID as u32),
+                control,
                 enums,
             )?,
         };
@@ -336,6 +348,7 @@ pub struct ExternalSetOperation<'a> {
     left: RowCursor<'a>,
     right: RowCursor<'a>,
     evaluator: SharedExpressionEvaluator<'a>,
+    resources: uqa_core::memory::OwnedProductionControl,
     kind: SetOpKind,
     all: bool,
     schema: RowSchema,
@@ -447,14 +460,18 @@ impl ExternalSetOperation<'_> {
 
     fn load_groups(&mut self) -> ExecResult<()> {
         if self.left_group.is_none() && !self.left.exhausted {
-            self.left_group = self
-                .left
-                .take_group(&self.schema, self.evaluator.enum_labels())?;
+            self.left_group = self.left.take_group(
+                &self.schema,
+                &self.resources.control(),
+                self.evaluator.enum_labels(),
+            )?;
         }
         if self.right_group.is_none() && !self.right.exhausted {
-            self.right_group = self
-                .right
-                .take_group(&self.schema, self.evaluator.enum_labels())?;
+            self.right_group = self.right.take_group(
+                &self.schema,
+                &self.resources.control(),
+                self.evaluator.enum_labels(),
+            )?;
         }
         Ok(())
     }
@@ -479,6 +496,7 @@ impl ExternalSetOperation<'_> {
                     &left.row,
                     &right.row,
                     &self.schema,
+                    &self.resources.control(),
                     self.evaluator.enum_labels(),
                 )?,
                 (Some(_), None) => Ordering::Less,

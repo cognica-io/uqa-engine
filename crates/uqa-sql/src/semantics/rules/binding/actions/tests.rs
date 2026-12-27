@@ -229,7 +229,10 @@ fn native_rule_layout_keeps_declared_width_collation_and_whole_row_order() {
             .collect::<Vec<_>>(),
         ["z", "a"]
     );
-    let Expr::Cast { expr, ty, .. } = &resolver.rewrite_name("NEW").unwrap().unwrap() else {
+    // Unquoted identifiers have already been folded by the parser.
+    assert!(resolver.rewrite_name("NEW").unwrap().is_none());
+    assert!(resolver.rewrite_qualified("NEW", "a").unwrap().is_none());
+    let Expr::Cast { expr, ty, .. } = &resolver.rewrite_name("new").unwrap().unwrap() else {
         panic!("row cast")
     };
     assert_eq!(ty, "items");

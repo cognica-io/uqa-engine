@@ -6,6 +6,8 @@
 
 //! Catalog-aware cast selection shares controlled type, array and value constructors.
 
+use crate::ExpressionTypeName as _;
+
 use uqa_core::{
     memory::{Produced, ProductionControl, ProductionString, ProductionVec},
     ArrayValue, Value,
@@ -434,7 +436,7 @@ fn cast_with_resolved_types(
             if let Some(value) = convert_declared(
                 engine,
                 value,
-                source,
+                Some(source).into(),
                 target,
                 crate::ast::CastContext::Explicit,
                 control,

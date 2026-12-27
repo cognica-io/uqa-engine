@@ -20,7 +20,7 @@ pub use columns::{
 };
 mod production;
 mod record;
-pub(crate) use record::FixedRecordOutput;
+pub(crate) use record::{fixed_record_for_call, FixedRecordOutput};
 mod scalar;
 mod selection;
 mod types;
@@ -275,11 +275,18 @@ pub fn resolve_table_function_with_control(
     else {
         return Ok(None);
     };
-    let binding = crate::routines::resolution::selected_binding(
-        &matched.function,
-        matched.invocation,
-        control,
-    )?;
+    let binding = if binding.object_id == matched.function.def.object_id
+        && binding.invocation.as_deref() == Some(&*matched.invocation)
+    {
+        binding
+    } else {
+        crate::routines::resolution::selected_binding(
+            &matched.function,
+            matched.invocation,
+            binding.input_collation,
+            control,
+        )?
+    };
     Ok(Some(SelectedTableFunction::User(
         ControlledUserTableFunction {
             function: matched.function,

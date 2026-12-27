@@ -32,6 +32,14 @@ impl Engine {
 }
 
 impl QueryExpressionFactory<StatementReadSnapshot> for Engine {
+    fn projection_analysis(
+        &self,
+    ) -> Option<uqa_sql::routines::inlining::RoutineInliningContext<'_>> {
+        uqa_planner::statement_planning::executable::StatementOptimizationContexts::routine_inlining(
+            self,
+        )
+    }
+
     fn production_resources(&self) -> Result<uqa_core::memory::OwnedProductionControl, SQLError> {
         let retained = self.query_retention_control()?;
         Ok(uqa_core::memory::ProductionControl::new(

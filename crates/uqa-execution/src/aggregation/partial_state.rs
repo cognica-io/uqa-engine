@@ -7,7 +7,9 @@
 //! Encoding and merging of compact, mergeable aggregate partial states.
 
 use super::accumulator::Transition;
-use super::transitions::{observe_extreme, GenericState, StatisticsState, SumState};
+use super::transitions::{
+    count_overflow, integer_overflow, observe_extreme, GenericState, StatisticsState, SumState,
+};
 use super::AggregateStatePlan;
 use super::{
     AggregateAccumulator, AggregateAccumulatorTemplate, DecimalValue, NumericInputKind, SQLError,
@@ -262,9 +264,7 @@ pub(super) fn merge_accumulators(
     };
     match (&mut target.transition, source.transition) {
         (Transition::Count(left), Transition::Count(right)) => {
-            *left = left
-                .checked_add(right)
-                .ok_or_else(|| SQLError::TypeMismatch("aggregate count overflow".into()))?;
+            *left = left.checked_add(right).ok_or_else(count_overflow)?;
         }
         (Transition::Sum(left), Transition::Sum(right)) => merge_sums(left, &right)?,
         (Transition::Min(left), Transition::Min(right)) => {
@@ -317,11 +317,11 @@ fn merge_sums(target: &mut SumState, source: &SumState) -> Result<(), SQLError> 
     target.count = target
         .count
         .checked_add(source.count)
-        .ok_or_else(|| SQLError::TypeMismatch("aggregate count overflow".into()))?;
+        .ok_or_else(count_overflow)?;
     target.integer_sum = target
         .integer_sum
         .checked_add(source.integer_sum)
-        .ok_or_else(|| SQLError::TypeMismatch("integer aggregate overflow".into()))?;
+        .ok_or_else(integer_overflow)?;
     // `interval_avg_combine` adds the other state's sum only when it saw a finite input.
     target.interval_sum = match (target.interval_sum, source.interval_sum) {
         (Some(left), Some(right)) => Some(left.plus(right)?),
@@ -331,11 +331,11 @@ fn merge_sums(target: &mut SumState, source: &SumState) -> Result<(), SQLError> 
     target.interval_positive_infinity = target
         .interval_positive_infinity
         .checked_add(source.interval_positive_infinity)
-        .ok_or_else(|| SQLError::TypeMismatch("aggregate count overflow".into()))?;
+        .ok_or_else(count_overflow)?;
     target.interval_negative_infinity = target
         .interval_negative_infinity
         .checked_add(source.interval_negative_infinity)
-        .ok_or_else(|| SQLError::TypeMismatch("aggregate count overflow".into()))?;
+        .ok_or_else(count_overflow)?;
     target.numeric_inputs = numeric_kind(has_decimal, has_float);
     target.decimal_sum = if has_decimal {
         Some(match (target_decimal, source_decimal) {

@@ -540,6 +540,23 @@ impl CatalogFacade for Catalog {
         into_storage_result(Catalog::save_table(self, schema))
     }
 
+    fn generation_owned_heap(&self) -> bool {
+        self.conn.is_native_record_session()
+    }
+
+    fn save_truncated_table(&self, schema: &TableSchema) -> StorageBackendResult<()> {
+        if self.generation_owned_heap() {
+            into_storage_result(
+                self.save_native_table(schema, super::native::HeapContents::Discard),
+            )?
+            .ok_or_else(|| {
+                StorageBackendError::Other("native heap replacement lost its session".into())
+            })
+        } else {
+            into_storage_result(self.save_table(schema))
+        }
+    }
+
     fn load_tables(&self) -> StorageBackendResult<Vec<TableSchema>> {
         into_storage_result(Catalog::load_tables(self))
     }

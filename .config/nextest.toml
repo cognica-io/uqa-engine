@@ -9,6 +9,9 @@ path = "junit.xml"
 store-success-output = false
 store-failure-output = true
 
+[test-groups.persistent-storage]
+max-threads = 2
+
 [test-groups.native-session-schedules]
 max-threads = 1
 
@@ -17,12 +20,24 @@ filter = 'package(=uqa-engine) & test(native_session_groups_preserve_metadata_un
 test-group = 'native-session-schedules'
 # Each round already runs simultaneous one-thread and sixteen-thread child suites.
 threads-required = "num-test-threads"
+# Run the exclusive rounds before the bounded storage queue. An exclusive
+# test waiting behind that queue prevents unrelated work from filling free slots.
+priority = 2
 # Each child requires a new, distinct passing fixture within five minutes and owns process cleanup.
 # The round retains all 138 executions; its deadline follows fixture progress instead of their sum.
 slow-timeout = "30s"
 
-# Persistent database tests can spill, checkpoint or rewrite files on the shared macOS disk.
+# Queue large spills after ordinary tests. The storage group below still
+# bounds them while SQLite provider tests on the shared disk drain.
 [[profile.ci.overrides]]
 platform = 'cfg(target_os = "macos")'
-filter = 'binary_id(=uqa-engine::integration) & test(/^storage::/)'
-threads-required = 4
+filter = 'binary_id(=uqa-engine::integration) & test(/^storage::large_transactions::/)'
+priority = -1
+
+# Provider storage tests and restored-index plan checks share the same disk.
+# Give them priority so both storage slots can run alongside ordinary tests.
+[[profile.ci.overrides]]
+platform = 'cfg(target_os = "macos")'
+filter = '(binary_id(=uqa-engine::integration) & test(/^storage::/)) | (binary_id(=uqa-engine) & test(/^backup::restore::tests::explain_access::/))'
+test-group = 'persistent-storage'
+priority = 1

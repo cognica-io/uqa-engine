@@ -23,6 +23,7 @@ use crate::{read_control::StorageReadControl, StorageBackendError, StorageBacken
 /// An unpublished writable document corpus. Adding a tuple consumes this builder, so rejection, cancellation and unwinding retire the whole partial corpus. Completed rows retain the decoding allowance independently of the builder and its cancellation signal.
 pub struct MemoryDocumentStoreBuilder {
     restored_locations: Option<super::super::TupleLocationCursor>,
+    order: super::TupleOrder,
     rows: OwnedMap<DocId, MemoryDocumentRow>,
     layouts: DocumentLayouts,
     row_payload_bytes: u128,
@@ -79,6 +80,7 @@ impl MemoryDocumentStoreBuilder {
     pub fn new(control: &StorageReadControl) -> Self {
         Self {
             restored_locations: None,
+            order: super::TupleOrder::default(),
             rows: OwnedMap::new(),
             layouts: DocumentLayouts::for_images(control),
             row_payload_bytes: 0,
@@ -194,6 +196,7 @@ impl MemoryDocumentStoreBuilder {
             },
             self.control.memory(),
         )?;
+        self.order.observe(id, metadata);
         self.row_payload_bytes += payload_bytes;
         if let Some(previous) = previous {
             self.row_payload_bytes -= previous.payload_bytes;
@@ -209,6 +212,7 @@ impl MemoryDocumentStoreBuilder {
             .memory()
             .reserve(size_of::<MemoryDocumentState>() + size_of::<MemoryDocumentStore>())?;
         let state = MemoryDocumentState {
+            order: self.order,
             documents: DocumentRows::Owned(self.rows),
             layouts: self.layouts,
             row_payload_bytes: self.row_payload_bytes,

@@ -82,6 +82,13 @@ async fn trigger_handler_type_with_work(
 }
 
 pub trait RoutineTypeCatalog {
+    /// Resolve explicit procedural collations under the routine's effective namespace.
+    fn routine_collation_catalog(
+        &self,
+    ) -> Option<&dyn crate::type_resolution::FunctionTypeResolver> {
+        None
+    }
+
     /// Type conversions visible in the same retained statement catalog.
     fn routine_cast_catalog(&self) -> Option<&dyn crate::expr::SQLValueCatalog> {
         None
@@ -390,7 +397,10 @@ impl DeclarationSite {
     fn accepts(self, ty: RoutinePseudoType) -> bool {
         match self {
             Self::Signature => true,
-            Self::Variable => ty == RoutinePseudoType::Record || ty.family().is_some(),
+            Self::Variable => {
+                ty == RoutinePseudoType::Record
+                    || crate::catalog::type_metadata::routine_family(ty).is_some()
+            }
         }
     }
 }
@@ -519,23 +529,31 @@ pub fn resolve_plpgsql_datum_types(
         let crate::plpgsql::PLpgSQLDatum::Var(variable) = datum else {
             continue;
         };
-        if variable.type_reference.is_none() {
-            if let Some(ty) = variable
-                .type_oid
-                .and_then(|oid| catalog.resolve_catalog_user_type_by_oid(oid))
-            {
-                // The compiled function names the variable's type by identity, as a compiled PL/pgSQL function holds type OIDs: a later rename does not change which type it means.
-                variable.type_name = ty.catalog_name();
-                continue;
-            }
-        }
-        variable.type_name = resolve_routine_type_name_with_reference(
-            catalog,
-            &variable.type_name,
-            DeclarationSite::Variable,
-            variable.type_reference.as_ref(),
-        )?;
+        let declared = variable
+            .type_oid
+            .filter(|_| variable.type_reference.is_none())
+            .and_then(|oid| catalog.resolve_catalog_user_type_by_oid(oid));
+        // A compiled type OID continues to identify a renamed user type.
+        variable.type_name = match &declared {
+            Some(ty) => ty.catalog_name(),
+            None => resolve_routine_type_name_with_reference(
+                catalog,
+                &variable.type_name,
+                DeclarationSite::Variable,
+                variable.type_reference.as_ref(),
+            )?,
+        };
         variable.type_reference = None;
+        if let crate::plpgsql::VariableCollation::Declared(name) = &variable.collation {
+            let ty = declared.or_else(|| catalog.resolve_catalog_column_type(&variable.type_name));
+            let oid = crate::catalog::collations::expression::select(
+                name,
+                None,
+                ty.as_ref(),
+                catalog.routine_collation_catalog(),
+            )?;
+            variable.collation = crate::plpgsql::VariableCollation::Bound(oid);
+        }
     }
     Ok(())
 }

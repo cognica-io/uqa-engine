@@ -20,7 +20,7 @@ syntax_enum!(observe crate::ast::AlterTableAction {
     AttachPartition { partition, bound },
     DetachPartition { partition, concurrently, finalize },
     AddColumn { column, checks, foreign_keys, key_constraints, if_not_exists, declaration },
-    AddKeyConstraint { constraint },
+    AddKeyConstraint { using_index, constraint },
     AddCheckConstraint { constraint },
     AddForeignKeyConstraint { constraint },
     AddNotNullConstraint { name, column, validated, no_inherit },

@@ -1,0 +1,136 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "parent",
+      "sql": "CREATE TABLE p(a integer,b integer)"
+    },
+    {
+      "id": "unique",
+      "sql": "CREATE UNIQUE INDEX repeated ON p (a,a)"
+    },
+    {
+      "id": "different",
+      "sql": "CREATE TABLE diff (x integer,y integer, FOREIGN KEY (x,y) REFERENCES p (a,b))"
+    },
+    {
+      "id": "duplicate",
+      "sql": "CREATE TABLE dup (x integer,y integer, FOREIGN KEY (x,y) REFERENCES p (a,a))"
+    },
+    {
+      "id": "part",
+      "sql": "CREATE UNIQUE INDEX covered ON p (a) INCLUDE (b)"
+    },
+    {
+      "id": "include",
+      "sql": "CREATE TABLE cover (x integer,y integer, FOREIGN KEY (x,y) REFERENCES p (a,b))"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER INDEX repeated RENAME TO repeated_cols"
+    },
+    {
+      "id": "child",
+      "sql": "CREATE TABLE child (x integer,y integer)"
+    },
+    {
+      "id": "adopt",
+      "sql": "ALTER TABLE child ADD CONSTRAINT fk FOREIGN KEY (x,y) REFERENCES p(b,a)"
+    },
+    {
+      "id": "adopt_dup",
+      "sql": "ALTER TABLE p ADD CONSTRAINT dup_key UNIQUE USING INDEX repeated_cols"
+    },
+    {
+      "id": "name_taken",
+      "sql": "CREATE INDEX name_taken ON p(b)"
+    },
+    {
+      "id": "collision",
+      "sql": "ALTER TABLE p ADD CONSTRAINT name_taken UNIQUE USING INDEX repeated_cols"
+    },
+    {
+      "id": "deferrable",
+      "sql": "ALTER TABLE p ADD CONSTRAINT deferred_key UNIQUE (a,b) DEFERRABLE"
+    },
+    {
+      "id": "deferred_reference",
+      "sql": "ALTER TABLE child ADD CONSTRAINT fk FOREIGN KEY(x,y) REFERENCES p(a,b)"
+    },
+    {
+      "id": "rev",
+      "sql": "CREATE UNIQUE INDEX both_cols ON p (b,a)"
+    },
+    {
+      "id": "valid",
+      "sql": "ALTER TABLE child ADD CONSTRAINT fk FOREIGN KEY(x,y) REFERENCES p(a,b)"
+    },
+    {
+      "id": "inspect",
+      "sql": "SELECT conindid::regclass::text FROM pg_constraint WHERE conname = 'fk'"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO p VALUES(1,2)"
+    },
+    {
+      "id": "ok",
+      "sql": "INSERT INTO child VALUES (1,2)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT conindid::regclass::text FROM pg_constraint WHERE conname = 'fk'"
+    },
+    {
+      "id": "wrong",
+      "sql": "INSERT INTO child VALUES (2,1)"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP INDEX repeated_cols"
+    },
+    {
+      "id": "still",
+      "sql": "SELECT conindid::regclass::text FROM pg_constraint WHERE conname = 'fk'"
+    },
+    {
+      "id": "dep",
+      "sql": "DROP INDEX both_cols"
+    },
+    {
+      "id": "last",
+      "sql": "SELECT x,y FROM child"
+    },
+    {
+      "id": "other",
+      "sql": "CREATE TABLE t (k int PRIMARY KEY, a int, b int NOT NULL)"
+    },
+    {
+      "id": "repeated_primary",
+      "sql": "CREATE UNIQUE INDEX double_b ON t (b,b)"
+    },
+    {
+      "id": "nulls",
+      "sql": "CREATE UNIQUE INDEX key_pair ON t (a,b) NULLS NOT DISTINCT"
+    },
+    {
+      "id": "multiple",
+      "sql": "ALTER TABLE t ADD CONSTRAINT pk2 PRIMARY KEY USING INDEX key_pair"
+    },
+    {
+      "id": "double",
+      "sql": "ALTER TABLE t ADD CONSTRAINT pk3 PRIMARY KEY USING INDEX double_b"
+    },
+    {
+      "id": "parent_key",
+      "sql": "ALTER TABLE t DROP CONSTRAINT t_pkey"
+    },
+    {
+      "id": "key_nulls",
+      "sql": "ALTER TABLE t ADD CONSTRAINT pk2 PRIMARY KEY USING INDEX key_pair"
+    }
+  ]
+}

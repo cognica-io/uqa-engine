@@ -10,7 +10,7 @@ use std::ops::Deref;
 
 use serde::Deserialize;
 use uqa_core::Value;
-use uqa_sql::SQLResult;
+use uqa_sql_types::SQLResult;
 
 /// Materialized SQL result plus the data-plane request identity.
 pub struct SQLExecution {
@@ -31,7 +31,7 @@ impl SQLExecution {
         let column_types = vec![None; response.columns.len()];
         Self {
             result: SQLResult {
-                kind: uqa_sql::SQLResultKind::Unknown,
+                kind: uqa_sql_types::SQLResultKind::Unknown,
                 command_tag: None,
                 row_schema: None,
                 columns: response.columns,

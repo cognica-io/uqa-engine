@@ -6,8 +6,8 @@
 
 //! Errors and notices report their detail and hint as fields of their own, and notices carry the SQLSTATE `PostgreSQL` 18 reports for them.
 
+use crate::diagnostics::diagnostic as error_fields;
 use uqa_engine::{Engine, SQLNotice};
-use uqa_sql::SQLError;
 
 type Fields = (String, String, Option<String>, Option<String>);
 
@@ -15,19 +15,6 @@ fn exec(engine: &Engine, sql: &str) {
     engine
         .sql(sql, &[])
         .unwrap_or_else(|error| panic!("{sql}: {error}"));
-}
-
-/// The SQLSTATE, message, detail and hint of the error that `sql` fails with.
-fn error_fields(engine: &Engine, sql: &str) -> Fields {
-    match engine.sql(sql, &[]).expect_err(sql) {
-        SQLError::Diagnostic {
-            sqlstate,
-            message,
-            detail,
-            hint,
-        } => (sqlstate, message, detail, hint),
-        other => panic!("{sql}: {other:?} carries no diagnostic fields"),
-    }
 }
 
 fn expected(sqlstate: &str, message: &str, detail: Option<&str>, hint: Option<&str>) -> Fields {

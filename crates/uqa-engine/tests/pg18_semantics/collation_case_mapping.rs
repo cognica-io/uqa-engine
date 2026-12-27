@@ -190,3 +190,20 @@ fn unicode_ordering_matches_postgresql_after_reopen(#[values(0, 1, 2, 3)] provid
         |case| case["id"].as_str().unwrap().starts_with("reopen_"),
     );
 }
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn dictionary_titles_match_postgresql_in_stored_views(#[case] provider: usize) {
+    verify_collations(
+        provider,
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/parity/pg18/collation_dictionary_words.expected.json"
+        )),
+        1,
+        |case| case["id"] == "reopen",
+    );
+}

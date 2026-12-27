@@ -6,8 +6,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- Each Apache AGE label allocates graph IDs independently. Graphs can store different vertices and edges under the same ID. Reusing a label number starts a new sequence and preserves existing edge endpoints through full and incremental restores.
+- String-form SQL and PL/pgSQL routines apply the call's input collation to collatable parameters. PL/pgSQL declarations can select a local collation with `COLLATE`.
+- `initcap` follows ICU dictionary word boundaries when a repetition mark precedes cased text, including in stored expressions.
+- PL/pgSQL exposes exception fields through `GET STACKED DIAGNOSTICS` and accepts object names in `RAISE ... USING`. PostgreSQL clients receive separate schema, table, column, data type and constraint fields. Foreign key action errors include the SQL statement that failed.
+- PL/pgSQL assigns diagnostic values using their declared SQL types. Prepared assignments and runtime conversions retain the selected cast and respond to changes in its function.
+
+## [0.8.5] - 2026-12-26
+
+UQA Engine 0.8.5 adds deferrable keys, partition key collations and scan details in `EXPLAIN`. Ordered queries can stop an index scan once they have enough matching rows. Rust applications that use only `uqa-client` no longer compile the SQL parser or analyzer. Native SQLite upgrades its storage mapping on first open. Read the [upgrade guide](https://github.com/cognica-io/uqa-engine/blob/v0.8.5/docs/manual/reference/10-upgrading.md#085) before opening an existing database.
+
 ### Added
 
+- `ANALYZE` records physical order correlation and its ordering operator for table columns and index expressions. The statistics survive reopening and full or incremental restore.
+- `EXPLAIN` identifies sequential, index, index-only and bitmap scans for direct table reads, including the selected relation, index and condition. `EXPLAIN ANALYZE` shows how many rows an index-only reader served from index entries and how many required fetching the underlying row.
+- Partition keys accept `COLLATE` on columns and expressions. Range comparisons, list membership, hash routing and unique index checks use the selected collation after reopening and restoring a database.
+- `PRIMARY KEY` and `UNIQUE` support `DEFERRABLE` and `INITIALLY DEFERRED`. Key swaps can complete in one statement, and `SET CONSTRAINTS` can postpone or force transaction checks.
+- `ALTER TABLE ... ADD CONSTRAINT ... USING INDEX` can turn an existing unique index into a primary key or unique constraint. The index keeps its OID, storage and foreign key dependencies.
 - SQL `age(xid)` measures signed transaction ID distance from a stable reference without assigning a new transaction ID.
 - `SYSTEM_USER` reports NULL in the absence of an external authentication identity.
 - SQL supports Unicode 16 normalization, normalization predicates, character assignment checks and Unicode version queries. Stored definitions preserve keyword and ordinary call syntax.
@@ -25,6 +42,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Rust applications that use only `uqa-client` no longer build the SQL compiler or PostgreSQL parser. The embedded engine and HTTP client share SQL parameters, result types and the asynchronous interface through `uqa-sql-types`. The `uqa_client` and `uqa_sql` imports for these types and the HTTP wire format are unchanged. SQL compiler users can import `uqa_sql::ExpressionTypeName` for `from_expression_type_name_with_control` and `uqa_sql::SetColumnCollation` for `common_column_collation`.
+- `TRUNCATE` on native SQLite switches to an empty heap and keeps index definitions without deleting each committed row and index entry. Catalog reads and backups exclude the detached generation while older snapshots retain it. Database vacuum reclaims the detached storage once those snapshots release it.
+- Workspace release builds optimize the SQL engine, planner, executor, storage and core libraries for throughput. Other packages keep their existing optimization settings.
+- In-memory scans reuse the field layout across a page when all rows share it. Grouping on two short text columns can encode both values directly from the projected row.
+- SQL comparisons can read scalar values directly from a prepared column or a resident constant. Joins and correlated subqueries build fewer copies of column lookup metadata.
+- Rust callers constructing a raw `PartitionSpec` initialize `collations` with an empty vector. Analyzed keys retain their collation OIDs in ordinal order. Implementations of `unique_index_keys` return both the key definitions and the index column order for inherited unique indexes.
+- Rust callers constructing `TableKeyConstraint` or `ForeignKey` directly set `partition_copy` to false for local declarations. The catalog image records the origin of copied keys across detach and restore.
 - Rust `FunctionCallSyntax` adds `Normalize`, `IsNormalized`, `Position`, `Overlay`, `TrimBoth`, `TrimLeading`, `TrimTrailing`, `Substring`, `SimilarSubstring`, `TimeZone`, `Overlaps`, `CollationFor` and `SystemUser`. Exhaustive matches must cover these forms.
 - The Rust variant `FunctionValueBinding::SQLValue` carries a `SQLValueExpression`. Exhaustive matches on function value bindings need an arm for this variant.
 - Rust `ColumnType` and `OperandType` now use `JSON` and `JSONB`. The dispatch variant for sorting a JSON array is `ArraySortJSON`. The JSON extraction variants are `JSONExtractPath` and `JSONExtract`. The function declaration type is `JSONExtractPathFunction`. The serialized dispatch tags are unchanged.
@@ -32,10 +56,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- Each Apache AGE label allocates graph IDs independently. Graphs can store different vertices and edges under the same ID. Reusing a label number starts a new sequence and preserves existing edge endpoints through full and incremental restores.
+- Correlated subqueries and `= ANY` can use indexed text keys. `EXPLAIN` resolves unqualified relations inside nested subqueries using the statement's namespace. [#1722](https://github.com/cognica-io/uqa-engine/issues/1722) [#1730](https://github.com/cognica-io/uqa-engine/issues/1730)
+- A full composite key can locate a row directly even when its individual columns have many duplicates. A required equality can bound both branches of an `OR` in a pagination filter. [#1728](https://github.com/cognica-io/uqa-engine/issues/1728) [#1729](https://github.com/cognica-io/uqa-engine/issues/1729)
+- `UPDATE` and `DELETE` can use indexed target keys with subqueries, `FROM` and `USING`. [#1727](https://github.com/cognica-io/uqa-engine/issues/1727)
+- Keyset queries can stop an ordered index scan once enough rows pass the filter for `OFFSET` and `LIMIT`. Cursors can also read in index order and evaluate output expressions at each `FETCH`, including after a session time zone change. When a sort is necessary, volatile and expensive output expressions independent of the sort run on demand. [#1716](https://github.com/cognica-io/uqa-engine/issues/1716)
+- Direct vector writes survive composite attribute changes and renames or drops of unrelated columns.
+- Altering a composite type preserves the stored row's position and tuple metadata. Index lookups use the updated fields, including after a full or incremental restore.
+- Registering a virtual text field through the document API indexes existing rows and subsequent writes. Rebuilding the text index or renaming a composite attribute keeps these rows searchable.
+- A sequential scan selected after `ANALYZE` now uses the same page and per-row costs in the plan estimate and in access path selection.
+- Catalog deletions lock parent tables before their descendants in the same order as statistics collection, preventing a deadlock when dropping a collation used by a partition key.
+- Distinct rows, grouped outputs, window peers, set operations and recursive queries use the selected collation. Conflicts identify both collations by their current catalog names.
+- Concurrent transactions can rename different constraint indexes on one table independently. A conflicting relation name reports a duplicate name after the competing transaction commits.
+- A partition can supply an existing UNIQUE index for a primary key added to its parent. The child keeps its constraint name and kind. `pg_constraint` and `pg_depend` link each partition key and foreign key to its direct parent.
+- `ALTER COLUMN TYPE` reports dependent views, rules, triggers, policies, SQL routines and generated columns before rewriting data. Collation changes rebind CHECK constraints and index expressions and reject conflicting existing rows atomically.
+- Triggered commands reject conflicting schema changes on tables in use by the running statement, including data-modifying common table expressions and cascaded truncations.
+- Trigger `WHEN` and rule `WHERE` conditions resolve whole rows and individual fields in their event scope. Table events expose the applicable row version attributes. Statement triggers skip false and NULL predicates, including on commands that affect no rows.
+- `pg_depend` reports the system attributes read by rewrite rules, including references through relation aliases and nested queries.
+- SQL resolves schema-qualified columns and stars from same-named tables in joins, nested queries and stored views. An ambiguous table reference reports SQLSTATE `42P09`. A scalar subquery in a join condition sees the join inputs, and a subquery in a lateral `VALUES` row can read the current outer row.
+- Array indirection preserves the analyzed column name of a scalar subquery. In rule actions a local name exposed by that subquery takes precedence over the event row.
 - Preserve subtotals and grand totals when a query reads only the aggregates of a grouped subquery or when one output expression uses multiple aggregates.
 - ALTER COLUMN TYPE accepts schema-qualified references to the original table in USING expressions, including when an earlier schema has a table with the same name.
 - Stored SQL functions retain the target relation of a schema-qualified UPDATE or DELETE when they bind additional sources.
+- Sequential scans and mutations visit visible row versions in heap order, including after a key change, rollback or restore. Index lookups retain the original position across same-page updates that preserve indexed values.
+- B-tree index builds report the first duplicate key compared by PostgreSQL 18, including when a table contains several conflicting keys.
 - Schema-qualified column and star references use the selected relation identity. A hidden table name suggests its visible alias when the name resolves to the same relation.
 - SQL diagnostics distinguish a missing table from an unavailable row in `INSERT` sources and unmatched `MERGE` actions. The error detail identifies the table by its range alias.
 - Trigger, rule and policy errors use the catalog name of the affected relation. Notices from `DROP ... IF EXISTS` preserve explicit schema qualification and decode quoted identifiers.

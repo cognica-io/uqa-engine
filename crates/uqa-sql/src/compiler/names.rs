@@ -148,32 +148,7 @@ pub(crate) fn render_relation_component(component: &str) -> String {
     output
 }
 
-pub(crate) fn write_relation_component(
-    component: &str,
-    output: &mut impl std::fmt::Write,
-) -> std::fmt::Result {
-    let can_render_bare = component
-        .bytes()
-        .enumerate()
-        .all(|(index, byte)| match byte {
-            b'a'..=b'z' | b'_' => true,
-            b'0'..=b'9' | b'$' => index != 0,
-            _ => false,
-        });
-    if can_render_bare && !component.is_empty() {
-        output.write_str(component)
-    } else {
-        output.write_char('"')?;
-        for (index, part) in component.split('"').enumerate() {
-            if index != 0 {
-                output.write_str("\"\"")?;
-            }
-            output.write_str(part)?;
-        }
-        output.write_char('"')
-    }
-}
-
+pub(crate) use uqa_sql_types::expr::write_relation_component;
 pub(crate) fn compile_qualified_name(parts: &[Node], statement: &str) -> Result<String> {
     let parts = extract_strings(parts)?;
     if parts.is_empty() {

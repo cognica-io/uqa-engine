@@ -216,6 +216,42 @@ fn execute_values_root<S: Clone + Send + Sync + 'static>(
     )
 }
 
+pub(super) fn build_bound_set<'a, S: Clone + Send + Sync + 'static>(
+    context: &QueryContext<'a, S>,
+    params: &'a [SQLParam],
+    scope: &CTEScope<S>,
+    operation: (SetOpKind, bool),
+    schema: &crate::RowSchema,
+    left: Box<dyn crate::PhysicalOperator + 'a>,
+    right: Box<dyn crate::PhysicalOperator + 'a>,
+) -> Result<
+    (
+        crate::ExternalSetOperation<'a>,
+        uqa_core::memory::OwnedProductionControl,
+    ),
+    SQLError,
+> {
+    let (left, right, (work_mem, evaluator, resources)) =
+        crate::physical::construction::OperatorBuild::pair(left, right, |_, _| {
+            Ok((
+                physical_work_mem_bytes(context.source.relational.runtime)?,
+                context.source.relational.evaluator(params, scope)?,
+                context.source.ctes.production_resources()?,
+            ))
+        })?;
+    let operator = crate::ExternalSetOperation::new_with_sort_control(
+        left,
+        right,
+        operation,
+        Some(crate::set_operation::SetOutput::Bound(schema)),
+        work_mem,
+        evaluator,
+        &resources.control(),
+    )
+    .map_err(physical_exec_error)?;
+    Ok((operator, resources))
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "assembles set-operation execution and result delivery"
@@ -267,21 +303,17 @@ fn execute_set_operation<S: Clone + Send + Sync + 'static>(
                 .query_operator(right, params, &child_ctes, right_schema)
         })?;
         drop(child_ctes);
-        let (left, right, work_mem) =
-            crate::physical::construction::OperatorBuild::pair(left, right, |_, _| {
-                physical_work_mem_bytes(context.source.relational.runtime)
-            })?;
-        let mut operation: Box<dyn crate::PhysicalOperator + '_> = Box::new(
-            crate::ExternalSetOperation::new_directional_with_types(
-                left,
-                right,
-                *kind,
-                *all,
-                set_schema.column_types().to_vec(),
-                work_mem,
-            )
-            .map_err(physical_exec_error)?,
-        );
+        let (operation, _) = build_bound_set(
+            context,
+            params,
+            ctes,
+            (*kind, *all),
+            &set_schema,
+            left,
+            right,
+        )?;
+        let mut operation: Box<dyn crate::PhysicalOperator + '_> =
+            Box::new(operation.into_directional());
         let (input, (resolved_offset, resolved_limit, arena_resources)) =
             crate::physical::construction::OperatorBuild::run(operation, |_| {
                 let arena_resources = context.source.ctes.production_resources()?;
@@ -416,26 +448,16 @@ fn execute_set_operation<S: Clone + Send + Sync + 'static>(
     let columns = lhs.columns.clone();
     let left: Box<dyn crate::PhysicalOperator + '_> = lhs.into_public_operator();
     let right: Box<dyn crate::PhysicalOperator + '_> = rhs.into_public_operator();
-    let (left, right, (work_mem, evaluator, resources)) =
-        crate::physical::construction::OperatorBuild::pair(left, right, |_, _| {
-            Ok((
-                physical_work_mem_bytes(context.source.relational.runtime)?,
-                context.source.relational.evaluator(params, ctes)?,
-                context.source.ctes.production_resources()?,
-            ))
-        })?;
-    let operation: Box<dyn crate::PhysicalOperator + '_> = Box::new(
-        crate::ExternalSetOperation::new_with_sort_control(
-            left,
-            right,
-            (*kind, *all),
-            Some(set_schema.column_types().to_vec()),
-            work_mem,
-            evaluator,
-            &resources.control(),
-        )
-        .map_err(physical_exec_error)?,
-    );
+    let (operation, resources) = build_bound_set(
+        context,
+        params,
+        ctes,
+        (*kind, *all),
+        &set_schema,
+        left,
+        right,
+    )?;
+    let operation: Box<dyn crate::PhysicalOperator + '_> = Box::new(operation);
     if !order_by.is_empty() || limit.is_some() || offset.is_some() {
         let operation =
             crate::physical::construction::OperatorBuild::build(operation, |operation| {

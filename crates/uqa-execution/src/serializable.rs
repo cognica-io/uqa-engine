@@ -127,6 +127,25 @@ pub fn observe_row_write(
     table: &str,
     doc_id: DocId,
 ) -> Result<(), SQLError> {
+    let key = doc_id.to_be_bytes();
+    observe_write(writes, table, |object| {
+        SerializablePredicate::point(object, SerializableKeySpace::Rows, &key)
+    })
+}
+
+/// Replacing the whole relation conflicts with readers of any of its access paths.
+pub fn observe_relation_write(
+    writes: &dyn SerializableWrites,
+    table: &str,
+) -> Result<(), SQLError> {
+    observe_write(writes, table, SerializablePredicate::object)
+}
+
+fn observe_write<'a>(
+    writes: &dyn SerializableWrites,
+    table: &str,
+    predicate: impl FnOnce([u8; 16]) -> SerializablePredicate<'a>,
+) -> Result<(), SQLError> {
     let Some(session) = writes.serializable_session() else {
         return Ok(());
     };
@@ -141,11 +160,7 @@ pub fn observe_row_write(
         return Ok(());
     };
     session
-        .observe_serializable_write(SerializablePredicate::point(
-            object,
-            SerializableKeySpace::Rows,
-            &doc_id.to_be_bytes(),
-        ))
+        .observe_serializable_write(predicate(object))
         .map_err(|error| storage_error("observe serializable write", &error))
 }
 

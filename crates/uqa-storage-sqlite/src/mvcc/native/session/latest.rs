@@ -55,18 +55,20 @@ impl NativeSnapshot {
     /// A table's document and posting changes publish its data revision in the
     /// same commit. Statistics have their own revision. The caller merges the
     /// session's private records with these committed rows.
-    pub(super) fn read_table_projection<T>(
+    pub(crate) fn read_table_projection<T>(
         &self,
         table: &str,
         owner: NativeRecordOwner,
         control: &StorageReadControl,
-        read: &mut dyn FnMut(&Connection) -> Result<Option<T>>,
+        read: &mut dyn FnMut(&Connection, &str) -> Result<Option<T>>,
     ) -> Result<Option<T>> {
         self.read_committed_projection(Some(table), control, &mut |connection| {
             if !stores_alone(connection, table, owner, control)? {
                 return Ok(None);
             }
-            read(connection)
+            let slot = super::super::heap::address(connection, table, owner, control)
+                .map_err(crate::mvcc::Error::into_version)?;
+            read(connection, slot.as_deref().map_or(table, String::as_str))
         })
     }
 

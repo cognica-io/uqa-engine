@@ -25,22 +25,7 @@ use crate::{
     SQLError, SQLParam,
 };
 
-pub fn parameter_type_mismatch(
-    number: usize,
-    actual: &crate::ColumnType,
-    expected: &crate::ColumnType,
-) -> crate::ast::DeferredSQLError {
-    crate::ast::DeferredSQLError {
-        sqlstate: "42804".into(),
-        message: format!(
-            "type of parameter {number} ({}) does not match that when preparing the plan ({})",
-            actual.display_name(),
-            expected.display_name()
-        ),
-        detail: None,
-        hint: None,
-    }
-}
+pub use uqa_sql_types::params::parameter_type_mismatch;
 
 #[derive(Debug, Clone)]
 pub enum PLpgSQLVariableReference {

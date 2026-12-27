@@ -51,6 +51,7 @@ impl FingerprintScope {
         let previous = functions.fingerprints.lock().replace(CaptureScope {
             control: control.clone(),
             error: None,
+            retiring_heap: false,
         });
         Ok(Self {
             functions,

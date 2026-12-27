@@ -53,6 +53,9 @@ impl StoredColumnBinder<'_> {
         if context.ctes.contains_key(&name.to_ascii_lowercase()) {
             return Ok(());
         }
+        if bound_columns.is_none() && matches!(self.mode, ColumnBindingMode::Bind) {
+            *bound_columns = self.catalog.sources.stored_relation_column_names(name)?;
+        }
         if let (Some(columns), ColumnBindingMode::Rename { relation, from, to }) =
             (bound_columns, self.mode)
         {

@@ -73,6 +73,11 @@ pub(super) struct DocumentLayouts {
 }
 
 impl DocumentLayouts {
+    /// Every row in this immutable view then addresses the same field layout.
+    pub(super) fn is_uniform(&self) -> bool {
+        self.fields.len() == 1
+    }
+
     pub(super) fn retained_bytes(&self) -> u128 {
         self.field_bytes
             + self.candidate_bytes

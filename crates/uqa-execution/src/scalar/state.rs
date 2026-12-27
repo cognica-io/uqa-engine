@@ -79,6 +79,14 @@ pub(crate) enum NumericCall {
     PerEvaluation,
 }
 
+/// A root expression can move after preparation. Its owned identifier bytes
+/// remain at one address until the expression is dropped. Empty names have
+/// no distinct allocation and must use ordinary resolution.
+fn column_address(name: &uqa_sql::ast::ReferenceName) -> Option<usize> {
+    let text = name.as_str();
+    (!text.is_empty()).then_some(text.as_ptr() as usize)
+}
+
 /// The context schema the resolution of a column reference depended on.
 #[derive(Debug)]
 pub(crate) enum ContextSchema {
@@ -202,9 +210,10 @@ impl CallStateBuilder {
             ScalarExpr::Row(items) => self.row_constructors.push((items.as_ptr() as usize, RowConstructorState::default()))?,
             ScalarExpr::CompositeRow { items, .. } => self.composite_constructors.push((items.as_ptr() as usize, CompositeConstructorState::default()))?,
             ScalarExpr::Param(_) => parameter_dependent = true,
-            ScalarExpr::Column(_) | ScalarExpr::QualifiedColumn { .. } => {
-                self.columns
-                    .push((std::ptr::from_ref(expression) as usize, OnceLock::new()))?;
+            ScalarExpr::Column(column) | ScalarExpr::QualifiedColumn { column, .. } => {
+                if let Some(address) = column_address(column) {
+                    self.columns.push((address, OnceLock::new()))?;
+                }
             }
             _ => {},
             }
@@ -302,7 +311,11 @@ impl FunctionCallStates {
 
     /// The retained key of the column reference `expression`.
     pub(crate) fn column_slot(&self, expression: &ScalarExpr) -> Option<&OnceLock<ColumnSlot>> {
-        let address = std::ptr::from_ref(expression) as usize;
+        let (ScalarExpr::Column(column) | ScalarExpr::QualifiedColumn { column, .. }) = expression
+        else {
+            return None;
+        };
+        let address = column_address(column)?;
         self.columns
             .binary_search_by_key(&address, |(key, _)| *key)
             .ok()
@@ -444,8 +457,8 @@ fn function_slots(name: &str, binding: Option<&FunctionBinding>, args: &[ScalarE
 type VisitRoots<T> =
     fn(&T, &mut dyn FnMut(&ScalarExpr) -> Result<(), SQLError>) -> Result<(), SQLError>;
 
-/// Retains both the immutable source and its call state. Argument vectors and
-/// comparison operands are heap allocations, so their identity survives moves. They cannot
+/// Retains both the immutable source and its call state. Identifier bytes, argument vectors
+/// and comparison operands are heap allocations, so their identity survives moves. They cannot
 /// be changed or freed while the state is usable; addresses are only lookup keys
 /// and are never dereferenced. Cloning prepares independent, initially empty state.
 pub(crate) struct PreparedExpressions<T> {

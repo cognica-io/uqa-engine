@@ -146,3 +146,20 @@ where
         Ok(())
     }
 }
+
+/// Order implicit relation locks by inheritance, including paths through unselected ancestors. A removal and a sample can otherwise each own the other's next table.
+pub(crate) fn relation_lock_order(
+    targets: &std::collections::BTreeSet<RelationIdentity>,
+    parents: impl Fn(&RelationIdentity) -> Vec<String>,
+) -> Result<Vec<RelationIdentity>, SQLError> {
+    uqa_sql::catalog::dependencies::relation_dependency_order(
+        targets,
+        |relation| {
+            parents(relation)
+                .iter()
+                .map(|name| RelationIdentity::from_legacy_name(name).map_err(SQLError::Internal))
+                .collect()
+        },
+        "cycle in relation inheritance while ordering locks",
+    )
+}

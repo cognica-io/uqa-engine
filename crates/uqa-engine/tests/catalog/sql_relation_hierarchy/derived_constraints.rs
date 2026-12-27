@@ -7,6 +7,7 @@
 //! A foreign key that references a partitioned table derives a constraint on each partition of it, as `PostgreSQL`'s `addFkRecurseReferenced` and `CloneFkReferenced` create one: named from the constraint at the level the partition joins, following the partition tree, and visible in `pg_constraint` and the information schema.
 
 use super::{exec, Engine, Value};
+use crate::diagnostics::diagnostic;
 
 fn text(row: &uqa_sql::ResultRow, column: &str) -> String {
     match &row[column] {
@@ -66,18 +67,6 @@ fn validated(engine: &Engine) -> Vec<(String, bool)> {
     rows
 }
 
-fn diagnostic(error: uqa_sql::SQLError) -> (String, String, Option<String>, Option<String>) {
-    match error {
-        uqa_sql::SQLError::Diagnostic {
-            sqlstate,
-            message,
-            detail,
-            hint,
-        } => (sqlstate, message, detail, hint),
-        other => panic!("expected diagnostic fields: {other:?}"),
-    }
-}
-
 fn referenced_tree(engine: &Engine) {
     for sql in [
         "CREATE TABLE pk (a integer PRIMARY KEY) PARTITION BY RANGE (a)",
@@ -114,8 +103,11 @@ fn a_foreign_key_derives_a_constraint_on_each_referenced_partition() {
             ("fk_a_fkey_3", "pk21", "fk_a_fkey_2"),
         ])
     );
-    // The partitions' copies of the foreign key derive none.
-    assert_eq!(derived(&engine, "fk1"), triples(&[("fk_a_fkey", "pk", "")]));
+    // A referencing partition points to its parent key and has no separate referenced-side children.
+    assert_eq!(
+        derived(&engine, "fk1"),
+        triples(&[("fk_a_fkey", "pk", "fk_a_fkey")])
+    );
     let row = &engine
         .sql(
             "SELECT conislocal, coninhcount, connoinherit, conindid::regclass::text AS idx FROM pg_constraint WHERE conname = 'fk_a_fkey_3'",
@@ -189,14 +181,7 @@ fn derived_constraints_refuse_alteration_and_removal_but_rename() {
     let engine = Engine::new();
     referencing_tree(&engine);
     assert_eq!(
-        diagnostic(
-            engine
-                .sql(
-                    "ALTER TABLE fk ALTER CONSTRAINT fk_a_fkey_1 NOT DEFERRABLE",
-                    &[]
-                )
-                .unwrap_err()
-        ),
+        diagnostic(&engine, "ALTER TABLE fk ALTER CONSTRAINT fk_a_fkey_1 NOT DEFERRABLE"),
         (
             "55000".into(),
             "cannot alter constraint \"fk_a_fkey_1\" on relation \"fk\"".into(),
@@ -258,7 +243,10 @@ fn a_detached_referencing_partition_derives_constraints_and_an_attached_one_drop
         &engine,
         "ALTER TABLE fk ATTACH PARTITION fk1 FOR VALUES FROM (0) TO (10)",
     );
-    assert_eq!(derived(&engine, "fk1"), triples(&[("fk_a_fkey", "pk", "")]));
+    assert_eq!(
+        derived(&engine, "fk1"),
+        triples(&[("fk_a_fkey", "pk", "fk_a_fkey")])
+    );
 }
 
 #[test]

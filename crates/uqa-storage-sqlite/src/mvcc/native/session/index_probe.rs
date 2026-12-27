@@ -75,44 +75,45 @@ impl NativeSnapshot {
             return Ok(false);
         }
         let entries = NativeRecordIdentity::new(Family::BtreeIndexEntries, owner)?;
-        let visited = self.read_table_projection(table, owner, control, &mut |connection| {
-            let mut rows;
-            let mut private = match &indexed {
-                Some((selection, key)) => PrivateCandidates::Indexed(selection.postings(key)?),
-                None if private => {
-                    rows = PrivateRows::after(&self.view, entries, &[field], None, control)?;
-                    PrivateCandidates::Rows(&mut rows)
+        let visited =
+            self.read_table_projection(table, owner, control, &mut |connection, table| {
+                let mut rows;
+                let mut private = match &indexed {
+                    Some((selection, key)) => PrivateCandidates::Indexed(selection.postings(key)?),
+                    None if private => {
+                        rows = PrivateRows::after(&self.view, entries, &[field], None, control)?;
+                        PrivateCandidates::Rows(&mut rows)
+                    }
+                    None => PrivateCandidates::Empty,
+                };
+                let mut stopped = false;
+                let supported = probe.visit(connection, table, field, control, &mut |id| {
+                    let mut replaced = false;
+                    while let Some(next) = private.peek()? {
+                        if next > id {
+                            break;
+                        }
+                        replaced |= next == id;
+                        if !private.deliver(probe, control, visit)? {
+                            stopped = true;
+                            return Ok(false);
+                        }
+                    }
+                    if !replaced {
+                        if let Some((selection, _)) = &indexed {
+                            replaced = selection.masks(id)?;
+                        }
+                        if !replaced && !visit(id) {
+                            stopped = true;
+                        }
+                    }
+                    Ok(!stopped)
+                })?;
+                if supported && !stopped {
+                    while private.peek()?.is_some() && private.deliver(probe, control, visit)? {}
                 }
-                None => PrivateCandidates::Empty,
-            };
-            let mut stopped = false;
-            let supported = probe.visit(connection, table, field, control, &mut |id| {
-                let mut replaced = false;
-                while let Some(next) = private.peek()? {
-                    if next > id {
-                        break;
-                    }
-                    replaced |= next == id;
-                    if !private.deliver(probe, control, visit)? {
-                        stopped = true;
-                        return Ok(false);
-                    }
-                }
-                if !replaced {
-                    if let Some((selection, _)) = &indexed {
-                        replaced = selection.masks(id)?;
-                    }
-                    if !replaced && !visit(id) {
-                        stopped = true;
-                    }
-                }
-                Ok(!stopped)
+                Ok(Some(supported))
             })?;
-            if supported && !stopped {
-                while private.peek()?.is_some() && private.deliver(probe, control, visit)? {}
-            }
-            Ok(Some(supported))
-        })?;
         Ok(visited == Some(true))
     }
 

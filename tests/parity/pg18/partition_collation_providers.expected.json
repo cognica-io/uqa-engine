@@ -1,0 +1,724 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE COLLATION ci (provider=icu, locale='und-u-ks-level2', deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ci0"
+    },
+    {
+      "sql": "CREATE TABLE public.fruit(k text) PARTITION BY LIST(k COLLATE ci)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ci1"
+    },
+    {
+      "sql": "CREATE TABLE apples PARTITION OF fruit FOR VALUES IN('abc')",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ci2"
+    },
+    {
+      "sql": "CREATE TABLE dup PARTITION OF fruit FOR VALUES IN('ABC')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P17",
+        "message": "partition \"dup\" would overlap partition \"apples\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "ci3"
+    },
+    {
+      "sql": "CREATE TABLE others PARTITION OF fruit DEFAULT",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ci4"
+    },
+    {
+      "sql": "INSERT INTO fruit VALUES ('abc'),('ABC'),('aBc'),('def')",
+      "command_tags": [
+        "INSERT 0 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ci5"
+    },
+    {
+      "sql": "SELECT k,tableoid::regclass::text FROM fruit ORDER BY k COLLATE \"C\"",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "tableoid"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "ABC",
+              "apples"
+            ],
+            [
+              "aBc",
+              "apples"
+            ],
+            [
+              "abc",
+              "apples"
+            ],
+            [
+              "def",
+              "others"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ci6"
+    },
+    {
+      "sql": "SELECT k,tableoid::regclass::text FROM fruit WHERE k='ABC' ORDER BY k COLLATE \"C\"",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "tableoid"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "ABC",
+              "apples"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ci7"
+    },
+    {
+      "sql": "SELECT k,tableoid::regclass::text FROM fruit WHERE k COLLATE ci='ABC' ORDER BY k COLLATE \"C\"",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "tableoid"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "ABC",
+              "apples"
+            ],
+            [
+              "aBc",
+              "apples"
+            ],
+            [
+              "abc",
+              "apples"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ci8"
+    },
+    {
+      "sql": "SELECT pg_get_partkeydef('fruit'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_partkeydef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "LIST (k COLLATE ci)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ci9"
+    },
+    {
+      "sql": "CREATE TABLE tree(k text) PARTITION BY RANGE(k COLLATE ci)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ci10"
+    },
+    {
+      "sql": "CREATE TABLE small PARTITION OF tree FOR VALUES FROM (MINVALUE) TO ('m')",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ci11"
+    },
+    {
+      "sql": "CREATE TABLE large PARTITION OF tree FOR VALUES FROM ('M') TO (MAXVALUE)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ci12"
+    },
+    {
+      "sql": "INSERT INTO tree VALUES ('a'),('Z'),('m'),('M'),('A')",
+      "command_tags": [
+        "INSERT 0 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ci13"
+    },
+    {
+      "sql": "SELECT k,tableoid::regclass::text FROM tree ORDER BY k COLLATE \"C\"",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "tableoid"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "A",
+              "small"
+            ],
+            [
+              "M",
+              "large"
+            ],
+            [
+              "Z",
+              "large"
+            ],
+            [
+              "a",
+              "small"
+            ],
+            [
+              "m",
+              "large"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ci14"
+    },
+    {
+      "sql": "SELECT k,tableoid::regclass::text FROM tree WHERE k < 'm' ORDER BY k COLLATE \"C\"",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "tableoid"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "A",
+              "small"
+            ],
+            [
+              "M",
+              "large"
+            ],
+            [
+              "Z",
+              "large"
+            ],
+            [
+              "a",
+              "small"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ci15"
+    },
+    {
+      "sql": "CREATE TABLE base(k text COLLATE ci) PARTITION BY LIST(k)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ci16"
+    },
+    {
+      "sql": "CREATE TABLE base_a PARTITION OF base FOR VALUES IN('apple')",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ci17"
+    },
+    {
+      "sql": "INSERT INTO base VALUES ('APPLE')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ci18"
+    },
+    {
+      "sql": "SELECT pg_get_partkeydef('base'::regclass),tableoid::regclass::text FROM base",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_partkeydef",
+            "tableoid"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "LIST (k)",
+              "base_a"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ci19"
+    },
+    {
+      "sql": "CREATE TABLE uppercased(k text) PARTITION BY LIST(lower(k) COLLATE ci)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ci20"
+    },
+    {
+      "sql": "CREATE TABLE mixed PARTITION OF uppercased FOR VALUES IN ('XXX')",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ci21"
+    },
+    {
+      "sql": "INSERT INTO uppercased VALUES ('Xxx')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ci22"
+    },
+    {
+      "sql": "SELECT pg_get_partkeydef('uppercased'::regclass),tableoid::regclass::text FROM uppercased",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_partkeydef",
+            "tableoid"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "LIST (lower(k) COLLATE ci)",
+              "mixed"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ci23"
+    },
+    {
+      "sql": "SELECT partrelid::regclass::text,partcollation[0]::regcollation::text,partattrs::text FROM pg_partitioned_table WHERE partrelid IN ('fruit'::regclass,'tree'::regclass,'base'::regclass,'uppercased'::regclass) ORDER BY 1",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "partrelid",
+            "partcollation",
+            "partattrs"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "base",
+              "ci",
+              "1"
+            ],
+            [
+              "fruit",
+              "ci",
+              "1"
+            ],
+            [
+              "tree",
+              "ci",
+              "1"
+            ],
+            [
+              "uppercased",
+              "ci",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ci24"
+    },
+    {
+      "sql": "ALTER COLLATION ci RENAME TO case_insensitive",
+      "command_tags": [
+        "ALTER COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ci25"
+    },
+    {
+      "sql": "SELECT pg_get_partkeydef('fruit'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_partkeydef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "LIST (k COLLATE case_insensitive)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ci26"
+    },
+    {
+      "sql": "DROP COLLATION case_insensitive",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2BP01",
+        "message": "cannot drop collation case_insensitive because other objects depend on it",
+        "detail": "table fruit depends on collation case_insensitive\ntable tree depends on collation case_insensitive\ntable base depends on collation case_insensitive\ntable uppercased depends on collation case_insensitive",
+        "hint": "Use DROP ... CASCADE to drop the dependent objects too."
+      },
+      "results": [],
+      "notices": [],
+      "id": "ci27"
+    },
+    {
+      "sql": "SELECT pg_get_partkeydef('tree'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_partkeydef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "RANGE (k COLLATE case_insensitive)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "INSERT INTO fruit VALUES ('AbC')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ci29"
+    },
+    {
+      "sql": "SELECT k,tableoid::regclass::text FROM fruit ORDER BY k COLLATE \"C\"",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "tableoid"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "ABC",
+              "apples"
+            ],
+            [
+              "AbC",
+              "apples"
+            ],
+            [
+              "aBc",
+              "apples"
+            ],
+            [
+              "abc",
+              "apples"
+            ],
+            [
+              "def",
+              "others"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ci30"
+    }
+  ]
+}

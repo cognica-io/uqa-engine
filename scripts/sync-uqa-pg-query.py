@@ -28,7 +28,7 @@ PARSER_CHAIN = json.loads(
 DEST = ROOT / PARSER_CHAIN["crate"]
 CHECKSUMS = DEST / "SHA256SUMS"
 KEYWORD_LIST = DEST / "libpg_query/src/postgres/include/parser/kwlist.h"
-QUOTED_KEYWORDS = ROOT / "crates/uqa-sql/src/expr/scalar_helpers/quoting/keywords.rs"
+QUOTED_KEYWORDS = ROOT / "crates/uqa-sql-types/src/expr/quoting/keywords.rs"
 
 OWNED_FILES = {
     "Cargo.toml",

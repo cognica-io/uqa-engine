@@ -20,6 +20,26 @@ pub(super) struct Properties {
     cost: f64,
 }
 
+/// `PostgreSQL` 18 uses ten operator costs for both repeated arguments and expensive sort targets.
+const EXPENSIVE_COST: f64 = 10.0;
+
+impl RoutineInliningContext<'_> {
+    /// A volatile target must run in output order. Costly scalar work can follow a bounded sort.
+    pub fn postpone_sort_target(
+        &self,
+        expression: &ScalarExpr,
+        parameters: &[SQLParam],
+        schema: &RowSchema,
+        limited: bool,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<bool, SQLError> {
+        let properties = inspect_with_control(self, expression, parameters, schema, control)?;
+        Ok(properties.volatility == FunctionVolatility::Volatile
+            || properties.subquery
+            || (limited && properties.cost > EXPENSIVE_COST))
+    }
+}
+
 impl Properties {
     pub(super) fn permits(&self, definition: &CreateFunction) -> bool {
         !self.subquery

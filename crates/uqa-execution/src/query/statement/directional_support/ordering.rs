@@ -116,6 +116,65 @@ fn with_output_expressions<S: Clone, T>(
     inspect(&output)
 }
 
+/// Present source expressions after resolving aliases, ordinals and stars.
+pub(in crate::query) fn visit_sort_keys<S: Clone>(
+    routines: &dyn RoutineResolution,
+    block: &QueryBlockPlan,
+    params: &[SQLParam],
+    ctes: &CTEScope<S>,
+    control: ProductionControl<'_>,
+    mut visit: impl FnMut(&uqa_sql::plan::OrderPlan, &ScalarExpr) -> Result<(), SQLError>,
+) -> Result<(), SQLError> {
+    with_output_expressions(routines, block, params, ctes, control, |output| {
+        for term in &block.order_by {
+            control.check()?;
+            visit(term, resolve(&term.expr, output, &control)?)?;
+        }
+        Ok(())
+    })
+}
+
+/// Resolve the same output labels, ordinals and expanded stars that feed
+/// ORDER BY before deciding whether a direct scan supplies the requested key.
+pub(in crate::query) fn orders_by_key<S: Clone>(
+    routines: &dyn RoutineResolution,
+    block: &QueryBlockPlan,
+    params: &[SQLParam],
+    ctes: &CTEScope<S>,
+    schema: &crate::RowSchema,
+    key: &str,
+    control: ProductionControl<'_>,
+) -> Result<bool, SQLError> {
+    Ok(ordered_key(routines, block, params, ctes, schema, control)? == Some((key, false)))
+}
+
+pub(in crate::query) fn ordered_key<'a, S: Clone>(
+    routines: &dyn RoutineResolution,
+    block: &QueryBlockPlan,
+    params: &[SQLParam],
+    ctes: &CTEScope<S>,
+    schema: &'a crate::RowSchema,
+    control: ProductionControl<'_>,
+) -> Result<Option<(&'a str, bool)>, SQLError> {
+    let [term] = block.order_by.as_slice() else {
+        return Ok(None);
+    };
+    if !matches!(block.compute, uqa_sql::plan::ComputePlan::Project)
+        || block.distinct
+        || !block.group_by.is_empty()
+        || !block.grouping_sets.is_empty()
+    {
+        return Ok(None);
+    }
+    with_output_expressions(routines, block, params, ctes, control, |output| {
+        let expression = resolve(&term.expr, output, &control)?;
+        let position = crate::order_expression_position(schema, expression);
+        Ok(position
+            .and_then(|index| schema.public_name(index))
+            .map(|key| (key, term.descending)))
+    })
+}
+
 pub(super) fn ordered_support<S: Clone>(
     routines: &dyn RoutineResolution,
     block: &QueryBlockPlan,
