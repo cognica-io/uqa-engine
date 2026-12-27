@@ -109,13 +109,13 @@ impl<'a> Immediate<'a> {
         };
         match &mut task {
             native::Task::Query(value) => {
-                inline_with(|| super::query(value, scope, control, &mut child))?
+                inline_with(|| super::query(value, scope, control, &mut child))?;
             }
             native::Task::Command(value) => {
-                inline_with(|| super::command(value, scope, control, &mut child))?
+                inline_with(|| super::command(value, scope, control, &mut child))?;
             }
             native::Task::Source(value) => {
-                inline_with(|| super::source(value, scope, control, &mut child))?
+                inline_with(|| super::source(value, scope, control, &mut child))?;
             }
         }
         Ok(task)
