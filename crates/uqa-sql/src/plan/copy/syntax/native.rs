@@ -32,7 +32,25 @@ pub(crate) struct Nested<T> {
     compact: bool,
 }
 
+impl Copying<'_> {
+    pub(in crate::plan::copy) fn take_stored_child<T>(
+        &mut self,
+        (value, children): (Produced<T>, usize),
+    ) -> Result<T> {
+        self.retained_children = self
+            .retained_children
+            .checked_add(children)
+            .ok_or(MemoryError::SizeOverflow)?;
+        Ok(self.take(value))
+    }
+}
+
 impl<T> Nested<T> {
+    pub(in crate::plan::copy) fn install(self, copying: &mut Copying<'_>) -> Result<T> {
+        copying.has_merge_targets |= self.has_merge_targets;
+        copying.take_stored_child((self.value, self.children))
+    }
+
     pub(crate) const fn depth(&self) -> usize {
         self.depth
     }
@@ -118,21 +136,11 @@ impl<'s> Input<'s> {
     pub(crate) fn take_nested<T>(&mut self, child: Nested<T>) -> Result<T> {
         self.maximum_depth = self.maximum_depth.max(self.depth + child.depth - 1);
         self.slots = self.slots.saturating_add(child.slots).saturating_add(1);
-        self.copying.has_merge_targets |= child.has_merge_targets;
-        self.take_child((child.value, child.children))
+        child.install(&mut self.copying)
     }
 
     pub(crate) fn observe_merge(&mut self, statement: &ast::MergeStmt) {
         self.copying.has_merge_targets |= !statement.target_column_bindings.is_empty();
-    }
-
-    pub(crate) fn take_child<T>(&mut self, (value, children): (Produced<T>, usize)) -> Result<T> {
-        self.copying.retained_children = self
-            .copying
-            .retained_children
-            .checked_add(children)
-            .ok_or(MemoryError::SizeOverflow)?;
-        Ok(self.copying.take(value))
     }
 }
 
@@ -214,7 +222,7 @@ impl Field for crate::ScalarExpr {
             self.capture_with_footprint_from(&control, &mut input.work)
         })?
         .await?;
-        input.take_child(value)
+        input.copying.take_stored_child(value)
     }
 }
 

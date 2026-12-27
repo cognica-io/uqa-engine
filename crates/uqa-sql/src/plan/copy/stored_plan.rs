@@ -25,6 +25,26 @@ pub(crate) use super::Copying;
 pub(crate) trait Inline: Sized {
     fn project(&self, input: &mut Copying<'_>) -> CaptureResult<Self>;
 }
+/// Drive the stored field constructor to completion for a synchronous caller.
+pub(super) fn project<T: Field + Inline>(
+    source: &T,
+    copying: &mut Copying<'_>,
+) -> CaptureResult<T> {
+    let control = copying.control;
+    control.check()?;
+    if Window::new().field(source) {
+        return source.project(copying);
+    }
+    let mut driver = construction::Driver::new(control)?;
+    let output = driver.work().submit(|work| async move {
+        let mut input = Input::new(control, work);
+        let value = input.field(source).await?;
+        input.finish_nested(value)
+    })?;
+    while crate::catalog::work::inline(driver.advance())? {}
+    crate::catalog::work::inline(construction::receive(output))?.install(copying)
+}
+
 pub(crate) fn check(input: &Copying<'_>) -> CaptureResult<()> {
     input.check()
 }
@@ -349,7 +369,7 @@ macro_rules! project_struct {
         $crate::plan::copy::stored_plan::projection!($mode, $ty, source, input, Self {
             $($field: input.field(&source.$field).await?,)*
             $($($skip: Default::default(),)*)?
-        });
+        }; window => true $(&& window.field(&source.$field))*);
     };
 }
 pub(crate) use project_struct;
@@ -362,6 +382,7 @@ macro_rules! project_enum {
             }
         }
         impl $crate::plan::copy::stored_plan::Field for $ty {
+            fn fits(&self, _: &mut $crate::plan::copy::stored_plan::Window) -> bool { true }
             async fn copy_from<'s>(&'s self, _: &mut $crate::plan::copy::stored_plan::Input<'s>) -> $crate::plan::copy::stored_plan::CaptureResult<Self> {
                 Ok(match self { $(Self::$variant => Self::$variant,)* })
             }
@@ -383,6 +404,10 @@ macro_rules! project_enum {
             $(Self::$variant $(($item))? $({ $($field,)* $($($skip: _,)*)? })? =>
                 Self::$variant $((input.field($item).await?))? $({ $($field:input.field($field).await?,)* $($($skip:Default::default(),)*)? })?,)*
             $($($bad => return Err($crate::SQLError::Internal($message.into())),)*)?
+        }; window => match source {
+            $(Self::$variant $(($item))? $({ $($field,)* $($($skip: _,)*)? })? =>
+                true $(&& window.field($item))? $($(&& window.field($field))*)?,)*
+            $($($bad => false,)*)?
         });
     };
 }

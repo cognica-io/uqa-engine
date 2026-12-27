@@ -9,7 +9,9 @@
 use super::mutable::memory::{RewriteField, RewriteMemory};
 use super::{CommandPlan, ExpressionPlan, PlanRef, QueryPlan, UnifiedPlan};
 use crate::{catalog::roles::RoleReference, SQLError, ScalarExpr};
-use uqa_core::memory::{BudgetedVec, MemoryReservation, OwnedSet, Produced, ProductionControl};
+use uqa_core::memory::{
+    BudgetedVec, MemoryReservation, OwnedSet, Produced, ProductionControl, ProductionVec,
+};
 
 mod attached_queries;
 mod command;
@@ -445,11 +447,9 @@ impl<'a> Copying<'a> {
     }
 
     fn reserve_slots<T>(&mut self, len: usize) -> Result<Vec<T>> {
-        let mut slots = BudgetedVec::new(self.control.budget().expect("stored definition"));
+        let mut slots = ProductionVec::new(self.control);
         slots.reserve(len)?;
-        let (slots, lease) = slots.into_parts();
-        self.absorb(Some(lease));
-        Ok(slots)
+        Ok(self.take(slots.finish()?))
     }
 
     pub(crate) fn map<I: ExactSizeIterator, T>(

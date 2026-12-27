@@ -151,7 +151,7 @@ impl ProjectionPlan {
 impl<'c> Copying<'c> {
     pub(crate) fn query(&mut self, query: &QueryPlan) -> Result<QueryPlan> {
         if self.purpose == CopyPurpose::Stored {
-            return super::stored_plan::Inline::project(query, self);
+            return super::stored_plan::project(query, self);
         }
         children::copy_query(self, query)
     }
