@@ -13,6 +13,69 @@ use uqa_core::Value;
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_routine_input_collations_follow_each_call(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql(r#"
+                CREATE TABLE words(id integer PRIMARY KEY, word text COLLATE "C");
+                INSERT INTO words VALUES (1, 'É'), (2, 'Á'), (3, 'Ö');
+                CREATE FUNCTION folded(t text) RETURNS text LANGUAGE sql AS 'SELECT lower(t)';
+                CREATE FUNCTION local_word(t text) RETURNS text LANGUAGE plpgsql AS
+                  $$DECLARE v text := t; BEGIN RETURN lower(v); END$$;
+                CREATE FUNCTION declared_word(t text) RETURNS text LANGUAGE plpgsql AS
+                  $$DECLARE v text COLLATE pg_catalog."pg_unicode_fast" := t; BEGIN RETURN lower(v); END$$;
+                SELECT folded(word), local_word(word), declared_word(word) FROM words ORDER BY id"#, &[]).unwrap();
+        },
+        |engine| {
+            engine.sql(r#"
+                UPDATE words SET word = 'Î' WHERE id = 2;
+                DELETE FROM words WHERE id = 3;
+                INSERT INTO words VALUES (4, 'Ü');
+                CREATE OR REPLACE FUNCTION folded(t text) RETURNS text LANGUAGE sql AS 'SELECT lower($1)';
+                CREATE OR REPLACE FUNCTION local_word(t text) RETURNS text LANGUAGE plpgsql AS
+                  $$DECLARE v text COLLATE "pg_unicode_fast" := t; BEGIN RETURN lower(v); END$$;
+                SELECT folded(word), local_word(word), declared_word(word) FROM words ORDER BY id"#, &[]).unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    r#"SELECT id, folded(word) AS c, folded(word COLLATE "pg_unicode_fast") AS u,
+                local_word(word) AS local_value, declared_word(word) AS explicit_value
+                FROM words ORDER BY id"#,
+                    &[],
+                )
+                .unwrap()
+                .rows
+        },
+    );
+    for (rows, expected, overridden) in [
+        (
+            initial,
+            [(1, "É", "é"), (2, "Á", "á"), (3, "Ö", "ö")],
+            false,
+        ),
+        (changed, [(1, "É", "é"), (2, "Î", "î"), (4, "Ü", "ü")], true),
+    ] {
+        assert_eq!(rows.len(), expected.len());
+        for (row, (id, c, unicode)) in rows.iter().zip(expected) {
+            assert_eq!(row["id"], Value::Int(id));
+            assert_eq!(row["c"], Value::Str(c.into()));
+            assert_eq!(row["u"], Value::Str(unicode.into()));
+            assert_eq!(
+                row["local_value"],
+                Value::Str(if overridden { unicode } else { c }.into())
+            );
+            assert_eq!(row["explicit_value"], Value::Str(unicode.into()));
+        }
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_word_index_and_view_keep_their_selected_inputs(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,
@@ -782,6 +845,53 @@ fn installed_icu_call_collations_survive_full_and_incremental_restore(#[case] pr
             assert_eq!(row["folded"], Value::Str(text.into()));
             assert_eq!(row["before_z"], Value::Bool(before_z));
             assert_eq!(row["locale"], Value::Str("\"tr-x-icu\"".into()));
+        }
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_dictionary_titles_follow_the_selected_collation(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine
+                .sql(
+                    r#"CREATE TABLE words (id int PRIMARY KEY, word text COLLATE "unicode");
+                        INSERT INTO words VALUES (1,'ไทยๆabc'),(2,'မြန်မာꧦabc'),(3,'ລາວໆabc');
+                        CREATE VIEW titles AS SELECT id, initcap(word) AS title FROM words"#,
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "UPDATE words SET word='ไทยๆๆabc' WHERE id=1;
+                        DELETE FROM words WHERE id=2;
+                        INSERT INTO words VALUES (4,'ខ្មែរៗabc')",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql("SELECT id, title FROM titles ORDER BY id", &[])
+                .unwrap()
+                .rows
+        },
+    );
+    for (rows, expected) in [
+        (initial, [(1, "ไทยๆabc"), (2, "မြန်မာꧦabc"), (3, "ລາວໆAbc")]),
+        (changed, [(1, "ไทยๆๆAbc"), (3, "ລາວໆAbc"), (4, "ខ្មែរៗAbc")]),
+    ] {
+        assert_eq!(rows.len(), expected.len());
+        for (row, (id, title)) in rows.iter().zip(expected) {
+            assert_eq!(row["id"], Value::Int(id));
+            assert_eq!(row["title"], Value::Str(title.into()));
         }
     }
 }

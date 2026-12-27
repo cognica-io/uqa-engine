@@ -31,13 +31,34 @@ pub trait RoutineBodySession {
 /// A session's compilation of a routine body and the definition version it was compiled from.
 pub(super) struct CompiledRoutine {
     pub(super) version: u64,
-    pub(super) body: uqa_sql::routines::SharedRoutineBody,
+    // A specialization may be compiled before the session observes the original definition.
+    pub(super) body: Option<uqa_sql::routines::SharedRoutineBody>,
     pub(super) plpgsql: uqa_core::memory::OwnedMap<usize, super::plpgsql_cache::PreparedBody>,
+}
+
+impl CompiledRoutine {
+    pub(super) fn entry(
+        bodies: &mut BTreeMap<[u8; 16], Self>,
+        identity: [u8; 16],
+        version: u64,
+    ) -> &mut Self {
+        let empty = || Self {
+            version,
+            body: None,
+            plpgsql: uqa_core::memory::OwnedMap::new(),
+        };
+        let compiled = bodies.entry(identity).or_insert_with(empty);
+        if compiled.version != version {
+            *compiled = empty();
+        }
+        compiled
+    }
 }
 
 /// Compilations of routine source bodies, by routine identity.
 #[derive(Default)]
 pub struct SessionRoutineBodies {
+    pub casts: uqa_sql::assignment::routines::ProceduralCasts,
     pub(super) compiled: Mutex<BTreeMap<[u8; 16], CompiledRoutine>>,
     sql_inputs: crate::routines::sql_body::inputs::SQLRoutineInputs,
     pub(in crate::routines) procedural: crate::routines::preparation::PLpgSQLPreparationRegistry,
@@ -74,9 +95,8 @@ impl SessionRoutineBodies {
         let version = function.definition_version()?;
         // Compiling can resolve and compile other routines, so the cache is not held meanwhile.
         let body = compile(&function.def)?.shared();
-        self.compiled
-            .lock()
-            .insert(identity, CompiledRoutine::new(version, Arc::clone(&body)));
+        CompiledRoutine::entry(&mut self.compiled.lock(), identity, version).body =
+            Some(Arc::clone(&body));
         Ok(body)
     }
 
@@ -108,7 +128,7 @@ impl SessionRoutineBodies {
             .lock()
             .get(&identity)
             .filter(|compiled| compiled.version == version)
-            .map(|compiled| Arc::clone(&compiled.body)))
+            .and_then(|compiled| compiled.body.clone()))
     }
 
     /// Keep the compilation that validated a new definition, as the PL/pgSQL validator leaves it in the defining backend's function cache.
@@ -119,9 +139,8 @@ impl SessionRoutineBodies {
     ) -> Result<(), SQLError> {
         let identity = routine_identity(function)?;
         let version = function.definition_version()?;
-        self.compiled
-            .lock()
-            .insert(identity, CompiledRoutine::new(version, body.shared()));
+        CompiledRoutine::entry(&mut self.compiled.lock(), identity, version).body =
+            Some(body.shared());
         Ok(())
     }
 }

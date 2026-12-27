@@ -354,7 +354,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                             self.scope
                                 .routine_parameter_reference(node, outer, self.routines)?
                         {
-                            self.parameters.named_reference(node, index)?;
+                            self.parameters.named_reference(node, index, self.scope)?;
                         }
                         Ok::<_, SQLError>(true)
                     })?;

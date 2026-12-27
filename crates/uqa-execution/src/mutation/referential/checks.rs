@@ -530,7 +530,8 @@ fn referenced_key_violation(
     key: &ReferencedKey,
 ) -> Result<SQLError, SQLError> {
     let relation = foreign_key_relation_name(&key.relation);
-    let referencing = foreign_key_relation_name(&key.constraint_table);
+    let referencing = uqa_core::RelationIdentity::from_legacy_name(&key.constraint_table)
+        .map_err(SQLError::Internal)?;
     let columns = &key.foreign_key.ref_columns;
     let shown = crate::mutation::constraints::foreign_key_key(
         context,
@@ -540,32 +541,11 @@ fn referenced_key_violation(
         columns,
         &key.key,
     )?;
-    let (sqlstate, message, reference) = if key.restrict {
-        (
-            "23001",
-            format!(
-                "update or delete on table \"{relation}\" violates RESTRICT setting of foreign key constraint \"{}\" on table \"{referencing}\"",
-                key.constraint_name
-            ),
-            "is referenced",
-        )
-    } else {
-        (
-            "23503",
-            format!(
-                "update or delete on table \"{relation}\" violates foreign key constraint \"{}\" on table \"{referencing}\"",
-                key.constraint_name
-            ),
-            "is still referenced",
-        )
-    };
-    Ok(SQLError::Diagnostic {
-        sqlstate: sqlstate.into(),
-        message,
-        detail: Some(match shown {
-            Some(shown) => format!("{shown} {reference} from table \"{referencing}\"."),
-            None => format!("Key {reference} from table \"{referencing}\"."),
-        }),
-        hint: None,
-    })
+    Ok(crate::mutation::constraints::referenced_key_error(
+        &relation,
+        &referencing,
+        &key.constraint_name,
+        shown,
+        key.restrict,
+    ))
 }

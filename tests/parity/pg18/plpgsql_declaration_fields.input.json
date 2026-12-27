@@ -1,0 +1,64 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "helper",
+      "sql": "CREATE FUNCTION get_error(q text) RETURNS text LANGUAGE plpgsql AS $$\nDECLARE v0 text; v1 text; v2 text; v3 text; v4 text; v5 text; v6 text; v7 text; v8 text; v9 text;\nBEGIN\n  EXECUTE q;\n  RETURN 'success';\nEXCEPTION WHEN OTHERS THEN\n  GET STACKED DIAGNOSTICS v0=RETURNED_SQLSTATE, v1=MESSAGE_TEXT, v2=PG_EXCEPTION_DETAIL, v3=PG_EXCEPTION_HINT, v4=SCHEMA_NAME, v5=TABLE_NAME, v6=COLUMN_NAME, v7=PG_DATATYPE_NAME, v8=CONSTRAINT_NAME, v9=PG_EXCEPTION_CONTEXT;\n  RETURN v0||'/'||v1||'/'||v2||'/'||v3||'/'||v4||'/'||v5||'/'||v6||'/'||v7||'/'||v8||'/'||v9;\nEND;\n$$"
+    },
+    {
+      "id": "t",
+      "sql": "CREATE TABLE build (k int, a text)"
+    },
+    {
+      "id": "d",
+      "sql": "INSERT INTO build VALUES(1,NULL),(1,'bad')"
+    },
+    {
+      "id": "r",
+      "sql": "CREATE TABLE r (k int PRIMARY KEY)"
+    },
+    {
+      "id": "unique",
+      "sql": "SELECT get_error($q$CREATE UNIQUE INDEX dup ON build(k)$q$)"
+    },
+    {
+      "id": "pk",
+      "sql": "SELECT get_error($q$ALTER TABLE build ADD CONSTRAINT id_pk PRIMARY KEY(k)$q$)"
+    },
+    {
+      "id": "nn",
+      "sql": "SELECT get_error($q$ALTER TABLE build ALTER COLUMN a SET NOT NULL$q$)"
+    },
+    {
+      "id": "ck",
+      "sql": "SELECT get_error($q$ALTER TABLE build ADD CONSTRAINT positive CHECK(k>1)$q$)"
+    },
+    {
+      "id": "fk",
+      "sql": "SELECT get_error($q$ALTER TABLE build ADD CONSTRAINT f FOREIGN KEY(k) REFERENCES r$q$)"
+    },
+    {
+      "id": "dom",
+      "sql": "SELECT get_error($q$CREATE DOMAIN nz AS INT CHECK (VALUE<>0)$q$)"
+    },
+    {
+      "id": "bad",
+      "sql": "SELECT get_error($q$CREATE TABLE dd (i nz)$q$)"
+    },
+    {
+      "id": "bad_data",
+      "sql": "SELECT get_error($q$INSERT INTO dd VALUES (1)$q$)"
+    },
+    {
+      "id": "dom_check",
+      "sql": "SELECT get_error($q$ALTER DOMAIN nz ADD CONSTRAINT more CHECK (VALUE>1)$q$)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT get_error($q$CREATE UNIQUE INDEX dup ON build(k)$q$)"
+    }
+  ]
+}

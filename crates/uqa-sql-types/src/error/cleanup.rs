@@ -20,6 +20,12 @@ impl SQLError {
                 failures,
                 detail,
             } => (source, failures, detail),
+            Self::Objects { source, names } => {
+                return Self::Objects {
+                    source: Box::new(source.with_cleanup(cleanup, operation)),
+                    names,
+                }
+            }
             Self::Context { source, context } => {
                 return Self::Context {
                     source: Box::new(source.with_cleanup(cleanup, operation)),
@@ -88,7 +94,8 @@ impl SQLError {
             Self::Cleanup { failures, .. } => failures
                 .last()
                 .map(|(operation, cleanup)| (operation.as_str(), cleanup)),
-            Self::Context { source, .. }
+            Self::Objects { source, .. }
+            | Self::Context { source, .. }
             | Self::Position { source, .. }
             | Self::InternalPosition { source, .. } => source.cleanup(),
             _ => None,
@@ -143,6 +150,32 @@ mod tests {
         let detail = error.detail().unwrap();
         assert!(detail.contains("close scan: [58030] cleanup"));
         assert!(detail.contains("close child: [58000] second cleanup"));
+    }
+
+    #[test]
+    fn object_fields_preserve_cleanup_in_either_order() {
+        let names = crate::error::DiagnosticObjects::default().with_constraint("positive");
+        let secondary = crate::error::DiagnosticObjects::default().with_column("child");
+        let error = diagnostic("23514", "primary")
+            .with_cleanup(
+                diagnostic("23502", "cleanup").with_objects(secondary.clone()),
+                "rollback",
+            )
+            .with_objects(names.clone())
+            .with_context("handler")
+            .at_position(Some(11));
+        let (operation, cleanup) = error.cleanup().unwrap();
+        assert_eq!(operation, "rollback");
+        assert_eq!(cleanup.objects(), Some(&secondary));
+        let error = error.with_cleanup(diagnostic("58030", "close"), "close scan");
+        assert_eq!(error.objects(), Some(&names));
+        assert_eq!(error.cleanup().unwrap().0, "close scan");
+        assert_eq!(error.sqlstate(), Some("23514"));
+        assert_eq!(error.position(), Some(11));
+        assert_eq!(error.context(), Some("handler"));
+        let detail = error.detail().unwrap();
+        assert!(detail.contains("rollback: [23502] cleanup"));
+        assert!(detail.contains("close scan: [58030] close"));
     }
 
     #[test]

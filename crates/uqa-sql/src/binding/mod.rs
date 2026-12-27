@@ -61,7 +61,7 @@ pub use execution::{
 pub(crate) use preparation::bind_expression_plan_routines_for_storage_with_work;
 pub(crate) use preparation::bind_routine_parameter_references_from;
 pub use preparation::{
-    analyze_column_type_transform, assign_stored_query_input_collations,
+    analyze_column_type_transform, assign_stored_query_input_collations, bind_procedure_arguments,
     bind_routine_parameter_references_owned, infer_prepared_parameter_types,
     parameter_input_types_with_control, prepare_routine_body_inputs_owned,
     read_prepared_inputs_owned, read_procedural_inputs_owned, read_procedure_inputs_owned,

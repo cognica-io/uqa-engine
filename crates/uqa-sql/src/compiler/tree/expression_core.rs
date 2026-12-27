@@ -22,11 +22,7 @@ fn collated_operand(operand: Expr, parts: &[Node]) -> Result<Expr> {
 }
 
 pub(in crate::compiler) fn compile_collation_name(parts: &[Node]) -> Result<String> {
-    Ok(extract_strings(parts)?
-        .iter()
-        .map(|part| crate::expr::quote_ident(part))
-        .collect::<Vec<_>>()
-        .join("."))
+    Ok(crate::catalog::collations::expression::qualified_identifier(&extract_strings(parts)?))
 }
 
 /// Mark a dedicated `PostgreSQL` syntax expression as a polymorphic built-in call; the empty argument signature is inferred from the expression operands instead of representing a fixed overload.

@@ -2592,12 +2592,12 @@ yyreduce:
 						PLpgSQL_variable	*var;
 
 						/*
-						 * If a collation is supplied, insert it into the
+						 * Keep the explicit collation name on the
 						 * datatype.  We assume decl_datatype always returns
 						 * a freshly built struct not shared with other
 						 * variables.
 						 */
-						if (OidIsValid((yyvsp[(4) - (6)].oid)))
+						if ((yyvsp[(4) - (6)].list) != NIL)
 						{
 							if (!OidIsValid((yyvsp[(3) - (6)].dtype)->collation))
 								ereport(ERROR,
@@ -2605,7 +2605,7 @@ yyreduce:
 										 errmsg("collations are not supported by type %s",
 												format_type_be((yyvsp[(3) - (6)].dtype)->typoid)),
 										 parser_errposition((yylsp[(4) - (6)]))));
-							(yyvsp[(3) - (6)].dtype)->collation = (yyvsp[(4) - (6)].oid);
+							(yyvsp[(3) - (6)].dtype)->collation_name = (yyvsp[(4) - (6)].list);
 						}
 
 						var = plpgsql_build_variable((yyvsp[(1) - (6)].varname).name, (yyvsp[(1) - (6)].varname).lineno,
@@ -2911,29 +2911,29 @@ yyreduce:
 
   case 47:
 #line 791 "pl_gram.y"
-    { (yyval.oid) = InvalidOid; ;}
+    { (yyval.list) = NIL; ;}
     break;
 
   case 48:
 #line 793 "pl_gram.y"
     {
-						(yyval.oid) = get_collation_oid(list_make1(makeString((yyvsp[(2) - (2)].word).ident)),
-											   false);
+						(yyval.list) = list_make1(
+							makeString((yyvsp[(2) - (2)].word).ident));
 					;}
     break;
 
   case 49:
 #line 798 "pl_gram.y"
     {
-						(yyval.oid) = get_collation_oid(list_make1(makeString(pstrdup((yyvsp[(2) - (2)].keyword)))),
-											   false);
+						(yyval.list) = list_make1(
+							makeString(pstrdup((yyvsp[(2) - (2)].keyword))));
 					;}
     break;
 
   case 50:
 #line 803 "pl_gram.y"
     {
-						(yyval.oid) = get_collation_oid((yyvsp[(2) - (2)].cword).idents, false);
+						(yyval.list) = (yyvsp[(2) - (2)].cword).idents;
 					;}
     break;
 

@@ -2,8 +2,10 @@
 
 This crate is an imported snapshot of the UQA Engine PostgreSQL 18 parser chain.
 
-- Wrapper: `https://github.com/jaepil/pg_query.rs` at `05f0acfd725e0f827bb6525ecfdc8629e0bc3fb9`
-- C library: `https://github.com/jaepil/libpg_query` at `6cc383257d26a67f1b32f2f28d3f9360c45212b6`
+- Wrapper: `https://github.com/jaepil/pg_query.rs` at `f088617c84f49f144361caa3ef2d51f42966b8d1`
+- C library: `https://github.com/jaepil/libpg_query` at `d1a82b9746805d4b5420f029ee637930b06de2ca`
+
+The parser retains explicit PL/pgSQL collation names as separate identifiers, including quoted names. The Rust wrapper decodes recursive PostgreSQL messages with an explicit stack shared by both SQL parsing entry points. [Native parser change](https://github.com/jaepil/libpg_query/pull/7) and [Rust wrapper change](https://github.com/jaepil/pg_query.rs/pull/12).
 
 PL/pgSQL selects the handler context from the resolved return type OID in `pg_proc`. Ordinary functions can return a user-defined type named `trigger` or `event_trigger` in both validation and execution modes. [Native parser change](https://github.com/jaepil/libpg_query/pull/6) · [Rust wrapper change](https://github.com/jaepil/pg_query.rs/pull/11)
 

@@ -138,6 +138,11 @@ impl SchemaScope {
         let Some(parameters) = &self.routine_parameters else {
             return Ok(None);
         };
+        if let ScalarExpr::Param(number) = expression {
+            return Ok(parameters
+                .input_collation
+                .map(|_| ParameterReference::Value(*number)));
+        }
         if let ScalarExpr::QualifiedStar(name) = expression {
             return Ok(parameters
                 .star_parameter(name, schema)?

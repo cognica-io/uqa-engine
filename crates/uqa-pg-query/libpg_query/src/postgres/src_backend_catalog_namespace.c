@@ -4,7 +4,6 @@
  * - TypeIsVisible
  * - isTempNamespace
  * - myTempNamespace
- * - get_collation_oid
  * - NameListToQuotedString
  * - TypenameGetTypidExtended
  * - recomputeNamespacePath
@@ -1252,10 +1251,6 @@ isTempNamespace(Oid namespaceId)
  * database's encoding.
  */
 
-Oid
-get_collation_oid(List *collname, bool missing_ok)
-{
-return DEFAULT_COLLATION_OID;}
 
 /*
  * get_conversion_oid - find a conversion by possibly qualified name

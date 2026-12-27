@@ -6,6 +6,9 @@
 
 //! Error types surfaced by the SQL compiler and executor.
 
+mod objects;
+pub use objects::DiagnosticObjects;
+
 /// Diagnostics for a written reference preserve explicit qualification and decode identifier quoting.
 pub struct RequestedRelationName<'a>(pub &'a str);
 
@@ -87,6 +90,12 @@ pub enum SQLError {
         detail: Option<String>,
         hint: Option<String>,
     },
+    /// Object names supplied by the operation that detected the failure.
+    #[error("{source}")]
+    Objects {
+        source: Box<Self>,
+        names: Box<DiagnosticObjects>,
+    },
     /// Routine traceback, independent of the primary diagnostic and its typed cause.
     #[error("{source}")]
     Context { source: Box<Self>, context: String },
@@ -138,7 +147,8 @@ impl SQLError {
     pub const fn code(&self) -> Option<&'static str> {
         match self {
             Self::NotificationRequiresSubscription => Some("NOTIFICATION_REQUIRES_SUBSCRIPTION"),
-            Self::Context { source, .. }
+            Self::Objects { source, .. }
+            | Self::Context { source, .. }
             | Self::Cleanup { source, .. }
             | Self::Position { source, .. }
             | Self::InternalPosition { source, .. } => source.code(),
@@ -146,9 +156,30 @@ impl SQLError {
         }
     }
 
+    /// SPI includes the executed statement in the stack unless a query cursor already identifies it.
+    #[must_use]
+    pub fn with_statement_context(self, describe: impl FnOnce() -> Option<String>) -> Self {
+        if self.position().is_some() {
+            return self;
+        }
+        match describe() {
+            Some(frame) => self.with_context(frame),
+            None => self,
+        }
+    }
+
+    #[must_use]
+    pub fn sql_statement_context(statement: &str) -> String {
+        format!("SQL statement \"{statement}\"")
+    }
+
     /// Append an enclosing routine frame after the innermost error context.
     pub fn with_context(self, frame: impl AsRef<str>) -> Self {
         match self {
+            Self::Objects { source, names } => Self::Objects {
+                source: Box::new(source.with_context(frame)),
+                names,
+            },
             Self::Cleanup {
                 source,
                 failures,
@@ -190,7 +221,8 @@ impl SQLError {
     pub fn context(&self) -> Option<&str> {
         match self {
             Self::Context { context, .. } => Some(context),
-            Self::Cleanup { source, .. }
+            Self::Objects { source, .. }
+            | Self::Cleanup { source, .. }
             | Self::Position { source, .. }
             | Self::InternalPosition { source, .. } => source.context(),
             _ => None,
@@ -201,7 +233,8 @@ impl SQLError {
     pub fn primary(&self) -> &Self {
         match self {
             Self::RetainedRoutine(source) => &source.error,
-            Self::Context { source, .. }
+            Self::Objects { source, .. }
+            | Self::Context { source, .. }
             | Self::Cleanup { source, .. }
             | Self::Position { source, .. }
             | Self::InternalPosition { source, .. } => source.primary(),
@@ -235,7 +268,8 @@ impl SQLError {
     pub fn internal_position(&self) -> Option<u32> {
         match self {
             Self::InternalPosition { position, .. } => Some(*position),
-            Self::Context { source, .. }
+            Self::Objects { source, .. }
+            | Self::Context { source, .. }
             | Self::Cleanup { source, .. }
             | Self::Position { source, .. } => source.internal_position(),
             _ => None,
@@ -246,7 +280,8 @@ impl SQLError {
     pub fn internal_query(&self) -> Option<&str> {
         match self {
             Self::InternalPosition { query, .. } => Some(query),
-            Self::Context { source, .. }
+            Self::Objects { source, .. }
+            | Self::Context { source, .. }
             | Self::Cleanup { source, .. }
             | Self::Position { source, .. } => source.internal_query(),
             _ => None,
@@ -274,6 +309,10 @@ impl SQLError {
 
     fn without_position(self) -> Self {
         match self {
+            Self::Objects { source, names } => Self::Objects {
+                source: Box::new(source.without_position()),
+                names,
+            },
             Self::Position { source, .. } => source.without_position(),
             Self::Context { source, context } => Self::Context {
                 source: Box::new(source.without_position()),
@@ -348,7 +387,8 @@ impl SQLError {
     pub fn sqlstate(&self) -> Option<&str> {
         match self {
             SQLError::RetainedRoutine(source) => source.error.sqlstate(),
-            SQLError::Context { source, .. }
+            SQLError::Objects { source, .. }
+            | SQLError::Context { source, .. }
             | SQLError::Cleanup { source, .. }
             | SQLError::Position { source, .. }
             | SQLError::InternalPosition { source, .. } => source.sqlstate(),
@@ -378,7 +418,8 @@ impl SQLError {
     pub fn detail(&self) -> Option<&str> {
         match self {
             SQLError::RetainedRoutine(source) => source.error.detail(),
-            SQLError::Context { source, .. }
+            SQLError::Objects { source, .. }
+            | SQLError::Context { source, .. }
             | SQLError::Position { source, .. }
             | SQLError::InternalPosition { source, .. } => source.detail(),
             SQLError::Diagnostic { detail, .. } => detail.as_deref(),
@@ -392,7 +433,8 @@ impl SQLError {
     /// `PostgreSQL` HINT field, reported separately from the primary message.
     pub fn hint(&self) -> Option<&str> {
         match self {
-            SQLError::Context { source, .. }
+            SQLError::Objects { source, .. }
+            | SQLError::Context { source, .. }
             | SQLError::Cleanup { source, .. }
             | SQLError::Position { source, .. }
             | SQLError::InternalPosition { source, .. } => source.hint(),
@@ -406,7 +448,9 @@ impl SQLError {
     /// One-based character position in the original submitted SQL.
     pub fn position(&self) -> Option<u32> {
         match self {
-            Self::Context { source, .. } | Self::Cleanup { source, .. } => source.position(),
+            Self::Objects { source, .. }
+            | Self::Context { source, .. }
+            | Self::Cleanup { source, .. } => source.position(),
             Self::Position { position, .. } => Some(*position),
             #[cfg(feature = "parser-diagnostics")]
             Self::ParseDiagnostic(diagnostic) => u32::try_from(diagnostic.cursor_position)

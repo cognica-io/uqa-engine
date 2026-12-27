@@ -58,6 +58,9 @@ impl RoutineValueContext for Engine {
     }
 }
 impl RoutineExpressions for Engine {
+    fn procedural_casts(&self) -> &uqa_sql::assignment::routines::ProceduralCasts {
+        &self.session.routine_bodies.casts
+    }
     fn expression_type_with_control(
         &self,
         plan: &ExpressionPlan,

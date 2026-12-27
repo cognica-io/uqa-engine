@@ -22,7 +22,7 @@ test-group = 'native-session-schedules'
 threads-required = "num-test-threads"
 # Run the exclusive rounds before the bounded storage queue. An exclusive
 # test waiting behind that queue prevents unrelated work from filling free slots.
-priority = 1
+priority = 2
 # Each child requires a new, distinct passing fixture within five minutes and owns process cleanup.
 # The round retains all 138 executions; its deadline follows fixture progress instead of their sum.
 slow-timeout = "30s"
@@ -34,9 +34,10 @@ platform = 'cfg(target_os = "macos")'
 filter = 'binary_id(=uqa-engine::integration) & test(/^storage::large_transactions::/)'
 priority = -1
 
-# Bound simultaneous storage tests without reserving slots for unrelated tests.
-# The exclusive native session rule above takes precedence.
+# Provider storage tests and restored-index plan checks share the same disk.
+# Give them priority so both storage slots can run alongside ordinary tests.
 [[profile.ci.overrides]]
 platform = 'cfg(target_os = "macos")'
-filter = 'binary_id(=uqa-engine::integration) & test(/^storage::/)'
+filter = '(binary_id(=uqa-engine::integration) & test(/^storage::/)) | (binary_id(=uqa-engine) & test(/^backup::restore::tests::explain_access::/))'
 test-group = 'persistent-storage'
+priority = 1

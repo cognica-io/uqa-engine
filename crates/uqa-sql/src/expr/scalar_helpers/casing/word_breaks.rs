@@ -6,8 +6,11 @@
 
 //! Word boundaries of ICU 76's root break rules (`icu4c/source/data/brkitr/rules/word.txt`), which ICU's `u_strToTitle` uses when `PostgreSQL` titlecases under an ICU collation.
 //!
-//! The rules are UAX #29 with ICU's tailoring: colons are not `MidLetter`, Han characters are never `Extend`, complex-context letters join `ALetter`, and Hangul syllables, Han, Hiragana and Katakana chain only with their immediate neighbours of the same group. ICU additionally subdivides runs of the dictionary scripts with its dictionaries. A subdivision starts a segment at an uncased character, so it leaves the titlecased result unchanged unless it falls before uncased modifier letters, such as Thai MAIYAMOK, that a cased letter follows directly in the same segment; these rules do not reproduce that subdivision.
+//! ICU tailors UAX #29 by removing colons from the mid-letter class, excluding Han characters from the extending class and joining complex-context letters with other letters. Hangul syllables and kana or kanji chain within their own groups. A dictionary may add internal breaks to one of these rule segments. It leaves the segment's outer edges to the root rules.
 
+mod dictionary;
+
+use dictionary::Dictionary;
 use icu_properties::{
     props::{ExtendedPictographic, GraphemeClusterBreak, LineBreak, Script, WordBreak as Property},
     CodePointMapData, CodePointSetData,
@@ -47,6 +50,7 @@ struct Character {
     pictographic: bool,
     hangul_syllable: bool,
     kana_kanji: bool,
+    dictionary: Option<Dictionary>,
 }
 
 /// Characters classified between cancellation checks.
@@ -58,6 +62,7 @@ impl Character {
         pictographic: false,
         hangul_syllable: false,
         kana_kanji: false,
+        dictionary: None,
     };
 
     /// The classification of `character`; ASCII characters read a table built once from the same properties.
@@ -104,8 +109,10 @@ impl Character {
             Property::WSegSpace => Class::WSegSpace,
             _ => Class::Other,
         };
+        let complex =
+            CodePointMapData::<LineBreak>::new().get(character) == LineBreak::ComplexContext;
         if class == Class::Other
-            && CodePointMapData::<LineBreak>::new().get(character) == LineBreak::ComplexContext
+            && complex
             && CodePointMapData::<GraphemeClusterBreak>::new().get(character)
                 != GraphemeClusterBreak::Control
         {
@@ -116,6 +123,7 @@ impl Character {
             pictographic: CodePointSetData::new::<ExtendedPictographic>().contains(character),
             hangul_syllable,
             kana_kanji,
+            dictionary: Dictionary::select(character, script, complex),
         }
     }
 
@@ -166,15 +174,27 @@ pub(super) fn boundaries(
     characters.extend_from_slice(&pending[..length])?;
     let mut offsets = ProductionVec::new(*control);
     offsets.push_copy(0)?;
-    let mut offset = 0;
-    for (index, character) in text.chars().enumerate() {
+    let mut run = 0;
+    let mut dictionary: Option<Dictionary> = None;
+    for (index, (offset, _)) in text.char_indices().enumerate() {
         if index.is_multiple_of(BATCH) {
             control.check()?;
         }
-        if index > 0 && !joins(&characters, index) {
-            offsets.push_copy(offset)?;
+        let boundary = index > 0 && !joins(&characters, index);
+        let next = characters[index].dictionary;
+        if boundary || dictionary != next {
+            if let Some(previous) = dictionary {
+                previous.subdivide(&text[run..offset], run, &mut offsets, control)?;
+            }
+            if boundary {
+                offsets.push_copy(offset)?;
+            }
+            dictionary = next;
+            run = offset;
         }
-        offset += character.len_utf8();
+    }
+    if let Some(last) = dictionary {
+        last.subdivide(&text[run..], run, &mut offsets, control)?;
     }
     if !text.is_empty() {
         offsets.push_copy(text.len())?;

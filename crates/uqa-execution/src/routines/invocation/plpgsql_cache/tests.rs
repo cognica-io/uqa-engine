@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 use super::*;
-use uqa_core::memory::ProductionControl;
+use uqa_core::memory::{OwnedMap, ProductionControl};
 use uqa_sql::ast::Statement;
 use uqa_sql::routines::RoutineBody;
 fn routine() -> SQLUserFunction {
@@ -22,6 +22,43 @@ fn parsed(body: &CompiledFunctionBody) -> &PLpgSQLFunction {
     body
 }
 #[test]
+fn input_collation_keeps_specializations_separate_from_the_validator_and_each_other() {
+    use uqa_sql::catalog::collations::{C_COLLATION_OID, DEFAULT_COLLATION_OID};
+    let function = routine();
+    let cache = SessionRoutineBodies::default();
+    let control = ProductionControl::uncontrolled();
+    let body = |oid| {
+        cache
+            .plpgsql_body(
+                &function,
+                &function.def,
+                PLpgSQLCall::Routine(oid),
+                &control,
+                compile,
+            )
+            .unwrap()
+    };
+    let c = body(Some(C_COLLATION_OID));
+    let plain = body(None);
+    let default_oid = u32::try_from(DEFAULT_COLLATION_OID).unwrap();
+    let default = body(Some(default_oid));
+    assert_eq!(parsed(&c).input_collation, Some(C_COLLATION_OID));
+    assert_eq!(parsed(&plain).input_collation, None);
+    assert_eq!(parsed(&default).input_collation, Some(default_oid));
+    for (expected, oid) in [
+        (&c, Some(C_COLLATION_OID)),
+        (&default, Some(default_oid)),
+        (&plain, None),
+    ] {
+        assert!(Arc::ptr_eq(expected, &body(oid)));
+    }
+    let validator = cache.body(&function, compile).unwrap();
+    assert_eq!(parsed(&validator).input_collation, None);
+    assert!(Arc::ptr_eq(&c, &body(Some(C_COLLATION_OID))));
+    assert!(Arc::ptr_eq(&plain, &body(None)));
+}
+
+#[test]
 fn validator_cache_is_shared_only_by_the_same_concrete_signature_and_trigger_relation() {
     let function = routine();
     let cache = SessionRoutineBodies::default();
@@ -32,7 +69,7 @@ fn validator_cache_is_shared_only_by_the_same_concrete_signature_and_trigger_rel
         .plpgsql_body(
             &function,
             &function.def,
-            None,
+            super::PLpgSQLCall::Routine(None),
             &ProductionControl::uncontrolled(),
             |_| panic!("validator body"),
         )
@@ -60,7 +97,7 @@ fn validator_cache_is_shared_only_by_the_same_concrete_signature_and_trigger_rel
         .plpgsql_body(
             &function,
             &text,
-            None,
+            super::PLpgSQLCall::Routine(None),
             &ProductionControl::uncontrolled(),
             compile,
         )
@@ -79,7 +116,7 @@ fn validator_cache_is_shared_only_by_the_same_concrete_signature_and_trigger_rel
         .plpgsql_body(
             &function,
             &function.def,
-            Some(10),
+            super::PLpgSQLCall::Trigger(Some(10)),
             &ProductionControl::uncontrolled(),
             compile,
         )
@@ -88,7 +125,7 @@ fn validator_cache_is_shared_only_by_the_same_concrete_signature_and_trigger_rel
         .plpgsql_body(
             &function,
             &function.def,
-            Some(11),
+            super::PLpgSQLCall::Trigger(Some(11)),
             &ProductionControl::uncontrolled(),
             compile,
         )
@@ -98,7 +135,7 @@ fn validator_cache_is_shared_only_by_the_same_concrete_signature_and_trigger_rel
         .plpgsql_body(
             &function,
             &function.def,
-            Some(10),
+            super::PLpgSQLCall::Trigger(Some(10)),
             &ProductionControl::uncontrolled(),
             |_| panic!("same relation"),
         )
@@ -113,7 +150,7 @@ fn replacement_and_rollback_evict_dead_versions_without_resurrecting_their_prepa
         .plpgsql_body(
             &function,
             &function.def,
-            None,
+            super::PLpgSQLCall::Routine(None),
             &ProductionControl::uncontrolled(),
             compile,
         )
@@ -138,7 +175,7 @@ fn replacement_and_rollback_evict_dead_versions_without_resurrecting_their_prepa
         .plpgsql_body(
             &function,
             &function.def,
-            None,
+            super::PLpgSQLCall::Routine(None),
             &ProductionControl::uncontrolled(),
             compile,
         )
@@ -180,9 +217,13 @@ fn specialization_admits_keys_nodes_and_observers_and_reuses_their_owners() {
     let occupied = budget
         .reserve(budget.available() - OwnedMap::<usize, PreparedBody>::entry_bytes() + 1)
         .unwrap();
-    let rejected = cache.plpgsql_body(&function, &function.def, None, &control, |_| {
-        panic!("validator is already retained")
-    });
+    let rejected = cache.plpgsql_body(
+        &function,
+        &function.def,
+        super::PLpgSQLCall::Routine(None),
+        &control,
+        |_| panic!("validator is already retained"),
+    );
     let error = match rejected {
         Err(error) => error,
         Ok(_) => panic!("specialization must be rejected before publication"),
@@ -192,9 +233,13 @@ fn specialization_admits_keys_nodes_and_observers_and_reuses_their_owners() {
     assert!(cache.compiled.lock()[&[2; 16]].plpgsql.is_empty());
     drop(occupied);
     let body = cache
-        .plpgsql_body(&function, &function.def, None, &control, |_| {
-            panic!("validator is already retained")
-        })
+        .plpgsql_body(
+            &function,
+            &function.def,
+            super::PLpgSQLCall::Routine(None),
+            &control,
+            |_| panic!("validator is already retained"),
+        )
         .unwrap();
     let preparation = cache
         .plpgsql_preparations(&function.def, parsed(&body), &control)
@@ -202,9 +247,13 @@ fn specialization_admits_keys_nodes_and_observers_and_reuses_their_owners() {
     let retained = budget.used();
     assert!(retained > 0);
     let repeated = cache
-        .plpgsql_body(&function, &function.def, None, &control, |_| {
-            panic!("matching specialization")
-        })
+        .plpgsql_body(
+            &function,
+            &function.def,
+            super::PLpgSQLCall::Routine(None),
+            &control,
+            |_| panic!("matching specialization"),
+        )
         .unwrap();
     assert!(Arc::ptr_eq(&body, &repeated));
     assert_eq!(budget.used(), retained);

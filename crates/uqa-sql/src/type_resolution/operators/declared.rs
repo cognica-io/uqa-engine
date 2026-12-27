@@ -296,7 +296,7 @@ impl<'a> BinaryOperatorInput<'a> {
                 )?)?;
             }
             let output = type_by_oid_with_control(signature.result.get(), Some(catalog), control)?;
-            let identity = catalog.value_operator_procedure(signature.function.get(), control)?;
+            let identity = catalog.value_support_procedure(signature.function.get(), control)?;
             (row.oid, identity, arguments.finish()?, output)
         } else if self.schema().is_some()
             || matches!(self, Self::Named { name, .. } if catalog_scalar(name, inputs))
@@ -349,7 +349,7 @@ impl super::reference::OperatorSignature {
         let catalog = resolver
             .enum_labels()
             .ok_or_else(|| SQLError::Internal("missing operator catalog".into()))?;
-        let identity = catalog.value_operator_procedure(procedure.get(), control)?;
+        let identity = catalog.value_support_procedure(procedure.get(), control)?;
         bind_operator(oid, identity, &self.types[..2], resolver, control).map(Some)
     }
 }
