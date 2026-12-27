@@ -97,6 +97,8 @@ impl TextPair {
         Self::stored_key(first, second, catalog)
     }
 
+    // Keep datum decoding and its owned temporaries out of scalar key packing.
+    #[inline(never)]
     fn stored_key(
         first: Option<&Value>,
         second: Option<&Value>,

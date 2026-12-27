@@ -29,10 +29,10 @@ impl AdaptiveAggregateSet {
                 .with_row_schema(row.row_schema())
                 .with_function_hook(context)
         };
+        let Some(index) = self.group_for_row(row, enums, scalar)? else {
+            return Ok(());
+        };
         if self.projected_aggregate_plans.all_direct() {
-            let Some(index) = self.group_for_row(row, enums, scalar)? else {
-                return Ok(());
-            };
             self.projected_aggregate_plans.observe_direct(
                 &mut self.groups[index].state.accumulators,
                 row,
@@ -40,13 +40,9 @@ impl AdaptiveAggregateSet {
                 params,
                 enums,
             )?;
-            return self.finish_observation(index);
+        } else {
+            self.observe_projected(index, row, &scalar())?;
         }
-        let scalar = scalar();
-        let Some(index) = self.group_for_row(row, enums, || scalar)? else {
-            return Ok(());
-        };
-        self.observe_projected(index, row, &scalar)?;
         self.finish_observation(index)
     }
 
@@ -76,7 +72,7 @@ impl AdaptiveAggregateSet {
             None => None,
         };
         let lookup = if let Some(key) = packed {
-            if let Some(&index) = self.indexes.packed.get(&key) {
+            if let Some(index) = self.indexes.packed.get(key) {
                 return Ok(Some(index));
             }
             GroupLookup::Packed(key)
