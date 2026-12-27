@@ -194,6 +194,19 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
         self.assertIn('threads-required = "num-test-threads"', schedule)
         self.assertNotIn('on-timeout = "pass"', profile)
 
+    def test_linux_archive_consumers_install_the_verified_build_tool(self) -> None:
+        workflows = ROOT / ".github/workflows"
+        workspace = (workflows / "workspace-tests.yml").read_text(encoding="utf-8")
+        build, shards = workspace.split("  test:\n", 1)
+        archive, = re.findall(r"(?m)^ +export-archive: (.+)$", build)
+        regression = (workflows / "performance-platform.yml").read_text(encoding="utf-8")
+        for artifact, consumer in [("workspace_artifact", shards), ("regression_artifact", regression)]:
+            with self.subTest(artifact=artifact):
+                upload = build.split(f"        id: {artifact}\n", 1)[1].split("\n      - ", 1)[0]
+                self.assertIn(archive, [line.strip() for line in upload.splitlines()])
+                self.assertLess(consumer.index("uses: actions/download-artifact"), consumer.index("uses: ./.github/actions/setup-nextest"))
+                self.assertEqual(re.findall(r"(?m)^ +archive-file: (.+)$", consumer), [archive])
+
     def test_macos_storage_limit_leaves_unrelated_test_slots_available(self) -> None:
         profile = (ROOT / ".config/nextest.toml").read_text(encoding="utf-8")
         settings, *rules = profile.split("[[profile.ci.overrides]]")
