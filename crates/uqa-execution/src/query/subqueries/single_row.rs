@@ -70,6 +70,22 @@ pub(super) fn scalar_value(row: Option<OwnedPhysicalRow>) -> uqa_core::Value {
 }
 
 impl<S: Clone + Send + Sync + 'static> SubqueryContext<'_, S> {
+    /// Follow a scalar return in tail position without retaining a parent row.
+    pub(super) fn scalar_input<'p>(&self, plan: &'p QueryPlan) -> Result<&'p QueryPlan, SQLError> {
+        let Some(mut input) = plan.forwarded_scalar_input() else {
+            return Ok(plan);
+        };
+        let resources = self.services.production_resources()?;
+        let control = resources.control();
+        loop {
+            control.check()?;
+            let Some(next) = input.forwarded_scalar_input() else {
+                return Ok(input);
+            };
+            input = next;
+        }
+    }
+
     pub(super) fn row_is_correlated(
         &self,
         slot: usize,

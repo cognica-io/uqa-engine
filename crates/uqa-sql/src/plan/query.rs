@@ -21,9 +21,45 @@ pub(in crate::plan) use expressions::ExpressionOrder;
 
 mod catalog_views;
 
+impl QueryPlan {
+    /// A one-row query that returns only a scalar subquery forwards its value,
+    /// including NULL for zero rows and the child's cardinality error. The
+    /// outer scalar slot still owns correlation and statement-local caching.
+    pub fn forwarded_scalar_input(&self) -> Option<&Self> {
+        if !self.ctes.is_empty() || self.relation_privilege_subject.is_some() {
+            return None;
+        }
+        let RelationalPlan::QueryBlock(block) = &self.root else {
+            return None;
+        };
+        if !block.has_single_projection()
+            || !block.privilege_columns.is_empty()
+            || !block.privilege_subqueries.is_empty()
+            || block.subqueries.len() != 1
+        {
+            return None;
+        }
+        let ScalarExpr::ScalarSubquery(slot) = &block.projections[0].expr else {
+            return None;
+        };
+        let child = block.subqueries.get(*slot)?;
+        (self.relations_bound == child.relations_bound).then_some(child)
+    }
+}
+
 impl QueryBlockPlan {
     /// One scalar SELECT with no relational clauses or subplans. The caller must also reject set-returning routines using its selected catalog.
     pub fn is_single_expression(&self) -> bool {
+        self.subqueries.is_empty() && self.has_single_projection() && {
+            let mut window = false;
+            self.projections[0]
+                .expr
+                .visit(&mut |node| window |= matches!(node, ScalarExpr::WindowCall { .. }));
+            !window
+        }
+    }
+
+    fn has_single_projection(&self) -> bool {
         self.deferred_outer_rewrites.is_empty()
             && matches!(self.compute, ComputePlan::Project)
             && self.from.is_none()
@@ -38,15 +74,7 @@ impl QueryBlockPlan {
             && self.limit.is_none()
             && self.offset.is_none()
             && self.locking.is_empty()
-            && self.subqueries.is_empty()
             && self.projections.len() == 1
-            && {
-                let mut window = false;
-                self.projections[0]
-                    .expr
-                    .visit(&mut |node| window |= matches!(node, ScalarExpr::WindowCall { .. }));
-                !window
-            }
     }
 }
 
