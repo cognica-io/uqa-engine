@@ -257,7 +257,7 @@ WHERE e.salary > (
 ORDER BY e.employee_id;
 ```
 
-A scalar subquery must return at most one row and one value. Use `EXISTS` when only row existence matters.
+A scalar subquery must return one column and at most one row. A nested scalar subquery can refer to a column from an enclosing query, including through intermediate query levels. Use `EXISTS` when only row existence matters.
 
 ## Common table expressions
 

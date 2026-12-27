@@ -4,20 +4,23 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Convert parser byte locations against the original complete SQL message.
+//! The original SQL message supplies parser positions and the resource owners for compiling its statements.
 
 use std::{cell::RefCell, sync::Arc};
+use uqa_core::memory::{OwnedProductionControl, ProductionControl};
 
 mod production;
 
 #[derive(Debug)]
-pub(super) struct SourcePositions {
+pub(super) struct StatementSource {
+    control: OwnedProductionControl,
     length: usize,
     excess_bytes: Vec<(usize, usize)>,
     memory: Option<uqa_core::memory::MemoryReservation>,
 }
 
-impl SourcePositions {
+impl StatementSource {
+    #[cfg(test)]
     pub(super) fn new(sql: &str) -> Self {
         Self::new_with_control(sql, &uqa_core::memory::ProductionControl::uncontrolled())
             .expect("ordinary source-position index")
@@ -37,11 +40,11 @@ impl SourcePositions {
 }
 
 thread_local! {
-    static SOURCE: RefCell<Option<Arc<SourcePositions>>> = const { RefCell::new(None) };
+    static SOURCE: RefCell<Option<Arc<StatementSource>>> = const { RefCell::new(None) };
 }
 
-pub(super) fn with_source<T>(source: Arc<SourcePositions>, compile: impl FnOnce() -> T) -> T {
-    struct Restore(Option<Arc<SourcePositions>>);
+pub(super) fn with_source<T>(source: Arc<StatementSource>, compile: impl FnOnce() -> T) -> T {
+    struct Restore(Option<Arc<StatementSource>>);
     impl Drop for Restore {
         fn drop(&mut self) {
             SOURCE.with(|source| {
@@ -51,6 +54,15 @@ pub(super) fn with_source<T>(source: Arc<SourcePositions>, compile: impl FnOnce(
     }
     let _restore = Restore(SOURCE.with(|current| current.replace(Some(source))));
     compile()
+}
+
+pub(super) fn current_control() -> OwnedProductionControl {
+    SOURCE.with_borrow(|source| {
+        source.as_ref().map_or_else(
+            || ProductionControl::uncontrolled().capture(),
+            |s| s.control.clone(),
+        )
+    })
 }
 
 pub(super) fn position(location: i32) -> Option<u32> {
@@ -64,13 +76,13 @@ pub(super) fn position(location: i32) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    use super::{position, with_source, SourcePositions};
+    use super::{position, with_source, StatementSource};
     use std::sync::Arc;
 
     #[test]
     fn parser_byte_offsets_use_characters_in_the_complete_message() {
         let sql = "SELECT '🙂한글'; SELECT t.x";
-        let source = SourcePositions::new(sql);
+        let source = StatementSource::new(sql);
         for (character_index, (byte_index, _)) in sql.char_indices().enumerate() {
             assert_eq!(
                 source.position(i32::try_from(byte_index).unwrap()),
@@ -88,10 +100,10 @@ mod tests {
     #[test]
     fn nested_compilation_restores_the_callers_source_after_unwinding() {
         assert_eq!(position(4), None);
-        with_source(Arc::new(SourcePositions::new("한 a")), || {
+        with_source(Arc::new(StatementSource::new("한 a")), || {
             assert_eq!(position(4), Some(3));
             let result = std::panic::catch_unwind(|| {
-                with_source(Arc::new(SourcePositions::new("abcd")), || {
+                with_source(Arc::new(StatementSource::new("abcd")), || {
                     assert_eq!(position(4), Some(5));
                     panic!("nested compilation failure");
                 });

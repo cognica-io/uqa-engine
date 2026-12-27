@@ -17,166 +17,199 @@ use crate::semantics::locking::null_rejection::{
 mod cte;
 pub(in crate::compiler) use cte::compile_with_clause;
 
-#[expect(clippy::too_many_lines, reason = "preserves PostgreSQL lowering order")]
 pub(in crate::compiler) fn compile_select(
     stmt: &pg_query::protobuf::SelectStmt,
 ) -> Result<SelectStmt> {
-    let locking = super::locking::compile_locking_clauses(&stmt.locking_clause)?;
-    if stmt.into_clause.is_some() {
-        return Err(SQLError::Unsupported("SELECT INTO is not supported".into()));
-    }
-    let mut named_windows = compile_named_windows(&stmt.window_clause)?;
-    let with_ties = stmt.limit_option() == pg_query::protobuf::LimitOption::WithTies;
-    if with_ties && stmt.sort_clause.is_empty() {
-        return Err(SQLError::Routine {
-            sqlstate: "42601".into(),
-            message: "WITH TIES cannot be specified without ORDER BY clause".into(),
-        });
-    }
-    if stmt.op != pg_query::protobuf::SetOperation::SetopNone as i32 && !locking.is_empty() {
-        return Err(SQLError::Unsupported(format!(
-            "{} is not allowed with UNION/INTERSECT/EXCEPT",
-            locking[0].strength.sql_name()
-        )));
-    }
-    if stmt.op != pg_query::protobuf::SetOperation::SetopNone as i32 {
-        for operand in [stmt.larg.as_deref(), stmt.rarg.as_deref()]
-            .into_iter()
-            .flatten()
-        {
-            let operand_locking = super::locking::compile_locking_clauses(&operand.locking_clause)?;
-            if let Some(clause) = operand_locking.first() {
-                return Err(SQLError::Unsupported(format!(
-                    "{} is not allowed with UNION/INTERSECT/EXCEPT",
-                    clause.strength.sql_name()
-                )));
+    let head = SelectHead::compile(stmt)?;
+    head.finish(compile_projections(&stmt.target_list)?)
+}
+
+/// The clauses evaluated before the target list in a SELECT. A suspended
+/// subquery keeps these values and resumes with its completed projections.
+struct SelectHead<'a> {
+    stmt: &'a pg_query::protobuf::SelectStmt,
+    locking: Vec<crate::ast::LockingClause>,
+    named_windows: super::window::NamedWindows,
+    with_ties: bool,
+    from: Option<FromClause>,
+}
+
+impl<'a> SelectHead<'a> {
+    fn compile(stmt: &'a pg_query::protobuf::SelectStmt) -> Result<Self> {
+        let locking = super::locking::compile_locking_clauses(&stmt.locking_clause)?;
+        if stmt.into_clause.is_some() {
+            return Err(SQLError::Unsupported("SELECT INTO is not supported".into()));
+        }
+        let named_windows = compile_named_windows(&stmt.window_clause)?;
+        let with_ties = stmt.limit_option() == pg_query::protobuf::LimitOption::WithTies;
+        if with_ties && stmt.sort_clause.is_empty() {
+            return Err(SQLError::Routine {
+                sqlstate: "42601".into(),
+                message: "WITH TIES cannot be specified without ORDER BY clause".into(),
+            });
+        }
+        if stmt.op != pg_query::protobuf::SetOperation::SetopNone as i32 && !locking.is_empty() {
+            return Err(SQLError::Unsupported(format!(
+                "{} is not allowed with UNION/INTERSECT/EXCEPT",
+                locking[0].strength.sql_name()
+            )));
+        }
+        if stmt.op != pg_query::protobuf::SetOperation::SetopNone as i32 {
+            for operand in [stmt.larg.as_deref(), stmt.rarg.as_deref()]
+                .into_iter()
+                .flatten()
+            {
+                let operand_locking =
+                    super::locking::compile_locking_clauses(&operand.locking_clause)?;
+                if let Some(clause) = operand_locking.first() {
+                    return Err(SQLError::Unsupported(format!(
+                        "{} is not allowed with UNION/INTERSECT/EXCEPT",
+                        clause.strength.sql_name()
+                    )));
+                }
             }
         }
+        Ok(Self {
+            stmt,
+            locking,
+            named_windows,
+            with_ties,
+            from: compile_from_list(&stmt.from_clause)?,
+        })
     }
-    let mut from = compile_from_list(&stmt.from_clause)?;
-    let mut projections = compile_projections(&stmt.target_list)?;
-    let mut values = compile_values_lists(&stmt.values_lists)?;
-    let r#where = stmt
-        .where_clause
-        .as_ref()
-        .map(|w| compile_expr(w))
-        .transpose()?;
-    let order_by = compile_order_by(&stmt.sort_clause)?;
-    let limit = compile_limit_offset_expr(stmt.limit_count.as_deref(), !with_ties)?;
-    let offset = compile_limit_offset_expr(stmt.limit_offset.as_deref(), true)?;
-    let (group_by, grouping_sets) = compile_group_clause(&stmt.group_clause)?;
-    // A wildcard can contribute any number of targets. Its ordinals belong to the bound list.
-    let group_by = resolve_group_by_ordinals(group_by, &projections);
-    // A grouping set needs the target number itself even when the output
-    // width is already known. Two equal targets may participate independently.
-    let having = stmt
-        .having_clause
-        .as_ref()
-        .map(|h| compile_expr(h))
-        .transpose()?;
-    let with = match stmt.with_clause.as_ref() {
-        Some(wc) => compile_with_clause(wc)?,
-        None => Vec::new(),
-    };
-    // A bare VALUES statement can use the compact Statement::Values path, but ordering or slicing turns VALUES into a complete query expression. Put its rows below a star projection so those clauses are planned instead of being discarded by the standalone VALUES executor.
-    if !values.is_empty() && (!order_by.is_empty() || limit.is_some() || offset.is_some()) {
-        from = Some(FromClause::Values {
-            lateral: false,
-            rows: std::mem::take(&mut values),
-            alias: None,
-            column_aliases: Vec::new(),
-            internal_relation: None,
-            internal_column_types: Vec::new(),
-            internal_column_collations: Vec::new(),
-        });
-        projections = vec![Projection {
-            expr: Expr::Star,
-            alias: None,
-        }];
-    }
-    let mut set_op = compile_set_op(stmt)?;
 
-    // For UNION / INTERSECT / EXCEPT shapes the outer SelectStmt carries:
-    //   * its own `sortClause` / `limitCount` / `limitOffset` -> the
-    //     *combined* ORDER BY / LIMIT / OFFSET applied to `lhs <op> rhs`
-    //     (those land on `set_op.combined_*`).
-    //   * empty `targetList` / `fromClause`; the LHS branch (with its
-    //     own clauses, including its own optional `ORDER BY` / `LIMIT`)
-    //     lives in `stmt.larg`. We preserve that full subtree on `SetOp::left`
-    //     and mirror its basic clauses on the parent for output-column
-    //     discovery and backward compatibility with serialized AST users.
-    let (projections, values, mut from, r#where, group_by, order_by, limit, with_ties, offset) =
-        if set_op.is_some() {
-            // Promote the outer (combined) clauses onto the SetOp and
-            // replace the parent's clauses with the LHS branch's.
-            if let Some(so) = set_op.as_mut() {
-                so.combined_order_by = order_by;
-                so.combined_limit = limit;
-                so.combined_with_ties = with_ties;
-                so.combined_offset = offset;
-            }
-            let lhs_node = stmt
-                .larg
-                .as_deref()
-                .ok_or_else(|| SQLError::Internal("set op missing left".into()))?;
-            let lhs = compile_select(lhs_node)?;
-            if let Some(so) = set_op.as_mut() {
-                so.left = Some(Box::new(lhs.clone()));
-            }
-            (
-                lhs.projections,
-                lhs.values,
-                lhs.from,
-                lhs.r#where,
-                lhs.group_by,
-                lhs.order_by,
-                lhs.limit,
-                lhs.with_ties,
-                lhs.offset,
-            )
-        } else {
-            (
-                projections,
-                values,
-                from,
-                r#where,
-                group_by,
-                order_by,
-                limit,
-                with_ties,
-                offset,
-            )
+    #[expect(clippy::too_many_lines, reason = "preserves PostgreSQL lowering order")]
+    fn finish(self, mut projections: Vec<Projection>) -> Result<SelectStmt> {
+        let Self {
+            stmt,
+            locking,
+            mut named_windows,
+            with_ties,
+            mut from,
+        } = self;
+        let mut values = compile_values_lists(&stmt.values_lists)?;
+        let r#where = stmt
+            .where_clause
+            .as_ref()
+            .map(|w| compile_expr(w))
+            .transpose()?;
+        let order_by = compile_order_by(&stmt.sort_clause)?;
+        let limit = compile_limit_offset_expr(stmt.limit_count.as_deref(), !with_ties)?;
+        let offset = compile_limit_offset_expr(stmt.limit_offset.as_deref(), true)?;
+        let (group_by, grouping_sets) = compile_group_clause(&stmt.group_clause)?;
+        // A wildcard can contribute any number of targets. Its ordinals belong to the bound list.
+        let group_by = resolve_group_by_ordinals(group_by, &projections);
+        // A grouping set needs the target number itself even when the output
+        // width is already known. Two equal targets may participate independently.
+        let having = stmt
+            .having_clause
+            .as_ref()
+            .map(|h| compile_expr(h))
+            .transpose()?;
+        let with = match stmt.with_clause.as_ref() {
+            Some(wc) => compile_with_clause(wc)?,
+            None => Vec::new(),
         };
+        // A bare VALUES statement can use the compact Statement::Values path, but ordering or slicing turns VALUES into a complete query expression. Put its rows below a star projection so those clauses are planned instead of being discarded by the standalone VALUES executor.
+        if !values.is_empty() && (!order_by.is_empty() || limit.is_some() || offset.is_some()) {
+            from = Some(FromClause::Values {
+                lateral: false,
+                rows: std::mem::take(&mut values),
+                alias: None,
+                column_aliases: Vec::new(),
+                internal_relation: None,
+                internal_column_types: Vec::new(),
+                internal_column_collations: Vec::new(),
+            });
+            projections = vec![Projection {
+                expr: Expr::Star,
+                alias: None,
+            }];
+        }
+        let mut set_op = compile_set_op(stmt)?;
 
-    if let Some(from) = from.as_mut() {
-        reduce_null_rejected_outer_joins_to_fixpoint(from, r#where.as_ref());
+        // For UNION / INTERSECT / EXCEPT shapes the outer SelectStmt carries:
+        //   * its own `sortClause` / `limitCount` / `limitOffset` -> the
+        //     *combined* ORDER BY / LIMIT / OFFSET applied to `lhs <op> rhs`
+        //     (those land on `set_op.combined_*`).
+        //   * empty `targetList` / `fromClause`; the LHS branch (with its
+        //     own clauses, including its own optional `ORDER BY` / `LIMIT`)
+        //     lives in `stmt.larg`. We preserve that full subtree on `SetOp::left`
+        //     and mirror its basic clauses on the parent for output-column
+        //     discovery and backward compatibility with serialized AST users.
+        let (projections, values, mut from, r#where, group_by, order_by, limit, with_ties, offset) =
+            if set_op.is_some() {
+                // Promote the outer (combined) clauses onto the SetOp and
+                // replace the parent's clauses with the LHS branch's.
+                if let Some(so) = set_op.as_mut() {
+                    so.combined_order_by = order_by;
+                    so.combined_limit = limit;
+                    so.combined_with_ties = with_ties;
+                    so.combined_offset = offset;
+                }
+                let lhs_node = stmt
+                    .larg
+                    .as_deref()
+                    .ok_or_else(|| SQLError::Internal("set op missing left".into()))?;
+                let lhs = compile_select(lhs_node)?;
+                if let Some(so) = set_op.as_mut() {
+                    so.left = Some(Box::new(lhs.clone()));
+                }
+                (
+                    lhs.projections,
+                    lhs.values,
+                    lhs.from,
+                    lhs.r#where,
+                    lhs.group_by,
+                    lhs.order_by,
+                    lhs.limit,
+                    lhs.with_ties,
+                    lhs.offset,
+                )
+            } else {
+                (
+                    projections,
+                    values,
+                    from,
+                    r#where,
+                    group_by,
+                    order_by,
+                    limit,
+                    with_ties,
+                    offset,
+                )
+            };
+
+        if let Some(from) = from.as_mut() {
+            reduce_null_rejected_outer_joins_to_fixpoint(from, r#where.as_ref());
+        }
+
+        let (distinct, distinct_on) = compile_distinct_clause(&stmt.distinct_clause)?;
+        let mut compiled = SelectStmt {
+            windows: Vec::new(),
+            projections,
+            values,
+            from,
+            r#where,
+            group_by,
+            grouping_sets,
+            group_distinct: stmt.group_distinct,
+            having,
+            order_by,
+            limit,
+            with_ties,
+            offset,
+            with,
+            set_op,
+            distinct,
+            distinct_on,
+            locking,
+        };
+        super::resolve_named_windows_in_select(&mut compiled, &mut named_windows)?;
+        super::locking::validate_select_locking(&compiled)?;
+        super::locking::propagate_select_locking(&mut compiled)?;
+        Ok(compiled)
     }
-
-    let (distinct, distinct_on) = compile_distinct_clause(&stmt.distinct_clause)?;
-    let mut compiled = SelectStmt {
-        windows: Vec::new(),
-        projections,
-        values,
-        from,
-        r#where,
-        group_by,
-        grouping_sets,
-        group_distinct: stmt.group_distinct,
-        having,
-        order_by,
-        limit,
-        with_ties,
-        offset,
-        with,
-        set_op,
-        distinct,
-        distinct_on,
-        locking,
-    };
-    super::resolve_named_windows_in_select(&mut compiled, &mut named_windows)?;
-    super::locking::validate_select_locking(&compiled)?;
-    super::locking::propagate_select_locking(&mut compiled)?;
-    Ok(compiled)
 }
 
 /// `PostgreSQL`'s planner reduces an outer join before row-lock validation when a qualification cannot be true for the join's null-extended side. The WHERE clause always qualifies; once a join is (or becomes) inner, its ON condition also filters every row and joins nested below it can reduce through it, so the rewrite iterates to a fixpoint. Keeping the rewrite in the typed tree lets execution and validation see the same effective join kind.
@@ -596,35 +629,89 @@ pub(in crate::compiler) fn compile_group_clause(
     }
 }
 
-pub(in crate::compiler) fn compile_projections(
-    targets: &[pg_query::protobuf::Node],
-) -> Result<Vec<Projection>> {
-    let mut out = Vec::with_capacity(targets.len());
-    for target_node in targets {
-        let inner = target_node
+struct Target<'a> {
+    name: &'a str,
+    value: &'a Node,
+}
+
+impl<'a> Target<'a> {
+    fn read(node: &'a Node) -> Result<Self> {
+        let inner = node
             .node
             .as_ref()
             .ok_or_else(|| SQLError::Internal("SELECT contains an empty target".into()))?;
-        let res_target = match inner {
-            NodeEnum::ResTarget(t) => t,
-            _ => return Err(SQLError::Internal(format!("unexpected target {inner:?}"))),
+        let NodeEnum::ResTarget(target) = inner else {
+            return Err(SQLError::Internal(format!("unexpected target {inner:?}")));
         };
-        let alias = if res_target.name.is_empty() {
-            None
-        } else {
-            Some(res_target.name.clone())
-        };
-        let expr = match &res_target.val {
-            Some(node) => super::compile_list_item(node)?,
-            None => return Err(SQLError::Internal("ResTarget without value".into())),
-        };
-        let alias = match (alias, res_target.val.as_deref()) {
-            (None, Some(node)) if names_implicitly(node) => implicit_projection_name(node),
-            (alias, _) => alias,
-        };
-        out.push(Projection { expr, alias });
+        Ok(Self {
+            name: &target.name,
+            value: target
+                .val
+                .as_deref()
+                .ok_or_else(|| SQLError::Internal("ResTarget without value".into()))?,
+        })
     }
-    Ok(out)
+
+    fn finish(self, expr: Expr) -> Projection {
+        let alias = if !self.name.is_empty() {
+            Some(self.name.to_owned())
+        } else if names_implicitly(self.value) {
+            implicit_projection_name(self.value)
+        } else {
+            None
+        };
+        Projection { expr, alias }
+    }
+}
+
+struct PendingTarget<'a> {
+    head: SelectHead<'a>,
+    link: &'a pg_query::protobuf::SubLink,
+    target: Target<'a>,
+    siblings: &'a [Node],
+    projections: Vec<Projection>,
+}
+
+/// Lower target lists left to right. A sublink suspends its parent list until
+/// its SELECT is complete, preserving clause and diagnostic order at every depth.
+pub(in crate::compiler) fn compile_projections(mut targets: &[Node]) -> Result<Vec<Projection>> {
+    use super::expression_core::{finish_sublink, sublink_query};
+
+    let owner = crate::compiler::source::current_control();
+    let control = owner.control();
+    control.check()?;
+    let mut pending = crate::construction::Stack::<PendingTarget<'_>>::new(control);
+    let mut projections = Vec::with_capacity(targets.len());
+    loop {
+        control.check()?;
+        if let Some((node, siblings)) = targets.split_first() {
+            let target = Target::read(node)?;
+            if let Some(NodeEnum::SubLink(link)) = target.value.node.as_ref() {
+                let stmt = sublink_query(link)?;
+                pending.reserve(1)?;
+                pending.push(PendingTarget {
+                    head: SelectHead::compile(stmt)?,
+                    link,
+                    target,
+                    siblings,
+                    projections,
+                })?;
+                targets = &stmt.target_list;
+                projections = Vec::with_capacity(targets.len());
+            } else {
+                let expr = super::compile_list_item(target.value)?;
+                projections.push(target.finish(expr));
+                targets = siblings;
+            }
+        } else if let Some(parent) = pending.pop() {
+            let expr = finish_sublink(parent.link, parent.head.finish(projections)?)?;
+            projections = parent.projections;
+            projections.push(parent.target.finish(expr));
+            targets = parent.siblings;
+        } else {
+            return Ok(projections);
+        }
+    }
 }
 
 /// Whether the compiler names an unaliased target of this form; column references and plain function calls keep the name their bound expression gives them.

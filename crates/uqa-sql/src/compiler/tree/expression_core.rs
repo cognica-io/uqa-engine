@@ -368,17 +368,27 @@ pub(in crate::compiler) fn compile_sql_value_function(
 }
 
 pub(in crate::compiler) fn compile_sublink(sl: &pg_query::protobuf::SubLink) -> Result<Expr> {
-    use pg_query::protobuf::SubLinkType;
-    let body_node = sl
+    finish_sublink(sl, compile_select(sublink_query(sl)?)?)
+}
+
+pub(super) fn sublink_query(
+    sl: &pg_query::protobuf::SubLink,
+) -> Result<&pg_query::protobuf::SelectStmt> {
+    let node = sl
         .subselect
         .as_deref()
         .ok_or_else(|| SQLError::Internal("SubLink without subselect".into()))?;
-    let inner_select = match body_node.node.as_ref() {
-        Some(NodeEnum::SelectStmt(s)) => compile_select(s)?,
-        _ => {
-            return Err(SQLError::Unsupported("SubLink body must be SELECT".into()));
-        }
-    };
+    match node.node.as_ref() {
+        Some(NodeEnum::SelectStmt(stmt)) => Ok(stmt),
+        _ => Err(SQLError::Unsupported("SubLink body must be SELECT".into())),
+    }
+}
+
+pub(super) fn finish_sublink(
+    sl: &pg_query::protobuf::SubLink,
+    inner_select: crate::ast::SelectStmt,
+) -> Result<Expr> {
+    use pg_query::protobuf::SubLinkType;
     let body = Box::new(inner_select);
     let operator = extract_strings(&sl.oper_name)?;
     match sl.sub_link_type() {
