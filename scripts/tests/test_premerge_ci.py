@@ -199,8 +199,11 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
         settings, *rules = profile.split("[[profile.ci.overrides]]")
         storage, = (rule for rule in rules if "test(/^storage::/)" in rule)
         self.assertIn('platform = \'cfg(target_os = "macos")\'', storage)
-        self.assertIn("binary_id(=uqa-engine::integration) & test(/^storage::/)", storage)
-        self.assertIn("binary_id(=uqa-engine) & test(/^backup::restore::tests::explain_access::/)", storage)
+        expected_filter = (
+            "(binary_id(=uqa-engine::integration) & test(/^storage::/)) | "
+            "(binary_id(=uqa-engine) & test(/^backup::restore::tests::explain_access::/))"
+        )
+        self.assertIn(f"filter = '{expected_filter}'", storage.splitlines())
         self.assertNotIn("threads-required", storage)
         group = re.search(r"(?m)^test-group = '([^']+)'$", storage)
         self.assertIsNotNone(group)
