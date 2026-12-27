@@ -23,6 +23,7 @@ static ROUTINE_PARAMETERS: LazyLock<InternalRelationId> =
 /// The parameters a SQL routine's body can name, in positional order.
 #[derive(Clone)]
 pub struct RoutineParameterScope {
+    pub(super) input_collation: Option<u32>,
     data: std::sync::Arc<uqa_core::memory::Produced<RoutineParameterData>>,
 }
 
@@ -35,6 +36,13 @@ struct RoutineParameterData {
 }
 
 impl RoutineParameterScope {
+    /// Only source bodies are analyzed in the caller's collation.
+    #[must_use]
+    pub fn with_input_collation(mut self, input_collation: Option<u32>) -> Self {
+        self.input_collation = input_collation;
+        self
+    }
+
     /// The parameters `names`, typed by `types`, of the routine whose unqualified name is `function`.
     #[must_use]
     pub fn new(function: &str, names: Vec<String>, types: Vec<Option<ColumnType>>) -> Self {
@@ -42,6 +50,7 @@ impl RoutineParameterScope {
         let marked = RowSchema::with_internal_relation_types(*ROUTINE_PARAMETERS, types);
         let control = uqa_core::memory::ProductionControl::uncontrolled();
         Self {
+            input_collation: None,
             data: control
                 .finish(
                     RoutineParameterData {
@@ -143,7 +152,9 @@ pub(super) fn column_labels(projections: &[ProjectionPlan]) -> Vec<Option<String
 pub(super) fn keep_column_labels(projections: &mut [ProjectionPlan], labels: Vec<Option<String>>) {
     for (projection, label) in projections.iter_mut().zip(labels) {
         if let Some(label) = label {
-            if matches!(projection.expr, ScalarExpr::Param(_)) {
+            if matches!(projection.expr, ScalarExpr::Param(_))
+                || matches!(&projection.expr, ScalarExpr::Collated {expr, ..} if matches!(expr.as_ref(), ScalarExpr::Param(_)))
+            {
                 projection.alias = Some(label);
             }
         }

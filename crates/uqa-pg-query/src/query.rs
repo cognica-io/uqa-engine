@@ -65,7 +65,7 @@ pub fn parse_with_mode(statement: &str, mode: ParseMode) -> Result<ParseResult> 
         let stderr = unsafe { CStr::from_ptr(result.stderr_buffer) }
             .to_string_lossy()
             .to_string();
-        protobuf::ParseResult::decode(data)
+        crate::tree_decoder::decode(data)
             .map_err(Error::Decode)
             .map(|result| ParseResult::new(result, stderr))
     };

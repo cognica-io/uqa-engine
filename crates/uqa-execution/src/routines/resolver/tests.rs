@@ -171,6 +171,7 @@ fn routine_record_fields_preserve_postgresql_declared_collations() {
         };
         let values = [record.clone(), record, Value::Null];
         let mut resolver = DatumResolver {
+            input_collation: None,
             descriptions: None,
             types: &types,
             datums: &datums,
@@ -225,6 +226,7 @@ fn prepared_record_parameters_preserve_selected_types_without_text_resolution() 
             };
             let values = [Value::Record(vec![("value".into(), value.clone())].into())];
             let mut resolver = DatumResolver {
+                input_collation: None,
                 descriptions: None,
                 types: &types,
                 datums: &datums,
@@ -255,6 +257,7 @@ fn prepared_scalar_parameters_do_not_resolve_the_selected_type_twice() {
         type_oid: Some(21),
         type_name: "smallint".into(),
         type_reference: None,
+        collation: uqa_sql::plpgsql::VariableCollation::Inherit,
         default: None,
         constant: false,
         not_null: false,
@@ -271,6 +274,7 @@ fn prepared_scalar_parameters_do_not_resolve_the_selected_type_twice() {
         };
         let values = [value.clone()];
         let mut resolver = DatumResolver {
+            input_collation: None,
             descriptions: None,
             types: &types,
             datums: &datums,
@@ -316,6 +320,7 @@ fn native_parameter_reads_admit_before_copying_and_keep_selected_field_ownership
         column: "value".into(),
     };
     let mut resolver = DatumResolver {
+        input_collation: None,
         descriptions: None,
         types: &types,
         datums: &datums,

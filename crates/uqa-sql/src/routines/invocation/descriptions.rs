@@ -245,14 +245,15 @@ impl RoutineCallDescription {
         )
     }
 
-    fn coerce(
+    fn coerce<'input>(
         &self,
         name: &str,
         slot: &OnceLock<Produced<RoutineValueDescription>>,
         value: &Value,
-        source: Option<&ColumnType>,
+        source: impl Into<crate::assignment::routines::AssignmentSource<'input>>,
         environment: RoutineConversionEnvironment<'_>,
     ) -> Result<Value, SQLError> {
+        let source = source.into();
         let RoutineConversionEnvironment {
             values: context,
             scope,

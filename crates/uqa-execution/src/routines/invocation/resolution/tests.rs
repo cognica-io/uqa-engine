@@ -32,6 +32,7 @@ mod prepared_zero_arguments;
 mod projection;
 
 struct Catalog {
+    casts: uqa_sql::assignment::routines::ProceduralCasts,
     function: uqa_sql::routines::SQLRoutine,
     lookups: AtomicUsize,
     sources: AtomicUsize,
@@ -50,6 +51,7 @@ impl Catalog {
         };
         def.object_id = Some([12; 16]);
         Self {
+            casts: uqa_sql::assignment::routines::ProceduralCasts::default(),
             function: SQLUserFunction::new(*def, RoutineBody::Source).shared(),
             lookups: AtomicUsize::new(0),
             sources: AtomicUsize::new(0),
@@ -128,6 +130,9 @@ impl RoutineValueContext for Catalog {
     }
 }
 impl RoutineExpressions for Catalog {
+    fn procedural_casts(&self) -> &uqa_sql::assignment::routines::ProceduralCasts {
+        &self.casts
+    }
     fn column_type_name(&self, name: &str) -> Result<ColumnType, SQLError> {
         self.sources.fetch_add(1, Ordering::Relaxed);
         ColumnType::from_sql_name(name)

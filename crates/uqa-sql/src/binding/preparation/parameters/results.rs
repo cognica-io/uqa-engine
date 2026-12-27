@@ -78,6 +78,14 @@ impl SelectedResults {
         {
             return Ok(());
         }
+        self.record_selected(expression, value)
+    }
+
+    pub(super) fn record_selected(
+        &mut self,
+        expression: &ScalarExpr,
+        value: &ExpressionType,
+    ) -> Result<(), SQLError> {
         self.selected
             .insert_if_missing(AnalysisIdentity::from(expression), || {
                 Ok((

@@ -55,6 +55,13 @@ pub fn foreign_key_relation_name(table: &str) -> String {
         .map_or_else(|_| table.to_string(), |relation| relation.name)
 }
 
+/// A foreign key that reached enforcement already owns its catalog name.
+pub fn foreign_key_name(key: &ForeignKey) -> Result<&str, SQLError> {
+    key.name
+        .as_deref()
+        .ok_or_else(|| SQLError::Internal("enforced foreign key has no catalog name".into()))
+}
+
 pub fn foreign_key_lookup_values(
     catalog: &dyn PartitionCatalog,
     table: &str,
@@ -93,16 +100,22 @@ pub fn foreign_key_values(
     match fk.match_type {
         ForeignKeyMatch::Simple => Ok(None),
         ForeignKeyMatch::Full if null_count == local_values.len() => Ok(None),
-        ForeignKeyMatch::Full => Err(SQLError::Diagnostic {
-            sqlstate: "23503".into(),
-            message: format!(
-                "insert or update on table \"{}\" violates foreign key constraint \"{}\"",
-                foreign_key_relation_name(table),
-                fk.name.as_deref().unwrap_or("<unnamed>")
-            ),
-            detail: Some("MATCH FULL does not allow mixing of null and nonnull key values.".into()),
-            hint: None,
-        }),
+        ForeignKeyMatch::Full => {
+            let name = foreign_key_name(fk)?;
+            Err(SQLError::Diagnostic {
+                sqlstate: "23503".into(),
+                message: format!(
+                    "insert or update on table \"{}\" violates foreign key constraint \"{}\"",
+                    foreign_key_relation_name(table),
+                    name
+                ),
+                detail: Some(
+                    "MATCH FULL does not allow mixing of null and nonnull key values.".into(),
+                ),
+                hint: None,
+            }
+            .on_table_constraint(table, name))
+        }
     }
 }
 

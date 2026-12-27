@@ -106,7 +106,8 @@ impl DatumResolver<'_> {
             PLpgSQLDatum::Row { .. } => None,
             PLpgSQLDatum::RecField { .. } => unreachable!("record field selected above"),
         };
-        PLpgSQLInput::from_parts(value, ty, None, control)
+        let collation = self.datums[index].collation_oid(ty.as_deref(), self.input_collation);
+        PLpgSQLInput::from_parts(value, ty, collation, control)
     }
 
     pub(super) fn qualified_record_field(

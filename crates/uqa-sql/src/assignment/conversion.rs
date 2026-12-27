@@ -11,6 +11,7 @@ use crate::{ColumnType, SQLError};
 use uqa_core::{ArrayValue, DecimalValue, TemporalValue, Value};
 
 mod catalog_production;
+pub(crate) use catalog_production::coerce_assignment_input;
 pub use catalog_production::coerce_assignment_value_with_control;
 
 mod carrier;

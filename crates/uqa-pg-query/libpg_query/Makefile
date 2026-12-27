@@ -132,6 +132,7 @@ $(PGDIR):
 	cd $(PGDIR); patch -p1 < $(root_dir)/patches/12_remove_acl_check.patch
 	cd $(PGDIR); patch -p1 < $(root_dir)/patches/13_plpgsql_catalog_context.patch
 	cd $(PGDIR); patch -p1 < $(root_dir)/patches/14_native_callback_types.patch
+	cd $(PGDIR); patch -p1 < $(root_dir)/patches/15_plpgsql_declared_collations.patch
 	cp src/include/pg_query_thread.h $(PGDIR)/src/include/pg_query_thread.h
 	cd $(PGDIR); ./configure $(PG_CONFIGURE_FLAGS)
 	cd $(PGDIR); make -C src/pl/plpgsql/src pl_gram.h plerrcodes.h pl_reserved_kwlist_d.h pl_unreserved_kwlist_d.h

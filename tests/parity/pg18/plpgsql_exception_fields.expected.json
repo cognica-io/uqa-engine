@@ -1,0 +1,968 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE FUNCTION get_error(q text) RETURNS text LANGUAGE plpgsql AS $$\nDECLARE v0 text; v1 text; v2 text; v3 text; v4 text; v5 text; v6 text; v7 text; v8 text; v9 text;\nBEGIN\n  EXECUTE q;\n  RETURN 'success';\nEXCEPTION WHEN OTHERS THEN\n  GET STACKED DIAGNOSTICS v0=RETURNED_SQLSTATE, v1=MESSAGE_TEXT, v2=PG_EXCEPTION_DETAIL, v3=PG_EXCEPTION_HINT, v4=SCHEMA_NAME, v5=TABLE_NAME, v6=COLUMN_NAME, v7=PG_DATATYPE_NAME, v8=CONSTRAINT_NAME, v9=PG_EXCEPTION_CONTEXT;\n  RETURN v0||'/'||v1||'/'||v2||'/'||v3||'/'||v4||'/'||v5||'/'||v6||'/'||v7||'/'||v8||'/'||v9;\nEND;\n$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "helper"
+    },
+    {
+      "sql": "CREATE FUNCTION show_error() RETURNS void LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION USING COLUMN='My field', SCHEMA='Odd schema', TABLE='T', DATATYPE='text', CONSTRAINT='user check', MESSAGE='failure', DETAIL='because', HINT='repair', ERRCODE='check_violation'; END; $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "report"
+    },
+    {
+      "sql": "SELECT get_error('SELECT show_error()')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "get_error"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "23514/failure/because/repair/Odd schema/T/My field/text/user check/PL/pgSQL function show_error() line 1 at RAISE\nSQL statement \"SELECT show_error()\"\nPL/pgSQL function get_error(text) line 4 at EXECUTE"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "report_read"
+    },
+    {
+      "sql": "DO $$DECLARE x text; BEGIN GET STACKED DIAGNOSTICS x=MESSAGE_TEXT; END$$",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0Z002",
+        "message": "GET STACKED DIAGNOSTICS cannot be used outside an exception handler",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bare"
+    },
+    {
+      "sql": "DO $$DECLARE x text; BEGIN GET STACKED DIAGNOSTICS x=ROW_COUNT; END$$",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "diagnostics item ROW_COUNT is not allowed in GET STACKED DIAGNOSTICS",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "row"
+    },
+    {
+      "sql": "DO $$DECLARE x text; BEGIN GET CURRENT DIAGNOSTICS x=SCHEMA_NAME; END$$",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "diagnostics item SCHEMA_NAME is not allowed in GET CURRENT DIAGNOSTICS",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "current"
+    },
+    {
+      "sql": "DO $$DECLARE x text; BEGIN GET CURRENT DIAGNOSTICS x=PG_CONTEXT; RAISE NOTICE '%', x; END$$",
+      "command_tags": [
+        "DO"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "PL/pgSQL function inline_code_block line 1 at GET DIAGNOSTICS",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "no_context"
+    },
+    {
+      "sql": "CREATE FUNCTION nested_error() RETURNS text LANGUAGE plpgsql AS $$\nDECLARE a text; b text; c text; d text;\nBEGIN\n  PERFORM show_error();\nEXCEPTION WHEN check_violation THEN\n  GET STACKED DIAGNOSTICS a=CONSTRAINT_NAME;\n  BEGIN\n    RAISE EXCEPTION USING TABLE='t2';\n  EXCEPTION WHEN OTHERS THEN\n    GET STACKED DIAGNOSTICS b=TABLE_NAME, c=CONSTRAINT_NAME;\n  END;\n  GET STACKED DIAGNOSTICS d=TABLE_NAME;\n  RETURN a||'/'||b||'/'||c||'/'||d;\nEND$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "nested"
+    },
+    {
+      "sql": "SELECT nested_error()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "nested_error"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "user check/t2//T"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_read"
+    },
+    {
+      "sql": "CREATE FUNCTION re_error() RETURNS void LANGUAGE plpgsql AS $$ BEGIN PERFORM show_error(); EXCEPTION WHEN OTHERS THEN RAISE; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rethrow"
+    },
+    {
+      "sql": "SELECT get_error('SELECT re_error()')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "get_error"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "23514/failure/because/repair/Odd schema/T/My field/text/user check/PL/pgSQL function show_error() line 1 at RAISE\nSQL statement \"SELECT show_error()\"\nPL/pgSQL function re_error() line 1 at PERFORM\nSQL statement \"SELECT re_error()\"\nPL/pgSQL function get_error(text) line 4 at EXECUTE"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "catch"
+    },
+    {
+      "sql": "DO $$ BEGIN RAISE WARNING USING COLUMN='My field', SCHEMA='Odd schema', TABLE='T', DATATYPE='text', CONSTRAINT='user check', MESSAGE='failure', DETAIL='because', HINT='repair', ERRCODE='check_violation'; END $$",
+      "command_tags": [
+        "DO"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "23514",
+          "message": "failure",
+          "detail": "because",
+          "hint": "repair"
+        }
+      ],
+      "id": "warning"
+    },
+    {
+      "sql": "DO $$ BEGIN RAISE EXCEPTION USING COLUMN='one', COLUMN='two'; END $$",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "RAISE option already specified: COLUMN",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "repeat_column"
+    },
+    {
+      "sql": "DO $$ BEGIN RAISE EXCEPTION USING COLUMN=NULL; END $$",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22004",
+        "message": "RAISE statement option cannot be null",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "null_column"
+    },
+    {
+      "sql": "DO $$ BEGIN RAISE EXCEPTION USING TABLE='one', TABLE='two'; END $$",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "RAISE option already specified: TABLE",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "repeat_table"
+    },
+    {
+      "sql": "DO $$ BEGIN RAISE EXCEPTION USING TABLE=NULL; END $$",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22004",
+        "message": "RAISE statement option cannot be null",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "null_table"
+    },
+    {
+      "sql": "DO $$ BEGIN RAISE EXCEPTION USING SCHEMA='one', SCHEMA='two'; END $$",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "RAISE option already specified: SCHEMA",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "repeat_schema"
+    },
+    {
+      "sql": "DO $$ BEGIN RAISE EXCEPTION USING SCHEMA=NULL; END $$",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22004",
+        "message": "RAISE statement option cannot be null",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "null_schema"
+    },
+    {
+      "sql": "DO $$ BEGIN RAISE EXCEPTION USING DATATYPE='one', DATATYPE='two'; END $$",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "RAISE option already specified: DATATYPE",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "repeat_datatype"
+    },
+    {
+      "sql": "DO $$ BEGIN RAISE EXCEPTION USING DATATYPE=NULL; END $$",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22004",
+        "message": "RAISE statement option cannot be null",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "null_datatype"
+    },
+    {
+      "sql": "DO $$ BEGIN RAISE EXCEPTION USING CONSTRAINT='one', CONSTRAINT='two'; END $$",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "RAISE option already specified: CONSTRAINT",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "repeat_constraint"
+    },
+    {
+      "sql": "DO $$ BEGIN RAISE EXCEPTION USING CONSTRAINT=NULL; END $$",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22004",
+        "message": "RAISE statement option cannot be null",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "null_constraint"
+    },
+    {
+      "sql": "CREATE FUNCTION diagnostic_number(value text) RETURNS integer LANGUAGE SQL IMMUTABLE AS 'SELECT 7'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "custom_assignment"
+    },
+    {
+      "sql": "CREATE CAST (text AS integer) WITH FUNCTION diagnostic_number(text) AS ASSIGNMENT",
+      "command_tags": [
+        "CREATE CAST"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "assignment_cast"
+    },
+    {
+      "sql": "CREATE FUNCTION diagnostics_cast() RETURNS integer LANGUAGE plpgsql AS $$\nDECLARE n integer;\nBEGIN\n  RAISE EXCEPTION 'not-a-number';\nEXCEPTION WHEN OTHERS THEN\n  GET STACKED DIAGNOSTICS n = MESSAGE_TEXT;\n  RETURN n;\nEND$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "typed_diagnostics"
+    },
+    {
+      "sql": "SELECT diagnostics_cast()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "diagnostics_cast"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "7"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "text_source"
+    },
+    {
+      "sql": "CREATE FUNCTION assign_direct() RETURNS integer LANGUAGE plpgsql AS $$DECLARE n integer; v text := '123'; BEGIN n := v; RETURN n; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "direct_assignment"
+    },
+    {
+      "sql": "SELECT assign_direct()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "assign_direct"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "7"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "first_assignment"
+    },
+    {
+      "sql": "DROP CAST (text AS integer)",
+      "command_tags": [
+        "DROP CAST"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_assignment"
+    },
+    {
+      "sql": "SELECT get_error('SELECT diagnostics_cast()')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "get_error"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "success"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "raw_source"
+    },
+    {
+      "sql": "CREATE FUNCTION assign_later() RETURNS integer LANGUAGE plpgsql AS $$DECLARE n integer; v text := '234'; BEGIN n := v; RETURN n; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "other_function"
+    },
+    {
+      "sql": "CREATE FUNCTION read_message() RETURNS integer LANGUAGE plpgsql AS $$DECLARE n integer; BEGIN RAISE EXCEPTION '567'; EXCEPTION WHEN OTHERS THEN GET STACKED DIAGNOSTICS n = MESSAGE_TEXT; RETURN n; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shared_cast"
+    },
+    {
+      "sql": "SELECT diagnostics_cast(), read_message(), assign_direct(), assign_later(), '123'::text::integer",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "diagnostics_cast",
+            "read_message",
+            "assign_direct",
+            "assign_later",
+            "int4"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "7",
+              "7",
+              "7",
+              "234",
+              "123"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "retained_conversions"
+    },
+    {
+      "sql": "CREATE OR REPLACE FUNCTION diagnostic_number(value text) RETURNS integer LANGUAGE SQL IMMUTABLE AS 'SELECT 8'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "replace_assignment_function"
+    },
+    {
+      "sql": "SELECT read_message(), assign_direct(), assign_later()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "read_message",
+            "assign_direct",
+            "assign_later"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "567",
+              "123",
+              "234"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "changed_procedure"
+    },
+    {
+      "sql": "SELECT get_error('SELECT diagnostics_cast()')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "get_error"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "22P02/invalid input syntax for type integer: \"not-a-number\"////////PL/pgSQL function diagnostics_cast() line 6 at GET STACKED DIAGNOSTICS\nSQL statement \"SELECT diagnostics_cast()\"\nPL/pgSQL function get_error(text) line 4 at EXECUTE"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "typed_error"
+    },
+    {
+      "sql": "CREATE CAST (text AS integer) WITH FUNCTION diagnostic_number(text) AS ASSIGNMENT",
+      "command_tags": [
+        "CREATE CAST"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "define_new_cast"
+    },
+    {
+      "sql": "SELECT read_message(), assign_direct(), assign_later(), '123'::text::integer",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "read_message",
+            "assign_direct",
+            "assign_later",
+            "int4"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "567",
+              "123",
+              "234",
+              "8"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "retained_fallback"
+    },
+    {
+      "sql": "DISCARD PLANS",
+      "command_tags": [
+        "DISCARD PLANS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "discard_plans"
+    },
+    {
+      "sql": "SELECT read_message(), assign_direct(), assign_later(), '123'::text::integer",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "read_message",
+            "assign_direct",
+            "assign_later",
+            "int4"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "8",
+              "8",
+              "8",
+              "8"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "replanned_conversions"
+    },
+    {
+      "sql": "DROP CAST (text AS integer)",
+      "command_tags": [
+        "DROP CAST"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "clean_cast"
+    },
+    {
+      "sql": "SELECT read_message(), assign_direct(), assign_later(), '123'::text::integer",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "read_message",
+            "assign_direct",
+            "assign_later",
+            "int4"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "8",
+              "8",
+              "8",
+              "123"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_drop"
+    },
+    {
+      "sql": "DISCARD SEQUENCES",
+      "command_tags": [
+        "DISCARD SEQUENCES"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "discard_sequences"
+    },
+    {
+      "sql": "SELECT read_message(), assign_direct(), assign_later(), '123'::text::integer",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "read_message",
+            "assign_direct",
+            "assign_later",
+            "int4"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "8",
+              "8",
+              "8",
+              "123"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_sequences"
+    },
+    {
+      "sql": "DISCARD ALL",
+      "command_tags": [
+        "DISCARD ALL"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "discard_all"
+    },
+    {
+      "sql": "SELECT read_message(), assign_direct(), assign_later(), '123'::text::integer",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "read_message",
+            "assign_direct",
+            "assign_later",
+            "int4"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "567",
+              "123",
+              "234",
+              "123"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reset_conversions"
+    },
+    {
+      "sql": "SELECT get_error('SELECT show_error()'), nested_error()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "get_error",
+            "nested_error"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "23514/failure/because/repair/Odd schema/T/My field/text/user check/PL/pgSQL function show_error() line 1 at RAISE\nSQL statement \"SELECT show_error()\"\nPL/pgSQL function get_error(text) line 4 at EXECUTE",
+              "user check/t2//T"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT get_error('SELECT 1/0')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "get_error"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "22012/division by zero////////SQL statement \"SELECT 1/0\"\nPL/pgSQL function get_error(text) line 4 at EXECUTE"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "subsequent"
+    }
+  ]
+}

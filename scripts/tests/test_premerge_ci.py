@@ -236,6 +236,7 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
             return 0
 
         self.assertGreater(priority(exclusive), priority(storage))
+        self.assertGreater(priority(storage), 0)
 
         # Large transactions share the storage group and the normal deadline.
         # Only their queue position changes relative to ordinary provider tests.

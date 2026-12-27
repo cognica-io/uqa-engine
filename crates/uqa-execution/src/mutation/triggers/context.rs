@@ -85,6 +85,9 @@ pub trait TriggerCatalog {
 }
 /// Enter a stored routine using its bound identity and the caller's security context.
 pub trait TriggerRoutineInvoker {
+    /// The session that owns both the action statement and its trigger invocations.
+    fn routine_session_id(&self) -> crate::routines::transaction::RoutineSessionId;
+
     fn resolve_bound_trigger_function(
         &self,
         name: &str,

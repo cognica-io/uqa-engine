@@ -59,18 +59,37 @@ impl Interpreter<'_> {
 
     pub(super) fn exec_get_diagnostics(
         &mut self,
-        items: &[(String, usize)],
+        stacked: bool,
+        items: &[(uqa_sql::plpgsql::DiagnosticItem, usize)],
     ) -> Result<Flow, SQLError> {
-        for (kind, target) in items {
-            match kind.as_str() {
-                "ROW_COUNT" => {
-                    let count = Value::Int(self.last_row_count);
-                    self.assign_datum(*target, count)?;
-                }
-                other => {
-                    return Err(SQLError::Unsupported(format!("GET DIAGNOSTICS {other}")));
-                }
-            }
+        use uqa_sql::plpgsql::DiagnosticItem as Item;
+        if stacked && self.err_stack.is_empty() {
+            return Err(SQLError::Routine {
+                sqlstate: "0Z002".into(),
+                message: "GET STACKED DIAGNOSTICS cannot be used outside an exception handler"
+                    .into(),
+            });
+        }
+        for (item, target) in items {
+            let error = self.err_stack.last();
+            let names = error.and_then(SQLError::objects);
+            let text = |value: Option<&str>| Value::Str(value.unwrap_or_default().to_owned());
+            let value = match item {
+                Item::RowCount => Value::Int(self.last_row_count),
+                Item::RoutineOID => Value::Int(i64::from(self.def.catalog_oid.unwrap_or_default())),
+                Item::Context => Value::Str(self.current_context()),
+                Item::ExceptionContext => text(error.and_then(SQLError::context)),
+                Item::Detail => text(error.and_then(SQLError::detail)),
+                Item::Hint => text(error.and_then(SQLError::hint)),
+                Item::ReturnedSQLState => text(error.and_then(SQLError::sqlstate)),
+                Item::Message => Value::Str(error.map(ToString::to_string).unwrap_or_default()),
+                Item::Schema => text(names.and_then(|n| n.schema.as_deref())),
+                Item::Table => text(names.and_then(|n| n.table.as_deref())),
+                Item::Column => text(names.and_then(|n| n.column.as_deref())),
+                Item::DataType => text(names.and_then(|n| n.data_type.as_deref())),
+                Item::Constraint => text(names.and_then(|n| n.constraint.as_deref())),
+            };
+            self.assign_datum_typed(*target, value, Some(&item.source_type()), None)?;
         }
         Ok(Flow::Normal)
     }
