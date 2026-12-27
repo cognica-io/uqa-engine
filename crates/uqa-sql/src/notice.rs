@@ -18,6 +18,7 @@ pub struct SQLNotice {
     pub message: String,
     pub detail: Option<String>,
     pub hint: Option<String>,
+    pub objects: Option<Box<crate::error::DiagnosticObjects>>,
 }
 
 impl uqa_core::memory::ObserveAllocations for SQLNotice {
@@ -28,7 +29,8 @@ impl uqa_core::memory::ObserveAllocations for SQLNotice {
         observer.child(&self.sqlstate)?;
         observer.child(&self.message)?;
         observer.child(&self.detail)?;
-        observer.child(&self.hint)
+        observer.child(&self.hint)?;
+        observer.child(&self.objects)
     }
 }
 
@@ -41,6 +43,7 @@ impl SQLNotice {
             message: message.into(),
             detail: None,
             hint: None,
+            objects: None,
         }
     }
 

@@ -48,7 +48,13 @@ impl<'a> Interpreter<'a> {
         name: &str,
         value: &Value,
         source: Option<&ColumnType>,
+        casts: &uqa_sql::assignment::routines::ProceduralCasts,
     ) -> Result<Value, SQLError> {
+        let source = uqa_sql::assignment::routines::AssignmentSource::procedural(
+            source,
+            casts,
+            self.planning.control(),
+        );
         match self.descriptions {
             Some(descriptions) => descriptions.description.coerce_datum(
                 index,
@@ -69,6 +75,11 @@ impl<'a> Interpreter<'a> {
         value: &Value,
         source: Option<&ColumnType>,
     ) -> Result<Value, SQLError> {
+        let source = uqa_sql::assignment::routines::AssignmentSource::procedural(
+            source,
+            self.services.expressions.procedural_casts(),
+            self.planning.control(),
+        );
         match self.descriptions {
             Some(descriptions) => descriptions.description.coerce_result(
                 name,

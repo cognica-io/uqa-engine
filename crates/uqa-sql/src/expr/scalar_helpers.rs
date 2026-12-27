@@ -12,10 +12,10 @@ use uqa_core::memory::{Produced, ProductionControl, ProductionString};
 
 mod quoting;
 pub(crate) use quoting::append_sql_literal;
-pub use quoting::quote_ident;
 pub use quoting::quote_ident_with_control;
 pub use quoting::quote_literal_with_control;
 pub(crate) use quoting::quote_sql_identifier;
+pub use quoting::{delimited_identifier, quote_ident};
 
 // --------------------------------------------------------------------
 // JSON helpers

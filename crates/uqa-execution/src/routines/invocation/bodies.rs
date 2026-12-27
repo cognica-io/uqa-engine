@@ -58,6 +58,7 @@ impl CompiledRoutine {
 /// Compilations of routine source bodies, by routine identity.
 #[derive(Default)]
 pub struct SessionRoutineBodies {
+    pub casts: uqa_sql::assignment::routines::ProceduralCasts,
     pub(super) compiled: Mutex<BTreeMap<[u8; 16], CompiledRoutine>>,
     sql_inputs: crate::routines::sql_body::inputs::SQLRoutineInputs,
     pub(in crate::routines) procedural: crate::routines::preparation::PLpgSQLPreparationRegistry,
