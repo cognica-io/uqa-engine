@@ -1633,6 +1633,7 @@ build_datatype(HeapTuple typeTup, int32 typmod,
 	typ->typlen = typeStruct->typlen;
 	typ->typbyval = typeStruct->typbyval;
 	typ->typtype = typeStruct->typtype;
+	typ->collation_name = NIL;
 	typ->collation = typeStruct->typcollation;
 	if (OidIsValid(collation) && OidIsValid(typ->collation))
 		typ->collation = collation;
