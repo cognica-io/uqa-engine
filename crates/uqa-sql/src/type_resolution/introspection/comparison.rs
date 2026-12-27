@@ -134,9 +134,7 @@ impl super::context::BinderContext<'_> {
         binding: Option<&super::FunctionBinding>,
         arguments: &[ScalarExpr],
     ) -> Result<Option<ComparisonOperands>, SQLError> {
-        let Some(binding) =
-            binding.filter(|b| b.operator_oid().is_none() && b.array_operator().is_none())
-        else {
+        let Some(binding) = binding.filter(|b| !b.has_selected_operator()) else {
             return Ok(None);
         };
         let control = &self.control;

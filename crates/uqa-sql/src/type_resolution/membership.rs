@@ -129,7 +129,7 @@ macro_rules! syntax {
                     args,
                     distinct: false,
                     order_by: Vec::new(),
-                    order_syntax: FunctionOrderSyntax::default(),
+                    order_syntax: FunctionOrderSyntax::Ordinary,
                     filter: None,
                 }
             }

@@ -19,6 +19,93 @@ mod adoption;
 mod deferral;
 mod typed_rows;
 
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_membership_indexes_match_only_the_selected_comparison(#[case] provider: Provider) {
+    let (initial, changed) = super::providers::compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE SCHEMA alt;
+                 CREATE OPERATOR alt.= (LEFTARG=integer, RIGHTARG=integer, FUNCTION=pg_catalog.int4ne);
+                 CREATE OPERATOR alt.= (LEFTARG=bigint, RIGHTARG=bigint, FUNCTION=pg_catalog.int8ne);
+                 CREATE TABLE chosen(i integer);
+                 CREATE UNIQUE INDEX member ON chosen ((i IN (1,2)));
+                 INSERT INTO chosen VALUES (1),(3)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "DROP INDEX member;
+                 DELETE FROM chosen WHERE i=1;
+                 INSERT INTO chosen VALUES (2);
+                 CREATE UNIQUE INDEX member ON chosen ((i NOT IN (1,2)))",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let inferred = |operand: &str| {
+                let sql =
+                    format!("INSERT INTO chosen VALUES (4) ON CONFLICT (({operand})) DO NOTHING");
+                match db.sql(&sql, &[]) {
+                    Ok(_) => true,
+                    Err(error) => {
+                        assert_eq!(error.sqlstate(), Some("42P10"), "{sql}: {error}");
+                        false
+                    }
+                }
+            };
+            let matches = [
+                "i IN (1,2)",
+                "i = ANY (ARRAY[1,2])",
+                "i OPERATOR(pg_catalog.=) ANY (ARRAY[1,2])",
+                "i NOT IN (1,2)",
+                "i <> ALL (ARRAY[1,2])",
+                "i IN (2,3)",
+                "i NOT IN (2,3)",
+                "i = ALL (ARRAY[1,2])",
+                "i <> ANY (ARRAY[1,2])",
+                "i = ANY (ARRAY[1,2]::bigint[])",
+                "i <> ALL (ARRAY[1,2]::bigint[])",
+            ]
+            .into_iter()
+            .filter(|operand| inferred(operand))
+            .collect::<Vec<_>>();
+            assert!(!inferred("i OPERATOR(alt.=) ANY (ARRAY[1,2])"));
+            db.sql("SET search_path = alt, pg_catalog, public", &[])
+                .unwrap();
+            assert!(!inferred("i = ANY (ARRAY[1,2])"));
+            assert!(!inferred("i IN (1,2)"));
+            assert!(!inferred("i OPERATOR(alt.=) ANY (ARRAY[1,2]::bigint[])"));
+            let qualified = inferred("i OPERATOR(pg_catalog.=) ANY (ARRAY[1,2])");
+            db.sql("RESET search_path", &[]).unwrap();
+            let rows = db.sql("SELECT i FROM chosen ORDER BY i", &[]).unwrap().rows;
+            assert_eq!(rows.len(), 2);
+            assert_eq!(rows[1]["i"], uqa_core::Value::Int(3));
+            (matches, rows[0]["i"].clone(), qualified)
+        },
+    );
+    assert_eq!(
+        initial.0,
+        [
+            "i IN (1,2)",
+            "i = ANY (ARRAY[1,2])",
+            "i OPERATOR(pg_catalog.=) ANY (ARRAY[1,2])"
+        ]
+    );
+    assert!(initial.2);
+    assert!(!changed.2);
+    assert_eq!(initial.1, uqa_core::Value::Int(1));
+    assert_eq!(changed.0, ["i NOT IN (1,2)", "i <> ALL (ARRAY[1,2])"]);
+    assert_eq!(changed.1, uqa_core::Value::Int(2));
+}
+
 fn fixture(provider: Provider, path: &Path) -> Engine {
     let engine = provider.open(path);
     engine.sql("CREATE TABLE items(id integer, label text); CREATE FUNCTION identity_value(x integer) RETURNS integer LANGUAGE SQL IMMUTABLE AS $$ SELECT x $$; CREATE UNIQUE INDEX saved ON items(identity_value(id)) INCLUDE(label,label) WHERE id > 0; INSERT INTO items VALUES(1,'one'),(-1,'negative'); ALTER FUNCTION identity_value(integer) RENAME TO renamed_identity", &[]).unwrap();

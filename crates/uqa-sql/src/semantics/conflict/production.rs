@@ -228,6 +228,7 @@ pub(super) fn inference_identity_owned(
                 let selected = control.copy_text(&binding.name)?;
                 expression = expression.replace_call_name(selected, control)?;
             }
+            expression = expression.canonicalize_array_operator(control)?;
         }
         if let ScalarExpr::Cast { expr, ty, .. } = &*expression {
             // Input conversion already produced this constant at the selected catalog type, including its modifiers.

@@ -149,8 +149,7 @@ where
             control,
             work,
         )
-        .await?
-        .set_call_order_syntax(crate::ast::FunctionOrderSyntax::default(), control)?;
+        .await?;
         push(&mut comparisons, call, control).map_err(W::Error::from)?;
     }
     let length = individual.len();
