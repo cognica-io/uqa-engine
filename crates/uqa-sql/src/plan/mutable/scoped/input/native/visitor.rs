@@ -60,10 +60,10 @@ impl Visit {
     ) -> Result<()> {
         match self {
             Self::Source(source, scope, descend) => {
-                *descend = inline(visitor.source_enter(source, scope, control)?)?
+                *descend = inline(visitor.source_enter(source, scope, control)?)?;
             }
             Self::Command(command, scope, descend) => {
-                *descend = inline(visitor.command_enter(command, scope, control)?)?
+                *descend = inline(visitor.command_enter(command, scope, control)?)?;
             }
             Self::Complete(query) => inline(visitor.query_complete(query, control)?)?,
             Self::Inherited(name, visible) => *visible = (visitor.outer)(name),

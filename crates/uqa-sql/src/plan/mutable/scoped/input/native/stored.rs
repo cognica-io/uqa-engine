@@ -6,7 +6,10 @@
 
 //! Apply the catalog's stored relation resolver to fields selected by the scoped traversal.
 
-use super::*;
+use super::{
+    fields, CatalogWork, Hooks, MutableCommandPlan, MutableQueryPlan, MutableSourcePlan, Produced,
+    ProductionControl, Resolver, Result, Scope, SourcePlan, State, Work,
+};
 
 impl Hooks for &Resolver<'_> {
     async fn source(
