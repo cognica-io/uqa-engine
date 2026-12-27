@@ -6,7 +6,7 @@
 
 //! SELECT, source, projection, order, CTE, and mutation-child lowering.
 
-use super::rewrite::rewrite_query_scalars;
+use super::query_visit::PlanMut;
 use super::scalar::lower_scalar_expression;
 use super::{
     AccessPathPlan, AggregateClassifier, AssignmentPlan, CTECyclePlan, CTEPlan, CTESearchPlan,
@@ -105,12 +105,12 @@ impl QueryPlan {
     /// Rewrite every physical scalar node owned by this query exactly once,
     /// including CTEs, relational sources, and scalar-subquery plans.
     pub fn rewrite_scalar_expressions(&mut self, rewrite: &mut dyn FnMut(&mut ScalarExpr)) {
-        rewrite_query_scalars(self, rewrite);
+        PlanMut::Query(self).rewrite(rewrite);
     }
 
     /// Visit every `FROM` item this query owns, including those of nested queries.
     pub fn visit_sources_mut(&mut self, visit: &mut dyn FnMut(&mut SourcePlan)) {
-        super::query_visit::PlanMut::Query(self).sources(visit);
+        PlanMut::Query(self).sources(visit);
     }
 
     #[must_use]

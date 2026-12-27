@@ -96,7 +96,7 @@ impl ScalarExpr {
     /// Visit each mutable node after its original children, stopping at the first error. Children introduced by a replacement are left to its caller.
     pub fn try_visit_post_mut<E>(
         &mut self,
-        visitor: &mut impl FnMut(&mut Self) -> Result<(), E>,
+        visitor: &mut (impl FnMut(&mut Self) -> Result<(), E> + ?Sized),
     ) -> Result<(), E> {
         for child in self.children_mut(super::children::Scope::Complete) {
             child.try_visit_post_mut(visitor)?;

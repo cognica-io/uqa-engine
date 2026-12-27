@@ -474,6 +474,36 @@ fn scalar_rewriter_reaches_ctes_subqueries_and_relational_slots() {
 }
 
 #[test]
+fn a_fallible_scalar_rewrite_leaves_later_fields_unvisited() {
+    let mut plan = one("WITH input AS (SELECT 'cte')
+        INSERT INTO words(label) SELECT 'input' FROM (SELECT 'source') AS s
+        ON CONFLICT (label) DO UPDATE SET label = 'stop' || 'unseen' RETURNING 'later'");
+    let mut visited = Vec::new();
+    let result = plan.try_rewrite_scalar_expressions(&mut |node| {
+        if let ScalarExpr::Literal(uqa_core::Value::Str(text)) = node {
+            visited.push(text.clone());
+            if text == "stop" {
+                return Err("stop");
+            }
+            text.push('!');
+        }
+        Ok(())
+    });
+    assert_eq!(result, Err("stop"));
+    assert_eq!(visited, ["cte", "source", "input", "stop"]);
+    let mut stored = Vec::new();
+    plan.rewrite_scalar_expressions(&mut |node| {
+        if let ScalarExpr::Literal(uqa_core::Value::Str(text)) = node {
+            stored.push(text.clone());
+        }
+    });
+    assert_eq!(
+        stored,
+        ["cte!", "source!", "input!", "stop", "unseen", "later"]
+    );
+}
+
+#[test]
 fn query_scalar_rewriter_visits_every_node_once() {
     let UnifiedPlan::Query(mut query) = one("SELECT x + 5 FROM (VALUES (1 + 2)) AS v(x) \
          WHERE x + 3 > 0 ORDER BY x + 4 LIMIT 6 + 7")

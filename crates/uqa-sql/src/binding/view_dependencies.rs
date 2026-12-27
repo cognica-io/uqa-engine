@@ -102,20 +102,12 @@ pub fn bind_query_plan_sequence_references<E>(
     plan: &mut QueryPlan,
     resolve: &mut impl FnMut(&str) -> Result<String, E>,
 ) -> Result<(), E> {
-    let mut error = None;
-    plan.rewrite_scalar_expressions(&mut |expression| {
-        if error.is_some() {
-            return;
+    plan.try_rewrite_scalar_expressions(&mut |expression| {
+        if let Some(reference) = sequence_function_reference_mut(expression) {
+            *reference = resolve(reference)?;
         }
-        let Some(reference) = sequence_function_reference_mut(expression) else {
-            return;
-        };
-        match resolve(reference) {
-            Ok(canonical) => *reference = canonical,
-            Err(binding_error) => error = Some(binding_error),
-        }
-    });
-    error.map_or(Ok(()), Err)
+        Ok(())
+    })
 }
 
 pub fn bind_query_plan_relations<E>(

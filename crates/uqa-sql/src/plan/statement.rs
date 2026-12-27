@@ -8,7 +8,7 @@
 
 use super::model::NoRegisteredAggregates;
 use super::query::{lower_assignments, lower_ctes, lower_merge_when, lower_targets};
-use super::rewrite::{rewrite_command_scalars, rewrite_query_scalars};
+use super::query_visit::PlanMut;
 use super::scalar::lower_scalar_expression;
 use super::{
     AggregateClassifier, CommandPlan, ConflictActionPlan, ConflictPlan, DeletePlan, ExpressionPlan,
@@ -641,9 +641,6 @@ impl UnifiedPlan {
     /// by SQL-language routines; callers never need to reconstruct an AST to
     /// specialize a stored plan.
     pub fn rewrite_scalar_expressions(&mut self, rewrite: &mut dyn FnMut(&mut ScalarExpr)) {
-        match self {
-            Self::Query(query) => rewrite_query_scalars(query, rewrite),
-            Self::Command(command) => rewrite_command_scalars(command, rewrite),
-        }
+        PlanMut::Executable(self).rewrite(rewrite);
     }
 }

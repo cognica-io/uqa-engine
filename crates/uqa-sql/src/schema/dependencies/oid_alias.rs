@@ -159,13 +159,7 @@ pub fn read_oid_alias_constants_in_plan<C: OidAliasInput + ?Sized>(
     catalog: &C,
     plan: &mut QueryPlan,
 ) -> Result<(), SQLError> {
-    let mut result = Ok(());
-    plan.rewrite_scalar_expressions(&mut |node| {
-        if result.is_ok() {
-            result = read_scalar_constant(catalog, node);
-        }
-    });
-    result
+    plan.try_rewrite_scalar_expressions(&mut |node| read_scalar_constant(catalog, node))
 }
 
 /// Read a prepared statement's OID alias inputs once. Scalar regclass constants contribute relation dependencies separately; invalidation reads the retained original syntax again. A whole array constant retains its OIDs without becoming scalar relation dependencies.
@@ -173,11 +167,5 @@ pub fn read_prepared_oid_alias_constants<C: OidAliasInput + ?Sized>(
     catalog: &C,
     plan: &mut UnifiedPlan,
 ) -> Result<(), SQLError> {
-    let mut result = Ok(());
-    plan.rewrite_scalar_expressions(&mut |node| {
-        if result.is_ok() {
-            result = read_scalar_constant(catalog, node);
-        }
-    });
-    result
+    plan.try_rewrite_scalar_expressions(&mut |node| read_scalar_constant(catalog, node))
 }
