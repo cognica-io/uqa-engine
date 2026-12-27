@@ -66,13 +66,13 @@ impl RoutineInvocationSession for Engine {
         &self,
         function: &SQLUserFunction,
         definition: &uqa_sql::ast::CreateFunction,
-        relation: Option<i64>,
+        call: uqa_execution::routines::invocation::context::PLpgSQLCall,
     ) -> Result<uqa_sql::routines::SharedRoutineBody, SQLError> {
         let owner = uqa_sql::plan::ExecutablePlanOptimizer::planning_control(self)?;
         self.session.routine_bodies.plpgsql_body(
             function,
             definition,
-            relation,
+            call,
             &owner.control(),
             |definition| {
                 uqa_execution::routines::invocation::bodies::compile_session_body(
@@ -116,6 +116,7 @@ impl RoutineInvocationSession for Engine {
 impl Engine {
     pub(crate) fn routine_invocation_context(&self) -> RoutineInvocationContext<'_> {
         RoutineInvocationContext {
+            input_collation: None,
             packages: &self.extensions.packages,
             runtime: self.routine_execution_context(),
             session: self,

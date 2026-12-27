@@ -117,7 +117,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                         self.scope
                             .routine_parameter_reference(node, scope, self.routines)?
                     {
-                        self.parameters.named_reference(node, position)?;
+                        self.parameters
+                            .named_reference(node, position, self.scope)?;
                         return Ok(Decision::Prune);
                     }
                     if let ScalarExpr::ScalarSubquery(id)

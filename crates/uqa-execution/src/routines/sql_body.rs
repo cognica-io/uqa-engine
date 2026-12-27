@@ -32,6 +32,7 @@ use uqa_sql::{
 };
 
 pub struct SQLBody<'a> {
+    pub input_collation: Option<u32>,
     pub function: &'a SQLUserFunction,
     pub definition: &'a CreateFunction,
     pub plans: &'a [UnifiedPlan],
@@ -61,6 +62,7 @@ pub(crate) fn execute_described_sql_language(
     descriptions: Option<RoutineBodyDescriptions<'_>>,
 ) -> Result<RoutineOutcome, SQLError> {
     let SQLBody {
+        input_collation,
         function,
         definition: def,
         plans,
@@ -90,8 +92,10 @@ pub(crate) fn execute_described_sql_language(
     };
     let parameters = matches!(def.body, FunctionBody::Source(_))
         .then(|| sql_body_parameter_scope_with_control(def, &params, &control))
-        .transpose()?;
-    let identity = inputs::SQLBodyIdentity::new(function)?;
+        .transpose()?
+        .map(|scope| scope.with_input_collation(input_collation));
+    let identity =
+        inputs::SQLBodyIdentity::new(function, parameters.as_ref().and(input_collation))?;
     let mut parameter_types = uqa_core::memory::ProductionVec::new(control);
     parameter_types.reserve(params.len())?;
     for parameter in params.iter() {

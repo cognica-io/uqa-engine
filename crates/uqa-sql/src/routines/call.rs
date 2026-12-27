@@ -59,6 +59,14 @@ pub fn infer_call_argument_types(
     decoded: &[ScalarCallArgument<'_>],
     infer: &mut dyn FnMut(&ExpressionPlan) -> Result<Option<ColumnType>, SQLError>,
 ) -> Result<Vec<Option<ColumnType>>, SQLError> {
+    infer_call_argument_types_from(arguments, decoded, |argument, _| infer(argument))
+}
+
+pub(crate) fn infer_call_argument_types_from(
+    arguments: &[ExpressionPlan],
+    decoded: &[ScalarCallArgument<'_>],
+    mut infer: impl FnMut(&ExpressionPlan, &ScalarExpr) -> Result<Option<ColumnType>, SQLError>,
+) -> Result<Vec<Option<ColumnType>>, SQLError> {
     arguments
         .iter()
         .zip(decoded)
@@ -69,7 +77,7 @@ pub fn infer_call_argument_types(
             ) {
                 Ok(None)
             } else {
-                infer(argument)
+                infer(argument, call_argument.value)
             }
         })
         .collect()

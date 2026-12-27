@@ -270,6 +270,7 @@ pub(super) fn lower_function(
     Ok(PLpgSQLFunction {
         compilation: PLpgSQLCompilationIdentity::default(),
         scalar_result_oid: None,
+        input_collation: None,
         datums,
         action,
         new_datum,
@@ -310,18 +311,17 @@ fn has_percent_type_suffix(type_name: &str) -> bool {
         .is_some_and(|suffix| suffix.eq_ignore_ascii_case("%type"))
 }
 
-fn lower_percent_type_reference(
+fn declaration_identifiers(
     datatype: &JSONValue,
     variable_name: &str,
-) -> Result<RoutineColumnTypeReference> {
-    let identifiers = require(datatype, "typname_identifiers")?
-        .as_array()
-        .ok_or_else(|| {
-            SQLError::Internal(format!(
-                "PL/pgSQL variable `{variable_name}` type metadata `typname_identifiers` must be an array"
-            ))
-        })?;
-    let identifiers = identifiers
+    field: &str,
+) -> Result<Vec<String>> {
+    let identifiers = require(datatype, field)?.as_array().ok_or_else(|| {
+        SQLError::Internal(format!(
+            "PL/pgSQL variable `{variable_name}` type metadata `{field}` must be an array"
+        ))
+    })?;
+    identifiers
         .iter()
         .enumerate()
         .map(|(index, identifier)| match identifier.as_str() {
@@ -330,7 +330,14 @@ fn lower_percent_type_reference(
                 "PL/pgSQL variable `{variable_name}` type metadata identifier {index} must be a non-empty string"
             ))),
         })
-        .collect::<Result<Vec<_>>>()?;
+        .collect()
+}
+
+fn lower_percent_type_reference(
+    datatype: &JSONValue,
+    variable_name: &str,
+) -> Result<RoutineColumnTypeReference> {
+    let identifiers = declaration_identifiers(datatype, variable_name, "typname_identifiers")?;
     match identifiers.as_slice() {
         [relation, column] => Ok(RoutineColumnTypeReference::new(
             None,
@@ -402,6 +409,19 @@ pub(super) fn lower_datum(raw: &JSONValue, mode: PLpgSQLCompileMode) -> Result<P
         let type_reference = has_percent_type_suffix(&type_name)
             .then(|| lower_percent_type_reference(datatype, &name))
             .transpose()?;
+        let collation = if datatype.get("collation_identifiers").is_some() {
+            let parts = declaration_identifiers(datatype, &name, "collation_identifiers")?;
+            if parts.is_empty() {
+                return Err(SQLError::Internal(format!(
+                    "PL/pgSQL variable `{name}` has an empty collation name"
+                )));
+            }
+            super::VariableCollation::Declared(
+                crate::catalog::collations::expression::qualified_identifier(&parts),
+            )
+        } else {
+            super::VariableCollation::Inherit
+        };
         let default = match var.get("default_val") {
             Some(node) => Some(lower_expr(node, mode)?),
             None => None,
@@ -425,6 +445,7 @@ pub(super) fn lower_datum(raw: &JSONValue, mode: PLpgSQLCompileMode) -> Result<P
                 .transpose()?,
             type_name,
             type_reference,
+            collation,
             default,
             constant: json_bool_or_false(var, "isconst")?,
             not_null: json_bool_or_false(var, "notnull")?,

@@ -76,6 +76,7 @@ fn definition() -> Result<PreparedDefinition, SQLError> {
 fn retained_inputs_separate_statement_positions_concrete_types_and_definition_versions() {
     let cache = SQLRoutineInputs::default();
     let original = SQLBodyIdentity {
+        input_collation: None,
         object: [1; 16],
         version: 1,
     };
@@ -118,6 +119,7 @@ fn retained_inputs_separate_statement_positions_concrete_types_and_definition_ve
 fn failed_analysis_is_retried_and_recursive_preparation_does_not_hold_the_cache_lock() {
     let cache = SQLRoutineInputs::default();
     let identity = SQLBodyIdentity {
+        input_collation: None,
         object: [3; 16],
         version: 1,
     };
@@ -148,6 +150,7 @@ fn publication_and_undo_events_invalidate_only_selected_analysis_dependencies() 
     let bodies = crate::routines::invocation::bodies::SessionRoutineBodies::default();
     let cache = bodies.sql_inputs();
     let identity = SQLBodyIdentity {
+        input_collation: None,
         object: [5; 16],
         version: 1,
     };
@@ -266,6 +269,7 @@ fn execution_invalidation_preserves_inputs_and_rejects_reentrant_plan_publicatio
     let bodies = crate::routines::invocation::bodies::SessionRoutineBodies::default();
     let cache = bodies.sql_inputs();
     let identity = SQLBodyIdentity {
+        input_collation: None,
         object: [7; 16],
         version: 1,
     };

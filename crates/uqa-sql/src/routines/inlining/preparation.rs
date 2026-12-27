@@ -37,7 +37,12 @@ impl RoutineInliningContext<'_> {
             InlineSelection::Expression(expression) => Ok(Some(expression)),
             InlineSelection::Body(candidate) => {
                 let Some((expression, parameters)) = self
-                    .analyze_body_owned(&candidate.function, candidate.definition(), control)
+                    .analyze_body_owned(
+                        &candidate.function,
+                        candidate.definition(),
+                        binding.input_collation,
+                        control,
+                    )
                     .map_err(|error| error.with_context(candidate.error_context.as_str()))?
                 else {
                     return Ok(None);
@@ -51,13 +56,14 @@ impl RoutineInliningContext<'_> {
         &self,
         function: &SQLUserFunction,
         definition: &CreateFunction,
+        input_collation: Option<crate::catalog::collations::CollationSelection>,
         control: &ProductionControl<'_>,
     ) -> Result<Option<OwnedInlineScalar>, SQLError> {
         let Some(OwnedAnalyzedBody {
             plan,
             result,
             parameters,
-        }) = self.analyze_plan_owned(function, definition, control)?
+        }) = self.analyze_plan_owned(function, definition, input_collation, control)?
         else {
             return Ok(None);
         };
@@ -108,6 +114,7 @@ impl RoutineInliningContext<'_> {
         &self,
         function: &SQLUserFunction,
         definition: &CreateFunction,
+        input_collation: Option<crate::catalog::collations::CollationSelection>,
         control: &ProductionControl<'_>,
     ) -> Result<Option<OwnedAnalyzedBody>, SQLError> {
         let Some(plan) = self.body_plan_owned(function, control)? else {
@@ -124,7 +131,12 @@ impl RoutineInliningContext<'_> {
                     control,
                 )
             })
-            .transpose()?;
+            .transpose()?
+            .map(|scope| {
+                scope.with_input_collation(
+                    input_collation.and_then(|selection| selection.determinate_oid()),
+                )
+            });
         let mut snapshot = self.catalog.binding_snapshot_with_control(control)?;
         let namespace = self.catalog.stored_query_namespace_with_control(control)?;
         snapshot

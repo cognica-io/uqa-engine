@@ -27,6 +27,12 @@ impl Engine {
     }
 }
 impl RoutineTypeCatalog for Engine {
+    fn routine_collation_catalog(
+        &self,
+    ) -> Option<&dyn uqa_sql::type_resolution::FunctionTypeResolver> {
+        Some(self)
+    }
+
     fn routine_cast_catalog(&self) -> Option<&dyn uqa_sql::expr::SQLValueCatalog> {
         Some(self)
     }
