@@ -625,6 +625,7 @@ impl StaticFunctionMatch {
         resolution::selected_binding(
             &self.function,
             crate::plan::copy::copy_syntax_with_control(self.invocation.as_ref(), control)?,
+            None,
             control,
         )
     }
