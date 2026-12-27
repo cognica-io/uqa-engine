@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Weighted word selection in ICU 76's `CjkBreakEngine`. Minimize the sum of dictionary costs on the NFKC input and report each selected break in the original UTF-8 string.
+//! ICU 76 selects CJK words by their dictionary costs. Minimize the sum of dictionary costs on the NFKC input and report each selected break in the original UTF-8 string.
 
 use super::super::BATCH;
 use super::{Dictionary, Trie};
