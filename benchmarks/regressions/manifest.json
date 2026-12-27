@@ -23004,6 +23004,35 @@
     {
       "package": "uqa-sql",
       "kind": "lib",
+      "test": "dictionary_workspace_is_charged_and_released",
+      "cases": 1,
+      "source": "crates/uqa-sql/src/expr/scalar_helpers/casing/word_breaks/tests.rs",
+      "capability": "ICU dictionary word segmentation under the statement allowance",
+      "workload": "Segment a repeated Katakana input under a constrained allowance, a sufficient allowance and cancellation.",
+      "invariant": "Refusal and cancellation release all reservations. Only the returned UTF-8 offsets remain charged on success.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-engine",
+      "kind": "test",
+      "test": "dictionary_titles_match_postgresql_in_stored_views",
+      "cases": 4,
+      "source": "crates/uqa-engine/tests/pg18_semantics/collation_case_mapping.rs",
+      "capability": "ICU dictionary words in stored SQL expressions",
+      "workload": "Read a stored view of dictionary-script words with root and locale-specific case mapping on each provider, reopening persistent databases.",
+      "invariant": "Word breaks and mapped titles match PostgreSQL 18 under each selected input collation.",
+      "case_names": [
+        "case_1_memory",
+        "case_2_sqlite_native",
+        "case_3_sqlite_kv",
+        "case_4_redb"
+      ]
+    },
+    {
+      "package": "uqa-sql",
+      "kind": "lib",
       "test": "runs_and_chunks_map_like_single_characters",
       "cases": 1,
       "source": "crates/uqa-sql/src/expr/scalar_helpers/casing/tests.rs",

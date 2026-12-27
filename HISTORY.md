@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- `initcap` follows ICU dictionary word boundaries when a repetition mark precedes cased text, including in stored expressions.
+
 ## [0.8.5] - 2026-12-26
 
 UQA Engine 0.8.5 adds deferrable keys, partition key collations and scan details in `EXPLAIN`. Ordered queries can stop an index scan once they have enough matching rows. Rust applications that use only `uqa-client` no longer compile the SQL parser or analyzer. Native SQLite upgrades its storage mapping on first open. Read the [upgrade guide](https://github.com/cognica-io/uqa-engine/blob/v0.8.5/docs/manual/reference/10-upgrading.md#085) before opening an existing database.
