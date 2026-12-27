@@ -135,6 +135,18 @@
     {
       "id": "respect_untaken_branch",
       "sql": "SELECT (SELECT CASE WHEN false THEN (SELECT nextval('scalar_calls')) ELSE 99 END), currval('scalar_calls')"
+    },
+    {
+      "id": "forward_with_shadowed_relation",
+      "sql": "SELECT (SELECT (SELECT p.f) FROM (VALUES (9)) AS p(f)) AS inner_value, (SELECT (SELECT p.f)) AS outer_value FROM p"
+    },
+    {
+      "id": "forward_aggregate_from_enclosing_query",
+      "sql": "SELECT (SELECT (SELECT sum(p.f))) AS enclosing_sum, (SELECT (SELECT count(*))) AS local_count FROM p"
+    },
+    {
+      "id": "keep_collation_across_nested_returns",
+      "sql": "SELECT pg_collation_for((SELECT (SELECT v.t))) AS inherited, (SELECT (SELECT lower(v.t))) AS lowered FROM (VALUES (chr(201) COLLATE \"C\")) AS v(t)"
     }
   ]
 }
