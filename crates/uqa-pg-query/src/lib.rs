@@ -61,6 +61,7 @@ mod query;
 mod summary;
 #[cfg(feature = "summary")]
 mod summary_result;
+mod tree_decoder;
 #[cfg(feature = "deparse")]
 mod truncate;
 
