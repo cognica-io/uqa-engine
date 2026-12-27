@@ -268,25 +268,20 @@ fn query_may_mutate_engine_inner(
     )? {
         return Ok(true);
     }
-    let mut plan = crate::plan::UnifiedPlan::Query(Box::new(query.clone()));
     let mut mutates = false;
-    let mut classification_error = None;
-    plan.rewrite_scalar_expressions(&mut |expression| {
-        if classification_error.is_some() {
-            return;
-        }
-        match scalar_node_may_mutate_engine(
-            context,
-            expression,
-            visiting_views,
-            visiting_routines,
-            classification,
-        ) {
-            Ok(value) => mutates |= value,
-            Err(error) => classification_error = Some(error),
-        }
-    });
-    classification_error.map_or(Ok(mutates), Err)
+    query.try_visit_scalar_expressions(&mut |root| {
+        root.try_visit_post(&mut |expression| {
+            mutates |= scalar_node_may_mutate_engine(
+                context,
+                expression,
+                visiting_views,
+                visiting_routines,
+                classification,
+            )?;
+            Ok::<_, SQLError>(())
+        })
+    })?;
+    Ok(mutates)
 }
 
 fn scalar_node_may_mutate_engine(
