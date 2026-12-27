@@ -153,6 +153,8 @@ fn ordinary_nested_query_copy_keeps_its_schema_and_separates_mutable_fields() {
     };
     let original = &original.subqueries[0];
     let copy = &mut copy.subqueries[0];
+    let original_output = original.analyzed_output.as_ref().unwrap();
+    assert_eq!(copy.analyzed_output.as_ref(), Some(original_output));
     assert!(crate::plan::SharedAnalyzedSource::shares_storage(
         original.analyzed_source.as_ref().unwrap(),
         copy.analyzed_source.as_ref().unwrap(),
