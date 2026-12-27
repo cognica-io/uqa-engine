@@ -858,7 +858,15 @@ A `%` placeholder in a PL/pgSQL `RAISE` message uses the expression’s declared
 
 `RAISE DEBUG`, `LOG`, `INFO`, `NOTICE` and `WARNING` report a notice. `RAISE EXCEPTION` raises an error with SQLSTATE `P0001` by default. A condition name such as `division_by_zero` or an explicit `SQLSTATE '22012'` supplies the code. Other notices use `00000` by default, and warnings use `01000`.
 
-`RAISE ... USING` accepts `ERRCODE`, `MESSAGE`, `DETAIL`, `HINT`, `SCHEMA`, `TABLE`, `COLUMN`, `DATATYPE` and `CONSTRAINT`. Each option takes an expression. PL/pgSQL evaluates them in written order and uses the declared type's text output. `ERRCODE` accepts a condition name or a five-character uppercase SQLSTATE. A NULL value raises `22004`. PL/pgSQL evaluates the repeated expression before reporting `42601` for a duplicate field. If the stored SQLSTATE is `00000`, a later `ERRCODE` can replace it. Object names are separate fields and need not identify existing objects. A bare `RAISE` in an exception handler propagates the original error and its fields.
+`RAISE ... USING` accepts `ERRCODE`, `MESSAGE`, `DETAIL`, `HINT`, `SCHEMA`, `TABLE`, `COLUMN`, `DATATYPE` and `CONSTRAINT`. Write each option as `option = expression` or `option := expression` and separate successive options with commas. PL/pgSQL evaluates the expression for each field in written order and uses its declared type for text output. `ERRCODE` accepts a condition name or a five-character uppercase SQLSTATE. A NULL value raises `22004`. PL/pgSQL evaluates the repeated expression before reporting `42601` for a duplicate field. If the stored SQLSTATE is `00000`, a later `ERRCODE` can replace it. Object names are separate fields and need not identify existing objects. A bare `RAISE` in an exception handler propagates the original error and its fields.
+
+```sql execute
+DO $$
+BEGIN
+    RAISE NOTICE USING MESSAGE = 'Import complete', TABLE := 'orders';
+END;
+$$;
+```
 
 Statements report their own notices with the SQLSTATE PostgreSQL gives each, such as `42P07` for `relation "t" already exists, skipping` and `25P01` for `there is no transaction in progress`. `Engine::take_sql_notices` drains a session's notices in the order they were reported, as `SQLNotice` values with `level`, `sqlstate`, `message`, `detail` and `hint`. The Python binding returns dictionaries with these five keys, and the Node.js and WASM bindings as objects whose `detail` and `hint` are present when set. `usql` prints notices on standard error with detail and hint on separate lines. In Rust, `SQLNotice::objects` and `SQLError::objects()` expose the optional object names. The PostgreSQL server includes each available name in its own `NoticeResponse` or `ErrorResponse` field.
 
@@ -870,7 +878,7 @@ Statements report their own notices with the SQLSTATE PostgreSQL gives each, suc
 
 Inside an exception handler, `GET STACKED DIAGNOSTICS` reads the exception being handled. It accepts `RETURNED_SQLSTATE`, `MESSAGE_TEXT`, `PG_EXCEPTION_DETAIL`, `PG_EXCEPTION_HINT`, `PG_EXCEPTION_CONTEXT`, `SCHEMA_NAME`, `TABLE_NAME`, `COLUMN_NAME`, `PG_DATATYPE_NAME` and `CONSTRAINT_NAME`. An absent field yields an empty string. `PG_EXCEPTION_CONTEXT` describes the point of failure, including SQL run by a foreign key action. `PG_CONTEXT` describes the current location in the handler. After a nested handler finishes, the outer handler can still inspect its original exception. Reading stacked diagnostics outside a handler raises `0Z002`.
 
-Each item uses the assignment rules for its SQL type. `ROW_COUNT` is `bigint`, `PG_ROUTINE_OID` is `oid` and the other fields are `text`. For example, assigning `MESSAGE_TEXT` to an integer variable uses a declared assignment cast from `text` to `integer` when available.
+Each item uses the assignment rules for its SQL type. `ROW_COUNT` is `bigint`, `PG_ROUTINE_OID` is `oid` and the other fields are `text`. For example, on the first assignment of `MESSAGE_TEXT` to an integer variable, PL/pgSQL selects the declared assignment cast from `text` to `integer` if one exists. Otherwise it uses the text output and integer input functions. Later diagnostic assignments in the session reuse that conversion. Replacing the selected procedure, `DISCARD PLANS` or `DISCARD ALL` makes PL/pgSQL select the conversion again at its next use.
 
 PL/pgSQL shares these runtime conversions across functions in a session. Each prepared `:=` statement selects its own conversion. Creating or dropping a cast affects later selections. Replacing the function used by a conversion makes PL/pgSQL resolve it again on the next use.
 

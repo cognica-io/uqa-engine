@@ -60,6 +60,13 @@ pub struct ProceduralCasts {
     selections: Mutex<OwnedMap<(CastType, CastType), Selection>>,
 }
 
+impl ProceduralCasts {
+    /// Release this owner's planned assignment conversions and their reservations.
+    pub fn clear(&self) {
+        self.selections.lock().expect("cast selections").clear();
+    }
+}
+
 /// Retain the declared input type even when the value is null. Only procedural
 /// assignments have an expression owner beyond the current evaluation.
 #[derive(Clone, Copy)]

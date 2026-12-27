@@ -157,8 +157,36 @@
       "sql": "SELECT read_message(), assign_direct(), assign_later(), '123'::text::integer"
     },
     {
+      "id": "discard_plans",
+      "sql": "DISCARD PLANS"
+    },
+    {
+      "id": "replanned_conversions",
+      "sql": "SELECT read_message(), assign_direct(), assign_later(), '123'::text::integer"
+    },
+    {
       "id": "clean_cast",
       "sql": "DROP CAST (text AS integer)"
+    },
+    {
+      "id": "after_drop",
+      "sql": "SELECT read_message(), assign_direct(), assign_later(), '123'::text::integer"
+    },
+    {
+      "id": "discard_sequences",
+      "sql": "DISCARD SEQUENCES"
+    },
+    {
+      "id": "after_sequences",
+      "sql": "SELECT read_message(), assign_direct(), assign_later(), '123'::text::integer"
+    },
+    {
+      "id": "discard_all",
+      "sql": "DISCARD ALL"
+    },
+    {
+      "id": "reset_conversions",
+      "sql": "SELECT read_message(), assign_direct(), assign_later(), '123'::text::integer"
     },
     {
       "id": "reopen",

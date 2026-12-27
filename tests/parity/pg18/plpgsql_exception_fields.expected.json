@@ -718,6 +718,55 @@
       "id": "retained_fallback"
     },
     {
+      "sql": "DISCARD PLANS",
+      "command_tags": [
+        "DISCARD PLANS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "discard_plans"
+    },
+    {
+      "sql": "SELECT read_message(), assign_direct(), assign_later(), '123'::text::integer",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "read_message",
+            "assign_direct",
+            "assign_later",
+            "int4"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "8",
+              "8",
+              "8",
+              "8"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "replanned_conversions"
+    },
+    {
       "sql": "DROP CAST (text AS integer)",
       "command_tags": [
         "DROP CAST"
@@ -732,6 +781,137 @@
       ],
       "notices": [],
       "id": "clean_cast"
+    },
+    {
+      "sql": "SELECT read_message(), assign_direct(), assign_later(), '123'::text::integer",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "read_message",
+            "assign_direct",
+            "assign_later",
+            "int4"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "8",
+              "8",
+              "8",
+              "123"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_drop"
+    },
+    {
+      "sql": "DISCARD SEQUENCES",
+      "command_tags": [
+        "DISCARD SEQUENCES"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "discard_sequences"
+    },
+    {
+      "sql": "SELECT read_message(), assign_direct(), assign_later(), '123'::text::integer",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "read_message",
+            "assign_direct",
+            "assign_later",
+            "int4"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "8",
+              "8",
+              "8",
+              "123"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_sequences"
+    },
+    {
+      "sql": "DISCARD ALL",
+      "command_tags": [
+        "DISCARD ALL"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "discard_all"
+    },
+    {
+      "sql": "SELECT read_message(), assign_direct(), assign_later(), '123'::text::integer",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "read_message",
+            "assign_direct",
+            "assign_later",
+            "int4"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "567",
+              "123",
+              "234",
+              "123"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reset_conversions"
     },
     {
       "sql": "SELECT get_error('SELECT show_error()'), nested_error()",
