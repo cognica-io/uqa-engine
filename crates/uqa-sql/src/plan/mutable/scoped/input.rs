@@ -67,8 +67,17 @@ pub(super) trait Input {
 pub(super) struct Immediate<'a> {
     outer: &'a dyn Fn(&str) -> bool,
     visitor: &'a mut dyn OwnedScopedPlanVisitor,
+    children: ChildStorage,
     work: (),
 }
+/// The caller supplies storage for a detached child. Its own descendants are
+/// admitted independently, so visiting a leaf requires no retained constructor.
+#[derive(Clone, Copy)]
+enum ChildStorage {
+    Inline,
+    Retained,
+}
+
 impl<'a> Immediate<'a> {
     pub(super) fn new(
         outer: &'a dyn Fn(&str) -> bool,
@@ -77,8 +86,39 @@ impl<'a> Immediate<'a> {
         Self {
             outer,
             visitor,
+            children: ChildStorage::Inline,
             work: (),
         }
+    }
+
+    fn child(
+        &mut self,
+        mut task: native::Task,
+        scope: Scope,
+        control: &ProductionControl<'_>,
+    ) -> Result<native::Task> {
+        use crate::catalog::work::inline_with;
+        if matches!(self.children, ChildStorage::Retained) {
+            return native::on_caller(self, scope, control, task);
+        }
+        let mut child = Immediate {
+            outer: self.outer,
+            visitor: &mut *self.visitor,
+            children: ChildStorage::Retained,
+            work: (),
+        };
+        match &mut task {
+            native::Task::Query(value) => {
+                inline_with(|| super::query(value, scope, control, &mut child))?
+            }
+            native::Task::Command(value) => {
+                inline_with(|| super::command(value, scope, control, &mut child))?
+            }
+            native::Task::Source(value) => {
+                inline_with(|| super::source(value, scope, control, &mut child))?
+            }
+        }
+        Ok(task)
     }
 }
 
@@ -100,11 +140,10 @@ impl Input for Immediate<'_> {
         scope: Scope,
         control: &ProductionControl<'_>,
     ) -> Result<impl Future<Output = Result<MutableQueryPlan>> + Send> {
-        let node = native::on_caller(
-            self,
+        let node = self.child(
+            native::Task::Query(Storage::Ordinary(value)),
             scope,
             control,
-            native::Task::Query(Storage::Ordinary(value)),
         )?;
         let native::Task::Query(value) = node else {
             unreachable!("query visit")
@@ -117,11 +156,10 @@ impl Input for Immediate<'_> {
         scope: Scope,
         control: &ProductionControl<'_>,
     ) -> Result<impl Future<Output = Result<MutableCommandPlan>> + Send> {
-        let node = native::on_caller(
-            self,
+        let node = self.child(
+            native::Task::Command(Storage::Ordinary(value)),
             scope,
             control,
-            native::Task::Command(Storage::Ordinary(value)),
         )?;
         let native::Task::Command(value) = node else {
             unreachable!("command visit")
@@ -134,11 +172,10 @@ impl Input for Immediate<'_> {
         scope: Scope,
         control: &ProductionControl<'_>,
     ) -> Result<impl Future<Output = Result<MutableSourcePlan>> + Send> {
-        let node = native::on_caller(
-            self,
+        let node = self.child(
+            native::Task::Source(Storage::Ordinary(value)),
             scope,
             control,
-            native::Task::Source(Storage::Ordinary(value)),
         )?;
         let native::Task::Source(value) = node else {
             unreachable!("source visit")
