@@ -71,7 +71,7 @@ fn unique_text_addition_preserves_default_and_enforcement_on_reopen(
         .unwrap_err();
     assert_eq!(error.sqlstate(), Some("23505"), "{error}");
     assert!(matches!(
-        error,
+        error.primary(),
         uqa_sql::SQLError::Diagnostic { message, detail: Some(detail), .. }
             if message == "duplicate key value violates unique constraint \"left_t_k_key\""
                 && detail == "Key (k)=(key1) already exists."
@@ -106,7 +106,7 @@ fn failed_unique_text_addition_restores_schema_and_rows(#[values(0, 1, 2, 3)] pr
         .unwrap_err();
     assert_eq!(error.sqlstate(), Some("23505"), "{error}");
     assert!(matches!(
-        error,
+        error.primary(),
         uqa_sql::SQLError::Diagnostic { message, detail: Some(detail), .. }
             if message == "could not create unique index \"left_t_k_key\""
                 && detail == "Key (k)=(key1) is duplicated."

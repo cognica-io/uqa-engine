@@ -261,7 +261,7 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
         self.assertNotIn("continue-on-error", prepare)
         self.assertLess(build.index(prepare), build.index(run))
         self.assertIn('cargo nextest run --profile ci --binaries-metadata "$RUNNER_TEMP/workspace-results/binaries-metadata.json"', run)
-        self.assertIn("timeout-minutes: 180", run)
+        self.assertNotIn("timeout-minutes:", run)
         self.assertNotIn("continue-on-error", run)
         self.assertIn("workspace-results-${{ inputs.os }}", build)
         self.assertIn("target/nextest/ci/junit.xml", build)

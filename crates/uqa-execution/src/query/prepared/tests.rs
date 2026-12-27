@@ -326,7 +326,7 @@ fn domain_constraints_run_at_their_argument_position_after_base_input_conversion
         vec![Some(ColumnType::Integer), Some(target.clone())],
     )
     .unwrap_err();
-    assert!(matches!(error, SQLError::Routine { sqlstate, .. } if sqlstate == "23514"));
+    assert!(matches!(error.primary(), SQLError::Routine { sqlstate, .. } if sqlstate == "23514"));
     assert_eq!(
         *scopes.events.borrow(),
         ["scope", "analyze:runtime_effect", "effect", "domain"]
