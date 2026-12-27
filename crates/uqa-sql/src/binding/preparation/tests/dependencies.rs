@@ -130,6 +130,54 @@ fn ordered_oid_inputs_freeze_scalar_and_array_values_but_only_scalar_relations_a
 }
 
 #[test]
+fn views_and_prepared_plans_read_each_oid_input_once_and_preserve_first_error() {
+    use crate::schema::dependencies::oid_alias::{
+        read_oid_alias_constants_in_plan, read_prepared_oid_alias_constants, OidAliasInput,
+    };
+
+    #[derive(Default)]
+    struct Lookups(std::cell::RefCell<Vec<String>>);
+
+    impl OidAliasInput for Lookups {
+        fn resolve_oid_alias_input(
+            &self,
+            ty: &ColumnType,
+            name: &str,
+        ) -> Result<Option<i64>, SQLError> {
+            self.0.borrow_mut().push(name.to_owned());
+            Aliases.resolve_oid_alias_input(ty, name)
+        }
+    }
+
+    let sql = "WITH ids AS (SELECT 'base'::pg_catalog.regclass) SELECT '{array_only,array_item}'::regclass[], 'absent'::regclass, (SELECT 'base'::regclass)";
+    let read_view = |catalog: &Lookups, plan: &mut UnifiedPlan| {
+        let UnifiedPlan::Query(query) = plan else {
+            panic!("expected a query");
+        };
+        read_oid_alias_constants_in_plan(catalog, query)
+    };
+    for read in [
+        read_view as fn(&Lookups, &mut UnifiedPlan) -> _,
+        read_prepared_oid_alias_constants,
+    ] {
+        let mut plan = UnifiedPlan::lower(crate::compile(sql).unwrap().remove(0));
+        let catalog = Lookups::default();
+        let error = read(&catalog, &mut plan).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42P01"));
+        assert_eq!(
+            *catalog.0.borrow(),
+            ["base", "array_only", "array_item", "absent"]
+        );
+        catalog.0.borrow_mut().clear();
+        assert_eq!(
+            read(&catalog, &mut plan).unwrap_err().sqlstate(),
+            Some("42P01")
+        );
+        assert_eq!(*catalog.0.borrow(), ["absent"]);
+    }
+}
+
+#[test]
 fn missing_oid_input_reports_its_analysis_error_before_a_later_expression() {
     for sql in [
         "SELECT 'absent'::regclass, missing_column",

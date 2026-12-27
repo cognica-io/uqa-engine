@@ -10,7 +10,7 @@ use crate::ast::{ColumnType, Expr};
 use crate::expr::EngineHook;
 use crate::plan::{QueryPlan, UnifiedPlan};
 use crate::{SQLError, ScalarExpr};
-use uqa_core::Value;
+use uqa_core::{memory::ProductionControl, Value};
 
 mod production;
 pub use production::read_prepared_oid_alias_constants_owned;
@@ -74,53 +74,6 @@ fn is_alias(ty: &ColumnType) -> bool {
     )
 }
 
-/// The OID alias type a cast's type name denotes, and whether the cast is to an array of it.
-fn alias_type(ty: &str) -> Option<(ColumnType, bool)> {
-    if !ty
-        .as_bytes()
-        .windows(3)
-        .any(|window| window.eq_ignore_ascii_case(b"reg"))
-    {
-        return None;
-    }
-    let mut ty = ColumnType::from_sql_name(ty).ok()?;
-    match &mut ty {
-        ColumnType::Array(element) if is_alias(element) => {
-            Some((std::mem::replace(element.as_mut(), ColumnType::Void), true))
-        }
-        element if is_alias(element) => Some((ty, false)),
-        _ => None,
-    }
-}
-
-/// The error the alias type's input function reports for a name no object has.
-/// The constant parse analysis stores for a cast of the literal `text` to the alias type `ty`, or to an array of it: the object's OID, or the OIDs of the array's elements.
-fn read_constant<C: OidAliasInput + ?Sized>(
-    catalog: &C,
-    ty: &ColumnType,
-    text: &str,
-    array: bool,
-) -> Result<Value, SQLError> {
-    production::read_constant_with_control(
-        catalog,
-        ty,
-        text,
-        array,
-        &uqa_core::memory::ProductionControl::uncontrolled(),
-    )?
-    .into_uncontrolled()
-    .map_err(|_| SQLError::Internal("ordinary OID input owner".into()))
-}
-
-/// The type of the stored constant: the alias type, or an array of it.
-fn constant_type(ty: ColumnType, array: bool) -> ColumnType {
-    if array {
-        ColumnType::Array(Box::new(ty))
-    } else {
-        ty
-    }
-}
-
 /// Read the OID alias constants of a stored schema expression: each `reg*` cast of a string literal becomes the typed constant of the OIDs the names resolve to, so the expression follows the objects through renames, and a name no object has reports the input function's error.
 pub fn read_oid_alias_constants<C: OidAliasInput + ?Sized>(
     catalog: &C,
@@ -149,18 +102,23 @@ impl StoredExpressionScope {
             let Expr::Cast { expr, ty, .. } = node else {
                 return Ok(());
             };
-            let Some((alias, array)) = alias_type(ty) else {
-                return Ok(());
-            };
             let Expr::Literal(Value::Str(text)) = expr.as_ref() else {
                 return Ok(());
             };
-            let value = read_constant(catalog, &alias, text, array)?;
+            let control = ProductionControl::uncontrolled();
+            let Some(alias) = production::alias_type(ty, &control)? else {
+                return Ok(());
+            };
+            let value =
+                production::read_unknown_constant_with_control(catalog, &alias, text, &control)?
+                    .expect("selected OID alias type")
+                    .into_uncontrolled()
+                    .expect("ordinary OID input");
             **expr = Expr::TypedLiteral {
                 collation_oid: None,
                 composite_source: None,
                 value,
-                ty: constant_type(alias, array).catalog_name(),
+                ty: alias.catalog_name(),
             };
             changed = true;
             Ok(())
@@ -177,84 +135,23 @@ impl StoredExpressionScope {
     }
 }
 
-/// The first argument of `nextval`, `currval` or `setval` when it is an `unknown` literal: `coerce_type` reads it with `regclassin` for the `regclass` parameter, so the stored constant is the sequence's OID and prints as `'name'::regclass`.
-fn sequence_argument_mut(expression: &mut ScalarExpr) -> Option<&mut ScalarExpr> {
-    let ScalarExpr::Func {
-        name,
-        binding,
-        args,
-        ..
-    } = expression
-    else {
-        return None;
-    };
-    if !crate::catalog::builtin_routines::SequenceFunction::references_sequence(
-        name,
-        binding.as_ref(),
-    ) {
-        return None;
-    }
-    args.first_mut()
-        .filter(|argument| matches!(argument, ScalarExpr::Literal(Value::Str(_))))
-}
-
-/// [`read_oid_alias_constants`] for one scalar node. The first failure is kept and stops further reads. With `keep_relations`, a `regclass` cast is checked and left as written.
+/// Bind a single literal operand after the owning plan has visited its children.
 fn read_scalar_constant<C: OidAliasInput + ?Sized>(
     catalog: &C,
     expression: &mut ScalarExpr,
-    keep_relations: bool,
-    failure: &mut Option<SQLError>,
-) {
-    if failure.is_some() {
-        return;
+) -> Result<(), SQLError> {
+    let control = ProductionControl::uncontrolled();
+    if let Some(value) = production::read_scalar_input(catalog, expression, &control)? {
+        let operand = expression
+            .children_mut(crate::ir::children::Scope::Complete)
+            .next()
+            .expect("selected literal operand");
+        *operand = value
+            .finish(&control)?
+            .into_uncontrolled()
+            .expect("ordinary OID input");
     }
-    if let Some(argument) = sequence_argument_mut(expression) {
-        let ScalarExpr::Literal(Value::Str(text)) = &*argument else {
-            unreachable!("sequence argument is an unknown literal");
-        };
-        match read_constant(catalog, &ColumnType::Regclass, text, false) {
-            Ok(value) => {
-                if !keep_relations {
-                    *argument = ScalarExpr::TypedLiteral {
-                        collation_oid: None,
-                        composite_source: None,
-                        value,
-                        ty: ColumnType::Regclass.catalog_name(),
-                        bound_type: Some(ColumnType::Regclass),
-                        parameter_index: None,
-                    };
-                }
-            }
-            Err(error) => *failure = Some(error),
-        }
-        return;
-    }
-    let ScalarExpr::Cast { expr, ty, .. } = expression else {
-        return;
-    };
-    let Some((alias, array)) = alias_type(ty) else {
-        return;
-    };
-    let ScalarExpr::Literal(Value::Str(text)) = expr.as_ref() else {
-        return;
-    };
-    match read_constant(catalog, &alias, text, array) {
-        Ok(value) => {
-            if keep_relations && matches!(alias, ColumnType::Regclass) {
-                return;
-            }
-            let bound_type = constant_type(alias, array);
-            **expr = ScalarExpr::TypedLiteral {
-                collation_oid: None,
-                composite_source: None,
-                value,
-                ty: bound_type.catalog_name(),
-                bound_type: Some(bound_type),
-                parameter_index: None,
-            };
-        }
-        Err(error) => *failure = Some(error),
-    }
+    Ok(())
 }
 
 /// [`read_oid_alias_constants`] over every scalar expression of a stored query, nested ones included: a view stores the OIDs its `reg*` constants name.
@@ -262,13 +159,13 @@ pub fn read_oid_alias_constants_in_plan<C: OidAliasInput + ?Sized>(
     catalog: &C,
     plan: &mut QueryPlan,
 ) -> Result<(), SQLError> {
-    let mut failure = None;
-    plan.rewrite_scalar_expressions(&mut |root| {
-        root.visit_mut(&mut |expression| {
-            read_scalar_constant(catalog, expression, false, &mut failure);
-        });
+    let mut result = Ok(());
+    plan.rewrite_scalar_expressions(&mut |node| {
+        if result.is_ok() {
+            result = read_scalar_constant(catalog, node);
+        }
     });
-    failure.map_or(Ok(()), Err)
+    result
 }
 
 /// Read a prepared statement's OID alias inputs once. Scalar regclass constants contribute relation dependencies separately; invalidation reads the retained original syntax again. A whole array constant retains its OIDs without becoming scalar relation dependencies.
@@ -276,11 +173,11 @@ pub fn read_prepared_oid_alias_constants<C: OidAliasInput + ?Sized>(
     catalog: &C,
     plan: &mut UnifiedPlan,
 ) -> Result<(), SQLError> {
-    let mut failure = None;
-    plan.rewrite_scalar_expressions(&mut |root| {
-        root.visit_mut(&mut |expression| {
-            read_scalar_constant(catalog, expression, false, &mut failure);
-        });
+    let mut result = Ok(());
+    plan.rewrite_scalar_expressions(&mut |node| {
+        if result.is_ok() {
+            result = read_scalar_constant(catalog, node);
+        }
     });
-    failure.map_or(Ok(()), Err)
+    result
 }
