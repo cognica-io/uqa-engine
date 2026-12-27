@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- SQL and PL/pgSQL routines apply the call's input collation to collatable parameters. PL/pgSQL declarations can select a local collation with `COLLATE`.
+- String-form SQL and PL/pgSQL routines apply the call's input collation to collatable parameters. PL/pgSQL declarations can select a local collation with `COLLATE`.
 - Nested scalar queries retain outer column references when compiled from SQL, including in stored views.
 - `initcap` follows ICU dictionary word boundaries when a repetition mark precedes cased text, including in stored expressions.
 

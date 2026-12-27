@@ -91,6 +91,18 @@
     {
       "id": "lab21",
       "sql": "SELECT pg_get_viewdef('v'::regclass,true)"
+    },
+    {
+      "id": "cast_and_case_fallback",
+      "sql": "SELECT ((1::integer)::bigint), CASE WHEN true THEN 1 ELSE 2::smallint END, (CASE WHEN true THEN 1 ELSE 2 END)::numeric"
+    },
+    {
+      "id": "scalar_column_precedes_outer_fallback",
+      "sql": "SELECT (SELECT (SELECT 1))::bigint, CASE WHEN true THEN 1 ELSE (SELECT (SELECT 2::integer)) END, (SELECT (SELECT 1 AS named))::bigint"
+    },
+    {
+      "id": "inherit_leftmost_set_output",
+      "sql": "SELECT (SELECT 1::int AS original UNION ALL SELECT 2 AS other LIMIT 1)::bigint, (SELECT (SELECT f FROM p))::numeric"
     }
   ]
 }

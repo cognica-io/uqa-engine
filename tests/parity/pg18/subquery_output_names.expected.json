@@ -528,6 +528,93 @@
       ],
       "notices": [],
       "id": "lab21"
+    },
+    {
+      "sql": "SELECT ((1::integer)::bigint), CASE WHEN true THEN 1 ELSE 2::smallint END, (CASE WHEN true THEN 1 ELSE 2 END)::numeric",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "int8",
+            "case",
+            "numeric"
+          ],
+          "type_oids": [
+            20,
+            23,
+            1700
+          ],
+          "rows": [
+            [
+              "1",
+              "1",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cast_and_case_fallback"
+    },
+    {
+      "sql": "SELECT (SELECT (SELECT 1))::bigint, CASE WHEN true THEN 1 ELSE (SELECT (SELECT 2::integer)) END, (SELECT (SELECT 1 AS named))::bigint",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "int4",
+            "named"
+          ],
+          "type_oids": [
+            20,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "1",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "scalar_column_precedes_outer_fallback"
+    },
+    {
+      "sql": "SELECT (SELECT 1::int AS original UNION ALL SELECT 2 AS other LIMIT 1)::bigint, (SELECT (SELECT f FROM p))::numeric",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "original",
+            "f"
+          ],
+          "type_oids": [
+            20,
+            1700
+          ],
+          "rows": [
+            [
+              "1",
+              "5"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "inherit_leftmost_set_output"
     }
   ]
 }

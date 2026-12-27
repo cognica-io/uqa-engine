@@ -1100,7 +1100,7 @@ Ordinary scalar SQL and PL/pgSQL, table-returning, and `SETOF` function overload
 
 Visible functions and procedures participate in the same overload ranking before the selected routine kind is validated. A procedure can therefore shadow a built-in with the same effective signature; using that selected procedure in a scalar or table-function call reports wrong object type (`42809`) and the hint `To call a procedure, use CALL.` Named arguments remain present in the diagnostic signature. An earlier explicit or implicit `pg_catalog` entry still gives the built-in precedence for the same signature.
 
-A SQL or PL/pgSQL routine uses the input collation selected for that call when evaluating collatable parameters. For example, a SQL function whose body calls `lower($1)` applies the collation of its text argument. A PL/pgSQL variable of a collatable type inherits the call's collation. A declaration such as `label text COLLATE "C"` selects the variable's own collation.
+String-form SQL routines and PL/pgSQL routines use the input collation selected for that call when evaluating collatable parameters. SQL-standard routine bodies keep the collation bound when the routine was defined. For example, a function defined with `AS 'SELECT lower($1)' LANGUAGE SQL` applies the collation of its text argument. A PL/pgSQL variable of a collatable type inherits the call's collation. A declaration such as `label text COLLATE "C"` selects the variable's own collation.
 
 ### Polymorphic and VARIADIC routines
 
