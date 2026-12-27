@@ -1,9 +1,19 @@
 name: Set up cargo-nextest
 description: Install the checksum-pinned nextest binary without compiling it
+inputs:
+  archive-file:
+    description: Absolute path to the release archive provided by the build job
+    required: false
+  export-archive:
+    description: Absolute path to retain the verified release archive for other jobs
+    required: false
 runs:
   using: composite
   steps:
     - shell: bash
+      env:
+        ARCHIVE_FILE: ${{ inputs.archive-file }}
+        EXPORT_ARCHIVE: ${{ inputs.export-archive }}
       run: |
         set -euo pipefail
         version=0.9.146
@@ -19,5 +29,6 @@ runs:
           *) echo "Unsupported nextest runner: ${RUNNER_OS}" >&2; exit 1 ;;
         esac
         archive="cargo-nextest-${version}-${platform}.tar.gz"
+        release="https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${version}/${archive}"
         bash "$GITHUB_ACTION_PATH/../../scripts/install-pinned-tool.sh" \
-          "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${version}/${archive}" "$checksum" cargo-nextest
+          "${ARCHIVE_FILE:-$release}" "$checksum" cargo-nextest "$EXPORT_ARCHIVE"
