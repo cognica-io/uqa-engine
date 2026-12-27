@@ -16,9 +16,7 @@ use crate::SQLError;
 use crate::ScalarExpr;
 use uqa_core::memory::{OwnedMap, OwnedSet, ProductionControl};
 mod memory;
-use memory::{
-    copy_ctes, copy_names, insert, insert_set, Analysis, CTEs, QueryScope, RelationColumns,
-};
+use memory::{copy_ctes, insert, insert_set, Analysis, CTEs, QueryScope, RelationColumns};
 
 use crate::catalog::{analysis::AnalysisCatalog, resolution::RelationNameResolution};
 mod outputs;
@@ -40,6 +38,11 @@ pub struct CorrelationContext<'a> {
 /// Relation descriptors already retained by the invoking query, including transition relations.
 pub trait CorrelationRelations {
     fn columns(&self, relation: &str) -> Option<&[String]>;
+
+    /// A folded CTE keeps its declaration and analyzed output instead of a row store.
+    fn deferred_reference(&self, _relation: &str) -> Option<&crate::plan::CTEPlan> {
+        None
+    }
 }
 
 pub struct DecorrelatedExistsPlan {
@@ -257,11 +260,7 @@ pub fn expression_depends_on_outer_row_with_control(
     };
     let mut ctes = CTEs::new();
     for cte in definitions.iter().filter(|cte| cte.recursive) {
-        let mut columns = RelationColumns::known(
-            copy_names(cte.columns.iter().map(String::as_str), control)?,
-            control,
-        )?;
-        columns.complete = false;
+        let columns = RelationColumns::declared(&cte.columns, control)?;
         insert(
             &mut ctes,
             control.copy_text(&cte.name)?,
@@ -374,11 +373,7 @@ fn query_references_outer_in_scope(
     let mut ctes = copy_ctes(parent_ctes, control)?;
     if plan.ctes.iter().any(|cte| cte.recursive) {
         for cte in &plan.ctes {
-            let mut columns = RelationColumns::known(
-                copy_names(cte.columns.iter().map(String::as_str), control)?,
-                control,
-            )?;
-            columns.complete = false;
+            let columns = RelationColumns::declared(&cte.columns, control)?;
             insert(
                 &mut ctes,
                 control.copy_text(&cte.name)?,

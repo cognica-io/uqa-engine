@@ -167,6 +167,46 @@ fn scalar_cardinality_error_does_not_replace_the_materialized_cache() {
 }
 
 #[test]
+fn bound_subqueries_use_the_declaring_scope_for_folded_cte_columns() {
+    let services = Services {
+        allow_metadata: true,
+        ..Services::default()
+    };
+    let mut scope = CTEScope::new();
+    let mut input = plan(
+        r#"WITH "Page.Size"(first_key) AS (SELECT 1 AS original, 2 AS n) SELECT * FROM "Page.Size""#,
+    );
+    let mut cte = input.ctes.remove(0);
+    cte.body.query_mut().unwrap().analyzed_output =
+        Some(RowSchema::new(vec!["original".into(), "n".into()]));
+    scope.insert_deferred(cte.into());
+    for (sql, correlated) in [
+        (r#"SELECT first_key, n FROM "Page.Size""#, false),
+        (r#"SELECT k, n FROM "Page.Size" p(k)"#, false),
+        (r#"SELECT original FROM "Page.Size""#, true),
+        (r#"SELECT first_key FROM "Page.Size" p(k)"#, true),
+        (
+            r#"WITH "Page.Size" AS (SELECT 3 AS local_key) SELECT local_key FROM "Page.Size""#,
+            false,
+        ),
+        (
+            r#"WITH "Page.Size" AS (SELECT 3 AS local_key) SELECT n FROM "Page.Size""#,
+            true,
+        ),
+    ] {
+        let mut query = plan(sql);
+        query.relations_bound = true;
+        assert_eq!(
+            analysis::query_depends_on_outer_row(&services.services(), &scope, &query).unwrap(),
+            correlated,
+            "{sql}"
+        );
+    }
+    assert!(scope.deferred_reference(r#""Page.Size""#).is_some());
+    assert!(scope.deferred_reference(r#"public."Page.Size""#).is_none());
+}
+
+#[test]
 fn correlation_is_cached_before_a_missing_outer_row_fails() {
     let mut services = Services {
         allow_metadata: true,

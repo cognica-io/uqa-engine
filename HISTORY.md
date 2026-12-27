@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `initcap` follows ICU dictionary word boundaries when a repetition mark precedes cased text, including in stored expressions.
 - PL/pgSQL exposes exception fields through `GET STACKED DIAGNOSTICS` and accepts object names in `RAISE ... USING`. PostgreSQL clients receive separate schema, table, column, data type and constraint fields. Foreign key action errors include the SQL statement that failed.
 - PL/pgSQL assigns diagnostic values using their declared SQL types. Prepared assignments and runtime conversions retain the selected cast and respond to changes in its function.
+- The optimizer charges pending scalar subqueries to the planning request. It also selects scan paths for subqueries in a set operation's `LIMIT` and `OFFSET` clauses. Subqueries in stored views can read folded CTEs even when a table has the same name.
 
 ## [0.8.5] - 2026-12-26
 

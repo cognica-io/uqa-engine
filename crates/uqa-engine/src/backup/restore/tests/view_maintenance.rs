@@ -60,6 +60,54 @@ fn restored_view_keeps_its_cte_definition(#[case] provider: Provider) {
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_set_limits_keep_cte_and_table_inputs_separate(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine
+                .sql(
+                    "CREATE TABLE page_size(n integer);
+                     INSERT INTO page_size VALUES (20);
+                     CREATE TABLE settings(k integer PRIMARY KEY, n integer);
+                     INSERT INTO settings VALUES (1, 2), (2, 0), (3, 4);
+                     CREATE VIEW current_page AS
+                     WITH page_size AS (SELECT n FROM settings WHERE k = 1)
+                     SELECT 1 AS id UNION ALL SELECT 2 UNION ALL SELECT n FROM settings WHERE k = 3
+                     ORDER BY 1 LIMIT (SELECT n FROM page_size)
+                     OFFSET (SELECT n FROM settings WHERE k = 2)",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "UPDATE settings SET n = 1 WHERE k = 1;
+                     DELETE FROM settings WHERE k = 2;
+                     INSERT INTO settings VALUES (2, 2)",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql("SELECT id FROM current_page ORDER BY id", &[])
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|mut row| row.remove("id").unwrap())
+                .collect::<Vec<_>>()
+        },
+    );
+    assert_eq!(initial, [Value::Int(1), Value::Int(2)]);
+    assert_eq!(changed, [Value::Int(4)]);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_view_evaluates_packed_bit_operators(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,
