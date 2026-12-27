@@ -38,8 +38,9 @@ pub trait OwnedScopedPlanVisitor {
 
 mod input;
 mod scope;
-use super::edits::BodySlot;
+use super::edits::{BodySlot, Slot};
 use crate::catalog::work::{self, Work};
+use crate::plan::retirement::construction::Storage;
 use input::Input;
 use scope::Scope;
 
@@ -127,9 +128,8 @@ async fn query<I: Input>(
         }
         match &value.root {
             RelationalPlan::QueryBlock(_) => {
-                if let Some(mut slot) = value.source_slot()? {
-                    let value = input.source(slot.take(), scope.clone(), control)?.await?;
-                    slot.restore(value);
+                if let Some(slot) = value.source_slot()? {
+                    statement_source(slot, scope.clone(), control, input).await?;
                 }
             }
             RelationalPlan::SetOp { .. } => {
@@ -160,6 +160,19 @@ async fn query<I: Input>(
     result.and(retired)
 }
 
+/// A statement starts its source in the current task. Recursive source edges are scheduled by the input.
+async fn statement_source<I: Input>(
+    mut slot: Slot<'_, MutableSourcePlan>,
+    scope: Scope,
+    control: &ProductionControl<'_>,
+    input: &mut I,
+) -> Result<(), SQLError> {
+    let mut value = Storage::new(slot.take(), input.retirement());
+    source(&mut value, scope, control, input).await?;
+    slot.restore(value.take());
+    Ok(())
+}
+
 async fn source<I: Input>(
     value: &mut MutableSourcePlan,
     scope: Scope,
@@ -186,7 +199,7 @@ async fn source<I: Input>(
             let cte = match work::reference(name, control, input.work()).await? {
                 Some(reference) if reference.schema.is_none() => {
                     let local = work::decoded_name(reference.name, control, input.work()).await?;
-                    input.visible(&scope, &local, control).await?
+                    input.visible(&scope, local, control).await?
                 }
                 _ => false,
             };
@@ -292,9 +305,8 @@ async fn command<I: Input>(
             )
             .await?;
         }
-        if let Some(mut slot) = value.source_slot() {
-            let value = input.source(slot.take(), scope.clone(), control)?.await?;
-            slot.restore(value);
+        if let Some(slot) = value.source_slot() {
+            statement_source(slot, scope.clone(), control, input).await?;
         }
         if matches!(&**value, CommandPlan::Insert(insert) if insert.source.is_some()) {
             command_query(
@@ -322,3 +334,6 @@ async fn command<I: Input>(
     let retired = scope.retire(control, input.work()).await;
     result.and(retired)
 }
+
+#[cfg(test)]
+mod tests;

@@ -6,16 +6,17 @@
 
 //! Stored names schedule the shared scoped traversal while detached children keep their original retirement owner.
 
+use super::super::{command, query, source};
 use super::{
-    command, query, source, Future, Input, MutableCommandPlan, MutableQueryPlan, MutableSourcePlan,
-    ProductionControl, Result, Scope,
+    Future, Input, MutableCommandPlan, MutableQueryPlan, MutableSourcePlan, ProductionControl,
+    Result, Scope,
 };
 use crate::{
     binding::view_dependencies::owned::fields,
     catalog::work::Work as CatalogWork,
-    construction::{self, Read, Work},
+    construction::{self, Caller, Read, Work},
     plan::{
-        retirement::construction::{Context, Prefix},
+        retirement::construction::{Context, Prefix, Storage},
         MutableExecutablePlan, SourcePlan,
     },
 };
@@ -26,17 +27,31 @@ use uqa_core::{
 
 use fields::StoredRelationResolver as Resolver;
 
-struct Native<'a> {
+mod visitor;
+pub(super) use visitor::on_caller;
+use visitor::{Hooks, Visit};
+
+struct State<'a> {
     work: Work<'a>,
-    retirement: Context,
-    resolve: &'a Resolver<'a>,
+    retirement: Option<Context>,
     temporary: bool,
 }
 
-enum Task {
-    Query(Prefix<MutableQueryPlan>),
-    Command(Prefix<MutableCommandPlan>),
-    Source(Prefix<MutableSourcePlan>),
+#[derive(Clone, Copy)]
+enum Operations<'a> {
+    Stored(&'a Resolver<'a>),
+    Visitor(&'a Caller<Visit>),
+}
+
+struct Native<'a> {
+    state: State<'a>,
+    hooks: Operations<'a>,
+}
+
+pub(super) enum Task {
+    Query(Storage<MutableQueryPlan>),
+    Command(Storage<MutableCommandPlan>),
+    Source(Storage<MutableSourcePlan>),
 }
 
 fn run<'a>(
@@ -44,7 +59,7 @@ fn run<'a>(
     scope: Scope,
     owner: OwnedProductionControl,
     work: Work<'a>,
-    resolve: &'a Resolver<'a>,
+    hooks: Operations<'a>,
 ) -> Result<Read<'a, Result<(Task, bool)>>> {
     let admission = owner.clone();
     Ok(Read::new(admission.control(), async move {
@@ -53,12 +68,14 @@ fn run<'a>(
             Task::Command(value) => value.context(),
             Task::Source(value) => value.context(),
         }
-        .clone();
+        .cloned();
         let mut input = Native {
-            work,
-            retirement,
-            resolve,
-            temporary: false,
+            state: State {
+                work,
+                retirement,
+                temporary: false,
+            },
+            hooks,
         };
         let control = owner.control();
         match &mut task {
@@ -67,7 +84,7 @@ fn run<'a>(
             Task::Source(value) => source(value, scope, &control, &mut input).await?,
         }
         control.check()?;
-        Ok((task, input.temporary))
+        Ok((task, input.state.temporary))
     })?)
 }
 
@@ -79,11 +96,11 @@ impl<'a> Native<'a> {
         control: &ProductionControl<'_>,
     ) -> Result<Read<'a, Result<(Task, bool)>>> {
         let owner = control.capture();
-        let mut work = self.work.clone();
-        let resolve = self.resolve;
+        let mut work = self.state.work.clone();
+        let hooks = self.hooks;
         Ok(Read::new(*control, async move {
             let output = work
-                .submit(move |work| async move { run(task, scope, owner, work, resolve)?.await })?;
+                .submit(move |work| async move { run(task, scope, owner, work, hooks)?.await })?;
             construction::receive(output).await
         })?)
     }
@@ -91,8 +108,11 @@ impl<'a> Native<'a> {
 
 impl<'a> Input for Native<'a> {
     type Work = Work<'a>;
+    fn retirement(&self) -> Option<&Context> {
+        self.state.retirement.as_ref()
+    }
     fn work(&mut self) -> &mut Self::Work {
-        &mut self.work
+        &mut self.state.work
     }
     fn query(
         &mut self,
@@ -100,13 +120,13 @@ impl<'a> Input for Native<'a> {
         scope: Scope,
         control: &ProductionControl<'_>,
     ) -> Result<impl Future<Output = Result<MutableQueryPlan>> + Send> {
-        let task = Task::Query(self.retirement.retain(value));
+        let task = Task::Query(Storage::new(value, self.state.retirement.as_ref()));
         let child = self.child(task, scope, control)?;
         Ok(async move {
             let (Task::Query(value), temporary) = child.await? else {
                 unreachable!("query binding")
             };
-            self.temporary |= temporary;
+            self.state.temporary |= temporary;
             Ok(value.take())
         })
     }
@@ -116,13 +136,13 @@ impl<'a> Input for Native<'a> {
         scope: Scope,
         control: &ProductionControl<'_>,
     ) -> Result<impl Future<Output = Result<MutableCommandPlan>> + Send> {
-        let task = Task::Command(self.retirement.retain(value));
+        let task = Task::Command(Storage::new(value, self.state.retirement.as_ref()));
         let child = self.child(task, scope, control)?;
         Ok(async move {
             let (Task::Command(value), temporary) = child.await? else {
                 unreachable!("command binding")
             };
-            self.temporary |= temporary;
+            self.state.temporary |= temporary;
             Ok(value.take())
         })
     }
@@ -132,13 +152,13 @@ impl<'a> Input for Native<'a> {
         scope: Scope,
         control: &ProductionControl<'_>,
     ) -> Result<impl Future<Output = Result<MutableSourcePlan>> + Send> {
-        let task = Task::Source(self.retirement.retain(value));
+        let task = Task::Source(Storage::new(value, self.state.retirement.as_ref()));
         let child = self.child(task, scope, control)?;
         Ok(async move {
             let (Task::Source(value), temporary) = child.await? else {
                 unreachable!("source binding")
             };
-            self.temporary |= temporary;
+            self.state.temporary |= temporary;
             Ok(value.take())
         })
     }
@@ -149,8 +169,14 @@ impl<'a> Input for Native<'a> {
         control: &ProductionControl<'_>,
     ) -> Result<impl Future<Output = Result<bool>> + Send> {
         Ok(async move {
-            fields::source(value, control, &mut Fields { input: self, scope }).await?;
-            Ok(!matches!(&**value, SourcePlan::Table { .. }))
+            match self.hooks {
+                Operations::Stored(resolve) => {
+                    resolve.source(&mut self.state, value, scope, control).await
+                }
+                Operations::Visitor(visitor) => {
+                    visitor.source(&mut self.state, value, scope, control).await
+                }
+            }
         })
     }
     fn command_enter(
@@ -160,8 +186,18 @@ impl<'a> Input for Native<'a> {
         control: &ProductionControl<'_>,
     ) -> Result<impl Future<Output = Result<bool>> + Send> {
         Ok(async move {
-            fields::command(value, control, &mut Fields { input: self, scope }).await?;
-            Ok(true)
+            match self.hooks {
+                Operations::Stored(resolve) => {
+                    resolve
+                        .command(&mut self.state, value, scope, control)
+                        .await
+                }
+                Operations::Visitor(visitor) => {
+                    visitor
+                        .command(&mut self.state, value, scope, control)
+                        .await
+                }
+            }
         })
     }
     fn query_complete(
@@ -169,48 +205,35 @@ impl<'a> Input for Native<'a> {
         value: &mut MutableQueryPlan,
         control: &ProductionControl<'_>,
     ) -> Result<impl Future<Output = Result<()>> + Send> {
-        Ok(std::future::ready(
-            value.set_relations_bound_in_place(true, control),
-        ))
+        Ok(async move {
+            match self.hooks {
+                Operations::Stored(resolve) => {
+                    resolve.complete(&mut self.state, value, control).await
+                }
+                Operations::Visitor(visitor) => {
+                    visitor.complete(&mut self.state, value, control).await
+                }
+            }
+        })
     }
     async fn visible(
         &mut self,
         scope: &Scope,
-        name: &str,
+        name: Produced<String>,
         control: &ProductionControl<'_>,
     ) -> Result<bool> {
-        scope.contains(name, control, &mut self.work).await
+        match self.hooks {
+            Operations::Stored(resolve) => {
+                resolve.visible(&mut self.state, scope, name, control).await
+            }
+            Operations::Visitor(visitor) => {
+                visitor.visible(&mut self.state, scope, name, control).await
+            }
+        }
     }
 }
 
-struct Fields<'a, 'r> {
-    input: &'a mut Native<'r>,
-    scope: &'a Scope,
-}
-impl<'r> fields::Input for Fields<'_, 'r> {
-    type Work = Work<'r>;
-    fn work(&mut self) -> &mut Self::Work {
-        &mut self.input.work
-    }
-    async fn visible(&mut self, name: &str, control: &ProductionControl<'_>) -> Result<bool> {
-        self.scope
-            .contains(name, control, &mut self.input.work)
-            .await
-    }
-    async fn resolve(
-        &mut self,
-        name: &str,
-        descendants: bool,
-        control: &ProductionControl<'_>,
-    ) -> Result<Produced<String>> {
-        control.check()?;
-        CatalogWork::checkpoint(&mut self.input.work).await?;
-        control.check()?;
-        let (name, temporary) = (self.input.resolve)(name, descendants, control)?;
-        self.input.temporary |= temporary;
-        Ok(name)
-    }
-}
+mod stored;
 
 impl Prefix<MutableExecutablePlan> {
     pub(in crate::plan) async fn bind_relation_names_from_input(
@@ -224,12 +247,23 @@ impl Prefix<MutableExecutablePlan> {
         let mut driver = construction::Driver::new(*control)?;
         let context = self.context().clone();
         let task = match self.take() {
-            MutableExecutablePlan::Query(value) => Task::Query(context.retain(value)),
-            MutableExecutablePlan::Command(value) => Task::Command(context.retain(value)),
+            MutableExecutablePlan::Query(value) => {
+                Task::Query(Storage::Retained(context.retain(value)))
+            }
+            MutableExecutablePlan::Command(value) => {
+                Task::Command(Storage::Retained(context.retain(value)))
+            }
         };
         let owner = control.capture();
         let output = driver.work().submit(move |work| async move {
-            run(task, Scope::root(), owner, work, resolve)?.await
+            run(
+                task,
+                Scope::root(),
+                owner,
+                work,
+                Operations::Stored(resolve),
+            )?
+            .await
         })?;
         while driver.advance().await? {
             input.checkpoint().await?;
@@ -240,6 +274,9 @@ impl Prefix<MutableExecutablePlan> {
             Task::Query(value) => value.map(MutableExecutablePlan::Query),
             Task::Command(value) => value.map(MutableExecutablePlan::Command),
             Task::Source(_) => unreachable!("executable binding root"),
+        };
+        let Storage::Retained(plan) = plan else {
+            unreachable!("stored binding retains the original plan owner")
         };
         Ok((plan, temporary))
     }

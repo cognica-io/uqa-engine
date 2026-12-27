@@ -9,7 +9,7 @@
 //! on the caller's thread in the same order as the shared classifier's calls.
 
 use super::{AggregateClassifier, Prefix, ProductionControl, QueryBlockPlan, Result, Work};
-use std::sync::Mutex;
+use crate::construction::Caller;
 
 type Block = Prefix<Box<QueryBlockPlan>>;
 
@@ -19,16 +19,7 @@ pub(super) enum AggregateInput<'a> {
     Caller(&'a LocalClassification),
 }
 
-#[derive(Default)]
-pub(super) struct LocalClassification(Mutex<Exchange>);
-
-#[derive(Default)]
-enum Exchange {
-    #[default]
-    Empty,
-    Requested(Block),
-    Classified(Block),
-}
+pub(super) type LocalClassification = Caller<Block>;
 
 impl LocalClassification {
     pub(super) fn classify_pending(
@@ -36,23 +27,10 @@ impl LocalClassification {
         aggregates: &dyn AggregateClassifier,
         control: &ProductionControl<'_>,
     ) -> Result<()> {
-        let mut exchange = self.0.lock().expect("private aggregate classification");
-        if let Exchange::Requested(mut block) = exchange.take_request() {
-            drop(exchange);
+        self.service(|block| {
             block.compute = block.compute_kind_with_control(aggregates, control)?;
-            *self.0.lock().expect("private aggregate classification") = Exchange::Classified(block);
-        }
-        Ok(())
-    }
-}
-
-impl Exchange {
-    fn take_request(&mut self) -> Self {
-        if matches!(self, Self::Requested(_)) {
-            std::mem::take(self)
-        } else {
-            Self::Empty
-        }
+            Ok(())
+        })
     }
 }
 
@@ -74,17 +52,7 @@ impl AggregateInput<'_> {
                     .await?;
                 Ok(block)
             }
-            Self::Caller(local) => {
-                *local.0.lock().expect("private aggregate classification") =
-                    Exchange::Requested(block);
-                work.checkpoint().await;
-                let result =
-                    std::mem::take(&mut *local.0.lock().expect("private aggregate classification"));
-                let Exchange::Classified(block) = result else {
-                    unreachable!("query resumes after its block has been classified")
-                };
-                Ok(block)
-            }
+            Self::Caller(local) => Ok(local.request(block, work).await),
         }
     }
 }
