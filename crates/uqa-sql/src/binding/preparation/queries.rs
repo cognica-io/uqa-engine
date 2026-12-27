@@ -26,6 +26,12 @@ thread_local! {
     pub(crate) static BLOCK_ANALYSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+/// The schema already selected for this occurrence, or the child that still needs analysis.
+pub(super) enum ScalarQueryInput<'q> {
+    Bound(RowSchema),
+    Query(&'q QueryPlan),
+}
+
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     pub(super) fn scalar_query_schema(
         &mut self,
@@ -43,15 +49,41 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         subqueries: &[QueryPlan],
         work: &mut W,
     ) -> Result<RowSchema, SQLError> {
+        match self.scalar_query_input(index, input, subqueries)? {
+            ScalarQueryInput::Bound(schema) => Ok(schema),
+            ScalarQueryInput::Query(query) => self.analyze_scalar_query(query, input, work).await,
+        }
+    }
+
+    pub(super) fn scalar_query_input<'q>(
+        &self,
+        index: usize,
+        input: &RowSchema,
+        subqueries: &'q [QueryPlan],
+    ) -> Result<ScalarQueryInput<'q>, SQLError> {
         if let Some(schema) = self
             .bound_condition_queries
             .and_then(|queries| queries.get(index, input, subqueries))
         {
-            return Ok(schema.clone());
+            return Ok(ScalarQueryInput::Bound(schema.clone()));
         }
         let query = subqueries
             .get(index)
             .ok_or_else(|| error("XX000", "scalar subquery slot is outside its plan".into()))?;
+        if let Some((completed, schema)) = &self.parameters.completed_scalar_input {
+            if *completed == super::ownership::AnalysisIdentity::from(query) {
+                return Ok(ScalarQueryInput::Bound(schema.clone()));
+            }
+        }
+        Ok(ScalarQueryInput::Query(query))
+    }
+
+    pub(super) async fn analyze_scalar_query<W: Work + Send>(
+        &mut self,
+        query: &QueryPlan,
+        input: &RowSchema,
+        work: &mut W,
+    ) -> Result<RowSchema, SQLError> {
         crate::catalog::work::nested!(
             W::MAY_SUSPEND,
             self.scope.control(),
@@ -73,11 +105,6 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         outer: Option<&RowSchema>,
         work: &mut W,
     ) -> Result<RowSchema, SQLError> {
-        if let Some((completed, schema)) = &self.parameters.completed_scalar_input {
-            if *completed == super::ownership::AnalysisIdentity::from(plan) {
-                return Ok(schema.clone());
-            }
-        }
         if plan.forwarded_scalar_input().is_some() {
             return self.scalar_return_schema(plan, outer, work).await;
         }

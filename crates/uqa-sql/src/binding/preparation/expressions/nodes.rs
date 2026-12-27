@@ -15,6 +15,16 @@ use super::{
 };
 
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
+    pub(super) fn scalar_subquery_result(
+        &mut self,
+        expression: &ScalarExpr,
+        schema: &RowSchema,
+    ) -> Result<ExpressionType, SQLError> {
+        let label = crate::semantics::scalar_subquery_target(schema.columns())?;
+        self.parameters.retain_subquery_label(expression, label)?;
+        self.subquery_output_expression(schema, 0)
+    }
+
     pub(super) fn subquery_output_expression(
         &self,
         schema: &RowSchema,
