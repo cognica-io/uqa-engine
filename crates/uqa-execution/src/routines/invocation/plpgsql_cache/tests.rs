@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 use super::*;
-use uqa_core::memory::ProductionControl;
+use uqa_core::memory::{OwnedMap, ProductionControl};
 use uqa_sql::ast::Statement;
 use uqa_sql::routines::RoutineBody;
 fn routine() -> SQLUserFunction {
