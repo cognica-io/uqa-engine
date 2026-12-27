@@ -348,7 +348,7 @@ fn array_subquery_collection_admits_each_row_and_releases_on_error_or_cancellati
         Value::Null,
         Value::Str("two".into()),
     ])
-    .into_array(None, &control)
+    .into_array(None, None, &control)
     .unwrap();
     assert_eq!(array.reserved_bytes(), budget.used());
     assert!(budget.used() > 0);
@@ -366,7 +366,7 @@ fn array_subquery_collection_admits_each_row_and_releases_on_error_or_cancellati
     drop(array);
     assert_eq!(budget.used(), 0);
     let error = result(vec![Value::Null, Value::Str("x".repeat(16384))])
-        .into_array(None, &control)
+        .into_array(None, None, &control)
         .unwrap_err();
     assert_eq!(error.sqlstate(), Some("53200"));
     assert_eq!(budget.used(), 0);
@@ -374,7 +374,10 @@ fn array_subquery_collection_admits_each_row_and_releases_on_error_or_cancellati
     let mut input = result(vec![Value::Str("one".into()), Value::Null]);
     input.rows = Box::new(input.rows.inspect(move |_| cancellation.cancel()));
     assert_eq!(
-        input.into_array(None, &control).unwrap_err().sqlstate(),
+        input
+            .into_array(None, None, &control)
+            .unwrap_err()
+            .sqlstate(),
         Some("57014")
     );
     assert_eq!(budget.used(), 0);

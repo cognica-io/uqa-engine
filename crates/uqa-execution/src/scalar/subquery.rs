@@ -48,6 +48,12 @@ pub enum RowSubqueryTest<'a> {
 
 /// Runtime callback for query children referenced by [`SubqueryId`]. The planner owns the actual query-plan arena; execution only needs this stable slot interface.
 pub trait ScalarSubqueryRunner {
+    /// The analyzed result descriptor is available before the first row, even
+    /// when a correlated invocation produces no rows.
+    fn output_schema(&self, _subquery: SubqueryId) -> Option<&RowSchema> {
+        None
+    }
+
     fn subquery_contains_selected(
         &self,
         subquery: SubqueryId,
@@ -254,6 +260,7 @@ impl SubqueryResult {
 
     pub(super) fn into_array(
         self,
+        output: Option<&RowSchema>,
         catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<uqa_core::memory::Produced<Value>, SQLError> {
@@ -265,7 +272,9 @@ impl SubqueryResult {
         let mut shape = ArrayInputShape::default();
         control.check()?;
         let first = rows.next().transpose()?;
-        let ty = first.as_ref().and_then(|row| row.schema.column_type(0));
+        let ty = output
+            .or_else(|| first.as_ref().map(|row| &row.schema))
+            .and_then(|schema| schema.column_type(0));
         let mut push = |row: &OwnedPhysicalRow| -> Result<(), SQLError> {
             let value = row
                 .positional_column(0)

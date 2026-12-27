@@ -9,6 +9,41 @@
 use super::*;
 
 #[test]
+fn array_subquery_item_identity_is_independent_of_row_count() {
+    let db = engine();
+    for (expression, element) in [
+        ("1", "integer"),
+        ("'a'::text", "text"),
+        ("ARRAY[1]", "integer"),
+    ] {
+        let typed = scalar(&db, &format!("SELECT ARRAY[]::{element}[]"));
+        let expected = typed.array_view().unwrap().element_type_oid().unwrap();
+        let rows = db
+            .sql(
+                &format!(
+                    "SELECT ARRAY(SELECT {expression} WHERE FALSE) AS empty_items,
+                            ARRAY(SELECT {expression} WHERE t.keep) AS correlated
+                       FROM (VALUES (true), (false), (true)) t(keep)"
+                ),
+                &[],
+            )
+            .unwrap()
+            .rows;
+        assert_eq!(rows.len(), 3);
+        for row in &rows {
+            for field in ["empty_items", "correlated"] {
+                let array = row[field].array_view().unwrap();
+                assert_eq!(
+                    array.element_type_oid(),
+                    Some(expected),
+                    "{expression} {field}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn array_literal_diagnostics_match_postgresql() {
     crate::pg18_oracle::verify(
         &engine(),
