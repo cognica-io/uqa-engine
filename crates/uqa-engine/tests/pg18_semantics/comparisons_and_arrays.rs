@@ -469,6 +469,7 @@ fn array_expressions_match_postgresql_across_reopen(
         include_str!("../../../../tests/parity/pg18/array_attribute_bounds.expected.json"),
         include_str!("../../../../tests/parity/pg18/array_column_declarations.expected.json"),
         include_str!("../../../../tests/parity/pg18/array_dropped_columns.expected.json"),
+        include_str!("../../../../tests/parity/pg18/quantified_array_operators.expected.json"),
         include_str!("../../../../tests/parity/pg18/quantified_array_subqueries.expected.json"),
         include_str!("../../../../tests/parity/pg18/quantified_array_namespaces.expected.json"),
         include_str!("../../../../tests/parity/pg18/quantified_array_signatures.expected.json"),

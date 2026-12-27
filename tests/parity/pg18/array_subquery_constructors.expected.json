@@ -26,6 +26,36 @@
       "id": "version"
     },
     {
+      "sql": "SELECT (SELECT 1 AS scalar_name), ARRAY(SELECT 2 AS inside_name), (SELECT ARRAY(SELECT 3 AS inner_label) AS outer_name)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "scalar_name",
+            "array",
+            "outer_name"
+          ],
+          "type_oids": [
+            23,
+            1007,
+            1007
+          ],
+          "rows": [
+            [
+              "1",
+              "{2}",
+              "{3}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "result_names"
+    },
+    {
       "sql": "SELECT ARRAY(SELECT x FROM (VALUES (2), (1)) v(x) ORDER BY x)",
       "command_tags": [
         "SELECT 1"

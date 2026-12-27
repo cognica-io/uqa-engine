@@ -5,6 +5,10 @@
       "sql": "SELECT version()"
     },
     {
+      "id": "result_names",
+      "sql": "SELECT (SELECT 1 AS scalar_name), ARRAY(SELECT 2 AS inside_name), (SELECT ARRAY(SELECT 3 AS inner_label) AS outer_name)"
+    },
+    {
       "id": "order",
       "sql": "SELECT ARRAY(SELECT x FROM (VALUES (2), (1)) v(x) ORDER BY x)"
     },
