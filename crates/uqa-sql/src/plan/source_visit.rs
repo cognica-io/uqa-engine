@@ -7,8 +7,8 @@
 //! Borrowed source traversal includes nested queries, CTEs and command inputs.
 
 use super::{
-    command_children::CommandInputs, CTEPlan, CTEPlanBody, CommandPlan, QueryPlan, RelationalPlan,
-    SourcePlan, UnifiedPlan,
+    command_children::CommandInputs, CTEPlan, CommandPlan, QueryPlan, RelationalPlan, SourcePlan,
+    UnifiedPlan,
 };
 use crate::ir::observation::Decision;
 
@@ -193,48 +193,6 @@ fn push_queries<'a>(pending: &mut Pending<'a>, queries: &'a [QueryPlan]) {
 
 impl UnifiedPlan {
     pub fn visit_sources_mut(&mut self, visit: &mut dyn FnMut(&mut SourcePlan)) {
-        match self {
-            Self::Query(query) => query.visit_sources_mut(visit),
-            Self::Command(command) => visit_command_mut(command, visit),
-        }
-    }
-}
-
-pub(super) fn visit_command_mut(command: &mut CommandPlan, visit: &mut dyn FnMut(&mut SourcePlan)) {
-    match command {
-        CommandPlan::CreateView { query, .. }
-        | CommandPlan::CreateTableAs { query, .. }
-        | CommandPlan::CreateMaterializedView { query, .. }
-        | CommandPlan::DeclareCursor { query, .. } => {
-            query.visit_sources_mut(visit);
-            return;
-        }
-        CommandPlan::Explain { body, .. } | CommandPlan::Prepare { body, .. } => {
-            body.visit_sources_mut(visit);
-            return;
-        }
-        CommandPlan::Execute { params, .. } | CommandPlan::Call { args: params, .. } => {
-            for input in params {
-                for query in &mut input.subqueries {
-                    query.visit_sources_mut(visit);
-                }
-            }
-            return;
-        }
-        _ => {}
-    }
-    if let Some(ctes) = command.ctes_mut() {
-        for cte in ctes {
-            match &mut cte.body {
-                CTEPlanBody::Query(query) => query.visit_sources_mut(visit),
-                CTEPlanBody::Command(command) => visit_command_mut(command, visit),
-            }
-        }
-    }
-    for query in command.query_inputs_mut() {
-        query.visit_sources_mut(visit);
-    }
-    if let Some(source) = command.source_input_mut() {
-        super::rewrite::visit_source(source, visit);
+        super::query_visit::PlanMut::Executable(self).sources(visit);
     }
 }

@@ -50,7 +50,7 @@ fn source_visitation_preserves_order_and_can_prune_a_command() {
 
 #[test]
 fn single_source_path_visits_the_table_without_allocating() {
-    let plan = one("SELECT (SELECT id FROM account)");
+    let mut plan = one("SELECT (SELECT id FROM account)");
     let mut visited = false;
     let allocation = allocation_counter::measure(|| {
         plan.visit_sources(&mut |source| {
@@ -59,6 +59,66 @@ fn single_source_path_visits_the_table_without_allocating() {
     });
     assert!(visited);
     assert_eq!(allocation.count_total, 0);
+    visited = false;
+    let allocation = allocation_counter::measure(|| {
+        plan.visit_sources_mut(&mut |source| {
+            visited |= matches!(source, SourcePlan::Table { name, .. } if name == "account");
+        });
+    });
+    assert!(visited);
+    assert_eq!(allocation.count_total, 0);
+}
+
+#[test]
+fn mutable_visitors_follow_source_replacement_and_respect_executable_table_ownership() {
+    let mut plan = one("SELECT * FROM before_rewrite JOIN sibling ON true");
+    let UnifiedPlan::Query(mut rewritten) =
+        one("SELECT * FROM (SELECT * FROM base_table) AS rewritten")
+    else {
+        unreachable!()
+    };
+    let RelationalPlan::QueryBlock(block) = &mut rewritten.root else {
+        unreachable!()
+    };
+    let mut replacement = block.from.take();
+    let UnifiedPlan::Query(executable) = one("SELECT 1 FROM prepared_input") else {
+        unreachable!()
+    };
+    let mut executable = Some(executable);
+    let mut names = Vec::new();
+    plan.visit_sources_mut(&mut |source| {
+        if let SourcePlan::Table {
+            name,
+            executable_query,
+            ..
+        } = source
+        {
+            names.push(name.clone());
+            match name.as_str() {
+                "before_rewrite" => *source = replacement.take().unwrap(),
+                "base_table" => *executable_query = executable.take(),
+                _ => (),
+            }
+        }
+    });
+    assert_eq!(names, ["before_rewrite", "base_table", "sibling"]);
+    assert!(replacement.is_none() && executable.is_none());
+
+    let mut roots = 0;
+    plan.visit_query_roots_mut(&mut |_| roots += 1);
+    assert_eq!(roots, 1);
+    let mut visited = 0;
+    let error = plan.try_visit_queries_mut(&mut |query| {
+        visited += 1;
+        if let RelationalPlan::QueryBlock(block) = &query.root {
+            if matches!(&block.from, Some(SourcePlan::Table { name, .. }) if name == "prepared_input") {
+                return Err("reached the prepared query");
+            }
+        }
+        Ok(())
+    });
+    assert_eq!(error, Err("reached the prepared query"));
+    assert_eq!(visited, 3);
 }
 
 #[test]

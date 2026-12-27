@@ -6,7 +6,7 @@
 
 //! Command metadata preserves RETURNING, CTE, query-arena and source order in the shared borrowed work list.
 
-use super::{field, fields, present, push, Elements, Memory, Node, Result, Tasks};
+use super::{field, fields, present, push, Elements, Memory, Node, Result, Schedule};
 use crate::plan::{CTEPlan, CommandPlan, ProjectionPlan, QueryPlan, SourcePlan};
 
 enum Input<'a> {
@@ -14,13 +14,13 @@ enum Input<'a> {
     Source(&'a mut SourcePlan),
 }
 
-pub(super) fn push_command<'a>(
-    tasks: &mut Tasks<'a>,
+pub(super) fn push_command<'a, S: Schedule<'a>>(
+    tasks: &mut S,
     command: &'a mut CommandPlan,
     memory: Memory<'a>,
     cte_command: bool,
     mark_relations: bool,
-) -> Result<()> {
+) -> Result<(), S::Error> {
     if mark_relations {
         if cte_command {
             command.mark_stored_cte_target_bound();
@@ -106,15 +106,15 @@ pub(super) fn push_command<'a>(
     Ok(())
 }
 
-fn mutation<'a>(
-    tasks: &mut Tasks<'a>,
+fn mutation<'a, S: Schedule<'a>>(
+    tasks: &mut S,
     returning: &'a mut [ProjectionPlan],
     ctes: &'a mut [CTEPlan],
     subqueries: &'a mut [QueryPlan],
     input: Option<Input<'a>>,
     memory: Memory<'a>,
     cte_command: bool,
-) -> Result<()> {
+) -> Result<(), S::Error> {
     let [projections, cte_memory, source, queries] =
         fields(memory, ["returning", "ctes", "source", "subqueries"]);
     let arena = Node::Queries(Elements::new(subqueries, present(queries)));
