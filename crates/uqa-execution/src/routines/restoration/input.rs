@@ -384,7 +384,8 @@ impl Bodies {
                     )?;
                     return Ok(Stage::Statement(self, lowering));
                 }
-                BindingStep::Complete(bound) => {
+                BindingStep::Complete(complete) => {
+                    let bound = complete.into_bound();
                     let (input, _state_lease) = input.into_parts();
                     self.definitions
                         .prepare_retirement(&input.definition)
