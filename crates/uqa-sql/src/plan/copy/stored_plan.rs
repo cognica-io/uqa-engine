@@ -32,7 +32,7 @@ pub(super) fn project<T: Field + Inline>(
 ) -> CaptureResult<T> {
     let control = copying.control;
     control.check()?;
-    if Window::new().field(source) {
+    if Window::synchronous().field(source) {
         return source.project(copying);
     }
     let mut driver = construction::Driver::new(control)?;

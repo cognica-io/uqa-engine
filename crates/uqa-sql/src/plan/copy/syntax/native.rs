@@ -199,6 +199,10 @@ impl Field for ast::RetainedInputLiteral {
 }
 
 impl Field for crate::ScalarExpr {
+    fn fits(&self, window: &mut Window) -> bool {
+        window.iterative_field()
+    }
+
     async fn copy_from<'s>(&'s self, input: &mut Input<'s>) -> Result<Self> {
         if matches!(
             self,

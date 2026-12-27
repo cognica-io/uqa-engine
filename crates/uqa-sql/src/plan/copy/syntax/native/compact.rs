@@ -13,6 +13,7 @@ pub(crate) struct Window {
     depth: usize,
     maximum_depth: usize,
     bytes: usize,
+    synchronous: bool,
 }
 
 impl Window {
@@ -24,7 +25,20 @@ impl Window {
             depth: 0,
             maximum_depth: 0,
             bytes: ProductionString::CHUNK_BYTES,
+            synchronous: false,
         }
+    }
+
+    pub(crate) const fn synchronous() -> Self {
+        Self {
+            synchronous: true,
+            ..Self::new()
+        }
+    }
+
+    /// An independently iterative field checks its own budget and cancellation. A resumable reader still schedules its internal steps.
+    pub(super) fn iterative_field(&mut self) -> bool {
+        self.synchronous && self.slots(1)
     }
 
     pub(crate) fn field<T: super::Field>(&mut self, value: &T) -> bool {
