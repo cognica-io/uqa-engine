@@ -69,12 +69,13 @@ impl MutableCommandPlan {
 }
 
 impl Prefix<MutableQueryPlan> {
-    pub(in crate::plan) fn normalize_window_definitions(
+    /// A query constructor receives completed, normalized child queries.
+    pub(in crate::plan) fn normalize_local_window_definitions(
         mut self,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
         let mut input = input::Immediate::new(Some(self.context().clone()));
-        crate::catalog::work::inline(query(&mut self, control, &mut input))?;
+        crate::catalog::work::inline(query_fields(&mut self, control, &mut input))?;
         control.check()?;
         Ok(self)
     }

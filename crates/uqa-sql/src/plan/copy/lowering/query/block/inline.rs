@@ -112,15 +112,10 @@ impl<'s, 'c> super::super::construct::Input<'s, 'c> for Inline<'_, '_> {
         source: super::super::construct::Source<'s>,
         copying: &mut Copying<'c>,
     ) -> impl Future<Output = Result<Prefix<QueryPlan>>> + Send {
-        use super::super::construct::Source;
         ready(
-            match source {
-                Source::Select(statement) => copying.lower_nested_query(statement, self.aggregates),
-                Source::Values(_) | Source::Block(_) => copying.field("query", |copying| {
-                    copying.lower_query_source(source, self.aggregates)
-                }),
-            }
-            .map(|query| copying.retain_plan(query)),
+            copying
+                .lower_nested_query_source(source, self.aggregates)
+                .map(|query| copying.retain_plan(query)),
         )
     }
 }

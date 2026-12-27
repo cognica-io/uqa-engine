@@ -55,6 +55,14 @@ impl<I: Input> roots::Input for Fields<'_, I> {
         memory: Option<&mut Option<ScalarMemory>>,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
+        // Only a window call can acquire a canonical specification. Leave other
+        // scalar trees and their original allocation owners in place.
+        if !expression
+            .contains_window_with_work(control, self.input.work())
+            .await?
+        {
+            return Ok(());
+        }
         let mut slot = Slot::<OwnedScalarExpr>::new(expression, memory);
         let value = self
             .input

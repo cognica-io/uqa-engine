@@ -142,7 +142,7 @@ fn lower_query(
     let memory = copying.into_rewrite_memory();
     query
         .map(|query| MutableQueryPlan::from_rewrite_parts(query, Some(memory)))
-        .normalize_window_definitions(control)
+        .normalize_local_window_definitions(control)
         .map(Prefix::take)
 }
 
@@ -256,10 +256,18 @@ impl<'c> Copying<'c> {
         statement: &SelectStmt,
         aggregates: &dyn AggregateClassifier,
     ) -> Result<QueryPlan> {
+        self.lower_nested_query_source(query::construct::Source::Select(statement), aggregates)
+    }
+
+    fn lower_nested_query_source(
+        &mut self,
+        source: query::construct::Source<'_>,
+        aggregates: &dyn AggregateClassifier,
+    ) -> Result<QueryPlan> {
         let mut child = Self::for_rewrite(self.control).expect("admitted nested query");
         child.parameters = self.parameters;
         child.plan_retirement.clone_from(&self.plan_retirement);
-        let query = input::lower_query_on_caller(statement, child, aggregates)?;
+        let query = input::lower_query_on_caller(source, child, aggregates)?;
         self.take_query(query)
     }
 

@@ -62,24 +62,31 @@ fn native_statement_entry_preserves_nested_window_error_before_later_catalog_fai
     let mut child = blocks::query("SELECT row_number() OVER w WINDOW w AS (ORDER BY 1)");
     child.windows.clear();
     let mut parent = blocks::query("SELECT 1, reject_function()");
-    parent.projections[0].expr = Expr::ScalarSubquery(Box::new(child));
-    let source = Arc::new(Statement::Select(Box::new(parent)));
+    parent.projections[0].expr = Expr::ScalarSubquery(Box::new(child.clone()));
+    let mut set = blocks::query("SELECT 1 UNION ALL SELECT reject_function()")
+        .set_op
+        .unwrap();
+    set.left = None;
+    child.set_op = Some(set);
     let native = MemoryBudget::new(32 << 20);
     let work = MemoryBudget::new(1 << 20);
     let token = CancellationToken::new();
     let control = ProductionControl::new(&native, &token, &token);
-    let expected =
-        UnifiedPlan::lower_borrowed_for_rewrite(&source, &Aggregates, &control).unwrap_err();
-    assert!(expected.to_string().contains("window"), "{expected}");
-    let actual = input(source, &native, &work, &token, &token, false)
-        .read(&mut std::io::empty())
-        .unwrap_err();
-    assert_eq!(
-        (actual.sqlstate(), actual.to_string()),
-        (expected.sqlstate(), expected.to_string())
-    );
-    drop((actual, expected));
-    assert_eq!((native.used(), work.used()), (0, 0));
+    for query in [parent, child] {
+        let source = Arc::new(Statement::Select(Box::new(query)));
+        let expected =
+            UnifiedPlan::lower_borrowed_for_rewrite(&source, &Aggregates, &control).unwrap_err();
+        assert!(expected.to_string().contains("window"), "{expected}");
+        let actual = input(source, &native, &work, &token, &token, false)
+            .read(&mut std::io::empty())
+            .unwrap_err();
+        assert_eq!(
+            (actual.sqlstate(), actual.to_string()),
+            (expected.sqlstate(), expected.to_string())
+        );
+        drop((actual, expected));
+        assert_eq!((native.used(), work.used()), (0, 0));
+    }
 }
 
 #[test]

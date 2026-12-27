@@ -15,6 +15,8 @@ use crate::{
 use std::future::{ready, Future};
 use uqa_core::memory::ProductionControl;
 
+const INLINE_FRAMES: usize = 4;
+
 struct Queries<'a> {
     arena: &'a mut dyn QueryLowering,
     aggregates: &'a dyn AggregateClassifier,
@@ -52,7 +54,7 @@ pub(in crate::plan::scalar::lowering) fn lower_inline(
     arena: &mut dyn QueryLowering,
     control: ProductionControl<'_>,
 ) -> Result<OwnedScalarExpr, CatalogRetentionError> {
-    crate::catalog::work::inline(construct_scalar(
+    crate::catalog::work::inline(construct_scalar::<_, _, INLINE_FRAMES>(
         expression,
         &mut Queries { arena, aggregates },
         &control,
@@ -65,7 +67,7 @@ pub(in crate::plan::scalar::lowering) fn lower_inline_immutable(
     expression: &Expr,
     control: &ProductionControl<'_>,
 ) -> Result<uqa_core::memory::Produced<crate::ScalarExpr>, CatalogRetentionError> {
-    crate::catalog::work::inline(construct_scalar(
+    crate::catalog::work::inline(construct_scalar::<_, _, INLINE_FRAMES>(
         expression,
         &mut Queries {
             arena: &mut Vec::new(),

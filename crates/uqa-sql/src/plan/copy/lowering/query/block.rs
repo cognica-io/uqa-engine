@@ -56,7 +56,26 @@ pub(in crate::plan::copy::lowering) async fn construct<'s, 'c, I: Input<'s, 'c>>
     input.checkpoint().await?;
     // Each group borrows the retained root; its admitted future does not enlarge its parent's poll frame.
     let control = copying.control;
-    retain(control, projections(statement, &mut block, copying, input))?.await?;
+    // Each projection and window list retains only its own constructor.
+    block.projections = field!(copying, "projections", |field| retain(
+        control,
+        construct_projections(&statement.projections, &mut field, input),
+    )?
+    .await?
+    .take());
+    block.windows = field!(copying, "windows", |field| retain(
+        control,
+        construct_windows(&statement.windows, &mut field, input),
+    )?
+    .await?
+    .take());
+    block.deferred_outer_rewrites = copying.field("deferred_outer_rewrites", |copying| {
+        copying.map(std::iter::empty(), |_, rewrite| Ok(rewrite))
+    })?;
+    (block.privilege_columns, block.privilege_subqueries) = copying
+        .field("projection_privileges", |_| {
+            Ok((OwnedSet::new(), Vec::new()))
+        })?;
     retain(
         control,
         source_and_filter(statement, &mut block, copying, input),
@@ -75,37 +94,6 @@ pub(in crate::plan::copy::lowering) async fn construct<'s, 'c, I: Input<'s, 'c>>
     let block = Read::new(control, input.compute(block, &control))?.await?;
     copying.check()?;
     Ok(block)
-}
-
-async fn projections<'s, 'c, I: Input<'s, 'c>>(
-    statement: &'s SelectStmt,
-    block: &mut QueryBlockPlan,
-    copying: &mut Copying<'c>,
-    input: &mut I,
-) -> Result<()> {
-    // Scalar query slots follow projection roots, windows, FROM and the remaining query fields.
-    block.projections = field!(copying, "projections", |field| construct_projections(
-        &statement.projections,
-        &mut field,
-        input,
-    )
-    .await?
-    .take());
-    block.windows = field!(copying, "windows", |field| construct_windows(
-        &statement.windows,
-        &mut field,
-        input,
-    )
-    .await?
-    .take());
-    block.deferred_outer_rewrites = copying.field("deferred_outer_rewrites", |copying| {
-        copying.map(std::iter::empty(), |_, rewrite| Ok(rewrite))
-    })?;
-    (block.privilege_columns, block.privilege_subqueries) = copying
-        .field("projection_privileges", |_| {
-            Ok((OwnedSet::new(), Vec::new()))
-        })?;
-    Ok(())
 }
 
 async fn source_and_filter<'s, 'c, I: Input<'s, 'c>>(
