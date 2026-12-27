@@ -785,3 +785,50 @@ fn installed_icu_call_collations_survive_full_and_incremental_restore(#[case] pr
         }
     }
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_dictionary_titles_follow_the_selected_collation(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine
+                .sql(
+                    r#"CREATE TABLE words (id int PRIMARY KEY, word text COLLATE "unicode");
+                        INSERT INTO words VALUES (1,'ไทยๆabc'),(2,'မြန်မာꧦabc'),(3,'ລາວໆabc');
+                        CREATE VIEW titles AS SELECT id, initcap(word) AS title FROM words"#,
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "UPDATE words SET word='ไทยๆๆabc' WHERE id=1;
+                        DELETE FROM words WHERE id=2;
+                        INSERT INTO words VALUES (4,'ខ្មែរៗabc')",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql("SELECT id, title FROM titles ORDER BY id", &[])
+                .unwrap()
+                .rows
+        },
+    );
+    for (rows, expected) in [
+        (initial, [(1, "ไทยๆabc"), (2, "မြန်မာꧦabc"), (3, "ລາວໆAbc")]),
+        (changed, [(1, "ไทยๆๆAbc"), (3, "ລາວໆAbc"), (4, "ខ្មែរៗAbc")]),
+    ] {
+        assert_eq!(rows.len(), expected.len());
+        for (row, (id, title)) in rows.iter().zip(expected) {
+            assert_eq!(row["id"], Value::Int(id));
+            assert_eq!(row["title"], Value::Str(title.into()));
+        }
+    }
+}

@@ -9,11 +9,21 @@
 use super::{combining::order_combining, Ordering, ProductionControl, SQLError};
 use icu_normalizer::{properties::CanonicalCombiningClassMap, DecomposingNormalizer};
 use icu_properties::props::CanonicalCombiningClass;
-use uqa_core::memory::{Produced, ProductionVec};
+use uqa_core::{
+    memory::{Produced, ProductionVec},
+    ValueRetentionError,
+};
 
 /// A leading decomposed starter forms an NFC boundary unless it composes backwards.
 pub(crate) fn nfc_boundary_before(scalar: char) -> bool {
-    let first = DecomposingNormalizer::new_nfd()
+    composition_boundary_before(scalar, &DecomposingNormalizer::new_nfd())
+}
+
+pub(super) fn composition_boundary_before(
+    scalar: char,
+    normalizer: &icu_normalizer::DecomposingNormalizerBorrowed<'_>,
+) -> bool {
+    let first = normalizer
         .normalize_iter(std::iter::once(scalar))
         .next()
         .expect("nonempty decomposition");
@@ -34,7 +44,12 @@ pub(super) fn decompose(
     reorder: bool,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<char>>, SQLError> {
-    ordered_decomposition(text, DecomposingNormalizer::new_nfd(), reorder, control)
+    Ok(ordered_decomposition(
+        text,
+        DecomposingNormalizer::new_nfd(),
+        reorder,
+        control,
+    )?)
 }
 
 pub(super) fn ordered_decomposition(
@@ -42,7 +57,7 @@ pub(super) fn ordered_decomposition(
     normalizer: icu_normalizer::DecomposingNormalizerBorrowed<'_>,
     reorder: bool,
     control: &ProductionControl<'_>,
-) -> Result<Produced<Vec<char>>, SQLError> {
+) -> Result<Produced<Vec<char>>, ValueRetentionError> {
     let classes = CanonicalCombiningClassMap::new();
     let class = |c: char| CanonicalCombiningClass::from_icu4c_value(classes.get_u8(c));
     let mut result = ProductionVec::new(*control);
@@ -59,7 +74,7 @@ pub(super) fn ordered_decomposition(
     if reorder {
         order_combining(&mut result.as_mut_slice()[marks..], class, *control)?;
     }
-    Ok(result.finish()?)
+    result.finish()
 }
 
 pub(super) fn compare(
