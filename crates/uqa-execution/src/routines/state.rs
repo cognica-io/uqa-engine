@@ -268,6 +268,7 @@ impl<'a> Interpreter<'a> {
     }
 
     pub fn run(&mut self, action: &PLpgSQLBlock) -> Result<(), SQLError> {
+        let _context = self.enter_context();
         match self.exec_block(action)? {
             Flow::Return => Ok(()),
             Flow::Normal => self.complete_bare_return(),
@@ -305,7 +306,14 @@ impl<'a> Interpreter<'a> {
         expr: &PLpgSQLExpression,
     ) -> Result<(Value, Option<ColumnType>), SQLError> {
         let prepared = self.prepare_expression(expr)?;
-        let result = self.execute_fragment(&prepared)?;
+        self.eval_prepared_expression(&prepared)
+    }
+
+    pub(super) fn eval_prepared_expression(
+        &self,
+        prepared: &super::preparation::PreparedFragment,
+    ) -> Result<(Value, Option<ColumnType>), SQLError> {
+        let result = self.execute_fragment(prepared)?;
         if result.rows.len() > 1 {
             return Err(SQLError::Routine {
                 sqlstate: "21000".into(),

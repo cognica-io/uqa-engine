@@ -19,6 +19,7 @@ use uqa_sql::{
 
 /// Bound expression evaluation in the routine's active namespace and parameter scope.
 pub trait RoutineExpressions: RoutineValueContext {
+    fn procedural_casts(&self) -> &uqa_sql::assignment::routines::ProceduralCasts;
     fn expression_type_with_control(
         &self,
         plan: &ExpressionPlan,

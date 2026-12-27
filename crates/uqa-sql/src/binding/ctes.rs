@@ -145,6 +145,10 @@ pub(super) fn future_cte_reference_error(
             position,
             query,
         },
+        SQLError::Objects { source, names } => SQLError::Objects {
+            source: Box::new(future_cte_reference_error(*source, future)),
+            names,
+        },
         SQLError::Context { source, context } => SQLError::Context {
             source: Box::new(future_cte_reference_error(*source, future)),
             context,

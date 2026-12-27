@@ -11,14 +11,9 @@ pub fn storage_error(action: &str, err: &(dyn std::error::Error + 'static)) -> S
     let mut source: Option<&(dyn std::error::Error + 'static)> = Some(err);
     while let Some(error) = source {
         if let Some(error) = error.downcast_ref::<SQLError>() {
-            // A diagnostic keeps its DETAIL and HINT for the client.
-            if matches!(error, SQLError::Diagnostic { .. }) {
-                return error.clone();
-            }
-            return SQLError::Routine {
-                sqlstate: error.sqlstate().unwrap_or("XX000").into(),
-                message: error.to_string(),
-            };
+            // A catalog read or write can return a positioned diagnostic, a typed
+            // cancellation or a complete chain of procedural and SQL contexts.
+            return error.clone();
         }
         source = error.source();
     }
@@ -86,6 +81,24 @@ mod tests {
             SQLError::Diagnostic { sqlstate, detail: Some(detail), .. }
                 if sqlstate == "42501" && detail == "System catalog modifications are currently disallowed."
         ));
+    }
+    #[test]
+    fn catalog_errors_keep_structured_fields_through_sql_context() {
+        let original = SQLError::Diagnostic {
+            sqlstate: "23505".into(),
+            message: "collision".into(),
+            detail: Some("duplicate".into()),
+            hint: Some("repair".into()),
+        }
+        .on_table_constraint("public.items", "items_name")
+        .with_context("setup");
+        let recovered = storage_error("build index", &CatalogFailure(original));
+        assert_eq!(recovered.detail(), Some("duplicate"));
+        assert_eq!(recovered.hint(), Some("repair"));
+        assert_eq!(recovered.context(), Some("setup"));
+        let names = recovered.objects().unwrap();
+        assert_eq!(names.constraint.as_deref(), Some("items_name"));
+        assert_eq!(names.table.as_deref(), Some("items"));
     }
     #[test]
     fn plain_catalog_errors_retain_the_operation_context() {

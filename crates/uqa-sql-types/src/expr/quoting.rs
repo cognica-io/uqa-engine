@@ -25,6 +25,16 @@ pub fn append_sql_literal(output: &mut String, value: &str, standard_strings: bo
     output.push('\'');
 }
 
+/// Render a delimited SQL identifier even when its spelling is already unambiguous.
+#[must_use]
+pub fn delimited_identifier(ident: &str) -> String {
+    let control = ProductionControl::uncontrolled();
+    render_delimited(ident, &control)
+        .expect("ordinary identifier quoting")
+        .into_uncontrolled()
+        .expect("ordinary quoted identifier")
+}
+
 /// Double-quote unless the identifier starts with a lowercase letter or an underscore, holds only lowercase letters, digits and underscores, and is not a keyword other than an unreserved one (`quote_identifier`).
 pub fn quote_ident(ident: &str) -> String {
     quote_ident_with_control(ident, &ProductionControl::uncontrolled())
@@ -65,6 +75,13 @@ pub fn render_identifier(
     if quotes.is_none() {
         return control.copy_text(ident);
     }
+    render_delimited(ident, control)
+}
+
+fn render_delimited(
+    ident: &str,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<String>, ValueRetentionError> {
     let mut output = ProductionString::new(*control);
     output.push('"')?;
     for character in ident.chars() {

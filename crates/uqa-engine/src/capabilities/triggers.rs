@@ -119,6 +119,10 @@ impl TriggerCatalog for Engine {
     }
 }
 impl TriggerRoutineInvoker for Engine {
+    fn routine_session_id(&self) -> uqa_execution::routines::transaction::RoutineSessionId {
+        Engine::routine_session_id(self)
+    }
+
     fn resolve_bound_trigger_function(
         &self,
         name: &str,

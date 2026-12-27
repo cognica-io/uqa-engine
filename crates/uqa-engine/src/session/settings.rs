@@ -337,7 +337,7 @@ impl Engine {
                 session.session_vars.clear();
                 session.search_path = search_path.into();
                 self.session.prepared.write().clear();
-                self.invalidate_prepared_analysis();
+                self.discard_session_plans();
                 session.sql_statement_cache.clear();
                 session.authorization.discard();
                 drop(session);
@@ -345,7 +345,7 @@ impl Engine {
                 return Ok(());
             }
             DiscardTarget::Plans => {
-                self.invalidate_prepared_analysis();
+                self.discard_session_plans();
                 session.sql_statement_cache.clear();
             }
             DiscardTarget::Sequences | DiscardTarget::Temp => {}

@@ -38,6 +38,7 @@ pub struct PLpgSQLPreparations {
 }
 
 pub(super) struct PreparedFragment {
+    pub(super) casts: uqa_sql::assignment::routines::ProceduralCasts,
     source: Arc<PLpgSQLSource>,
     pub(super) simple_expression: bool,
     pub syntax: Arc<Statement>,
@@ -323,6 +324,7 @@ impl Interpreter<'_> {
                     // Only a completely analyzed statement is retained. Parse and input
                     // failures retry; runtime errors cannot undo an already prepared site.
                     Ok(PreparedFragment {
+                        casts: uqa_sql::assignment::routines::ProceduralCasts::default(),
                         source: Arc::clone(source),
                         simple_expression,
                         syntax,
@@ -414,6 +416,8 @@ impl Interpreter<'_> {
         let _guard = prepared
             .direct_routine()
             .then(|| super::DirectRoutineCommandGuard::enter(self.services.session));
+        let _source = (!prepared.simple_expression)
+            .then(|| super::error_context::SQL::enter(&prepared.source));
         let plan = self.select_fragment_plan(prepared, &parameters)?;
         self.services
             .statements

@@ -16,6 +16,7 @@ use super::{
     JSONValue, PLpgSQLCompilationIdentity, PLpgSQLCompileMode, PLpgSQLCursor, PLpgSQLDatum,
     PLpgSQLFunction, PLpgSQLRowField, PLpgSQLVar, Result, RoutineColumnTypeReference, SQLError,
 };
+use crate::expr::delimited_identifier as quote_ident;
 
 pub fn parse_function(def: &CreateFunction) -> Result<PLpgSQLFunction> {
     let FunctionBody::Source(body) = &def.body else {
@@ -190,10 +191,6 @@ pub(super) fn synthesize_create_text(
     sql.push_str(&tag);
     sql.push_str(" LANGUAGE plpgsql;");
     Ok(sql)
-}
-
-pub(super) fn quote_ident(name: &str) -> String {
-    format!("\"{}\"", name.replace('"', "\"\""))
 }
 
 /// Dollar-quote tag guaranteed not to collide with the body text.
