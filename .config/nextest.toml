@@ -34,9 +34,9 @@ platform = 'cfg(target_os = "macos")'
 filter = 'binary_id(=uqa-engine::integration) & test(/^storage::large_transactions::/)'
 priority = -1
 
-# Bound simultaneous storage tests without reserving slots for unrelated tests.
+# Provider storage tests and restored-index plan checks share the same disk.
 # The exclusive native session rule above takes precedence.
 [[profile.ci.overrides]]
 platform = 'cfg(target_os = "macos")'
-filter = 'binary_id(=uqa-engine::integration) & test(/^storage::/)'
+filter = '(binary_id(=uqa-engine::integration) & test(/^storage::/)) | (binary_id(=uqa-engine) & test(/^backup::restore::tests::explain_access::/))'
 test-group = 'persistent-storage'
