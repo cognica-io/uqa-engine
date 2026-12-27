@@ -167,17 +167,16 @@ pub(super) fn run_referential_action<S: Clone + 'static>(
         foreign_key,
     )?;
     execute_action(context, action, queue, &statement, &comparison).map_err(|error| {
-        let catalog = referential.constraints.partitions.catalog;
-        let rendered = catalog
-            .try_table_hierarchy(table)
-            .ok()
-            .and_then(|hierarchy| {
-                action.statement_text(&statement, &comparison, hierarchy.partition_spec.is_some())
-            });
-        match rendered {
-            Some(statement) => error.with_sql_statement(&statement),
-            None => error,
-        }
+        error.with_statement_context(|| {
+            let catalog = referential.constraints.partitions.catalog;
+            let hierarchy = catalog.try_table_hierarchy(table).ok()?;
+            let text = action.statement_text(
+                &statement,
+                &comparison,
+                hierarchy.partition_spec.is_some(),
+            )?;
+            Some(SQLError::sql_statement_context(&text))
+        })
     })
 }
 

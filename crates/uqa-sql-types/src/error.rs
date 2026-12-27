@@ -158,11 +158,14 @@ impl SQLError {
 
     /// SPI includes the executed statement in the stack unless a query cursor already identifies it.
     #[must_use]
-    pub fn with_sql_statement(self, statement: &str) -> Self {
+    pub fn with_statement_context(self, describe: impl FnOnce() -> Option<String>) -> Self {
         if self.position().is_some() {
             return self;
         }
-        self.with_context(Self::sql_statement_context(statement))
+        match describe() {
+            Some(frame) => self.with_context(frame),
+            None => self,
+        }
     }
 
     #[must_use]

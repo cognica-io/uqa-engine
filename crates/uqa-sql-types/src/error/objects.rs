@@ -79,14 +79,6 @@ impl SQLError {
     }
 
     #[must_use]
-    pub fn on_table(self, table: &str) -> Self {
-        match DiagnosticObjects::table(table) {
-            Ok(names) => self.with_objects(names),
-            Err(error) => error,
-        }
-    }
-
-    #[must_use]
     pub fn with_objects(self, names: DiagnosticObjects) -> Self {
         match names.into_fields() {
             Some(names) => Self::Objects {
@@ -96,6 +88,7 @@ impl SQLError {
             None => self,
         }
     }
+
     #[must_use]
     pub fn objects(&self) -> Option<&DiagnosticObjects> {
         match self {

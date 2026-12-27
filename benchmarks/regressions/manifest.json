@@ -1741,6 +1741,19 @@
     {
       "package": "uqa-sql-types",
       "kind": "lib",
+      "test": "object_fields_preserve_cleanup_in_either_order",
+      "cases": 1,
+      "source": "crates/uqa-sql-types/src/error/cleanup.rs",
+      "capability": "Object names in nested SQL diagnostics",
+      "workload": "Attach rollback and close failures before and after adding the primary constraint name, position and handler context.",
+      "invariant": "The primary field remains distinct from the rollback column. Both failures remain in detail and the most recent cleanup stays accessible.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-sql-types",
+      "kind": "lib",
       "test": "admitted_routine_diagnostic_preserves_primary_state_context_and_original_owner",
       "cases": 1,
       "source": "crates/uqa-sql-types/src/error/retained/tests.rs",
@@ -74817,6 +74830,22 @@
       "invariant": "Invalid types, columns and result layouts fail before publication; valid syntax, parameter scopes, deferred effects, original catalog identities and resource retirement remain unchanged.",
       "case_names": [
         ""
+      ]
+    },
+    {
+      "package": "uqa-engine",
+      "kind": "lib",
+      "test": "restored_exception_diagnostics_use_current_catalog_names",
+      "cases": 4,
+      "source": "crates/uqa-engine/src/backup/restore/tests/routine_bindings.rs",
+      "capability": "Object identities in restored exception handlers",
+      "workload": "Rename a primary key, replace a reporting routine, add and remove sibling routines and leave the exception handler unchanged.",
+      "invariant": "The unchanged handler reports the current constraint name. Equal snapshots restored from full and incremental backups return identical object fields and routine inventories.",
+      "case_names": [
+        "case_1_memory",
+        "case_2_sqlite_native",
+        "case_3_sqlite_kv",
+        "case_4_redb"
       ]
     },
     {
