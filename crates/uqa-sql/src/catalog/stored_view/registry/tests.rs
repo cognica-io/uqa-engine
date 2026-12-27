@@ -113,7 +113,10 @@ fn view_metadata_borrows_the_query_and_editable_rewrites_leave_the_catalog_intac
     let stored = view(0);
     let allocation = allocation_counter::measure(|| {
         let borrowed = stored.rewrite_definition_ref();
-        assert!(std::ptr::eq(borrowed.query, &stored.query));
+        assert!(std::ptr::eq(
+            borrowed.query,
+            std::ptr::from_ref(&stored.query)
+        ));
         assert!(std::ptr::eq(borrowed.options, stored.options.as_slice()));
         assert!(std::ptr::eq(
             borrowed.output_columns.unwrap(),

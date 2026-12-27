@@ -60,26 +60,27 @@ impl MutableQueryPlan {
 
 impl QueryChildSlot {
     pub(crate) fn query_mut(self, query: &mut QueryPlan) -> &mut QueryPlan {
+        self.get_mut(query).expect("validated query child slot")
+    }
+
+    /// Catalog input obtains its child positions from the encoded declaration.
+    pub(crate) fn get_mut(self, query: &mut QueryPlan) -> Option<&mut QueryPlan> {
         match self {
-            Self::CTE(index) => match &mut query.ctes[index].body {
-                CTEPlanBody::Query(query) => query,
-                CTEPlanBody::Command(_) => panic!("query child selector requires a query CTE"),
+            Self::CTE(index) => match &mut query.ctes.get_mut(index)?.body {
+                CTEPlanBody::Query(query) => Some(query),
+                CTEPlanBody::Command(_) => None,
             },
             Self::Left | Self::Right => match &mut query.root {
-                RelationalPlan::SetOp { left, right, .. } => {
-                    if matches!(self, Self::Left) {
-                        left
-                    } else {
-                        right
-                    }
-                }
-                _ => panic!("set child selector requires a set-operation root"),
+                RelationalPlan::SetOp { left, right, .. } => Some(if matches!(self, Self::Left) {
+                    left
+                } else {
+                    right
+                }),
+                _ => None,
             },
-            Self::Subquery(index) => match &mut query.root {
-                RelationalPlan::QueryBlock(block) => &mut block.subqueries[index],
-                RelationalPlan::SetOp { subqueries, .. }
-                | RelationalPlan::Values { subqueries, .. } => &mut subqueries[index],
-            },
+            Self::Subquery(index) => {
+                crate::plan::subqueries::query_arena(&mut query.root).get_mut(index)
+            }
         }
     }
 

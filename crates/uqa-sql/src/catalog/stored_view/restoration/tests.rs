@@ -265,3 +265,76 @@ fn restored_view_security_keeps_owner_and_public_metadata_error_precedence() {
     assert!(error.contains("no public column metadata after catalog migration"));
     assert_eq!(roles.reads.get(), 0);
 }
+
+#[test]
+fn restored_query_edges_keep_their_positions_across_catalog_forms() {
+    let mut original = view();
+    let UnifiedPlan::Query(query) = UnifiedPlan::lower(
+        crate::compile(
+            "WITH first_cte AS (SELECT 1), second_cte AS (SELECT 2)
+             SELECT (SELECT 3), (SELECT 4), x.n + y.n
+             FROM (SELECT 5 AS n) AS x CROSS JOIN (SELECT 6 AS n) AS y
+             UNION ALL SELECT 7, 8, 9",
+        )
+        .unwrap()
+        .remove(0),
+    ) else {
+        panic!("query fixture");
+    };
+    original.definition.query = *query;
+    let expected = serde_json::to_value(&original.query).unwrap();
+    let text = serde_json::to_string(&original).unwrap();
+    let RestoredView::Current(restored) = serde_json::from_str(&text).unwrap() else {
+        panic!("current format");
+    };
+    assert_eq!(serde_json::to_value(restored.query).unwrap(), expected);
+    // Sorting fields through Value changes the order of the CTE, join and set inputs.
+    let reordered = serde_json::to_string(&expected).unwrap();
+    let RestoredView::Legacy(restored) = serde_json::from_str(&reordered).unwrap() else {
+        panic!("query-only format");
+    };
+    assert_eq!(serde_json::to_value(restored).unwrap(), expected);
+
+    let mut invalid = expected;
+    invalid["root"]["SetOp"]["left"]["root"]["QueryBlock"]["subqueries"][0] = serde_json::json!({});
+    assert!(serde_json::from_str::<RestoredView>(&invalid.to_string()).is_err());
+}
+
+#[test]
+fn stored_set_inputs_decode_each_query_with_an_independent_json_scope() {
+    use crate::plan::RelationalPlan;
+    let UnifiedPlan::Query(set) = UnifiedPlan::lower(
+        crate::compile("VALUES (1) UNION ALL VALUES (2)")
+            .unwrap()
+            .remove(0),
+    ) else {
+        panic!("set fixture");
+    };
+    let RelationalPlan::SetOp { left, right, .. } = &set.root else {
+        panic!("set operation");
+    };
+    let leaf = serde_json::to_string(left).unwrap();
+    let right = serde_json::to_string(right).unwrap();
+    let template = serde_json::to_string(&set).unwrap();
+    let (prefix, suffix) = template.split_once(&leaf).unwrap();
+    let count = uqa_core::json::SERDE_RECURSION_LIMIT;
+    let input = format!("{}{}{}", prefix.repeat(count), leaf, suffix.repeat(count));
+    let RestoredView::Legacy(mut query) = serde_json::from_str(&input).unwrap() else {
+        panic!("query-only format");
+    };
+    for _ in 0..count {
+        let RelationalPlan::SetOp {
+            left,
+            right: other,
+            all,
+            ..
+        } = query.root
+        else {
+            panic!("missing set input");
+        };
+        assert!(all);
+        assert_eq!(serde_json::to_string(&other).unwrap(), right);
+        query = *left;
+    }
+    assert_eq!(serde_json::to_string(&query).unwrap(), leaf);
+}

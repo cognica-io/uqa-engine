@@ -13,6 +13,9 @@ use uqa_core::{
     memory::{BudgetedVec, Produced, ProductionControl},
 };
 
+mod restore;
+pub(crate) use restore::read_stored_query;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Role {
     ExpressionPlan,
@@ -65,12 +68,14 @@ impl Role {
             (Query, "ctes") => List(&CTE),
             (CTE, "query") => Query,
             (CTE, "cycle") => Cycle,
-            (SetOperation, "left" | "right") | (Subquery, "body") => Query,
+            (SetOperation, key) if restore::Side::parse(key).is_some() => Query,
+            (Subquery, "body") => Query,
             (Relational, "QueryBlock") => Block,
             (Relational, "SetOp") => SetOperation,
             (Relational, "Values") => Values,
             (Source, "Values") => Self::SourceValues,
-            (Block, "from") | (Join, "left" | "right") => Source,
+            (Block, "from") => Source,
+            (Join, key) if restore::Side::parse(key).is_some() => Source,
             (Block, "projections" | "order_by") | (SetOperation | Call(_) | Window, "order_by") => {
                 List(&ExpressionField)
             }
