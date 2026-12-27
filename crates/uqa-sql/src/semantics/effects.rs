@@ -43,6 +43,14 @@ pub trait QueryEffectCatalog: RoutineResolution + EngineHook {
     fn sequence_persistence(&self, name: &str) -> Result<Option<RelationPersistence>, SQLError>;
     fn table_persistence(&self, name: &str) -> Result<Option<RelationPersistence>, String>;
     fn view_plan(&self, name: &str) -> Result<Option<QueryPlan>, SQLError>;
+    /// Test the selected ordinary view while its catalog snapshot owns the definition.
+    fn view_plan_matches(
+        &self,
+        name: &str,
+        predicate: &mut dyn FnMut(&QueryPlan) -> Result<bool, SQLError>,
+    ) -> Result<bool, SQLError> {
+        self.view_plan(name)?.as_ref().map_or(Ok(false), predicate)
+    }
     fn lookup_prepared(&self, name: &str) -> Option<crate::plan::SharedExecutablePlan>;
 }
 
@@ -79,7 +87,7 @@ impl MutabilityClassification {
     };
 }
 
-/// SELECT is not synonymous with read-only: UQA exposes a small set of state-changing scalar functions, and SQL/PLpgSQL routines invoked from a projection can contain commands. Classify those plans before choosing the transaction mode so memory execution takes a rollback snapshot and `SQLite` opens a write transaction. Cloning the plan is bounded by query size and avoids the database-sized deep copy paid by a full memory snapshot.
+/// SELECT is not synonymous with read-only: UQA exposes a small set of state-changing scalar functions, and SQL/PLpgSQL routines invoked from a projection can contain commands. Classify those plans before choosing the transaction mode so memory execution takes a rollback snapshot and `SQLite` opens a write transaction. Classification borrows the query and the ordinary views it references.
 pub fn query_may_mutate_engine(
     context: &QueryEffectContext<'_>,
     query: &crate::plan::QueryPlan,
@@ -696,17 +704,15 @@ fn source_may_mutate_engine(
             if !visiting_views.insert(key.clone()) {
                 return Ok(false);
             }
-            let result = match context.catalog.view_plan(name) {
-                Ok(Some(view)) => query_may_mutate_engine_inner(
+            let result = context.catalog.view_plan_matches(name, &mut |view| {
+                query_may_mutate_engine_inner(
                     context,
-                    &view,
+                    view,
                     visiting_views,
                     visiting_routines,
                     classification,
-                ),
-                Ok(None) => Ok(false),
-                Err(error) => Err(error),
-            };
+                )
+            });
             visiting_views.remove(&key);
             result
         }

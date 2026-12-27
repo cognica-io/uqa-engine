@@ -28,6 +28,30 @@ impl SQLAggregateState for NullAggregate {
     }
 }
 
+#[test]
+fn query_effects_borrow_the_selected_view_definition() {
+    use uqa_sql::semantics::effects::QueryEffectCatalog;
+
+    let engine = Engine::new();
+    engine
+        .sql("CREATE VIEW nested_value AS SELECT (SELECT 7) AS n", &[])
+        .unwrap();
+    engine
+        .with_view_definition("nested_value", |view| {
+            let same_plan = engine
+                .view_plan_matches("nested_value", &mut |query| {
+                    Ok(std::ptr::eq(query, &view.definition.query))
+                })
+                .unwrap();
+            assert!(same_plan);
+        })
+        .unwrap()
+        .expect("stored view");
+    assert!(!engine
+        .view_plan_matches("absent_view", &mut |_| panic!("missing view"))
+        .unwrap());
+}
+
 fn query_is_writer(engine: &Engine, sql: &str) -> bool {
     let mut statements = compile(sql).expect("compile callback query");
     assert_eq!(statements.len(), 1);
