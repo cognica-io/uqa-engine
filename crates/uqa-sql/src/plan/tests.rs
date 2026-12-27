@@ -16,6 +16,52 @@ fn one(sql: &str) -> UnifiedPlan {
 }
 
 #[test]
+fn source_visitation_preserves_order_and_can_prune_a_command() {
+    use super::{PlanRef, SourceTree};
+    use crate::ir::observation::Decision;
+
+    let plan = one("WITH input AS (SELECT * FROM stage), changed AS (DELETE FROM log USING history RETURNING log.id) SELECT (SELECT id FROM detail) FROM a JOIN b ON true UNION ALL SELECT id FROM last_input");
+    let mut all = Vec::new();
+    plan.visit_sources(&mut |source| {
+        if let SourcePlan::Table { name, .. } = source {
+            all.push(name.as_str());
+        }
+    });
+    assert_eq!(all, ["stage", "history", "a", "b", "detail", "last_input"]);
+
+    let mut selected = Vec::new();
+    let stopped = SourceTree::from(PlanRef::from(&plan))
+        .try_visit(&mut |entry| match entry {
+            SourceTree::Command(_) => Ok(Decision::Prune),
+            SourceTree::Source(SourcePlan::Table { name, .. }) => {
+                selected.push(name.as_str());
+                Ok(if name == "detail" {
+                    Decision::Stop
+                } else {
+                    Decision::Descend
+                })
+            }
+            _ => Ok::<_, std::convert::Infallible>(Decision::Descend),
+        })
+        .unwrap();
+    assert!(stopped);
+    assert_eq!(selected, ["stage", "a", "b", "detail"]);
+}
+
+#[test]
+fn single_source_path_visits_the_table_without_allocating() {
+    let plan = one("SELECT (SELECT id FROM account)");
+    let mut visited = false;
+    let allocation = allocation_counter::measure(|| {
+        plan.visit_sources(&mut |source| {
+            visited |= matches!(source, SourcePlan::Table { name, .. } if name == "account");
+        });
+    });
+    assert!(visited);
+    assert_eq!(allocation.count_total, 0);
+}
+
+#[test]
 fn command_names_group_analyze_inputs_and_keep_distinct_wire_variants() {
     for (sql, label) in [
         ("ANALYZE", "Analyze"),
