@@ -234,7 +234,7 @@ pub(super) fn resolved(
     )?;
     let precedes_pg_catalog = resolver
         .user_function_precedes_pg_catalog_with_control(&matched.function.def.name, control)?;
-    let binding = super::selected_binding(&matched.function, matched.invocation, control)?;
+    let binding = super::selected_binding(&matched.function, matched.invocation, None, control)?;
     let (binding, binding_memory) = binding.into_parts();
     let (return_type, return_memory) = result.into_parts();
     Ok(control.finish(

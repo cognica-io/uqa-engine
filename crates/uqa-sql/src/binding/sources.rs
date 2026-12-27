@@ -561,7 +561,7 @@ impl SchemaScope {
         })
     }
 
-    /// Select a table function's binding against the row it reads. A built-in that reads its input collation also records the collation of its arguments, as analysis records every other call's.
+    /// Select a table function against its input row and retain the collation of the selected call's arguments.
     fn bind_table_function_for_execution(
         &mut self,
         routines: &dyn RoutineResolution,
@@ -624,7 +624,7 @@ impl SchemaScope {
             return Ok(None);
         };
         let (mut selected, memory) = selected.into_parts();
-        if binding.is_none() && selected.builtin {
+        if binding.is_none() {
             let arguments = super::preparation::source_arguments(
                 self, routines, name, args, &input, subqueries, params,
             )?;
