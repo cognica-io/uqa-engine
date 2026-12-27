@@ -201,6 +201,33 @@ fn alter_keeps_valid_modifiers_and_named_type_identity() {
 }
 
 #[test]
+fn retained_identifiers_keep_catalog_lookup_and_declaration_semantics() {
+    let types = Types::default();
+    for (source, expected) in [
+        ("MiXeD", r#""mixed""#),
+        (r#""integer""#, r#""integer""#),
+        (r#""A.B""C""#, r#""A.B""C""#),
+        ("serial", r#""serial""#),
+        ("custom.serial", r#""custom"."serial""#),
+    ] {
+        let reference = ColumnType::Named(source.into());
+        assert_eq!(
+            resolve_alter_column_type(&types, &reference).unwrap(),
+            ColumnType::Text
+        );
+        assert_eq!(types.names.lock().unwrap().last().unwrap(), expected);
+    }
+    assert_eq!(
+        compile_retained_type_declaration("serial").unwrap(),
+        ColumnType::Integer
+    );
+    assert_eq!(
+        compile_retained_type_declaration("char").unwrap(),
+        ColumnType::Character(1)
+    );
+}
+
+#[test]
 fn alter_preserves_serial_and_existing_modifier_free_types() {
     for (declaration, expected, serial_array) in [
         ("integer", ColumnType::Integer, false),
