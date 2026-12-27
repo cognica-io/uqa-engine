@@ -72,13 +72,17 @@ test("nested scalar subqueries preserve the outer column and parser diagnostics"
   try {
     await db.sql("CREATE TABLE root(c0 integer)");
     await db.sql("INSERT INTO root VALUES (1)");
+    const nested = (depth, expression) => "(SELECT ".repeat(depth) + expression + ")".repeat(depth);
+    const query = (depth, expression) => `SELECT ${nested(depth, expression)} AS n FROM root AS parent`;
     for (const depth of [16, 24, 64]) {
-      const start = "(SELECT ".repeat(depth);
-      const end = ")".repeat(depth);
-      await assert.rejects(db.sql(`SELECT ${start}1${end.slice(1)}`), /syntax error at end of input/);
-      const result = await db.sql(`SELECT ${start}parent.c0${end} AS n FROM root AS parent`);
-      assert.deepEqual(result.rows, [{ n: 1 }]);
+      await assert.rejects(db.sql(`SELECT ${nested(depth, "1").slice(0, -1)}`), /syntax error at end of input/);
+      assert.deepEqual((await db.sql(query(depth, "parent.c0"))).rows, [{ n: 1 }]);
     }
+    await db.sql(`CREATE VIEW nested_values AS ${query(24, "parent.c0")}`);
+    assert.deepEqual((await db.sql("SELECT n FROM nested_values")).rows, [{ n: 1 }]);
+    await db.sql("UPDATE root SET c0 = 2");
+    await db.sql(`CREATE OR REPLACE VIEW nested_values AS ${query(32, "-parent.c0")}`);
+    assert.deepEqual((await db.sql("SELECT n FROM nested_values")).rows, [{ n: -2 }]);
   } finally {
     await db.close();
   }

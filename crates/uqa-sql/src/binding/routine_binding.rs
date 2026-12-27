@@ -18,6 +18,7 @@ use crate::routines::RoutineResolution;
 use crate::{ColumnIdentity, FunctionTypeResolver};
 
 mod scalars;
+mod stored_queries;
 mod subquery_scopes;
 pub(super) use subquery_scopes::{SourceSubqueries, SubqueryScopes};
 
@@ -103,45 +104,49 @@ impl SchemaScope {
         self.bind_command_returning(routines, command, params)
     }
 
-    pub(super) async fn bind_cte_routine_schemas<W: crate::catalog::work::Work + Send>(
-        &mut self,
+    pub(super) async fn bind_cte_routine_schemas<'a, W: crate::catalog::work::Work + Send>(
+        &'a mut self,
         routines: &dyn RoutineResolution,
         ctes: &mut [crate::plan::CTEPlan],
         params: &[SQLParam],
         outer: Option<&RowSchema>,
         work: &mut W,
-    ) -> Result<super::ctes::CTEScopeStack, SQLError> {
+    ) -> Result<super::ctes::InstalledCTEs<'a>, SQLError> {
         let owner = self.production.clone();
         let control = owner.control();
         let positions = crate::semantics::cte_positions_with_work(ctes, control, work).await?;
-        let mut previous = super::ctes::CTEScopeStack::new(positions.len(), &control)?;
+        let mut installed = super::ctes::InstalledCTEs::new(self, positions.len())?;
         for &position in positions.iter() {
             work.checkpoint().await?;
             let self_recursive =
                 crate::semantics::cte_references_own_name_with_control(&ctes[position], control)?;
             if let Some(cycle) = ctes[position].cycle.as_mut() {
                 let schema = RowSchema::default();
-                self.bind_scalar_routines_for_storage_with_work(
-                    routines,
-                    &mut cycle.mark_value,
-                    &schema,
-                    &[],
-                    params,
-                    work,
-                )
-                .await?;
-                self.bind_scalar_routines_for_storage_with_work(
-                    routines,
-                    &mut cycle.mark_default,
-                    &schema,
-                    &[],
-                    params,
-                    work,
-                )
-                .await?;
+                installed
+                    .scope
+                    .bind_scalar_routines_for_storage_with_work(
+                        routines,
+                        &mut cycle.mark_value,
+                        &schema,
+                        &[],
+                        params,
+                        work,
+                    )
+                    .await?;
+                installed
+                    .scope
+                    .bind_scalar_routines_for_storage_with_work(
+                        routines,
+                        &mut cycle.mark_default,
+                        &schema,
+                        &[],
+                        params,
+                        work,
+                    )
+                    .await?;
             }
             let provisional = if self_recursive {
-                self.bind_recursive_seed(
+                installed.scope.bind_recursive_seed(
                     routines,
                     ctes[position]
                         .body
@@ -157,14 +162,16 @@ impl SchemaScope {
                     outer,
                 )?
             } else {
-                self.bind_cte_routines_for_storage(
-                    routines,
-                    &mut ctes[position].body,
-                    params,
-                    outer,
-                    work,
-                )
-                .await?
+                installed
+                    .scope
+                    .bind_cte_routines_for_storage(
+                        routines,
+                        &mut ctes[position].body,
+                        params,
+                        outer,
+                        work,
+                    )
+                    .await?
             };
             let provisional = rename_schema(&provisional, &ctes[position].columns, None);
             let provisional = if self_recursive {
@@ -172,9 +179,10 @@ impl SchemaScope {
             } else {
                 extend_cte_generated_schema(routines, &ctes[position], provisional, params)?
             };
-            previous.push(self.install_cte_schema(&ctes[position], Some(provisional))?);
+            installed.install(&ctes[position], provisional)?;
             if self_recursive {
-                let complete = self
+                let complete = installed
+                    .scope
                     .bind_cte_routines_for_storage(
                         routines,
                         &mut ctes[position].body,
@@ -186,11 +194,13 @@ impl SchemaScope {
                 let complete = rename_schema(&complete, &ctes[position].columns, None);
                 let complete =
                     extend_cte_generated_schema(routines, &ctes[position], complete, params)?;
-                self.set_cte_schema(&ctes[position].name, complete)?;
+                installed
+                    .scope
+                    .set_cte_schema(&ctes[position].name, complete)?;
             }
         }
 
-        Ok(previous)
+        Ok(installed)
     }
 
     pub(super) fn bind_query_routines_for_storage(
@@ -209,32 +219,25 @@ impl SchemaScope {
         ))
     }
 
-    pub(super) async fn bind_query_routines_for_storage_with_work<
+    pub(super) fn bind_query_routines_for_storage_with_work<
+        'a,
         W: crate::catalog::work::Work + Send,
     >(
-        &mut self,
-        routines: &dyn RoutineResolution,
-        plan: &mut QueryPlan,
-        params: &[SQLParam],
-        outer: Option<&RowSchema>,
-        work: &mut W,
-    ) -> Result<RowSchema, SQLError> {
-        let previous = self
-            .bind_cte_routine_schemas(routines, &mut plan.ctes, params, outer, work)
-            .await?;
-
-        let result = self
-            .bind_root_routines_for_storage_with_work(routines, &mut plan.root, params, outer, work)
-            .await;
-        self.restore_cte_schemas(previous);
-        result
+        &'a mut self,
+        routines: &'a dyn RoutineResolution,
+        plan: &'a mut QueryPlan,
+        params: &'a [SQLParam],
+        outer: Option<&'a RowSchema>,
+        work: &'a mut W,
+    ) -> impl std::future::Future<Output = Result<RowSchema, SQLError>> + Send + 'a {
+        stored_queries::bind(self, routines, plan, params, outer, work)
     }
 
     #[expect(
         clippy::too_many_lines,
         reason = "preserves SELECT schema and row identity"
     )]
-    async fn bind_root_routines_for_storage_with_work<W: crate::catalog::work::Work + Send>(
+    async fn bind_stored_root_expressions<W: crate::catalog::work::Work + Send>(
         &mut self,
         routines: &dyn RoutineResolution,
         root: &mut RelationalPlan,
@@ -242,96 +245,6 @@ impl SchemaScope {
         outer: Option<&RowSchema>,
         work: &mut W,
     ) -> Result<RowSchema, SQLError> {
-        match root {
-            RelationalPlan::QueryBlock(block) => {
-                // The sources' own expressions resolve before the sources are analyzed, so that an analysis sees the names a nested query resolved, such as its output names in GROUP BY.
-                let mut subquery_scopes =
-                    SubqueryScopes::new(block.subqueries.len(), &self.control())?;
-                if let Some(source) = block.from.as_mut() {
-                    self.bind_source_routines_in_scope_with_work(
-                        routines,
-                        source,
-                        &mut SourceSubqueries {
-                            plans: &block.subqueries,
-                            scopes: &mut subquery_scopes,
-                        },
-                        params,
-                        SourceScope::new(outer),
-                        work,
-                    )
-                    .await?;
-                }
-                let source_schema = match block.from.as_mut() {
-                    Some(source) => {
-                        self.bind_source_for_execution_with_work(
-                            routines,
-                            source,
-                            &block.subqueries,
-                            params,
-                            outer,
-                            work,
-                        )
-                        .await?
-                    }
-                    None => RowSchema::default(),
-                };
-                let source_schema =
-                    super::analysis::with_query_source_columns(&source_schema, block);
-                let expression_schema = overlay_outer_schema(&source_schema, outer);
-                subquery_scopes
-                    .bind(
-                        self,
-                        routines,
-                        &mut block.subqueries,
-                        &expression_schema,
-                        params,
-                        work,
-                    )
-                    .await?;
-            }
-            RelationalPlan::SetOp {
-                left,
-                right,
-                subqueries,
-                ..
-            } => {
-                crate::catalog::work::nested!(
-                    W::MAY_SUSPEND,
-                    self.production.control(),
-                    self.bind_query_routines_for_storage_with_work(
-                        routines, left, params, outer, work
-                    )
-                )?;
-                crate::catalog::work::nested!(
-                    W::MAY_SUSPEND,
-                    self.production.control(),
-                    self.bind_query_routines_for_storage_with_work(
-                        routines, right, params, outer, work
-                    )
-                )?;
-                for subquery in subqueries {
-                    crate::catalog::work::nested!(
-                        W::MAY_SUSPEND,
-                        self.production.control(),
-                        self.bind_query_routines_for_storage_with_work(
-                            routines, subquery, params, outer, work
-                        )
-                    )?;
-                }
-            }
-            RelationalPlan::Values { subqueries, .. } => {
-                for subquery in subqueries {
-                    crate::catalog::work::nested!(
-                        W::MAY_SUSPEND,
-                        self.production.control(),
-                        self.bind_query_routines_for_storage_with_work(
-                            routines, subquery, params, outer, work
-                        )
-                    )?;
-                }
-            }
-        }
-
         let set_output = match &*root {
             RelationalPlan::SetOp { .. } => Some(
                 self.bind_root_with_work(routines, root, params, outer, work)

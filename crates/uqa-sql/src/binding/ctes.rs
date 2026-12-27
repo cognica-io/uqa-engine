@@ -9,7 +9,7 @@
 use super::{RoutineResolution, RowSchema, SQLError, SQLParam, SchemaScope};
 
 mod ownership;
-pub(super) use ownership::CTEScopeStack;
+pub(super) use ownership::{CTEScopeStack, InstalledCTEs};
 
 impl SchemaScope {
     pub(super) fn bind_cte_schemas(

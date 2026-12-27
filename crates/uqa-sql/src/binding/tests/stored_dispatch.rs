@@ -135,3 +135,53 @@ fn stored_routine_call_selection_preserves_each_mutation_cte_namespace() {
         bind(&sql, 8, None).0.unwrap_or_else(|error| panic!("{body}: {error}"));
     }
 }
+
+#[test]
+fn failed_nested_binding_restores_siblings_and_removes_local_ctes() {
+    let query = |sql| match UnifiedPlan::lower(crate::compile(sql).unwrap().remove(0)) {
+        UnifiedPlan::Query(query) => query,
+        _ => panic!("expected a query"),
+    };
+    let memory = MemoryBudget::new(64 << 20);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &token, &token);
+    let mut scope = crate::binding::SchemaScope::for_analysis_with_control(
+        context().copy_with_control(&control).unwrap(),
+        &control,
+    )
+    .unwrap();
+    for sql in [
+        "WITH local_cte AS (SELECT 1 AS id) \
+         SELECT (SELECT (SELECT absent_column)) AS first_value, (SELECT 29) AS sibling \
+         FROM local_cte",
+        "WITH local_cte AS (SELECT 1 AS id), \
+         invalid AS (SELECT (SELECT absent_column) FROM local_cte) SELECT * FROM invalid",
+    ] {
+        let mut selected = query(sql);
+        let prior = serde_json::to_value(&selected).unwrap();
+        let error = crate::catalog::work::inline(StoredCallOrigin::Definition.bind_query_in(
+            &mut scope,
+            &EmptyRoutineResolution,
+            &mut selected,
+            &[],
+            None,
+            &mut (),
+        ))
+        .unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42703"));
+        assert_eq!(serde_json::to_value(&selected).unwrap(), prior);
+        let mut outside = query("SELECT id FROM local_cte");
+        let error = crate::catalog::work::inline(StoredCallOrigin::Definition.bind_query_in(
+            &mut scope,
+            &EmptyRoutineResolution,
+            &mut outside,
+            &[],
+            None,
+            &mut (),
+        ))
+        .unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42P01"));
+    }
+    drop(scope);
+    assert_eq!(memory.used(), 0);
+}

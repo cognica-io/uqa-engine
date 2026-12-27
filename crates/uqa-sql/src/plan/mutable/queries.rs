@@ -59,7 +59,7 @@ impl MutableQueryPlan {
 }
 
 impl QueryChildSlot {
-    pub(super) fn query_mut(self, query: &mut QueryPlan) -> &mut QueryPlan {
+    pub(crate) fn query_mut(self, query: &mut QueryPlan) -> &mut QueryPlan {
         match self {
             Self::CTE(index) => match &mut query.ctes[index].body {
                 CTEPlanBody::Query(query) => query,
