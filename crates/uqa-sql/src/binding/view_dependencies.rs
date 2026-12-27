@@ -26,10 +26,10 @@ pub(crate) use references::{
     TypeObserver,
 };
 pub use references::{
-    visit_row_security_relations, visit_stored_plan_function_bindings,
+    visit_relation_lock_inputs, visit_row_security_relations, visit_stored_plan_function_bindings,
     visit_stored_plan_output_types, visit_stored_plan_relation_references,
     visit_stored_plan_relation_references_with_work, visit_stored_runtime_calls,
-    visit_stored_runtime_calls_from, RelationAuthority, StoredFunctionSite,
+    visit_stored_runtime_calls_from, RelationAuthority, RelationInput, StoredFunctionSite,
 };
 pub use stored_query::visit_stored_query_json_runtime_calls;
 pub(crate) use stored_query::{read_stored_query, visit_expression_plan_json_runtime_calls};

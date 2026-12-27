@@ -7,6 +7,7 @@
 //! Borrowed relation references retain lexical CTE visibility without copying stored plans.
 
 use crate::{
+    binding::production::BindingNameSet,
     plan::{CTEPlan, CTEPlanBody, CommandPlan, PlanRef, RelationalPlan, SourcePlan},
     SQLError,
 };
@@ -17,6 +18,68 @@ use uqa_core::{
 
 mod authority;
 pub use authority::{visit_row_security_relations, RelationAuthority};
+
+/// A table or an operator join's two table inputs. Operator inputs have their
+/// own resolution rules and never denote CTEs or transition relations.
+#[derive(Clone, Copy)]
+pub enum RelationInput<'a> {
+    Table {
+        name: &'a str,
+        include_descendants: bool,
+    },
+    OperatorJoin(&'a crate::ast::OperatorJoinRelations),
+}
+
+impl<'a> RelationInput<'a> {
+    fn visit_names(
+        self,
+        control: &ProductionControl<'_>,
+        mut visit: impl FnMut(&'a str, bool) -> Result<(), SQLError>,
+    ) -> Result<(), SQLError> {
+        match self {
+            Self::Table {
+                name,
+                include_descendants,
+            } => visit(name, include_descendants),
+            Self::OperatorJoin(relations) => {
+                visit(&relations.left, false)?;
+                control.check()?;
+                visit(&relations.right, false)
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Purpose<'a> {
+    Dependencies,
+    RowSecurity,
+    Locking(&'a BindingNameSet),
+}
+
+impl Purpose<'_> {
+    fn locks(self) -> bool {
+        matches!(self, Self::Locking(_))
+    }
+}
+
+/// Visit a mutation target before its CTEs, then each source in acquisition
+/// order. A stored view starts its own walk without the caller's transition names.
+pub fn visit_relation_lock_inputs<'a>(
+    plan: PlanRef<'a>,
+    transitions: &BindingNameSet,
+    control: &ProductionControl<'_>,
+    visit: &mut impl FnMut(RelationInput<'a>, RelationAuthority<'a>) -> Result<(), SQLError>,
+) -> Result<(), SQLError> {
+    crate::catalog::work::inline(walk_relations(
+        plan,
+        Purpose::Locking(transitions),
+        control,
+        &mut (),
+        visit,
+        &mut Immediate(|_: SourceMember<'_>| Ok(())),
+    ))
+}
 
 #[derive(Clone, Copy)]
 enum Task<'a> {
@@ -351,21 +414,23 @@ async fn visit_references_with_work<W: crate::catalog::work::Work + Send>(
     visit: &mut impl FnMut(&str, bool) -> Result<(), SQLError>,
     source_visit: &mut impl SourceObserver,
 ) -> Result<(), SQLError> {
-    walk_relations::<false, _>(
+    walk_relations(
         plan,
+        Purpose::Dependencies,
         control,
         scheduler,
-        &mut |name, descendants, _| visit(name, descendants),
+        &mut |input, _| input.visit_names(control, &mut *visit),
         source_visit,
     )
     .await
 }
 
-async fn walk_relations<'a, const TRACK_AUTHORITY: bool, W: crate::catalog::work::Work + Send>(
+async fn walk_relations<'a, W: crate::catalog::work::Work + Send>(
     plan: PlanRef<'a>,
+    purpose: Purpose<'_>,
     control: &ProductionControl<'_>,
     scheduler: &mut W,
-    visit: &mut impl FnMut(&'a str, bool, RelationAuthority<'a>) -> Result<(), SQLError>,
+    visit: &mut impl FnMut(RelationInput<'a>, RelationAuthority<'a>) -> Result<(), SQLError>,
     source_visit: &mut impl SourceObserver,
 ) -> Result<(), SQLError> {
     let mut work = Work {
@@ -379,7 +444,7 @@ async fn walk_relations<'a, const TRACK_AUTHORITY: bool, W: crate::catalog::work
         checkpoint(control, scheduler).await?;
         match task {
             Task::Plan(plan) => {
-                if TRACK_AUTHORITY {
+                if !matches!(purpose, Purpose::Dependencies) {
                     let current = authority.enter(plan);
                     if authority != current {
                         work.pending.push(Task::Restore(authority))?;
@@ -388,7 +453,12 @@ async fn walk_relations<'a, const TRACK_AUTHORITY: bool, W: crate::catalog::work
                 }
                 let (ctes, body) = match plan {
                     PlanRef::Query(query) => (query.ctes.as_slice(), Task::Root(&query.root)),
-                    PlanRef::Command(command) => (command.ctes(), Task::Command(command)),
+                    PlanRef::Command(command) => {
+                        if purpose.locks() {
+                            visit_target(command, authority, purpose, visit)?;
+                        }
+                        (command.ctes(), Task::Command(command))
+                    }
                 };
                 work.enter(ctes, body, scheduler).await?;
             }
@@ -406,16 +476,21 @@ async fn walk_relations<'a, const TRACK_AUTHORITY: bool, W: crate::catalog::work
                 }
             }
             Task::Queries(queries) => {
-                if let Some((last, rest)) = queries.split_last() {
+                let next = if purpose.locks() {
+                    queries.split_first()
+                } else {
+                    queries.split_last()
+                };
+                if let Some((query, rest)) = next {
                     if !rest.is_empty() {
                         work.pending.push(Task::Queries(rest))?;
                     }
-                    work.pending.push(Task::Plan(PlanRef::Query(last)))?;
+                    work.pending.push(Task::Plan(PlanRef::Query(query)))?;
                 }
             }
             Task::Add(name) => work.add(name)?,
             Task::Leave(ctes) => work.leave(ctes, scheduler).await?,
-            Task::Root(root) => work.root(root)?,
+            Task::Root(root) => work.root(root, purpose)?,
             Task::Source(source) => {
                 source_visit
                     .source(SourceMember::Source(source), control, scheduler)
@@ -430,40 +505,49 @@ async fn walk_relations<'a, const TRACK_AUTHORITY: bool, W: crate::catalog::work
                 }
                 work.source(
                     source,
-                    &mut |name, descendants| visit(name, descendants, authority),
+                    purpose,
+                    &mut |input| visit(input, authority),
                     scheduler,
                 )
                 .await?;
             }
             Task::Command(command) => {
-                if let Some(target) = command.mutation_target() {
-                    let descendants = match command {
-                        CommandPlan::Insert(plan) => plan.include_descendants,
-                        CommandPlan::Update(plan) => plan.include_descendants,
-                        CommandPlan::Delete(plan) => plan.include_descendants,
-                        CommandPlan::Merge(plan) => plan.include_descendants,
-                        _ => unreachable!("mutation target owner"),
-                    };
-                    visit(target, descendants, authority.target(command))?;
-                } else if !matches!(command, CommandPlan::Notify { .. } | CommandPlan::Empty) {
-                    return Err(SQLError::Internal(
-                        "unsupported stored command relation scope".into(),
-                    ));
+                if !purpose.locks() {
+                    visit_target(command, authority, purpose, visit)?;
                 }
-                let (first, rest) = command.query_input_parts();
-                if let Some(first) = first {
-                    work.pending.push(Task::Plan(PlanRef::Query(first)))?;
-                }
-                if !rest.is_empty() {
-                    work.pending.push(Task::Queries(rest))?;
-                }
-                if let Some(source) = command.source_input() {
-                    work.pending.push(Task::Source(source))?;
-                }
+                work.command(command, purpose)?;
             }
         }
     }
     control.check()?;
+    Ok(())
+}
+
+fn visit_target<'a>(
+    command: &'a CommandPlan,
+    authority: RelationAuthority<'a>,
+    purpose: Purpose<'_>,
+    visit: &mut impl FnMut(RelationInput<'a>, RelationAuthority<'a>) -> Result<(), SQLError>,
+) -> Result<(), SQLError> {
+    if let Some(target) = command.stored_mutation_target() {
+        // INSERT writes only the named table. Its stored declaration still
+        // carries the original inheritance flag for dependency consumers.
+        let include_descendants = target.include_descendants
+            && !(purpose.locks() && matches!(command, CommandPlan::Insert(_)));
+        visit(
+            RelationInput::Table {
+                name: target.name,
+                include_descendants,
+            },
+            authority.target(command),
+        )?;
+    } else if !purpose.locks()
+        && !matches!(command, CommandPlan::Notify { .. } | CommandPlan::Empty)
+    {
+        return Err(SQLError::Internal(
+            "unsupported stored command relation scope".into(),
+        ));
+    }
     Ok(())
 }
 
@@ -529,36 +613,69 @@ impl<'a> Work<'a, '_> {
         Ok(())
     }
 
-    fn root(&mut self, root: &'a RelationalPlan) -> Result<(), SQLError> {
-        let subqueries = match root {
-            RelationalPlan::QueryBlock(block) => {
-                if let Some(source) = &block.from {
-                    self.pending.push(Task::Source(source))?;
-                }
-                &block.subqueries
-            }
+    // Dependencies and authorization retain their historical observation order.
+    // Lock order is observable through waits, so push those inputs in reverse.
+    fn schedule(
+        &mut self,
+        inputs: [Option<Task<'a>>; 3],
+        purpose: Purpose<'_>,
+    ) -> Result<(), SQLError> {
+        let mut inputs = inputs;
+        if purpose.locks() {
+            inputs.reverse();
+        }
+        for input in inputs.into_iter().flatten() {
+            self.pending.push(input)?;
+        }
+        Ok(())
+    }
+
+    fn command(&mut self, command: &'a CommandPlan, purpose: Purpose<'_>) -> Result<(), SQLError> {
+        let (first, rest) = command.query_input_parts();
+        self.schedule(
+            [
+                first.map(|query| Task::Plan(PlanRef::Query(query))),
+                (!rest.is_empty()).then_some(Task::Queries(rest)),
+                command.source_input().map(Task::Source),
+            ],
+            purpose,
+        )
+    }
+
+    fn root(&mut self, root: &'a RelationalPlan, purpose: Purpose<'_>) -> Result<(), SQLError> {
+        let (first, second, queries) = match root {
+            RelationalPlan::QueryBlock(block) => (
+                block.from.as_ref().map(Task::Source),
+                None,
+                &block.subqueries,
+            ),
             RelationalPlan::SetOp {
                 left,
                 right,
                 subqueries,
                 ..
-            } => {
-                self.pending.push(Task::Plan(PlanRef::Query(left)))?;
-                self.pending.push(Task::Plan(PlanRef::Query(right)))?;
-                subqueries
-            }
-            RelationalPlan::Values { subqueries, .. } => subqueries,
+            } => (
+                Some(Task::Plan(PlanRef::Query(left))),
+                Some(Task::Plan(PlanRef::Query(right))),
+                subqueries,
+            ),
+            RelationalPlan::Values { subqueries, .. } => (None, None, subqueries),
         };
-        if !subqueries.is_empty() {
-            self.pending.push(Task::Queries(subqueries))?;
-        }
-        Ok(())
+        self.schedule(
+            [
+                first,
+                second,
+                (!queries.is_empty()).then_some(Task::Queries(queries)),
+            ],
+            purpose,
+        )
     }
 
     async fn source<W: crate::catalog::work::Work>(
         &mut self,
         source: &'a SourcePlan,
-        visit: &mut impl FnMut(&'a str, bool) -> Result<(), SQLError>,
+        purpose: Purpose<'_>,
+        visit: &mut impl FnMut(RelationInput<'a>) -> Result<(), SQLError>,
         scheduler: &mut W,
     ) -> Result<(), SQLError> {
         match source {
@@ -570,8 +687,14 @@ impl<'a> Work<'a, '_> {
                 let reference = RelationIdentity::borrowed_reference(name).ok_or_else(|| {
                     SQLError::Internal("malformed stored relation reference".into())
                 })?;
-                if reference.schema.is_some() || self.visible.get(&reference.name).is_none() {
-                    visit(name, *include_descendants)?;
+                let hidden = reference.schema.is_none()
+                    && (self.visible.get(&reference.name).is_some()
+                        || matches!(purpose, Purpose::Locking(names) if names.contains_name(reference.name)));
+                if !hidden {
+                    visit(RelationInput::Table {
+                        name,
+                        include_descendants: *include_descendants,
+                    })?;
                 }
             }
             SourcePlan::Join { left, right, .. } => {
@@ -583,18 +706,14 @@ impl<'a> Work<'a, '_> {
             }
             SourcePlan::Function { relations, .. } => {
                 if let Some(relations) = relations {
-                    visit(&relations.left, false)?;
-                    self.control.check()?;
-                    visit(&relations.right, false)?;
+                    visit(RelationInput::OperatorJoin(relations))?;
                 }
             }
             SourcePlan::FunctionGroup { functions, .. } => {
                 for function in functions {
                     checkpoint(&self.control, scheduler).await?;
                     if let Some(relations) = &function.relations {
-                        visit(&relations.left, false)?;
-                        self.control.check()?;
-                        visit(&relations.right, false)?;
+                        visit(RelationInput::OperatorJoin(relations))?;
                     }
                 }
             }

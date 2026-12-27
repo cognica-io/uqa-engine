@@ -40,7 +40,7 @@ fn query_effects_borrow_the_selected_view_definition() {
         .with_view_definition("nested_value", |view| {
             let same_plan = engine
                 .view_plan_matches("nested_value", &mut |query| {
-                    Ok(std::ptr::eq(query, &view.definition.query))
+                    Ok(std::ptr::eq(query, &raw const view.definition.query))
                 })
                 .unwrap();
             assert!(same_plan);
