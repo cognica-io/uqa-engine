@@ -83,7 +83,10 @@ impl QueryChildSlot {
         }
     }
 
-    pub(super) fn memory_mut(self, memory: &mut RewriteMemory) -> &mut Option<RewriteMemory> {
+    pub(in crate::plan) fn memory_mut(
+        self,
+        memory: &mut RewriteMemory,
+    ) -> &mut Option<RewriteMemory> {
         let input = match self {
             Self::CTE(index) => memory
                 .field_mut("ctes")

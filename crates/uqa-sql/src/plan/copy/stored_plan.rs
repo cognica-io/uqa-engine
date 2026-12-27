@@ -186,13 +186,20 @@ pub(crate) struct BoundPlan {
     memory: ExecutableMemory,
 }
 
-enum Original<T: Root> {
+pub(super) enum Original<T: Root> {
     Native(Prefix<T>),
     Ordinary(T),
 }
 
 impl<T: Root> Original<T> {
-    fn new(value: T, workspace: Option<&Context>) -> Self {
+    pub(super) fn take(self) -> T {
+        match self {
+            Self::Native(value) => value.take(),
+            Self::Ordinary(value) => value,
+        }
+    }
+
+    pub(super) fn new(value: T, workspace: Option<&Context>) -> Self {
         match workspace {
             Some(workspace) => Self::Native(workspace.retain(value)),
             None => Self::Ordinary(value),
@@ -240,10 +247,7 @@ impl BoundPlan {
     }
 
     pub(crate) fn into_ordinary(self) -> UnifiedPlan {
-        match self.original {
-            Original::Native(plan) => plan.take(),
-            Original::Ordinary(plan) => plan,
-        }
+        self.original.take()
     }
 
     pub(crate) async fn retire<W: crate::catalog::work::Work>(
