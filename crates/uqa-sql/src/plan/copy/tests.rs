@@ -132,6 +132,36 @@ fn payload_query(size: usize) -> QueryPlan {
 }
 
 #[test]
+fn ordinary_nested_query_copy_keeps_its_schema_and_separates_mutable_fields() {
+    let UnifiedPlan::Query(mut source) = one("SELECT (SELECT 1)") else {
+        panic!("query");
+    };
+    let RelationalPlan::QueryBlock(block) = &mut source.root else {
+        panic!("outer block");
+    };
+    block.subqueries[0] = payload_query(32);
+    let mut destination = source.try_clone().unwrap();
+    assert_eq!(
+        serde_json::to_value(&destination).unwrap(),
+        serde_json::to_value(&source).unwrap()
+    );
+
+    let (RelationalPlan::QueryBlock(original), RelationalPlan::QueryBlock(copy)) =
+        (&source.root, &mut destination.root)
+    else {
+        panic!("outer blocks");
+    };
+    let original = &original.subqueries[0];
+    let copy = &mut copy.subqueries[0];
+    assert!(crate::plan::SharedAnalyzedSource::shares_storage(
+        original.analyzed_source.as_ref().unwrap(),
+        copy.analyzed_source.as_ref().unwrap(),
+    ));
+    copy.relations_bound = !copy.relations_bound;
+    assert_ne!(copy.relations_bound, original.relations_bound);
+}
+
+#[test]
 fn borrowed_query_copy_admits_one_executable_destination() {
     let query = payload_query(4 * 1024 * 1024);
     let token = CancellationToken::new();

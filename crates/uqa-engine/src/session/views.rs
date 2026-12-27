@@ -108,7 +108,8 @@ impl Engine {
     }
 
     pub(crate) fn view_plan(&self, name: &str) -> Result<Option<uqa_planner::QueryPlan>, SQLError> {
-        self.with_view_plan(name, Clone::clone)
+        self.with_view_plan(name, uqa_planner::QueryPlan::try_clone)?
+            .transpose()
     }
 
     pub(crate) fn with_view_plan<R>(

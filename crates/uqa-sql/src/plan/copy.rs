@@ -118,12 +118,18 @@ impl super::InsertPlan {
 }
 
 impl QueryPlan {
+    /// Make an independent, caller-owned executable copy for editing. Immutable
+    /// analysis descriptors and retained literal owners stay shared.
+    pub fn try_clone(&self) -> Result<Self> {
+        let mut copying =
+            Copying::capture(ProductionControl::uncontrolled(), CopyPurpose::Executable);
+        copying.query(self)
+    }
+
     /// Copy a relational executable and its query/mutation CTEs, admitting destination capacities and owned payloads before allocation. Immutable analysis descriptors and retained row/literal identities remain shared.
     pub fn clone_with_control(&self, control: &ProductionControl<'_>) -> Result<Produced<Self>> {
         control.check()?;
-        let Some(mut copying) = Copying::new(*control) else {
-            return Ok(control.finish(self.clone(), None)?);
-        };
+        let mut copying = Copying::capture(*control, CopyPurpose::Executable);
         let plan = copying.query(self)?;
         copying.finish(plan)
     }

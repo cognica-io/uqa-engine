@@ -20,7 +20,7 @@ use uqa_sql::{
         regrole_dependencies::StoredRegroleConstants,
         view::{create_view_output_columns, named_view_schema, validate_view_column_types},
     },
-    plan::{QueryPlan, UnifiedPlan},
+    plan::QueryPlan,
     schema::view_creation::{
         replacement_is_view, temporary_view_notice, validate_replacement_schema,
         view_becomes_temporary, view_creation_target,
@@ -52,22 +52,17 @@ pub fn register_view(
     body: uqa_sql::ast::SelectStmt,
 ) -> Result<(), SQLError> {
     transactions.with_view_creation(Box::new(move |context| {
-        let plan = UnifiedPlan::Query(Box::new(QueryPlan::lower_with(body, &|aggregate: &str| {
+        let plan = QueryPlan::lower_with(body, &|aggregate: &str| {
             context
                 .routines
                 .has_registered_aggregate_function(aggregate)
-        })));
-        let UnifiedPlan::Query(plan) = plan else {
-            return Err(SQLError::Internal(
-                "view lowering produced a non-query plan".into(),
-            ));
-        };
+        });
         register_view_plan_inner(
             context,
             ViewRegistration {
                 name,
                 column_names: &[],
-                plan: *plan,
+                plan,
                 or_replace: true,
                 persistence: uqa_sql::ast::RelationPersistence::Permanent,
                 options: &[],

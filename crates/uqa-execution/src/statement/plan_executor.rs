@@ -255,7 +255,7 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
             ViewRegistration {
                 name,
                 column_names,
-                plan: query.clone(),
+                plan: query.try_clone()?,
                 or_replace,
                 persistence,
                 options,
@@ -695,7 +695,7 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                         name,
                         placement,
                         column_names,
-                        plan: (**query).clone(),
+                        plan: query.try_clone()?,
                         explained: None,
                         if_not_exists: *if_not_exists,
                         with_no_data: *with_no_data,
