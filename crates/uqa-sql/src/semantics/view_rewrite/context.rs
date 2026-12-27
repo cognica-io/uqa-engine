@@ -246,12 +246,14 @@ pub struct ViewRewriteContext<'a> {
     pub authorization: &'a dyn super::super::view_privileges::ViewPrivilegeCatalog,
 }
 
-pub fn stored_view_schema(
+pub fn stored_view_schema<'a>(
     services: ViewRewriteContext<'_>,
-    definition: &ViewRewriteDefinition,
+    definition: impl Into<ViewRewriteDefinitionRef<'a>>,
 ) -> Result<RowSchema, SQLError> {
     let (catalog, resolution) = services.catalog.restored_view_catalog();
-    definition.row_schema(services.routines, catalog, resolution)
+    definition
+        .into()
+        .row_schema(services.routines, catalog, resolution)
 }
 
 pub fn stored_view_schema_with_control(

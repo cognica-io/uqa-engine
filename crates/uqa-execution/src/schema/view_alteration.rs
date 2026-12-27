@@ -167,7 +167,7 @@ fn execute_alter_view(
         validate_view_definition_check_option(
             context.rewrite,
             canonical,
-            &view.rewrite_definition(),
+            view.rewrite_definition_ref(),
         )?;
     }
     publish_altered_view(context, relation, canonical, expected_kind, view)?;

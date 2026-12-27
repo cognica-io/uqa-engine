@@ -242,10 +242,10 @@ impl ViewRewriteCatalog for RetainedViewCatalog<'_> {
         })
     }
     fn view_definition(&self, name: &str) -> Result<Option<ViewRewriteDefinition>, SQLError> {
-        Ok(self
-            .catalog
+        self.catalog
             .view_resolved(self.resolution, name)?
-            .map(super::StoredView::rewrite_definition))
+            .map(super::StoredView::try_rewrite_definition)
+            .transpose()
     }
     fn try_resolve_view_name(&self, name: &str) -> Result<Option<String>, String> {
         self.catalog

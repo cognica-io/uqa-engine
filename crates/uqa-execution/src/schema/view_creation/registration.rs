@@ -18,6 +18,7 @@ use uqa_core::RelationIdentity;
 use uqa_sql::{
     catalog::{
         regrole_dependencies::StoredRegroleConstants,
+        stored_view::ViewDefinitions,
         view::{create_view_output_columns, named_view_schema, validate_view_column_types},
     },
     plan::QueryPlan,
@@ -79,13 +80,16 @@ pub fn register_view_plan(
         register_view_plan_inner(context, registration)
     }))
 }
-fn replacement_view(
+
+/// Each lock attempt selects an immutable registry generation. Release the
+/// read guard before waiting and keep the validated query and ACL together.
+fn replacement_snapshot(
     context: &ViewCreationContext<'_>,
     name: &str,
     relation: &RelationIdentity,
     or_replace: bool,
     replacement_schema: &uqa_sql::RowSchema,
-) -> Result<Option<StoredView>, SQLError> {
+) -> Result<Option<ViewDefinitions>, SQLError> {
     let binding = bind_relation(
         context.locks,
         RelationLockMode::AccessExclusive,
@@ -94,28 +98,30 @@ fn replacement_view(
             let kind = context.names.relation_kind_at(name).map_err(|error| {
                 SQLError::Internal(format!("resolve relation `{name}`: {error}"))
             })?;
-            let view = if replacement_is_view(name, kind, or_replace)? {
-                Some(context.views.view(relation).ok_or_else(|| {
-                    SQLError::Internal(format!(
-                        "view `{name}` exists in the catalog but has no loaded definition"
-                    ))
-                })?)
-            } else {
-                None
-            };
-            Ok(view.map(|view| RelationBinding {
+            if !replacement_is_view(name, kind, or_replace)? {
+                return Ok(None);
+            }
+            let views = (**context.publication.views_read()).clone();
+            let view = views.get(relation).ok_or_else(|| {
+                SQLError::Internal(format!(
+                    "view `{name}` exists in the catalog but has no loaded definition"
+                ))
+            })?;
+            Ok(Some(RelationBinding {
                 name: name.into(),
                 object_id: Some(view.object_id),
-                value: view,
+                value: views,
             }))
         },
         |binding| {
-            context.owners.ensure_owner(name, &binding.value)?;
+            context
+                .owners
+                .ensure_owner(name, &binding.value[relation])?;
             context.namespace.ensure_create(name)
         },
     )?;
     if let Some(binding) = &binding {
-        let existing = &binding.value;
+        let existing = &binding.value[relation];
         if let Some(script) = context.namespace.runtime.script_objects() {
             script.replace(uqa_sql::catalog::dependencies::ObjectAddress::whole(
                 uqa_sql::catalog::dependencies::RELATION_CLASS,
@@ -124,7 +130,7 @@ fn replacement_view(
         }
         let existing_schema = uqa_sql::semantics::view_rewrite::context::stored_view_schema(
             context.rewrite,
-            &existing.rewrite_definition(),
+            existing.rewrite_definition_ref(),
         )?;
         validate_replacement_schema(&existing_schema, replacement_schema)?;
     }
@@ -184,15 +190,16 @@ fn register_view_plan_inner(
     }
     validate_view_column_types(&query_schema, &output_columns)?;
     let replacement_schema = named_view_schema(&query_schema, &output_columns)?;
-    let existing_view =
-        replacement_view(context, &name, &relation, or_replace, &replacement_schema)?;
+    let snapshot =
+        replacement_snapshot(context, &name, &relation, or_replace, &replacement_schema)?;
+    let existing_view = snapshot.as_ref().map(|views| &views[&relation]);
     if existing_view.is_none() {
         context.namespace.retain_owner(&owner)?;
     }
     context.locks.prepare_definition_write()?;
     context.namespace.ensure_create(&name)?;
     // A replaced view keeps its identity and OIDs.
-    let (object_id, catalog_oids) = if let Some(existing) = existing_view.as_ref() {
+    let (object_id, catalog_oids) = if let Some(existing) = existing_view {
         (existing.object_id, existing.catalog_oids)
     } else {
         let object_id = context.catalog.allocate_identity().map_err(|error| {
@@ -200,16 +207,14 @@ fn register_view_plan_inner(
         })?;
         (object_id, Some(allocate_view_oids(context, &relation)?))
     };
-    let row_type_array_name = existing_view
-        .as_ref()
-        .and_then(|view| view.row_type_array_name.clone());
+    let row_type_array_name = existing_view.and_then(|view| view.row_type_array_name.clone());
     let mut view = StoredView {
         security: declare_view_security(
             context,
             owner.identity(),
             &relation,
             &output_columns,
-            existing_view.as_ref().map(|view| &view.security),
+            existing_view.map(|view| &view.security),
         )?,
         definition: uqa_sql::catalog::stored_view::StoredViewDefinition {
             object_id,
@@ -229,7 +234,7 @@ fn register_view_plan_inner(
     uqa_sql::semantics::view_rewrite::validate_view_definition_check_option(
         context.rewrite,
         &name,
-        &view.rewrite_definition(),
+        view.rewrite_definition_ref(),
     )?;
     if existing_view.is_none() {
         context.namespace.reserve_row_type_name(&name)?;

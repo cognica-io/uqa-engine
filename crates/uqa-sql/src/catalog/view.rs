@@ -104,6 +104,17 @@ impl ViewRewriteDefinition {
         catalog: super::analysis::CatalogReadView,
         resolution: super::resolution::RelationNameResolution,
     ) -> Result<crate::RowSchema, crate::SQLError> {
+        ViewRewriteDefinitionRef::from(self).row_schema(routines, catalog, resolution)
+    }
+}
+
+impl ViewRewriteDefinitionRef<'_> {
+    pub fn row_schema(
+        self,
+        routines: &dyn crate::routines::RoutineResolution,
+        catalog: super::analysis::CatalogReadView,
+        resolution: super::resolution::RelationNameResolution,
+    ) -> Result<crate::RowSchema, crate::SQLError> {
         let control = uqa_core::memory::ProductionControl::uncontrolled();
         let scope = crate::binding::production::ControlledBindingContext {
             catalog,
@@ -113,7 +124,7 @@ impl ViewRewriteDefinition {
             non_returning_ctes: crate::binding::production::BindingNameSet::new(),
             scalar_subqueries: &[],
         };
-        ViewRewriteDefinitionRef::from(self).row_schema_with_control(routines, scope, &control)
+        self.row_schema_with_control(routines, scope, &control)
     }
 }
 

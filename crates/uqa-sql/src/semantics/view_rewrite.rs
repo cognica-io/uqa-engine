@@ -17,7 +17,7 @@ use crate::SQLError;
 use crate::{RowSchema, ScalarExpr};
 
 use crate::{
-    catalog::view::{StoredViewKind, ViewRewriteDefinition as StoredView},
+    catalog::view::{StoredViewKind, ViewRewriteDefinitionRef},
     RelationIdentity,
 };
 
@@ -238,17 +238,11 @@ pub fn view_query_shape(
         &mut |definition| {
             let definition = definition.ok_or_else(|| SQLError::UnknownTable(name.to_string()))?;
             if definition.kind == StoredViewKind::View {
-                shape = Some(
-                    production::shape_from_definition(
-                        services,
-                        &canonical_name,
-                        definition,
-                        &control,
-                    )?
-                    .finish(&control)?
-                    .into_uncontrolled()
-                    .expect("ordinary view shape"),
-                );
+                shape = Some(view_query_shape_from_definition(
+                    services,
+                    &canonical_name,
+                    definition,
+                )?);
             }
             Ok(())
         },
@@ -259,11 +253,11 @@ pub fn view_query_shape(
 fn view_query_shape_from_definition(
     services: ViewRewriteContext<'_>,
     canonical_name: &str,
-    definition: &StoredView,
+    definition: ViewRewriteDefinitionRef<'_>,
 ) -> Result<ViewQueryShape, SQLError> {
     let control = uqa_core::memory::ProductionControl::uncontrolled();
     Ok(
-        production::shape_from_definition(services, canonical_name, definition.into(), &control)?
+        production::shape_from_definition(services, canonical_name, definition, &control)?
             .finish(&control)?
             .into_uncontrolled()
             .expect("ordinary view shape"),
@@ -458,12 +452,13 @@ fn has_unconditional_instead_rule(
         .any(|rule| rule.definition.instead && rule.definition.condition.is_none()))
 }
 
-pub fn validate_view_definition_check_option(
+pub fn validate_view_definition_check_option<'a>(
     services: ViewRewriteContext<'_>,
     name: &str,
-    definition: &StoredView,
+    definition: impl Into<ViewRewriteDefinitionRef<'a>>,
 ) -> Result<(), SQLError> {
-    if ViewCheckOption::from_options(&definition.options) == ViewCheckOption::None {
+    let definition = definition.into();
+    if ViewCheckOption::from_options(definition.options) == ViewCheckOption::None {
         return Ok(());
     }
     // `DefineView` reports why the view is not automatically updatable as the hint.

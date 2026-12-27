@@ -155,7 +155,8 @@ impl ViewRewriteCatalog for Engine {
         })
     }
     fn view_definition(&self, name: &str) -> Result<Option<ViewRewriteDefinition>, SQLError> {
-        Ok(Engine::view_definition(self, name)?.map(|definition| definition.rewrite_definition()))
+        self.with_view_definition(name, |definition| definition.try_rewrite_definition())?
+            .transpose()
     }
     fn try_resolve_view_name(&self, name: &str) -> Result<Option<String>, String> {
         Engine::try_resolve_view_name(self, name).map_err(|error| error.to_string())
