@@ -133,6 +133,90 @@
       "sql": "INSERT INTO ref_child VALUES(1,2)"
     },
     {
+      "id": "char_parent",
+      "sql": "CREATE TABLE varchar_parent (name varchar PRIMARY KEY)"
+    },
+    {
+      "id": "char_child",
+      "sql": "CREATE TABLE varchar_child (name varchar NOT NULL REFERENCES varchar_parent(name) ON DELETE SET NULL)"
+    },
+    {
+      "id": "parent_seed",
+      "sql": "INSERT INTO varchar_parent VALUES ('a')"
+    },
+    {
+      "id": "child_seed",
+      "sql": "INSERT INTO varchar_child VALUES ('a')"
+    },
+    {
+      "id": "varchar_casts",
+      "sql": "SELECT get_error('DELETE FROM varchar_parent')"
+    },
+    {
+      "id": "mixed_parent",
+      "sql": "CREATE TABLE mixed_parent (name text PRIMARY KEY)"
+    },
+    {
+      "id": "mixed_child",
+      "sql": "CREATE TABLE mixed_child (name varchar NOT NULL REFERENCES mixed_parent(name) ON UPDATE SET NULL)"
+    },
+    {
+      "id": "mixed_parent_seed",
+      "sql": "INSERT INTO mixed_parent VALUES ('old')"
+    },
+    {
+      "id": "mixed_child_seed",
+      "sql": "INSERT INTO mixed_child VALUES ('old')"
+    },
+    {
+      "id": "mixed_casts",
+      "sql": "SELECT get_error($s$UPDATE mixed_parent SET name = 'new'$s$)"
+    },
+    {
+      "id": "inside_parent",
+      "sql": "CREATE TABLE inside_parent (id int PRIMARY KEY)"
+    },
+    {
+      "id": "inside_child",
+      "sql": "CREATE TABLE inside_child (id int REFERENCES inside_parent(id) ON DELETE CASCADE)"
+    },
+    {
+      "id": "log",
+      "sql": "CREATE TABLE action_trace (id int, trace text)"
+    },
+    {
+      "id": "before_action",
+      "sql": "CREATE FUNCTION before_action() RETURNS trigger LANGUAGE plpgsql AS $$\nDECLARE x text;\nBEGIN\n  GET CURRENT DIAGNOSTICS x = PG_CONTEXT;\n  INSERT INTO action_trace VALUES (OLD.id, x);\n  RETURN OLD;\nEND$$"
+    },
+    {
+      "id": "trigger",
+      "sql": "CREATE TRIGGER before_action BEFORE DELETE ON inside_child FOR EACH ROW EXECUTE FUNCTION before_action()"
+    },
+    {
+      "id": "inside_parent_seed",
+      "sql": "INSERT INTO inside_parent VALUES (1),(2)"
+    },
+    {
+      "id": "inside_child_seed",
+      "sql": "INSERT INTO inside_child VALUES (1),(2)"
+    },
+    {
+      "id": "cascade",
+      "sql": "DELETE FROM inside_parent WHERE id = 1"
+    },
+    {
+      "id": "nested_cascade",
+      "sql": "SELECT get_error('DELETE FROM inside_parent WHERE id = 2')"
+    },
+    {
+      "id": "after_cascade",
+      "sql": "DELETE FROM inside_child"
+    },
+    {
+      "id": "trigger_context",
+      "sql": "SELECT * FROM action_trace ORDER BY id"
+    },
+    {
       "id": "reopen",
       "sql": "SELECT get_error('DELETE FROM main_ref')"
     }

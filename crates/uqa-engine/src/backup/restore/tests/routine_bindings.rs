@@ -442,6 +442,16 @@ fn restored_exception_diagnostics_use_current_catalog_names(#[case] provider: Pr
                 END $$;
                 CREATE FUNCTION saved.report() RETURNS void LANGUAGE plpgsql AS $$
                 BEGIN RAISE USING TABLE='first'; END$$;
+                CREATE FUNCTION saved.message_length(t text) RETURNS integer LANGUAGE sql AS 'SELECT length(t)';
+                CREATE CAST (text AS integer) WITH FUNCTION saved.message_length(text) AS ASSIGNMENT;
+                CREATE FUNCTION saved.typed() RETURNS integer LANGUAGE plpgsql AS $$
+                DECLARE n integer;
+                BEGIN
+                    RAISE EXCEPTION 'changed';
+                EXCEPTION WHEN OTHERS THEN
+                    GET STACKED DIAGNOSTICS n = MESSAGE_TEXT;
+                    RETURN n;
+                END $$;
                 CREATE FUNCTION saved.old_entry() RETURNS int LANGUAGE sql AS 'SELECT 1';",
                 &[],
             )
@@ -452,6 +462,7 @@ fn restored_exception_diagnostics_use_current_catalog_names(#[case] provider: Pr
                 "ALTER TABLE saved.d RENAME CONSTRAINT original_pk TO changed_pk;
                 CREATE OR REPLACE FUNCTION saved.report() RETURNS void LANGUAGE plpgsql AS $$
                 BEGIN RAISE USING TABLE='second'; END$$;
+                CREATE OR REPLACE FUNCTION saved.message_length(t text) RETURNS integer LANGUAGE sql AS 'SELECT length(t) + 1';
                 DROP FUNCTION saved.old_entry();
                 CREATE FUNCTION saved.new_entry() RETURNS int LANGUAGE sql AS 'SELECT 2';",
                 &[],
@@ -459,11 +470,14 @@ fn restored_exception_diagnostics_use_current_catalog_names(#[case] provider: Pr
             .unwrap();
         },
         |db| {
-            let result = db.sql("SELECT saved.conflict() AS c", &[]).unwrap();
+            let result = db
+                .sql("SELECT saved.conflict() AS c, saved.typed() AS n", &[])
+                .unwrap();
             let error = db.sql("SELECT saved.report()", &[]).unwrap_err();
             let names=db.sql("SELECT proname::text AS n FROM pg_proc WHERE pronamespace = 'saved'::regnamespace ORDER BY 1",&[]).unwrap();
             (
                 result.rows[0]["c"].clone(),
+                result.rows[0]["n"].clone(),
                 error.objects().unwrap().table.clone().unwrap(),
                 names
                     .rows
@@ -477,8 +491,9 @@ fn restored_exception_diagnostics_use_current_catalog_names(#[case] provider: Pr
         initial,
         (
             Value::Str("saved.d.original_pk".into()),
+            Value::Int(7),
             "first".into(),
-            ["conflict", "old_entry", "report"]
+            ["conflict", "message_length", "old_entry", "report", "typed"]
                 .map(|s| Value::Str(s.into()))
                 .to_vec()
         )
@@ -487,8 +502,9 @@ fn restored_exception_diagnostics_use_current_catalog_names(#[case] provider: Pr
         changed,
         (
             Value::Str("saved.d.changed_pk".into()),
+            Value::Int(8),
             "second".into(),
-            ["conflict", "new_entry", "report"]
+            ["conflict", "message_length", "new_entry", "report", "typed"]
                 .map(|s| Value::Str(s.into()))
                 .to_vec()
         )

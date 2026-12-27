@@ -356,6 +356,142 @@
       "id": "call_do"
     },
     {
+      "sql": "CREATE FUNCTION outer_init() RETURNS text LANGUAGE plpgsql AS $$DECLARE\n  n integer;\n  label text := current_trace();\nBEGIN\n  RETURN label;\nEND$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "initializer"
+    },
+    {
+      "sql": "SELECT outer_init()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "outer_init"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PL/pgSQL function current_trace() line 2 at GET DIAGNOSTICS\nPL/pgSQL function outer_init() line 3 during statement block local variable initialization"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "outer_initializer"
+    },
+    {
+      "sql": "CREATE FUNCTION scope_init() RETURNS text LANGUAGE plpgsql AS $$\nBEGIN\n  DECLARE\n    label text := current_trace();\n  BEGIN\n    RETURN label || chr(10) || current_trace();\n  END;\nEND$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "inner_initializer"
+    },
+    {
+      "sql": "SELECT scope_init()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "scope_init"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PL/pgSQL function current_trace() line 2 at GET DIAGNOSTICS\nPL/pgSQL function scope_init() line 4 during statement block local variable initialization\nPL/pgSQL function current_trace() line 2 at GET DIAGNOSTICS\nPL/pgSQL function scope_init() line 6 at RETURN"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "scope_and_restoration"
+    },
+    {
+      "sql": "CREATE FUNCTION init_error() RETURNS integer LANGUAGE plpgsql AS $$\nDECLARE\n  x integer := 1 / 0;\nBEGIN\n  RETURN x;\nEND$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "invalid_initializer"
+    },
+    {
+      "sql": "CREATE FUNCTION catch_init() RETURNS text LANGUAGE plpgsql AS $$\nDECLARE v text;\nBEGIN\n  PERFORM init_error();\n  RETURN 'ok';\nEXCEPTION WHEN OTHERS THEN\n  GET STACKED DIAGNOSTICS v = PG_EXCEPTION_CONTEXT;\n  RETURN v;\nEND$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "catch_initializer"
+    },
+    {
+      "sql": "SELECT catch_init()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "catch_init"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PL/pgSQL expression \"1 / 0\"\nPL/pgSQL function init_error() line 3 during statement block local variable initialization\nSQL statement \"SELECT init_error()\"\nPL/pgSQL function catch_init() line 4 at PERFORM"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "initializer_error"
+    },
+    {
       "sql": "SELECT outer1()",
       "command_tags": [
         "SELECT 1"

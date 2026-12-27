@@ -16,21 +16,10 @@ impl Interpreter<'_> {
         self.planning.control().check()?;
         self.services.runtime.cancellation_token().check()?;
         match stmt {
-            PLpgSQLStmt::Located { line, statement } => {
-                let _location = super::error_context::Statement::enter(*line, statement);
-                let result = self.exec_statement_body(statement);
-                match result {
-                    Err(error) if !self.error_context_attached => {
-                        self.error_context_attached = true;
-                        Err(error.with_context(self.statement_error_context(*line, statement)))
-                    }
-                    Ok(flow) => {
-                        self.error_context_attached = false;
-                        Ok(flow)
-                    }
-                    error => error,
-                }
-            }
+            PLpgSQLStmt::Located { line, statement } => self.at_location(
+                super::error_context::Location::statement(*line, statement),
+                |this| this.exec_statement_body(statement),
+            ),
             _ => self.exec_statement_body(stmt),
         }
     }
@@ -226,8 +215,15 @@ impl Interpreter<'_> {
         expr: &super::PLpgSQLExpression,
     ) -> Result<Flow, SQLError> {
         let record_schema = self.record_expression_schema(expr)?;
-        let (value, source) = self.eval_expr_with_type(expr)?;
-        self.assign_datum_typed(target, value, source.as_ref(), record_schema)?;
+        let prepared = self.prepare_expression(expr)?;
+        let (value, source) = self.eval_prepared_expression(&prepared)?;
+        self.assign_datum_from(
+            target,
+            value,
+            source.as_ref(),
+            record_schema,
+            &prepared.casts,
+        )?;
         Ok(Flow::Normal)
     }
 

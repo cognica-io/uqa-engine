@@ -89,7 +89,7 @@ impl Interpreter<'_> {
                 Item::DataType => text(names.and_then(|n| n.data_type.as_deref())),
                 Item::Constraint => text(names.and_then(|n| n.constraint.as_deref())),
             };
-            self.assign_datum(*target, value)?;
+            self.assign_datum_typed(*target, value, Some(&item.source_type()), None)?;
         }
         Ok(Flow::Normal)
     }

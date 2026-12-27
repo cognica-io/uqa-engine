@@ -379,6 +379,361 @@
       "id": "null_constraint"
     },
     {
+      "sql": "CREATE FUNCTION diagnostic_number(value text) RETURNS integer LANGUAGE SQL IMMUTABLE AS 'SELECT 7'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "custom_assignment"
+    },
+    {
+      "sql": "CREATE CAST (text AS integer) WITH FUNCTION diagnostic_number(text) AS ASSIGNMENT",
+      "command_tags": [
+        "CREATE CAST"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "assignment_cast"
+    },
+    {
+      "sql": "CREATE FUNCTION diagnostics_cast() RETURNS integer LANGUAGE plpgsql AS $$\nDECLARE n integer;\nBEGIN\n  RAISE EXCEPTION 'not-a-number';\nEXCEPTION WHEN OTHERS THEN\n  GET STACKED DIAGNOSTICS n = MESSAGE_TEXT;\n  RETURN n;\nEND$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "typed_diagnostics"
+    },
+    {
+      "sql": "SELECT diagnostics_cast()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "diagnostics_cast"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "7"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "text_source"
+    },
+    {
+      "sql": "CREATE FUNCTION assign_direct() RETURNS integer LANGUAGE plpgsql AS $$DECLARE n integer; v text := '123'; BEGIN n := v; RETURN n; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "direct_assignment"
+    },
+    {
+      "sql": "SELECT assign_direct()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "assign_direct"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "7"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "first_assignment"
+    },
+    {
+      "sql": "DROP CAST (text AS integer)",
+      "command_tags": [
+        "DROP CAST"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_assignment"
+    },
+    {
+      "sql": "SELECT get_error('SELECT diagnostics_cast()')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "get_error"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "success"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "raw_source"
+    },
+    {
+      "sql": "CREATE FUNCTION assign_later() RETURNS integer LANGUAGE plpgsql AS $$DECLARE n integer; v text := '234'; BEGIN n := v; RETURN n; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "other_function"
+    },
+    {
+      "sql": "CREATE FUNCTION read_message() RETURNS integer LANGUAGE plpgsql AS $$DECLARE n integer; BEGIN RAISE EXCEPTION '567'; EXCEPTION WHEN OTHERS THEN GET STACKED DIAGNOSTICS n = MESSAGE_TEXT; RETURN n; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shared_cast"
+    },
+    {
+      "sql": "SELECT diagnostics_cast(), read_message(), assign_direct(), assign_later(), '123'::text::integer",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "diagnostics_cast",
+            "read_message",
+            "assign_direct",
+            "assign_later",
+            "int4"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "7",
+              "7",
+              "7",
+              "234",
+              "123"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "retained_conversions"
+    },
+    {
+      "sql": "CREATE OR REPLACE FUNCTION diagnostic_number(value text) RETURNS integer LANGUAGE SQL IMMUTABLE AS 'SELECT 8'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "replace_assignment_function"
+    },
+    {
+      "sql": "SELECT read_message(), assign_direct(), assign_later()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "read_message",
+            "assign_direct",
+            "assign_later"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "567",
+              "123",
+              "234"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "changed_procedure"
+    },
+    {
+      "sql": "SELECT get_error('SELECT diagnostics_cast()')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "get_error"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "22P02/invalid input syntax for type integer: \"not-a-number\"////////PL/pgSQL function diagnostics_cast() line 6 at GET STACKED DIAGNOSTICS\nSQL statement \"SELECT diagnostics_cast()\"\nPL/pgSQL function get_error(text) line 4 at EXECUTE"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "typed_error"
+    },
+    {
+      "sql": "CREATE CAST (text AS integer) WITH FUNCTION diagnostic_number(text) AS ASSIGNMENT",
+      "command_tags": [
+        "CREATE CAST"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "define_new_cast"
+    },
+    {
+      "sql": "SELECT read_message(), assign_direct(), assign_later(), '123'::text::integer",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "read_message",
+            "assign_direct",
+            "assign_later",
+            "int4"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "567",
+              "123",
+              "234",
+              "8"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "retained_fallback"
+    },
+    {
+      "sql": "DROP CAST (text AS integer)",
+      "command_tags": [
+        "DROP CAST"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "clean_cast"
+    },
+    {
       "sql": "SELECT get_error('SELECT show_error()'), nested_error()",
       "command_tags": [
         "SELECT 1"

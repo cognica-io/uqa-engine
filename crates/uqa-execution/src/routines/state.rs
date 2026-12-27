@@ -304,7 +304,14 @@ impl<'a> Interpreter<'a> {
         expr: &PLpgSQLExpression,
     ) -> Result<(Value, Option<ColumnType>), SQLError> {
         let prepared = self.prepare_expression(expr)?;
-        let result = self.execute_fragment(&prepared)?;
+        self.eval_prepared_expression(&prepared)
+    }
+
+    pub(super) fn eval_prepared_expression(
+        &self,
+        prepared: &super::preparation::PreparedFragment,
+    ) -> Result<(Value, Option<ColumnType>), SQLError> {
+        let result = self.execute_fragment(prepared)?;
         if result.rows.len() > 1 {
             return Err(SQLError::Routine {
                 sqlstate: "21000".into(),

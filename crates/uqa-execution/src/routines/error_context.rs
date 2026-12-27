@@ -11,24 +11,24 @@ use std::{cell::RefCell, sync::Arc};
 use uqa_sql::plpgsql::PLpgSQLSource;
 
 #[derive(Clone, Copy)]
-struct Location {
-    line: i64,
-    kind: &'static str,
+pub(super) enum Location {
+    Statement { line: i64, kind: &'static str },
+    Initialization { line: i64 },
 }
 
 impl Location {
-    fn new(line: i64, statement: &PLpgSQLStmt) -> Self {
-        Self {
+    pub(super) fn statement(line: i64, statement: &PLpgSQLStmt) -> Self {
+        Self::Statement {
             line,
             kind: statement.diagnostic_kind(),
         }
     }
 
     fn describe(self, signature: &str) -> String {
-        format!(
-            "PL/pgSQL function {signature} line {} at {}",
-            self.line, self.kind
-        )
+        match self {
+            Self::Statement { line, kind } => format!("PL/pgSQL function {signature} line {line} at {kind}"),
+            Self::Initialization { line } => format!("PL/pgSQL function {signature} line {line} during statement block local variable initialization"),
+        }
     }
 }
 
@@ -50,6 +50,35 @@ thread_local! {
 
 pub(super) struct Invocation;
 
+impl Invocation {
+    fn enter(frame: Frame) -> Self {
+        FRAMES.with_borrow_mut(|frames| frames.push(frame));
+        Self
+    }
+}
+
+/// A referential action can enter PL/pgSQL from top-level SQL or from a
+/// nested statement. Its frame must span successful and failing triggers.
+pub(crate) fn with_action_statement<T>(
+    session: RoutineSessionId,
+    query: Option<String>,
+    run: impl FnOnce() -> Result<T, uqa_sql::SQLError>,
+) -> Result<T, uqa_sql::SQLError> {
+    let Some(query) = query else { return run() };
+    let source = Arc::new(PLpgSQLSource {
+        query: query.into(),
+        mode: uqa_sql::plpgsql::PLpgSQLParseMode::Statement,
+    });
+    let _invocation = Invocation::enter(Frame {
+        session,
+        oid: None,
+        anonymous: None,
+        statement: None,
+        source: Some(Arc::clone(&source)),
+    });
+    run().map_err(|error| source.error_context(error))
+}
+
 impl Drop for Invocation {
     fn drop(&mut self) {
         FRAMES.with_borrow_mut(|frames| {
@@ -58,11 +87,10 @@ impl Drop for Invocation {
     }
 }
 
-pub(super) struct Statement(Option<Location>);
+struct Statement(Option<Location>);
 
 impl Statement {
-    pub(super) fn enter(line: i64, statement: &PLpgSQLStmt) -> Self {
-        let location = Location::new(line, statement);
+    fn enter(location: Location) -> Self {
         Self(FRAMES.with_borrow_mut(|frames| {
             frames
                 .last_mut()
@@ -105,20 +133,17 @@ impl Drop for SQL {
 
 impl Interpreter<'_> {
     pub(super) fn enter_context(&self) -> Invocation {
-        FRAMES.with_borrow_mut(|frames| {
-            frames.push(Frame {
-                session: self.services.session,
-                oid: self.def.catalog_oid,
-                anonymous: self
-                    .def
-                    .catalog_oid
-                    .is_none()
-                    .then(|| Arc::from(self.def.name.as_str())),
-                statement: None,
-                source: None,
-            });
-        });
-        Invocation
+        Invocation::enter(Frame {
+            session: self.services.session,
+            oid: self.def.catalog_oid,
+            anonymous: self
+                .def
+                .catalog_oid
+                .is_none()
+                .then(|| Arc::from(self.def.name.as_str())),
+            statement: None,
+            source: None,
+        })
     }
 
     fn procedure_label(&self, oid: u32) -> Option<String> {
@@ -159,13 +184,27 @@ impl Interpreter<'_> {
         lines.join("\n")
     }
 
-    pub(super) fn statement_error_context(
-        &self,
-        line: i64,
-        statement: &super::PLpgSQLStmt,
-    ) -> String {
-        let signature = self
-            .def
+    pub(super) fn at_location<T>(
+        &mut self,
+        location: Location,
+        run: impl FnOnce(&mut Self) -> Result<T, uqa_sql::SQLError>,
+    ) -> Result<T, uqa_sql::SQLError> {
+        let _location = Statement::enter(location);
+        match run(self) {
+            Err(error) if !self.error_context_attached => {
+                self.error_context_attached = true;
+                Err(error.with_context(location.describe(&self.context_signature())))
+            }
+            Ok(output) => {
+                self.error_context_attached = false;
+                Ok(output)
+            }
+            error => error,
+        }
+    }
+
+    fn context_signature(&self) -> String {
+        self.def
             .catalog_oid
             .and_then(|oid| self.procedure_label(oid))
             .unwrap_or_else(|| {
@@ -176,7 +215,6 @@ impl Interpreter<'_> {
                     &self.def.name,
                     &uqa_sql::routines::routine_signature_types(self.def),
                 )
-            });
-        Location::new(line, statement).describe(&signature)
+            })
     }
 }

@@ -93,6 +93,74 @@
       "sql": "DO $$ BEGIN RAISE EXCEPTION USING CONSTRAINT=NULL; END $$"
     },
     {
+      "id": "custom_assignment",
+      "sql": "CREATE FUNCTION diagnostic_number(value text) RETURNS integer LANGUAGE SQL IMMUTABLE AS 'SELECT 7'"
+    },
+    {
+      "id": "assignment_cast",
+      "sql": "CREATE CAST (text AS integer) WITH FUNCTION diagnostic_number(text) AS ASSIGNMENT"
+    },
+    {
+      "id": "typed_diagnostics",
+      "sql": "CREATE FUNCTION diagnostics_cast() RETURNS integer LANGUAGE plpgsql AS $$\nDECLARE n integer;\nBEGIN\n  RAISE EXCEPTION 'not-a-number';\nEXCEPTION WHEN OTHERS THEN\n  GET STACKED DIAGNOSTICS n = MESSAGE_TEXT;\n  RETURN n;\nEND$$"
+    },
+    {
+      "id": "text_source",
+      "sql": "SELECT diagnostics_cast()"
+    },
+    {
+      "id": "direct_assignment",
+      "sql": "CREATE FUNCTION assign_direct() RETURNS integer LANGUAGE plpgsql AS $$DECLARE n integer; v text := '123'; BEGIN n := v; RETURN n; END$$"
+    },
+    {
+      "id": "first_assignment",
+      "sql": "SELECT assign_direct()"
+    },
+    {
+      "id": "drop_assignment",
+      "sql": "DROP CAST (text AS integer)"
+    },
+    {
+      "id": "raw_source",
+      "sql": "SELECT get_error('SELECT diagnostics_cast()')"
+    },
+    {
+      "id": "other_function",
+      "sql": "CREATE FUNCTION assign_later() RETURNS integer LANGUAGE plpgsql AS $$DECLARE n integer; v text := '234'; BEGIN n := v; RETURN n; END$$"
+    },
+    {
+      "id": "shared_cast",
+      "sql": "CREATE FUNCTION read_message() RETURNS integer LANGUAGE plpgsql AS $$DECLARE n integer; BEGIN RAISE EXCEPTION '567'; EXCEPTION WHEN OTHERS THEN GET STACKED DIAGNOSTICS n = MESSAGE_TEXT; RETURN n; END$$"
+    },
+    {
+      "id": "retained_conversions",
+      "sql": "SELECT diagnostics_cast(), read_message(), assign_direct(), assign_later(), '123'::text::integer"
+    },
+    {
+      "id": "replace_assignment_function",
+      "sql": "CREATE OR REPLACE FUNCTION diagnostic_number(value text) RETURNS integer LANGUAGE SQL IMMUTABLE AS 'SELECT 8'"
+    },
+    {
+      "id": "changed_procedure",
+      "sql": "SELECT read_message(), assign_direct(), assign_later()"
+    },
+    {
+      "id": "typed_error",
+      "sql": "SELECT get_error('SELECT diagnostics_cast()')"
+    },
+    {
+      "id": "define_new_cast",
+      "sql": "CREATE CAST (text AS integer) WITH FUNCTION diagnostic_number(text) AS ASSIGNMENT"
+    },
+    {
+      "id": "retained_fallback",
+      "sql": "SELECT read_message(), assign_direct(), assign_later(), '123'::text::integer"
+    },
+    {
+      "id": "clean_cast",
+      "sql": "DROP CAST (text AS integer)"
+    },
+    {
       "id": "reopen",
       "sql": "SELECT get_error('SELECT show_error()'), nested_error()"
     },

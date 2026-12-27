@@ -10,7 +10,7 @@ use super::{ColumnType, EngineHook, Produced, ProductionControl, Result, SQLErro
 use crate::{
     ast::CastContext,
     catalog::casts::{CastConversion, CastKey, CastOperation},
-    type_resolution::{declared_cast, CastArguments},
+    type_resolution::CastArguments,
 };
 use uqa_core::memory::ProductionVec;
 
@@ -18,25 +18,21 @@ use uqa_core::memory::ProductionVec;
 pub(crate) fn convert(
     engine: &dyn EngineHook,
     value: &Value,
-    source: &ColumnType,
+    input: crate::assignment::routines::AssignmentSource<'_>,
     target: &ColumnType,
     context: CastContext,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<Value>>> {
-    let Some(catalog) = engine.enum_labels() else {
+    let (Some(source), Some(catalog)) = (input.ty, engine.enum_labels()) else {
         return Ok(None);
     };
-    let Some(row) = declared_cast(source, target, Some(catalog), context) else {
+    let Some(conversion) = input.select(source, target, catalog, context)? else {
         return Ok(None);
     };
     control.check()?;
-    let result = match row.conversion {
-        CastConversion::Function { arguments, .. } => {
-            let key = CastKey::for_types(source, target)
-                .ok_or_else(|| SQLError::Internal("missing cast types".into()))?;
-            let binding = catalog
-                .value_cast_binding(key.source.get(), key.target.get(), control)?
-                .ok_or_else(|| SQLError::Internal("missing cast procedure".into()))?;
+    let result = match conversion {
+        CastConversion::Function { arguments, oid } => {
+            let binding = catalog.value_support_procedure(oid.get(), control)?;
             let mut inputs = ProductionVec::new(*control);
             let (first, memory) = control.copy_value(value)?.into_parts();
             inputs.push_produced(control.finish((None, first), memory)?)?;

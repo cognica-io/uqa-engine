@@ -84,21 +84,26 @@ impl ReferentialAction {
         }
         let fk = &self.foreign_key;
         for (i, column) in fk.local_columns.iter().enumerate() {
+            let left = comparison.referenced_types.get(i)?;
+            let right = comparison.local_types.get(i)?;
             let selected = stored_foreign_key_operators(
-                comparison.local_types.get(i)?,
-                comparison.referenced_types.get(i)?,
+                right,
+                left,
                 fk.period && i + 1 == fk.local_columns.len(),
             )
             .ok()??;
             let operator = builtin_operator(selected.parent_child)?;
             query.push_str(if i == 0 { " WHERE " } else { " AND " });
+            write!(query, "${position}").ok()?;
+            append_operand_cast(&mut query, left, operator.left)?;
             write!(
                 query,
-                "${position} OPERATOR({PG_CATALOG_SCHEMA}.{}) {}",
+                " OPERATOR({PG_CATALOG_SCHEMA}.{}) {}",
                 operator.name,
                 quote(column)
             )
             .ok()?;
+            append_operand_cast(&mut query, right, operator.right)?;
             position += 1;
         }
         Some(query)
@@ -138,6 +143,26 @@ impl ReferentialAction {
     }
 }
 
+/// SPI qualifies the operator and casts each operand to the exact catalog
+/// type in its signature. The cast uses the catalog name without a typmod.
+fn append_operand_cast(
+    query: &mut String,
+    declared: &uqa_sql::ColumnType,
+    expected: uqa_sql::catalog::operators::OperandType,
+) -> Option<()> {
+    use std::fmt::Write;
+    use uqa_sql::catalog::{type_metadata::pg_type_oid, PG_CATALOG_SCHEMA};
+    if pg_type_oid(declared) != i64::from(expected as u32) {
+        write!(
+            query,
+            "::{PG_CATALOG_SCHEMA}.{}",
+            uqa_sql::expr::quote_ident(expected.catalog_name())
+        )
+        .ok()?;
+    }
+    Some(())
+}
+
 /// The columns that `ON DELETE SET NULL` or `ON DELETE SET DEFAULT` sets: the listed ones, or every column of the foreign key.
 fn delete_set_columns(foreign_key: &ForeignKey) -> Vec<String> {
     if foreign_key.on_delete_set_columns.is_empty() {
@@ -166,18 +191,20 @@ pub(super) fn run_referential_action<S: Clone + 'static>(
         table,
         foreign_key,
     )?;
-    execute_action(context, action, queue, &statement, &comparison).map_err(|error| {
-        error.with_statement_context(|| {
-            let catalog = referential.constraints.partitions.catalog;
-            let hierarchy = catalog.try_table_hierarchy(table).ok()?;
-            let text = action.statement_text(
-                &statement,
-                &comparison,
-                hierarchy.partition_spec.is_some(),
-            )?;
-            Some(SQLError::sql_statement_context(&text))
-        })
-    })
+    let hierarchy = referential
+        .constraints
+        .partitions
+        .catalog
+        .try_table_hierarchy(table)
+        .map_err(|error| {
+            SQLError::Internal(format!("read foreign key action hierarchy: {error}"))
+        })?;
+    let query = action.statement_text(&statement, &comparison, hierarchy.partition_spec.is_some());
+    crate::routines::with_action_statement(
+        referential.triggers.routines.routine_session_id(),
+        query,
+        || execute_action(context, action, queue, &statement, &comparison),
+    )
 }
 
 fn execute_action<S: Clone + 'static>(

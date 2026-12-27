@@ -47,6 +47,7 @@ mod cursors;
 mod datum;
 mod descriptions;
 mod error_context;
+pub(crate) use error_context::with_action_statement;
 mod plans;
 pub mod preparation;
 mod records;

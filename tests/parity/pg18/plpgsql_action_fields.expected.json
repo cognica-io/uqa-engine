@@ -586,6 +586,381 @@
       "id": "seed"
     },
     {
+      "sql": "CREATE TABLE varchar_parent (name varchar PRIMARY KEY)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "char_parent"
+    },
+    {
+      "sql": "CREATE TABLE varchar_child (name varchar NOT NULL REFERENCES varchar_parent(name) ON DELETE SET NULL)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "char_child"
+    },
+    {
+      "sql": "INSERT INTO varchar_parent VALUES ('a')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "parent_seed"
+    },
+    {
+      "sql": "INSERT INTO varchar_child VALUES ('a')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "child_seed"
+    },
+    {
+      "sql": "SELECT get_error('DELETE FROM varchar_parent')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "get_error"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "23502/null value in column \"name\" of relation \"varchar_child\" violates not-null constraint/Failing row contains (null).//public/varchar_child/name///SQL statement \"UPDATE ONLY \"public\".\"varchar_child\" SET \"name\" = NULL WHERE $1::pg_catalog.text OPERATOR(pg_catalog.=) \"name\"::pg_catalog.text\"\nSQL statement \"DELETE FROM varchar_parent\"\nPL/pgSQL function get_error(text) line 4 at EXECUTE"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "varchar_casts"
+    },
+    {
+      "sql": "CREATE TABLE mixed_parent (name text PRIMARY KEY)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mixed_parent"
+    },
+    {
+      "sql": "CREATE TABLE mixed_child (name varchar NOT NULL REFERENCES mixed_parent(name) ON UPDATE SET NULL)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mixed_child"
+    },
+    {
+      "sql": "INSERT INTO mixed_parent VALUES ('old')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mixed_parent_seed"
+    },
+    {
+      "sql": "INSERT INTO mixed_child VALUES ('old')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mixed_child_seed"
+    },
+    {
+      "sql": "SELECT get_error($s$UPDATE mixed_parent SET name = 'new'$s$)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "get_error"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "23502/null value in column \"name\" of relation \"mixed_child\" violates not-null constraint/Failing row contains (null).//public/mixed_child/name///SQL statement \"UPDATE ONLY \"public\".\"mixed_child\" SET \"name\" = NULL WHERE $1 OPERATOR(pg_catalog.=) \"name\"::pg_catalog.text\"\nSQL statement \"UPDATE mixed_parent SET name = 'new'\"\nPL/pgSQL function get_error(text) line 4 at EXECUTE"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "mixed_casts"
+    },
+    {
+      "sql": "CREATE TABLE inside_parent (id int PRIMARY KEY)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "inside_parent"
+    },
+    {
+      "sql": "CREATE TABLE inside_child (id int REFERENCES inside_parent(id) ON DELETE CASCADE)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "inside_child"
+    },
+    {
+      "sql": "CREATE TABLE action_trace (id int, trace text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "log"
+    },
+    {
+      "sql": "CREATE FUNCTION before_action() RETURNS trigger LANGUAGE plpgsql AS $$\nDECLARE x text;\nBEGIN\n  GET CURRENT DIAGNOSTICS x = PG_CONTEXT;\n  INSERT INTO action_trace VALUES (OLD.id, x);\n  RETURN OLD;\nEND$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "before_action"
+    },
+    {
+      "sql": "CREATE TRIGGER before_action BEFORE DELETE ON inside_child FOR EACH ROW EXECUTE FUNCTION before_action()",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "trigger"
+    },
+    {
+      "sql": "INSERT INTO inside_parent VALUES (1),(2)",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "inside_parent_seed"
+    },
+    {
+      "sql": "INSERT INTO inside_child VALUES (1),(2)",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "inside_child_seed"
+    },
+    {
+      "sql": "DELETE FROM inside_parent WHERE id = 1",
+      "command_tags": [
+        "DELETE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "cascade"
+    },
+    {
+      "sql": "SELECT get_error('DELETE FROM inside_parent WHERE id = 2')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "get_error"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "success"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_cascade"
+    },
+    {
+      "sql": "DELETE FROM inside_child",
+      "command_tags": [
+        "DELETE 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "after_cascade"
+    },
+    {
+      "sql": "SELECT * FROM action_trace ORDER BY id",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "trace"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "PL/pgSQL function before_action() line 4 at GET DIAGNOSTICS\nSQL statement \"DELETE FROM ONLY \"public\".\"inside_child\" WHERE $1 OPERATOR(pg_catalog.=) \"id\"\""
+            ],
+            [
+              "2",
+              "PL/pgSQL function before_action() line 4 at GET DIAGNOSTICS\nSQL statement \"DELETE FROM ONLY \"public\".\"inside_child\" WHERE $1 OPERATOR(pg_catalog.=) \"id\"\"\nSQL statement \"DELETE FROM inside_parent WHERE id = 2\"\nPL/pgSQL function get_error(text) line 4 at EXECUTE"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "trigger_context"
+    },
+    {
       "sql": "SELECT get_error('DELETE FROM main_ref')",
       "command_tags": [
         "SELECT 1"

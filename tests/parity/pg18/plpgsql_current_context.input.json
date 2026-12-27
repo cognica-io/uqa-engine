@@ -73,6 +73,34 @@
       "sql": "DO $$DECLARE x text;BEGIN PERFORM current_trace(); x:=current_trace(); RAISE NOTICE '%',x; END$$"
     },
     {
+      "id": "initializer",
+      "sql": "CREATE FUNCTION outer_init() RETURNS text LANGUAGE plpgsql AS $$DECLARE\n  n integer;\n  label text := current_trace();\nBEGIN\n  RETURN label;\nEND$$"
+    },
+    {
+      "id": "outer_initializer",
+      "sql": "SELECT outer_init()"
+    },
+    {
+      "id": "inner_initializer",
+      "sql": "CREATE FUNCTION scope_init() RETURNS text LANGUAGE plpgsql AS $$\nBEGIN\n  DECLARE\n    label text := current_trace();\n  BEGIN\n    RETURN label || chr(10) || current_trace();\n  END;\nEND$$"
+    },
+    {
+      "id": "scope_and_restoration",
+      "sql": "SELECT scope_init()"
+    },
+    {
+      "id": "invalid_initializer",
+      "sql": "CREATE FUNCTION init_error() RETURNS integer LANGUAGE plpgsql AS $$\nDECLARE\n  x integer := 1 / 0;\nBEGIN\n  RETURN x;\nEND$$"
+    },
+    {
+      "id": "catch_initializer",
+      "sql": "CREATE FUNCTION catch_init() RETURNS text LANGUAGE plpgsql AS $$\nDECLARE v text;\nBEGIN\n  PERFORM init_error();\n  RETURN 'ok';\nEXCEPTION WHEN OTHERS THEN\n  GET STACKED DIAGNOSTICS v = PG_EXCEPTION_CONTEXT;\n  RETURN v;\nEND$$"
+    },
+    {
+      "id": "initializer_error",
+      "sql": "SELECT catch_init()"
+    },
+    {
       "id": "reopen",
       "sql": "SELECT outer1()"
     }

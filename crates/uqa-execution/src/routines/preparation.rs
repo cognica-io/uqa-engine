@@ -38,6 +38,7 @@ pub struct PLpgSQLPreparations {
 }
 
 pub(super) struct PreparedFragment {
+    pub(super) casts: uqa_sql::assignment::routines::ProceduralCasts,
     source: Arc<PLpgSQLSource>,
     pub(super) simple_expression: bool,
     pub syntax: Arc<Statement>,
@@ -323,6 +324,7 @@ impl Interpreter<'_> {
                     // Only a completely analyzed statement is retained. Parse and input
                     // failures retry; runtime errors cannot undo an already prepared site.
                     Ok(PreparedFragment {
+                        casts: uqa_sql::assignment::routines::ProceduralCasts::default(),
                         source: Arc::clone(source),
                         simple_expression,
                         syntax,

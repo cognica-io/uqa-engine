@@ -92,6 +92,26 @@ pub enum DiagnosticItem {
 }
 
 impl DiagnosticItem {
+    /// The source type supplied by PL/pgSQL to assignment coercion.
+    #[must_use]
+    pub const fn source_type(self) -> crate::ColumnType {
+        match self {
+            Self::RowCount => crate::ColumnType::BigInteger,
+            Self::RoutineOID => crate::ColumnType::Oid,
+            Self::Context
+            | Self::ExceptionContext
+            | Self::Detail
+            | Self::Hint
+            | Self::ReturnedSQLState
+            | Self::Column
+            | Self::Constraint
+            | Self::DataType
+            | Self::Message
+            | Self::Table
+            | Self::Schema => crate::ColumnType::Text,
+        }
+    }
+
     pub(super) fn from_parser(kind: &str) -> Result<Self, crate::SQLError> {
         Ok(match kind {
             "ROW_COUNT" => Self::RowCount,

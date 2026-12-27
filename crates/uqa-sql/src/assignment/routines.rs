@@ -10,6 +10,8 @@ use uqa_core::{
     Value,
 };
 
+mod casts;
+pub use casts::{AssignmentSource, ProceduralCasts};
 mod production;
 pub use production::coerce_routine_value_from_with_control;
 pub trait RoutineValueContext: super::AssignmentContext {
@@ -34,11 +36,11 @@ pub fn coerce_routine_value(
     coerce_routine_value_from(context, value, type_name, None)
 }
 
-pub fn coerce_routine_value_from(
+pub fn coerce_routine_value_from<'input>(
     context: &dyn RoutineValueContext,
     value: &Value,
     type_name: &str,
-    source: Option<&ColumnType>,
+    source: impl Into<crate::assignment::routines::AssignmentSource<'input>>,
 ) -> Result<Value, SQLError> {
     let control = ProductionControl::uncontrolled();
     coerce_routine_value_from_with_control(
@@ -100,11 +102,11 @@ impl RoutineValueDescription {
     }
 
     /// Apply the original assignment kernel with live input/domain callbacks and session settings. The caller must revalidate its scope after evaluating the input and any preceding callback.
-    pub fn coerce(
+    pub fn coerce<'input>(
         &self,
         context: &dyn RoutineValueContext,
         value: &Value,
-        source: Option<&ColumnType>,
+        source: impl Into<crate::assignment::routines::AssignmentSource<'input>>,
     ) -> Result<Value, SQLError> {
         let control = ProductionControl::uncontrolled();
         self.coerce_with_control(context, control.copy_value(value)?, source, &control)?
