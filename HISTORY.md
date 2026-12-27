@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- `initcap` follows ICU dictionary word boundaries when a repetition mark precedes cased text, including in stored expressions.
 - PL/pgSQL exposes exception fields through `GET STACKED DIAGNOSTICS` and accepts object names in `RAISE ... USING`. PostgreSQL clients receive separate schema, table, column, data type and constraint fields. Foreign key action errors include the SQL statement that failed.
 
 ## [0.8.5] - 2026-12-26
