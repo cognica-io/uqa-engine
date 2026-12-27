@@ -131,7 +131,7 @@ impl ProjectedAggregateInput {
         evaluate: impl FnOnce(&ScalarExpr) -> Result<uqa_core::Value, SQLError>,
     ) -> Result<(), SQLError> {
         match self {
-            Self::CountOne => accumulator.observe_projected_integer(1),
+            Self::CountOne => accumulator.observe_projected(&uqa_core::Value::Int(1), enums),
             Self::Slot(slot) => match row.positional_column(*slot) {
                 Some(value) => accumulator.observe_projected(value, enums),
                 None => Ok(()),
@@ -150,7 +150,9 @@ impl IntegerInput {
         evaluate: impl FnOnce(&ScalarExpr) -> Result<uqa_core::Value, SQLError>,
     ) -> Result<(), SQLError> {
         match self.expression.evaluate(row)? {
-            ProjectedIntegerValue::Integer(value) => accumulator.observe_projected_integer(value),
+            ProjectedIntegerValue::Integer(value) => {
+                accumulator.observe_projected(&uqa_core::Value::Int(value), enums)
+            }
             ProjectedIntegerValue::Null => Ok(()),
             ProjectedIntegerValue::General => {
                 accumulator.observe_projected(&evaluate(&self.fallback)?, enums)

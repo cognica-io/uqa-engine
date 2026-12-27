@@ -10,6 +10,7 @@ use crate::aggregation::value_retained_bytes;
 use crate::RowSchemaExecution;
 mod finish;
 mod merge_keys;
+mod packed;
 mod projected;
 
 use std::collections::HashMap;
@@ -55,7 +56,7 @@ enum GroupLookup {
 
 #[derive(Default)]
 struct GroupIndexes {
-    packed: HashMap<u64, usize, ahash::RandomState>,
+    packed: packed::PackedGroups,
     hashed: GroupIndex,
 }
 
@@ -700,10 +701,55 @@ mod tests {
             2
         );
         set.flush_partial_groups().unwrap();
-        assert!(set.indexes.packed.is_empty());
+        assert_eq!(set.indexes.packed.len(), 0);
         assert!(set.indexes.hashed.is_empty());
         set.consume(services, &batch, &[]).unwrap();
         assert_eq!(set.groups.len(), inputs.len());
+        set.close().unwrap();
+    }
+
+    #[test]
+    fn projected_transitions_keep_their_group_when_a_wide_key_interrupts_the_prefix() {
+        let schema = RowSchema::with_types(
+            vec!["a".into(), "b".into(), "v".into()],
+            vec![
+                Some(ColumnType::Text),
+                Some(ColumnType::Text),
+                Some(ColumnType::BigInteger),
+            ],
+        );
+        let services = &crate::query::relational::values::test_support::Services;
+        let mut set = aggregate_with_schema(
+            "SELECT count(*), count(v), sum(v) FROM t GROUP BY a, b",
+            1 << 20,
+            &schema,
+        );
+        assert!(set.projected_aggregate_plans.all_direct());
+        let keys = ["", "a", "a long value", "b", "é"].map(|text| Value::Str(text.into()));
+        let second = Value::Str("x".into());
+        for _ in 0..2 {
+            for (slot, first) in keys.iter().enumerate() {
+                let offset = i64::try_from(slot).unwrap();
+                for value in [Value::Int(i64::MAX), Value::Null, Value::Int(offset)] {
+                    let fields = [first, &second, &value];
+                    let row = crate::ProjectedRow::from_fields(&schema, &fields);
+                    set.consume_projected_row(services, &row, &[]).unwrap();
+                }
+            }
+            assert_eq!(set.groups.len(), keys.len());
+            for (slot, group) in set.groups.iter().enumerate() {
+                assert_eq!(group.key[0], keys[slot]);
+                let states = &group.state.accumulators;
+                assert_eq!(states[0].count(), 3);
+                assert_eq!(states[1].count(), 2);
+                assert_eq!(states[2].count(), 2);
+                assert_eq!(
+                    states[2].sum().integer_sum,
+                    i128::from(i64::MAX) + i128::try_from(slot).unwrap()
+                );
+            }
+            set.flush_partial_groups().unwrap();
+        }
         set.close().unwrap();
     }
 
