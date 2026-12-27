@@ -269,6 +269,7 @@ fn contains_explicit_fusion(expression: &ScalarExpr) -> bool {
         | ScalarExpr::RetainedLiteral(_)
         | ScalarExpr::Param(_)
         | ScalarExpr::ScalarSubquery(_)
+        | ScalarExpr::ArraySubquery(_)
         | ScalarExpr::Exists { .. } => false,
     }
 }

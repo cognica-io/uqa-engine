@@ -166,6 +166,7 @@ pub(super) fn column_to_rust(col: &PythonColumnDef) -> Result<ColumnDef, PythonM
     Ok(ColumnDef {
         collation_oid: None,
         name: col.name.clone(),
+        array_dimensions: uqa_sql::catalog::relation_attributes::array_dimension_count(&ty),
         ty,
         object_id: None,
         attribute_number: None,

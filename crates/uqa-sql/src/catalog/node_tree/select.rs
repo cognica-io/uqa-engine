@@ -39,6 +39,7 @@ impl Node {
 pub(super) enum SubLinkType {
     Exists,
     Scalar,
+    Array,
     RowComparison,
     Quantified(Quantifier),
 }
@@ -49,6 +50,7 @@ impl SubLinkType {
         match self {
             Self::Exists => NativeSubLink::ExistsSublink,
             Self::Scalar => NativeSubLink::ExprSublink,
+            Self::Array => NativeSubLink::ArraySublink,
             Self::RowComparison => NativeSubLink::RowcompareSublink,
             Self::Quantified(Quantifier::Any) => NativeSubLink::AnySublink,
             Self::Quantified(Quantifier::All) => NativeSubLink::AllSublink,
@@ -60,6 +62,7 @@ impl SubLinkType {
         let kind = match link.native_enum::<NativeSubLink>("subLinkType")? {
             NativeSubLink::ExistsSublink => Self::Exists,
             NativeSubLink::ExprSublink => Self::Scalar,
+            NativeSubLink::ArraySublink => Self::Array,
             NativeSubLink::RowcompareSublink => Self::RowComparison,
             NativeSubLink::AnySublink => Self::Quantified(Quantifier::Any),
             NativeSubLink::AllSublink => Self::Quantified(Quantifier::All),

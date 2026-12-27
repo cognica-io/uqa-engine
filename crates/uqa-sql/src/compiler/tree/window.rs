@@ -118,6 +118,7 @@ pub(in crate::compiler) fn resolve_named_windows_in_expr(
         | Expr::Star
         | Expr::QualifiedStar(_)
         | Expr::ScalarSubquery(_)
+        | Expr::ArraySubquery(_)
         | Expr::Exists { .. } => {}
         Expr::Func {
             args,

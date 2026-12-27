@@ -257,6 +257,7 @@ fn validate_bound_expression(
             ))
         }
         ScalarExpr::ScalarSubquery(_)
+        | ScalarExpr::ArraySubquery(_)
         | ScalarExpr::Exists { .. }
         | ScalarExpr::InSubquery { .. }
         | ScalarExpr::QuantifiedSubquery { .. } => {

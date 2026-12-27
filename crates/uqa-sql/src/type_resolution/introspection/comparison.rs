@@ -134,7 +134,9 @@ impl super::context::BinderContext<'_> {
         binding: Option<&super::FunctionBinding>,
         arguments: &[ScalarExpr],
     ) -> Result<Option<ComparisonOperands>, SQLError> {
-        let Some(binding) = binding.filter(|b| b.operator_oid().is_none()) else {
+        let Some(binding) =
+            binding.filter(|b| b.operator_oid().is_none() && b.array_operator().is_none())
+        else {
             return Ok(None);
         };
         let control = &self.control;
@@ -161,8 +163,12 @@ impl super::context::BinderContext<'_> {
             return Ok(Some(ComparisonOperands {
                 types: selection.types,
                 array_target: None,
-                binding: self
-                    .comparison_binding(binding, selection.declared.map(|(oid, _)| oid))?,
+                binding: self.comparison_binding(
+                    binding,
+                    selection
+                        .declared
+                        .map(|(oid, _)| crate::ast::FunctionValueBinding::Operator(oid)),
+                )?,
             }));
         }
         let [value, array, ScalarExpr::Literal(Value::Str(token))] = arguments else {
@@ -203,7 +209,17 @@ impl super::context::BinderContext<'_> {
                 control,
             )?)
         };
-        let binding = self.comparison_binding(binding, selection.declared.map(|(oid, _)| oid))?;
+        let operation = if let Some((oid, _)) = selection.declared {
+            crate::ast::FunctionValueBinding::Operator(oid)
+        } else {
+            let op = crate::ast::ArrayOperator::select(
+                crate::type_resolution::BinaryOperatorInput::from_token(token),
+                [&types[0], &types[1]],
+                control,
+            )?;
+            crate::ast::FunctionValueBinding::ArrayOperator(op)
+        };
+        let binding = self.comparison_binding(binding, Some(operation))?;
         Ok(Some(ComparisonOperands {
             types,
             array_target,
@@ -214,17 +230,17 @@ impl super::context::BinderContext<'_> {
     fn comparison_binding(
         &self,
         binding: &crate::ast::FunctionBinding,
-        oid: Option<std::num::NonZeroU32>,
+        operation: Option<crate::ast::FunctionValueBinding>,
     ) -> Result<Option<Produced<crate::ast::FunctionBinding>>, SQLError> {
         use crate::ast::{FunctionBinding, FunctionValueBinding};
         let control = &self.control;
-        Ok(if let Some(oid) = oid {
+        Ok(if let Some(operation) = operation {
             let dispatch = binding.dispatch.expect("comparison operation");
             let (mut selected, memory) =
                 FunctionBinding::dispatched_with_control(dispatch, control)?.into_parts();
             selected.input_collation = binding.input_collation;
             let charge = control.reserve(size_of::<FunctionValueBinding>())?;
-            selected.value_binding = Some(Box::new(FunctionValueBinding::Operator(oid)));
+            selected.value_binding = Some(Box::new(operation));
             Some(control.finish(selected, control.combine(memory, charge))?)
         } else {
             None

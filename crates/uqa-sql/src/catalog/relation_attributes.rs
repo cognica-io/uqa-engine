@@ -43,7 +43,7 @@ impl DroppedAttribute {
             number: column_number(column, position)?,
             type_length: type_metadata::pg_type_len(&column.ty),
             type_modifier: type_metadata::pg_type_modifier(&column.ty),
-            dimensions: array_dimension_count(&column.ty),
+            dimensions: i64::from(column.array_dimensions),
             by_value: type_metadata::pg_type_by_value(&column.ty),
             alignment: type_metadata::pg_type_align(&column.ty).into(),
             storage: type_metadata::pg_type_storage(&column.ty).into(),
@@ -110,7 +110,7 @@ pub fn consecutive_names(names: Vec<String>) -> Result<Vec<(i16, String)>, SQLEr
         .collect()
 }
 
-pub fn array_dimension_count(ty: &ColumnType) -> i64 {
+pub fn array_dimension_count(ty: &ColumnType) -> i16 {
     let mut dimensions = 0;
     let mut current = ty;
     while let ColumnType::Array(element) = current {

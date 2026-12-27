@@ -108,12 +108,12 @@ impl CatalogIndexRelation {
                 })?;
             let mut attribute = uqa_sql::ast::ColumnDef::nullable(&names[position], ty);
             attribute.collation_oid = metadata.collation_oid;
+            attribute.array_dimensions = metadata.array_dimensions;
             columns.push(attribute);
         }
         for (position, name) in self.definition.included_columns.iter().enumerate() {
-            let ty = table_columns
-                .iter()
-                .find(|column| column.name == *name)
+            let source = table_columns.iter().find(|column| column.name == *name);
+            let ty = source
                 .map(|column| &column.ty)
                 .or_else(|| {
                     (!columns_declared && table_columns.is_empty())
@@ -122,6 +122,7 @@ impl CatalogIndexRelation {
                 .ok_or_else(|| SQLError::UnknownColumn(name.clone()))?;
             let attribute_name = &names[self.columns.len() + position];
             let mut attribute = uqa_sql::ast::ColumnDef::nullable(attribute_name, ty.clone());
+            attribute.array_dimensions = source.map_or(0, |c| c.array_dimensions);
             attribute.collation_oid = Some(0);
             columns.push(attribute);
         }

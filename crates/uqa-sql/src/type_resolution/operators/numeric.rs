@@ -84,7 +84,7 @@ impl OperatorCall {
         selected: &NumericOperatorTypes,
         control: &ProductionControl<'_>,
     ) -> Result<Option<crate::ast::FunctionDispatch>, SQLError> {
-        let dispatch = selected.range_dispatch(control)?;
+        let dispatch = selected.predicate_dispatch(control)?;
         if let (Self::Catalog(name), None) = (self, dispatch) {
             return Err(SQLError::Unsupported(format!("operator `{name}`")));
         }
@@ -145,7 +145,7 @@ impl NumericOperatorTypes {
         )
     }
 
-    pub(crate) fn range_dispatch(
+    pub(crate) fn predicate_dispatch(
         &self,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<Option<crate::ast::FunctionDispatch>, SQLError> {
@@ -157,7 +157,7 @@ impl NumericOperatorTypes {
         }
         let entry = super::binary_operator_by_oid(self.oid)
             .ok_or_else(|| SQLError::Internal("unknown selected binary operator".into()))?;
-        entry.range_dispatch([left, right], control)
+        entry.predicate_dispatch([left, right], control)
     }
 }
 

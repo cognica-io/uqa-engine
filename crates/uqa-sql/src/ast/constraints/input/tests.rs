@@ -101,6 +101,8 @@ fn stored_columns_json_preserves_legacy_sequence_and_positional_forms() {
     }
     for text in [
         r#"[["x","Integer",null,null,null,null,false,false]]"#,
+        r#"[{"name":"x","ty":{"Array":"Integer"},"primary_key":false,"not_null":false,"array_dimensions":2}]"#,
+        r#"[{"name":"x","ty":{"Array":"Integer"},"primary_key":false,"not_null":false,"array_dimensions":-1}]"#,
         r#"[["x","Integer"]]"#,
         r#"[{"name":"x","ty":"Integer","primary_key":false,"not_null":false,"references":[null,null,null,null,null,"parent"]}]"#,
         r#"[{"name":"x","ty":"Integer","primary_key":false,"not_null":false,"generated":["Virtual",{"Literal":1}]}]"#,

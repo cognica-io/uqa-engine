@@ -46,7 +46,7 @@ syntax_enum!(observe crate::ast::AlterTableAction {
     DropExpression { name, if_exists },
     SetNotNull { name },
     DropNotNull { name },
-    AlterColumnType { name, ty, collation, using },
+    AlterColumnType { name, array_dimensions, ty, collation, using },
     AddIdentity { name, kind, declaration },
     SetIdentity { name, kind, repeated_kind, sequence, error },
     DropIdentity { name, if_exists }

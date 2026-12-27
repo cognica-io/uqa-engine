@@ -1,0 +1,64 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "create",
+      "sql": "CREATE TABLE t (a int[][], b text[], c int)"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO t VALUES (ARRAY[[1,2]],ARRAY['a'],10)"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW v AS SELECT a,b,ARRAY(SELECT c FROM t) AS c FROM t"
+    },
+    {
+      "id": "mat",
+      "sql": "CREATE MATERIALIZED VIEW m AS SELECT a,b,ARRAY(SELECT a FROM t) AS c FROM t"
+    },
+    {
+      "id": "copy",
+      "sql": "CREATE TABLE x AS SELECT a,b,ARRAY(SELECT c FROM t) AS c FROM t"
+    },
+    {
+      "id": "type",
+      "sql": "CREATE TYPE p AS (a int[][], b text[], c int)"
+    },
+    {
+      "id": "index",
+      "sql": "CREATE INDEX idx ON t (a,b)"
+    },
+    {
+      "id": "calc",
+      "sql": "CREATE INDEX expr_idx ON t ((ARRAY[c]))"
+    },
+    {
+      "id": "altered",
+      "sql": "ALTER TABLE x ALTER COLUMN c TYPE int[][]"
+    },
+    {
+      "id": "add",
+      "sql": "ALTER TABLE x ADD COLUMN d text[][]"
+    },
+    {
+      "id": "inherit",
+      "sql": "CREATE TABLE inherited () INHERITS (x)"
+    },
+    {
+      "id": "cat",
+      "sql": "SELECT relname, attname, atttypid::regtype, attndims FROM pg_class JOIN pg_attribute ON attrelid=pg_class.oid WHERE relname IN ('t','x','v','m','p','idx','expr_idx','inherited') AND attnum>0 ORDER BY relname, attnum"
+    },
+    {
+      "id": "drop",
+      "sql": "ALTER TABLE x DROP COLUMN a"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT relname, attnum, attndims, attisdropped FROM pg_class JOIN pg_attribute ON attrelid=pg_class.oid WHERE relname IN ('t','x','v','m','p','idx','expr_idx','inherited') AND attnum>0 ORDER BY relname, attnum"
+    }
+  ]
+}

@@ -66,6 +66,10 @@ fn dropped_attributes_keep_physical_metadata_without_type_references() {
         ColumnType::Array(Box::new(ColumnType::Varchar(Some(8)))),
     );
     column.attribute_number = Some(4);
+    // A derived array and a declared varchar(8)[] have the same type.
+    let derived = DroppedAttribute::from_column(&column, 0, false, 1).unwrap();
+    assert_eq!(derived.dimensions, 0);
+    column.array_dimensions = 1;
     let dropped = DroppedAttribute::from_column(&column, 0, false, 1).unwrap();
     assert_eq!(
         (

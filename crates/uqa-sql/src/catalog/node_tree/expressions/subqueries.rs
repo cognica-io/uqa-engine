@@ -22,6 +22,7 @@ use uqa_core::memory::ProductionControl;
 
 pub(super) enum SubqueryInput<'a> {
     Scalar,
+    Array,
     Exists,
     Comparison {
         op: BinaryOperatorInput<'a>,
@@ -95,7 +96,7 @@ impl Encoder<'_> {
                     return Ok(false);
                 }
             }
-            if let ScalarExpr::ScalarSubquery(index) = node {
+            if let ScalarExpr::ScalarSubquery(index) | ScalarExpr::ArraySubquery(index) = node {
                 let query = subqueries.get(*index).ok_or_else(|| {
                     super::super::invalid("scalar subquery is outside its owning query")
                 })?;
@@ -115,6 +116,11 @@ impl Encoder<'_> {
                 let ty = child
                     .scalar_type(&target.expr, &block.subqueries)?
                     .unwrap_or(ColumnType::Text);
+                let ty = if matches!(node, ScalarExpr::ArraySubquery(_)) {
+                    ColumnType::Array(Box::new(ty))
+                } else {
+                    ty
+                };
                 outputs.push((node, ty));
             }
             Ok(true)
@@ -132,24 +138,7 @@ impl Encoder<'_> {
         input: SubqueryInput<'_>,
         query: &SelectStmt,
     ) -> Result<TypedNode, SQLError> {
-        if !query.values.is_empty()
-            || !query.with.is_empty()
-            || query.set_op.is_some()
-            || !query.windows.is_empty()
-            || !query.group_by.is_empty()
-            || !query.grouping_sets.is_empty()
-            || query.group_distinct
-            || query.having.is_some()
-            || query.distinct
-            || !query.distinct_on.is_empty()
-            || !query.order_by.is_empty()
-            || query.offset.is_some()
-            || query.limit.is_some()
-            || query.with_ties
-            || !query.locking.is_empty()
-        {
-            return Err(SQLError::Unsupported("catalog subquery clauses".into()));
-        }
+        validate_subquery_clauses(query)?;
         let frame = RangeScope::new(self, query.from.as_ref())?;
         let context = super::ExpressionContext {
             schema: &frame,
@@ -180,6 +169,12 @@ impl Encoder<'_> {
             SubqueryInput::Scalar => (
                 SubLinkType::Scalar,
                 scalar_subquery_target(&targets)?.1.clone(),
+                Field::Null,
+                Field::Null,
+            ),
+            SubqueryInput::Array => (
+                SubLinkType::Array,
+                ColumnType::Array(Box::new(scalar_subquery_target(&targets)?.1.clone())),
                 Field::Null,
                 Field::Null,
             ),
@@ -354,6 +349,28 @@ impl Encoder<'_> {
             ty,
         ))
     }
+}
+
+fn validate_subquery_clauses(query: &SelectStmt) -> Result<(), SQLError> {
+    if !query.values.is_empty()
+        || !query.with.is_empty()
+        || query.set_op.is_some()
+        || !query.windows.is_empty()
+        || !query.group_by.is_empty()
+        || !query.grouping_sets.is_empty()
+        || query.group_distinct
+        || query.having.is_some()
+        || query.distinct
+        || !query.distinct_on.is_empty()
+        || !query.order_by.is_empty()
+        || query.offset.is_some()
+        || query.limit.is_some()
+        || query.with_ties
+        || !query.locking.is_empty()
+    {
+        return Err(SQLError::Unsupported("catalog subquery clauses".into()));
+    }
+    Ok(())
 }
 
 fn target_parameter(target: &Node, ty: &ColumnType) -> Result<TypedNode, SQLError> {

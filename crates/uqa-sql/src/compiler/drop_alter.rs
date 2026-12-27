@@ -781,23 +781,18 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                     .as_ref()
                     .and_then(|d| d.node.as_ref())
                     .ok_or_else(|| SQLError::Internal("ALTER COLUMN TYPE without type".into()))?;
-                let (ty, using) = match def_inner {
+                let (type_name, using) = match def_inner {
                     NodeEnum::ColumnDef(column) => (
-                        preserve_type_reference(
-                            column.type_name.as_ref().ok_or_else(|| {
-                                SQLError::Internal("ALTER COLUMN TYPE without type".into())
-                            })?,
-                            &cmd.name,
-                        )?,
+                        column.type_name.as_ref().ok_or_else(|| {
+                            SQLError::Internal("ALTER COLUMN TYPE without type".into())
+                        })?,
                         column
                             .raw_default
                             .as_deref()
                             .map(compile_expr)
                             .transpose()?,
                     ),
-                    NodeEnum::TypeName(type_name) => {
-                        (preserve_type_reference(type_name, &cmd.name)?, None)
-                    }
+                    NodeEnum::TypeName(type_name) => (type_name, None),
                     other => {
                         return Err(SQLError::Internal(format!(
                             "ALTER COLUMN TYPE expected ColumnDef/TypeName, got {other:?}"
@@ -815,7 +810,8 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                 AlterTableAction::AlterColumnType {
                     collation,
                     name: cmd.name.clone(),
-                    ty,
+                    ty: preserve_type_reference(type_name, &cmd.name)?,
+                    array_dimensions: super::types::declared_dimensions(type_name)?,
                     using,
                 }
             }

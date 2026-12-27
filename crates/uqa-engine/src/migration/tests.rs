@@ -100,6 +100,13 @@ fn python_array_types_preserve_elements_and_dimensions() {
         ColumnType::Array(Box::new(ColumnType::Array(Box::new(ColumnType::Text))))
     );
 
+    assert_eq!(
+        super::schema::column_to_rust(&column)
+            .unwrap()
+            .array_dimensions,
+        2
+    );
+
     column.type_name = "numeric[]".into();
     column.numeric_precision = Some(8);
     column.numeric_scale = Some(2);
@@ -127,6 +134,7 @@ fn python_array_types_preserve_elements_and_dimensions() {
         ty: ColumnType::Array(Box::new(ColumnType::Text)),
         object_id: None,
         attribute_number: None,
+        array_dimensions: 0,
         missing_value: None,
         primary_key: false,
         not_null: false,

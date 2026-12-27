@@ -175,6 +175,7 @@ fn is_closed_expression(
                 | ScalarExpr::QualifiedStar(_)
                 | ScalarExpr::Star
                 | ScalarExpr::ScalarSubquery(_)
+                | ScalarExpr::ArraySubquery(_)
                 | ScalarExpr::Exists { .. }
                 | ScalarExpr::InSubquery { .. }
                 | ScalarExpr::QuantifiedSubquery { .. }

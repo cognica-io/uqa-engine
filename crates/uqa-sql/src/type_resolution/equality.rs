@@ -196,9 +196,7 @@ pub fn stored_foreign_key_operators(
         access_methods::GIST,
         index::{
             operator_classes::builtin_operator_classes,
-            operator_families::{
-                search_operator, BTREE_EQUAL_STRATEGY, GIST_RANGE_OVERLAP_STRATEGY,
-            },
+            operator_families::{search_operator, BTREE_EQUAL_STRATEGY, GIST_OVERLAP_STRATEGY},
         },
     };
     let control = ProductionControl::uncontrolled();
@@ -223,7 +221,7 @@ pub fn stored_foreign_key_operators(
             .ok_or_else(|| {
                 SQLError::Internal("PERIOD foreign key lacks a range operator class".into())
             })?;
-        (gist.family, GIST_RANGE_OVERLAP_STRATEGY)
+        (gist.family, GIST_OVERLAP_STRATEGY)
     } else {
         (class.family_oid, BTREE_EQUAL_STRATEGY)
     };

@@ -274,6 +274,7 @@ pub fn bind_expression_variables(
         matches!(
             node,
             Expr::ScalarSubquery(_)
+                | Expr::ArraySubquery(_)
                 | Expr::Exists { .. }
                 | Expr::InSubquery { .. }
                 | Expr::QuantifiedSubquery { .. }

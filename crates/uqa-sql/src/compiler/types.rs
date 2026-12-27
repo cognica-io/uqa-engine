@@ -584,3 +584,11 @@ pub(super) fn append_modifiers(name: &mut String, modifiers: &[Node]) -> Result<
 
 #[cfg(test)]
 mod tests;
+
+/// `pg_attribute` records declared bounds independently of the selected type OID.
+pub(in crate::compiler) fn declared_dimensions(ty: &pg_query::protobuf::TypeName) -> Result<i16> {
+    i16::try_from(ty.array_bounds.len()).map_err(|_| SQLError::Routine {
+        sqlstate: "54000".into(),
+        message: "too many array dimensions".into(),
+    })
+}

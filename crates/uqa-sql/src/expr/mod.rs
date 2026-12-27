@@ -22,7 +22,7 @@ pub(crate) mod array_construction;
 pub use array_access::{
     eval_array_access_with_catalog_and_control, eval_array_access_with_control,
 };
-pub use array_construction::construct_array_with_control;
+pub use array_construction::{construct_array_with_control, finish_array_with_control};
 mod array_transform;
 pub mod bit_string;
 pub mod datums;
@@ -129,8 +129,8 @@ mod value_catalog;
 pub mod variadic_any;
 pub(crate) use value_catalog::{invoke_binary_support, invoke_support, ValueCompositeCatalog};
 pub use value_catalog::{
-    invoke_comparison, type_by_oid_with_control, EngineValueCatalog, SQLRecordFields,
-    SQLRecordView, SQLValueCatalog,
+    invoke_builtin_comparison, invoke_comparison, type_by_oid_with_control, EngineValueCatalog,
+    SQLRecordFields, SQLRecordView, SQLValueCatalog,
 };
 
 #[cfg(test)]

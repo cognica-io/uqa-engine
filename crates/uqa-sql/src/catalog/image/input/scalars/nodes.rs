@@ -20,7 +20,9 @@ impl Fields<'_> {
         value: &mut ScalarExpr,
     ) -> Result<(), SQLError> {
         match tag {
-            0..=5 | 8 | 24 | 26 | 27 => await_field!(self.native_reference(tag, memory, value)),
+            0..=5 | 8 | 24 | 26 | 27 | 31 => {
+                await_field!(self.native_reference(tag, memory, value))
+            }
             6 | 7 | 23 => await_field!(self.native_literal(tag, memory, value)),
             9 => await_field!(self.native_scalar_function(memory, value)),
             10..=12 | 16 | 17 => await_field!(self.native_collection(tag, memory, value)),
@@ -69,6 +71,7 @@ impl Fields<'_> {
             8 => ScalarExpr::Param(self.binary.count().await?),
             24 => ScalarExpr::Position(self.binary.count().await?),
             26 => ScalarExpr::ScalarSubquery(self.binary.count().await?),
+            31 => ScalarExpr::ArraySubquery(self.binary.count().await?),
             27 => ScalarExpr::Exists {
                 subquery: self.binary.count().await?,
                 negated: self.flag().await?,

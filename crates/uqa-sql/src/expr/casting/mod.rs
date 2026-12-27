@@ -9,7 +9,7 @@
 mod array;
 mod binary_oid;
 mod bit_string;
-mod inet;
+pub(super) mod inet;
 use super::scalar_geospatial as point;
 use crate::ExpressionTypeName as _;
 mod legacy_vector;

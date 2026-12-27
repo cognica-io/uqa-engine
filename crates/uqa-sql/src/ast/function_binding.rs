@@ -50,6 +50,15 @@ impl<'de> Deserialize<'de> for FunctionBinding {
     }
 }
 
+/// The built-in Boolean operator and concrete input type OIDs selected for a scalar-array comparison.
+/// The right type denotes one element even for a multidimensional array.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArrayOperator {
+    pub oid: std::num::NonZeroU32,
+    pub left: u32,
+    pub right: u32,
+}
+
 /// Typed native value operations share one optional allocation. The external keys preserve stored field-selection bindings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -60,6 +69,7 @@ pub enum FunctionValueBinding {
     OutputTypes(Vec<u32>),
     /// The operator owns the expression dependency even when another operator uses the same procedure.
     Operator(std::num::NonZeroU32),
+    ArrayOperator(ArrayOperator),
     /// Parser operation retained until the operand types select a particular operator.
     OperatorSyntax(crate::catalog::operators::ScalarOperator),
     /// SQL value syntax is independent of the session's routine namespace.
@@ -161,6 +171,13 @@ impl FunctionBinding {
     pub fn scalar_operator(&self) -> Option<crate::catalog::operators::ScalarOperator> {
         match self.value_binding.as_deref() {
             Some(FunctionValueBinding::OperatorSyntax(op)) => Some(*op),
+            _ => None,
+        }
+    }
+
+    pub fn array_operator(&self) -> Option<ArrayOperator> {
+        match self.value_binding.as_deref() {
+            Some(FunctionValueBinding::ArrayOperator(selected)) => Some(*selected),
             _ => None,
         }
     }
