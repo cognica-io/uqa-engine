@@ -46,7 +46,7 @@ pub use production::parse_statements_with_control;
 pub struct ParsedStatement<'sql> {
     sql: &'sql str,
     message: &'sql str,
-    positions: std::sync::Arc<super::source_positions::SourcePositions>,
+    positions: std::sync::Arc<super::source::StatementSource>,
     node: Box<Node>,
     settings: crate::parser::ParserSettings,
 }
@@ -83,10 +83,10 @@ impl<'sql> ParsedStatement<'sql> {
     /// Compile this statement into the engine's internal SQL representation.
     pub fn compile(&self) -> Result<Statement> {
         crate::parser::with_settings(self.settings, || {
-            let mut statement = super::source_positions::with_source(
-                std::sync::Arc::clone(&self.positions),
-                || compile_stmt(&self.node),
-            )?;
+            let mut statement =
+                super::source::with_source(std::sync::Arc::clone(&self.positions), || {
+                    compile_stmt(&self.node)
+                })?;
             if let Statement::CreateFunction(definition) = &mut statement {
                 if let crate::ast::FunctionBody::Source(body) = &definition.body {
                     definition.body_origin =

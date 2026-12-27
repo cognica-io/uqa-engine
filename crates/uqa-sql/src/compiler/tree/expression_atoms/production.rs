@@ -113,7 +113,7 @@ pub(in crate::compiler) fn compile_column_ref_with_control(
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Expr>> {
     control.check()?;
-    let position = crate::compiler::source_positions::position(reference.location);
+    let position = crate::compiler::source::position(reference.location);
     let mut database = None;
     let mut namespace = None;
     let mut qualifier = None;

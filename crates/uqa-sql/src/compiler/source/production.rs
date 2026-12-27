@@ -6,12 +6,12 @@
 
 //! Original-message position indexes retain their admitted buffers with every shared parser statement.
 
-use super::SourcePositions;
+use super::StatementSource;
 use crate::SQLError;
 use std::sync::Arc;
 use uqa_core::memory::{ProductionControl, ProductionVec};
 
-impl SourcePositions {
+impl StatementSource {
     pub(super) fn new_with_control(
         sql: &str,
         control: &ProductionControl<'_>,
@@ -35,6 +35,7 @@ impl SourcePositions {
         }
         let (excess_bytes, memory) = offsets.finish()?.into_parts();
         Ok(Self {
+            control: control.capture(),
             length: sql.len(),
             excess_bytes,
             memory,
@@ -45,11 +46,7 @@ impl SourcePositions {
         sql: &str,
         control: &ProductionControl<'_>,
     ) -> Result<Arc<Self>, SQLError> {
-        let mut positions = if control.budget().is_some() {
-            Self::new_with_control(sql, control)?
-        } else {
-            Self::new(sql)
-        };
+        let mut positions = Self::new_with_control(sql, control)?;
         let shared = control.reserve(size_of::<Self>())?;
         positions.memory = control.combine(positions.memory.take(), shared);
         let positions = Arc::new(positions);
@@ -71,7 +68,7 @@ mod tests {
         let control = ProductionControl::new(&budget, &token, &token);
         let mut index = None;
         let allocation = allocation_counter::measure(|| {
-            index = Some(SourcePositions::shared_with_control(text, &control).unwrap());
+            index = Some(StatementSource::shared_with_control(text, &control).unwrap());
         });
         let index = index.unwrap();
         // Arc's two reference counts are allocator bookkeeping, outside the owned payload contract.
@@ -101,7 +98,7 @@ mod tests {
         let invoking = CancellationToken::new();
         let control = ProductionControl::new(&budget, &original, &invoking);
         assert_eq!(
-            SourcePositions::shared_with_control(&text, &control)
+            StatementSource::shared_with_control(&text, &control)
                 .unwrap_err()
                 .sqlstate(),
             Some("53200")
@@ -119,7 +116,7 @@ mod tests {
             assert!(control.check().is_err());
             let allocation = allocation_counter::measure(|| {
                 assert_eq!(
-                    SourcePositions::shared_with_control(&text, &control)
+                    StatementSource::shared_with_control(&text, &control)
                         .unwrap_err()
                         .sqlstate(),
                     Some("57014")

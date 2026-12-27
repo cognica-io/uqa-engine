@@ -81,7 +81,7 @@ fn compile_base_type(
         }
         options.push(BaseTypeOption {
             definition,
-            position: super::source_positions::position(option.location),
+            position: super::source::position(option.location),
         });
     }
     Ok(CreateBaseType {

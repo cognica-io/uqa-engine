@@ -51,7 +51,7 @@ mod row_policy;
 mod schema_moves;
 mod security_labels;
 mod sequences;
-mod source_positions;
+mod source;
 mod statistics;
 mod subscriptions;
 mod text_search;
