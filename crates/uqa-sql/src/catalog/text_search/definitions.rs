@@ -163,6 +163,37 @@ impl TextSearchDefinitions {
             .filter(|dict| !self.contains_key(&TextSearchObjectKind::Dictionary.address(dict.oid)))
     }
 
+    /// Resolve within one schema for both the search path and type output.
+    pub fn named_oid(
+        &self,
+        kind: TextSearchObjectKind,
+        schema: &str,
+        name: &str,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<u32>, SQLError> {
+        match kind {
+            TextSearchObjectKind::Configuration => {
+                for config in self.configurations() {
+                    control.check()?;
+                    if config.schema == schema && config.name == name {
+                        return Ok(Some(config.oid));
+                    }
+                }
+            }
+            TextSearchObjectKind::Dictionary => {
+                if schema == crate::catalog::PG_CATALOG_SCHEMA {
+                    for dict in self.dictionaries() {
+                        control.check()?;
+                        if dict.name == name {
+                            return Ok(Some(dict.oid));
+                        }
+                    }
+                }
+            }
+        }
+        Ok(None)
+    }
+
     pub fn dictionary(&self, oid: u32) -> Option<&'static InstalledDictionary> {
         self.dictionaries().find(|dict| dict.oid == oid)
     }

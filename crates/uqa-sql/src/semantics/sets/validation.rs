@@ -34,7 +34,6 @@ const SET_RETURNING_BUILTINS: &[&str] = &[
     "regexp_matches",
     "regexp_split_to_table",
     "string_to_table",
-    "ts_token_type",
     "unnest",
 ];
 

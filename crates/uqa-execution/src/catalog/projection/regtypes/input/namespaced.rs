@@ -15,7 +15,7 @@ use crate::row_locks::{
     RelationLockMode,
 };
 use uqa_core::memory::ProductionControl;
-use uqa_sql::{catalog::text_search::DEFAULT_PARSER_OID, SQLError};
+use uqa_sql::{catalog::text_search::DEFAULT_PARSER, SQLError};
 
 #[derive(Clone, Copy)]
 pub(crate) enum NamespacedObject {
@@ -154,25 +154,22 @@ impl NamespacedObject {
                 .collation_definitions
                 .collation_named(schema, name, control)?
                 .map(|entry| i64::from(entry.oid)),
-            Self::Configuration => {
-                let configs = &catalog.snapshot().definitions.text_search_definitions;
-                for config in configs.configurations() {
-                    control.check()?;
-                    if config.schema == schema && config.name == name {
-                        return Ok(Some(i64::from(config.oid)));
-                    }
-                }
-                None
+            Self::Configuration | Self::Dictionary => {
+                let kind = if matches!(self, Self::Configuration) {
+                    uqa_sql::ast::TextSearchObjectKind::Configuration
+                } else {
+                    uqa_sql::ast::TextSearchObjectKind::Dictionary
+                };
+                catalog
+                    .snapshot()
+                    .definitions
+                    .text_search_definitions
+                    .named_oid(kind, schema, name, control)?
+                    .map(i64::from)
             }
-            _ if schema != "pg_catalog" => None,
-            Self::Parser => (name == "default").then_some(i64::from(DEFAULT_PARSER_OID)),
-            Self::Dictionary => catalog
-                .snapshot()
-                .definitions
-                .text_search_definitions
-                .dictionaries()
-                .find(|dict| dict.name == name)
-                .map(|dict| i64::from(dict.oid)),
+            Self::Parser => (schema == uqa_sql::catalog::PG_CATALOG_SCHEMA
+                && name == DEFAULT_PARSER.name)
+                .then_some(i64::from(DEFAULT_PARSER.oid)),
         };
         Ok(oid)
     }

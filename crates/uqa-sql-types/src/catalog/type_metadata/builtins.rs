@@ -36,7 +36,14 @@ const TYPES: &[(ColumnType, &str)] = &[
     (ColumnType::OidVector, "oidvector"),
     (ColumnType::JSON, "json"),
     (ColumnType::Xml, "xml"),
-    (ColumnType::TsVector, "tsvector"),
+    (
+        ColumnType::TSVector,
+        crate::catalog::operators::OperandType::TSVector.catalog_name(),
+    ),
+    (
+        ColumnType::TSQuery,
+        crate::catalog::operators::OperandType::TSQuery.catalog_name(),
+    ),
     (ColumnType::PgNodeTree, "pg_node_tree"),
     (
         ColumnType::Statistics(crate::ast::StatisticsKind::NDistinct),
@@ -100,6 +107,8 @@ const TYPES: &[(ColumnType, &str)] = &[
     (ColumnType::Regnamespace, "regnamespace"),
     (ColumnType::Regrole, "regrole"),
     (ColumnType::Regcollation, "regcollation"),
+    (ColumnType::Regconfig, "regconfig"),
+    (ColumnType::Regdictionary, "regdictionary"),
     (ColumnType::Range(RangeSubtype::Integer), "int4range"),
     (ColumnType::Range(RangeSubtype::Numeric), "numrange"),
     (ColumnType::Range(RangeSubtype::Timestamp), "tsrange"),

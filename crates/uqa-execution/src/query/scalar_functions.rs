@@ -408,6 +408,63 @@ fn role_operation(
     }
 }
 
+fn text_search<'a>(
+    context: &ScalarFunctionContext<'_>,
+    operation: CatalogScalar,
+    mut values: impl ExactSizeIterator<Item = &'a Value>,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<uqa_core::memory::Produced<Value>, SQLError> {
+    let args = (values.next(), values.next(), values.len());
+    let (oid, text) = match args {
+        (Some(Value::Null), Some(_), 0) | (Some(_), Some(Value::Null), 0) => {
+            return Ok(control.finish(Value::Null, None)?)
+        }
+        (Some(Value::Int(oid)), Some(Value::Str(value)), 0) => (*oid, value),
+        _ => {
+            return Err(SQLError::Internal(
+                "invalid arguments to text search conversion".into(),
+            ))
+        }
+    };
+    let oid = u32::try_from(oid)
+        .map_err(|_| SQLError::Internal("invalid text search configuration OID".into()))?;
+    let view = context.catalog.catalog_read_view();
+    let mut emit = |notice| context.runtime.push_notice(notice);
+    let mut conversion = uqa_sql::tsvector::Normalizer::new(
+        &view.snapshot().definitions.text_search_definitions,
+        oid,
+        &mut emit,
+    );
+    match operation {
+        CatalogScalar::ToTSVector => conversion.vector(text, control),
+        CatalogScalar::ToTSQuery => conversion.query(text, control),
+        _ => unreachable!("text search conversion"),
+    }
+}
+
+fn function_definition(
+    catalog: &CatalogContext<'_>,
+    operation: CatalogScalar,
+    arguments: &[Value],
+) -> Result<Value, SQLError> {
+    match operation {
+        CatalogScalar::FunctionArguments => {
+            projection::pg_get_function_arguments_value(catalog, arguments)
+        }
+        CatalogScalar::FunctionIdentityArguments => {
+            projection::pg_get_function_identity_arguments_value(catalog, arguments)
+        }
+        CatalogScalar::FunctionResult => {
+            projection::pg_get_function_result_value(catalog, arguments)
+        }
+        CatalogScalar::Function => projection::pg_get_functiondef_value(catalog, arguments),
+        CatalogScalar::FunctionSQLBody => {
+            projection::pg_get_function_sqlbody_value(catalog, arguments)
+        }
+        _ => unreachable!("function definition operation"),
+    }
+}
+
 fn catalog_operation(
     context: &ScalarFunctionContext<'_>,
     operation: CatalogScalar,
@@ -416,7 +473,13 @@ fn catalog_operation(
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<Value, SQLError> {
     let catalog = &context.catalog;
+    let index_visible =
+        |kind| crate::catalog::index_support::visible(catalog, kind, arguments, control);
     match operation {
+        CatalogScalar::ToTSVector | CatalogScalar::ToTSQuery => {
+            text_search(context, operation, arguments.iter(), control)
+                .map(|output| output.into_parts().0)
+        }
         CatalogScalar::CurrentSchema | CatalogScalar::CurrentSchemas => {
             operation.search_path_value(arguments, |implicit| catalog.fetch_search_path(implicit))
         }
@@ -441,19 +504,11 @@ fn catalog_operation(
         CatalogScalar::SharedObjectDescription => description(context, arguments, true, control),
         CatalogScalar::DescribeObject => projection::pg_describe_object_value(catalog, arguments),
         CatalogScalar::Constraint => projection::pg_get_constraintdef_value(catalog, arguments),
-        CatalogScalar::FunctionArguments => {
-            projection::pg_get_function_arguments_value(catalog, arguments)
-        }
-        CatalogScalar::FunctionIdentityArguments => {
-            projection::pg_get_function_identity_arguments_value(catalog, arguments)
-        }
-        CatalogScalar::FunctionResult => {
-            projection::pg_get_function_result_value(catalog, arguments)
-        }
-        CatalogScalar::Function => projection::pg_get_functiondef_value(catalog, arguments),
-        CatalogScalar::FunctionSQLBody => {
-            projection::pg_get_function_sqlbody_value(catalog, arguments)
-        }
+        CatalogScalar::FunctionArguments
+        | CatalogScalar::FunctionIdentityArguments
+        | CatalogScalar::FunctionResult
+        | CatalogScalar::Function
+        | CatalogScalar::FunctionSQLBody => function_definition(catalog, operation, arguments),
         CatalogScalar::Index => projection::pg_get_indexdef_value(catalog, arguments),
         CatalogScalar::ExtensionConfigDump => crate::catalog::extensions::configuration_dump(
             catalog,
@@ -482,13 +537,9 @@ fn catalog_operation(
         | CatalogScalar::FunctionPrivilege
         | CatalogScalar::TypePrivilege
         | CatalogScalar::SequencePrivilege => role_operation(context, operation, arguments),
-        CatalogScalar::OperatorClassVisible | CatalogScalar::OperatorFamilyVisible => {
-            let kind = if operation == CatalogScalar::OperatorClassVisible {
-                uqa_sql::ast::IndexSupportKind::Class
-            } else {
-                uqa_sql::ast::IndexSupportKind::Family
-            };
-            crate::catalog::index_support::visible(catalog, kind, arguments, control)
+        CatalogScalar::OperatorClassVisible => index_visible(uqa_sql::ast::IndexSupportKind::Class),
+        CatalogScalar::OperatorFamilyVisible => {
+            index_visible(uqa_sql::ast::IndexSupportKind::Family)
         }
         CatalogScalar::OperatorVisible => {
             crate::catalog::operators::operator_is_visible(catalog, arguments, control)
@@ -583,6 +634,17 @@ pub fn call_bound_builtin_with_control(
         }));
     }
     if let Some(operation) = CatalogScalar::for_call(&binding.name, Some(binding)) {
+        if matches!(
+            operation,
+            CatalogScalar::ToTSVector | CatalogScalar::ToTSQuery
+        ) {
+            return Some(text_search(
+                context,
+                operation,
+                arguments.iter().map(|(_, value)| value),
+                control,
+            ));
+        }
         return Some(evaluate_catalog_arguments(arguments, control, |values| {
             catalog_operation(context, operation, &binding.name, values, control)
         }));

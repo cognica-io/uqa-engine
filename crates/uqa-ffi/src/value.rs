@@ -265,36 +265,8 @@ impl UQAValue {
             ty = base;
         }
         let ty = ty.without_temporal_modifiers();
-        let accepted = match access {
-            ScalarAccess::Bool => matches!(ty, ColumnType::Boolean),
-            ScalarAccess::Int16 => matches!(ty, ColumnType::SmallInteger),
-            ScalarAccess::Int32 => matches!(ty, ColumnType::SmallInteger | ColumnType::Integer),
-            ScalarAccess::Integer => matches!(
-                ty,
-                ColumnType::SmallInteger
-                    | ColumnType::Integer
-                    | ColumnType::BigInteger
-                    | ColumnType::Oid
-                    | ColumnType::Xid
-                    | ColumnType::CommandId
-                    | ColumnType::Regproc
-                    | ColumnType::Regprocedure
-                    | ColumnType::Regoper
-                    | ColumnType::Regoperator
-                    | ColumnType::Regclass
-                    | ColumnType::Regnamespace
-                    | ColumnType::Regcollation
-                    | ColumnType::Regrole
-                    | ColumnType::Regtype
-            ),
-            ScalarAccess::Float => matches!(ty, ColumnType::Real | ColumnType::DoublePrecision),
-            ScalarAccess::Float32 => matches!(ty, ColumnType::Real),
-            ScalarAccess::Numeric => matches!(ty, ColumnType::Numeric { .. }),
-            ScalarAccess::Void => matches!(ty, ColumnType::Void),
-            ScalarAccess::Xml => matches!(ty, ColumnType::Xml),
-            ScalarAccess::Xid => matches!(ty, ColumnType::Xid),
-            ScalarAccess::InternalChar => matches!(ty, ColumnType::InternalChar),
-            ScalarAccess::Oid => matches!(
+        let oid_access = || {
+            matches!(
                 ty,
                 ColumnType::Oid
                     | ColumnType::Regproc
@@ -304,9 +276,27 @@ impl UQAValue {
                     | ColumnType::Regclass
                     | ColumnType::Regnamespace
                     | ColumnType::Regcollation
+                    | ColumnType::Regconfig
+                    | ColumnType::Regdictionary
                     | ColumnType::Regrole
                     | ColumnType::Regtype
-            ),
+            )
+        };
+        let accepted = match access {
+            ScalarAccess::Bool => matches!(ty, ColumnType::Boolean),
+            ScalarAccess::Int16 => matches!(ty, ColumnType::SmallInteger),
+            ScalarAccess::Int32 => matches!(ty, ColumnType::SmallInteger | ColumnType::Integer),
+            ScalarAccess::Integer => {
+                ty.is_integer() || matches!(ty, ColumnType::CommandId) || oid_access()
+            }
+            ScalarAccess::Float => matches!(ty, ColumnType::Real | ColumnType::DoublePrecision),
+            ScalarAccess::Float32 => matches!(ty, ColumnType::Real),
+            ScalarAccess::Numeric => matches!(ty, ColumnType::Numeric { .. }),
+            ScalarAccess::Void => matches!(ty, ColumnType::Void),
+            ScalarAccess::Xml => matches!(ty, ColumnType::Xml),
+            ScalarAccess::Xid => matches!(ty, ColumnType::Xid),
+            ScalarAccess::InternalChar => matches!(ty, ColumnType::InternalChar),
+            ScalarAccess::Oid => oid_access(),
             ScalarAccess::Date => matches!(ty, ColumnType::Date),
             ScalarAccess::Time => matches!(ty, ColumnType::Time),
             ScalarAccess::TimeTz => matches!(ty, ColumnType::TimeTz),
@@ -324,7 +314,8 @@ impl UQAValue {
                     | ColumnType::Name
                     | ColumnType::RefCursor
                     | ColumnType::Xml
-                    | ColumnType::TsVector
+                    | ColumnType::TSVector
+                    | ColumnType::TSQuery
                     | ColumnType::Inet
                     | ColumnType::Point
                     | ColumnType::JSONPath

@@ -217,7 +217,9 @@ projected_enum!(CatalogRecord {
     CopyLogicalSlotPlugin,
     WALSenders,
     WALReceiver,
-    PreparedTransactions
+    PreparedTransactions,
+    ParserTokensByName,
+    ParserTokensByOID
 });
 
 macro_rules! backend_operations {

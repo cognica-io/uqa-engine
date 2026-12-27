@@ -203,6 +203,14 @@ fn read_name<C: OidAliasInput + ?Sized>(
                 ColumnType::Regproc | ColumnType::Regprocedure => ("42883", "function"),
                 ColumnType::Regoper | ColumnType::Regoperator => ("42883", "operator"),
                 ColumnType::Regcollation => ("42704", "collation"),
+                ColumnType::Regconfig => (
+                    "42704",
+                    crate::ast::TextSearchObjectKind::Configuration.description(),
+                ),
+                ColumnType::Regdictionary => (
+                    "42704",
+                    crate::ast::TextSearchObjectKind::Dictionary.description(),
+                ),
                 _ => ("3F000", "schema"),
             };
             let suffix = if matches!(ty, ColumnType::Regcollation) {

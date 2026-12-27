@@ -134,8 +134,8 @@ pub(super) fn canonical_type_category(canonical: &str) -> char {
         "bool" => 'B',
         "date" | "time" | "timetz" | "timestamp" | "timestamptz" => 'D',
         "int2" | "int4" | "int8" | "float4" | "float8" | "numeric" | "oid" | "regclass"
-        | "regcollation" | "regnamespace" | "regoper" | "regoperator" | "regproc"
-        | "regprocedure" | "regrole" | "regtype" => 'N',
+        | "regcollation" | "regconfig" | "regdictionary" | "regnamespace" | "regoper"
+        | "regoperator" | "regproc" | "regprocedure" | "regrole" | "regtype" => 'N',
         "int2vector" | "oidvector" => 'A',
         "inet" => 'I',
         "anyarray" | "record" => 'P',

@@ -480,3 +480,77 @@ fn restored_quantified_array_operators_follow_stored_signatures(#[case] provider
         }
     }
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_text_search_matches_keep_operator_and_configuration_identity(
+    #[case] provider: Provider,
+) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TEXT SEARCH CONFIGURATION docs (COPY = pg_catalog.simple);
+                    CREATE TABLE queries(id int, q tsquery, d tsvector,
+                        cfg regconfig DEFAULT 'docs', dict regdictionary DEFAULT 'simple');
+                    INSERT INTO queries(id,q,d) VALUES
+                        (1,'one <-> two','one:1 two:2'),(2,'missing','absent'),(3,NULL,'unchanged');
+                    CREATE FUNCTION match_query(q tsquery, d tsvector) RETURNS boolean
+                        LANGUAGE SQL RETURN q @@ ALL(ARRAY[d]);
+                    CREATE VIEW hits AS SELECT id,match_query(q,d) AS hit,
+                        cfg::text AS config_name,dict::text AS dictionary,
+                        to_tsvector(cfg,'First 2')::text AS parsed,
+                        to_tsquery(cfg,'2') @@ ANY(SELECT to_tsvector(cfg,'First 2')) AS found
+                        FROM queries",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "ALTER TEXT SEARCH CONFIGURATION docs DROP MAPPING FOR asciiword;
+                    UPDATE queries SET q='two:A' WHERE id=1;
+                    DELETE FROM queries WHERE id=2;
+                    INSERT INTO queries(id,q,d) VALUES (4,'one:*','ones');
+                    CREATE OR REPLACE FUNCTION match_query(q tsquery, d tsvector)
+                        RETURNS boolean LANGUAGE SQL RETURN d @@ ANY(SELECT q)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| db.sql("SELECT * FROM hits ORDER BY id", &[]).unwrap().rows,
+    );
+    for (rows, parsed, expected) in [
+        (
+            initial,
+            "'2':2 'first':1",
+            [
+                (1, Value::Bool(true)),
+                (2, Value::Bool(false)),
+                (3, Value::Null),
+            ],
+        ),
+        (
+            changed,
+            "'2':1",
+            [
+                (1, Value::Bool(false)),
+                (3, Value::Null),
+                (4, Value::Bool(true)),
+            ],
+        ),
+    ] {
+        assert_eq!(rows.len(), expected.len());
+        for (row, (id, hit)) in rows.iter().zip(expected) {
+            assert_eq!(row["id"], Value::Int(id));
+            assert_eq!(row["hit"], hit);
+            assert_eq!(row["config_name"], Value::Str("docs".into()));
+            assert_eq!(row["parsed"], Value::Str(parsed.into()));
+            assert_eq!(row["found"], Value::Bool(true));
+            assert_eq!(row["dictionary"], Value::Str("simple".into()));
+        }
+    }
+}

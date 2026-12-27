@@ -164,7 +164,7 @@ fn unnest_selects_each_catalog_declaration_and_preserves_ambiguity() {
             UnnestFunction::Multirange,
         ),
         (
-            ColumnType::TsVector,
+            ColumnType::TSVector,
             "tsvector",
             ColumnType::Record,
             UnnestFunction::Lexemes,

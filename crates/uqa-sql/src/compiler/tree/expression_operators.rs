@@ -417,7 +417,11 @@ fn compile_unary_operator(name: &str, rhs: &pg_query::protobuf::Node) -> Result<
         }
         Some(Kernel::Negate) => Expr::UnaryMinus(Box::new(rhs)),
         Some(
-            Kernel::Binary(_) | Kernel::JSONExists(_) | Kernel::JSONPath(_) | Kernel::Network(_),
+            Kernel::Binary(_)
+            | Kernel::JSONExists(_)
+            | Kernel::JSONPath(_)
+            | Kernel::Network(_)
+            | Kernel::TextSearch,
         ) => {
             unreachable!("prefix operator")
         }

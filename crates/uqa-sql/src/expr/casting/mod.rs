@@ -312,7 +312,8 @@ pub fn cast_value_from_with_control(
                 (
                     Some(
                         "regoper" | "regoperator" | "regproc" | "regprocedure" | "regclass"
-                        | "regcollation" | "regnamespace" | "regrole" | "regtype",
+                        | "regcollation" | "regconfig" | "regdictionary" | "regnamespace"
+                        | "regrole" | "regtype",
                     ),
                     Value::Int(0),
                 ) => control.copy_text("-")?,
@@ -340,6 +341,10 @@ pub fn cast_value_from_with_control(
         | "pg_catalog.regnamespace"
         | "regcollation"
         | "pg_catalog.regcollation"
+        | "regconfig"
+        | "pg_catalog.regconfig"
+        | "regdictionary"
+        | "pg_catalog.regdictionary"
         | "regrole"
         | "pg_catalog.regrole" => return cast_named_oid(v, target, source_ty, control),
         "xid" | "pg_catalog.xid" => cast_unsigned_identifier(
@@ -476,6 +481,12 @@ pub fn cast_value_from_with_control(
                 ));
             };
             return crate::tsvector::canonical_text(input, control);
+        }
+        "tsquery" => {
+            let Value::Str(input) = v else {
+                return Err(SQLError::TypeMismatch("tsquery input requires text".into()));
+            };
+            return crate::tsvector::query::canonical_text(input, control);
         }
         "jsonb" => return super::json::cast_json_value_with_control(v, true, control),
         "bytea" => return cast_bytea(v, source_ty, control),

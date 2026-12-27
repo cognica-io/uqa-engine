@@ -1,0 +1,100 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "regtypes",
+      "sql": "SELECT 'simple'::regconfig, 'simple'::regconfig::oid, 'pg_catalog.english'::regconfig::oid, 'simple'::regdictionary, 'english_stem'::regdictionary::oid"
+    },
+    {
+      "id": "arr",
+      "sql": "SELECT ARRAY['simple','pg_catalog.english','0','999999']::regconfig[], ARRAY['simple','english_stem','-']::regdictionary[]"
+    },
+    {
+      "id": "oid",
+      "sql": "SELECT '0'::regconfig, '0'::regdictionary, '999999'::regconfig, '-'::regdictionary::oid"
+    },
+    {
+      "id": "missing",
+      "sql": "SELECT 'absent'::regconfig"
+    },
+    {
+      "id": "missingschema",
+      "sql": "SELECT 'absent.simple'::regconfig"
+    },
+    {
+      "id": "missdict",
+      "sql": "SELECT 'absent'::regdictionary"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA search"
+    },
+    {
+      "id": "config",
+      "sql": "CREATE TEXT SEARCH CONFIGURATION search.simple (COPY = pg_catalog.simple)"
+    },
+    {
+      "id": "quoted",
+      "sql": "CREATE TEXT SEARCH CONFIGURATION search.\"Case Sensitive\" (COPY = pg_catalog.simple)"
+    },
+    {
+      "id": "before",
+      "sql": "SELECT 'search.simple'::regconfig, 'pg_catalog.simple'::regconfig, 'search.\"Case Sensitive\"'::regconfig"
+    },
+    {
+      "id": "path",
+      "sql": "SET search_path=search,pg_catalog"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT 'simple'::regconfig::oid = 'search.simple'::regconfig::oid, 'pg_catalog.simple'::regconfig, 'search.simple'::regconfig, '\"Case Sensitive\"'::regconfig"
+    },
+    {
+      "id": "tablename",
+      "sql": "CREATE TABLE lookup(c regconfig DEFAULT 'search.simple', d regdictionary DEFAULT 'simple')"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO lookup DEFAULT VALUES"
+    },
+    {
+      "id": "row",
+      "sql": "SELECT c,d FROM lookup"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT c,d FROM search.lookup"
+    },
+    {
+      "id": "reselect",
+      "sql": "SET search_path=search,pg_catalog"
+    },
+    {
+      "id": "protect",
+      "sql": "DROP TEXT SEARCH CONFIGURATION search.simple"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP TABLE lookup"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP TEXT SEARCH CONFIGURATION search.simple"
+    },
+    {
+      "id": "same",
+      "sql": "SELECT 'simple'::regconfig::oid = 'pg_catalog.simple'::regconfig::oid"
+    },
+    {
+      "id": "to_lookup",
+      "sql": "SELECT to_regconfig('simple'), to_regdictionary('simple')"
+    }
+  ]
+}

@@ -153,7 +153,7 @@ pub(crate) fn unnest_result_type(
             Some(resolver) => resolver.multirange_member_type_with_control(base, control),
             None => Ok(None),
         },
-        ColumnType::TsVector => Ok(Some(ColumnType::Record.clone_with_control(control)?)),
+        ColumnType::TSVector => Ok(Some(ColumnType::Record.clone_with_control(control)?)),
         _ => array_element_type(base)
             .map(|element| element.clone_with_control(control).map_err(Into::into))
             .transpose(),

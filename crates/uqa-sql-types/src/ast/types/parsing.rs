@@ -252,7 +252,8 @@ impl ColumnType {
             }
             "json" => Ok(Self::JSON),
             "xml" => Ok(Self::Xml),
-            "tsvector" => Ok(Self::TsVector),
+            "tsvector" => Ok(Self::TSVector),
+            "tsquery" => Ok(Self::TSQuery),
             "jsonb" => Ok(Self::JSONB),
             "bytea" => Ok(Self::Bytea),
             "bit" | "bit varying" | "varbit" => {
@@ -287,6 +288,8 @@ impl ColumnType {
             "regoperator" => Ok(Self::Regoperator),
             "regclass" => Ok(Self::Regclass),
             "regcollation" => Ok(Self::Regcollation),
+            "regconfig" => Ok(Self::Regconfig),
+            "regdictionary" => Ok(Self::Regdictionary),
             "regnamespace" => Ok(Self::Regnamespace),
             "regrole" => Ok(Self::Regrole),
             "regtype" => Ok(Self::Regtype),
