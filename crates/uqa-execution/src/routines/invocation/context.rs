@@ -61,6 +61,13 @@ pub struct RoutineInvocationContext<'a> {
 }
 
 impl RoutineInvocationContext<'_> {
+    pub(super) fn with_input_collation(&self, input_collation: Option<u32>) -> Self {
+        Self {
+            input_collation,
+            ..*self
+        }
+    }
+
     pub(super) fn with_production_control<'a>(
         &'a self,
         control: uqa_core::memory::ProductionControl<'a>,

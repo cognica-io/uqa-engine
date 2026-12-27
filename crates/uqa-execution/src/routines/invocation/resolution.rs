@@ -13,6 +13,7 @@ use std::borrow::Cow;
 use uqa_core::Value;
 use uqa_sql::{
     ast::{ColumnType, FunctionBinding, RoutineInvocationBinding, RoutineVariadicMode},
+    catalog::collations::CollationSelection,
     routines::{invocation::runtime_argument_types_in, resolution::RoutineCallKind},
     SQLError,
 };
@@ -148,7 +149,7 @@ fn resolve_bound_inputs<'a>(
                     bound,
                     input_collation: binding
                         .input_collation
-                        .and_then(|selection| selection.determinate_oid()),
+                        .and_then(CollationSelection::determinate_oid),
                     invocation: Cow::Borrowed(invocation),
                 }));
             }
@@ -213,7 +214,7 @@ fn resolve_bound_inputs<'a>(
         bound,
         input_collation: binding
             .input_collation
-            .and_then(|selection| selection.determinate_oid()),
+            .and_then(CollationSelection::determinate_oid),
         invocation: Cow::Owned(*matched.invocation),
     }))
 }

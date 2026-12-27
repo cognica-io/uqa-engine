@@ -732,7 +732,7 @@ fn last_name(nodes: &[Node]) -> Option<&str> {
         })
 }
 
-/// Follow the expression that supplies the target name in PostgreSQL's
+/// Follow the expression that supplies the target name in `PostgreSQL`'s
 /// `FigureColnameInternal`. An explicit name wins over any enclosing cast or
 /// `CASE`. A scalar `SELECT` makes even an unnamed target a named output column.
 pub(super) fn implicit_projection_name(node: &Node) -> Option<String> {
