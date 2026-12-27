@@ -71,25 +71,7 @@ enum Frame<'a> {
     Arguments(&'a [super::ExpressionPlan]),
 }
 
-/// A single child can replace its parent directly. Only unvisited siblings
-/// need a heap allocation.
-#[derive(Default)]
-struct Pending<'a> {
-    next: Option<Frame<'a>>,
-    siblings: Vec<Frame<'a>>,
-}
-
-impl<'a> Pending<'a> {
-    fn push(&mut self, frame: Frame<'a>) {
-        if let Some(sibling) = self.next.replace(frame) {
-            self.siblings.push(sibling);
-        }
-    }
-
-    fn pop(&mut self) -> Option<Frame<'a>> {
-        self.next.take().or_else(|| self.siblings.pop())
-    }
-}
+type Pending<'a> = crate::construction::OrdinaryStack<Frame<'a>, 1>;
 
 impl<'a> SourceTree<'a> {
     fn visit_sources(self, visit: &mut dyn FnMut(&'a SourcePlan)) {
@@ -107,7 +89,7 @@ impl<'a> SourceTree<'a> {
         self,
         visit: &mut dyn FnMut(Self) -> Result<Decision, E>,
     ) -> Result<bool, E> {
-        let mut pending = Pending::default();
+        let mut pending = Pending::ordinary();
         pending.push(Frame::Tree(self));
         while let Some(current) = pending.pop() {
             match current {

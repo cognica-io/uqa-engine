@@ -62,6 +62,73 @@ fn single_source_path_visits_the_table_without_allocating() {
 }
 
 #[test]
+fn scalar_plan_visitors_preserve_borrowed_inputs_and_stop_at_the_same_root() {
+    use crate::catalog::work::{inline, Work};
+    use crate::ir::observation::ScalarObserver;
+    use crate::SQLError;
+    use uqa_core::memory::ProductionControl;
+
+    #[derive(Default)]
+    struct Parameters(Vec<usize>);
+
+    impl ScalarObserver for Parameters {
+        fn scalar<W: Work + Send>(
+            &mut self,
+            value: &ScalarExpr,
+            _: &mut W,
+        ) -> impl std::future::Future<Output = Result<(), SQLError>> + Send {
+            if let ScalarExpr::Param(index) = value {
+                self.0.push(*index);
+            }
+            std::future::ready(Ok(()))
+        }
+    }
+
+    let plan = one("WITH c AS (SELECT $1) SELECT $4 FROM left_fn($2) l JOIN (SELECT $3) q ON true UNION ALL SELECT (SELECT $5) LIMIT $6");
+    let mut roots = Vec::new();
+    plan.try_visit_scalar_expressions(&mut |root| {
+        if let ScalarExpr::Param(index) = root {
+            roots.push((root, *index));
+        }
+        Ok::<(), std::convert::Infallible>(())
+    })
+    .unwrap();
+    let expected = [1, 2, 3, 4, 5, 6];
+    assert_eq!(
+        roots.iter().map(|(_, index)| *index).collect::<Vec<_>>(),
+        expected
+    );
+
+    let mut observed = Parameters::default();
+    inline(super::visit_scalar_nodes_with_work(
+        (&plan).into(),
+        &ProductionControl::uncontrolled(),
+        &mut (),
+        &mut observed,
+    ))
+    .unwrap();
+    assert_eq!(observed.0, expected);
+
+    for (position, (wanted, _)) in roots.iter().enumerate() {
+        let mut seen = Vec::new();
+        let stop = plan
+            .try_visit_scalar_expressions(&mut |root| {
+                if let ScalarExpr::Param(index) = root {
+                    seen.push(*index);
+                }
+                if std::ptr::eq(root, *wanted) {
+                    Err(root)
+                } else {
+                    Ok(())
+                }
+            })
+            .expect_err("the visitor returns its original borrowed root");
+        assert!(std::ptr::eq(stop, *wanted));
+        assert_eq!(seen, expected[..=position]);
+    }
+}
+
+#[test]
 fn command_names_group_analyze_inputs_and_keep_distinct_wire_variants() {
     for (sql, label) in [
         ("ANALYZE", "Analyze"),

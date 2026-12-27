@@ -7,7 +7,7 @@
 //! Borrow command expressions directly, including plans retained by utility commands.
 
 use super::{try_visit_ctes, CommandPlan, QueryPlan, ScalarExpr};
-use crate::plan::command_children::CommandInputs;
+use crate::plan::PlanRef;
 
 fn subqueries<'a, E>(
     values: impl IntoIterator<Item = &'a QueryPlan>,
@@ -43,27 +43,7 @@ impl CommandPlan {
         &'a self,
         visit: &mut dyn FnMut(&'a ScalarExpr) -> Result<(), E>,
     ) -> Result<(), E> {
-        match self.command_inputs() {
-            CommandInputs::Mutation(command) => command.try_visit_dml_expressions(visit),
-            CommandInputs::Plan(plan) => plan.try_visit_scalar_expressions(visit),
-            CommandInputs::Arguments(params) => params
-                .iter()
-                .try_for_each(|plan| plan.try_visit_scalar_expressions(visit)),
-            CommandInputs::None => Ok(()),
-        }
-    }
-
-    fn try_visit_dml_expressions<'a, E>(
-        &'a self,
-        visit: &mut dyn FnMut(&'a ScalarExpr) -> Result<(), E>,
-    ) -> Result<(), E> {
-        try_visit_mutation_expressions(
-            self.ctes(),
-            self.expressions(),
-            self.query_inputs(),
-            self.source_input(),
-            visit,
-        )
+        super::input::ScalarInput::Plan(PlanRef::Command(self)).try_visit(visit)
     }
 }
 
