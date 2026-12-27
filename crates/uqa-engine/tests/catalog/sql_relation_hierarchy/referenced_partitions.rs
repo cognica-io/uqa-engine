@@ -7,6 +7,7 @@
 //! A partition of a referenced partitioned table holds referenced rows, which `TRUNCATE` and `DROP TABLE` of the partition must not leave dangling, as `PostgreSQL`'s derived constraint on each referenced partition prevents.
 
 use super::{exec, Engine, Value};
+use crate::pg18_oracle::diagnostic_fields as diagnostic;
 
 fn fixture(engine: &Engine) {
     for sql in [
@@ -27,18 +28,6 @@ fn count(engine: &Engine, sql: &str) -> Value {
         .next()
         .unwrap()
         .clone()
-}
-
-fn diagnostic(error: uqa_sql::SQLError) -> (String, String, Option<String>, Option<String>) {
-    match error {
-        uqa_sql::SQLError::Diagnostic {
-            sqlstate,
-            message,
-            detail,
-            hint,
-        } => (sqlstate, message, detail, hint),
-        other => panic!("expected diagnostic fields: {other:?}"),
-    }
 }
 
 #[test]

@@ -6,26 +6,13 @@
 
 //! A PRIMARY KEY or UNIQUE constraint of a partitioned table holds every partition key column, so that each partition's index enforces it alone, as `PostgreSQL`'s `DefineIndex` requires of the table and of every partition that builds an index for the key; a key added to a partitioned table also checks each partition's rows.
 
+use crate::pg18_oracle::error_with_detail as failure;
 use uqa_engine::Engine;
 
 fn exec(engine: &Engine, sql: &str) {
     engine
         .sql(sql, &[])
         .unwrap_or_else(|error| panic!("{sql}: {error}"));
-}
-
-/// The SQLSTATE, message and detail of the error `sql` fails with.
-fn failure(engine: &Engine, sql: &str) -> (String, String, Option<String>) {
-    let error = engine.sql(sql, &[]).unwrap_err();
-    let detail = match &error {
-        uqa_sql::SQLError::Diagnostic { detail, .. } => detail.clone(),
-        _ => None,
-    };
-    (
-        error.sqlstate().unwrap_or_default().to_string(),
-        error.to_string(),
-        detail,
-    )
 }
 
 fn lacks(kind: &str, table: &str, column: &str) -> (String, String, Option<String>) {

@@ -7,6 +7,7 @@
 //! A foreign key that references a partitioned table derives a constraint on each partition of it, as `PostgreSQL`'s `addFkRecurseReferenced` and `CloneFkReferenced` create one: named from the constraint at the level the partition joins, following the partition tree, and visible in `pg_constraint` and the information schema.
 
 use super::{exec, Engine, Value};
+use crate::pg18_oracle::diagnostic_fields as diagnostic;
 
 fn text(row: &uqa_sql::ResultRow, column: &str) -> String {
     match &row[column] {
@@ -64,18 +65,6 @@ fn validated(engine: &Engine) -> Vec<(String, bool)> {
         .collect::<Vec<_>>();
     rows.sort();
     rows
-}
-
-fn diagnostic(error: uqa_sql::SQLError) -> (String, String, Option<String>, Option<String>) {
-    match error {
-        uqa_sql::SQLError::Diagnostic {
-            sqlstate,
-            message,
-            detail,
-            hint,
-        } => (sqlstate, message, detail, hint),
-        other => panic!("expected diagnostic fields: {other:?}"),
-    }
 }
 
 fn referenced_tree(engine: &Engine) {

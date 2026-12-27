@@ -6,25 +6,8 @@
 
 //! NOT NULL, CHECK and partition violations name the relation by its own name and describe the failing row as `PostgreSQL` 18 does, showing a role only what it may read; table alterations report the rows they find without describing them. Every expectation is `PostgreSQL` 18.4's report of the same statement.
 
+use crate::pg18_oracle::error_with_detail as report;
 use uqa_engine::Engine;
-
-/// The SQLSTATE, message and detail of the error `statement` fails with.
-fn report(engine: &Engine, statement: &str) -> (String, String, Option<String>) {
-    match engine.sql(statement, &[]) {
-        Err(uqa_sql::SQLError::Diagnostic {
-            sqlstate,
-            message,
-            detail,
-            ..
-        }) => (sqlstate, message, detail),
-        Err(error) => (
-            error.sqlstate().unwrap_or_default().to_owned(),
-            error.to_string(),
-            None,
-        ),
-        Ok(_) => panic!("{statement}: expected an error"),
-    }
-}
 
 fn assert_reports(engine: &Engine, cases: &[(&str, &str, &str, Option<&str>)]) {
     for (statement, sqlstate, message, detail) in cases {

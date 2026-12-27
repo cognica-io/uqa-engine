@@ -7,6 +7,7 @@
 //! Each partition of a partitioned referencing table holds a foreign key for each of the partitioned table's foreign keys: an equivalent foreign key of its own that it attaches, or a copy, as `PostgreSQL`'s `addFkRecurseReferencing` and `CloneFkReferencing` give it one, validated partition by partition.
 
 use super::{exec, Engine, Value};
+use crate::pg18_oracle::diagnostic_fields as diagnostic;
 
 fn constraints(engine: &Engine, sql: &str) -> Vec<(String, String)> {
     engine
@@ -376,18 +377,6 @@ fn reopening_gives_partitions_the_foreign_key_copies_they_lack() {
     exec(&reopened, "DELETE FROM fk WHERE a = 7");
     exec(&reopened, "ALTER TABLE fk VALIDATE CONSTRAINT fk_a_fkey");
     assert!(validated(&reopened).iter().all(|(_, validated)| *validated));
-}
-
-fn diagnostic(error: uqa_sql::SQLError) -> (String, String, Option<String>, Option<String>) {
-    match error {
-        uqa_sql::SQLError::Diagnostic {
-            sqlstate,
-            message,
-            detail,
-            hint,
-        } => (sqlstate, message, detail, hint),
-        other => panic!("expected diagnostic fields: {other:?}"),
-    }
 }
 
 fn flags(engine: &Engine, column: &str) -> Vec<(String, bool)> {

@@ -23,15 +23,7 @@ fn diagnostic(
     engine: &Engine,
     statement: &str,
 ) -> (String, String, Option<String>, Option<String>) {
-    match engine.sql(statement, &[]) {
-        Err(uqa_sql::SQLError::Diagnostic {
-            sqlstate,
-            message,
-            detail,
-            hint,
-        }) => (sqlstate, message, detail, hint),
-        other => panic!("{statement}: expected a diagnostic, got {other:?}"),
-    }
+    crate::pg18_oracle::diagnostic_fields(engine.sql(statement, &[]).expect_err(statement))
 }
 
 fn assert_insert_rejected(engine: &Engine, label: &str, statement: &str) {

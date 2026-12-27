@@ -23,8 +23,8 @@ fn error(engine: &Engine, sql: &str, state: &str, message: &str) {
 
 /// The detail of the error `sql` fails with.
 fn detail(engine: &Engine, sql: &str) -> Option<String> {
-    match engine.sql(sql, &[]).unwrap_err() {
-        uqa_sql::SQLError::Diagnostic { detail, .. } => detail,
+    match engine.sql(sql, &[]).unwrap_err().primary() {
+        uqa_sql::SQLError::Diagnostic { detail, .. } => detail.clone(),
         other => panic!("{sql}: {other} carries no detail"),
     }
 }
