@@ -67,6 +67,23 @@ test("scoring field names and saved names remain literal across the typed bridge
   }
 });
 
+test("nested scalar subqueries preserve the outer column and parser diagnostics", async () => {
+  const db = await Engine.inMemory();
+  try {
+    await db.sql("CREATE TABLE root(c0 integer)");
+    await db.sql("INSERT INTO root VALUES (1)");
+    for (const depth of [16, 24, 64]) {
+      const start = "(SELECT ".repeat(depth);
+      const end = ")".repeat(depth);
+      await assert.rejects(db.sql(`SELECT ${start}1${end.slice(1)}`), /syntax error at end of input/);
+      const result = await db.sql(`SELECT ${start}parent.c0${end} AS n FROM root AS parent`);
+      assert.deepEqual(result.rows, [{ n: 1 }]);
+    }
+  } finally {
+    await db.close();
+  }
+});
+
 test("SQL field names and JSON data cannot be confused with value tags", async () => {
   const db = await Engine.inMemory();
   try {

@@ -85,6 +85,43 @@ mod tests {
     }
 
     #[test]
+    fn nested_scalar_subqueries_preserve_compilation_and_parser_resource_ownership() {
+        let original = CancellationToken::new();
+        let invoking = CancellationToken::new();
+        let budget = MemoryBudget::new(1 << 20);
+        let control = ProductionControl::new(&budget, &original, &invoking);
+        for depth in [16, 24, 64] {
+            let sql = format!(
+                "SELECT {}parent.c0{} FROM root AS parent",
+                "(SELECT ".repeat(depth),
+                ")".repeat(depth)
+            );
+            let statements = parse_statements_with_control(&sql, &control).unwrap();
+            assert_eq!(statements.len(), 1);
+            assert_eq!(statements[0].sql(), sql);
+            statements[0].compile().unwrap();
+            drop(statements);
+            assert_eq!(budget.used(), 0);
+
+            let empty = MemoryBudget::new(0);
+            let constrained = ProductionControl::new(&empty, &original, &invoking);
+            let error = parse_statements_with_control(&sql, &constrained).unwrap_err();
+            assert_eq!(error.sqlstate(), Some("53200"));
+            assert_eq!(empty.used(), 0);
+
+            let malformed = format!(
+                "SELECT {}1{}",
+                "(SELECT ".repeat(depth),
+                ")".repeat(depth - 1)
+            );
+            let error = parse_statements_with_control(&malformed, &control).unwrap_err();
+            assert_eq!(error.sqlstate(), Some("42601"));
+            assert!(error.to_string().contains("syntax error at end of input"));
+            assert_eq!(budget.used(), 0);
+        }
+    }
+
+    #[test]
     fn cancelled_parse_does_not_enter_the_external_parser() {
         let budget = MemoryBudget::new(1 << 20);
         let token = CancellationToken::new();

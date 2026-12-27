@@ -13,6 +13,66 @@ use uqa_core::Value;
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn nested_scalar_subqueries_keep_the_outer_binding_across_restores(#[case] provider: Provider) {
+    let query = |depth| {
+        format!(
+            "SELECT {}parent.c0{} AS n FROM root AS parent",
+            "(SELECT ".repeat(depth),
+            ")".repeat(depth)
+        )
+    };
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine
+                .sql(
+                    "CREATE TABLE root(c0 integer); INSERT INTO root VALUES (1)",
+                    &[],
+                )
+                .unwrap();
+            let invalid = format!("SELECT {}1{}", "(SELECT ".repeat(25), ")".repeat(24));
+            let error = engine.sql(&invalid, &[]).unwrap_err();
+            assert_eq!(error.sqlstate(), Some("42601"));
+            assert!(error.to_string().contains("syntax error at end of input"));
+            for depth in [15, 16, 24, 64] {
+                let result = engine.sql(&query(depth), &[]).unwrap();
+                assert_eq!(result.rows[0]["n"], Value::Int(1), "depth {depth}");
+            }
+            engine
+                .sql(&format!("CREATE VIEW nested AS {}", query(24)), &[])
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql("DELETE FROM root; INSERT INTO root VALUES (2)", &[])
+                .unwrap();
+            engine
+                .sql(
+                    &format!(
+                        "CREATE OR REPLACE VIEW nested AS SELECT -n AS n FROM ({}) AS changed",
+                        query(32)
+                    ),
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            let direct = engine.sql(&query(24), &[]).unwrap();
+            let view = engine.sql("SELECT n FROM nested", &[]).unwrap();
+            assert_eq!(direct.rows.len(), 1);
+            assert_eq!(view.rows.len(), 1);
+            (direct.rows[0]["n"].clone(), view.rows[0]["n"].clone())
+        },
+    );
+    assert_eq!(initial, (Value::Int(1), Value::Int(1)));
+    assert_eq!(changed, (Value::Int(2), Value::Int(-2)));
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_view_keeps_its_cte_definition(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,
