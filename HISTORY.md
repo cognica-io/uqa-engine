@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- PL/pgSQL reuses one prepared expression for the record layout, return type and value of a recursive call. Nested calls keep less temporary state on the native stack.
 - `ON CONFLICT` matches expression indexes built with `IN` or `NOT IN` to equivalent `ANY` or `ALL` comparisons. Different operand types, operators and array elements still distinguish the keys.
 - Memory backups preserve the positions of expanded row fields in stored SQL functions alongside array subqueries.
 - Array comparisons using `ANY`, `SOME` and `ALL` apply the selected Boolean operator to each element, including pattern and regular expression operators in stored functions and views.

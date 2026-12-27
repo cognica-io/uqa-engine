@@ -28,7 +28,7 @@ use uqa_sql::{
 use uqa_core::memory::{OwnedMap, Produced, ProductionControl, ProductionVec};
 use uqa_sql::prepared::ownership::SharedPreparedInput;
 
-type SharedFragment = Arc<Produced<PreparedFragment>>;
+pub(super) type SharedFragment = Arc<Produced<PreparedFragment>>;
 
 /// Owned by one compiled body/specialization. DO blocks hold it only for their activation.
 #[derive(Default)]
