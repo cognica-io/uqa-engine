@@ -8,8 +8,8 @@
 
 use super::super::BATCH;
 use super::{Dictionary, Trie};
+use crate::expr::collation::nfkc_fragments;
 use icu_collections::char16trie::TrieResult;
-use icu_normalizer::{properties::CanonicalComposition, ComposingNormalizer};
 use uqa_core::{
     memory::{ProductionControl, ProductionVec},
     ValueRetentionError,
@@ -52,33 +52,29 @@ fn normalized<'a>(
     text: &str,
     control: &ProductionControl<'a>,
 ) -> Result<ProductionVec<'a, Unit>, ValueRetentionError> {
-    let normalizer = ComposingNormalizer::new_nfkc();
-    let mut units: ProductionVec<'_, Unit> = ProductionVec::new(*control);
-    let mut start = 0;
-    for (offset, original) in text.char_indices() {
-        // Within the CJK engine's set, only halfwidth voicing marks can continue a normalization fragment. Keep the fragment's source offset even for an uncomposed mark.
-        let continues = matches!(original, '\u{ff9e}' | '\u{ff9f}');
-        if !continues {
-            start = offset;
-        }
-        for scalar in normalizer.normalize_iter(std::iter::once(original)) {
-            if continues {
-                if let Some(last) = units.as_mut_slice().last_mut() {
-                    if let Some(composed) = CanonicalComposition::new().compose(last.scalar, scalar)
-                    {
-                        last.scalar = composed;
-                        continue;
-                    }
-                }
-            }
-            units.push_copy(Unit {
-                scalar,
-                offset: start,
-                prefix: Prefix {
-                    cost: u64::MAX,
-                    previous: 0,
-                },
-            })?;
+    let mut units = ProductionVec::new(*control);
+    let mut source = text.chars();
+    let mut unchanged = true;
+    let mut shared_offset = false;
+    let mut previous = None;
+    nfkc_fragments(text, control, |offset, scalar| {
+        unchanged &= source.next() == Some(scalar);
+        shared_offset |= previous == Some(offset);
+        previous = Some(offset);
+        units.push_copy(Unit {
+            scalar,
+            offset,
+            prefix: Prefix {
+                cost: u64::MAX,
+                previous: 0,
+            },
+        })
+    })?;
+    // ICU uses the original scalar positions when the whole run is already NFKC.
+    if shared_offset && unchanged && source.next().is_none() {
+        for (unit, (offset, _)) in units.as_mut_slice().iter_mut().zip(text.char_indices()) {
+            control.check()?;
+            unit.offset = offset;
         }
     }
     Ok(units)
@@ -165,4 +161,26 @@ pub(super) fn subdivide(
     }
     offsets.as_mut_slice()[before..].reverse();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dictionary_nfkc_keeps_source_offsets_across_combining_marks() {
+        for (input, expected, offsets) in [
+            ("カ\u{16ff0}ﾞ日", "ガ\u{16ff0}日", &[0, 0, 10][..]),
+            ("カ\u{16ff1}ﾞ日", "ガ\u{16ff1}日", &[0, 0, 10]),
+            ("ｶﾞ日", "ガ日", &[0, 6]),
+            ("カ\u{16ff0}日", "カ\u{16ff0}日", &[0, 3, 7]),
+            ("カ\u{16ff1}ｶﾞ", "カ\u{16ff1}ガ", &[0, 0, 7]),
+        ] {
+            let whole = icu_normalizer::ComposingNormalizer::new_nfkc().normalize(input);
+            assert_eq!(whole, expected);
+            let units = normalized(input, &ProductionControl::uncontrolled()).unwrap();
+            assert_eq!(units.iter().map(|u| u.scalar).collect::<String>(), expected);
+            assert_eq!(units.iter().map(|u| u.offset).collect::<Vec<_>>(), offsets);
+        }
+    }
 }

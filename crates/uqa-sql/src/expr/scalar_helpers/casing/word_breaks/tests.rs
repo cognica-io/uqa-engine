@@ -90,13 +90,24 @@ fn dictionary_workspace_is_charged_and_released() {
     assert!(boundaries(&input, &control).is_err());
     assert_eq!(memory.used(), 0);
 
+    // Isolate normalization from the retained dictionary entries and word offsets.
+    let fragment = format!("カ{}ﾞ", "\u{16ff0}".repeat(16384));
+    let normalize = |control: &ProductionControl<'_>| {
+        crate::expr::collation::nfkc_fragments(&fragment, control, |_, _| Ok(()))
+    };
+    assert!(normalize(&control).is_err());
+    assert_eq!(memory.used(), 0);
+
     let memory = MemoryBudget::new(256 * 1024);
     let control = ProductionControl::new(&memory, &original, &invoking);
+    normalize(&control).unwrap();
+    assert_eq!(memory.used(), 0);
     let offsets = boundaries(&input, &control).unwrap();
     assert_eq!(offsets.last().copied(), Some(input.len()));
     assert_eq!(memory.used(), offsets.capacity() * size_of::<usize>());
     drop(offsets);
     invoking.cancel();
+    assert!(normalize(&control).is_err());
     assert!(boundaries(&input, &control).is_err());
     assert_eq!(memory.used(), 0);
 }
