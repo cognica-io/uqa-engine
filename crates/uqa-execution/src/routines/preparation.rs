@@ -414,6 +414,8 @@ impl Interpreter<'_> {
         let _guard = prepared
             .direct_routine()
             .then(|| super::DirectRoutineCommandGuard::enter(self.services.session));
+        let _source = (!prepared.simple_expression)
+            .then(|| super::error_context::SQL::enter(&prepared.source));
         let plan = self.select_fragment_plan(prepared, &parameters)?;
         self.services
             .statements

@@ -1,0 +1,104 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "helper",
+      "sql": "CREATE FUNCTION get_error(q text) RETURNS text LANGUAGE plpgsql AS $$\nDECLARE v0 text; v1 text; v2 text; v3 text; v4 text; v5 text; v6 text; v7 text; v8 text; v9 text;\nBEGIN\n  EXECUTE q;\n  RETURN 'success';\nEXCEPTION WHEN OTHERS THEN\n  GET STACKED DIAGNOSTICS v0=RETURNED_SQLSTATE, v1=MESSAGE_TEXT, v2=PG_EXCEPTION_DETAIL, v3=PG_EXCEPTION_HINT, v4=SCHEMA_NAME, v5=TABLE_NAME, v6=COLUMN_NAME, v7=PG_DATATYPE_NAME, v8=CONSTRAINT_NAME, v9=PG_EXCEPTION_CONTEXT;\n  RETURN v0||'/'||v1||'/'||v2||'/'||v3||'/'||v4||'/'||v5||'/'||v6||'/'||v7||'/'||v8||'/'||v9;\nEND;\n$$"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA \"Err.Obj\""
+    },
+    {
+      "id": "domain",
+      "sql": "CREATE DOMAIN \"Err.Obj\".\"Pos.Type\" AS int CONSTRAINT \"nn.type\" NOT NULL CONSTRAINT \"positive.type\" CHECK (VALUE > 0)"
+    },
+    {
+      "id": "parent",
+      "sql": "CREATE TABLE \"Err.Obj\".\"P.Name\" (\"Key.ID\" int CONSTRAINT \"p.key\" PRIMARY KEY, label text CONSTRAINT \"nn.label\" NOT NULL, n int CONSTRAINT \"check.n\" CHECK(n>=0), CONSTRAINT \"unique.txt\" UNIQUE(label))"
+    },
+    {
+      "id": "child",
+      "sql": "CREATE TABLE \"Err.Obj\".\"C.Name\"(id int, CONSTRAINT \"fk.conn\" FOREIGN KEY (id) REFERENCES \"Err.Obj\".\"P.Name\"(\"Key.ID\"))"
+    },
+    {
+      "id": "parent_insert",
+      "sql": "INSERT INTO \"Err.Obj\".\"P.Name\" VALUES (1, 'one',1)"
+    },
+    {
+      "id": "child_insert",
+      "sql": "INSERT INTO \"Err.Obj\".\"C.Name\" VALUES (1)"
+    },
+    {
+      "id": "items",
+      "sql": "CREATE TABLE parts (id int) PARTITION BY RANGE (id)"
+    },
+    {
+      "id": "part",
+      "sql": "CREATE TABLE part1 PARTITION OF parts FOR VALUES FROM (0) TO (10)"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW v_seen AS SELECT * FROM \"Err.Obj\".\"P.Name\" WHERE n > 2 WITH CHECK OPTION"
+    },
+    {
+      "id": "dnull",
+      "sql": "SELECT get_error($q$SELECT NULL::\"Err.Obj\".\"Pos.Type\"$q$)"
+    },
+    {
+      "id": "dcheck",
+      "sql": "SELECT get_error($q$SELECT (-1)::\"Err.Obj\".\"Pos.Type\"$q$)"
+    },
+    {
+      "id": "p0",
+      "sql": "SELECT get_error($q$INSERT INTO \"Err.Obj\".\"P.Name\" VALUES (2,NULL,3)$q$)"
+    },
+    {
+      "id": "p1",
+      "sql": "SELECT get_error($q$INSERT INTO \"Err.Obj\".\"P.Name\" VALUES (2,'two',-1)$q$)"
+    },
+    {
+      "id": "p2",
+      "sql": "SELECT get_error($q$INSERT INTO \"Err.Obj\".\"P.Name\" VALUES (1,'two',1)$q$)"
+    },
+    {
+      "id": "p3",
+      "sql": "SELECT get_error($q$INSERT INTO \"Err.Obj\".\"P.Name\" VALUES (2,'one',1)$q$)"
+    },
+    {
+      "id": "p4",
+      "sql": "SELECT get_error($q$INSERT INTO \"Err.Obj\".\"P.Name\" VALUES (NULL,'two',1)$q$)"
+    },
+    {
+      "id": "child_missing",
+      "sql": "SELECT get_error($q$INSERT INTO \"Err.Obj\".\"C.Name\" VALUES (2)$q$)"
+    },
+    {
+      "id": "delete",
+      "sql": "SELECT get_error($q$DELETE FROM \"Err.Obj\".\"P.Name\"$q$)"
+    },
+    {
+      "id": "update",
+      "sql": "SELECT get_error($q$UPDATE \"Err.Obj\".\"P.Name\" SET \"Key.ID\"=3$q$)"
+    },
+    {
+      "id": "mismatch",
+      "sql": "SELECT get_error($q$INSERT INTO parts VALUES (12)$q$)"
+    },
+    {
+      "id": "other",
+      "sql": "SELECT get_error($q$INSERT INTO part1 VALUES (12)$q$)"
+    },
+    {
+      "id": "view_check",
+      "sql": "SELECT get_error($q$INSERT INTO v_seen VALUES (2,'two',1)$q$)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT get_error($q$INSERT INTO \"Err.Obj\".\"P.Name\" VALUES (2,'two',-1)$q$),get_error($q$INSERT INTO \"Err.Obj\".\"C.Name\" VALUES (2)$q$)"
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "inner",
+      "sql": "CREATE FUNCTION current_trace() RETURNS text LANGUAGE plpgsql AS $$\nDECLARE x text; BEGIN GET CURRENT DIAGNOSTICS x=PG_CONTEXT; RETURN x; END$$"
+    },
+    {
+      "id": "read",
+      "sql": "SELECT current_trace()"
+    },
+    {
+      "id": "outer0",
+      "sql": "CREATE FUNCTION outer0() RETURNS text LANGUAGE plpgsql AS $$\nDECLARE x text; y oid;\nBEGIN RETURN current_trace(); END$$"
+    },
+    {
+      "id": "outer0_read",
+      "sql": "SELECT outer0()"
+    },
+    {
+      "id": "outer1",
+      "sql": "CREATE FUNCTION outer1() RETURNS text LANGUAGE plpgsql AS $$\nDECLARE x text; y oid;\nBEGIN SELECT current_trace() INTO x; RETURN x; END$$"
+    },
+    {
+      "id": "outer1_read",
+      "sql": "SELECT outer1()"
+    },
+    {
+      "id": "outer2",
+      "sql": "CREATE FUNCTION outer2() RETURNS text LANGUAGE plpgsql AS $$\nDECLARE x text; y oid;\nBEGIN EXECUTE 'SELECT current_trace()' INTO x; RETURN x; END$$"
+    },
+    {
+      "id": "outer2_read",
+      "sql": "SELECT outer2()"
+    },
+    {
+      "id": "outer3",
+      "sql": "CREATE FUNCTION outer3() RETURNS text LANGUAGE plpgsql AS $$\nDECLARE x text; y oid;\nBEGIN BEGIN RAISE EXCEPTION 'failure'; EXCEPTION WHEN OTHERS THEN GET STACKED DIAGNOSTICS x=PG_CONTEXT; RETURN x; END; END$$"
+    },
+    {
+      "id": "outer3_read",
+      "sql": "SELECT outer3()"
+    },
+    {
+      "id": "outer4",
+      "sql": "CREATE FUNCTION outer4() RETURNS text LANGUAGE plpgsql AS $$\nDECLARE x text; y oid;\nBEGIN GET CURRENT DIAGNOSTICS y=PG_ROUTINE_OID; RETURN (y='outer4()'::regprocedure::oid)::text; END$$"
+    },
+    {
+      "id": "outer4_read",
+      "sql": "SELECT outer4()"
+    },
+    {
+      "id": "outer5",
+      "sql": "CREATE FUNCTION outer5() RETURNS text LANGUAGE plpgsql AS $$\nDECLARE x text; y oid;\nBEGIN BEGIN RAISE EXCEPTION 'failure'; EXCEPTION WHEN OTHERS THEN GET STACKED DIAGNOSTICS y=PG_ROUTINE_OID; RETURN y::text; END; END$$"
+    },
+    {
+      "id": "outer5_read",
+      "sql": "SELECT outer5()"
+    },
+    {
+      "id": "call_sql",
+      "sql": "CREATE FUNCTION outer_sql() RETURNS text LANGUAGE SQL VOLATILE AS $$SELECT current_trace()$$"
+    },
+    {
+      "id": "call_sql_read",
+      "sql": "SELECT outer_sql()"
+    },
+    {
+      "id": "call_do",
+      "sql": "DO $$DECLARE x text;BEGIN PERFORM current_trace(); x:=current_trace(); RAISE NOTICE '%',x; END$$"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT outer1()"
+    }
+  ]
+}

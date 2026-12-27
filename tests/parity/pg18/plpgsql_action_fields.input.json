@@ -1,0 +1,140 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "helper",
+      "sql": "CREATE FUNCTION get_error(q text) RETURNS text LANGUAGE plpgsql AS $$\nDECLARE v0 text; v1 text; v2 text; v3 text; v4 text; v5 text; v6 text; v7 text; v8 text; v9 text;\nBEGIN\n  EXECUTE q;\n  RETURN 'success';\nEXCEPTION WHEN OTHERS THEN\n  GET STACKED DIAGNOSTICS v0=RETURNED_SQLSTATE, v1=MESSAGE_TEXT, v2=PG_EXCEPTION_DETAIL, v3=PG_EXCEPTION_HINT, v4=SCHEMA_NAME, v5=TABLE_NAME, v6=COLUMN_NAME, v7=PG_DATATYPE_NAME, v8=CONSTRAINT_NAME, v9=PG_EXCEPTION_CONTEXT;\n  RETURN v0||'/'||v1||'/'||v2||'/'||v3||'/'||v4||'/'||v5||'/'||v6||'/'||v7||'/'||v8||'/'||v9;\nEND;\n$$"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA \"C.Tx\""
+    },
+    {
+      "id": "parent",
+      "sql": "CREATE TABLE main_ref (id int, n int, PRIMARY KEY(id,n))"
+    },
+    {
+      "id": "init",
+      "sql": "INSERT INTO main_ref VALUES (1,2)"
+    },
+    {
+      "id": "n",
+      "sql": "CREATE TABLE \"C.Tx\".\"x.n\"(k int NOT NULL DEFAULT -1, \"Other\" int NOT NULL DEFAULT -2, CHECK (k=1 AND \"Other\"=2), FOREIGN KEY(k,\"Other\") REFERENCES main_ref ON DELETE SET NULL)"
+    },
+    {
+      "id": "insert_n",
+      "sql": "INSERT INTO \"C.Tx\".\"x.n\" VALUES(1,2)"
+    },
+    {
+      "id": "probe_n",
+      "sql": "SELECT get_error('DELETE FROM main_ref')"
+    },
+    {
+      "id": "drop_n",
+      "sql": "DROP TABLE \"C.Tx\".\"x.n\""
+    },
+    {
+      "id": "d",
+      "sql": "CREATE TABLE \"C.Tx\".\"x.d\"(k int NOT NULL DEFAULT -1, \"Other\" int NOT NULL DEFAULT -2, CHECK (k=1 AND \"Other\"=2), FOREIGN KEY(k,\"Other\") REFERENCES main_ref ON DELETE SET DEFAULT)"
+    },
+    {
+      "id": "insert_d",
+      "sql": "INSERT INTO \"C.Tx\".\"x.d\" VALUES(1,2)"
+    },
+    {
+      "id": "probe_d",
+      "sql": "SELECT get_error('DELETE FROM main_ref')"
+    },
+    {
+      "id": "drop_d",
+      "sql": "DROP TABLE \"C.Tx\".\"x.d\""
+    },
+    {
+      "id": "c",
+      "sql": "CREATE TABLE \"C.Tx\".\"x.c\"(k int NOT NULL DEFAULT -1, \"Other\" int NOT NULL DEFAULT -2, CHECK (k=1 AND \"Other\"=2), FOREIGN KEY(k,\"Other\") REFERENCES main_ref ON UPDATE CASCADE)"
+    },
+    {
+      "id": "insert_c",
+      "sql": "INSERT INTO \"C.Tx\".\"x.c\" VALUES(1,2)"
+    },
+    {
+      "id": "probe_c",
+      "sql": "SELECT get_error('UPDATE main_ref SET id=3, n=4')"
+    },
+    {
+      "id": "drop_c",
+      "sql": "DROP TABLE \"C.Tx\".\"x.c\""
+    },
+    {
+      "id": "nd",
+      "sql": "CREATE TABLE \"C.Tx\".\"x.nd\"(k int NOT NULL DEFAULT -1, \"Other\" int NOT NULL DEFAULT -2, CHECK (k=1 AND \"Other\"=2), FOREIGN KEY(k,\"Other\") REFERENCES main_ref ON DELETE SET NULL (\"Other\"))"
+    },
+    {
+      "id": "insert_nd",
+      "sql": "INSERT INTO \"C.Tx\".\"x.nd\" VALUES(1,2)"
+    },
+    {
+      "id": "probe_nd",
+      "sql": "SELECT get_error('DELETE FROM main_ref')"
+    },
+    {
+      "id": "drop_nd",
+      "sql": "DROP TABLE \"C.Tx\".\"x.nd\""
+    },
+    {
+      "id": "nu",
+      "sql": "CREATE TABLE \"C.Tx\".\"x.nu\"(k int NOT NULL DEFAULT -1, \"Other\" int NOT NULL DEFAULT -2, CHECK (k=1 AND \"Other\"=2), FOREIGN KEY(k,\"Other\") REFERENCES main_ref ON UPDATE SET NULL)"
+    },
+    {
+      "id": "insert_nu",
+      "sql": "INSERT INTO \"C.Tx\".\"x.nu\" VALUES(1,2)"
+    },
+    {
+      "id": "probe_nu",
+      "sql": "SELECT get_error('UPDATE main_ref SET id=3, n=4')"
+    },
+    {
+      "id": "drop_nu",
+      "sql": "DROP TABLE \"C.Tx\".\"x.nu\""
+    },
+    {
+      "id": "du",
+      "sql": "CREATE TABLE \"C.Tx\".\"x.du\"(k int NOT NULL DEFAULT -1, \"Other\" int NOT NULL DEFAULT -2, CHECK (k=1 AND \"Other\"=2), FOREIGN KEY(k,\"Other\") REFERENCES main_ref ON UPDATE SET DEFAULT)"
+    },
+    {
+      "id": "insert_du",
+      "sql": "INSERT INTO \"C.Tx\".\"x.du\" VALUES(1,2)"
+    },
+    {
+      "id": "probe_du",
+      "sql": "SELECT get_error('UPDATE main_ref SET id=3, n=4')"
+    },
+    {
+      "id": "drop_du",
+      "sql": "DROP TABLE \"C.Tx\".\"x.du\""
+    },
+    {
+      "id": "func",
+      "sql": "CREATE FUNCTION stop_delete() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'failed'; END;$$"
+    },
+    {
+      "id": "ref",
+      "sql": "CREATE TABLE ref_child(k int, i int, FOREIGN KEY (k,i) REFERENCES main_ref ON DELETE CASCADE)"
+    },
+    {
+      "id": "trig",
+      "sql": "CREATE TRIGGER guard BEFORE DELETE ON ref_child FOR EACH ROW EXECUTE FUNCTION stop_delete()"
+    },
+    {
+      "id": "seed",
+      "sql": "INSERT INTO ref_child VALUES(1,2)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT get_error('DELETE FROM main_ref')"
+    }
+  ]
+}

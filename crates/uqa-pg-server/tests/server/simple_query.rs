@@ -554,3 +554,34 @@ fn a_startup_idle_session_timeout_terminates_the_connection_at_fatal() {
     );
     assert!(client.try_receive().is_err());
 }
+
+#[test]
+fn object_names_reach_error_and_notice_fields_over_tcp() {
+    let fixture = Fixture::new();
+    let mut client = fixture.connect();
+    for (level, tag) in [("EXCEPTION", b'E'), ("WARNING", b'N')] {
+        let response=client.query(&format!("DO $$ BEGIN RAISE {level} USING MESSAGE='report', ERRCODE='23514', COLUMN='odd.name', SCHEMA='S', DATATYPE='t.name', TABLE='T', CONSTRAINT='check'; END$$"));
+        let report = fields(&response.iter().find(|message| message.0 == tag).unwrap().1);
+        for (field, expected) in [
+            (b'M', "report"),
+            (b'C', "23514"),
+            (b's', "S"),
+            (b't', "T"),
+            (b'c', "odd.name"),
+            (b'd', "t.name"),
+            (b'n', "check"),
+        ] {
+            assert_eq!(report[&field], expected);
+        }
+        assert_eq!(response.last().unwrap(), &(b'Z', vec![b'I']));
+    }
+    client
+        .query("CREATE TABLE refs (i int CONSTRAINT pk PRIMARY KEY); INSERT INTO refs VALUES (1)");
+    let response = client.query("INSERT INTO refs VALUES (1)");
+    let report = fields(&response.iter().find(|message| message.0 == b'E').unwrap().1);
+    assert_eq!(report[&b's'], "public");
+    assert_eq!(report[&b't'], "refs");
+    assert_eq!(report[&b'n'], "pk");
+    assert!(!report.contains_key(&b'c'));
+    assert!(!report.contains_key(&b'd'));
+}

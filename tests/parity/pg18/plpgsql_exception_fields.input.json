@@ -1,0 +1,104 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "helper",
+      "sql": "CREATE FUNCTION get_error(q text) RETURNS text LANGUAGE plpgsql AS $$\nDECLARE v0 text; v1 text; v2 text; v3 text; v4 text; v5 text; v6 text; v7 text; v8 text; v9 text;\nBEGIN\n  EXECUTE q;\n  RETURN 'success';\nEXCEPTION WHEN OTHERS THEN\n  GET STACKED DIAGNOSTICS v0=RETURNED_SQLSTATE, v1=MESSAGE_TEXT, v2=PG_EXCEPTION_DETAIL, v3=PG_EXCEPTION_HINT, v4=SCHEMA_NAME, v5=TABLE_NAME, v6=COLUMN_NAME, v7=PG_DATATYPE_NAME, v8=CONSTRAINT_NAME, v9=PG_EXCEPTION_CONTEXT;\n  RETURN v0||'/'||v1||'/'||v2||'/'||v3||'/'||v4||'/'||v5||'/'||v6||'/'||v7||'/'||v8||'/'||v9;\nEND;\n$$"
+    },
+    {
+      "id": "report",
+      "sql": "CREATE FUNCTION show_error() RETURNS void LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION USING COLUMN='My field', SCHEMA='Odd schema', TABLE='T', DATATYPE='text', CONSTRAINT='user check', MESSAGE='failure', DETAIL='because', HINT='repair', ERRCODE='check_violation'; END; $$"
+    },
+    {
+      "id": "report_read",
+      "sql": "SELECT get_error('SELECT show_error()')"
+    },
+    {
+      "id": "bare",
+      "sql": "DO $$DECLARE x text; BEGIN GET STACKED DIAGNOSTICS x=MESSAGE_TEXT; END$$"
+    },
+    {
+      "id": "row",
+      "sql": "DO $$DECLARE x text; BEGIN GET STACKED DIAGNOSTICS x=ROW_COUNT; END$$"
+    },
+    {
+      "id": "current",
+      "sql": "DO $$DECLARE x text; BEGIN GET CURRENT DIAGNOSTICS x=SCHEMA_NAME; END$$"
+    },
+    {
+      "id": "no_context",
+      "sql": "DO $$DECLARE x text; BEGIN GET CURRENT DIAGNOSTICS x=PG_CONTEXT; RAISE NOTICE '%', x; END$$"
+    },
+    {
+      "id": "nested",
+      "sql": "CREATE FUNCTION nested_error() RETURNS text LANGUAGE plpgsql AS $$\nDECLARE a text; b text; c text; d text;\nBEGIN\n  PERFORM show_error();\nEXCEPTION WHEN check_violation THEN\n  GET STACKED DIAGNOSTICS a=CONSTRAINT_NAME;\n  BEGIN\n    RAISE EXCEPTION USING TABLE='t2';\n  EXCEPTION WHEN OTHERS THEN\n    GET STACKED DIAGNOSTICS b=TABLE_NAME, c=CONSTRAINT_NAME;\n  END;\n  GET STACKED DIAGNOSTICS d=TABLE_NAME;\n  RETURN a||'/'||b||'/'||c||'/'||d;\nEND$$"
+    },
+    {
+      "id": "nested_read",
+      "sql": "SELECT nested_error()"
+    },
+    {
+      "id": "rethrow",
+      "sql": "CREATE FUNCTION re_error() RETURNS void LANGUAGE plpgsql AS $$ BEGIN PERFORM show_error(); EXCEPTION WHEN OTHERS THEN RAISE; END$$"
+    },
+    {
+      "id": "catch",
+      "sql": "SELECT get_error('SELECT re_error()')"
+    },
+    {
+      "id": "warning",
+      "sql": "DO $$ BEGIN RAISE WARNING USING COLUMN='My field', SCHEMA='Odd schema', TABLE='T', DATATYPE='text', CONSTRAINT='user check', MESSAGE='failure', DETAIL='because', HINT='repair', ERRCODE='check_violation'; END $$"
+    },
+    {
+      "id": "repeat_column",
+      "sql": "DO $$ BEGIN RAISE EXCEPTION USING COLUMN='one', COLUMN='two'; END $$"
+    },
+    {
+      "id": "null_column",
+      "sql": "DO $$ BEGIN RAISE EXCEPTION USING COLUMN=NULL; END $$"
+    },
+    {
+      "id": "repeat_table",
+      "sql": "DO $$ BEGIN RAISE EXCEPTION USING TABLE='one', TABLE='two'; END $$"
+    },
+    {
+      "id": "null_table",
+      "sql": "DO $$ BEGIN RAISE EXCEPTION USING TABLE=NULL; END $$"
+    },
+    {
+      "id": "repeat_schema",
+      "sql": "DO $$ BEGIN RAISE EXCEPTION USING SCHEMA='one', SCHEMA='two'; END $$"
+    },
+    {
+      "id": "null_schema",
+      "sql": "DO $$ BEGIN RAISE EXCEPTION USING SCHEMA=NULL; END $$"
+    },
+    {
+      "id": "repeat_datatype",
+      "sql": "DO $$ BEGIN RAISE EXCEPTION USING DATATYPE='one', DATATYPE='two'; END $$"
+    },
+    {
+      "id": "null_datatype",
+      "sql": "DO $$ BEGIN RAISE EXCEPTION USING DATATYPE=NULL; END $$"
+    },
+    {
+      "id": "repeat_constraint",
+      "sql": "DO $$ BEGIN RAISE EXCEPTION USING CONSTRAINT='one', CONSTRAINT='two'; END $$"
+    },
+    {
+      "id": "null_constraint",
+      "sql": "DO $$ BEGIN RAISE EXCEPTION USING CONSTRAINT=NULL; END $$"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT get_error('SELECT show_error()'), nested_error()"
+    },
+    {
+      "id": "subsequent",
+      "sql": "SELECT get_error('SELECT 1/0')"
+    }
+  ]
+}

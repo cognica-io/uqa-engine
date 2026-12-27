@@ -15,6 +15,11 @@ pub enum RaiseOptionKind {
     Message,
     Detail,
     Hint,
+    Column,
+    Constraint,
+    DataType,
+    Table,
+    Schema,
 }
 
 #[derive(Debug, Clone)]
@@ -30,6 +35,7 @@ pub struct RaiseDiagnostic {
     pub message: Option<String>,
     pub detail: Option<String>,
     pub hint: Option<String>,
+    pub objects: crate::error::DiagnosticObjects,
 }
 
 impl RaiseDiagnostic {
@@ -63,6 +69,11 @@ impl RaiseDiagnostic {
             RaiseOptionKind::Message => (&mut self.message, "MESSAGE"),
             RaiseOptionKind::Detail => (&mut self.detail, "DETAIL"),
             RaiseOptionKind::Hint => (&mut self.hint, "HINT"),
+            RaiseOptionKind::Column => (&mut self.objects.column, "COLUMN"),
+            RaiseOptionKind::Constraint => (&mut self.objects.constraint, "CONSTRAINT"),
+            RaiseOptionKind::DataType => (&mut self.objects.data_type, "DATATYPE"),
+            RaiseOptionKind::Table => (&mut self.objects.table, "TABLE"),
+            RaiseOptionKind::Schema => (&mut self.objects.schema, "SCHEMA"),
         };
         if slot.is_some() {
             return Err(duplicate(name));

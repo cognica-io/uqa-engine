@@ -426,8 +426,8 @@ fn representative_parser_output_lowers_without_silent_defaults() {
         .any(|datum| matches!(datum, PLpgSQLDatum::RecField { field, .. } if field == "f")));
     assert!(parsed.action.body.iter().any(|stmt| matches!(
         stmt.unlocated(),
-        PLpgSQLStmt::GetDiagnostics { items }
-            if items.as_slice() == [("ROW_COUNT".to_string(), 3)]
+        PLpgSQLStmt::GetDiagnostics { stacked:false,items }
+            if items.as_slice() == [(DiagnosticItem::RowCount, 3)]
     )));
 }
 
@@ -559,7 +559,7 @@ fn omitted_zero_datum_references_remain_valid_but_malformed_values_fail() {
     });
     assert!(matches!(
         lower_stmt(&diagnostics, &datums, PLpgSQLCompileMode::Validate).unwrap(),
-        PLpgSQLStmt::GetDiagnostics { items } if items == vec![("ROW_COUNT".into(), 0)]
+        PLpgSQLStmt::GetDiagnostics { stacked:false,items } if items == vec![(DiagnosticItem::RowCount, 0)]
     ));
 
     let foreach = serde_json::json!({
