@@ -100,7 +100,7 @@ impl UnifiedPlan {
         copying.parameters = parameters;
         match statement {
             Statement::Select(query) => Ok(MutableExecutablePlan::Query(lower_query(
-                query, aggregates, control, parameters, None,
+                query, aggregates, control, parameters,
             )?)),
             Statement::Values { rows } => {
                 copying.plan_retirement = Some(Context::new(control)?);
@@ -133,14 +133,10 @@ fn lower_query(
     aggregates: &dyn AggregateClassifier,
     control: &ProductionControl<'_>,
     parameters: Option<&ParameterLookup<'_>>,
-    retirement: Option<Context>,
 ) -> Result<MutableQueryPlan> {
     let mut copying = Copying::for_rewrite(*control).expect("admitted syntax lowering");
     copying.parameters = parameters;
-    copying.plan_retirement = Some(match retirement {
-        Some(retirement) => retirement,
-        None => Context::new(control)?,
-    });
+    copying.plan_retirement = Some(Context::new(control)?);
     let query = copying.lower_query_fields(statement, aggregates)?;
     let query = copying.retain_plan(query);
     let memory = copying.into_rewrite_memory();
@@ -210,14 +206,7 @@ impl QueryLowering for QueryArena<'_> {
         self.queries.reserve(1)?;
         let index = self.queries.len();
         let query = self.copying.field("item", |copying| {
-            let query = lower_query(
-                statement,
-                aggregates,
-                &copying.control,
-                copying.parameters,
-                copying.plan_retirement.clone(),
-            )?;
-            copying.take_query(query)
+            copying.lower_nested_query(statement, aggregates)
         })?;
         self.queries.push(query)?;
         Ok(index)
@@ -267,13 +256,11 @@ impl<'c> Copying<'c> {
         statement: &SelectStmt,
         aggregates: &dyn AggregateClassifier,
     ) -> Result<QueryPlan> {
-        self.take_query(lower_query(
-            statement,
-            aggregates,
-            &self.control,
-            self.parameters,
-            self.plan_retirement.clone(),
-        )?)
+        let mut child = Self::for_rewrite(self.control).expect("admitted nested query");
+        child.parameters = self.parameters;
+        child.plan_retirement.clone_from(&self.plan_retirement);
+        let query = input::lower_query_on_caller(statement, child, aggregates)?;
+        self.take_query(query)
     }
 
     fn lower_statement(

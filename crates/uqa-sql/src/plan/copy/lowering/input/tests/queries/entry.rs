@@ -102,3 +102,49 @@ fn native_statement_result_keeps_completed_fields_after_source_and_input_retirem
     assert_eq!(allocation_counter::measure(|| drop(actual)).count_total, 0);
     assert_eq!(native.used(), sibling.bytes());
 }
+
+#[test]
+fn nested_queries_keep_the_callers_aggregate_order_and_release_their_workspace() {
+    let depth = 24;
+    let sql = format!(
+        "SELECT {}left_probe(1){}, (SELECT right_probe(2))",
+        "(SELECT ".repeat(depth),
+        ")".repeat(depth),
+    );
+    let source = statement(&sql);
+    let budget = MemoryBudget::new(32 << 20);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    let calls = std::cell::RefCell::new(Vec::new());
+    let classify = |name: &str| {
+        calls.borrow_mut().push(name.to_owned());
+        name == "right_probe"
+    };
+    let plan = UnifiedPlan::lower_borrowed_for_rewrite(&source, &classify, &control).unwrap();
+    let PlanRef::Query(root) = plan.as_plan_ref() else {
+        panic!("expected query");
+    };
+    let RelationalPlan::QueryBlock(root) = &root.root else {
+        panic!("expected query block");
+    };
+    assert_eq!(root.subqueries.len(), 2);
+    let mut left = &root.subqueries[0];
+    for level in 0..depth {
+        let RelationalPlan::QueryBlock(block) = &left.root else {
+            panic!("expected query block");
+        };
+        assert!(matches!(block.compute, ComputePlan::Project));
+        if level + 1 == depth {
+            assert!(block.subqueries.is_empty());
+        } else {
+            left = &block.subqueries[0];
+        }
+    }
+    let RelationalPlan::QueryBlock(right) = &root.subqueries[1].root else {
+        panic!("expected query block");
+    };
+    assert!(matches!(right.compute, ComputePlan::Aggregate));
+    assert_eq!(calls.into_inner(), ["left_probe", "right_probe"]);
+    drop(plan);
+    assert_eq!(budget.used(), 0);
+}

@@ -251,7 +251,7 @@ impl UnifiedPlan {
                         construct::Source::Select(query),
                         copying,
                         work.clone(),
-                        aggregates,
+                        super::AggregateInput::Shared(aggregates),
                     )?
                     .await?;
                     query.map(MutableExecutablePlan::Query)
@@ -261,7 +261,7 @@ impl UnifiedPlan {
                         construct::Source::Values(rows),
                         copying,
                         work.clone(),
-                        aggregates,
+                        super::AggregateInput::Shared(aggregates),
                     )?
                     .await?;
                     query.map(MutableExecutablePlan::Query)
@@ -271,7 +271,13 @@ impl UnifiedPlan {
                         statement,
                     ) {
                         Some(source) => {
-                            mutations::child(source, &mut copying, &mut work, aggregates).await?
+                            mutations::child(
+                                source,
+                                &mut copying,
+                                &mut work,
+                                super::AggregateInput::Shared(aggregates),
+                            )
+                            .await?
                         }
                         None if matches!(purpose, Purpose::StoredReferences) => {
                             copying

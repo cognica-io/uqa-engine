@@ -15,6 +15,7 @@ use std::future::{ready, Future};
 use uqa_core::memory::{Produced, ProductionControl};
 
 mod native;
+pub(super) use native::lower_query_on_caller;
 pub use native::{RetainedExecutablePlan, StoredStatementObserver};
 
 pub(super) mod scalars;

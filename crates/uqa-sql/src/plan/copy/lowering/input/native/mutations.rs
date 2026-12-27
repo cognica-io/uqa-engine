@@ -4,17 +4,14 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{
-    construct, construction, AggregateClassifier, Arena, Copying, Native, Prefix, Result, SQLError,
-    Work,
-};
+use super::{construct, construction, Arena, Copying, Native, Prefix, Result, SQLError, Work};
 use crate::plan::{copy::lowering::mutations as constructor, CommandPlan};
 
 pub(super) async fn child<'s: 'a, 'c: 'a, 'a>(
     source: constructor::Source<'s>,
     copying: &mut Copying<'c>,
     work: &mut Work<'a>,
-    aggregates: &'a (dyn AggregateClassifier + Sync),
+    aggregates: super::AggregateInput<'a>,
 ) -> Result<Prefix<CommandPlan>> {
     let mut field = copying.begin_input_field()?;
     let output = work.submit(move |work| async move {
@@ -30,7 +27,7 @@ fn build<'s: 'w, 'c: 'w, 'w: 'a, 'a>(
     source: constructor::Source<'s>,
     copying: &'a mut Copying<'c>,
     work: Work<'w>,
-    aggregates: &'w (dyn AggregateClassifier + Sync),
+    aggregates: super::AggregateInput<'w>,
 ) -> Result<construction::Read<'a, Result<Prefix<CommandPlan>>>> {
     Ok(construction::Read::new(copying.control, async move {
         let mut scope = copying.enter_plan_node()?;
