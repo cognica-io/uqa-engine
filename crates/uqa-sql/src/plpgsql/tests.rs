@@ -384,6 +384,7 @@ fn scalar_datum(name: &str) -> PLpgSQLDatum {
         type_oid: None,
         type_name: "integer".into(),
         type_reference: None,
+        collation: crate::plpgsql::VariableCollation::Inherit,
         default: None,
         constant: false,
         not_null: false,

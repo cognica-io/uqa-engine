@@ -106,6 +106,7 @@ fn native_procedural_parameters_reuse_declarations_but_read_current_values() {
             Value::Int(iteration)
         };
         let mut resolver = DatumResolver {
+            input_collation: None,
             descriptions: Some(ProceduralDescriptions {
                 description,
                 environment,

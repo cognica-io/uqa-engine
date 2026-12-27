@@ -117,6 +117,7 @@ pub struct Interpreter<'a> {
     planning: uqa_core::memory::OwnedProductionControl,
     def: &'a CreateFunction,
     datums: &'a [PLpgSQLDatum],
+    input_collation: Option<u32>,
     values: Vec<Value>,
     /// A simple CASE operand takes its type from the evaluated expression for the duration of arm selection.
     case_operand: Option<(usize, Option<ColumnType>)>,
@@ -149,6 +150,7 @@ struct DatumResolver<'a> {
     descriptions: Option<descriptions::ProceduralDescriptions<'a>>,
     types: &'a dyn uqa_sql::assignment::routines::RoutineValueContext,
     datums: &'a [PLpgSQLDatum],
+    input_collation: Option<u32>,
     values: &'a [Value],
     case_operand: Option<&'a (usize, Option<ColumnType>)>,
     record_descriptors: &'a HashMap<usize, records::RecordVariableDescriptor>,

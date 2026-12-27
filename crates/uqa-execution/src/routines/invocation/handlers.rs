@@ -61,6 +61,7 @@ pub fn run_call(
         function,
         bound,
         invocation,
+        ..
     } = function;
     if !function.def.is_procedure {
         return Err(SQLError::Routine {
@@ -179,7 +180,12 @@ pub(super) fn execute_resolved_scalar_function(
         function,
         bound,
         invocation,
+        input_collation,
     } = resolved;
+    let context = &RoutineInvocationContext {
+        input_collation,
+        ..*context
+    };
     if function.def.is_procedure {
         return Err(SQLError::Routine {
             sqlstate: "42809".into(),
@@ -368,7 +374,12 @@ pub(super) fn execute_resolved_table_function(
         function,
         bound,
         invocation,
+        input_collation,
     } = resolved;
+    let context = &RoutineInvocationContext {
+        input_collation,
+        ..*context
+    };
     if function.def.is_procedure {
         return Err(SQLError::Routine {
             sqlstate: "42809".into(),
