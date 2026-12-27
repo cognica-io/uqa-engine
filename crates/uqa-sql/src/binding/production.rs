@@ -193,6 +193,7 @@ impl SchemaScope {
             recursive_view: super::RecursiveViewBinding::Reject,
             validate_references: false,
             stored_expression_outer: None,
+            stored_query_outputs: super::type_resolution::StoredQueryOutputs::default(),
             rule_condition_event: None,
             merge_returning: false,
             returning_images: None,

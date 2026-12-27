@@ -18,7 +18,7 @@ mod production;
 #[cfg(test)]
 mod production_tests;
 mod query_results;
-pub(super) use query_results::ValidatedSubqueries;
+pub(super) use query_results::{StoredQueryOutputs, ValidatedSubqueries};
 
 pub(super) struct QueryFunctionTypeResolver<'a> {
     pub(super) routines: &'a dyn RoutineResolution,

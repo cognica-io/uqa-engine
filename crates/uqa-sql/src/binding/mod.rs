@@ -168,6 +168,7 @@ struct SchemaScope {
     recursive_view: RecursiveViewBinding,
     validate_references: bool,
     stored_expression_outer: Option<RowSchema>,
+    stored_query_outputs: type_resolution::StoredQueryOutputs,
     rule_condition_event: Option<crate::ast::RuleEvent>,
     /// Native MERGE action syntax is legal in a RETURNING expression and its descendant queries.
     merge_returning: bool,
@@ -270,7 +271,15 @@ impl SchemaScope {
             .bind_root_with_work(routines, &plan.root, params, outer, work)
             .await;
         self.restore_cte_schemas(previous);
-        let output = result?;
+        self.complete_query_output(routines, plan, result?)
+    }
+
+    fn complete_query_output(
+        &self,
+        routines: &dyn RoutineResolution,
+        plan: &QueryPlan,
+        output: RowSchema,
+    ) -> Result<RowSchema, SQLError> {
         self.collations.validate_query(plan, routines)?;
         // Execution can receive a folded ROW value whose selectable descriptor belongs to this statement's analysis. Fresh analysis derives fields from the current scope.
         match &plan.analyzed_output {

@@ -109,6 +109,54 @@ fn retained_query_results_require_the_complete_outer_descriptor() {
 }
 
 #[test]
+fn completed_stored_query_types_belong_to_their_occurrence_and_lexical_input() {
+    use crate::binding::{
+        preparation::BLOCK_ANALYSES,
+        type_resolution::{StoredQueryOutputs, ValidatedSubqueries},
+    };
+    use crate::ScalarExpr;
+
+    let UnifiedPlan::Query(query) = UnifiedPlan::lower(
+        crate::compile("SELECT (SELECT outer_row.x)")
+            .unwrap()
+            .remove(0),
+    ) else {
+        panic!("SELECT query")
+    };
+    let RelationalPlan::QueryBlock(block) = &query.root else {
+        panic!("query block")
+    };
+    let plans = &block.subqueries;
+    let equivalent = plans.clone();
+    let input = |ty| RowSchema::with_qualified_types("outer_row", vec!["x".into()], vec![Some(ty)]);
+    let outer = input(ColumnType::Integer);
+    let mut scope = SchemaScope::for_analysis(&empty_binding_context()).unwrap();
+    let output = scope
+        .bind_query(&EmptyRoutineResolution, &plans[0], &[], Some(&outer))
+        .unwrap();
+    let mut outputs = StoredQueryOutputs::new(&scope.control());
+    outputs.record(&plans[0], outer.clone(), output).unwrap();
+    let expression = [ScalarExpr::ScalarSubquery(0)];
+    let check =
+        |scope: &mut SchemaScope, arena: &[crate::plan::QueryPlan], ty: ColumnType, count| {
+            let result = ValidatedSubqueries::new(&EmptyRoutineResolution, arena, &[])
+                .resolver(scope, &expression, &input(ty.clone()))
+                .unwrap();
+            let schemas = result.scalar_subquery_schemas.unwrap();
+            assert_eq!(schemas[0].as_ref().unwrap().column_type(0), Some(&ty));
+            assert_eq!(BLOCK_ANALYSES.with(std::cell::Cell::get), count);
+        };
+    BLOCK_ANALYSES.with(|count| count.set(0));
+    {
+        let bound = outputs.install(&mut scope);
+        check(bound.scope, plans, ColumnType::Integer, 0);
+        check(bound.scope, &equivalent, ColumnType::Integer, 1);
+        check(bound.scope, plans, ColumnType::Text, 2);
+    }
+    check(&mut scope, plans, ColumnType::Integer, 3);
+}
+
+#[test]
 fn clause_results_do_not_cross_parameters_or_cte_scopes() {
     use crate::binding::analyze_query_plan_schema;
     use crate::SQLParam;

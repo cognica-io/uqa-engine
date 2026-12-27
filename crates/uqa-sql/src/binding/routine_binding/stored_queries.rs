@@ -12,7 +12,7 @@ use super::{
     SourceScope, SourceSubqueries, SubqueryScopes,
 };
 use crate::{
-    binding::ctes::CTEScopeStack,
+    binding::{ctes::CTEScopeStack, type_resolution::StoredQueryOutputs},
     catalog::work::Work,
     construction::Stack,
     plan::{retirement::empty_query, QueryChildSlot},
@@ -22,6 +22,7 @@ use std::{array, mem, ops::Range};
 struct Children {
     operands: Option<array::IntoIter<QueryChildSlot, 2>>,
     slots: Range<usize>,
+    outputs: StoredQueryOutputs,
     source: Option<(SubqueryScopes, RowSchema)>,
 }
 
@@ -128,6 +129,7 @@ impl Binding<'_> {
         Ok(Children {
             operands,
             slots: 0..slots,
+            outputs: StoredQueryOutputs::new(&self.scope.control()),
             source,
         })
     }
@@ -168,21 +170,33 @@ impl Binding<'_> {
                 self.parents.push(parent).expect("parent slot was reserved");
                 children = self.enter(routines, params, work).await?;
             } else {
-                let schema = self
-                    .scope
-                    .bind_stored_root_expressions(
-                        routines,
-                        &mut self.query.root,
-                        params,
-                        self.outer.as_ref(),
-                        work,
-                    )
-                    .await?;
+                let schema = {
+                    let bound = mem::take(&mut children.outputs).install(self.scope);
+                    bound
+                        .scope
+                        .bind_stored_root_expressions(
+                            routines,
+                            &mut self.query.root,
+                            params,
+                            self.outer.as_ref(),
+                            work,
+                        )
+                        .await?
+                };
                 self.leave();
                 let Some(parent) = self.parents.pop() else {
                     return Ok(schema);
                 };
+                let slot = parent.slot;
+                let input = self.outer.take();
                 children = self.restore(parent);
+                if let QueryChildSlot::Subquery(_) = slot {
+                    let query = slot.query_mut(self.query);
+                    let output = self.scope.complete_query_output(routines, query, schema)?;
+                    children
+                        .outputs
+                        .record(query, input.unwrap_or_default(), output)?;
+                }
             }
         }
     }

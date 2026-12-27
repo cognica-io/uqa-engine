@@ -6,9 +6,10 @@
 
 //! Successful subquery bindings within one clause-validation invocation.
 
+use crate::binding::preparation::{AnalysisIdentity, AnalysisMap};
 use crate::production::Buffer;
 use std::cell::RefCell;
-use uqa_core::memory::OwnedMap;
+use uqa_core::memory::{OwnedMap, ProductionControl};
 
 use super::{
     QueryFunctionTypeResolver, QueryPlan, RoutineResolution, RowSchema, SQLError, SQLParam,
@@ -18,6 +19,52 @@ use super::{
 struct QueryResult {
     input: RowSchema,
     output: RowSchema,
+}
+
+/// Direct children of one stored query have already been bound against their lexical inputs.
+#[derive(Default)]
+pub(in crate::binding) struct StoredQueryOutputs(
+    AnalysisMap<AnalysisIdentity<QueryPlan>, QueryResult>,
+);
+
+impl StoredQueryOutputs {
+    pub(in crate::binding) fn new(control: &ProductionControl<'_>) -> Self {
+        Self(AnalysisMap::new(control))
+    }
+
+    pub(in crate::binding) fn record(
+        &mut self,
+        query: &QueryPlan,
+        input: RowSchema,
+        output: RowSchema,
+    ) -> Result<(), SQLError> {
+        self.0
+            .insert(AnalysisIdentity::from(query), QueryResult { input, output })?;
+        Ok(())
+    }
+
+    fn get(&self, query: &QueryPlan, input: &RowSchema) -> Option<&RowSchema> {
+        self.0
+            .get(&AnalysisIdentity::from(query))
+            .filter(|result| result.input == *input)
+            .map(|result| &result.output)
+    }
+
+    pub(in crate::binding) fn install(self, scope: &mut SchemaScope) -> StoredQueryScope<'_> {
+        let previous = std::mem::replace(&mut scope.stored_query_outputs, self);
+        StoredQueryScope { scope, previous }
+    }
+}
+
+pub(in crate::binding) struct StoredQueryScope<'a> {
+    pub(in crate::binding) scope: &'a mut SchemaScope,
+    previous: StoredQueryOutputs,
+}
+
+impl Drop for StoredQueryScope<'_> {
+    fn drop(&mut self) {
+        std::mem::swap(&mut self.scope.stored_query_outputs, &mut self.previous);
+    }
 }
 
 /// The caller retains one analysis scope for these clauses. Parameters, routines and the borrowed query arena cannot change, and every hit additionally requires the complete lexical input schema. Results are discarded when that invocation ends; errors are never retained.
@@ -101,6 +148,8 @@ impl<'r, 'a> ValidatedSubqueries<'r, 'a> {
                     .filter(|result| result.input == *input)
                     .map(|result| result.output.clone())
             });
+            let previous =
+                previous.or_else(|| scope.stored_query_outputs.get(plan, input).cloned());
             let output = if let Some(output) = previous {
                 output
             } else {
