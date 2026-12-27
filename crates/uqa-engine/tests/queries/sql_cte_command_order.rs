@@ -185,7 +185,7 @@ fn an_item_is_checked_against_foreign_keys_when_the_statement_ends() {
         .unwrap_err();
     assert_eq!(error.sqlstate(), Some("23503"));
     assert!(
-        matches!(&error, uqa_sql::SQLError::Diagnostic { detail: Some(detail), .. }
+        matches!(error.primary(), uqa_sql::SQLError::Diagnostic { detail: Some(detail), .. }
             if detail == "Key (pid)=(11) is not present in table \"cp\"."),
         "{error:?}"
     );
