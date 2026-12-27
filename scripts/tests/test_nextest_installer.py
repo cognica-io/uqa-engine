@@ -74,13 +74,16 @@ class PinnedToolInstallerTest(unittest.TestCase):
         self.checksum = sha256(self.payload).hexdigest()
         self.cache = self.root / "tools" / Path(member).name / (self.checksum + ".tar.gz")
 
-    def install(self, url, *, job="job", expect_success=True, member="cargo-nextest"):
+    def install(self, source, *, job="job", expect_success=True, member="cargo-nextest", export_archive=None, cache=None):
         temp = self.root / job
         temp.mkdir()
         path = temp / "github-path"
-        env = {**os.environ, "RUNNER_TEMP": str(temp), "RUNNER_TOOL_CACHE": str(self.root / "tools"),
+        env = {**os.environ, "RUNNER_TEMP": str(temp), "RUNNER_TOOL_CACHE": str(cache or self.root / "tools"),
                "GITHUB_PATH": str(path), "no_proxy": "127.0.0.1"}
-        result = subprocess.run(["bash", str(INSTALLER), url, self.checksum, member], env=env,
+        args = ["bash", str(INSTALLER), str(source), self.checksum, member]
+        if export_archive is not None:
+            args.append(str(export_archive))
+        result = subprocess.run(args, env=env,
                                 capture_output=True, text=True, timeout=20)
         if expect_success:
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -112,6 +115,24 @@ class PinnedToolInstallerTest(unittest.TestCase):
         with release_server(self.payload, interrupt=True, ranges=False) as (url, requests):
             self.install(url)
             self.assertEqual(requests, [None, f"bytes={len(self.payload) // 2}-", None])
+
+    def test_a_fresh_worker_installs_the_builders_verified_archive_offline(self):
+        bundle = self.root / "retained release.tar.gz"
+        with release_server(self.payload) as (url, requests):
+            self.install(url, export_archive=bundle)
+            self.assertEqual(requests, [None])
+        self.assertEqual(bundle.read_bytes(), self.payload)
+        self.install(bundle, job="worker", cache=self.root / "cold-cache")
+        warm_bundle = self.root / "warm.tar.gz"
+        self.install(url, job="warm-build", export_archive=warm_bundle)
+        self.assertEqual(warm_bundle.read_bytes(), self.payload)
+
+    def test_an_invalid_supplied_archive_fails_even_with_a_warm_cache(self):
+        with release_server(self.payload) as (url, _):
+            self.install(url)
+        bundle = self.root / "wrong-release.tar.gz"
+        bundle.write_bytes(b"wrong release")
+        self.install(bundle, job="worker", expect_success=False)
 
     def test_corrupt_cache_and_incorrect_download_are_never_installed(self):
         self.cache.parent.mkdir(parents=True)

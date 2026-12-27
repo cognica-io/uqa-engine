@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-url=$1
+source=$1
 checksum=$2
 member=$3
+export_archive=${4:-}
 tool="${member##*/}"
 cache="$RUNNER_TOOL_CACHE/$tool"
 mkdir -p "$cache"
@@ -28,7 +29,7 @@ download() {
     status=0
     curl --fail --silent --show-error --location --continue-at - \
       --connect-timeout 30 --speed-limit 1024 --speed-time 60 --max-time "$remaining" \
-      --output "$archive" "$url" || status=$?
+      --output "$archive" "$source" || status=$?
     if verified; then return 0; fi
     if [[ "$status" == 0 ]]; then
       echo "Downloaded $tool archive failed SHA-256 verification" >&2
@@ -42,7 +43,13 @@ download() {
 }
 
 publish=false
-if [[ -f "$cached" ]] && cp "$cached" "$archive" && verified; then
+if [[ "$source" == /* ]]; then
+  cp "$source" "$archive"
+  if ! verified; then
+    echo "Supplied $tool archive failed SHA-256 verification" >&2
+    exit 1
+  fi
+elif [[ -f "$cached" ]] && cp "$cached" "$archive" && verified; then
   echo "Using the verified $tool archive from the runner tool cache"
 else
   download
@@ -56,6 +63,9 @@ test -f "$executable" && test -x "$executable" || {
   echo "Missing executable $member in verified release" >&2
   exit 1
 }
+if [[ -n "$export_archive" ]]; then
+  cp "$archive" "$export_archive"
+fi
 if [[ "$publish" == true ]]; then
   # Readers see only a complete archive, even when jobs share the tool cache.
   mv -f "$archive" "$cached"
