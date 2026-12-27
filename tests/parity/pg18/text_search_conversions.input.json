@@ -65,6 +65,42 @@
       "sql": "SELECT to_tsquery('simple',NULL),to_tsvector(NULL,'abc')"
     },
     {
+      "id": "fixed_input",
+      "sql": "SELECT ''::char(5)::tsquery, 'a'::char(5)::tsquery, ' '::bpchar::tsquery, 'red'::bpchar::tsvector, ' a b '::char(6)::tsvector"
+    },
+    {
+      "id": "empty_array_element",
+      "sql": "SELECT ''::bpchar::tsquery, '{}'::tsquery[], '{\"\",a}'::tsquery[]"
+    },
+    {
+      "id": "invalid_negative",
+      "sql": "SELECT 'a <-1> b'::tsquery"
+    },
+    {
+      "id": "direct_distance_limit",
+      "sql": "SELECT 'a <16385> b'::tsquery"
+    },
+    {
+      "id": "typed_distances",
+      "sql": "SELECT to_tsquery('simple', 'a <16384> ''_'' <16383> b') AS last_positive, to_tsquery('simple', 'a <16384> ''_'' <16384> b') AS first_negative, to_tsquery('simple', 'a <16384> ''_'' <16384> ''_'' <16384> ''_'' <16384> b') AS adjacent_overlap"
+    },
+    {
+      "id": "stored_distances",
+      "sql": "CREATE TABLE search_edges(id int, cfg regconfig, body text, q tsquery)"
+    },
+    {
+      "id": "insert_distances",
+      "sql": "INSERT INTO search_edges VALUES (1,'simple',NULL,to_tsquery('simple', 'a <16384> ''_'' <16384> b')), (2,NULL,'word',to_tsquery('simple', 'a <16384> ''_'' <16384> ''_'' <16384> ''_'' <16383> b')), (3,'simple','A',''::tsquery)"
+    },
+    {
+      "id": "nullable",
+      "sql": "SELECT id, to_tsvector(cfg, body) AS document, to_tsquery(cfg, body) AS query FROM search_edges ORDER BY id"
+    },
+    {
+      "id": "query_assignment",
+      "sql": "UPDATE search_edges SET q=q"
+    },
+    {
       "id": "convert7",
       "sql": "SELECT to_tsvector(0::regconfig,'one')"
     },
@@ -127,6 +163,10 @@
     {
       "id": "reopen",
       "sql": "SELECT * FROM readback ORDER BY id"
+    },
+    {
+      "id": "typed_match",
+      "sql": "SELECT id,q,'a:2 b:1'::tsvector @@ q AS reverse, 'a:1 b:2'::tsvector @@ q AS forward_match FROM search_edges ORDER BY id"
     },
     {
       "id": "convert23",

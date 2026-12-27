@@ -351,7 +351,7 @@ Exact document and transaction-overlay lookups use record equality and retain ty
 
 ## Text search values
 
-A `tsvector` holds ordered lexemes with optional positions and weights. A `tsquery` combines lexemes with `&` (and), `|` (or), `!` (not), `<->` (adjacent) and `<N>` (exactly N positions apart). A query lexeme can require a weight such as `'query':A` or match prefixes with `'quer':*`. A cast reads the lexemes as written. To tokenize and normalize ordinary text, supply a configuration to `to_tsvector` or `to_tsquery`.
+A `tsvector` holds ordered lexemes with optional positions and weights. A `tsquery` combines lexemes with `&` (and), `|` (or), `!` (not), `<->` (adjacent) and `<N>` (exactly N positions apart). A query lexeme can require a weight such as `'query':A` or match prefixes with `'quer':*`. A cast reads the lexemes as written. Use `to_tsvector('simple', 'Red apple')` to parse a document. Use `to_tsquery('simple', 'red <-> apple')` to normalize the operands of a query. See [Matching text search values](04-expressions-and-functions.md#matching-text-search-values) for the argument types and query syntax.
 
 `regconfig` identifies a text search configuration and `regdictionary` identifies a dictionary. An unqualified name follows the search path. Use a schema-qualified name to select a specific object.
 

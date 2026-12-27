@@ -63,7 +63,7 @@ impl Modifiers {
 enum Operator {
     Or,
     And,
-    Phrase(u16),
+    Phrase(i16),
     Not,
 }
 
@@ -77,29 +77,43 @@ impl Operator {
         }
     }
 
-    fn phrase(input: &mut Input<'_>, control: &ProductionControl<'_>) -> Result<Self> {
-        let distance = if input.chars.next_if_eq(&'-').is_some() {
-            1
-        } else {
-            let mut value = None;
-            while let Some(c) = input.chars.next_if(char::is_ascii_digit) {
-                control.check()?;
-                let digit = u16::from(c as u8 - b'0');
-                value = Some(
-                    value
-                        .unwrap_or(0u16)
-                        .saturating_mul(10)
-                        .saturating_add(digit),
-                );
+    fn phrase(
+        input: &mut Input<'_>,
+        source: &QueryInput<'_, '_>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self> {
+        let negative = input.chars.next_if_eq(&'-').is_some();
+        if negative {
+            if input.chars.next_if_eq(&'>').is_some() {
+                return Ok(Self::Phrase(1));
             }
-            let distance = value.ok_or_else(|| input.syntax())?;
-            if distance > POSITION_LIMIT {
-                return Err(error("22023",format!("distance in phrase operator must be an integer value between zero and {POSITION_LIMIT} inclusive")));
+            if !matches!(source, QueryInput::Datum) {
+                return Err(input.syntax());
             }
-            distance
+        }
+        let mut value = None;
+        while let Some(c) = input.chars.next_if(char::is_ascii_digit) {
+            control.check()?;
+            let digit = i32::from(c as u8 - b'0');
+            value = Some(
+                value
+                    .unwrap_or(0i32)
+                    .saturating_mul(10)
+                    .saturating_add(digit),
+            );
+        }
+        let magnitude = value.ok_or_else(|| input.syntax())?;
+        let distance = if negative { -magnitude } else { magnitude };
+        let invalid = || {
+            error("22023", format!("distance in phrase operator must be an integer value between zero and {POSITION_LIMIT} inclusive"))
         };
+        if !matches!(source, QueryInput::Datum) && magnitude > i32::from(POSITION_LIMIT) {
+            return Err(invalid());
+        }
         input.chars.next_if_eq(&'>').ok_or_else(|| input.syntax())?;
-        Ok(Self::Phrase(distance))
+        Ok(Self::Phrase(
+            i16::try_from(distance).map_err(|_| invalid())?,
+        ))
     }
 
     fn render(self, out: &mut ProductionString<'_>, control: &ProductionControl<'_>) -> Result<()> {
@@ -134,8 +148,8 @@ enum Item {
 #[derive(Clone, Copy, Default)]
 struct Root {
     index: Option<usize>,
-    before: u16,
-    after: u16,
+    before: i16,
+    after: i16,
 }
 
 impl Root {
@@ -182,6 +196,7 @@ impl Root {
             }
             (Some(a), Some(b)) => {
                 if let Some(n) = distance {
+                    // PostgreSQL stores the combined distance in QueryOperator.distance (int16).
                     let span = n.wrapping_add(self.after).wrapping_add(right.before);
                     Self {
                         index: Some(emit(Operator::Phrase(span), a, b)?),
@@ -194,6 +209,14 @@ impl Root {
             }
         })
     }
+}
+
+/// SQL text accepts only written distances. Removing stop words can combine
+/// adjacent distances into any signed 16-bit value in an existing datum.
+enum QueryInput<'a, 'n> {
+    Literal,
+    Normalize(&'a mut super::normalize::Normalizer<'n>),
+    Datum,
 }
 
 struct Parser<'a> {
@@ -213,7 +236,7 @@ impl<'a> Parser<'a> {
     ) -> Result<()> {
         if text.len() >= WORD_LIMIT || self.offset >= MAX_STRING_OFFSET {
             let message = if text.len() >= WORD_LIMIT {
-                "operand is too long"
+                "word is too long"
             } else {
                 "value is too big"
             };
@@ -278,7 +301,7 @@ impl<'a> Parser<'a> {
                     if distance == 0 {
                         Operator::And
                     } else {
-                        Operator::Phrase(distance)
+                        Operator::Phrase(i16::try_from(distance).expect("14-bit word positions"))
                     },
                     input,
                 )?;
@@ -318,14 +341,10 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
-    fn parse(text: &str, control: ProductionControl<'a>) -> Result<Produced<Vec<Item>>> {
-        Self::parse_with(text, control, None)
-    }
-
-    fn parse_with(
+    fn parse(
         text: &str,
         control: ProductionControl<'a>,
-        mut normalizer: Option<&mut super::normalize::Normalizer<'_>>,
+        mut source: QueryInput<'_, '_>,
     ) -> Result<Produced<Vec<Item>>> {
         control.check()?;
         let mut parser = Self {
@@ -354,7 +373,11 @@ impl<'a> Parser<'a> {
                     _ => {
                         let word = input.word(c, &control)?;
                         let modifiers = Modifiers::parse(&mut input, &control)?;
-                        parser.operands(word, modifiers, &input, normalizer.as_deref_mut())?;
+                        let normalizer = match &mut source {
+                            QueryInput::Normalize(normalizer) => Some(&mut **normalizer),
+                            QueryInput::Literal | QueryInput::Datum => None,
+                        };
+                        parser.operands(word, modifiers, &input, normalizer)?;
                         operand = false;
                     }
                 }
@@ -364,7 +387,7 @@ impl<'a> Parser<'a> {
                 let op = match c {
                     '&' => Operator::And,
                     '|' => Operator::Or,
-                    '<' => Operator::phrase(&mut input, &control)?,
+                    '<' => Operator::phrase(&mut input, &source, &control)?,
                     _ => return Err(input.syntax()),
                 };
                 parser.operator(op, &input)?;
@@ -375,7 +398,7 @@ impl<'a> Parser<'a> {
             return Err(error("42601", format!("no operand in tsquery: \"{text}\"")));
         }
         parser.close(&input, false)?;
-        if let Some(normalizer) = normalizer {
+        if let QueryInput::Normalize(normalizer) = source {
             if parser.items.is_empty() {
                 normalizer.empty(text, !parser.roots.is_empty());
             }
@@ -457,7 +480,7 @@ pub(crate) fn input(
     control: &ProductionControl<'_>,
     notice: impl FnOnce(crate::SQLNotice),
 ) -> Result<Produced<Value>> {
-    let items = Parser::parse(text, *control)?;
+    let items = Parser::parse(text, *control, QueryInput::Literal)?;
     if items.is_empty() {
         notice(empty_query(text));
     }
@@ -470,7 +493,7 @@ pub(super) fn normalized(
     normalizer: &mut super::normalize::Normalizer<'_>,
 ) -> Result<Produced<Value>> {
     render(
-        &Parser::parse_with(text, *control, Some(normalizer))?,
+        &Parser::parse(text, *control, QueryInput::Normalize(normalizer))?,
         control,
     )
 }

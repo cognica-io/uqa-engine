@@ -464,9 +464,15 @@ The six dimension, bound and element-count routines expose PostgreSQL builtin id
 
 ## Matching text search values
 
-Use `@@` with a `tsvector` and a `tsquery` in either order. The operator accepts the same operands inside `ANY`, `SOME` and `ALL` comparisons against a subquery or an array. A NULL operand gives an unknown comparison. The ordinary empty-set and NULL rules for the quantifier apply.
+Use `to_tsvector(config regconfig, document text)` to parse a document and `to_tsquery(config regconfig, query text)` to parse a query. Match the results with `document_vector @@ search_query` or `search_query @@ document_vector`. Both orders work with `ANY`, `SOME` and `ALL` over arrays and subqueries.
 
-`to_tsvector('simple', text)` uses the default text search parser and the simple dictionary to build a vector with positions. `to_tsquery('simple', text)` reads query syntax and normalizes each operand through the same configuration. Quoting a group of words makes it a phrase. A configuration copied from `simple` uses its own token mappings.
+The configuration argument is a value. For example, `'pg_catalog.simple'` names a configuration in a string literal. A bare identifier refers to a column. The `simple` configuration uses the default parser and the simple dictionary. A copy of the configuration uses its own token mappings. The document can contain ordinary prose. In the query, separate operands with operators such as `&`, `|` and `<->`. Single quotes within the query group words into a phrase.
+
+`to_tsvector` returns a `tsvector` with lexeme positions. `to_tsquery` returns a `tsquery` with normalized operands. The match operator returns `boolean`. A NULL argument produces NULL. Quantified comparisons follow the usual rules for empty sets and NULLs.
+
+The functions read the selected configuration and leave the document, query and configuration unchanged. An empty query produces a notice and an empty `tsquery`. The document parser ignores overlong words and reports a notice.
+
+Invalid query syntax such as `to_tsquery('simple', 'one two')` raises `42601`. Use `'one <-> two'` for adjacent words. A written phrase distance must be between 0 and 16384 inclusive. A larger distance raises `22023`.
 
 ```sql execute
 WITH articles AS (

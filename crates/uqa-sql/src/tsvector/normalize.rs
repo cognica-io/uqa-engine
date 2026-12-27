@@ -57,7 +57,10 @@ impl<'a> Normalizer<'a> {
             )?)?;
             Ok(())
         })?;
-        super::render(&super::sort_entries(entries, control)?, control)
+        super::render(
+            &super::sort_entries(entries, super::VectorInput::Document, control)?,
+            control,
+        )
     }
 
     pub fn query(

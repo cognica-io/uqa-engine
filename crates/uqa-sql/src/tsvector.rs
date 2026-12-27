@@ -214,11 +214,20 @@ pub fn parse(
             control.combine(text_memory, position_memory),
         )?)?;
     }
-    sort_entries(entries, control)
+    sort_entries(entries, VectorInput::Literal, control)
+}
+
+/// The document builder limits the count before adding another occurrence.
+/// The vector input function checks the index of the newly stored position.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum VectorInput {
+    Document,
+    Literal,
 }
 
 fn sort_entries(
     entries: ProductionVec<'_, Lexeme>,
+    input: VectorInput,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<Lexeme>>, SQLError> {
     let (mut entries, _entry_memory) = entries.finish()?.into_parts();
@@ -240,11 +249,13 @@ fn sort_entries(
         })?;
         let mut positions = ProductionVec::new(*control);
         for same in ordered.chunk_by(|a, b| a.0 == b.0) {
+            let full = positions.len() == usize::from(u8::MAX);
+            if input == VectorInput::Document && full {
+                break;
+            }
             let (position, mut weight) = same[0];
             // uniquePos checks the cutoff when it advances to a distinct position, before reading another weight at that position.
-            if !positions.is_empty()
-                && (position == LAST_POSITION || positions.len() == usize::from(u8::MAX))
-            {
+            if !positions.is_empty() && (position == LAST_POSITION || full) {
                 positions.push_copy((position, weight))?;
                 break;
             }

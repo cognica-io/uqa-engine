@@ -15,7 +15,7 @@ use uqa_core::memory::{ProductionControl, ProductionSmallVec, ProductionVec};
 struct Positions<'a> {
     values: ProductionVec<'a, u16>,
     negative: bool,
-    width: usize,
+    width: i64,
 }
 
 impl<'a> Positions<'a> {
@@ -48,7 +48,7 @@ impl<'a> Positions<'a> {
             right.width = 0;
         }
         let width = if let Operator::Phrase(distance) = op {
-            self.width + right.width + usize::from(distance)
+            self.width + right.width + i64::from(distance)
         } else {
             self.width.max(right.width)
         };
@@ -61,12 +61,12 @@ impl<'a> Positions<'a> {
         let mut left_positions = self
             .values
             .iter()
-            .map(|p| usize::from(*p) + lshift)
+            .map(|p| i64::from(*p) + lshift)
             .peekable();
         let mut right_positions = right
             .values
             .iter()
-            .map(|p| usize::from(*p) + rshift)
+            .map(|p| i64::from(*p) + rshift)
             .peekable();
         // Away from both finite sets membership equals the default. Only
         // positions whose membership differs from it need to be retained.
@@ -83,7 +83,7 @@ impl<'a> Positions<'a> {
             let right_hit = right_positions.next_if_eq(&pos).is_some() != right.negative;
             if pos > 0 && combine(left, right_hit) != negative {
                 // The high bits encode the weight. Retain only the position.
-                values.push_copy((pos & usize::from(LAST_POSITION)) as u16)?;
+                values.push_copy((pos & i64::from(LAST_POSITION)) as u16)?;
             }
         }
         Ok(Self {
@@ -195,7 +195,7 @@ impl<'a> Match<'a> {
 
 pub(crate) fn matches(vector: &str, query: &str, control: &ProductionControl<'_>) -> Result<bool> {
     let words = super::super::parse(vector, control)?;
-    let items = Parser::parse(query, *control)?;
+    let items = Parser::parse(query, *control, super::QueryInput::Datum)?;
     let Some(root) = items.len().checked_sub(1) else {
         return Ok(false);
     };

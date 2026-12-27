@@ -505,7 +505,8 @@ fn restored_text_search_matches_keep_operator_and_configuration_identity(
                     CREATE TABLE queries(id int, q tsquery, d tsvector,
                         cfg regconfig DEFAULT 'docs', dict regdictionary DEFAULT 'simple');
                     INSERT INTO queries(id,q,d) VALUES
-                        (1,'one <-> two','one:1 two:2'),(2,'missing','absent'),(3,NULL,'unchanged');
+                        (1,'one <-> two','one:1 two:2'),(2,'missing','absent'),(3,NULL,'unchanged'),
+                        (5,to_tsquery('simple', 'a <16384> ''_'' <16384> ''_'' <16384> ''_'' <16383> b'),'a:2 b:1');
                     CREATE FUNCTION match_query(q tsquery, d tsvector) RETURNS boolean
                         LANGUAGE SQL RETURN q @@ ALL(ARRAY[d]);
                     CREATE VIEW hits AS SELECT id,match_query(q,d) AS hit,
@@ -521,6 +522,7 @@ fn restored_text_search_matches_keep_operator_and_configuration_identity(
             db.sql(
                 "ALTER TEXT SEARCH CONFIGURATION docs DROP MAPPING FOR asciiword;
                     UPDATE queries SET q='two:A' WHERE id=1;
+                    UPDATE queries SET q=to_tsquery('simple','a <16384> ''_'' <16384> b') WHERE id=5;
                     DELETE FROM queries WHERE id=2;
                     INSERT INTO queries(id,q,d) VALUES (4,'one:*','ones');
                     CREATE OR REPLACE FUNCTION match_query(q tsquery, d tsvector)
@@ -539,6 +541,7 @@ fn restored_text_search_matches_keep_operator_and_configuration_identity(
                 (1, Value::Bool(true)),
                 (2, Value::Bool(false)),
                 (3, Value::Null),
+                (5, Value::Bool(true)),
             ],
         ),
         (
@@ -548,6 +551,7 @@ fn restored_text_search_matches_keep_operator_and_configuration_identity(
                 (1, Value::Bool(false)),
                 (3, Value::Null),
                 (4, Value::Bool(true)),
+                (5, Value::Bool(false)),
             ],
         ),
     ] {

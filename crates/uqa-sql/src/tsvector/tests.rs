@@ -86,3 +86,99 @@ fn query_phrases_align_end_positions_and_distinguish_stripped_lexemes() {
         );
     }
 }
+
+#[test]
+fn document_and_literal_position_limits_are_distinct() {
+    use crate::catalog::text_search::{
+        definitions::TextSearchDefinitions, SIMPLE_CONFIGURATION_OID,
+    };
+    let control = ProductionControl::uncontrolled();
+    let definitions = TextSearchDefinitions::default();
+    let mut notice = |n| panic!("unexpected notice {n:?}");
+    let mut normalizer = Normalizer::new(&definitions, SIMPLE_CONFIGURATION_OID, &mut notice);
+    for count in 254..=257 {
+        let text = "a ".repeat(count);
+        let vector = normalizer.vector(&text, &control).unwrap();
+        let uqa_core::Value::Str(document) = &*vector else {
+            panic!("vector value")
+        };
+        let explicit = (1..=count)
+            .map(|n| n.to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        for (input, expected) in [
+            (document.as_str(), count.min(255)),
+            (&format!("a:{explicit}"), count.min(256)),
+        ] {
+            let parsed = parse(input, &control).unwrap();
+            assert_eq!(parsed.len(), 1);
+            assert_eq!(parsed[0].positions.len(), expected);
+            assert_eq!(usize::from(parsed[0].positions.last().unwrap().0), expected);
+        }
+    }
+}
+
+#[test]
+fn normalized_distance_keeps_signed_storage_and_literal_validation() {
+    use crate::catalog::text_search::{
+        definitions::TextSearchDefinitions, SIMPLE_CONFIGURATION_OID,
+    };
+    let control = ProductionControl::uncontrolled();
+    let definitions = TextSearchDefinitions::default();
+    let mut notice = |n| panic!("unexpected notice {n:?}");
+    let mut normalizer = Normalizer::new(&definitions, SIMPLE_CONFIGURATION_OID, &mut notice);
+    let cases = [
+        ("a <16384> '_' <1> b", "'a' <16385> 'b'", false),
+        ("a <16384> '_' <16383> b", "'a' <32767> 'b'", false),
+        ("a <16384> '_' <16384> b", "'a' <-32768> 'b'", false),
+        (
+            "a <16384> '_' <16384> '_' <16384> '_' <16383> b",
+            "'a' <-1> 'b'",
+            true,
+        ),
+        (
+            "a <16384> '_' <16384> '_' <16384> '_' <16384> b",
+            "'a' <0> 'b'",
+            false,
+        ),
+    ];
+    for (sql, expected, hit) in cases {
+        let value = normalizer.query(sql, &control).unwrap();
+        assert_eq!(*value, uqa_core::Value::Str(expected.into()));
+        assert_eq!(
+            query::matches("a:2 b:1", expected, &control).unwrap(),
+            hit,
+            "{sql}"
+        );
+    }
+    for (input, state) in [
+        ("a <-1> b", "42601"),
+        ("a <-32768> b", "42601"),
+        ("a <32767> b", "22023"),
+    ] {
+        assert_eq!(
+            query::canonical_text(input, &control)
+                .unwrap_err()
+                .sqlstate(),
+            Some(state)
+        );
+    }
+}
+
+#[test]
+fn query_word_limit_counts_bytes_and_preserves_the_original_input() {
+    let control = ProductionControl::uncontrolled();
+    let last = "é".repeat(1023);
+    assert_eq!(
+        *query::canonical_text(&last, &control).unwrap(),
+        uqa_core::Value::Str(format!("'{last}'"))
+    );
+    for word in ["a".repeat(2047), format!("{last}a"), "é".repeat(1024)] {
+        let error = query::canonical_text(&word, &control).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("54000"));
+        assert_eq!(
+            error.to_string(),
+            format!(r#"word is too long in tsquery: "{word}""#)
+        );
+    }
+}

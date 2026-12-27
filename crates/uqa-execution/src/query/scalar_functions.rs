@@ -417,7 +417,7 @@ fn text_search<'a>(
     let args = (values.next(), values.next(), values.len());
     let (oid, text) = match args {
         (Some(Value::Null), Some(_), 0) | (Some(_), Some(Value::Null), 0) => {
-            return Ok(control.finish(Value::Null, None)?)
+            return Ok(control.finish(Value::Null, control.empty_reservation())?)
         }
         (Some(Value::Int(oid)), Some(Value::Str(value)), 0) => (*oid, value),
         _ => {

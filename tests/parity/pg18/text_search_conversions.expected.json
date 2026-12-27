@@ -59,7 +59,7 @@
       "id": "database"
     },
     {
-      "sql": "SELECT to_tsvector('simple',$$Hi, I'm an example... O’Reilly's last:first & 'Thing'. a_b$$)",
+      "sql": "SELECT to_tsvector('simple',$$Hi, I'm an example... O\u2019Reilly's last:first & 'Thing'. a_b$$)",
       "command_tags": [
         "SELECT 1"
       ],
@@ -74,7 +74,7 @@
           ],
           "rows": [
             [
-              "'a':11 'an':4 'b':12 'example':5 'first':9 'hi':1 'i':2 'last':8 'm':3 'o’reilly':6 's':7 'thing':10"
+              "'a':11 'an':4 'b':12 'example':5 'first':9 'hi':1 'i':2 'last':8 'm':3 'o\u2019reilly':6 's':7 'thing':10"
             ]
           ]
         }
@@ -83,7 +83,7 @@
       "id": "doc1"
     },
     {
-      "sql": "SELECT to_tsvector('simple',$$café naïve 한글 (東京) 中文 😊 é a-b-c α-β x-a12-a9$$)",
+      "sql": "SELECT to_tsvector('simple',$$caf\u00e9 na\u00efve \ud55c\uae00 (\u6771\u4eac) \u4e2d\u6587 \ud83d\ude0a e\u0301 a-b-c \u03b1-\u03b2 x-a12-a9$$)",
       "command_tags": [
         "SELECT 1"
       ],
@@ -98,7 +98,7 @@
           ],
           "rows": [
             [
-              "'a':9 'a-b-c':8 'a12':17 'a9':18 'b':10 'c':11 'café':1 'é':7 'naïve':2 'x':16 'x-a12-a9':15 'α':13 'α-β':12 'β':14 '中文':5 '東京':4 '한글':3 '😊':6"
+              "'a':9 'a-b-c':8 'a12':17 'a9':18 'b':10 'c':11 'caf\u00e9':1 'e\u0301':7 'na\u00efve':2 'x':16 'x-a12-a9':15 '\u03b1':13 '\u03b1-\u03b2':12 '\u03b2':14 '\u4e2d\u6587':5 '\u6771\u4eac':4 '\ud55c\uae00':3 '\ud83d\ude0a':6"
             ]
           ]
         }
@@ -107,7 +107,7 @@
       "id": "doc3"
     },
     {
-      "sql": "SELECT to_tsvector('simple',$$a b α β Γ’Δ é!! f$$),to_tsquery('simple',$$'α β' & Γ’Δ$$)",
+      "sql": "SELECT to_tsvector('simple',$$a\u00a0b \u03b1\u2003\u03b2 \u0393\u2019\u0394 e\u0301!! f$$),to_tsquery('simple',$$'\u03b1\u2003\u03b2' & \u0393\u2019\u0394$$)",
       "command_tags": [
         "SELECT 1"
       ],
@@ -124,8 +124,8 @@
           ],
           "rows": [
             [
-              "'a b':1 'é':4 'f':5 'α β':2 'γ’δ':3",
-              "'α β' & 'γ’δ'"
+              "'a\u00a0b':1 'e\u0301':4 'f':5 '\u03b1\u2003\u03b2':2 '\u03b3\u2019\u03b4':3",
+              "'\u03b1\u2003\u03b2' & '\u03b3\u2019\u03b4'"
             ]
           ]
         }
@@ -346,7 +346,7 @@
       "id": "convert3"
     },
     {
-      "sql": "SELECT to_tsvector('simple','ΣΙΓΜΑΣ ΣΣ café'),to_tsquery('simple',$$'한글 Café'$$)",
+      "sql": "SELECT to_tsvector('simple','\u03a3\u0399\u0393\u039c\u0391\u03a3 \u03a3\u03a3 caf\u00e9'),to_tsquery('simple',$$'\ud55c\uae00 Caf\u00e9'$$)",
       "command_tags": [
         "SELECT 1"
       ],
@@ -363,8 +363,8 @@
           ],
           "rows": [
             [
-              "'café':3 'σιγμας':1 'σς':2",
-              "'한글' <-> 'café'"
+              "'caf\u00e9':3 '\u03c3\u03b9\u03b3\u03bc\u03b1\u03c2':1 '\u03c3\u03c2':2",
+              "'\ud55c\uae00' <-> 'caf\u00e9'"
             ]
           ]
         }
@@ -430,6 +430,254 @@
       ],
       "notices": [],
       "id": "convert6"
+    },
+    {
+      "sql": "SELECT ''::char(5)::tsquery, 'a'::char(5)::tsquery, ' '::bpchar::tsquery, 'red'::bpchar::tsvector, ' a b '::char(6)::tsvector",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "tsquery",
+            "tsquery",
+            "tsquery",
+            "tsvector",
+            "tsvector"
+          ],
+          "type_oids": [
+            3615,
+            3615,
+            3615,
+            3614,
+            3614
+          ],
+          "rows": [
+            [
+              "",
+              "'a'",
+              "",
+              "'red'",
+              "'a' 'b'"
+            ]
+          ]
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "text-search query doesn't contain lexemes: \"     \"",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "text-search query doesn't contain lexemes: \" \"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "fixed_input"
+    },
+    {
+      "sql": "SELECT ''::bpchar::tsquery, '{}'::tsquery[], '{\"\",a}'::tsquery[]",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "tsquery",
+            "tsquery",
+            "tsquery"
+          ],
+          "type_oids": [
+            3615,
+            3645,
+            3645
+          ],
+          "rows": [
+            [
+              "",
+              "{}",
+              "{\"\",'a'}"
+            ]
+          ]
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "text-search query doesn't contain lexemes: \"\"",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "text-search query doesn't contain lexemes: \"\"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "empty_array_element"
+    },
+    {
+      "sql": "SELECT 'a <-1> b'::tsquery",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "syntax error in tsquery: \"a <-1> b\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "invalid_negative"
+    },
+    {
+      "sql": "SELECT 'a <16385> b'::tsquery",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "distance in phrase operator must be an integer value between zero and 16384 inclusive",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "direct_distance_limit"
+    },
+    {
+      "sql": "SELECT to_tsquery('simple', 'a <16384> ''_'' <16383> b') AS last_positive, to_tsquery('simple', 'a <16384> ''_'' <16384> b') AS first_negative, to_tsquery('simple', 'a <16384> ''_'' <16384> ''_'' <16384> ''_'' <16384> b') AS adjacent_overlap",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "last_positive",
+            "first_negative",
+            "adjacent_overlap"
+          ],
+          "type_oids": [
+            3615,
+            3615,
+            3615
+          ],
+          "rows": [
+            [
+              "'a' <32767> 'b'",
+              "'a' <-32768> 'b'",
+              "'a' <0> 'b'"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "typed_distances"
+    },
+    {
+      "sql": "CREATE TABLE search_edges(id int, cfg regconfig, body text, q tsquery)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "stored_distances"
+    },
+    {
+      "sql": "INSERT INTO search_edges VALUES (1,'simple',NULL,to_tsquery('simple', 'a <16384> ''_'' <16384> b')), (2,NULL,'word',to_tsquery('simple', 'a <16384> ''_'' <16384> ''_'' <16384> ''_'' <16383> b')), (3,'simple','A',''::tsquery)",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "text-search query doesn't contain lexemes: \"\"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "insert_distances"
+    },
+    {
+      "sql": "SELECT id, to_tsvector(cfg, body) AS document, to_tsquery(cfg, body) AS query FROM search_edges ORDER BY id",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "document",
+            "query"
+          ],
+          "type_oids": [
+            23,
+            3614,
+            3615
+          ],
+          "rows": [
+            [
+              "1",
+              null,
+              null
+            ],
+            [
+              "2",
+              null,
+              null
+            ],
+            [
+              "3",
+              "'a':1",
+              "'a'"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nullable"
+    },
+    {
+      "sql": "UPDATE search_edges SET q=q",
+      "command_tags": [
+        "UPDATE 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "query_assignment"
     },
     {
       "sql": "SELECT to_tsvector(0::regconfig,'one')",
@@ -806,6 +1054,51 @@
       ],
       "notices": [],
       "id": "reopen"
+    },
+    {
+      "sql": "SELECT id,q,'a:2 b:1'::tsvector @@ q AS reverse, 'a:1 b:2'::tsvector @@ q AS forward_match FROM search_edges ORDER BY id",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "q",
+            "reverse",
+            "forward_match"
+          ],
+          "type_oids": [
+            23,
+            3615,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "'a' <-32768> 'b'",
+              "f",
+              "f"
+            ],
+            [
+              "2",
+              "'a' <-1> 'b'",
+              "t",
+              "f"
+            ],
+            [
+              "3",
+              "",
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "typed_match"
     },
     {
       "sql": "SELECT matches_text('ONE other','One')",

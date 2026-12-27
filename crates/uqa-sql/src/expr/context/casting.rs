@@ -104,19 +104,23 @@ pub fn read_postgres_text_with_control(
     if !type_requires_catalog_resolution(target) {
         return convert_value_to_column_type_with_control(value, target, control);
     }
-    let types = metadata::CastTypes {
-        target: Some(target.clone_with_control(control)?),
-        source: None,
-        parsed_target: None,
-    };
+    cast_selected_input(&value, target, engine, control)
+}
+
+fn cast_selected_input(
+    value: &Value,
+    target: &ColumnType,
+    engine: &dyn EngineHook,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
     let name = target.catalog_name_with_control(control)?;
     cast_with_resolved_types(
-        &value,
+        value,
         Some("unknown"),
         &name,
         Some(engine),
         control,
-        &types,
+        metadata::CastTypes::selected(None, target),
         &mut None,
     )
 }
@@ -153,14 +157,7 @@ pub fn read_catalog_input_with_control(
     let text = control.copy_text(text)?;
     let (text, memory) = text.into_parts();
     let input = control.finish(Value::Str(text), memory)?;
-    let target_name = target.catalog_name_with_control(control)?;
-    cast_value_with_type_resolution_with_control(
-        &input,
-        Some("unknown"),
-        &target_name,
-        Some(engine),
-        control,
-    )
+    cast_selected_input(&input, target, engine, control)
 }
 
 /// Read an array whose elements are domains with the same input and constraint path as a catalog-aware cast. The resolved target preserves domain identity; a scalar outer domain remains the surrounding expression's runtime coercion.
@@ -187,21 +184,7 @@ fn read_catalog_array_input_with_control(
         ));
     }
     let element = array_leaf_type(target);
-    let target_name = element.catalog_name_with_control(control)?;
-    let array = parse_pg_array_literal_with_input(
-        text,
-        crate::catalog::type_metadata::pg_type_delimiter(element),
-        control,
-        |value| {
-            cast_value_with_type_resolution_with_control(
-                &value,
-                None,
-                &target_name,
-                Some(engine),
-                control,
-            )
-        },
-    )?;
+    let array = read_array_literal(text, element, Some(engine), control)?;
     let (array, memory) = array.into_parts();
     let oid = crate::catalog::type_metadata::pg_type_oid(element) as u32;
     Ok(control.finish(Value::Array(array.with_element_type_oid(Some(oid))), memory)?)
@@ -403,7 +386,13 @@ fn cast_with_resolution(
 ) -> Result<Produced<Value>> {
     let types = metadata::CastTypes::resolve(source_ty, target_ty, engine, control)?;
     cast_with_resolved_types(
-        value, source_ty, target_ty, engine, control, &types, resolved,
+        value,
+        source_ty,
+        target_ty,
+        engine,
+        control,
+        types.borrowed(),
+        resolved,
     )
 }
 
@@ -413,14 +402,11 @@ fn cast_with_resolved_types(
     target_ty: &str,
     engine: Option<&dyn EngineHook>,
     control: &ProductionControl<'_>,
-    types: &metadata::CastTypes,
+    types: metadata::CastTypes<&ColumnType>,
     resolved: &mut Option<ResolvedCast>,
 ) -> Result<Produced<Value>> {
-    let resolved_target = &types.target;
-    let resolved_source_type = &types.source;
-    let parsed_target = &types.parsed_target;
-    let source_type = resolved_source_type.as_deref();
-    let target_column_type = resolved_target.as_deref().or(parsed_target.as_deref());
+    let source_type = types.source;
+    let target_column_type = types.target.or(types.parsed_target);
     if let Some(target @ (ColumnType::Pseudo(_) | ColumnType::AnyArray)) = target_column_type {
         return crate::type_resolution::pseudo_cast::cast_value(
             target,
@@ -432,7 +418,7 @@ fn cast_with_resolved_types(
     let _date_order = datestyle::input_scope(value, target_column_type, engine, control)?;
     let _time_zone = timezone::cast_scope(value, target_column_type, engine, control)?;
     let _interval_style = intervalstyle::cast_scope(value, target_column_type, engine, control)?;
-    if let (Some(engine), Some(target)) = (engine, resolved_target.as_deref()) {
+    if let (Some(engine), Some(target)) = (engine, types.target) {
         if let Some(source) = source_type {
             if let Some(value) = convert_declared(
                 engine,
@@ -482,11 +468,9 @@ fn cast_with_resolved_types(
                         != crate::ast::FunctionVolatility::Immutable
                 })
                 || super::super::enums::needs_catalog_output(value)
-                || resolved_source_type
-                    .as_deref()
-                    .is_some_and(super::super::enums::is_enum_bearing))
+                || source_type.is_some_and(super::super::enums::is_enum_bearing))
         {
-            return cast_catalog_array(value, source_ty, target, engine, control);
+            return cast_catalog_array(value, source_type, target, engine, control);
         }
     }
     if let (Some(source), Some(target)) = (source_type, target_column_type) {
@@ -497,8 +481,7 @@ fn cast_with_resolved_types(
             return Ok(output);
         }
     }
-    let resolved_source = resolved_source_type
-        .as_ref()
+    let resolved_source = source_type
         .map(|ty| coercion_type_name_with_control(ty, control))
         .transpose()?;
     let source_ty = resolved_source.as_deref().map(String::as_str).or(source_ty);
@@ -569,11 +552,11 @@ fn cast_defined_type(
     if let Some(value) = engine.cast_domain_with_control(value, source_name, target, control)? {
         return Ok(Some(value));
     }
-    if let (ColumnType::TSQuery, Value::Str(text)) = (target, value) {
-        if !matches!(source, Some(ColumnType::TSQuery)) {
-            let result = crate::tsvector::query::input(text, control, |n| engine.sql_notice(n))?;
-            return Ok(Some(result));
+    if let (ColumnType::TSQuery, Value::Str(text) | Value::FixedChar(text)) = (target, value) {
+        if matches!(source, Some(ColumnType::TSQuery)) {
+            return Ok(Some(control.copy_value(value)?));
         }
+        return crate::tsvector::query::input(text, control, |n| engine.sql_notice(n)).map(Some);
     }
     if matches!(target, ColumnType::Xml) {
         return xml::cast(value, source_name, source, engine, control).map(Some);
@@ -650,14 +633,9 @@ fn cast_resolved_value(
             .map(|name| optional_type_name(name, control))
             .transpose()?
             .flatten();
-        let source_name = source_column_type
-            .as_deref()
-            .map(array_leaf_type)
-            .map(|ty| ty.sql_name_with_control(control))
-            .transpose()?;
         return cast_array(
             value,
-            source_name.as_ref().map(|name| name.as_str()),
+            source_column_type.as_deref().map(array_leaf_type),
             &ColumnType::Regrole,
             "regrole[]",
             engine,
@@ -793,7 +771,7 @@ fn requires_catalog_array_cast(ty: &ColumnType) -> bool {
 
 fn cast_catalog_array(
     value: &Value,
-    source: Option<&str>,
+    source: Option<&ColumnType>,
     target: &ColumnType,
     engine: &dyn EngineHook,
     control: &ProductionControl<'_>,
@@ -801,7 +779,7 @@ fn cast_catalog_array(
     if matches!(value, Value::Null) {
         return Ok(control.finish(Value::Null, control.empty_reservation())?);
     }
-    let source_element = source.map(|name| name.trim_end_matches("[]"));
+    let source_element = source.map(array_leaf_type);
     let leaf = array_leaf_type(target);
     let target_name = target.sql_name_with_control(control)?;
     let output = cast_array(
@@ -821,9 +799,36 @@ fn cast_catalog_array(
     Ok(control.finish(Value::Array(array.with_element_type_oid(Some(oid))), memory)?)
 }
 
+// Array input accepts the selected element directly. Resolving its catalog name
+// again can bind a different object or skip the session input function.
+fn read_array_literal(
+    text: &str,
+    element: &ColumnType,
+    engine: Option<&dyn EngineHook>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<ArrayValue>> {
+    let name = element.catalog_name_with_control(control)?;
+    parse_pg_array_literal_with_input(
+        text,
+        crate::catalog::type_metadata::pg_type_delimiter(element),
+        control,
+        |value| {
+            cast_with_resolved_types(
+                &value,
+                None,
+                &name,
+                engine,
+                control,
+                metadata::CastTypes::selected(None, element),
+                &mut None,
+            )
+        },
+    )
+}
+
 fn cast_array(
     value: &Value,
-    source: Option<&str>,
+    source: Option<&ColumnType>,
     target_element: &ColumnType,
     target_name: &str,
     engine: Option<&dyn EngineHook>,
@@ -840,27 +845,8 @@ fn cast_array(
         }),
         _ => None,
     };
-    let vector_name = vector_element
-        .as_ref()
-        .map(|element| element.sql_name_with_control(control))
-        .transpose()?;
-    let source = vector_name.as_deref().map(String::as_str).or(source);
-    let target_element_name = target_element.catalog_name_with_control(control)?;
     let array = if let Value::Str(text) = value {
-        parse_pg_array_literal_with_input(
-            text,
-            crate::catalog::type_metadata::pg_type_delimiter(target_element),
-            control,
-            |value| {
-                cast_value_with_type_resolution_with_control(
-                    &value,
-                    source,
-                    &target_element_name,
-                    engine,
-                    control,
-                )
-            },
-        )?
+        read_array_literal(text, target_element, engine, control)?
     } else {
         let array = match value {
             Value::Array(array) => array,
@@ -871,13 +857,22 @@ fn cast_array(
                 )));
             }
         };
-        let elements = cast_array_elements(
-            array.elements(),
-            source,
-            &target_element_name,
-            engine,
-            control,
-        )?;
+        let source = vector_element.as_ref().or(source);
+        let source_name = source
+            .map(|ty| ty.catalog_name_with_control(control))
+            .transpose()?;
+        let target_name = target_element.catalog_name_with_control(control)?;
+        let elements = cast_array_elements(array.elements(), control, &|element| {
+            cast_with_resolved_types(
+                element,
+                source_name.as_deref().map(String::as_str),
+                &target_name,
+                engine,
+                control,
+                metadata::CastTypes::selected(source, target_element),
+                &mut None,
+            )
+        })?;
         let normalize_empty =
             if let Some(source) = vector_element.filter(|_| array.elements().is_empty()) {
                 source != *target_element
@@ -908,23 +903,18 @@ fn cast_array(
 
 fn cast_array_elements(
     values: &[Value],
-    source: Option<&str>,
-    target: &str,
-    engine: Option<&dyn EngineHook>,
     control: &ProductionControl<'_>,
+    cast: &impl Fn(&Value) -> Result<Produced<Value>>,
 ) -> Result<Produced<Vec<Value>>> {
     let mut output = ProductionVec::new(*control);
     output.reserve(values.len())?;
     for value in values {
         let value = match value {
             Value::List(values) => {
-                let (values, memory) =
-                    cast_array_elements(values, source, target, engine, control)?.into_parts();
+                let (values, memory) = cast_array_elements(values, control, cast)?.into_parts();
                 control.finish(Value::List(values), memory)?
             }
-            value => cast_value_with_type_resolution_with_control(
-                value, source, target, engine, control,
-            )?,
+            value => cast(value)?,
         };
         output.push_produced(value)?;
     }

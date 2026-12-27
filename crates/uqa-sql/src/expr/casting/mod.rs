@@ -475,7 +475,7 @@ pub fn cast_value_from_with_control(
             )
         }
         "tsvector" => {
-            let Value::Str(input) = v else {
+            let (Value::Str(input) | Value::FixedChar(input)) = v else {
                 return Err(SQLError::TypeMismatch(
                     "tsvector input requires text".into(),
                 ));
@@ -483,7 +483,7 @@ pub fn cast_value_from_with_control(
             return crate::tsvector::canonical_text(input, control);
         }
         "tsquery" => {
-            let Value::Str(input) = v else {
+            let (Value::Str(input) | Value::FixedChar(input)) = v else {
                 return Err(SQLError::TypeMismatch("tsquery input requires text".into()));
             };
             return crate::tsvector::query::canonical_text(input, control);
