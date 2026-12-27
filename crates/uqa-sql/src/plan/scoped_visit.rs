@@ -143,7 +143,7 @@ fn visit_command(
     if !visitor.command(command, outer)? {
         return Ok(());
     }
-    let (ctes, source, query, subqueries) = match command {
+    match command {
         CommandPlan::CreateView { query, .. }
         | CommandPlan::CreateTableAs { query, .. }
         | CommandPlan::CreateMaterializedView { query, .. }
@@ -159,41 +159,21 @@ fn visit_command(
             }
             return Ok(());
         }
-        CommandPlan::Insert(plan) => (
-            &mut plan.ctes,
-            None,
-            plan.source.as_deref_mut(),
-            &mut plan.subqueries,
-        ),
-        CommandPlan::Update(plan) => (
-            &mut plan.ctes,
-            plan.source.as_deref_mut(),
-            None,
-            &mut plan.subqueries,
-        ),
-        CommandPlan::Delete(plan) => (
-            &mut plan.ctes,
-            plan.source.as_deref_mut(),
-            None,
-            &mut plan.subqueries,
-        ),
-        CommandPlan::Merge(plan) => (
-            &mut plan.ctes,
-            Some(plan.source.as_mut()),
-            None,
-            &mut plan.subqueries,
-        ),
-        _ => return Ok(()),
+        _ => {}
+    }
+    let Some(inputs) = command.mutation_children_mut() else {
+        return Ok(());
     };
+    let ctes = inputs.ctes;
     visit_ctes(ctes, outer, visitor)?;
     let visible = |name: &str| ctes.iter().any(|cte| cte.name == name) || outer(name);
-    if let Some(source) = source {
+    if let Some(source) = inputs.source {
         visit_source(source, &visible, visitor)?;
     }
-    if let Some(query) = query {
+    if let Some(query) = inputs.query {
         visit_query(query, &visible, visitor)?;
     }
-    for query in subqueries {
+    for query in inputs.subqueries {
         visit_query(query, &visible, visitor)?;
     }
     Ok(())
