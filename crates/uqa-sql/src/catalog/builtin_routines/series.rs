@@ -76,7 +76,7 @@ impl UnnestFunction {
             Self::Lexemes => BuiltinRoutineCatalogEntry {
                 argument_names: const {
                     &[
-                        Type::TsVector.catalog_name(),
+                        Type::TSVector.catalog_name(),
                         Self::LEXEME_COLUMNS[0],
                         Self::LEXEME_COLUMNS[1],
                         Self::LEXEME_COLUMNS[2],
@@ -86,7 +86,7 @@ impl UnnestFunction {
                     3322,
                     Self::NAME,
                     "tsvector_unnest",
-                    &[Type::TsVector as i64],
+                    &[Type::TSVector as i64],
                     Type::Record as i64,
                 )
             },

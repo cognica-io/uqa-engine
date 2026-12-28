@@ -18,6 +18,7 @@ impl<'a> Walker<'a> {
             collation_oid: _,
             object_id: _,
             attribute_number: _,
+            array_dimensions: _,
             missing_value,
             primary_key: _,
             not_null: _,
@@ -153,7 +154,8 @@ impl<'a> Walker<'a> {
                         self.ty(ty)?;
                     }
                 }
-                crate::ast::FunctionValueBinding::Operator(_)
+                crate::ast::FunctionValueBinding::ArrayOperator(_)
+                | crate::ast::FunctionValueBinding::Operator(_)
                 | crate::ast::FunctionValueBinding::OperatorSyntax(_)
                 | crate::ast::FunctionValueBinding::ModelScan(_)
                 | crate::ast::FunctionValueBinding::CompositeElement(_)

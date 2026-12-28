@@ -60,7 +60,7 @@ pub fn remove_local_column(hierarchy: &mut crate::ast::TableHierarchy, name: &st
 pub enum ColumnProperty<'a> {
     Default(Option<Expr>),
     Generated(Option<GeneratedColumn>),
-    Type(&'a ColumnType, u32),
+    Type(&'a ColumnType, u32, i16),
     /// The `SERIAL` or identity provenance of the column.
     AutoIncrement(Option<crate::ast::AutoIncrement>),
 }
@@ -84,7 +84,8 @@ pub fn apply_property(
     match property {
         ColumnProperty::Default(default) => definition.default = default,
         ColumnProperty::Generated(generated) => definition.generated = generated,
-        ColumnProperty::Type(ty, collation_oid) => {
+        ColumnProperty::Type(ty, collation_oid, dimensions) => {
+            definition.array_dimensions = dimensions;
             definition.ty.clone_from(ty);
             definition.collation_oid = Some(collation_oid);
         }

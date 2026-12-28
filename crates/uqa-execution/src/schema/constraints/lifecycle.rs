@@ -438,6 +438,7 @@ fn validate_check_rows(
     }
     crate::schema::validation::validate_check_rows(
         &crate::schema::validation::CheckValidationContext {
+            generated: context.rows.catalog,
             columns: context.foreign_keys.columns,
             reads: context.rows.reads,
             expressions: context.rows.partitions.expressions,

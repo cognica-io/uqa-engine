@@ -179,6 +179,7 @@ fn children(expression: &Expr) -> Vec<&Expr> {
         | Expr::Param(_)
         | Expr::WindowCall { .. }
         | Expr::ScalarSubquery(_)
+        | Expr::ArraySubquery(_)
         | Expr::Exists { .. }
         | Expr::InSubquery { .. }
         | Expr::QuantifiedSubquery { .. } => Vec::new(),

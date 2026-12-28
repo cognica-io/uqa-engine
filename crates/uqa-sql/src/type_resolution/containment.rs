@@ -44,6 +44,7 @@ pub(super) fn resolve_operator_type_with_control(
     let symbol = operation.symbol();
     let compatible = match (&left, &right) {
         (Some(left), Some(right)) => match (base_type(left), base_type(right)) {
+            (ColumnType::Inet, ColumnType::Inet) => operation == CollectionOperator::Overlap,
             (ColumnType::JSONB, ColumnType::JSONB) => operation != CollectionOperator::Overlap,
             (left, right)
                 if super::array_element_type(left).is_some()
@@ -61,8 +62,11 @@ pub(super) fn resolve_operator_type_with_control(
             .is_some(),
         },
         (Some(known), None) | (None, Some(known)) if supported_type(known) => {
-            operation != CollectionOperator::Overlap
-                || !matches!(base_type(known), ColumnType::JSONB)
+            match base_type(known) {
+                ColumnType::Inet => operation == CollectionOperator::Overlap,
+                ColumnType::JSONB => operation != CollectionOperator::Overlap,
+                _ => true,
+            }
         }
         (Some(_), None) if operation == CollectionOperator::ContainedBy => {
             return Err(super::ambiguous_binary_operator(left, symbol, right));
@@ -223,6 +227,7 @@ fn supported_type(ty: &ColumnType) -> bool {
             | ColumnType::Int2Vector
             | ColumnType::OidVector
             | ColumnType::JSONB
+            | ColumnType::Inet
             | ColumnType::Range(_)
             | ColumnType::Multirange(_)
             | ColumnType::DeclaredRange(_)

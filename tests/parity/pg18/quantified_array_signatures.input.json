@@ -1,0 +1,88 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "cast",
+      "sql": "SELECT 'abc' LIKE ALL (ARRAY['abc'::varchar, 'a%']), 'ABC' ILIKE SOME(ARRAY['a%'::varchar]), 'ABC' ~ ALL ('{^A,C$}')"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT 'abc' LIKE ANY ('{}'), NULL NOT LIKE ALL('{}'::text[]), 'a' LIKE SOME(NULL)"
+    },
+    {
+      "id": "any",
+      "sql": "SELECT 'abc' ^@ ALL(ARRAY['a','ab']), 'abc' OPERATOR(pg_catalog.!~~*) ANY(ARRAY['x%','A%'])"
+    },
+    {
+      "id": "range",
+      "sql": "SELECT 2 <@ ANY(ARRAY[int4range(1,3),NULL]), int4range(2,4) && SOME(ARRAY[int4range(3,6)]), int4range(1,3) -|- ALL(ARRAY[int4range(3,9)])"
+    },
+    {
+      "id": "contains",
+      "sql": "SELECT int4range(3,5) @> ALL (ARRAY[int4range(3,4),int4range(3,5)]), '{[2,5)}'::int4multirange @> ANY (ARRAY[3,9])"
+    },
+    {
+      "id": "json",
+      "sql": "SELECT '{\"a\":1}'::jsonb ? ALL (ARRAY['b','a']), '[1,2]'::jsonb @> SOME(ARRAY['[2]'::jsonb]), '1'::jsonb <@ ALL(ARRAY['[1]'::jsonb])"
+    },
+    {
+      "id": "bad_json",
+      "sql": "SELECT '{\"a\":1}'::jsonb ?| ANY(ARRAY[ARRAY['a']])"
+    },
+    {
+      "id": "network",
+      "sql": "SELECT '10.0.0.1'::inet << ANY(ARRAY['10.0.0.0/8'::inet]), '10.0.0.1'::inet && ALL(ARRAY['10.0.0.0/8'::inet])"
+    },
+    {
+      "id": "path",
+      "sql": "SELECT 'a'::text OPERATOR(pg_catalog.~*) ALL(ARRAY['A'::text])"
+    },
+    {
+      "id": "scalar_error",
+      "sql": "SELECT 'x'::text || SOME(ARRAY['a'])"
+    },
+    {
+      "id": "numeric",
+      "sql": "SELECT 5 % ANY(ARRAY[2])"
+    },
+    {
+      "id": "control",
+      "sql": "SELECT 'a' LIKE ANY (ARRAY['a', NULL]), NULL LIKE ANY (ARRAY[NULL]::text[]), 3 < ALL (ARRAY[4,5]), 3 <> ALL (ARRAY[5,3])"
+    },
+    {
+      "id": "short_circuit",
+      "sql": "SELECT 'a' ~ ANY (ARRAY['a', '[']), 'a' !~ ALL (ARRAY['a', '['])"
+    },
+    {
+      "id": "collation",
+      "sql": "SELECT '\u00c9t\u00e9' COLLATE \"C\" ILIKE ANY (ARRAY['\u00e9%']), '\u00c9t\u00e9' COLLATE \"unicode\" ILIKE ANY (ARRAY['\u00e9%'])"
+    },
+    {
+      "id": "column",
+      "sql": "SELECT t, t LIKE ANY(p) FROM (VALUES ('one', ARRAY['o%','z%']),('two',ARRAY['a%',NULL])) v(t,p) ORDER BY t"
+    },
+    {
+      "id": "dimensions",
+      "sql": "SELECT 3 = ANY(ARRAY[[1,2],[3,4]]), 'ab' ~~ ANY('[5:6]={x,a%}'::text[])"
+    },
+    {
+      "id": "explain",
+      "sql": "CREATE VIEW by_operator AS SELECT 'abc' LIKE ANY(ARRAY['a%','d%']) AS pattern, int4range(1,4) @> SOME(ARRAY[5]) AS contains_element"
+    },
+    {
+      "id": "def",
+      "sql": "SELECT pg_get_viewdef('by_operator',true)"
+    },
+    {
+      "id": "read",
+      "sql": "SELECT * FROM by_operator"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM by_operator"
+    }
+  ]
+}

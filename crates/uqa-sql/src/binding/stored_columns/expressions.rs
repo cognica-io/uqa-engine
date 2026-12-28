@@ -127,7 +127,7 @@ impl StoredColumnBinder<'_> {
                 scopes,
                 context,
             ),
-            Expr::ScalarSubquery(body) | Expr::Exists { body, .. } => {
+            Expr::ScalarSubquery(body) | Expr::ArraySubquery(body) | Expr::Exists { body, .. } => {
                 self.bind_select(body, scopes, context)
             }
             Expr::InSubquery { expr, body, .. } | Expr::QuantifiedSubquery { expr, body, .. } => {

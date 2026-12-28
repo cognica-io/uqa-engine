@@ -246,6 +246,23 @@ fn builtin_evaluation(
     arity: usize,
     control: &ProductionControl<'_>,
 ) -> Result<Option<ConstantEvaluation>, SQLError> {
+    // An unbound quantified comparison may select a declared procedure once
+    // its operands acquire types. Only a selected builtin is independently
+    // evaluable here, even when every operand is a literal.
+    use uqa_sql::ast::FunctionDispatch;
+    if matches!(
+        binding.dispatch,
+        Some(FunctionDispatch::AnyOperator | FunctionDispatch::AllOperator)
+    ) && binding.array_operator().is_none()
+    {
+        return Ok(None);
+    }
+    if binding
+        .operator_oid()
+        .is_some_and(|oid| uqa_sql::catalog::operators::builtin_operator(oid.get()).is_none())
+    {
+        return Ok(None);
+    }
     if let Some(operation) = binding
         .dispatch
         .and_then(uqa_sql::ast::FunctionDispatch::cast_operation)
@@ -261,7 +278,17 @@ fn builtin_evaluation(
             Some(binding),
             arity,
         ) == FunctionVolatility::Immutable;
-    Ok(immutable.then_some(ConstantEvaluation::Scalar))
+    // An immutable procedure can still read a selected catalog object. For
+    // example, an explicit text search configuration owns its token mappings.
+    Ok(immutable.then(|| {
+        if uqa_sql::catalog::builtin_routines::CatalogScalar::for_call(name.as_ref(), Some(binding))
+            .is_some()
+        {
+            ConstantEvaluation::Catalog
+        } else {
+            ConstantEvaluation::Scalar
+        }
+    }))
 }
 
 fn immutable_cast(

@@ -27,10 +27,60 @@ pub(crate) enum Kernel {
     Numeric(NumericOperator),
     JSONExists(ScalarOperator),
     JSONPath(JSONPathOperation),
+    Network(NetworkPredicate),
+    TextSearch,
     Negate,
 }
 
+/// Network search strategies from `PostgreSQL`'s `stratnum.h`. The operator
+/// family identifies the operation even when the token also denotes a shift.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NetworkPredicate {
+    Subnet,
+    SubnetOrEqual,
+    Supernet,
+    SupernetOrEqual,
+    Overlap,
+}
+
+impl NetworkPredicate {
+    pub(crate) fn for_operator(row: &BuiltinOperator) -> Option<Self> {
+        use crate::catalog::{
+            access_methods::GIST,
+            index::operator_families::{FAMILY_OPERATORS, GIST_OVERLAP_STRATEGY},
+        };
+        if row.left != OperandType::Inet || row.right != OperandType::Inet {
+            return None;
+        }
+        let entry = FAMILY_OPERATORS
+            .iter()
+            .find(|member| member.method == GIST.oid.0 && member.operator == row.oid)?;
+        Some(match entry.strategy {
+            GIST_OVERLAP_STRATEGY => Self::Overlap,
+            24 => Self::Subnet,
+            25 => Self::SubnetOrEqual,
+            26 => Self::Supernet,
+            27 => Self::SupernetOrEqual,
+            _ => return None,
+        })
+    }
+}
+
 impl Kernel {
+    /// Select the procedure attached to the resolved Boolean signature.
+    /// Overloaded syntax alone cannot distinguish JSON path from text search.
+    pub(crate) fn predicate(row: &BuiltinOperator) -> Option<FunctionDispatch> {
+        let oid = NonZeroU32::new(row.function)?;
+        let Procedure::Operator {
+            kernel: Self::JSONPath(_) | Self::JSONExists(_) | Self::Network(_) | Self::TextSearch,
+            ..
+        } = procedure(oid)?
+        else {
+            return None;
+        };
+        Some(FunctionDispatch::OperatorProcedure(oid))
+    }
+
     pub(crate) fn prefix(symbol: &str) -> Option<Self> {
         if symbol == BinaryOp::Subtract.sql() {
             return Some(Self::Negate);
@@ -47,7 +97,23 @@ impl Kernel {
         .map(Self::Numeric)
     }
 
+    /// Predicates identified by the bootstrap signature before lowering a
+    /// token. This also covers aliases sharing the same procedure.
+    pub(crate) fn signature_predicate(row: &BuiltinOperator) -> Option<Self> {
+        use OperandType::{TSQuery, TSVector};
+        if matches!(
+            (row.left, row.right),
+            (TSVector, TSQuery) | (TSQuery, TSVector)
+        ) {
+            return Some(Self::TextSearch);
+        }
+        NetworkPredicate::for_operator(row).map(Self::Network)
+    }
+
     fn from_operator(row: &BuiltinOperator) -> Option<Self> {
+        if let Some(kernel) = Self::signature_predicate(row) {
+            return Some(kernel);
+        }
         // An anyenum procedure also implements an operator, but its function
         // call must infer the concrete enum before coercing unknown inputs.
         if crate::ast::EnumFunctionOperation::by_oid(i64::from(row.function)).is_some() {

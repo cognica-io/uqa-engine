@@ -118,6 +118,7 @@ fn expression_binds(expression: &ScalarExpr, schema: &RowSchema, offset: usize) 
             | ScalarExpr::Star
             | ScalarExpr::QualifiedStar(_)
             | ScalarExpr::ScalarSubquery(_)
+            | ScalarExpr::ArraySubquery(_)
             | ScalarExpr::Exists { .. } => return true,
             _ => return false,
         };

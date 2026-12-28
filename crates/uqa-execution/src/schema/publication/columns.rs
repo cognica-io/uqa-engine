@@ -61,7 +61,11 @@ pub fn set_column_type_with_collation(
         context,
         table,
         column,
-        ColumnProperty::Type(ty, collation_oid),
+        ColumnProperty::Type(
+            ty,
+            collation_oid,
+            uqa_sql::catalog::relation_attributes::array_dimension_count(ty),
+        ),
     )
 }
 pub fn set_column_auto_increment(
@@ -77,7 +81,7 @@ pub fn set_column_auto_increment(
         ColumnProperty::AutoIncrement(provenance),
     )
 }
-fn set_column_property(
+pub(in crate::schema) fn set_column_property(
     context: &SchemaPublicationContext<'_>,
     table: &str,
     column: &str,

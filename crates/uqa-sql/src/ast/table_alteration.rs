@@ -207,6 +207,8 @@ pub enum AlterTableAction {
     },
     AlterColumnType {
         name: String,
+        #[serde(default)]
+        array_dimensions: i16,
         ty: ColumnType,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         collation: Option<String>,

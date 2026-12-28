@@ -6,8 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- SQL supports `tsquery`, `regconfig` and `regdictionary` values. Text search predicates accept direct operands, arrays and quantified subqueries. The C API exposes each type for parameters and results.
+- `ARRAY(SELECT ...)` constructs an array from a single query column in result order. It accepts correlated queries, empty results and rectangular arrays.
+
 ### Fixed
 
+- PL/pgSQL reuses one prepared expression for the record layout, return type and value of a recursive call. Nested calls keep less temporary state on the native stack.
+- `ON CONFLICT` matches expression indexes built with `IN` or `NOT IN` to equivalent `ANY` or `ALL` comparisons. Different operand types, operators and array elements still distinguish the keys.
+- Memory backups preserve the positions of expanded row fields in stored SQL functions alongside array subqueries.
+- Array comparisons using `ANY`, `SOME` and `ALL` apply the selected Boolean operator to each element, including pattern and regular expression operators in stored functions and views.
 - String-form SQL and PL/pgSQL routines apply the call's input collation to collatable parameters. PL/pgSQL declarations can select a local collation with `COLLATE`.
 - `initcap` follows ICU dictionary word boundaries when a repetition mark precedes cased text, including in stored expressions.
 - PL/pgSQL exposes exception fields through `GET STACKED DIAGNOSTICS` and accepts object names in `RAISE ... USING`. PostgreSQL clients receive separate schema, table, column, data type and constraint fields. Foreign key action errors include the SQL statement that failed.

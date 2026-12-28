@@ -78,7 +78,8 @@ impl ObserveAllocations for ColumnType {
             | Self::DoublePrecision
             | Self::JSON
             | Self::Xml
-            | Self::TsVector
+            | Self::TSVector
+            | Self::TSQuery
             | Self::JSONB
             | Self::Bytea
             | Self::Bit(_)
@@ -91,6 +92,8 @@ impl ObserveAllocations for ColumnType {
             | Self::Regclass
             | Self::Regnamespace
             | Self::Regcollation
+            | Self::Regconfig
+            | Self::Regdictionary
             | Self::Regrole
             | Self::Regtype
             | Self::PgNodeTree

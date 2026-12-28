@@ -22,6 +22,7 @@ fn collect<'a>(
         expression.try_visit(&mut |node| {
             control.check()?;
             if let ScalarExpr::ScalarSubquery(id)
+            | ScalarExpr::ArraySubquery(id)
             | ScalarExpr::Exists { subquery: id, .. }
             | ScalarExpr::InSubquery { subquery: id, .. }
             | ScalarExpr::QuantifiedSubquery { subquery: id, .. } = node

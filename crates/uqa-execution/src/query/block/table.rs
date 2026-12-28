@@ -431,14 +431,18 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
         .tables
         .scan_statistics(table_state.as_ref(), access)?;
     let keeps_key_order = traversal == IndexTraversal::Ordered && ordered_primary_key.is_some();
-    let source = ScoredDocumentSource::new_with_metadata(
+    let source = ScoredDocumentSource::new_configured(
         table,
         table_state,
         scored,
         source_schema,
         ordered_primary_key,
         pushed_predicate,
-        metadata_projection,
+        crate::query::scored_input::ScoredSourceAttributes::for_scan(
+            None,
+            metadata_projection,
+            context.scans.tables.generated_catalog(),
+        ),
     )
     .with_scan_batch_bytes(context.scans.runtime.work_mem_bytes()?)
     .with_index_read_control(context.scans.tables.index_read_control()?)

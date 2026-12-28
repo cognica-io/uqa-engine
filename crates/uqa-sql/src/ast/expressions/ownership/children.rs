@@ -87,6 +87,7 @@ pub(super) fn visit(value: &mut Expr, mut visit: impl FnMut(&mut Expr)) {
         }
         // Query bodies retain their query owner; these variants have no directly owned scalar children beyond InSubquery's operand above.
         Expr::ScalarSubquery(_)
+        | Expr::ArraySubquery(_)
         | Expr::Exists { .. }
         | Expr::Star
         | Expr::QualifiedStar(_)
@@ -142,6 +143,7 @@ pub(super) fn first(value: &mut Expr) -> Option<&mut Expr> {
             .or_else(|| windows::first(spec))
             .or(filter.as_deref_mut()),
         Expr::ScalarSubquery(_)
+        | Expr::ArraySubquery(_)
         | Expr::Exists { .. }
         | Expr::Star
         | Expr::QualifiedStar(_)

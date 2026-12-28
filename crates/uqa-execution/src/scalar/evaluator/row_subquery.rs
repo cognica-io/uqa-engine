@@ -100,26 +100,13 @@ pub(super) fn quantified(
                     control,
                 );
             }
-            let right = control.copy_value(row.positional_column(0).unwrap_or(&Value::Null))?;
-            let mut args = uqa_core::memory::ProductionVec::new(*control);
-            for value in [left, right] {
-                let (value, memory) = value.into_parts();
-                args.push_produced(control.finish((None, value), memory)?)?;
-            }
-            let result = uqa_sql::expr::eval_builtin_function_call_with_control(
-                &binding.name,
-                Some(binding),
-                args.finish()?,
+            uqa_sql::expr::invoke_builtin_comparison(
+                binding,
+                left,
+                row.positional_column(0).unwrap_or(&Value::Null),
                 control,
                 &context.sql_context(),
-            )?;
-            match &*result {
-                Value::Null => Ok(None),
-                Value::Bool(value) => Ok(Some(*value)),
-                _ => Err(SQLError::Internal(
-                    "bound subquery operator returned a non-Boolean result".into(),
-                )),
-            }
+            )
         }
     };
     run_quantified(

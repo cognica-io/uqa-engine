@@ -5,7 +5,7 @@
 //
 
 use crate::ast::{
-    AssignmentBinding, AssignmentPathStep, BooleanTest, CompositeFieldBinding,
+    ArrayOperator, AssignmentBinding, AssignmentPathStep, BooleanTest, CompositeFieldBinding,
     ConditionalExpression, FunctionDispatch, FunctionResolutionError, FunctionValueBinding,
     NumericOperator, OperatorResolutionError, RangeFunctionOperation, RoutineInvocationBinding,
     RoutineVariadicMode,
@@ -30,7 +30,14 @@ projected_enum!(SQLValueExpression {
     CurrentSchema
 });
 
+projected_struct!(ArrayOperator {
+    oid: required,
+    left: required,
+    right: required
+});
+
 projected_enum!(FunctionValueBinding {
+    ArrayOperator as "array_operator"(value),
     CompositeField as "composite_field"(value),
     Assignment as "assignment"(value),
     OutputTypes as "output_types"(value),
@@ -210,7 +217,9 @@ projected_enum!(CatalogRecord {
     CopyLogicalSlotPlugin,
     WALSenders,
     WALReceiver,
-    PreparedTransactions
+    PreparedTransactions,
+    ParserTokensByName,
+    ParserTokensByOID
 });
 
 macro_rules! backend_operations {

@@ -157,7 +157,9 @@ pub fn expr_references_columns(expr: &ScalarExpr) -> bool {
         ScalarExpr::InSubquery { expr, .. } | ScalarExpr::QuantifiedSubquery { expr, .. } => {
             expr_references_columns(expr)
         }
-        ScalarExpr::ScalarSubquery(_) | ScalarExpr::Exists { .. } => true,
+        ScalarExpr::ScalarSubquery(_)
+        | ScalarExpr::ArraySubquery(_)
+        | ScalarExpr::Exists { .. } => true,
         ScalarExpr::Default
         | ScalarExpr::Literal(_)
         | ScalarExpr::TypedLiteral { .. }

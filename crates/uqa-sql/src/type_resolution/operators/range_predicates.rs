@@ -9,7 +9,7 @@
 use crate::ast::{FunctionDispatch, RangeFunctionOperation};
 use crate::catalog::{
     access_methods::GIST,
-    index::operator_families::{FAMILY_OPERATORS, GIST_RANGE_OVERLAP_STRATEGY},
+    index::operator_families::{FAMILY_OPERATORS, GIST_OVERLAP_STRATEGY},
     operators::{builtin_operator, OperandType},
 };
 use crate::{ColumnType, SQLError};
@@ -35,7 +35,7 @@ static PREDICATES: LazyLock<BTreeMap<u32, RangeFunctionOperation>> = LazyLock::n
         let operation = match member.strategy {
             1 => Op::StrictlyLeft,
             2 => Op::DoesNotExtendRight,
-            GIST_RANGE_OVERLAP_STRATEGY => Op::Overlap,
+            GIST_OVERLAP_STRATEGY => Op::Overlap,
             4 => Op::DoesNotExtendLeft,
             5 => Op::StrictlyRight,
             6 => Op::Adjacent,
@@ -53,11 +53,18 @@ static PREDICATES: LazyLock<BTreeMap<u32, RangeFunctionOperation>> = LazyLock::n
 });
 
 impl super::BinaryOperatorCatalogEntry {
-    pub(crate) fn range_dispatch(
+    pub(crate) fn predicate_dispatch(
         self,
         operands: [&ColumnType; 2],
         control: &ProductionControl<'_>,
     ) -> Result<Option<FunctionDispatch>, SQLError> {
+        if let Some(dispatch) = u32::try_from(self.oid)
+            .ok()
+            .and_then(builtin_operator)
+            .and_then(crate::catalog::operators::Kernel::predicate)
+        {
+            return Ok(Some(dispatch));
+        }
         let Some(operation) = u32::try_from(self.oid)
             .ok()
             .and_then(|oid| PREDICATES.get(&oid))
@@ -89,7 +96,10 @@ impl RangeFunctionOperation {
 
     pub(crate) fn catalog_token(token: &str) -> Option<&'static str> {
         super::binary_overloads(token)
-            .find(|operator| PREDICATES.contains_key(&operator.oid))
+            .find(|operator| {
+                PREDICATES.contains_key(&operator.oid)
+                    || crate::catalog::operators::Kernel::signature_predicate(operator).is_some()
+            })
             .map(|operator| operator.name)
     }
 

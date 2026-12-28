@@ -84,7 +84,34 @@ pub fn invoke_comparison(
     control: &ProductionControl<'_>,
 ) -> Result<Option<bool>> {
     let result = invoke_binary_support(engine, binding, values, control)?;
-    match &*result {
+    comparison_result(&result)
+}
+
+/// Evaluate the bound scalar predicate for an array element or one subquery row.
+pub fn invoke_builtin_comparison(
+    binding: &crate::ast::FunctionBinding,
+    left: Produced<Value>,
+    right: &Value,
+    control: &ProductionControl<'_>,
+    context: &super::EvalContext<'_>,
+) -> Result<Option<bool>> {
+    let mut args = uqa_core::memory::ProductionVec::new(*control);
+    for value in [left, control.copy_value(right)?] {
+        let (value, memory) = value.into_parts();
+        args.push_produced(control.finish((None, value), memory)?)?;
+    }
+    let result = super::eval_builtin_function_call_with_control(
+        &binding.name,
+        Some(binding),
+        args.finish()?,
+        control,
+        context,
+    )?;
+    comparison_result(&result)
+}
+
+fn comparison_result(result: &Value) -> Result<Option<bool>> {
+    match result {
         Value::Null => Ok(None),
         Value::Bool(b) => Ok(Some(*b)),
         _ => Err(crate::SQLError::Internal(

@@ -434,10 +434,11 @@ pub(in crate::catalog::projection) fn build_pg_tablespace() -> Vec<ResultRow> {
 }
 
 pub fn build_pg_database(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
+    use uqa_sql::catalog::databases;
     let (current, has_login_event_triggers) =
         crate::catalog::security::database_lifecycle::database_row(catalog)?;
     let template = crate::catalog::security::BoundDatabaseSecurity::template();
-    uqa_sql::catalog::databases::BOOTSTRAP_DATABASES
+    databases::BOOTSTRAP_DATABASES
         .iter()
         .map(|database| {
             let bound = if database.is_template {
@@ -457,15 +458,15 @@ pub fn build_pg_database(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQ
                 ("datname", str_value(database.name)),
                 ("datdba", int_value(bound.role_owner.oid)),
                 ("encoding", int_value(6)),
-                ("datlocprovider", str_value("b")),
+                (
+                    "datlocprovider",
+                    str_value(databases::LOCALE.provider_code()),
+                ),
                 ("datistemplate", bool_value(database.is_template)),
                 ("datallowconn", bool_value(database.allows_connections)),
                 (
                     "dathasloginevt",
-                    bool_value(
-                        database.oid == uqa_sql::catalog::databases::CURRENT.oid
-                            && has_login_event_triggers,
-                    ),
+                    bool_value(database.oid == databases::CURRENT.oid && has_login_event_triggers),
                 ),
                 ("datconnlimit", int_value(-1)),
                 ("datfrozenxid", int_value(0)),
@@ -474,9 +475,9 @@ pub fn build_pg_database(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQ
                     "dattablespace",
                     int_value(i64::from(uqa_sql::catalog::tablespaces::DEFAULT_TABLESPACE)),
                 ),
-                ("datcollate", str_value("C")),
-                ("datctype", str_value("C")),
-                ("datlocale", str_value("PG_UNICODE_FAST")),
+                ("datcollate", str_value(databases::LC_COLLATE)),
+                ("datctype", str_value(databases::LC_CTYPE)),
+                ("datlocale", str_value(databases::PROVIDER_LOCALE)),
                 ("daticurules", Value::Null),
                 (
                     "datcollversion",

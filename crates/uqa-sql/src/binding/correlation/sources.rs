@@ -167,6 +167,7 @@ pub(super) fn expression_references_outer(
         }
         let index = match node {
             ScalarExpr::ScalarSubquery(index)
+            | ScalarExpr::ArraySubquery(index)
             | ScalarExpr::Exists {
                 subquery: index, ..
             }

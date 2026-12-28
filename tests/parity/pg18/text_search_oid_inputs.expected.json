@@ -1,0 +1,491 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT 'simple'::regconfig, 'simple'::regconfig::oid, 'pg_catalog.english'::regconfig::oid, 'simple'::regdictionary, 'english_stem'::regdictionary::oid",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "regconfig",
+            "oid",
+            "oid",
+            "regdictionary",
+            "oid"
+          ],
+          "type_oids": [
+            3734,
+            26,
+            26,
+            3769,
+            26
+          ],
+          "rows": [
+            [
+              "simple",
+              "3748",
+              "13248",
+              "simple",
+              "13247"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "regtypes"
+    },
+    {
+      "sql": "SELECT ARRAY['simple','pg_catalog.english','0','999999']::regconfig[], ARRAY['simple','english_stem','-']::regdictionary[]",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array",
+            "array"
+          ],
+          "type_oids": [
+            3735,
+            3770
+          ],
+          "rows": [
+            [
+              "{simple,english,-,999999}",
+              "{simple,english_stem,-}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "arr"
+    },
+    {
+      "sql": "SELECT '0'::regconfig, '0'::regdictionary, '999999'::regconfig, '-'::regdictionary::oid",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "regconfig",
+            "regdictionary",
+            "regconfig",
+            "oid"
+          ],
+          "type_oids": [
+            3734,
+            3769,
+            3734,
+            26
+          ],
+          "rows": [
+            [
+              "-",
+              "-",
+              "999999",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "oid"
+    },
+    {
+      "sql": "SELECT 'absent'::regconfig",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "text search configuration \"absent\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing"
+    },
+    {
+      "sql": "SELECT 'absent.simple'::regconfig",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "text search configuration \"absent.simple\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missingschema"
+    },
+    {
+      "sql": "SELECT 'absent'::regdictionary",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "text search dictionary \"absent\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missdict"
+    },
+    {
+      "sql": "CREATE SCHEMA search",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "schema"
+    },
+    {
+      "sql": "CREATE TEXT SEARCH CONFIGURATION search.simple (COPY = pg_catalog.simple)",
+      "command_tags": [
+        "CREATE TEXT SEARCH CONFIGURATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "config"
+    },
+    {
+      "sql": "CREATE TEXT SEARCH CONFIGURATION search.\"Case Sensitive\" (COPY = pg_catalog.simple)",
+      "command_tags": [
+        "CREATE TEXT SEARCH CONFIGURATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "quoted"
+    },
+    {
+      "sql": "SELECT 'search.simple'::regconfig, 'pg_catalog.simple'::regconfig, 'search.\"Case Sensitive\"'::regconfig",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "regconfig",
+            "regconfig",
+            "regconfig"
+          ],
+          "type_oids": [
+            3734,
+            3734,
+            3734
+          ],
+          "rows": [
+            [
+              "search.simple",
+              "simple",
+              "search.\"Case Sensitive\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "before"
+    },
+    {
+      "sql": "SET search_path=search,pg_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "path"
+    },
+    {
+      "sql": "SELECT 'simple'::regconfig::oid = 'search.simple'::regconfig::oid, 'pg_catalog.simple'::regconfig, 'search.simple'::regconfig, '\"Case Sensitive\"'::regconfig",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "regconfig",
+            "regconfig",
+            "regconfig"
+          ],
+          "type_oids": [
+            16,
+            3734,
+            3734,
+            3734
+          ],
+          "rows": [
+            [
+              "t",
+              "pg_catalog.simple",
+              "simple",
+              "\"Case Sensitive\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after"
+    },
+    {
+      "sql": "CREATE TABLE lookup(c regconfig DEFAULT 'search.simple', d regdictionary DEFAULT 'simple')",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "tablename"
+    },
+    {
+      "sql": "INSERT INTO lookup DEFAULT VALUES",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "SELECT c,d FROM lookup",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "c",
+            "d"
+          ],
+          "type_oids": [
+            3734,
+            3769
+          ],
+          "rows": [
+            [
+              "simple",
+              "simple"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "row"
+    },
+    {
+      "sql": "RESET search_path",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "SELECT c,d FROM search.lookup",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "c",
+            "d"
+          ],
+          "type_oids": [
+            3734,
+            3769
+          ],
+          "rows": [
+            [
+              "search.simple",
+              "simple"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SET search_path=search,pg_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reselect"
+    },
+    {
+      "sql": "DROP TEXT SEARCH CONFIGURATION search.simple",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2BP01",
+        "message": "cannot drop text search configuration simple because other objects depend on it",
+        "detail": "default value for column c of table lookup depends on text search configuration simple",
+        "hint": "Use DROP ... CASCADE to drop the dependent objects too."
+      },
+      "results": [],
+      "notices": [],
+      "id": "protect"
+    },
+    {
+      "sql": "DROP TABLE lookup",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop"
+    },
+    {
+      "sql": "DROP TEXT SEARCH CONFIGURATION search.simple",
+      "command_tags": [
+        "DROP TEXT SEARCH CONFIGURATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "cleanup"
+    },
+    {
+      "sql": "SELECT 'simple'::regconfig::oid = 'pg_catalog.simple'::regconfig::oid",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "same"
+    },
+    {
+      "sql": "SELECT to_regconfig('simple'), to_regdictionary('simple')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function to_regconfig(unknown) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "to_lookup"
+    }
+  ]
+}

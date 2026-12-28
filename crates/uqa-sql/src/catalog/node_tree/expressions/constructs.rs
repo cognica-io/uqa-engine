@@ -199,7 +199,7 @@ impl Encoder<'_> {
         };
         self.scalar_array(
             operator,
-            binding.operator_oid(),
+            binding,
             lhs,
             rhs,
             binding.dispatch == Some(FunctionDispatch::AnyOperator),

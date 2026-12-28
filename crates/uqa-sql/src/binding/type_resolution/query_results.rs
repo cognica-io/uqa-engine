@@ -61,6 +61,7 @@ impl<'r, 'a> ValidatedSubqueries<'r, 'a> {
             expression.try_visit(&mut |node| {
                 control.check()?;
                 if let ScalarExpr::ScalarSubquery(index)
+                | ScalarExpr::ArraySubquery(index)
                 | ScalarExpr::Exists {
                     subquery: index, ..
                 }

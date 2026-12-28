@@ -129,6 +129,8 @@ impl ObjectAddress {
             ColumnType::Regoper | ColumnType::Regoperator => Some(OPERATOR_CLASS),
             ColumnType::Regnamespace => Some(NAMESPACE_CLASS),
             ColumnType::Regcollation => Some(COLLATION_CLASS),
+            ColumnType::Regconfig => Some(TEXT_SEARCH_CONFIG_CLASS),
+            ColumnType::Regdictionary => Some(TEXT_SEARCH_DICTIONARY_CLASS),
             _ => None,
         }
     }

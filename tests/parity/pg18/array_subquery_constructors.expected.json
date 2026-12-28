@@ -1,0 +1,619 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT (SELECT 1 AS scalar_name), ARRAY(SELECT 2 AS inside_name), (SELECT ARRAY(SELECT 3 AS inner_label) AS outer_name)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "scalar_name",
+            "array",
+            "outer_name"
+          ],
+          "type_oids": [
+            23,
+            1007,
+            1007
+          ],
+          "rows": [
+            [
+              "1",
+              "{2}",
+              "{3}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "result_names"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT x FROM (VALUES (2), (1)) v(x) ORDER BY x)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{1,2}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "order"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT generate_series(1, 3))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{1,2,3}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "series"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT ARRAY[x, x] FROM (VALUES (1), (2)) v(x))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{{1,1},{2,2}}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "matrix"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT 1 WHERE false), ARRAY(SELECT ARRAY[1,2] WHERE false)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array",
+            "array"
+          ],
+          "type_oids": [
+            1007,
+            1007
+          ],
+          "rows": [
+            [
+              "{}",
+              "{}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "empty"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT 1, 2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "subquery must return only one column",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "arity"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "subquery must return only one column",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "zero"
+    },
+    {
+      "sql": "SELECT pg_typeof(ARRAY(SELECT 1)), pg_typeof(ARRAY(SELECT NULL)), pg_typeof(ARRAY(SELECT ARRAY[1]))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "pg_typeof",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            2206,
+            2206,
+            2206
+          ],
+          "rows": [
+            [
+              "integer[]",
+              "text[]",
+              "integer[]"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "type"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT n FROM (VALUES (1),(NULL),(3)) v(n))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{1,NULL,3}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nulls"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT NULL::integer[])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22004",
+        "message": "cannot accumulate null arrays",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "null_array"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT ARRAY[]::integer[])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2202E",
+        "message": "cannot accumulate empty arrays",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "empty_array"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT '[0:1]={1,2}'::integer[] FROM (VALUES (1),(2)) v(x))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "[1:2][0:1]={{1,2},{1,2}}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "bounds"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT a FROM (VALUES (ARRAY[1,2]), ('[0:1]={3,4}'::integer[])) v(a))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2202E",
+        "message": "cannot accumulate arrays of different dimensionality",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bounds_error"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT a FROM (VALUES (ARRAY[1,2]),(ARRAY[3])) v(a))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2202E",
+        "message": "cannot accumulate arrays of different dimensionality",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "length_error"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT ARRAY(SELECT x+v.i FROM (VALUES (1),(2)) w(x) ORDER BY x) FROM (VALUES (2),(1)) v(i) ORDER BY i)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{{2,3},{3,4}}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested"
+    },
+    {
+      "sql": "SELECT 2=ANY(ARRAY(SELECT x FROM (VALUES (1), (2)) t(x)))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "predicate"
+    },
+    {
+      "sql": "CREATE TABLE terms(k int, v text COLLATE \"C\")",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create"
+    },
+    {
+      "sql": "INSERT INTO terms VALUES (1,'abc'), (1,'cde'), (1,NULL), (3,'bar')",
+      "command_tags": [
+        "INSERT 0 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "data"
+    },
+    {
+      "sql": "SELECT k, ARRAY(SELECT v FROM terms t WHERE t.k=o.k ORDER BY v DESC NULLS LAST) vals FROM (VALUES (3),(2),(1)) o(k) ORDER BY k",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "vals"
+          ],
+          "type_oids": [
+            23,
+            1009
+          ],
+          "rows": [
+            [
+              "1",
+              "{cde,abc,NULL}"
+            ],
+            [
+              "2",
+              "{}"
+            ],
+            [
+              "3",
+              "{bar}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "corr"
+    },
+    {
+      "sql": "SELECT k FROM terms t WHERE 'abc'=ANY(ARRAY(SELECT v FROM terms s WHERE s.k=t.k)) ORDER BY 1",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ],
+            [
+              "1"
+            ],
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "filter"
+    },
+    {
+      "sql": "SELECT pg_collation_for(ARRAY(SELECT v FROM terms))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_collation_for"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "\"C\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "collation"
+    },
+    {
+      "sql": "CREATE VIEW term_list AS SELECT k, ARRAY(SELECT v FROM terms t WHERE t.k=o.k ORDER BY v DESC NULLS LAST) AS vals FROM (VALUES (3),(2),(1)) o(k)",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "view"
+    },
+    {
+      "sql": "CREATE FUNCTION pick(i int) RETURNS text[] LANGUAGE SQL RETURN ARRAY(SELECT v FROM terms WHERE k=i ORDER BY v)",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "routine"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('term_list'::regclass, true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT k,\n    ARRAY( SELECT t.v\n           FROM terms t\n          WHERE t.k = o.k\n          ORDER BY t.v DESC NULLS LAST) AS vals\n   FROM ( VALUES (3), (2), (1)) o(k);"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "deparse"
+    },
+    {
+      "sql": "SELECT k, vals, pick(k) FROM term_list ORDER BY k",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "vals",
+            "pick"
+          ],
+          "type_oids": [
+            23,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              "1",
+              "{cde,abc,NULL}",
+              "{abc,cde,NULL}"
+            ],
+            [
+              "2",
+              "{}",
+              "{}"
+            ],
+            [
+              "3",
+              "{bar}",
+              "{bar}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "call"
+    },
+    {
+      "sql": "SELECT k, vals, pick(k) FROM term_list ORDER BY k",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "vals",
+            "pick"
+          ],
+          "type_oids": [
+            23,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              "1",
+              "{cde,abc,NULL}",
+              "{abc,cde,NULL}"
+            ],
+            [
+              "2",
+              "{}",
+              "{}"
+            ],
+            [
+              "3",
+              "{bar}",
+              "{bar}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    }
+  ]
+}

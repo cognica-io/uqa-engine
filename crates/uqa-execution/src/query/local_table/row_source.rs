@@ -312,6 +312,7 @@ impl LocalTableRowSource {
         document: &mut uqa_storage::StoredDocument,
     ) -> Result<crate::PhysicalRow, SQLError> {
         let (values, metadata) = crate::query::document_projection::project_stored_row_image(
+            &self.generated,
             document,
             &self.columns,
             &self.column_definitions,

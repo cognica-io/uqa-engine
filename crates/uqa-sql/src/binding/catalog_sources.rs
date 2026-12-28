@@ -86,6 +86,7 @@ mod tests {
             ty: ColumnType::BigInteger,
             object_id: None,
             attribute_number: None,
+            array_dimensions: 0,
             missing_value: None,
             primary_key: true,
             not_null: true,

@@ -243,6 +243,7 @@ fn column(name: &str, ty: ColumnType) -> ColumnDef {
         ty,
         object_id: None,
         attribute_number: None,
+        array_dimensions: 0,
         missing_value: None,
         primary_key: false,
         not_null: false,

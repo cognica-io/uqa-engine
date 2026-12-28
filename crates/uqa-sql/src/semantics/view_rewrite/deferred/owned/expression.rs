@@ -25,6 +25,7 @@ pub(super) fn node(
 ) -> Result<OwnedScalarExpr, SQLError> {
     control.check()?;
     if let ScalarExpr::ScalarSubquery(id)
+    | ScalarExpr::ArraySubquery(id)
     | ScalarExpr::Exists { subquery: id, .. }
     | ScalarExpr::InSubquery { subquery: id, .. }
     | ScalarExpr::QuantifiedSubquery { subquery: id, .. } = &*expression

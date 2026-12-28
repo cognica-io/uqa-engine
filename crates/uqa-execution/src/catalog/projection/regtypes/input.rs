@@ -28,6 +28,9 @@ pub fn resolve_oid_alias_input_with_control(
     if let Some(oid) = numeric(ty, name, control)? {
         return Ok(Some(oid));
     }
+    if let Some(kind) = uqa_sql::ast::TextSearchObjectKind::from_oid_alias(ty) {
+        return namespaced::resolve(context, kind.into(), name, true, control).map(Some);
+    }
     match ty {
         ColumnType::Regclass => relations::resolve(context, name, control).map(Some),
         ColumnType::Regtype => types::resolve(context, name, control),

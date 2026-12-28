@@ -331,6 +331,14 @@ A comparison such as `ROW(a, b) < (SELECT x, y FROM t)` pairs each left field wi
 
 `ROW(a, b) IN (SELECT x, y FROM t)` compares each pair of fields for equality. It returns true if any row matches. If no row matches and at least one comparison is unknown, the result is NULL. An empty subquery yields false even when the left row contains NULLs. `NOT IN` negates the result and preserves NULL.
 
+`pg_attribute.attndims` counts the array bounds in a column declaration. For example, `integer[][]` declares two bounds. An array returned by a query has no declared bounds, so an output column of a view or `CREATE TABLE AS` has zero. Use `array_ndims(value)` to inspect a particular value.
+
+`ARRAY(subquery)` collects one output column in the order produced by the subquery. Specify `ORDER BY` inside the subquery when order matters. For example, `ARRAY(SELECT x FROM (VALUES (2), (1)) AS v(x) ORDER BY x)` yields `{1,2}`. The subquery can refer to the current outer row. An empty result yields an empty array of the selected type. A scalar NULL contributes a NULL element.
+
+An array-valued output column adds a leading dimension starting at one. All inner arrays must have identical dimensions and lower bounds. PostgreSQL reports `22004` for a NULL inner array and `2202E` for an empty inner array or incompatible dimensions. A subquery with zero or multiple columns raises `42601`.
+
+With an array, `ANY` and its synonym `SOME` stop at the first true result. `ALL` stops at the first false result. The operator takes the left value and one array element and must produce a Boolean. For example, `'abc' ILIKE ANY (ARRAY['A%', NULL])` is true and `'abc' LIKE ALL (ARRAY['a%', NULL])` is NULL. A NULL array yields NULL. On an empty array, `ANY` returns false and `ALL` returns true even with a NULL left value. A NULL result from an element comparison propagates only when no comparison decides the result.
+
 With a subquery, `ANY` and its synonym `SOME` return true at the first true comparison. `ALL` returns false at the first false comparison. If no row decides the result and a comparison yielded NULL, the result is NULL. On an empty subquery, `ANY` returns false and `ALL` returns true, including for a NULL left operand. For example, `ROW(1, 2) < ANY (VALUES (1, 3), (0, 9))` returns true. Scalar operands can also use Boolean operators such as `LIKE`.
 
 Query analysis checks a named composite's declared field capabilities before DISTINCT, grouping, ordering, aggregate DISTINCT, window keys and duplicate-eliminating set operations, including on empty inputs. Domains, arrays and nested composites preserve these requirements. Equality does not imply ordering: composites containing `xid` support DISTINCT and grouping, including spilled grouping, but ORDER BY fails with `42883`; aggregate DISTINCT also requires ordering and reports its aggregate-specific DETAIL. Anonymous records retain reached-field comparisons instead of eagerly checking every field through hashing. A complete key combining types that only support hashing with types that only support sorting reports `0A000` when neither strategy can implement it. Assigning an anonymous ROW to a named composite retains each admitted field's source type; fresh unknown inputs still undergo conversion.
@@ -340,6 +348,18 @@ Exact document and transaction-overlay lookups use record equality and retain ty
 `IS [NOT] DISTINCT FROM` between ROW constructors selects an equality operator for each field after constructor coercions, validates every selected operator before reading rows, and stops evaluation at the first differing field. A nested record field remains one record comparison. Whole-record DISTINCT predicates, ANY/ALL, simple CASE, NULLIF, GREATEST and LEAST preserve record equality and ordering, including corresponding NULL fields. Comparing with a bare NULL instead tests only the outer value: a non-NULL record whose fields are all NULL remains distinct from NULL, and no equality operator is required. Stored definitions retain the selected field operations and their actual type dependencies; a constructor type removed by ROW expansion does not remain a dependency. Reconstructed SQL preserves predicate grouping when DISTINCT and NULL tests are comparison operands.
 
 [ADD ATTRIBUTE](02-ddl.md#adding-composite-attributes) appends NULL fields to existing non-NULL records while preserving outer NULLs, array bounds and existing field identities. Stored ROW constructors, composite input constants and prepared values retain their original fields; fresh inputs use the current descriptor. [DROP ATTRIBUTE](02-ddl.md#removing-composite-attributes) removes fields while preserving surviving attribute identities, nested values and transaction atomicity. [RENAME ATTRIBUTE](02-ddl.md#renaming-composite-attributes) preserves field numbers and values while updating stored references and catalog names. [ALTER ATTRIBUTE TYPE](02-ddl.md#changing-composite-attribute-types) replaces permitted attribute descriptors with dependency checks and atomic rollback. Retained physical-layout verification and complete record comparison through each field's order remain active work in the [type implementation plan](../../plans/0018-extension-packages-and-types.md#composite-types).
+
+## Text search values
+
+A `tsvector` holds ordered lexemes with optional positions and weights. A `tsquery` combines lexemes with `&` (and), `|` (or), `!` (not), `<->` (adjacent) and `<N>` (exactly N positions apart). A query lexeme can require a weight such as `'query':A` or match prefixes with `'quer':*`. A cast reads the lexemes as written. Use `to_tsvector('simple', 'Red apple')` to parse a document. Use `to_tsquery('simple', 'red <-> apple')` to normalize the operands of a query. See [Matching text search values](04-expressions-and-functions.md#matching-text-search-values) for the argument types and query syntax.
+
+`regconfig` identifies a text search configuration and `regdictionary` identifies a dictionary. An unqualified name follows the search path. Use a schema-qualified name to select a specific object.
+
+```sql execute
+SELECT 'a:1A b:2'::tsvector @@ 'a:A <-> b'::tsquery AS adjacent;
+SELECT to_tsvector('pg_catalog.simple', 'Red apple')
+       @@ ANY (SELECT to_tsquery('pg_catalog.simple', 'red <-> apple')) AS matches;
+```
 
 ## JSON and JSONB
 

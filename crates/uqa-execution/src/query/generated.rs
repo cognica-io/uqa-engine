@@ -18,38 +18,45 @@ use uqa_sql::{
 };
 use uqa_storage::document_store::Document;
 
+mod catalog;
+pub use catalog::{GeneratedCatalog, GeneratedColumnCatalog, TextSearchSource};
+
 pub fn materialize_virtual_generated_columns(
+    catalog: &dyn GeneratedColumnCatalog,
     columns: &[ColumnDef],
     document: &mut Document,
 ) -> Result<(), SQLError> {
-    materialize_matching_virtual_generated_columns(columns, document, |_| true)
+    materialize_matching_virtual_generated_columns(catalog, columns, document, |_| true)
 }
 
 pub fn materialize_selected_virtual_generated_columns(
+    catalog: &dyn GeneratedColumnCatalog,
     columns: &[ColumnDef],
     document: &mut Document,
     selected: &std::collections::BTreeSet<String>,
 ) -> Result<(), SQLError> {
-    materialize_matching_virtual_generated_columns(columns, document, |name| {
+    materialize_matching_virtual_generated_columns(catalog, columns, document, |name| {
         selected.contains(name)
     })
 }
 
 pub fn materialize_projected_virtual_generated_columns(
+    catalog: &dyn GeneratedColumnCatalog,
     columns: &[ColumnDef],
     document: &mut Document,
     projection: &[String],
 ) -> Result<(), SQLError> {
-    materialize_matching_virtual_generated_columns(columns, document, |name| {
+    materialize_matching_virtual_generated_columns(catalog, columns, document, |name| {
         projection.iter().any(|projected| projected == name)
     })
 }
 
 pub fn materialize_missing_generated_columns(
+    catalog: &dyn GeneratedColumnCatalog,
     columns: &[ColumnDef],
     document: &mut Document,
 ) -> Result<(), SQLError> {
-    materialize_matching_missing_generated_columns(columns, document, None)
+    materialize_matching_missing_generated_columns(catalog, columns, document, None)
 }
 
 /// The original allowance and cancellation scopes follow generated expression preparation and value production; schema and row lookups borrow their existing owners.
@@ -66,16 +73,23 @@ impl GeneratedControl<'_> {
 }
 
 pub(crate) fn materialize_missing_generated_columns_with_control(
+    catalog: &dyn GeneratedColumnCatalog,
     columns: &[ColumnDef],
     document: &mut Document,
     memory: &mut MemoryReservation,
     control: &GeneratedControl<'_>,
 ) -> Result<(), SQLError> {
     assert!(control.budget.shares_allowance(memory.budget()));
-    materialize_matching_missing_generated_columns(columns, document, Some((control, memory)))
+    materialize_matching_missing_generated_columns(
+        catalog,
+        columns,
+        document,
+        Some((control, memory)),
+    )
 }
 
 fn materialize_matching_missing_generated_columns(
+    catalog: &dyn GeneratedColumnCatalog,
     columns: &[ColumnDef],
     document: &mut Document,
     mut retained: Option<(&GeneratedControl<'_>, &mut MemoryReservation)>,
@@ -100,6 +114,7 @@ fn materialize_matching_missing_generated_columns(
             let source =
                 uqa_sql::scalar_type_with_control(&expression.scalar, &schema, &[], &production)?;
             let value = evaluate_generated_expression_with_control(
+                catalog,
                 &expression.scalar,
                 document,
                 &production,
@@ -111,7 +126,7 @@ fn materialize_matching_missing_generated_columns(
                 &production,
             )?
         } else {
-            let (value, source) = evaluate_generated_column(&schema, generated, document)?;
+            let (value, source) = evaluate_generated_column(catalog, &schema, generated, document)?;
             production.finish(
                 uqa_sql::assignment::conversion::convert_value_to_column_type_from(
                     value,
@@ -142,6 +157,7 @@ fn materialize_matching_missing_generated_columns(
 }
 
 fn materialize_matching_virtual_generated_columns(
+    catalog: &dyn GeneratedColumnCatalog,
     columns: &[ColumnDef],
     document: &mut Document,
     mut selected: impl FnMut(&str) -> bool,
@@ -149,7 +165,7 @@ fn materialize_matching_virtual_generated_columns(
     let schema = ColumnTypeSchema::new(columns);
     for (column, generated) in virtual_columns(columns) {
         if selected(&column.name) {
-            let value = virtual_value(&schema, column, generated, document)?;
+            let value = virtual_value(catalog, &schema, column, generated, document)?;
             document.insert(column.name.clone(), value);
         }
     }
@@ -166,12 +182,13 @@ fn virtual_columns(
 }
 
 fn virtual_value(
+    catalog: &dyn GeneratedColumnCatalog,
     schema: &dyn ScalarTypeSchema,
     column: &ColumnDef,
     generated: &uqa_sql::ast::GeneratedColumn,
     document: &Document,
 ) -> Result<uqa_core::Value, SQLError> {
-    let (value, source) = evaluate_generated_column(schema, generated, document)?;
+    let (value, source) = evaluate_generated_column(catalog, schema, generated, document)?;
     uqa_sql::assignment::conversion::convert_value_to_column_type_from(
         value,
         &column.ty,
@@ -181,6 +198,7 @@ fn virtual_value(
 
 /// Text publication borrows the stored row. Only expressions for registered fields are evaluated, including when the row has no materialized virtual values.
 pub fn indexed_text_fields(
+    catalog: &dyn GeneratedColumnCatalog,
     columns: &[ColumnDef],
     document: &Document,
     fields: &[String],
@@ -198,7 +216,8 @@ pub fn indexed_text_fields(
     let schema = ColumnTypeSchema::new(columns);
     for (column, generated) in virtual_columns(columns) {
         if fields.contains(&column.name) {
-            if let Value::Str(text) = virtual_value(&schema, column, generated, document)? {
+            if let Value::Str(text) = virtual_value(catalog, &schema, column, generated, document)?
+            {
                 result.insert(column.name.clone(), text);
             } else {
                 result.remove(&column.name);
@@ -209,13 +228,23 @@ pub fn indexed_text_fields(
 }
 
 fn evaluate_generated_column(
+    catalog: &dyn GeneratedColumnCatalog,
     schema: &dyn ScalarTypeSchema,
     generated: &uqa_sql::ast::GeneratedColumn,
     document: &Document,
 ) -> Result<(uqa_core::Value, Option<uqa_sql::ColumnType>), SQLError> {
     let expression = prepare_generated_column(schema, generated)?;
     let source = uqa_sql::scalar_type(&expression, schema, &[])?;
-    evaluate_generated_expression(&expression, document).map(|value| (value, source))
+    let value = evaluate_generated_expression_with_control(
+        catalog,
+        &expression,
+        document,
+        &ProductionControl::uncontrolled(),
+    )?;
+    Ok((
+        value.into_uncontrolled().expect("ordinary generated value"),
+        source,
+    ))
 }
 
 pub(crate) fn prepare_generated_column(
@@ -264,22 +293,15 @@ pub(crate) fn prepare_generated_column_with_control(
     })
 }
 
-pub(crate) fn evaluate_generated_expression(
-    expression: &crate::ScalarExpr,
-    row: &dyn RowLookup,
-) -> Result<uqa_core::Value, SQLError> {
-    crate::eval_scalar(
-        expression,
-        &crate::ScalarEvalContext::from_row_lookup(row, &[]),
-    )
-}
-
 pub(crate) fn evaluate_generated_expression_with_control(
+    catalog: &dyn GeneratedColumnCatalog,
     expression: &crate::ScalarExpr,
     row: &dyn RowLookup,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<uqa_core::Value>, SQLError> {
-    crate::eval_generated_scalar_with_control(expression, row, control)
+    let hooks = catalog::GeneratedCalls(catalog);
+    let context = crate::ScalarEvalContext::from_row_lookup(row, &[]).with_function_hook(&hooks);
+    crate::scalar::eval_scalar_with_control(expression, &context, control)
 }
 
 pub fn strip_virtual_generated_columns(columns: &[ColumnDef], document: &mut Document) {

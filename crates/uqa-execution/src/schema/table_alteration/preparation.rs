@@ -31,6 +31,7 @@ pub(super) struct PreparedTypeChange {
     pub transform: Option<AnalyzedTypeTransform>,
     pub original_type: ColumnType,
     pub collation_oid: u32,
+    pub array_dimensions: i16,
 }
 
 pub(super) struct PreparedAlter {
@@ -179,6 +180,7 @@ fn prepare_type_change<S: Clone + 'static>(
     } = relation;
     let AlterTableAction::AlterColumnType {
         name,
+        array_dimensions,
         ty,
         collation,
         using,
@@ -232,6 +234,7 @@ fn prepare_type_change<S: Clone + 'static>(
     Ok(Some(PreparedTypeChange {
         transform,
         original_type: column.ty.clone(),
+        array_dimensions: *array_dimensions,
         collation_oid,
     }))
 }
