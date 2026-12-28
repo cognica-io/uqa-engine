@@ -46,6 +46,10 @@ impl ScoredDocumentSource {
             .iter()
             .map(String::as_str)
             .collect::<Vec<_>>();
+        self.index_read_control
+            .cancellation()
+            .check()
+            .map_err(SQLError::from)?;
         let mut page = self.statistics.page();
         let mut last = None;
         let mut aggregate_error = None;
@@ -160,6 +164,10 @@ impl ScoredDocumentSource {
         let mut largest_row = 0;
         let mut buffered = false;
         loop {
+            self.index_read_control
+                .cancellation()
+                .check()
+                .map_err(SQLError::from)?;
             let mut page = self.statistics.page();
             let visited = input.visit(
                 *after,

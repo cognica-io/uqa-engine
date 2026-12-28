@@ -912,6 +912,10 @@ impl ScoredDocumentSource {
         if max_rows == 0 {
             return Ok(Vec::new());
         }
+        self.index_read_control
+            .cancellation()
+            .check()
+            .map_err(SQLError::from)?;
         self.statistics.begin();
         match &mut self.input {
             ScoredInputCursor::Captured(entries) => entries

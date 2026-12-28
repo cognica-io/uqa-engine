@@ -190,6 +190,56 @@ fn borrowed_scored_scan_advances_rejected_pages_and_preserves_metadata() {
 }
 
 #[test]
+fn a_filtered_cursor_observes_cancellation_before_acquiring_another_page() {
+    struct CancelOnRead(Arc<dyn TableRead>, uqa_core::CancellationToken);
+
+    impl TableRead for CancelOnRead {
+        fn column_definitions(&self) -> Vec<ColumnDef> {
+            self.0.column_definitions()
+        }
+
+        fn read_documents(
+            &self,
+        ) -> RwLockReadGuard<'_, uqa_storage::StorageHandle<dyn DocumentStore>> {
+            let documents = self.0.read_documents();
+            self.1.cancel();
+            documents
+        }
+
+        fn maps_integer_keys(&self) -> bool {
+            self.0.maps_integer_keys()
+        }
+    }
+
+    for table in [
+        table_with_rows(|rows| Box::new(rows)),
+        table_with_shared(true),
+        table_with_shared(false),
+    ] {
+        let control = uqa_storage::read_control::StorageReadControl::with_limit(usize::MAX);
+        let cancellation = control.cancellation().clone();
+        let mut source = ScoredDocumentSource::new(
+            "t",
+            Arc::new(CancelOnRead(table, cancellation.clone())),
+            ScoredInput::All,
+            vec!["key".into()],
+            None,
+            Some(predicate()),
+        )
+        .with_index_read_control(control);
+        assert!(!cancellation.is_cancelled());
+        // The first two rows do not qualify. A second read would eventually
+        // return keys 7 and 9 even though the request has been cancelled.
+        let result = source.next_physical_batch(2);
+        assert!(cancellation.is_cancelled());
+        assert!(
+            matches!(result, Err(crate::ExecError::SQL(ref error)) if error.sqlstate() == Some("57014")),
+            "expected cancellation before the next page, got {result:?}"
+        );
+    }
+}
+
+#[test]
 fn direct_shared_scans_fill_demand_across_filtered_input_pages() {
     let mut source = ScoredDocumentSource::new(
         "t",
