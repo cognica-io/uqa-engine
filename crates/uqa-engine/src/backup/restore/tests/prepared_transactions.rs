@@ -31,8 +31,8 @@ fn pending_writes_and_locks_survive_full_and_incremental_restore(#[case] provide
         |path| {
             let db = provider.open_with_startup(path, configured());
             db.sql(
-                "CREATE TABLE pending_changes(id integer PRIMARY KEY,v text); \
-                INSERT INTO pending_changes VALUES (1,'first'),(2,'second'),(3,'third')",
+                "CREATE TABLE pending_changes(id integer PRIMARY KEY,v text) WITH (autovacuum_enabled = false); \
+                INSERT INTO pending_changes VALUES (1,'first'),(2,'second'),(3,'third'); ANALYZE pending_changes",
                 &[],
             )
             .unwrap();
@@ -59,7 +59,13 @@ fn pending_writes_and_locks_survive_full_and_incremental_restore(#[case] provide
             .unwrap();
         },
         |db, side| {
+            let state = || {
+                db.measured_relation_size("public.pending_changes")
+                    .unwrap()
+                    .unwrap()
+            };
             let observed = observations(db);
+            assert!(!state().dirty());
             assert_eq!(observed[0].len(), 2);
             assert!(observed[1].len() >= 2);
             assert_eq!(observed[2].len(), 3);
@@ -79,6 +85,7 @@ fn pending_writes_and_locks_survive_full_and_incremental_restore(#[case] provide
                 };
                 db.sql(command, &[]).unwrap();
                 let finished = observations(db);
+                assert_eq!(serde_json::to_value(state()).unwrap()["changes"], 1);
                 assert!(finished[0].is_empty());
                 assert!(finished[1].is_empty());
                 assert_eq!(finished[2].len(), 3);
@@ -421,4 +428,84 @@ fn a_pending_rename_keeps_untouched_rows_and_indexes_after_restore(#[case] provi
     assert!(before.is_empty());
     assert_eq!(after.len(), 1);
     assert_eq!(after[0]["gid"], Value::Str("rename".into()));
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn prepared_table_options_preserve_statistics_across_restores(#[case] provider: Provider) {
+    use uqa_core::Value;
+
+    let (initial, changed) = compare_live_and_restored(
+        provider,
+        |path| {
+            let db = provider.open_with_startup(path, configured());
+            db.sql(
+                "CREATE TABLE readings(v integer) WITH (autovacuum_enabled=false);
+                 INSERT INTO readings VALUES (1), (2);
+                 ANALYZE readings;
+                 INSERT INTO readings VALUES (3)",
+                &[],
+            )
+            .unwrap();
+            db.sql(
+                "BEGIN;
+                 ALTER TABLE readings SET (autovacuum_analyze_threshold=7);
+                 PREPARE TRANSACTION 'policy'",
+                &[],
+            )
+            .unwrap();
+            (db, ())
+        },
+        |db| {
+            db.sql("COMMIT PREPARED 'policy'", &[]).unwrap();
+            db.sql(
+                "BEGIN;
+                 ALTER TABLE readings RENAME TO history;
+                 PREPARE TRANSACTION 'rename'",
+                &[],
+            )
+            .unwrap();
+        },
+        |db, side| {
+            let pending = db
+                .sql("SELECT gid FROM pg_prepared_xacts", &[])
+                .unwrap()
+                .rows;
+            assert_eq!(pending.len(), 1);
+            if side == Observation::Restored {
+                let name = if pending[0]["gid"] == Value::Str("policy".into()) {
+                    db.sql("COMMIT PREPARED 'policy'", &[]).unwrap();
+                    "public.readings"
+                } else {
+                    db.sql("COMMIT PREPARED 'rename'", &[]).unwrap();
+                    "public.history"
+                };
+                let state = db.measured_relation_size(name).unwrap().unwrap();
+                assert_eq!(serde_json::to_value(state).unwrap()["changes"], 1);
+                let stats = db.try_query_column_stats(name).unwrap();
+                assert_eq!(stats["v"].max_value, Some(Value::Int(2)));
+                let options = db.sql(&format!("SELECT reloptions::text AS opts FROM pg_class WHERE oid = '{name}'::regclass"), &[]).unwrap();
+                assert_eq!(
+                    options.rows[0]["opts"],
+                    Value::Str("{autovacuum_enabled=false,autovacuum_analyze_threshold=7}".into())
+                );
+                let rows = db
+                    .sql(&format!("SELECT v FROM {name} ORDER BY v"), &[])
+                    .unwrap()
+                    .rows;
+                assert_eq!(
+                    rows.into_iter()
+                        .map(|row| row["v"].clone())
+                        .collect::<Vec<_>>(),
+                    [1, 2, 3].map(Value::Int)
+                );
+            }
+            pending[0]["gid"].clone()
+        },
+    );
+    assert_eq!(initial, Value::Str("policy".into()));
+    assert_eq!(changed, Value::Str("rename".into()));
 }

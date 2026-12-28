@@ -15,7 +15,7 @@ pub use image::StatisticsMaintenanceImageReader;
 
 /// Resolved maintenance settings for one table. The snapshot owns the
 /// settings and the durable counters continue to advance while disabled.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AnalyzePolicy {
     pub enabled: bool,
     pub threshold: Option<i32>,
@@ -318,7 +318,7 @@ impl StatisticsMaintenance {
     }
 
     /// Merge evaluated counter changes. A replacement object or overlapping reset that cannot retain the original baseline remains a conditional canonical replacement.
-    pub(crate) fn merge(
+    pub fn merge(
         before: &Self,
         after: &Self,
         current: &Self,

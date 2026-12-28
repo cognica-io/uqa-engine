@@ -12,14 +12,20 @@ use std::{cell::RefCell, sync::Mutex};
 use uqa_storage::{DocumentMetadata, StoredDocument, TupleLocation};
 
 struct Rows {
+    ordered: bool,
     count: usize,
     headers: Mutex<Vec<DocId>>,
 }
 
 impl Rows {
     fn location(&self, id: DocId) -> TupleLocation {
-        // Several visible versions share a block. Updates reversed the original order.
-        let slot = self.count - usize::try_from(id).unwrap();
+        // Adjacent tuple positions share a block. Updates can reverse the original order.
+        let ordinal = usize::try_from(id).unwrap();
+        let slot = if self.ordered {
+            ordinal - 1
+        } else {
+            self.count - ordinal
+        };
         TupleLocation::new(
             u32::try_from(slot / 2).unwrap(),
             u16::try_from(slot % 2 + 1).unwrap(),
@@ -56,6 +62,9 @@ impl DocumentStore for Rows {
                 .take(limit)
                 .collect(),
         )
+    }
+    fn ids_follow_tuple_order(&self) -> bool {
+        self.ordered
     }
     fn len(&self) -> StorageBackendResult<usize> {
         Ok(self.count)
@@ -105,6 +114,7 @@ fn only_reservoir_members_need_positions_even_with_progress() {
     let counts = [SAMPLE_ROWS + 7, 0, SAMPLE_ROWS * 2 + 1];
     let stores = counts.map(|count| {
         Arc::new(Rows {
+            ordered: false,
             count,
             headers: Mutex::default(),
         })
@@ -149,5 +159,45 @@ fn only_reservoir_members_need_positions_even_with_progress() {
         assert_eq!(report.child, Some(u32::try_from(member + 1).unwrap()));
         assert_eq!(report.visited, i64::try_from(blocks.len()).unwrap());
         assert!(report.finished);
+    }
+}
+
+#[test]
+fn ordered_samples_read_headers_only_until_progress_covers_every_block() {
+    let progress = Progress::default();
+    for (blocks, expected) in [(0, &[][..]), (1, &[][..]), (2, &[1, 2, 3][..])] {
+        let count = usize::try_from(blocks).unwrap() * 2;
+        let store = Rows {
+            ordered: true,
+            count,
+            headers: Mutex::default(),
+        };
+        let mut rows = [(0, 1), (0, 2), (0, 3), (0, 4)];
+        let original = rows;
+        let report = RelationSample {
+            observer: &progress,
+            child: None,
+            blocks,
+        };
+        for sample in [None, Some(&report)] {
+            order_member(
+                &store,
+                sample,
+                &mut rows[..count],
+                0,
+                ProductionControl::uncontrolled(),
+                &CancellationToken::new(),
+            )
+            .unwrap();
+            assert_eq!(rows, original);
+            if sample.is_none() {
+                assert!(store.headers.lock().unwrap().is_empty());
+            }
+        }
+        assert_eq!(*store.headers.lock().unwrap(), expected);
+        let reports = progress.0.borrow();
+        let last = reports.last().unwrap();
+        assert_eq!(last.visited, blocks);
+        assert!(last.finished);
     }
 }

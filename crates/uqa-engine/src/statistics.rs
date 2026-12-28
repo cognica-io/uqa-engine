@@ -36,6 +36,64 @@ impl TableState {
     }
 }
 
+/// The table identity and policy at the end of a write transaction. Only the
+/// change travels with a prepared writer. Its base belongs to the transaction
+/// that will publish the rows, possibly after other writers have committed.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct StatisticsDelta {
+    name: String,
+    object_id: [u8; 16],
+    modified_rows: u64,
+    previous_rows: Option<u64>,
+    policy: uqa_storage::statistics_maintenance::AnalyzePolicy,
+}
+
+impl StatisticsDelta {
+    fn new(name: String, table: &TableState, modified_rows: u64) -> Self {
+        Self {
+            name,
+            object_id: table.object_id(),
+            modified_rows,
+            previous_rows: table
+                .column_stats
+                .read()
+                .values()
+                .next()
+                .map(|stats| stats.row_count),
+            policy: table.analyze_policy(),
+        }
+    }
+
+    pub(crate) fn capture(engine: &Engine, changes: &StatisticsChanges) -> Vec<Self> {
+        if changes.is_empty() {
+            return Vec::new();
+        }
+        engine
+            .storage
+            .tables
+            .read()
+            .iter()
+            .filter_map(|(relation, table)| {
+                let count = changes.get(&table.object_id())?.modified_rows?;
+                Some(Self::new(relation.qualified_name(), table, count))
+            })
+            .collect()
+    }
+
+    pub(crate) fn publish(
+        &self,
+        catalog: &dyn uqa_storage::CatalogFacade,
+        now: u64,
+    ) -> StorageBackendResult<bool> {
+        let mut state = MaintenanceState::load_for(catalog, &self.name, self.object_id)?;
+        let schedule =
+            self.modified_rows != 0 && !state.defers_with(self.policy, self.modified_rows);
+        state.record_changes(self.object_id, self.modified_rows, self.previous_rows, now)?;
+        state.save(catalog, &self.name)?;
+        Ok(schedule)
+    }
+}
+
 type SampledDataGenerations = Arc<[(String, Option<u64>)]>;
 
 #[derive(Clone, Default)]
@@ -261,7 +319,6 @@ impl Engine {
             let Some(change) = changes.get(&object_id) else {
                 continue;
             };
-            let name = &relation.qualified_name();
             let Some(modified_rows) = change.modified_rows else {
                 let Some(sampled) = &change.sampled_generations else {
                     continue;
@@ -274,6 +331,7 @@ impl Engine {
                 if !stale_sample {
                     continue;
                 }
+                let name = &relation.qualified_name();
                 let mut state = MaintenanceState::load_for(catalog, name, object_id)?;
                 if !state.dirty() {
                     state.record_changes(object_id, 1, None, now)?;
@@ -283,21 +341,8 @@ impl Engine {
                 }
                 continue;
             };
-            let mut state = MaintenanceState::load_for(catalog, name, object_id)?;
-            schedule |=
-                modified_rows != 0 && !state.defers_with(table.analyze_policy(), modified_rows);
-            state.record_changes(
-                object_id,
-                modified_rows,
-                table
-                    .column_stats
-                    .read()
-                    .values()
-                    .next()
-                    .map(|stats| stats.row_count),
-                now,
-            )?;
-            state.save(catalog, name)?;
+            schedule |= StatisticsDelta::new(relation.qualified_name(), table, modified_rows)
+                .publish(catalog, now)?;
         }
         Ok(schedule)
     }

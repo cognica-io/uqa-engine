@@ -21,10 +21,15 @@ use uqa_execution::schema::table_removal::context::TableRemovalPublication;
 use uqa_sql::ast::RelationPersistence;
 use uqa_storage::RelationSecurityRow;
 
+mod metadata;
+use metadata::{MetadataChange, TableSample};
+
 #[derive(Default, Serialize, Deserialize)]
 pub(super) struct Changes {
     removed: Vec<(RelationIdentity, [u8; 16])>,
     authority: Vec<AuthorityChange>,
+    #[serde(default)]
+    metadata: Vec<MetadataChange>,
     created: Vec<Declaration>,
     dropped_indexes: Vec<RelationIdentity>,
     indexes: Vec<(CatalogIndexRow, RelationPersistence)>,
@@ -45,6 +50,8 @@ struct Declaration {
     next_id: u128,
     allocation_end: Option<uqa_storage::TupleLocation>,
     maps_integer_keys: bool,
+    sample: TableSample,
+    maintenance: crate::statistics::MaintenanceState,
 }
 
 impl Changes {
@@ -78,10 +85,6 @@ impl Changes {
                         &table.foreign_keys.generation(),
                     )
                     && CatalogGeneration::ptr_eq(
-                        &old.storage_options,
-                        &table.storage_options.generation(),
-                    )
-                    && CatalogGeneration::ptr_eq(
                         &old.key_constraints,
                         &table.key_constraints.generation(),
                     )
@@ -106,6 +109,9 @@ impl Changes {
                         });
                     }
                 }
+                if let Some(change) = MetadataChange::capture(engine, name, old, table)? {
+                    changes.metadata.push(change);
+                }
                 continue;
             }
             changes.removed.push((name.clone(), old.object_id));
@@ -123,7 +129,9 @@ impl Changes {
             for id in table.document_store.read().doc_ids()? {
                 keys.insert((Arc::clone(&key), id));
             }
-            changes.created.push(Declaration::capture(name, table)?);
+            changes
+                .created
+                .push(Declaration::capture(engine, name, table)?);
             replaced.insert(name);
         }
 
@@ -163,6 +171,9 @@ impl Changes {
                 return Err(inconsistent());
             }
             *current = BoundTableSecurity::from_row(change.security);
+        }
+        for change in self.metadata {
+            change.install(engine)?;
         }
         let mut refresh = BTreeSet::new();
         for id in self.dropped_indexes {
@@ -206,7 +217,11 @@ impl Changes {
 }
 
 impl Declaration {
-    fn capture(name: &RelationIdentity, table: &TableState) -> StorageBackendResult<Self> {
+    fn capture(
+        engine: &Engine,
+        name: &RelationIdentity,
+        table: &TableState,
+    ) -> StorageBackendResult<Self> {
         let constraints = table.declared_constraints(Some(*table.columns_declared.read()));
         let schema = table.storage_schema(
             name.clone(),
@@ -222,6 +237,8 @@ impl Declaration {
             .allocation_end(table.document_id_namespace());
         Ok(Self {
             schema,
+            sample: TableSample::capture(engine, table)?,
+            maintenance: table.statistics_maintenance.read().clone(),
             allocation_end,
             rows: table.row_generation(),
             next_id: *table.next_id.read(),
@@ -244,6 +261,7 @@ impl Declaration {
             &name,
             schema.relation,
             NewTable {
+                statistics: self.sample.decode(engine, self.maintenance)?,
                 object_id: schema.object_id,
                 generation: TableGeneration {
                     physical: schema.storage_generation,

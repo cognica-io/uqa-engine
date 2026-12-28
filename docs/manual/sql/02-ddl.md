@@ -1158,7 +1158,22 @@ The role active at `CREATE TABLE` owns the ordinary table. ALTER requires the cu
 
 ## Automatic analysis and column statistics
 
+```text
+CREATE TABLE name ( ... ) WITH ( option = value [, ...] )
+ALTER TABLE name SET ( option = value [, ...] )
+ALTER TABLE name RESET ( option [, ...] )
+ALTER TABLE [ ONLY ] name ALTER COLUMN column_name SET STATISTICS { integer | DEFAULT }
+```
+
 The database tracks committed inserts, updates and deletes since the last analysis. By default a table last analyzed at 20,000 rows becomes eligible for another automatic analysis at 2,051 changes. Waiting longer does not make a single update eligible. The initial collection, a change to the statistics format and the first insert after an empty sample are separate reasons to analyze.
+
+Use `CREATE TABLE ... WITH (...)` or `ALTER TABLE ... SET (...)` to change the automatic analysis policy of an ordinary table. Changes must exceed `autovacuum_analyze_threshold + autovacuum_analyze_scale_factor * analyzed_row_count`. The threshold defaults to 50 and accepts integers from 0 through 2147483647. The scale factor defaults to 0.1 and accepts values from 0 through 100. An explicit threshold also applies to changes after an empty sample. `ALTER TABLE docs SET (autovacuum_enabled = false)` suspends automatic collection. The database continues counting committed changes and explicit `ANALYZE` remains available. `ALTER TABLE docs RESET (autovacuum_enabled, autovacuum_analyze_threshold, autovacuum_analyze_scale_factor)` restores the defaults. Inspect the saved options in `pg_class.reloptions`. The corresponding server parameters in `pg_settings` cannot be changed with session `SET`.
+
+Set `default_statistics_target` in the session to choose a distribution size from 1 through 10000. It defaults to 100. A column target overrides the session value. It limits the number of most common values and the number of histogram intervals. A target of 0 omits the column from new analysis and leaves any previous statistics available. `ALTER TABLE docs ALTER COLUMN body SET STATISTICS DEFAULT` or a target of -1 restores the session default. `pg_attribute.attstattarget` is NULL for a column without an override. Lowering a column target does not shrink the automatic sample of up to 4,096 rows. Excluding a column avoids collecting its distribution. A provider can still read pages shared with selected columns, and an expression can still require that column.
+
+Changing a table option preserves the last sample and the count of committed changes. A prepared transaction contributes its changes at `COMMIT PREPARED`. Rolling it back leaves the count unchanged. Setting a column target on a parent replaces existing targets on its descendants. Use `ONLY` to change just the parent.
+
+A statistics object with an explicit target uses that value. Otherwise analysis takes the largest effective target of its column keys, or the session default for an expression-only object. A disabled column key can prevent an object from being recomputed.
 
 ```sql
 CREATE TABLE docs (id bigint PRIMARY KEY, body text, touched bigint)
@@ -1167,12 +1182,6 @@ ALTER TABLE docs ALTER COLUMN body SET STATISTICS 0;
 ALTER TABLE docs ALTER COLUMN touched SET STATISTICS 250;
 ANALYZE docs;
 ```
-
-Use `CREATE TABLE ... WITH (...)` or `ALTER TABLE ... SET (...)` to change the automatic analysis policy of an ordinary table. Changes must exceed `autovacuum_analyze_threshold + autovacuum_analyze_scale_factor * analyzed_row_count`. The threshold defaults to 50 and accepts integers from 0 through 2147483647. The scale factor defaults to 0.1 and accepts values from 0 through 100. An explicit threshold also applies to changes after an empty sample. `ALTER TABLE docs SET (autovacuum_enabled = false)` suspends automatic collection. The database continues counting committed changes and explicit `ANALYZE` remains available. `ALTER TABLE docs RESET (autovacuum_enabled, autovacuum_analyze_threshold, autovacuum_analyze_scale_factor)` restores the defaults. Inspect the saved options in `pg_class.reloptions`. The corresponding server parameters in `pg_settings` cannot be changed with session `SET`.
-
-Set `default_statistics_target` in the session to choose a distribution size from 1 through 10000. It defaults to 100. A column target overrides the session value. It limits the number of most common values and the number of histogram intervals. A target of 0 omits the column from new analysis and leaves any previous statistics available. `ALTER TABLE docs ALTER COLUMN body SET STATISTICS DEFAULT` or a target of -1 restores the session default. `pg_attribute.attstattarget` is NULL for a column without an override. Lowering a column target does not shrink the automatic sample of up to 4,096 rows. Excluding a column avoids collecting its distribution. A provider can still read pages shared with selected columns, and an expression can still require that column.
-
-A statistics object with an explicit target uses that value. Otherwise analysis takes the largest effective target of its column keys, or the session default for an expression-only object. A disabled column key can prevent an object from being recomputed.
 
 ## Extended statistics definitions
 

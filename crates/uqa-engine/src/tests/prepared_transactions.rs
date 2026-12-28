@@ -283,9 +283,20 @@ fn independent_prepared_updates_commit_in_reverse_order(#[case] provider: Provid
 
     sql(
         &db,
-        "CREATE TABLE detached_rows(id integer PRIMARY KEY, v integer)",
+        "CREATE TABLE detached_rows(id integer PRIMARY KEY, v integer) WITH (autovacuum_enabled = false)",
     );
     sql(&db, "INSERT INTO detached_rows VALUES (1,10),(2,20),(3,30)");
+    sql(&db, "ANALYZE detached_rows");
+    let changes = || {
+        let state = db
+            .measured_relation_size("public.detached_rows")
+            .unwrap()
+            .unwrap();
+        serde_json::to_value(state).unwrap()["changes"]
+            .as_u64()
+            .unwrap()
+    };
+    assert_eq!(changes(), 0);
     for (id, gid) in [(1, "left_owner"), (2, "right_owner")] {
         sql(&db, "BEGIN");
         sql(
@@ -304,10 +315,13 @@ fn independent_prepared_updates_commit_in_reverse_order(#[case] provider: Provid
             .collect::<Vec<_>>()
     };
     assert_eq!(values(), [10, 20, 33].map(Value::Int));
+    assert_eq!(changes(), 1);
     sql(&db, "COMMIT PREPARED 'right_owner'");
     assert_eq!(values(), [10, 22, 33].map(Value::Int));
+    assert_eq!(changes(), 2);
     sql(&db, "COMMIT PREPARED 'left_owner'");
     assert_eq!(values(), [11, 22, 33].map(Value::Int));
+    assert_eq!(changes(), 3);
 }
 
 #[rstest::rstest]
@@ -368,4 +382,101 @@ fn prepared_heap_replacements_keep_surviving_rows_and_the_declared_indexes(
     assert!(rows().is_empty());
     sql(&db, "INSERT INTO held_after VALUES (3,'last',4)");
     assert_eq!(rows()[0]["k"], Value::Int(3));
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn prepared_analysis_options_retain_committed_changes_and_distributions(
+    #[case] provider: Provider,
+) {
+    use super::relation_lock_support::sql;
+    use uqa_core::Value;
+
+    let directory = tempfile::tempdir().unwrap();
+    let db = provider.open_with_startup(&directory.path().join("prepared"), configured());
+    sql(
+        &db,
+        "CREATE TABLE sampled(v integer) WITH (autovacuum_enabled = false)",
+    );
+    sql(&db, "INSERT INTO sampled VALUES (1), (2)");
+    sql(&db, "ANALYZE sampled");
+    sql(&db, "INSERT INTO sampled VALUES (3)");
+    let maintenance = || {
+        db.measured_relation_size("public.sampled")
+            .unwrap()
+            .unwrap()
+    };
+    let original = maintenance();
+    assert!(original.dirty());
+    let check = || {
+        assert_eq!(maintenance(), original);
+        let stats = db.try_query_column_stats("public.sampled").unwrap();
+        assert_eq!(stats["v"].max_value, Some(Value::Int(2)));
+    };
+    check();
+    for outcome in ["ROLLBACK", "COMMIT"] {
+        sql(&db, "BEGIN");
+        sql(
+            &db,
+            "ALTER TABLE sampled SET (autovacuum_analyze_threshold = 7)",
+        );
+        sql(&db, "PREPARE TRANSACTION 'options'");
+        sql(&db, &format!("{outcome} PREPARED 'options'"));
+        check();
+        let result = sql(
+            &db,
+            "SELECT reloptions::text AS options FROM pg_class WHERE oid = 'sampled'::regclass",
+        );
+        let Value::Str(options) = &result.rows[0]["options"] else {
+            panic!("expected table options")
+        };
+        assert_eq!(
+            options.contains("autovacuum_analyze_threshold=7"),
+            outcome == "COMMIT"
+        );
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn prepared_writes_record_analysis_changes_only_on_commit(#[case] provider: Provider) {
+    use super::relation_lock_support::sql;
+    let directory = tempfile::tempdir().unwrap();
+    let db = provider.open_with_startup(&directory.path().join("prepared"), configured());
+    sql(
+        &db,
+        "CREATE TABLE sampled(v integer) WITH (autovacuum_enabled = false)",
+    );
+    sql(&db, "INSERT INTO sampled VALUES (1), (2)");
+    sql(&db, "ANALYZE sampled");
+    let maintenance = || {
+        db.measured_relation_size("public.sampled")
+            .unwrap()
+            .unwrap()
+    };
+    let original = maintenance();
+    assert!(!original.dirty());
+    for outcome in ["ROLLBACK", "COMMIT"] {
+        sql(&db, "BEGIN");
+        sql(&db, "SAVEPOINT pending");
+        sql(&db, "INSERT INTO sampled VALUES (4)");
+        sql(&db, "ROLLBACK TO pending");
+        sql(&db, "INSERT INTO sampled VALUES (3)");
+        sql(&db, "UPDATE sampled SET v = v + 1 WHERE v = 3");
+        sql(&db, "DELETE FROM sampled WHERE v = 1");
+        sql(&db, "PREPARE TRANSACTION 'write'");
+        sql(&db, &format!("{outcome} PREPARED 'write'"));
+        if outcome == "ROLLBACK" {
+            assert_eq!(maintenance(), original);
+        } else {
+            assert!(maintenance().dirty());
+            assert_eq!(serde_json::to_value(maintenance()).unwrap()["changes"], 3);
+        }
+    }
 }

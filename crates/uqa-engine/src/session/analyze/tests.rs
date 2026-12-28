@@ -715,13 +715,6 @@ fn column_statistics_targets_apply_to_inheritors_and_respect_only() {
         .remove(0)["identity"]
             .clone()
     };
-    let previous = default_identity();
-    db.sql(
-        "ALTER TABLE parent ALTER COLUMN b SET STATISTICS 2;
-            ALTER TABLE ONLY parent ALTER COLUMN b SET STATISTICS 0",
-        &[],
-    )
-    .unwrap();
     let targets = || {
         db.sql(
             "SELECT attrelid::regclass::text AS relation, attstattarget
@@ -735,6 +728,16 @@ fn column_statistics_targets_apply_to_inheritors_and_respect_only() {
         .map(|row| row["attstattarget"].clone())
         .collect::<Vec<_>>()
     };
+    db.sql("ALTER TABLE child ALTER COLUMN b SET STATISTICS 7", &[])
+        .unwrap();
+    assert_eq!(targets(), [Value::Int(7), Value::Null]);
+    let previous = default_identity();
+    db.sql(
+        "ALTER TABLE parent ALTER COLUMN b SET STATISTICS 2;
+            ALTER TABLE ONLY parent ALTER COLUMN b SET STATISTICS 0",
+        &[],
+    )
+    .unwrap();
     assert_eq!(targets(), [Value::Int(2), Value::Int(0)]);
     assert_eq!(default_identity(), previous);
     db.sql(

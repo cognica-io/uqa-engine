@@ -14,8 +14,29 @@ use crate::state::{BoundTableSecurity, TableContents, TableGeneration};
 use crate::statistics::MaintenanceState;
 use uqa_execution::catalog::definition_revision::TablePublicationKind;
 
+/// Statistics belong to the relation, including when a prepared definition
+/// reinstalls the same object under another name.
+pub(crate) struct TableStatistics {
+    pub columns: uqa_planner::ColumnStatistics,
+    pub loaded: bool,
+    pub dirty: bool,
+    pub maintenance: MaintenanceState,
+}
+
+impl Default for TableStatistics {
+    fn default() -> Self {
+        Self {
+            columns: uqa_planner::ColumnStatistics::default(),
+            loaded: true,
+            dirty: true,
+            maintenance: MaintenanceState::default(),
+        }
+    }
+}
+
 /// A fresh set of physical stores for a newly allocated or prepared declaration.
 pub(crate) struct NewTable {
+    pub statistics: TableStatistics,
     pub object_id: [u8; 16],
     pub generation: TableGeneration,
     pub security: BoundTableSecurity,
@@ -338,6 +359,7 @@ impl Engine {
             name,
             relation,
             NewTable {
+                statistics: TableStatistics::default(),
                 object_id: crate::new_table_object_id()?,
                 generation: TableGeneration::new(storage_generation),
                 security,
@@ -366,6 +388,7 @@ impl Engine {
         declaration: NewTable,
     ) -> StorageBackendResult<()> {
         let NewTable {
+            statistics,
             object_id,
             generation,
             security,
@@ -415,10 +438,10 @@ impl Engine {
             heap_retirements: uqa_storage::mvcc::HeapRetirements::default(),
             tuple_versions: self.storage.table_tuple_versions(persistence),
             maps_integer_keys,
-            statistics: uqa_planner::ColumnStatistics::default(),
-            statistics_loaded: true,
-            statistics_dirty: true,
-            maintenance: MaintenanceState::default(),
+            statistics: statistics.columns,
+            statistics_loaded: statistics.loaded,
+            statistics_dirty: statistics.dirty,
+            maintenance: statistics.maintenance,
         };
         let table = contents.into_state(None)?;
         if let crate::state::TableTupleVersions::Memory(versions) = &table.tuple_versions {
