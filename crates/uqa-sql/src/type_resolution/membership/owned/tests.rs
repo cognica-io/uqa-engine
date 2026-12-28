@@ -41,7 +41,7 @@ fn input(
     ImageDecoder::new(work, invoking, |mut reader| async move {
         let mut input = reader.input();
         let control = ProductionControl::new(&native, &original, input.cancellation);
-        rewrite_owned_from(source, &positions, &control, &mut input).await
+        rewrite_owned_from(source, &positions, None, &control, &mut input).await
     })
     .unwrap()
 }

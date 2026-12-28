@@ -117,6 +117,7 @@ fn copied_membership_constants_keep_input_cache_volatility() {
                 .retain_membership(
                     &expression,
                     super::super::membership::MembershipAnalysis {
+                        array_binding: None,
                         array_items: super::super::ownership::AnalysisVec::Ordinary(Vec::new()),
                         array_coercions: super::super::ownership::AnalysisVec::Ordinary(Vec::new()),
                         left_constants: super::super::ownership::AnalysisVec::Ordinary(vec![Some(

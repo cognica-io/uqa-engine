@@ -79,7 +79,7 @@ pub(super) struct ParameterTypes<'a, I = InputCatalogs<'a>> {
     input_constants: Option<InputConstants>,
     clause_inputs: collations::CollationInputs,
     inputs: I,
-    stored_literal_syntax: bool,
+    pub(super) stored_literal_syntax: bool,
     call_collations: Option<CallCollations>,
     /// Layout restoration supplies its own output. Ordinary plan preparation records layouts in the input selections.
     query_schemas: Option<&'a mut QuerySchemas>,

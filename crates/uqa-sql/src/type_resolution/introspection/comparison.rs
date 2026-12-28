@@ -20,12 +20,7 @@ impl Binder<'_, '_> {
         expression: &mut ScalarExpr,
         target: &ColumnType,
     ) -> Result<(), SQLError> {
-        if matches!(expression, ScalarExpr::Literal(Value::Str(_)))
-            && matches!(
-                base_type(target),
-                ColumnType::Text | ColumnType::Varchar(None)
-            )
-        {
+        if crate::type_resolution::keeps_text_operand(expression, target) {
             return Ok(());
         }
         self.common_cast(expression, target)
@@ -161,12 +156,17 @@ impl super::context::BinderContext<'_> {
             return Ok(Some(ComparisonOperands {
                 types: selection.types,
                 array_target: None,
-                binding: self.comparison_binding(
-                    binding,
-                    selection
-                        .declared
-                        .map(|(oid, _)| crate::ast::FunctionValueBinding::Operator(oid)),
-                )?,
+                binding: selection
+                    .declared
+                    .map(|(oid, _)| {
+                        crate::ast::FunctionBinding::comparison_with_control(
+                            binding.dispatch.expect("comparison operation"),
+                            binding.input_collation,
+                            crate::ast::FunctionValueBinding::Operator(oid),
+                            control,
+                        )
+                    })
+                    .transpose()?,
             }));
         }
         let [value, array, ScalarExpr::Literal(Value::Str(token))] = arguments else {
@@ -198,51 +198,23 @@ impl super::context::BinderContext<'_> {
         else {
             return Ok(None);
         };
+        let collation = match binding.input_collation {
+            Some(selected) => Some(selected),
+            None => self.comparison_collation(value, array, &selection.types)?,
+        };
+        let selected = selection.array_binding(
+            token,
+            binding.dispatch.expect("array comparison"),
+            collation,
+            control,
+        )?;
+        let array_target = selection.array_target(element, control)?;
         let types = selection.types;
-        let array_target = if element == Some(&types[1]) {
-            None
-        } else {
-            Some(ColumnType::array_with_control(
-                types[1].clone_with_control(control)?,
-                control,
-            )?)
-        };
-        let operation = if let Some((oid, _)) = selection.declared {
-            crate::ast::FunctionValueBinding::Operator(oid)
-        } else {
-            let op = crate::ast::ArrayOperator::select(
-                crate::type_resolution::BinaryOperatorInput::from_token(token),
-                [&types[0], &types[1]],
-                control,
-            )?;
-            crate::ast::FunctionValueBinding::ArrayOperator(op)
-        };
-        let binding = self.comparison_binding(binding, Some(operation))?;
         Ok(Some(ComparisonOperands {
             types,
             array_target,
-            binding,
+            binding: Some(selected),
         }))
-    }
-
-    fn comparison_binding(
-        &self,
-        binding: &crate::ast::FunctionBinding,
-        operation: Option<crate::ast::FunctionValueBinding>,
-    ) -> Result<Option<Produced<crate::ast::FunctionBinding>>, SQLError> {
-        use crate::ast::{FunctionBinding, FunctionValueBinding};
-        let control = &self.control;
-        Ok(if let Some(operation) = operation {
-            let dispatch = binding.dispatch.expect("comparison operation");
-            let (mut selected, memory) =
-                FunctionBinding::dispatched_with_control(dispatch, control)?.into_parts();
-            selected.input_collation = binding.input_collation;
-            let charge = control.reserve(size_of::<FunctionValueBinding>())?;
-            selected.value_binding = Some(Box::new(operation));
-            Some(control.finish(selected, control.combine(memory, charge))?)
-        } else {
-            None
-        })
     }
 }
 

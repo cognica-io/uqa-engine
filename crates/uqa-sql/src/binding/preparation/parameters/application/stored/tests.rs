@@ -67,6 +67,7 @@ fn input(
     constants.6.insert(id, None).unwrap();
     if selected {
         let mut membership = MembershipAnalysis {
+            array_binding: None,
             array_items: AnalysisVec::new(&control),
             array_coercions: AnalysisVec::new(&control),
             left_constants: AnalysisVec::new(&control),

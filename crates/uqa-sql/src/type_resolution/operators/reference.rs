@@ -18,6 +18,59 @@ pub(crate) struct OperatorSignature {
     pub declared: Option<(std::num::NonZeroU32, std::num::NonZeroU32)>,
 }
 
+impl OperatorSignature {
+    pub(crate) fn array_target(
+        &self,
+        element: Option<&ColumnType>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<Produced<ColumnType>>, SQLError> {
+        if element == Some(&self.types[1]) {
+            return Ok(None);
+        }
+        Ok(Some(ColumnType::array_with_control(
+            self.types[1].clone_with_control(control)?,
+            control,
+        )?))
+    }
+
+    pub(crate) fn array_binding(
+        &self,
+        token: &str,
+        dispatch: crate::ast::FunctionDispatch,
+        collation: Option<crate::catalog::collations::CollationSelection>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<crate::ast::FunctionBinding>, SQLError> {
+        use crate::ast::FunctionValueBinding;
+        let operation = if let Some((oid, _)) = self.declared {
+            FunctionValueBinding::Operator(oid)
+        } else {
+            FunctionValueBinding::ArrayOperator(crate::ast::ArrayOperator::select(
+                BinaryOperatorInput::from_token(token),
+                [&self.types[0], &self.types[1]],
+                control,
+            )?)
+        };
+        crate::ast::FunctionBinding::comparison_with_control(
+            dispatch, collation, operation, control,
+        )
+    }
+}
+
+impl crate::ast::FunctionBinding {
+    pub(crate) fn comparison_with_control(
+        dispatch: crate::ast::FunctionDispatch,
+        collation: Option<crate::catalog::collations::CollationSelection>,
+        operation: crate::ast::FunctionValueBinding,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Self>, SQLError> {
+        let (mut selected, memory) = Self::dispatched_with_control(dispatch, control)?.into_parts();
+        selected.input_collation = collation;
+        let charge = control.reserve(size_of_val(&operation))?;
+        selected.value_binding = Some(Box::new(operation));
+        Ok(control.finish(selected, control.combine(memory, charge))?)
+    }
+}
+
 #[derive(Clone, Copy)]
 pub enum BinaryOperatorInput<'a> {
     Intrinsic(BinaryOp),
@@ -185,6 +238,36 @@ impl<'a> BinaryOperatorInput<'a> {
         control: &ProductionControl<'_>,
     ) -> Result<Produced<[ColumnType; 3]>, SQLError> {
         Ok(self.signature(left, right, resolver, control)?.types)
+    }
+
+    /// Select the operator of a written array comparison before the array
+    /// literal or its elements acquire their declared operand types.
+    pub(crate) fn array_signature<'s>(
+        binding: Option<&crate::ast::FunctionBinding>,
+        args: &'s [crate::ScalarExpr],
+        left: Option<&ColumnType>,
+        array: Option<&ColumnType>,
+        resolver: Option<&dyn FunctionTypeResolver>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<(&'s str, OperatorSignature)>, SQLError> {
+        let element = array
+            .map(|ty| {
+                crate::type_resolution::array_element_type(ty).ok_or_else(|| SQLError::Routine {
+                    sqlstate: "42809".into(),
+                    message: "op ANY/ALL (array) requires array on right side".into(),
+                })
+            })
+            .transpose()?;
+        if binding.is_some_and(crate::ast::FunctionBinding::has_selected_operator) {
+            return Ok(None);
+        }
+        let Some(crate::ScalarExpr::Literal(uqa_core::Value::Str(token))) = args.get(2) else {
+            return Ok(None);
+        };
+        Ok(Some((
+            token,
+            Self::quantified(token, left, element, resolver, control)?,
+        )))
     }
 
     /// Select the scalar signature for an array comparison before inserting either operand cast.

@@ -346,13 +346,22 @@ impl BinderContext<'_> {
         right: &ScalarExpr,
         types: Option<&[ColumnType; 3]>,
     ) -> Result<BinaryOp, SQLError> {
-        use crate::catalog::collations::{expression::operand_derivation, CollationSelection};
         let Some(types) = types else { return Ok(op) };
-        if op.comparison().is_none()
-            || op.input_collation().is_some()
-            || !crate::schema::composites::type_is_collatable(&types[0])
-        {
+        if op.comparison().is_none() || op.input_collation().is_some() {
             return Ok(op);
+        }
+        Ok(op.with_input_collation(self.comparison_collation(left, right, types)?))
+    }
+
+    pub(super) fn comparison_collation(
+        &self,
+        left: &ScalarExpr,
+        right: &ScalarExpr,
+        types: &[ColumnType; 3],
+    ) -> Result<Option<crate::catalog::collations::CollationSelection>, SQLError> {
+        use crate::catalog::collations::{expression::operand_derivation, CollationSelection};
+        if !crate::schema::composites::type_is_collatable(&types[0]) {
+            return Ok(None);
         }
         let selection = (|| {
             let lhs =
@@ -362,7 +371,7 @@ impl BinderContext<'_> {
             let oid = u32::try_from(lhs.merge(rhs)?.oid()).expect("comparison collation identity");
             Ok(CollationSelection::from_oid(oid))
         })();
-        Ok(op.with_input_collation(self.semantic(selection)?.flatten()))
+        Ok(self.semantic(selection)?.flatten())
     }
 
     pub(super) fn operator_types(
