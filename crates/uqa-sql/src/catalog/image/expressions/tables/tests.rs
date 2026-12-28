@@ -46,6 +46,7 @@ fn literal() -> (ColumnDef, Vec<u8>, Vec<usize>) {
         collation_oid: Some(950),
         object_id: Some([11; 16]),
         attribute_number: Some(7),
+        statistics_target: Some(0),
         primary_key: true,
         not_null: true,
         not_null_explicit: true,
@@ -75,7 +76,7 @@ fn literal() -> (ColumnDef, Vec<u8>, Vec<usize>) {
         check: Some(Expr::Default),
         ..ColumnDef::nullable("v", ColumnType::Integer)
     };
-    let mut bytes = b"UQACOL02\x01\0\0\0\0\0\0\0".to_vec();
+    let mut bytes = b"UQACOL03\x01\0\0\0\0\0\0\0".to_vec();
     bytes.extend(1u64.to_le_bytes());
     let mut tags = vec![0];
     bytes.push(b'v');
@@ -88,6 +89,9 @@ fn literal() -> (ColumnDef, Vec<u8>, Vec<usize>) {
     tags.push(bytes.len());
     bytes.push(1);
     bytes.extend(7i16.to_le_bytes());
+    tags.push(bytes.len());
+    bytes.push(1);
+    bytes.extend(0i16.to_le_bytes());
     bytes.extend(0i16.to_le_bytes());
     let flags = [1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 0, 0, 0, 1, 1, 1, 0];
     tags.extend(bytes.len()..bytes.len() + flags.len());
@@ -230,6 +234,7 @@ fn native_column_images_preserve_declarations_and_optional_metadata() {
             column.missing_value = None;
             column.object_id = None;
             column.attribute_number = None;
+            column.statistics_target = None;
             column.not_null_identity = None;
             column.check_object_id = None;
         }
@@ -279,7 +284,7 @@ fn native_column_images_preserve_declarations_and_optional_metadata() {
         assert_eq!(memory.used(), 0);
     }
     let zero = MemoryBudget::new(0);
-    let bytes = b"UQACOL02\0\0\0\0\0\0\0\0";
+    let bytes = b"UQACOL03\0\0\0\0\0\0\0\0";
     assert!(read_columns_image(&mut bytes.as_slice(), &zero, &token)
         .unwrap()
         .is_empty());

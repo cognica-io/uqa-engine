@@ -934,7 +934,7 @@ impl Engine {
                 .map_err(|err| document_store_write_error(&err))?;
         }
         self.publish_prepared_document_text(&table_name, &t, doc_id, text_fields, false)?;
-        self.mark_row_write(&table_name, &t, super::DocumentCountChange::Unchanged)
+        self.mark_column_stats_dirty(&table_name, &t)
             .map_err(|err| SQLError::Internal(format!("invalidate column stats: {err}")))?;
         self.note_row_changed(&table_name, doc_id)?;
         self.publish_command_document(&table_name, doc_id, None)?;
@@ -1025,10 +1025,6 @@ impl Engine {
                 .delete(doc_id)
                 .map_err(|err| document_store_write_error(&err))
         })?;
-        if retirement.is_some() {
-            self.session
-                .record_heap_change(&self.statistics.cumulative, &t, HeapChange::Delete);
-        }
         self.persist_value_indexes_apply_write(&table_name, &t, doc_id, None, None)?;
         self.publish_value_index_change(&t, ordered)?;
         drop(store);
@@ -1058,8 +1054,10 @@ impl Engine {
         } else {
             super::DocumentCountChange::Unchanged
         };
-        self.mark_row_write(&table_name, &t, documents)
-            .map_err(|err| SQLError::Internal(format!("invalidate column stats: {err}")))?;
+        if retirement.is_some() {
+            self.record_heap_mutation(&table_name, &t, HeapChange::Delete)?;
+        }
+        self.publish_document_change(&t, documents);
         if existed {
             self.note_row_deleted(&table_name, doc_id)?;
         }

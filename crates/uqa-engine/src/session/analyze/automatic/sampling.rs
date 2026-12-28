@@ -19,7 +19,7 @@ pub(in crate::session::analyze) fn collect_sample<'source>(
     engine: &Engine,
     sources: impl IntoIterator<Item = StorageBackendResult<AnalyzeSource<'source>>>,
     columns: &[String],
-    column_types: &[Option<uqa_sql::ast::ColumnType>],
+    attributes: &super::super::AnalyzeAttributes,
     control: ProductionControl<'_>,
     command: &AnalyzeCommand<'_>,
     population: super::super::AnalyzePopulation<'_>,
@@ -32,7 +32,7 @@ pub(in crate::session::analyze) fn collect_sample<'source>(
     let inputs = collect_reservoir(
         &reservoir,
         columns,
-        column_types,
+        &attributes.types,
         workspace,
         &engine.runtime.cancellation,
         control,
@@ -44,7 +44,7 @@ pub(in crate::session::analyze) fn collect_sample<'source>(
     let statistics = Engine::compile_analyze_observations(
         &inputs,
         columns,
-        column_types,
+        attributes,
         Some(reservoir.population),
         control,
     )?;

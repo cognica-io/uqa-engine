@@ -58,6 +58,7 @@ syntax_struct!(observe crate::ast::ColumnDef {
     object_id,
     attribute_number,
     missing_value,
+    statistics_target,
     primary_key,
     not_null,
     not_null_explicit,

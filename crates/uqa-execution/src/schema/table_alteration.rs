@@ -578,6 +578,16 @@ fn run_alter_table_action<S: Clone + 'static>(
                 })?;
             }
         }
+        AlterTableAction::SetStatistics { name, target } => {
+            if let Some(warning) = crate::schema::columns::alteration::set_statistics(
+                &context.columns,
+                &stmt.table,
+                &name,
+                target,
+            )? {
+                context.constraints.notices.push(warning);
+            }
+        }
         AlterTableAction::SetDefault { name, default } => {
             crate::schema::columns::alteration::set_default(
                 &context.columns,

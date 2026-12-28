@@ -78,7 +78,10 @@ impl Engine {
                     let columns = Self::compile_analyze_observations(
                         &observed,
                         &keys,
-                        &types,
+                        &super::AnalyzeAttributes {
+                            types,
+                            targets: Vec::new(),
+                        },
                         Some(rows),
                         control,
                     )

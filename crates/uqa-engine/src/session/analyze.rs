@@ -21,7 +21,7 @@ use extended::AnalyzePopulation;
 use indexes::LocalIndexes;
 use progress::AnalyzeCommand;
 use uqa_core::memory::{ProductionControl, ProductionVec};
-use uqa_execution::cumulative::relations::{MaintenanceAction, MaintenanceReport};
+use uqa_execution::cumulative::relations::{HeapChange, MaintenanceAction, MaintenanceReport};
 use uqa_execution::maintenance::analyze::values::{collect_relations, AnalyzeSource};
 use uqa_execution::{
     catalog::statistics::{analyze::ExtendedAnalysis, StatisticsPublication},
@@ -104,6 +104,30 @@ pub(crate) enum StatisticsRefresh {
     Maintained,
 }
 
+struct AnalyzeAttributes {
+    types: Vec<Option<uqa_sql::ast::ColumnType>>,
+    targets: Vec<Option<std::num::NonZeroU16>>,
+}
+
+impl AnalyzeAttributes {
+    fn for_table(table: &TableState, columns: &[String]) -> Self {
+        let available = table.columns.snapshot();
+        let (types, targets) = columns
+            .iter()
+            .map(|name| {
+                let definition = available.iter().find(|column| &column.name == name);
+                let ty = definition.map(|column| column.ty.clone());
+                let target = definition
+                    .and_then(|column| column.statistics_target)
+                    .and_then(|value| u16::try_from(value).ok())
+                    .and_then(std::num::NonZeroU16::new);
+                (ty, target)
+            })
+            .unzip();
+        Self { types, targets }
+    }
+}
+
 impl Engine {
     /// Refresh per-column statistics for one table, or every table when
     /// `table` is `None`. The analysis scans each document and collects per-
@@ -166,31 +190,45 @@ impl Engine {
         Ok(())
     }
 
-    /// Record a change whose effect on the stored documents its caller does not know, such as a schema rewrite or a truncation.
+    /// A descriptor rewrite or truncation invalidates cached estimates without producing a row modification for automatic analysis.
     pub(crate) fn mark_column_stats_dirty(
         &self,
         canonical_table_name: &str,
         table: &Arc<TableState>,
     ) -> StorageBackendResult<()> {
-        self.record_table_change(canonical_table_name, table, 1, None)
+        self.record_table_change(canonical_table_name, table, None)?;
+        self.note_table_data_changed();
+        Ok(())
     }
 
-    /// Record one row write, which changes the stored documents of its own table alone and by a known amount.
-    pub(crate) fn mark_row_write(
+    /// Use the heap operation for both cumulative and automatic statistics. A new primary key can move an updated row to a different document in the same heap.
+    pub(crate) fn record_heap_mutation(
         &self,
-        canonical_table_name: &str,
+        table_name: &str,
         table: &Arc<TableState>,
+        change: HeapChange,
+    ) -> Result<(), uqa_sql::SQLError> {
+        self.session
+            .record_heap_change(&self.statistics.cumulative, table, change);
+        self.record_table_change(table_name, table, Some(change))
+            .map_err(|err| uqa_sql::SQLError::Internal(format!("invalidate column stats: {err}")))
+    }
+
+    /// Apply physical count changes when the corresponding document becomes visible.
+    pub(crate) fn publish_document_change(
+        &self,
+        table: &TableState,
         documents: crate::table_storage::DocumentCountChange,
-    ) -> StorageBackendResult<()> {
-        self.record_table_change(canonical_table_name, table, 1, Some(documents))
+    ) {
+        table.apply_document_count_change(documents);
+        self.note_table_data_changed();
     }
 
     fn record_table_change(
         &self,
         canonical_table_name: &str,
         table: &Arc<TableState>,
-        count: u64,
-        documents: Option<crate::table_storage::DocumentCountChange>,
+        mutation: Option<HeapChange>,
     ) -> StorageBackendResult<()> {
         let ancestors = self
             .hierarchy_ancestor_tables(canonical_table_name)
@@ -206,18 +244,16 @@ impl Engine {
                     ))
                 })?
             };
-            // Estimates remain useful while a replacement is pending. Track
-            // changes transactionally instead of deleting durable statistics.
-            self.record_statistics_change(&name, &state, count)?;
-            match documents {
-                Some(change) if written => state.apply_document_count_change(change),
-                // An ancestor stores its own documents, which a row write below it leaves alone.
-                Some(_) => {}
-                None => state.discard_document_count(),
-            }
+            let modified_rows = match mutation {
+                Some(HeapChange::Insert | HeapChange::Update(_) | HeapChange::Delete) => 1,
+                Some(HeapChange::Create | HeapChange::Drop | HeapChange::Truncate) | None => {
+                    state.discard_document_count();
+                    0
+                }
+            };
+            self.record_statistics_change(&state, modified_rows)?;
             *state.column_stats_dirty.write() = true;
         }
-        self.note_table_data_changed();
         Ok(())
     }
 
@@ -254,9 +290,10 @@ impl Engine {
             retained.cancellation(),
             &self.runtime.cancellation,
         );
+        let declared = t.columns.snapshot();
         let columns = uqa_sql::maintenance::select_analyze_columns(
             canonical_table_name,
-            &t.columns.snapshot(),
+            &declared,
             requested_columns,
             control,
         )
@@ -264,12 +301,12 @@ impl Engine {
         let all_members = self
             .hierarchy_scan_tables(canonical_table_name, true)
             .map_err(|error| StorageBackendError::Other(error.to_string()))?;
-        let sampled_generations =
-            if persist && t.persistence != uqa_sql::ast::RelationPersistence::Temporary {
-                self.sampled_data_generations(canonical_table_name, true)?
-            } else {
-                None
-            };
+        let durable = persist && t.persistence != uqa_sql::ast::RelationPersistence::Temporary;
+        let sampled_generations = if durable {
+            self.sampled_data_generations(canonical_table_name, true)?
+        } else {
+            None
+        };
         // Read before the sample, which reads at this sequence or a later one.
         let sampled_at = self.statistics_sample_sequence();
         let AnalyzedTable {
@@ -293,7 +330,11 @@ impl Engine {
         if let Some(command) = &command {
             command.phase(Phase::Finalize);
         }
-        let stats_out = if requested_columns.is_some() {
+        let stats_out = if requested_columns.is_some()
+            || declared
+                .iter()
+                .any(|column| column.statistics_target == Some(0))
+        {
             t.column_stats
                 .read()
                 .with_replacements(&stats_out, control)
@@ -302,10 +343,7 @@ impl Engine {
         } else {
             stats_out
         };
-        let catalog =
-            self.storage.catalog.as_deref().filter(|_| {
-                persist && t.persistence != uqa_sql::ast::RelationPersistence::Temporary
-            });
+        let catalog = self.storage.catalog.as_deref().filter(|_| durable);
         let mut maintenance = if let Some(catalog) = catalog {
             Self::persist_column_stats_rows(
                 catalog,
@@ -339,29 +377,10 @@ impl Engine {
         *t.column_stats_loaded.write() = true;
         *t.column_stats_dirty.write() = false;
         *t.statistics_maintenance.write() = maintenance;
-        self.clear_pending_statistics_changes(canonical_table_name, t.object_id());
-        self.retain_statistics_sample(canonical_table_name, t.object_id(), sampled_generations);
+        self.clear_pending_statistics_changes(t.object_id());
+        self.retain_statistics_sample(t.object_id(), sampled_generations);
         self.publish_maintenance_report(t, report);
         Ok(())
-    }
-
-    fn resolve_column_types(
-        table: Option<&Arc<TableState>>,
-        columns: &[String],
-    ) -> Vec<Option<uqa_sql::ast::ColumnType>> {
-        let Some(table) = table else {
-            return vec![None; columns.len()];
-        };
-        let available = table.columns.snapshot();
-        columns
-            .iter()
-            .map(|name| {
-                available
-                    .iter()
-                    .find(|column| &column.name == name)
-                    .map(|column| column.ty.clone())
-            })
-            .collect()
     }
 
     fn collect_table_analyze_statistics(
@@ -383,7 +402,7 @@ impl Engine {
                 ExtendedAnalysis::new(table.relation_oids().relation, self.statistics_objects())
             })
             .filter(ExtendedAnalysis::has_targets);
-        let column_types = Self::resolve_column_types(Some(&table), columns);
+        let attributes = AnalyzeAttributes::for_table(&table, columns);
         let previous = table.column_stats.read().clone();
         let partitioned = table.hierarchy.read().partition_spec.is_some();
         let inherited = partitioned || all_members.len() > 1;
@@ -407,7 +426,7 @@ impl Engine {
             Some(self.collect_members_analyze_statistics(
                 std::slice::from_ref(&table),
                 columns,
-                &column_types,
+                &attributes,
                 control,
                 scan,
                 AnalyzePopulation {
@@ -434,7 +453,7 @@ impl Engine {
             Some(self.collect_members_analyze_statistics(
                 &sources,
                 columns,
-                &column_types,
+                &attributes,
                 control,
                 scan,
                 AnalyzePopulation {
@@ -503,7 +522,7 @@ impl Engine {
         &self,
         members: &[Arc<TableState>],
         columns: &[String],
-        column_types: &[Option<uqa_sql::ast::ColumnType>],
+        attributes: &AnalyzeAttributes,
         control: ProductionControl<'_>,
         scan: AnalyzeScan<'_>,
         population: AnalyzePopulation<'_>,
@@ -540,13 +559,7 @@ impl Engine {
         });
         if let AnalyzeScan::Automatic(command) = scan {
             return automatic::collect_sample(
-                self,
-                sources,
-                columns,
-                column_types,
-                control,
-                command,
-                population,
+                self, sources, columns, attributes, control, command, population,
             );
         }
         let workspace = self
@@ -555,7 +568,7 @@ impl Engine {
         let inputs = collect_relations(
             sources,
             columns,
-            column_types,
+            &attributes.types,
             workspace,
             &self.runtime.cancellation,
             control,
@@ -566,7 +579,7 @@ impl Engine {
             command.phase(Phase::ComputeStatistics);
         }
         let stats =
-            Self::compile_analyze_observations(&inputs, columns, column_types, None, control)?;
+            Self::compile_analyze_observations(&inputs, columns, attributes, None, control)?;
         let rows = inputs.row_count;
         let sample = AnalyzeSample::All(&snapshots);
         let stats = if let Some(indexes) = population.indexes {
@@ -583,7 +596,7 @@ impl Engine {
     fn compile_analyze_observations(
         inputs: &uqa_execution::maintenance::analyze::values::AnalyzeObservations,
         columns: &[String],
-        column_types: &[Option<uqa_sql::ast::ColumnType>],
+        attributes: &AnalyzeAttributes,
         estimated_population: Option<u64>,
         control: ProductionControl<'_>,
     ) -> StorageBackendResult<ColumnStatistics> {
@@ -592,12 +605,13 @@ impl Engine {
             .zip(&inputs.counts)
             .enumerate()
             .map(|(idx, (name, count))| {
-                let ty = column_types.get(idx).and_then(Option::as_ref);
+                let ty = attributes.types.get(idx).and_then(Option::as_ref);
                 let fixed_width = ty.and_then(uqa_sql::catalog::pg_fixed_type_width);
                 let ordered = ty.is_none_or(uqa_sql::catalog::pg_type_supports_scalar_histogram);
                 (
                     name.as_str(),
                     uqa_planner::cardinality::analyze::ColumnObservationCounts {
+                        target: attributes.targets.get(idx).copied().flatten(),
                         nulls: count.nulls,
                         omitted: count.omitted,
                         comparable: count.comparable,

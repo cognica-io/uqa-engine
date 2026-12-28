@@ -10,6 +10,10 @@ use super::*;
 fn alteration_lock_modes_follow_postgresql_action_requirements() {
     for (sql, expected) in [
         (
+            "ALTER TABLE t ALTER COLUMN v SET STATISTICS 0",
+            TableLockMode::ShareUpdateExclusive,
+        ),
+        (
             "ALTER TABLE t DISABLE TRIGGER USER",
             TableLockMode::ShareRowExclusive,
         ),

@@ -129,20 +129,69 @@ fn sampling_publishes_while_concurrent_writes_remain_pending(#[values(0, 1, 2)] 
     assert_analysis_counters(&writer, 1, 1);
 }
 
+fn committed_changes(engine: &Engine, name: &str) -> Option<u64> {
+    let json = engine
+        .storage
+        .catalog
+        .as_deref()
+        .unwrap()
+        .get_metadata(&MaintenanceState::key(name))
+        .unwrap()?;
+    Some(
+        serde_json::from_str::<serde_json::Value>(&json).unwrap()["changes"]
+            .as_u64()
+            .unwrap(),
+    )
+}
+
+#[rstest::rstest]
+fn automatic_analysis_counts_row_writes_across_definition_changes(
+    #[values(0, 1, 2)] provider: usize,
+) {
+    let (_directory, writer, worker) = sessions_for(provider);
+    writer
+        .sql("INSERT INTO t SELECT g FROM generate_series(2,10) g", &[])
+        .unwrap();
+    writer
+        .sql("ANALYZE t; UPDATE t SET id=-id WHERE id<=4", &[])
+        .unwrap();
+    assert_eq!(committed_changes(&writer, "public.t"), Some(4));
+    writer
+        .sql(
+            "ALTER TABLE t ALTER COLUMN id SET DEFAULT 0;
+                ALTER TABLE t ALTER COLUMN id SET STATISTICS 7;
+                ALTER TABLE t RENAME COLUMN id TO n;
+                ALTER TABLE t ADD CONSTRAINT nonzero CHECK(n<>0)",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(committed_changes(&writer, "public.t"), Some(4));
+    writer
+        .sql(
+            "BEGIN; UPDATE t SET n=11 WHERE n=5;
+                SAVEPOINT before_move; ALTER TABLE t RENAME TO discarded;
+                INSERT INTO discarded VALUES(12); ROLLBACK TO before_move;
+                ALTER TABLE t RENAME TO moved;
+                INSERT INTO moved VALUES (13); COMMIT",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(committed_changes(&writer, "public.discarded"), None);
+    assert_eq!(committed_changes(&writer, "public.t"), None);
+    assert_eq!(committed_changes(&writer, "public.moved"), Some(6));
+    assert!(!worker.run_automatic_analyze("public.moved").unwrap());
+    writer
+        .sql("CREATE TABLE t(id int); INSERT INTO t VALUES(1)", &[])
+        .unwrap();
+    assert_eq!(committed_changes(&writer, "public.t"), Some(1));
+    writer.sql("DROP TABLE moved", &[]).unwrap();
+    assert_eq!(committed_changes(&writer, "public.moved"), None);
+}
+
 #[rstest::rstest]
 fn sampled_statistics_preserve_concurrent_committed_changes(#[values(0, 1, 2)] provider: usize) {
     let (_directory, writer, worker) = sessions_for(provider);
-    let changes = |engine: &Engine| {
-        let json = engine
-            .storage
-            .catalog
-            .as_deref()
-            .unwrap()
-            .get_metadata(&MaintenanceState::key("public.t"))
-            .unwrap()
-            .unwrap();
-        serde_json::from_str::<serde_json::Value>(&json).unwrap()["changes"].clone()
-    };
+    let changes = |engine: &Engine| committed_changes(engine, "public.t").unwrap();
     assert!(worker.run_automatic_analyze("public.t").unwrap());
     // Sixty changes make an analysis of one row due, and their statement records them.
     writer

@@ -29,11 +29,26 @@ type SampledDataGenerations = Arc<[(String, Option<u64>)]>;
 
 #[derive(Clone, Default)]
 pub(crate) struct StatisticsChange {
-    object_id: [u8; 16],
-    count: u64,
+    /// A descriptor or heap rewrite invalidates the old sample with zero modified rows. No pending update leaves the published sample intact.
+    modified_rows: Option<u64>,
     reset: bool,
     /// Data generations observed before the sample entered its publication transaction.
     sampled_generations: Option<SampledDataGenerations>,
+}
+
+impl StatisticsChange {
+    fn record(&mut self, rows: u64) {
+        self.modified_rows = Some(self.modified_rows.unwrap_or_default().saturating_add(rows));
+    }
+
+    /// A generation change is evidence of an uncounted write only when there is no delta after the sample. The same transaction's writes change the data generation too.
+    fn sample_without_writes(&self) -> Option<&SampledDataGenerations> {
+        if self.modified_rows.is_none() {
+            self.sampled_generations.as_ref()
+        } else {
+            None
+        }
+    }
 }
 
 impl uqa_core::memory::ObserveAllocations for StatisticsChange {
@@ -45,7 +60,8 @@ impl uqa_core::memory::ObserveAllocations for StatisticsChange {
     }
 }
 
-pub(crate) type StatisticsChanges = BTreeMap<String, StatisticsChange>;
+/// A relation may be renamed and its old name reused before a statement or savepoint commits.
+pub(crate) type StatisticsChanges = BTreeMap<[u8; 16], StatisticsChange>;
 
 /// Process-local health of the database's automatic statistics worker.
 /// A failed refresh retains its durable pending state and is retried.
@@ -163,9 +179,8 @@ impl Engine {
 
     pub(crate) fn record_statistics_change(
         &self,
-        name: &str,
         table: &TableState,
-        count: u64,
+        modified_rows: u64,
     ) -> StorageBackendResult<()> {
         if self.storage.catalog.is_none()
             || table.persistence == uqa_sql::ast::RelationPersistence::Temporary
@@ -178,33 +193,26 @@ impl Engine {
                 .map(|stats| stats.row_count);
             return table.statistics_maintenance.write().record_changes(
                 table.object_id(),
-                count,
+                modified_rows,
                 previous_rows,
                 now_ms(),
             );
         }
         let mut stack = self.session.transactions.lock();
         if let Some(frame) = stack.last_mut() {
-            let change = frame.statistics_changes.entry(name.to_owned()).or_default();
-            if change.object_id != table.object_id() {
-                *change = StatisticsChange {
-                    object_id: table.object_id(),
-                    count: 0,
-                    reset: false,
-                    sampled_generations: None,
-                };
-            }
-            change.count = change.count.saturating_add(count);
+            let change = frame
+                .statistics_changes
+                .entry(table.object_id())
+                .or_default();
+            change.record(modified_rows);
             return Ok(());
         }
         drop(stack);
         let changes = BTreeMap::from([(
-            name.to_owned(),
+            table.object_id(),
             StatisticsChange {
-                object_id: table.object_id(),
-                count,
-                reset: false,
-                sampled_generations: None,
+                modified_rows: Some(modified_rows),
+                ..StatisticsChange::default()
             },
         )]);
         if self.persist_statistics_changes(&changes)? {
@@ -219,6 +227,9 @@ impl Engine {
         &self,
         changes: &StatisticsChanges,
     ) -> StorageBackendResult<bool> {
+        if changes.is_empty() {
+            return Ok(false);
+        }
         let mut schedule = false;
         let Some(catalog) = self.storage.catalog.as_deref() else {
             return Ok(false);
@@ -226,46 +237,46 @@ impl Engine {
         let now = now_ms();
         let revisions = if changes
             .values()
-            .any(|change| change.sampled_generations.is_some())
+            .any(|change| change.sample_without_writes().is_some())
         {
             catalog.cache_revisions()?
         } else {
             None
         };
         let tables = self.storage.tables.read();
-        for (name, change) in changes {
-            if change.count == 0 && change.sampled_generations.is_none() {
-                continue;
-            }
-            // DROP/recreate and rename cannot attach the old relation's
-            // pending maintenance to a different durable object.
-            let Some(table) = tables.iter().find_map(|(relation, table)| {
-                (relation.qualified_name() == *name && table.object_id() == change.object_id)
-                    .then_some(table)
-            }) else {
+        // Resolve the durable key from the final catalog, after all renames, drops and savepoints.
+        for (relation, table) in tables.iter() {
+            let object_id = table.object_id();
+            let Some(change) = changes.get(&object_id) else {
                 continue;
             };
-            let mut state = MaintenanceState::load_for(catalog, name, change.object_id)?;
-            if let Some(sampled) = &change.sampled_generations {
+            let name = &relation.qualified_name();
+            let Some(modified_rows) = change.modified_rows else {
+                let Some(sampled) = &change.sampled_generations else {
+                    continue;
+                };
                 let stale_sample = revisions.as_ref().is_none_or(|current| {
                     sampled.iter().any(|(member, generation)| {
                         current.table_data.get(member).copied() != *generation
                     })
                 });
-                if stale_sample && !state.dirty() {
-                    state.record_changes(change.object_id, 1, None, now)?;
+                if !stale_sample {
+                    continue;
+                }
+                let mut state = MaintenanceState::load_for(catalog, name, object_id)?;
+                if !state.dirty() {
+                    state.record_changes(object_id, 1, None, now)?;
                     state.save(catalog, name)?;
                     *table.column_stats_dirty.write() = true;
                     schedule = true;
                 }
-                if change.count == 0 {
-                    continue;
-                }
-            }
-            schedule |= !state.defers(change.count, now);
+                continue;
+            };
+            let mut state = MaintenanceState::load_for(catalog, name, object_id)?;
+            schedule |= modified_rows != 0 && !state.defers(modified_rows, now);
             state.record_changes(
-                change.object_id,
-                change.count,
+                object_id,
+                modified_rows,
                 table
                     .column_stats
                     .read()
@@ -294,15 +305,17 @@ impl Engine {
         into: &mut StatisticsChanges,
         changes: StatisticsChanges,
     ) {
-        for (name, change) in changes {
-            let previous = into.entry(name).or_default();
-            if previous.object_id == change.object_id && !change.reset {
-                previous.count = previous.count.saturating_add(change.count);
+        for (object, change) in changes {
+            let previous = into.entry(object).or_default();
+            if change.reset {
+                *previous = change;
+            } else {
+                if let Some(rows) = change.modified_rows {
+                    previous.record(rows);
+                }
                 if change.sampled_generations.is_some() {
                     previous.sampled_generations = change.sampled_generations;
                 }
-            } else {
-                *previous = change;
             }
         }
     }
@@ -310,7 +323,6 @@ impl Engine {
     /// Keep a sample's observation in the same transaction/savepoint state as its staged statistics. Final commit rechecks it under writer preparation, rather than relying on the earlier publication decision.
     pub(crate) fn retain_statistics_sample(
         &self,
-        name: &str,
         object_id: [u8; 16],
         generations: Option<Vec<(String, Option<u64>)>>,
     ) {
@@ -321,24 +333,17 @@ impl Engine {
         let frame = stack
             .last_mut()
             .expect("statistics publication owns a transaction");
-        let change = frame.statistics_changes.entry(name.to_owned()).or_default();
-        if change.object_id != object_id {
-            *change = StatisticsChange {
-                object_id,
-                ..StatisticsChange::default()
-            };
-        }
+        let change = frame.statistics_changes.entry(object_id).or_default();
         change.sampled_generations = Some(generations.into());
     }
 
-    pub(crate) fn clear_pending_statistics_changes(&self, name: &str, object_id: [u8; 16]) {
+    pub(crate) fn clear_pending_statistics_changes(&self, object_id: [u8; 16]) {
         if let Some(frame) = self.session.transactions.lock().last_mut() {
             // A child analysis covers its parent's pending changes only if the child commits. Preserve the parent entry across a child rollback.
             frame.statistics_changes.insert(
-                name.to_owned(),
+                object_id,
                 StatisticsChange {
-                    object_id,
-                    count: 0,
+                    modified_rows: None,
                     reset: true,
                     sampled_generations: None,
                 },

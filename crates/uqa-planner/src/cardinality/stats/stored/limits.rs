@@ -14,8 +14,11 @@ use uqa_core::{memory::ProductionControl, Value, ValueRetentionError, ValueSeria
 /// ordered and most-common-value statistics, not copied into the catalog.
 pub const TEXT_BYTES: usize = 1_024;
 pub const ENCODED_VALUE_BYTES: usize = 8_192;
-pub const HISTOGRAM_VALUES: usize = 101;
 pub const MCV_VALUES: usize = 100;
+pub const HISTOGRAM_VALUES: usize = MCV_VALUES + 1;
+/// Distributions already published can use any valid per-column target, independent of the reader's default.
+pub const MAX_MCV_VALUES: usize = uqa_sql::schema::statistics::MAX_TARGET as usize;
+pub const MAX_HISTOGRAM_VALUES: usize = MAX_MCV_VALUES + 1;
 pub const FORMAT_VERSION: u32 = 1;
 
 struct LimitedWriter(usize);

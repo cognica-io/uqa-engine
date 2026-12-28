@@ -229,7 +229,11 @@ fn pg_attribute_row_with_storage(
         ("attrelid", int_value(relid)),
         ("attname", str_value(col.name.clone())),
         ("atttypid", int_value(physical.oid)),
-        ("attstattarget", Value::Null),
+        (
+            "attstattarget",
+            col.statistics_target
+                .map_or(Value::Null, |target| int_value(i64::from(target))),
+        ),
         ("attlen", int_value(physical.len)),
         ("attnum", int_value(attnum)),
         ("attndims", int_value(i64::from(col.array_dimensions))),

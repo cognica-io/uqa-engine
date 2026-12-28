@@ -454,10 +454,6 @@ impl Engine {
         self.with_heap_retirement(&t, retirement, || {
             self.put_document_version(&t, store.as_mut(), doc_id, stored, unused)
         })?;
-        if let Some(change) = change {
-            self.session
-                .record_heap_change(&self.statistics.cumulative, &t, change);
-        }
         if let Some(new) = persistent_indexed.as_ref() {
             self.persist_value_indexes_apply_write(&table_name, &t, doc_id, Some(new), unused)?;
         }
@@ -468,8 +464,10 @@ impl Engine {
         } else {
             crate::table_storage::DocumentCountChange::Added
         };
-        self.mark_row_write(&table_name, &t, documents)
-            .map_err(|err| SQLError::Internal(format!("invalidate column stats: {err}")))?;
+        if let Some(change) = change {
+            self.record_heap_mutation(&table_name, &t, change)?;
+        }
+        self.publish_document_change(&t, documents);
         if existed {
             self.note_row_changed(&table_name, doc_id)?;
         } else {

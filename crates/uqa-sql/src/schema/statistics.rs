@@ -28,6 +28,10 @@ use crate::{
 pub const MAX_DIMENSIONS: usize = 8;
 pub const MAX_TARGET: i16 = 10_000;
 
+pub(crate) fn valid_target(target: i16) -> bool {
+    (0..=MAX_TARGET).contains(&target)
+}
+
 pub fn target(value: Option<i32>) -> Result<(Option<i16>, Option<SQLNotice>), SQLError> {
     let Some(value) = value.filter(|&n| n != -1) else {
         return Ok((None, None));
@@ -39,7 +43,7 @@ pub fn target(value: Option<i32>) -> Result<(Option<i16>, Option<SQLNotice>), SQ
         ));
     }
     Ok(match i16::try_from(value) {
-        Ok(n) if n <= MAX_TARGET => (Some(n), None),
+        Ok(n) if valid_target(n) => (Some(n), None),
         _ => (
             Some(MAX_TARGET),
             Some(

@@ -7,6 +7,22 @@
 use super::*;
 
 #[test]
+fn a_heap_rewrite_invalidates_the_sample_without_advancing_the_row_threshold() {
+    let object = [7; 16];
+    let mut state = StatisticsMaintenance::default();
+    state.analyzed(object, 20000, 1, None).unwrap();
+    state.record_changes(object, 0, None, 100).unwrap();
+    let mut loaded: StatisticsMaintenance =
+        serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap();
+    assert!(loaded.invalidates_existing_statistics());
+    assert_eq!(loaded.changes, 0);
+    assert_eq!(loaded.dirty_since_ms, 0);
+    assert!(!loaded.due(false, u64::MAX, 1));
+    loaded.analyzed(object, 0, 1, None).unwrap();
+    assert!(!loaded.invalidates_existing_statistics());
+}
+
+#[test]
 fn captured_statistics_maintenance_keeps_all_inline_state_without_payload_allocation() {
     let source = StatisticsMaintenance {
         object_id: Some([7; 16]),

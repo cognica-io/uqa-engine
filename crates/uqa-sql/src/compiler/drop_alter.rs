@@ -744,6 +744,10 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                 if_exists: cmd.missing_ok,
                 cascade: matches!(cmd.behavior(), DropBehavior::DropCascade),
             },
+            AlterTableType::AtSetStatistics => AlterTableAction::SetStatistics {
+                name: cmd.name.clone(),
+                target: super::statistics::target_value(cmd.def.as_deref())?,
+            },
             AlterTableType::AtColumnDefault => {
                 if let Some(default) = cmd.def.as_deref() {
                     AlterTableAction::SetDefault {

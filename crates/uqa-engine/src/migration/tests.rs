@@ -136,6 +136,7 @@ fn python_array_types_preserve_elements_and_dimensions() {
         attribute_number: None,
         array_dimensions: 0,
         missing_value: None,
+        statistics_target: None,
         primary_key: false,
         not_null: false,
         not_null_explicit: false,

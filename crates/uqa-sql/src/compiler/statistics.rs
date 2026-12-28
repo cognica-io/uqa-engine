@@ -65,16 +65,16 @@ pub(super) fn create(stmt: &CreateStatsStmt) -> Result<StatisticsStmt> {
     })
 }
 
+pub(super) fn target_value(node: Option<&Node>) -> Result<Option<i32>> {
+    match node.and_then(|node| node.node.as_ref()) {
+        None => Ok(None),
+        Some(NodeEnum::Integer(int)) => Ok(Some(int.ival)),
+        _ => Err(malformed()),
+    }
+}
+
 pub(super) fn target(stmt: &AlterStatsStmt) -> Result<StatisticsStmt> {
-    let target = match stmt
-        .stxstattarget
-        .as_deref()
-        .and_then(|node| node.node.as_ref())
-    {
-        None => None,
-        Some(NodeEnum::Integer(int)) => Some(int.ival),
-        _ => return Err(malformed()),
-    };
+    let target = target_value(stmt.stxstattarget.as_deref())?;
     Ok(StatisticsStmt::Alter {
         name: extract_strings(&stmt.defnames)?,
         action: AlterStatisticsAction::SetTarget(target),

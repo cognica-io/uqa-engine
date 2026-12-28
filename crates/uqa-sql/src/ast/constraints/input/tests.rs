@@ -41,7 +41,7 @@ pub(super) fn complete() -> serde_json::Value {
         "name": "한글_column",
         "ty": {"Domain":{"schema":"s","name":"d","oid":40000,"array_oid":40001,"base":{"Array":"Text"}}},
         "collation_oid":100,"object_id":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
-        "attribute_number":3,"missing_value":[1,"original",null],
+        "attribute_number":3,"missing_value":[1,"original",null],"statistics_target":0,
         "primary_key":true,"not_null":true,"not_null_explicit":true,"not_null_name":"nn",
         "not_null_identity":{"object_id":[1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"oid":40002},
         "not_null_validated":false,"not_null_no_inherit":true,"not_null_is_local":false,

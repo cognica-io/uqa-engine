@@ -139,9 +139,12 @@ impl StatisticsMaintenance {
     }
 
     pub fn invalidates_existing_statistics(&self) -> bool {
-        // Initial imported statistics predate this maintenance protocol.
-        // A new write adopts that baseline before marking it stale.
-        self.dirty() && self.analyzed_rows.is_some()
+        // A heap or descriptor rewrite can retire an estimate without modifying a row. Older samples with no generation still use their modification count.
+        self.analyzed_rows.is_some()
+            && (self.dirty()
+                || self
+                    .analysis_generation
+                    .is_some_and(|sample| sample != self.generation))
     }
 
     /// Whether statistics need collection at the given observation time.
@@ -255,11 +258,14 @@ impl StatisticsMaintenance {
         now: u64,
     ) -> StorageBackendResult<()> {
         self.object_id = Some(object_id);
-        self.advance_generation()?;
         if self.analyzed_rows.is_none() {
             self.analyzed_rows = previous_rows;
         }
-        if !self.dirty() {
+        if self.analyzed_rows.is_some() {
+            self.analysis_generation.get_or_insert(self.generation);
+        }
+        self.advance_generation()?;
+        if count != 0 && !self.dirty() {
             self.dirty_since_ms = now;
         }
         self.changes = self.changes.checked_add(count).ok_or_else(|| {

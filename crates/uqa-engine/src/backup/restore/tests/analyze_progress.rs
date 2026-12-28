@@ -184,16 +184,23 @@ fn restore_partial_index_statistics(#[case] provider: Provider) {
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
 fn restored_statistics_wait_for_change_threshold(#[case] provider: Provider) {
-    let (initial, changed) = compare_full_and_incremental_restores(
+    use super::providers::{compare_live_and_restored, Observation};
+
+    let (initial, changed) = compare_live_and_restored(
         provider,
-        |db| {
+        |path| {
+            let db = provider.open(path);
             db.sql(
                 "CREATE TABLE docs(id integer PRIMARY KEY, body text, touched integer);
                 INSERT INTO docs SELECT i, repeat('x', 32000), 0 FROM generate_series(1,4) AS g(i);
+                CREATE TABLE retired(id integer);
+                INSERT INTO retired VALUES (1),(2);
+                ANALYZE retired;
                 ANALYZE docs",
                 &[],
             )
             .unwrap();
+            (db, ())
         },
         |db| {
             db.sql(
@@ -201,12 +208,13 @@ fn restored_statistics_wait_for_change_threshold(#[case] provider: Provider) {
                 UPDATE docs SET touched = touched + 1 WHERE id = 2;
                 DELETE FROM docs WHERE id=3;
                 INSERT INTO docs VALUES(5,'added',0);
+                TRUNCATE retired;
                 COMMIT",
                 &[],
             )
             .unwrap();
         },
-        |db| {
+        |db, observation| {
             let rows = db
                 .sql(
                     "SELECT id, length(body), touched FROM docs ORDER BY id",
@@ -219,9 +227,28 @@ fn restored_statistics_wait_for_change_threshold(#[case] provider: Provider) {
                 u64::MAX,
                 crate::statistics::value_size::FORMAT_VERSION
             ));
-            (state.dirty(), rows.rows)
+            let retired = db
+                .measured_relation_size("public.retired")
+                .unwrap()
+                .unwrap();
+            let population = u64::try_from(db.table_doc_ids("retired").unwrap().len()).unwrap();
+            // The explicit statistics request refreshes the estimate. Exercise it only after restoring the captured state.
+            if observation == Observation::Restored {
+                assert_eq!(
+                    db.column_stats("retired").unwrap()["id"].row_count,
+                    population
+                );
+            }
+            let observed = (
+                retired.dirty(),
+                retired.invalidates_existing_statistics(),
+                population,
+            );
+            (state.dirty(), rows.rows, observed)
         },
     );
+    assert_eq!(initial.2, (false, false, 2));
+    assert_eq!(changed.2, (false, true, 0));
     assert!(!initial.0);
     assert!(changed.0);
     assert_eq!(initial.1.len(), 4);
@@ -230,4 +257,106 @@ fn restored_statistics_wait_for_change_threshold(#[case] provider: Provider) {
     assert_eq!(changed.1[1]["touched"], Value::Int(1));
     assert_eq!(changed.1[2]["id"], Value::Int(4));
     assert_eq!(changed.1[3]["id"], Value::Int(5));
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn column_statistics_targets_survive_snapshot_changes(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.drive_statistics_manually();
+            db.sql(
+                "CREATE TABLE samples(id integer, body text, fixed integer, cleared integer, reused integer);
+                 ALTER TABLE samples ALTER COLUMN id SET STATISTICS 2,
+                     ALTER COLUMN body SET STATISTICS 0,
+                     ALTER COLUMN fixed SET STATISTICS 5,
+                     ALTER COLUMN cleared SET STATISTICS 3;
+                 INSERT INTO samples SELECT i, repeat('a', 32000), i, i, i FROM generate_series(1,40) g(i);
+                 ANALYZE samples",
+                &[],
+            ).unwrap();
+            let stats = db.column_stats("samples").unwrap();
+            assert!(!stats.contains_key("body"));
+            assert_eq!(stats["id"].histogram.len(), 3);
+            assert_eq!(stats["fixed"].histogram.len(), 6);
+        },
+        |db| {
+            db.sql(
+                "BEGIN;
+                 ALTER TABLE samples ALTER COLUMN fixed SET STATISTICS 0;
+                 ALTER TABLE samples RENAME COLUMN id TO temporary_name;
+                 ROLLBACK;
+                 ALTER TABLE samples ALTER COLUMN id SET STATISTICS 0,
+                     ALTER COLUMN body SET STATISTICS DEFAULT,
+                     ALTER COLUMN cleared SET STATISTICS -1;
+                 UPDATE samples SET id=id+100;
+                 ALTER TABLE samples RENAME COLUMN id TO previous;
+                 ALTER TABLE samples DROP COLUMN reused;
+                 ALTER TABLE samples ADD COLUMN reused integer;
+                 ALTER TABLE samples ALTER COLUMN reused SET STATISTICS 0;
+                 ANALYZE samples;
+                 ANALYZE samples(previous)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let values = db
+                .sql(
+                    "SELECT attname, attstattarget FROM pg_catalog.pg_attribute
+                 WHERE attrelid = 'samples'::regclass AND attnum > 0 AND NOT attisdropped ORDER BY attnum",
+                    &[],
+                )
+                .unwrap();
+            let stats = db.column_stats("samples").unwrap();
+            let name = &values.rows[0]["attname"];
+            let Value::Str(first) = name else {
+                panic!("unexpected column name {name:?}")
+            };
+            (
+                values
+                    .rows
+                    .iter()
+                    .map(|row| row["attstattarget"].clone())
+                    .collect::<Vec<_>>(),
+                stats[first.as_str()].histogram.clone(),
+                stats["fixed"].histogram.len(),
+                stats.contains_key("body"),
+                stats.contains_key("reused"),
+                stats.contains_key("id"),
+            )
+        },
+    );
+    assert_eq!(
+        initial.0,
+        [
+            Value::Int(2),
+            Value::Int(0),
+            Value::Int(5),
+            Value::Int(3),
+            Value::Null
+        ]
+    );
+    assert_eq!(
+        changed.0,
+        [
+            Value::Int(0),
+            Value::Null,
+            Value::Int(5),
+            Value::Null,
+            Value::Int(0)
+        ]
+    );
+    assert_eq!(initial.1.len(), 3);
+    assert_eq!(changed.1, initial.1);
+    assert_eq!(initial.2, 6);
+    assert_eq!(changed.2, initial.2);
+    assert!(!initial.3);
+    assert!(changed.3);
+    assert!(initial.4 && !changed.4);
+    assert!(initial.5 && !changed.5);
 }

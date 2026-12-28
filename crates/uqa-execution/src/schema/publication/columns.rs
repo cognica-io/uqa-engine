@@ -129,12 +129,15 @@ pub(in crate::schema) fn set_column_property(
     let state = super::current_table_state(context.catalog, &table_name, state.as_ref())?;
     let mut guard = state.write_columns();
     let mut next = guard.columns().to_vec();
+    let changes_values = property.changes_existing_values();
     publication::apply_property(&mut next, &table_name, column, property)
         .map_err(StorageBackendError::Other)?;
     publication::column_mut(&mut next, &table_name, column)
         .map_err(StorageBackendError::Other)?
         .default_catalog_oid = default_catalog_oid;
-    state.mark_statistics_dirty()?;
+    if changes_values {
+        state.mark_statistics_dirty()?;
+    }
     state.persist_columns(&next)?;
     guard.publish(next)?;
     Ok(true)
@@ -163,7 +166,6 @@ pub fn set_column_not_null(
         &mut constraints,
     )?;
     let state = super::current_table_state(context.catalog, &table_name, state.as_ref())?;
-    state.mark_statistics_dirty()?;
     state.persist_candidate(&next, &constraints)?;
     state.publish_constraints(next, constraints)?;
     indexes.publish(&context.indexes)?;

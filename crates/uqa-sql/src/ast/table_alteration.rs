@@ -199,6 +199,10 @@ pub enum AlterTableAction {
         name: String,
         if_exists: bool,
     },
+    SetStatistics {
+        name: String,
+        target: Option<i32>,
+    },
     SetNotNull {
         name: String,
     },

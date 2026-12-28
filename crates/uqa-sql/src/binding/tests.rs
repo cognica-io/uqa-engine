@@ -245,6 +245,7 @@ fn column(name: &str, ty: ColumnType) -> ColumnDef {
         attribute_number: None,
         array_dimensions: 0,
         missing_value: None,
+        statistics_target: None,
         primary_key: false,
         not_null: false,
         not_null_explicit: false,

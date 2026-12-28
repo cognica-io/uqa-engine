@@ -694,3 +694,107 @@ fn automatic_partial_index_statistics_use_only_matching_sample_rows(
         .unwrap();
     assert_eq!(class.rows[0]["n"], uqa_core::Value::Int(3));
 }
+
+#[test]
+fn column_statistics_targets_apply_to_inheritors_and_respect_only() {
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::tests::providers::Provider::Memory.open(directory.path());
+    db.sql(
+        "CREATE TABLE parent(a int, b text DEFAULT 'p');
+            CREATE TABLE child(c int) INHERITS(parent)",
+        &[],
+    )
+    .unwrap();
+    let default_identity = || {
+        db.sql(
+            "SELECT oid::bigint AS identity FROM pg_catalog.pg_attrdef WHERE adrelid='parent'::regclass ORDER BY oid",
+            &[],
+        )
+        .unwrap()
+        .rows
+        .remove(0)["identity"]
+            .clone()
+    };
+    let previous = default_identity();
+    db.sql(
+        "ALTER TABLE parent ALTER COLUMN b SET STATISTICS 2;
+            ALTER TABLE ONLY parent ALTER COLUMN b SET STATISTICS 0",
+        &[],
+    )
+    .unwrap();
+    let targets = || {
+        db.sql(
+            "SELECT attrelid::regclass::text AS relation, attstattarget
+        FROM pg_catalog.pg_attribute WHERE attrelid IN ('parent'::regclass,'child'::regclass)
+        AND attname='b' ORDER BY 1",
+            &[],
+        )
+        .unwrap()
+        .rows
+        .into_iter()
+        .map(|row| row["attstattarget"].clone())
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(targets(), [Value::Int(2), Value::Int(0)]);
+    assert_eq!(default_identity(), previous);
+    db.sql(
+        "ALTER TABLE parent ALTER COLUMN b SET STATISTICS 10001",
+        &[],
+    )
+    .unwrap();
+    let maximum = i64::from(uqa_sql::schema::statistics::MAX_TARGET);
+    assert_eq!(targets(), [Value::Int(maximum), Value::Int(maximum)]);
+    for (sql, state) in [
+        (
+            "ALTER TABLE parent ALTER COLUMN bogus SET STATISTICS 4",
+            "42703",
+        ),
+        (
+            "ALTER TABLE parent ALTER COLUMN xmin SET STATISTICS 4",
+            "0A000",
+        ),
+        (
+            "ALTER TABLE parent ALTER COLUMN b SET STATISTICS -2",
+            "22023",
+        ),
+    ] {
+        let err = db.sql(sql, &[]).unwrap_err();
+        assert_eq!(err.sqlstate(), Some(state), "{sql}");
+    }
+    db.sql(
+        "ALTER TABLE parent ALTER COLUMN b SET STATISTICS DEFAULT",
+        &[],
+    )
+    .unwrap();
+    assert_eq!(targets(), [Value::Null, Value::Null]);
+}
+
+#[test]
+fn disabled_columns_keep_prior_distributions_during_automatic_analysis() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("targets.db");
+    let db = crate::tests::providers::Provider::SQLiteNative.open(&path);
+    db.drive_statistics_manually();
+    db.sql(
+        "CREATE TABLE sizes(a integer,b integer,raw text);
+            ALTER TABLE sizes ALTER COLUMN a SET STATISTICS 2, ALTER COLUMN raw SET STATISTICS 0;
+            INSERT INTO sizes SELECT i,i,repeat('x',32000) FROM generate_series(1,75) AS s(i);
+            ANALYZE sizes",
+        &[],
+    )
+    .unwrap();
+    let original = db.column_stats("sizes").unwrap();
+    db.sql(
+        "ALTER TABLE sizes ALTER COLUMN a SET STATISTICS 0, ALTER COLUMN b SET STATISTICS 3;
+         UPDATE sizes SET a=a+100,b=b+100",
+        &[],
+    )
+    .unwrap();
+    assert_eq!(original["a"].histogram.len(), 3);
+    assert!(!original.contains_key("raw"));
+    assert!(db.run_automatic_analyze("public.sizes").unwrap());
+    let fresh = db.column_stats("sizes").unwrap();
+    assert_eq!(fresh["a"].histogram, original["a"].histogram);
+    assert_eq!(fresh["b"].histogram.len(), 4);
+    assert!(!fresh.contains_key("raw"));
+}

@@ -568,6 +568,7 @@ pub(in crate::compiler) fn compile_column_def_with_type(
             .transpose()?
             .unwrap_or_default(),
         missing_value: None,
+        statistics_target: None,
         primary_key,
         not_null,
         not_null_explicit,

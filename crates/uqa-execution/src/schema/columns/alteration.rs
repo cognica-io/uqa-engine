@@ -59,6 +59,24 @@ fn publish_property(
     }))?;
     Ok(changed)
 }
+pub fn set_statistics<S: Clone + 'static>(
+    context: &ColumnAlterContext<'_, S>,
+    table: &str,
+    name: &str,
+    requested: Option<i32>,
+) -> Result<Option<uqa_sql::SQLNotice>, SQLError> {
+    let (target, warning) =
+        alteration::column_statistics_target(&context.analysis, table, name, requested)?;
+    publish_property(
+        context.transactions,
+        table,
+        name,
+        ColumnProperty::StatisticsTarget(target),
+    )
+    .map_err(|error| ddl_storage_error("ALTER COLUMN SET STATISTICS", error))?;
+    Ok(warning)
+}
+
 pub fn set_default<S: Clone + 'static>(
     context: &ColumnAlterContext<'_, S>,
     table: &str,

@@ -115,6 +115,9 @@ pub struct ColumnDef {
     /// Number of array bounds in the declaration. A query result has a type but no declared bounds.
     #[serde(default)]
     pub array_dimensions: i16,
+    /// The column-specific ANALYZE target. Zero disables collection and an absent target inherits the session default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub statistics_target: Option<i16>,
 }
 
 impl ColumnDef {
@@ -141,6 +144,7 @@ impl ColumnDef {
             attribute_number: None,
             array_dimensions: 0,
             missing_value: None,
+            statistics_target: None,
             primary_key: false,
             not_null: false,
             not_null_explicit: false,
