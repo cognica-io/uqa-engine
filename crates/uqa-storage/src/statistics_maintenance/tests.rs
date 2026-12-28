@@ -249,6 +249,64 @@ fn merged_changes_reject_overflow_and_incompatible_object_replacements() {
 }
 
 #[test]
+fn sampled_publication_survives_rebasing_over_the_writers_it_already_observed() {
+    let id = [3; 16];
+    for initial in [false, true] {
+        let mut before = StatisticsMaintenance::default();
+        if initial {
+            before.analyzed(id, 1, 1, Some(1)).unwrap();
+        }
+        before.record_changes(id, 60, None, 100).unwrap();
+        let mut sample = before.clone();
+        sample.analyzed(id, 61, 1, Some(2)).unwrap();
+        let mut writer = before.clone();
+        for writes in 1..=3 {
+            writer.record_changes(id, 1, None, 200).unwrap();
+            let published = sample
+                .merge_sample(&before, &writer, true, 300)
+                .unwrap()
+                .unwrap();
+            assert_eq!(published.changes, writes);
+            // The automatic worker saves its evaluated publication in a
+            // transaction whose baseline already contains the writer.
+            let commit = StatisticsMaintenance::merge(&writer, &published, &writer)
+                .unwrap()
+                .unwrap();
+            assert_eq!(commit, published);
+            let mut later = writer.clone();
+            later.record_changes(id, 2, None, 400).unwrap();
+            let commit = StatisticsMaintenance::merge(&writer, &published, &later)
+                .unwrap()
+                .unwrap();
+            assert_eq!(commit.changes, writes + 2);
+            assert!(commit.same_analysis(&sample));
+            assert_eq!(commit.covered_changes, 60);
+        }
+    }
+}
+
+#[test]
+fn a_legacy_sample_acquiring_a_writer_marker_does_not_replace_a_new_analysis() {
+    let id = [3; 16];
+    let mut legacy: StatisticsMaintenance = serde_json::from_str(
+        r#"{"generation":4,"changes":0,"analyzed_rows":12,"statistics_format":1}"#,
+    )
+    .unwrap();
+    legacy.record_relation_size(id, 12, 1);
+    let mut writer = legacy.clone();
+    writer.record_changes(id, 0, None, 100).unwrap();
+    assert!(writer.invalidates_existing_statistics());
+    assert!(writer.same_analysis(&legacy));
+    let mut newer = legacy.clone();
+    newer.analyzed(id, 24, 1, Some(3)).unwrap();
+    let merged = StatisticsMaintenance::merge(&legacy, &writer, &newer)
+        .unwrap()
+        .unwrap();
+    assert!(merged.same_analysis(&newer));
+    assert!(merged.invalidates_existing_statistics());
+}
+
+#[test]
 fn independent_analyses_consume_the_common_pending_changes_once() {
     let id = [5; 16];
     let mut before = StatisticsMaintenance::default();

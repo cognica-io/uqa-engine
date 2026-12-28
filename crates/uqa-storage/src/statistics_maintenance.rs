@@ -252,10 +252,16 @@ impl StatisticsMaintenance {
         matches!((self.analyzed_at, through), (Some(at), Some(through)) if through <= at)
     }
 
-    /// Row changes retain the last statistics publication; another analysis
+    // Generation zero precedes every analysis. A legacy sample can acquire
+    // that marker on invalidation without becoming a new publication.
+    fn publication(&self) -> u64 {
+        self.analysis_generation.unwrap_or_default()
+    }
+
+    /// Row changes retain the last statistics publication. Another analysis
     /// replaces it even when the resulting estimates happen to be identical.
     pub fn same_analysis(&self, other: &Self) -> bool {
-        self.analysis_generation == other.analysis_generation
+        self.publication() == other.publication()
             && self.analyzed_at == other.analyzed_at
             && self.analyzed_rows == other.analyzed_rows
             && self.statistics_format == other.statistics_format
@@ -305,7 +311,7 @@ impl StatisticsMaintenance {
             self.analyzed_rows = previous_rows;
         }
         if self.analyzed_rows.is_some() {
-            self.analysis_generation.get_or_insert(self.generation);
+            self.analysis_generation.get_or_insert_default();
         }
         self.advance_generation()?;
         if count != 0 && !self.dirty() {
@@ -355,12 +361,11 @@ impl StatisticsMaintenance {
             .ok_or(VersionError::InvalidEncoding(
                 "statistics generation space exhausted",
             ))?;
-        // A writer can identify a legacy sample at the original generation.
-        // Only a collection advances the sample beyond the snapshot.
-        let publication = after
-            .analysis_generation
-            .filter(|&at| at > before.generation);
-        let (sample, other) = if publication.is_some() {
+        // A worker can collect before a writer commits, then save its
+        // rebased sample in a transaction that already sees the write.
+        // Compare publications, since writes alone advance the record clock.
+        let published = after.publication() != before.publication();
+        let (sample, other) = if published {
             (after, current)
         } else {
             (current, after)
@@ -370,7 +375,7 @@ impl StatisticsMaintenance {
         };
         let changes = u64::try_from(u128::from(sample.changes) + additional)
             .map_err(|_| VersionError::InvalidEncoding("statistics change count overflow"))?;
-        let population = if publication.is_some()
+        let population = if published
             || (after.relation_rows, after.relation_pages)
                 != (before.relation_rows, before.relation_pages)
         {
@@ -380,14 +385,17 @@ impl StatisticsMaintenance {
         };
         // Two independent analyses can have identical estimates and local
         // generations. Order their publications while retaining later writes.
-        let analysis_generation = match (publication, current.analysis_generation) {
-            (Some(at), Some(latest)) if latest > before.generation => {
-                Some(latest.checked_add(at - before.generation).ok_or(
+        let analysis_generation =
+            if published && current.publication() != before.publication() {
+                let Some(elapsed) = current.generation.checked_sub(before.generation) else {
+                    return Ok(None);
+                };
+                Some(after.publication().checked_add(elapsed).ok_or(
                     VersionError::InvalidEncoding("statistics generation space exhausted"),
                 )?)
-            }
-            _ => sample.analysis_generation.or(after.analysis_generation),
-        };
+            } else {
+                sample.analysis_generation.or(after.analysis_generation)
+            };
         Ok(Some(Self {
             object_id: after.object_id,
             generation,
