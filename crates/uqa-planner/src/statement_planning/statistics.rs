@@ -102,6 +102,20 @@ impl CatalogSourceStatistics<'_, '_> {
             *self.error.borrow_mut() = Some(error);
         }
     }
+
+    fn with_statistics_table<T>(
+        &self,
+        table: &str,
+        read: impl FnOnce(&dyn PlannerStatisticsCatalog) -> Result<T, SQLError>,
+    ) -> Option<T> {
+        let catalog = self.context.catalog;
+        let result = match catalog.storage_table(table) {
+            Ok(Some(_generation)) => read(catalog),
+            Ok(None) => return None,
+            Err(error) => Err(error),
+        };
+        result.map_err(|error| self.record_error(error)).ok()
+    }
 }
 
 impl crate::SourceStatistics for CatalogSourceStatistics<'_, '_> {
@@ -151,29 +165,20 @@ impl crate::SourceStatistics for CatalogSourceStatistics<'_, '_> {
     }
 
     fn relation_row_count(&self, table: &str) -> Option<u64> {
-        let catalog = self.context.catalog;
-        catalog
-            .storage_table(table)
-            .and_then(|source| {
-                source
-                    .map(|_| hierarchy_row_count(catalog, table))
-                    .transpose()
-            })
-            .unwrap_or_else(|error| {
-                self.record_error(error);
-                None
-            })
+        self.with_statistics_table(table, |catalog| hierarchy_row_count(catalog, table))
     }
 
     fn relation_statistics(&self, table: &str) -> Option<crate::RelationStats> {
-        let row_count = self.relation_row_count(table)?;
-        let columns = self
-            .context
-            .catalog
-            .column_statistics(table)
-            .map_err(|error| self.record_error(error))
-            .ok()?;
-        Some(crate::RelationStats { row_count, columns })
+        self.with_statistics_table(table, |catalog| {
+            // Read both parts under the same generation. If both fail, report
+            // the hierarchy error first, in catalog read order.
+            let rows = hierarchy_row_count(catalog, table);
+            let columns = catalog.column_statistics(table);
+            Ok(crate::RelationStats {
+                row_count: rows?,
+                columns: columns?,
+            })
+        })
     }
 
     fn source_access_estimate(
