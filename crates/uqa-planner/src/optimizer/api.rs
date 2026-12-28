@@ -178,6 +178,11 @@ pub trait SourceStatistics {
 
     fn relation_statistics(&self, table: &str) -> Option<RelationStats>;
 
+    /// Estimate a relation's population without collecting per-column distributions.
+    fn relation_row_count(&self, table: &str) -> Option<u64> {
+        self.relation_statistics(table).map(|stats| stats.row_count)
+    }
+
     /// A physical heap, if the source resolves to one in the current scope.
     fn heap_estimate(
         &self,

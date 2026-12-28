@@ -53,6 +53,9 @@ impl SourceStatistics for JoinStatistics<'_> {
         self.parent.visit_model_source(target, visit)
     }
 
+    fn relation_row_count(&self, name: &str) -> Option<u64> {
+        self.parent.relation_row_count(name)
+    }
     fn relation_statistics(&self, name: &str) -> Option<RelationStats> {
         self.parent.relation_statistics(name)
     }
