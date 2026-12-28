@@ -631,6 +631,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         if !preserve_unknown {
             self.resolve_targets(&mut output)?;
         }
+        for clause in &block.locking {
+            clause.validate(&control)?;
+        }
         Ok(output)
     }
 

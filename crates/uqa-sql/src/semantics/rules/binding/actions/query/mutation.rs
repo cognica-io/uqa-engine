@@ -82,7 +82,7 @@ impl<'a> RuleMutation<'a> {
         SourcePlan::Table {
             name: self.table().to_owned(),
             executable_query: None,
-            qualifier: self.target_qualifier().to_owned(),
+            qualifier: self.target_qualifier().into(),
             alias: field!(self, target_alias).clone(),
             column_aliases: Vec::new(),
             bound_columns: None,

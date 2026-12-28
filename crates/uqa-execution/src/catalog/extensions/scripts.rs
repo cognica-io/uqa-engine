@@ -128,7 +128,7 @@ impl ExtensionContext<'_> {
         let mut before = ExtensionSnapshot::members(self.objects.catalog)?;
         for command in parsed {
             control.check()?;
-            let statement = command.compile()?;
+            let statement = command.compile_for_binding()?;
             if matches!(statement, Statement::Transaction(_)) {
                 return Err(error(
                     "0A000",

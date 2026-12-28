@@ -211,9 +211,16 @@ impl<S: Clone> CTEScope<S> {
         &self,
         reference: &str,
     ) -> Option<crate::query::cte::rows::CTERows> {
+        self.materialized_reference(reference).cloned()
+    }
+
+    pub(crate) fn materialized_reference(
+        &self,
+        reference: &str,
+    ) -> Option<&crate::query::cte::rows::CTERows> {
         let reference = uqa_core::RelationIdentity::borrowed_reference(reference)?;
         (reference.schema.is_none())
-            .then(|| self.rows.get_name(reference.name).cloned())
+            .then(|| self.rows.get_name(reference.name))
             .flatten()
     }
 

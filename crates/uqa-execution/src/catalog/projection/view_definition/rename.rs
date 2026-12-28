@@ -296,7 +296,7 @@ impl Deparser<'_> {
                         name.clone_from(alias);
                     }
                     *column_aliases = names;
-                    alias.get_or_insert_with(|| qualifier.clone());
+                    alias.get_or_insert_with(|| qualifier.to_string());
                 }
             }
             SourcePlan::Join { left, right, .. } => {

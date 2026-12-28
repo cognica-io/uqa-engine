@@ -22,7 +22,7 @@ use uqa_core::{
     RelationIdentity, RelationName,
 };
 use uqa_sql::{
-    plan::{MutableExecutablePlan, MutableQueryPlan, QueryChildSlot},
+    plan::{MutableExecutablePlan, MutableQueryPlan},
     SQLError,
 };
 
@@ -106,6 +106,16 @@ impl<'a, 'catalog> Context<'a, 'catalog> {
         let control = self.config.production;
         control.check()?;
         let (scope, order) = ctes::Scope::query(query, self.config, self.ctes)?;
+        let source = self.source_demand(query)?;
+        Ok(QueryDemand {
+            scope,
+            order,
+            source,
+        })
+    }
+
+    fn source_demand(&self, query: &QueryPlan) -> Result<Option<Demand<'catalog>>, SQLError> {
+        let control = self.config.production;
         let source = match (&query.root, &query.analyzed_source) {
             (RelationalPlan::QueryBlock(block), Some(analysis)) => {
                 let mut demand = Demand::new(control);
@@ -117,50 +127,51 @@ impl<'a, 'catalog> Context<'a, 'catalog> {
             }
             _ => None,
         };
-        Ok(QueryDemand {
-            scope,
-            order,
-            source,
-        })
+        Ok(source)
     }
 
-    fn query(&self, mut query: MutableQueryPlan) -> Result<MutableQueryPlan, SQLError> {
+    fn query(&self, query: MutableQueryPlan) -> Result<MutableQueryPlan, SQLError> {
         let QueryDemand {
             scope,
             order,
-            source,
+            mut source,
         } = self.query_demand(&query)?;
         let context = Context {
             ctes: Some(&scope),
             ..*self
         };
-        if let Some(demand) = source {
-            query = query.map_source_with_parent(&self.storage, |parent, source| {
-                let analysis = parent
-                    .analyzed_source
-                    .as_ref()
-                    .expect("analyzed query input");
-                let RelationalPlan::QueryBlock(block) = &parent.root else {
-                    unreachable!("query block demand")
+        let query = query.try_map_query_inputs(
+            &self.storage,
+            &self.config.production,
+            |mut query, slot| {
+                let inputs = if slot.is_some() && !query.ctes.is_empty() {
+                    // Resolve all consumers of these local declarations before pruning them.
+                    query = context.query(query)?;
+                    None
+                } else {
+                    let demand = if slot.is_some() {
+                        context.source_demand(&query)?
+                    } else {
+                        source.take()
+                    };
+                    if let Some(demand) = demand {
+                        query = query.map_source_with_parent(&self.storage, |parent, source| {
+                            let analysis = parent
+                                .analyzed_source
+                                .as_ref()
+                                .expect("analyzed query input");
+                            let RelationalPlan::QueryBlock(block) = &parent.root else {
+                                unreachable!("query block demand")
+                            };
+                            context.source(source, analysis, &demand, &block.subqueries)
+                        })?;
+                    }
+                    Some(query.root_inputs())
                 };
-                context.source(source, analysis, &demand, &block.subqueries)
-            })?;
-        } else if matches!(query.root, RelationalPlan::SetOp { .. }) {
-            query =
-                query.map_query_child(QueryChildSlot::Left, &self.storage, |q| context.query(q))?;
-            query = query
-                .map_query_child(QueryChildSlot::Right, &self.storage, |q| context.query(q))?;
-        }
-        let count = match &query.root {
-            RelationalPlan::QueryBlock(block) => block.subqueries.len(),
-            RelationalPlan::SetOp { subqueries, .. }
-            | RelationalPlan::Values { subqueries, .. } => subqueries.len(),
-        };
-        for index in 0..count {
-            query = query.map_query_child(QueryChildSlot::Subquery(index), &self.storage, |q| {
-                context.query(q)
-            })?;
-        }
+                Ok::<_, SQLError>((query, inputs.into_iter().flatten()))
+            },
+            Ok,
+        )?;
         context.cte_definitions(query, &order)
     }
 

@@ -22,6 +22,7 @@ mod source;
 
 /// Optimize and execute at the call boundary so writer promotion cannot leave a stale query generation.
 pub trait TableAsQuerySource {
+    fn planning_control(&self) -> Result<uqa_core::memory::OwnedProductionControl, SQLError>;
     fn optimize(&self, plan: &QueryPlan) -> Result<uqa_sql::plan::OwnedQueryPlan, SQLError>;
     fn execute(
         &self,
@@ -129,7 +130,7 @@ pub fn run_create_table_as<S: Clone>(
     context.creation.retain_owner(&owner)?;
     let source = source::SelectedSource::new(context.queries, execution)?;
     // A locking source must acquire and recheck every tuple before this session promotes its deferred backend transaction. Promoting first would invert the global writer and tuple-lock order against a concurrent updater. The target is checked again after promotion so a concurrent relation create still wins atomically.
-    let locking_result = if !execution.with_no_data && source.has_row_locks() {
+    let locking_result = if !execution.with_no_data && source.has_row_locks()? {
         Some(source.execute()?)
     } else {
         None

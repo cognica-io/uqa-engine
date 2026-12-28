@@ -107,7 +107,7 @@ pub fn parse_host_sql(
         if let Some(copy) = statement.copy_statement()? {
             return Ok(ClientStatement::Copy(copy));
         }
-        statement.compile()?
+        statement.compile_for_binding()?
     } else {
         Statement::Empty
     };

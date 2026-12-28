@@ -347,3 +347,125 @@ fn owned_query_arena_rejection_destroys_the_private_query_and_keeps_sibling_allo
     drop(sibling);
     assert_eq!(budget.used(), 0);
 }
+
+#[test]
+fn root_input_edits_restore_set_branches_and_each_scalar_arena_in_order() {
+    let mut input = query("SELECT (SELECT 1), (SELECT (SELECT 2)) UNION ALL SELECT 3, 4");
+    let expected = serde_json::to_value(&input).unwrap();
+    let budget = MemoryBudget::new(4 * 1024 * 1024);
+    let token = CancellationToken::new();
+    let work = ProductionControl::new(&budget, &token, &token);
+    let mut entered = Vec::new();
+    let mut completed = Vec::new();
+    input
+        .edit_uncontrolled(|query| {
+            query.try_map_query_inputs(
+                &ProductionControl::uncontrolled(),
+                &work,
+                |query, slot| {
+                    entered.push(match slot {
+                        None => "root",
+                        Some(QueryChildSlot::Left) => "left",
+                        Some(QueryChildSlot::Right) => "right",
+                        Some(QueryChildSlot::Subquery(0)) => "first",
+                        Some(QueryChildSlot::Subquery(1)) => "second",
+                        _ => panic!("unexpected input"),
+                    });
+                    let inputs = query.root_inputs();
+                    Ok((query, inputs))
+                },
+                |query| {
+                    completed.push(query.scalar_subqueries().len());
+                    Ok(query)
+                },
+            )
+        })
+        .unwrap();
+    assert_eq!(
+        entered,
+        ["root", "left", "first", "second", "first", "right"]
+    );
+    assert_eq!(completed, [0, 0, 1, 2, 0, 0]);
+    assert_eq!(serde_json::to_value(&input).unwrap(), expected);
+    assert_eq!(budget.used(), 0);
+}
+
+#[test]
+fn query_visitation_charges_and_releases_pending_parents_for_caller_owned_inputs() {
+    for (limit, state) in [(0, "53200"), (4 * 1024 * 1024, "57014")] {
+        let plan = MutableExecutablePlan::uncontrolled(UnifiedPlan::Query(Box::new(query(
+            "SELECT (SELECT (SELECT 1)), (SELECT 2)",
+        ))));
+        let budget = MemoryBudget::new(limit);
+        let original = CancellationToken::new();
+        let invoking = CancellationToken::new();
+        let work = ProductionControl::new(&budget, &original, &invoking);
+        let mut visited = 0;
+        let result = plan.map_queries_with_workspace(
+            &ProductionControl::uncontrolled(),
+            &work,
+            &mut |query| {
+                visited += 1;
+                if query.scalar_subqueries().is_empty() {
+                    assert!(budget.used() > 0);
+                    invoking.cancel();
+                }
+                Ok((query, true))
+            },
+        );
+        assert_eq!(result.unwrap_err().sqlstate(), Some(state));
+        assert_eq!(visited, if limit == 0 { 2 } else { 3 });
+        assert_eq!(budget.used(), 0);
+    }
+}
+
+#[test]
+fn cancelling_a_command_without_query_inputs_observes_the_invoking_request() {
+    let command = UnifiedPlan::lower(crate::compile("BEGIN").unwrap().remove(0));
+    let budget = MemoryBudget::new(0);
+    let original = CancellationToken::new();
+    let invoking = CancellationToken::new();
+    invoking.cancel();
+    let error = MutableExecutablePlan::uncontrolled(command)
+        .map_queries_with_workspace(
+            &ProductionControl::uncontrolled(),
+            &ProductionControl::new(&budget, &original, &invoking),
+            &mut |_| panic!("transaction commands have no query inputs"),
+        )
+        .unwrap_err();
+    assert_eq!(error.sqlstate(), Some("57014"));
+    assert_eq!(budget.peak(), 0);
+}
+
+#[test]
+fn a_failed_child_edit_releases_pending_owners_and_preserves_the_sibling_reservation() {
+    let source = query("SELECT (SELECT 1), (SELECT (SELECT 2)), (SELECT 3)");
+    let budget = MemoryBudget::new(4 * 1024 * 1024);
+    let sibling = budget.reserve(512).unwrap();
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    let input = source.copy_for_rewrite(&control).unwrap();
+    let retained = budget.used();
+    let mut finished = 0;
+    let error = input
+        .try_map_query_inputs(
+            &control,
+            &control,
+            |query, _| {
+                let children = query.root_inputs();
+                Ok((query, children))
+            },
+            |query| {
+                finished += 1;
+                if finished == 2 {
+                    assert!(budget.used() > retained);
+                    token.cancel();
+                }
+                Ok::<_, SQLError>(query)
+            },
+        )
+        .unwrap_err();
+    assert_eq!(error.sqlstate(), Some("57014"));
+    assert_eq!(finished, 2);
+    assert_eq!(budget.used(), sibling.bytes());
+}

@@ -199,6 +199,7 @@ macro_rules! input_fields {
                 input_list!($read, self, memory, |input, memory| {
                     {
                         Ok(LockingClause {
+problem: None,
                             strength: $read!(input.plan_lock_strength())?,
                             wait: $read!(input.plan_lock_wait())?,
                             relations: $read!(input.plan_texts(memory))?,

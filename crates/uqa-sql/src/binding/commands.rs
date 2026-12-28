@@ -91,7 +91,7 @@ impl SchemaScope {
             executable_query: None,
             bound_columns: None,
             name: table.to_string(),
-            qualifier: command.target_qualifier().unwrap_or(table).to_string(),
+            qualifier: command.target_qualifier().unwrap_or(table).into(),
             alias: command.target_alias().map(str::to_owned),
             column_aliases: Vec::new(),
             include_descendants: true,

@@ -11,7 +11,9 @@ use super::{PLpgSQLParseMode, PLpgSQLSource, PLpgSQLStmt};
 impl PLpgSQLSource {
     /// SPI identifies the original embedded input unless a parser position already identifies it.
     pub fn error_context(&self, error: crate::SQLError) -> crate::SQLError {
-        error.with_statement_context(|| Some(self.context_description()))
+        error
+            .in_routine_source(&self.query, None)
+            .with_statement_context(|| Some(self.context_description()))
     }
 
     #[must_use]

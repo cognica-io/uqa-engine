@@ -8,7 +8,7 @@
 
 use super::catalog::CatalogImage;
 use super::{
-    collect_source_leaf_plans, collect_source_leaves, copy_recheck_source_row, merge_lock_wait,
+    collect_source_leaf_plans, collect_source_leaves, copy_recheck_source_row,
     recheck_storage_names_match, LockAcquire, LockRows, LockStrength, LockWait, PhysicalOperator,
     PhysicalRow, ResolvedRowLock, RowLockContext, RowSchema, SQLError,
 };
@@ -83,7 +83,7 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
                     candidate.storage_name == origin.storage_name && candidate.tuple == origin.tuple
                 }) {
                     candidate.strength = candidate.strength.max(target.strength);
-                    candidate.wait = merge_lock_wait(candidate.wait, target.wait);
+                    candidate.wait = candidate.wait.max(target.wait);
                     candidate.identity_source |= target.identity_source;
                     if !candidate.qualifiers.contains(&origin.qualifier) {
                         candidate.qualifiers.push(origin.qualifier.clone());

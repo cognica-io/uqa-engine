@@ -226,3 +226,28 @@ fn set_operation_locking_error_names_the_requested_strength() {
     )
     .expect("locking inside a derived table is not a direct set-operation operand lock");
 }
+
+#[test]
+fn each_derived_target_receives_one_combined_row_mark_per_parent() {
+    use crate::ast::{LockStrength, LockWait};
+    let Statement::Select(query) = first(
+        "SELECT * FROM (SELECT * FROM (SELECT * FROM employees) inner_mark) outer_mark
+         FOR KEY SHARE OF outer_mark, outer_mark NOWAIT
+         FOR NO KEY UPDATE OF outer_mark SKIP LOCKED",
+    ) else {
+        panic!("expected SELECT")
+    };
+    let mut input = &query;
+    for _ in 0..2 {
+        let Some(FromClause::Subquery { body, .. }) = input.from.as_ref() else {
+            panic!("expected a derived table");
+        };
+        let [mark] = body.locking.as_slice() else {
+            panic!("expected one effective row mark, got {:?}", body.locking);
+        };
+        assert!(mark.relations.is_empty());
+        assert_eq!(mark.strength, LockStrength::ForNoKeyUpdate);
+        assert_eq!(mark.wait, LockWait::NoWait);
+        input = body;
+    }
+}

@@ -251,7 +251,7 @@ fn reordered_inner_join_source(
         SourcePlan::Table {
             name: String::new(),
             executable_query: None,
-            qualifier: String::new(),
+            qualifier: String::new().into(),
             alias: None,
             column_aliases: Vec::new(),
             bound_columns: None,

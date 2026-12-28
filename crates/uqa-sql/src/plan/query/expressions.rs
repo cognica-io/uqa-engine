@@ -73,3 +73,10 @@ macro_rules! source_roots {
 }
 source_roots!(expression_inputs, iter, as_ref, []);
 source_roots!(expression_inputs_mut, iter_mut, as_mut, [mut]);
+
+impl SourcePlan {
+    /// Inputs at this FROM item, excluding the expressions of its children.
+    pub(crate) fn local_expressions(&self) -> impl Iterator<Item = &ScalarExpr> {
+        self.expression_inputs().1.flatten()
+    }
+}

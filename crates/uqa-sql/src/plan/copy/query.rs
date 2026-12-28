@@ -388,6 +388,7 @@ impl Copying<'_> {
             locking: self.field("locking", |copying| {
                 copying.map(output.locking.iter(), |copying, clause| {
                     Ok(crate::ast::LockingClause {
+                        problem: clause.problem,
                         strength: clause.strength,
                         wait: clause.wait,
                         relations: copying.texts(&clause.relations)?,

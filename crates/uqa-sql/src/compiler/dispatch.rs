@@ -82,9 +82,20 @@ impl<'sql> ParsedStatement<'sql> {
 
     /// Compile this statement into the engine's internal SQL representation.
     pub fn compile(&self) -> Result<Statement> {
+        self.compile_for(super::source_positions::Destination::Standalone)
+    }
+
+    /// Compile for catalog binding. Checks that depend on earlier query analysis
+    /// travel with the query block that will report them.
+    pub fn compile_for_binding(&self) -> Result<Statement> {
+        self.compile_for(super::source_positions::Destination::Binding)
+    }
+
+    fn compile_for(&self, destination: super::source_positions::Destination) -> Result<Statement> {
         crate::parser::with_settings(self.settings, || {
             let mut statement = super::source_positions::with_source(
                 std::sync::Arc::clone(&self.positions),
+                destination,
                 || compile_stmt(&self.node),
             )?;
             if let Statement::CreateFunction(definition) = &mut statement {
@@ -487,13 +498,7 @@ fn compile_utility_statement(node: &NodeEnum) -> Result<Statement> {
 
 /// Standalone `VALUES (...) (...)` parses as a `SelectStmt` with an empty target list and populated values lists; it is a relation-producing statement of its own.
 fn compile_select_statement(stmt: &SelectStmt) -> Result<Statement> {
-    if stmt.target_list.is_empty()
-        && !stmt.values_lists.is_empty()
-        && stmt.locking_clause.is_empty()
-        && stmt.sort_clause.is_empty()
-        && stmt.limit_count.is_none()
-        && stmt.limit_offset.is_none()
-    {
+    if super::tree::bare_values(stmt) {
         let rows = compile_values_lists(&stmt.values_lists)?;
         return Ok(Statement::Values { rows });
     }

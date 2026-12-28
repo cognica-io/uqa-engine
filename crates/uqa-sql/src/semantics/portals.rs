@@ -34,29 +34,44 @@ pub fn cannot_open_command_cursor(command: &CommandPlan) -> SQLError {
     }
 }
 
+/// SQL DECLARE inspects the outer query's first effective row mark.
+/// A PL/pgSQL portal checks whether the executable plan will lock rows.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CursorRowMarks {
+    pub outer: Option<crate::ast::LockStrength>,
+    pub locks_rows: bool,
+}
+
+impl CursorRowMarks {
+    pub fn scroll_option(self, requested: Option<bool>) -> Option<bool> {
+        requested.or(self.locks_rows.then_some(false))
+    }
+}
+
 pub fn validate_query_options(
     context: PortalDeclarationContext,
-    has_row_locks: bool,
+    marks: CursorRowMarks,
     hold: bool,
     scroll: Option<bool>,
 ) -> Result<(), SQLError> {
-    if has_row_locks && hold {
-        return Err(SQLError::Routine {
-            sqlstate: "0A000".into(),
-            message: "DECLARE CURSOR WITH HOLD ... FOR UPDATE is not supported".into(),
-        });
-    }
-    if has_row_locks && scroll == Some(true) {
-        return Err(SQLError::Routine {
-            sqlstate: "0A000".into(),
-            message: if context == PortalDeclarationContext::PLpgSQL {
-                "DECLARE SCROLL CURSOR ... FOR UPDATE/SHARE is not supported".into()
-            } else {
-                "DECLARE SCROLL CURSOR ... FOR UPDATE is not supported".into()
-            },
-        });
-    }
-    Ok(())
+    let clause = match context {
+        PortalDeclarationContext::SQL => marks.outer.map(crate::ast::LockStrength::sql_name),
+        PortalDeclarationContext::PLpgSQL => marks.locks_rows.then_some("FOR UPDATE/SHARE"),
+    };
+    let Some(clause) = clause else { return Ok(()) };
+    let (options, detail) = if hold {
+        ("CURSOR WITH HOLD", "Holdable cursors must be READ ONLY.")
+    } else if scroll == Some(true) {
+        ("SCROLL CURSOR", "Scrollable cursors must be READ ONLY.")
+    } else {
+        return Ok(());
+    };
+    Err(SQLError::Diagnostic {
+        sqlstate: "0A000".into(),
+        message: format!("DECLARE {options} ... {clause} is not supported"),
+        detail: Some(detail.into()),
+        hint: None,
+    })
 }
 
 pub fn command_scroll_returns_nulls(

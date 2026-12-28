@@ -197,7 +197,7 @@ pub fn collect_cte_source_references(
                 references
                     .entry(name)
                     .or_default()
-                    .push(alias.clone().unwrap_or_else(|| qualifier.clone()));
+                    .push(alias.clone().unwrap_or_else(|| qualifier.to_string()));
             }
         }
         SourcePlan::Join { left, right, .. } => {

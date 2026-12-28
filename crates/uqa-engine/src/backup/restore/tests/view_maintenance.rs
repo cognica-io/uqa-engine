@@ -13,6 +13,57 @@ use uqa_core::Value;
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_values_sources_keep_their_query_clauses(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE VIEW chosen AS SELECT id FROM (VALUES (3), (1), (2) ORDER BY 1 LIMIT 1) AS v(id);
+                 CREATE VIEW stable_choice AS SELECT id FROM (VALUES (8), (7) ORDER BY 1 DESC LIMIT 1) AS v(id);
+                 CREATE VIEW removed_choice AS SELECT * FROM stable_choice",
+                &[],
+            ).unwrap();
+        },
+        |db| {
+            db.sql(
+                "DROP VIEW removed_choice;
+                 CREATE OR REPLACE VIEW chosen AS SELECT id FROM (VALUES (3), (1), (2) ORDER BY 1 LIMIT 1 OFFSET 1) AS v(id)",
+                &[],
+            ).unwrap();
+        },
+        |db| {
+            let read = |query: &str| {
+                let rows = db.sql(query, &[]).unwrap().rows;
+                assert_eq!(rows.len(), 1);
+                rows[0]["id"].clone()
+            };
+            let removed = db.sql("SELECT id FROM removed_choice", &[]);
+            let present = match removed {
+                Ok(result) => {
+                    assert_eq!(result.rows[0]["id"], Value::Int(8));
+                    true
+                }
+                Err(error) => {
+                    assert_eq!(error.sqlstate(), Some("42P01"));
+                    false
+                }
+            };
+            (
+                read("SELECT id FROM chosen"),
+                read("SELECT id FROM stable_choice"),
+                present,
+            )
+        },
+    );
+    assert_eq!(initial, (Value::Int(1), Value::Int(8), true));
+    assert_eq!(changed, (Value::Int(2), Value::Int(8), false));
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_view_keeps_its_cte_definition(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,
@@ -53,6 +104,54 @@ fn restored_view_keeps_its_cte_definition(#[case] provider: Provider) {
     );
     assert_eq!(initial, [Value::Int(2), Value::Int(3)]);
     assert_eq!(changed, [Value::Int(1), Value::Int(3)]);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_set_limits_keep_cte_and_table_inputs_separate(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine
+                .sql(
+                    "CREATE TABLE page_size(n integer);
+                     INSERT INTO page_size VALUES (20);
+                     CREATE TABLE settings(k integer PRIMARY KEY, n integer);
+                     INSERT INTO settings VALUES (1, 2), (2, 0), (3, 4);
+                     CREATE VIEW current_page AS
+                     WITH page_size AS (SELECT n FROM settings WHERE k = 1)
+                     SELECT 1 AS id UNION ALL SELECT 2 UNION ALL SELECT n FROM settings WHERE k = 3
+                     ORDER BY 1 LIMIT (SELECT n FROM page_size)
+                     OFFSET (SELECT n FROM settings WHERE k = 2)",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "UPDATE settings SET n = 1 WHERE k = 1;
+                     DELETE FROM settings WHERE k = 2;
+                     INSERT INTO settings VALUES (2, 2)",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql("SELECT id FROM current_page ORDER BY id", &[])
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|mut row| row.remove("id").unwrap())
+                .collect::<Vec<_>>()
+        },
+    );
+    assert_eq!(initial, [Value::Int(1), Value::Int(2)]);
+    assert_eq!(changed, [Value::Int(4)]);
 }
 
 #[rstest::rstest]
@@ -677,5 +776,62 @@ fn restored_generated_search_columns_use_the_selected_configuration(#[case] prov
             assert_eq!(row["virtual_doc"], text(current));
             assert_eq!(row["copied"], copied.map_or(Value::Null, text));
         }
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_set_operation_page_retains_row_marks(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE marks (k integer PRIMARY KEY, n integer);
+                 INSERT INTO marks VALUES (1, 2), (2, 1), (3, 30);
+                 CREATE VIEW marked_page AS
+                 SELECT 10 AS id UNION ALL SELECT 20 UNION ALL SELECT n FROM marks WHERE k = 3
+                 ORDER BY 1 LIMIT (SELECT n FROM marks WHERE k = 1 FOR SHARE)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "UPDATE marks SET n = 1 WHERE k = 1;
+                 DELETE FROM marks WHERE k = 2;
+                 INSERT INTO marks VALUES (4, 2);
+                 CREATE OR REPLACE VIEW marked_page AS
+                 SELECT 10 AS id UNION ALL SELECT 20 UNION ALL SELECT n FROM marks WHERE k = 3
+                 ORDER BY 1 LIMIT (SELECT n FROM marks WHERE k = 1 FOR NO KEY UPDATE)
+                 OFFSET (SELECT n FROM marks WHERE k = 4 FOR KEY SHARE)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let query = "SELECT id FROM marked_page ORDER BY id";
+            let rows = db.sql(query, &[]).unwrap().rows;
+            db.sql("BEGIN READ ONLY", &[]).unwrap();
+            let error = db.sql(query, &[]).expect_err("lock a permanent relation");
+            db.sql("ROLLBACK", &[]).unwrap();
+            assert_eq!(error.sqlstate(), Some("25006"));
+            (rows, error.to_string())
+        },
+    );
+    for ((rows, error), expected, strength) in [
+        (initial, &[10, 20][..], "FOR SHARE"),
+        (changed, &[30][..], "FOR KEY SHARE"),
+    ] {
+        assert_eq!(rows.len(), expected.len());
+        for (row, id) in rows.iter().zip(expected) {
+            assert_eq!(row["id"], Value::Int(*id));
+        }
+        assert_eq!(
+            error,
+            format!("cannot execute SELECT {strength} in a read-only transaction")
+        );
     }
 }
