@@ -377,6 +377,22 @@ fn query_binding_precedes_row_lock_diagnostics_in_sql_and_procedural_cursors() {
         .unwrap();
     for (query, state, position) in [
         (
+            "SELECT n FROM unknown_table FOR UPDATE OF absent",
+            "42P01",
+            Some(15),
+        ),
+        ("SELECT n FROM absent FOR SHARE", "42P01", Some(15)),
+        (
+            "SELECT 1 AS \"수\" FROM public.absent AS a FOR SHARE OF a",
+            "42P01",
+            Some(22),
+        ),
+        (
+            "SELECT n FROM (SELECT n FROM public.absent) AS v FOR UPDATE OF v",
+            "42P01",
+            Some(30),
+        ),
+        (
             "SELECT n FROM marks t, marks s FOR SHARE OF absent",
             "42702",
             Some(8),

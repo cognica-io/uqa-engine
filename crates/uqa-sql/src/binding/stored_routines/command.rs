@@ -52,7 +52,7 @@ pub(super) fn bound_command_query(command: CommandPlan) -> Option<QueryPlan> {
                 executable_query: None,
                 bound_columns: None,
                 name: plan.target,
-                qualifier: plan.target_qualifier,
+                qualifier: plan.target_qualifier.into(),
                 alias: plan.target_alias,
                 column_aliases: Vec::new(),
                 include_descendants: plan.include_descendants,

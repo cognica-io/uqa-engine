@@ -426,7 +426,7 @@ impl Deparser<'_> {
             &SourcePlan::Table {
                 executable_query: None,
                 name: target.table.to_string(),
-                qualifier: target.alias.map_or(local, str::to_string),
+                qualifier: target.alias.map_or(local, str::to_string).into(),
                 alias: target.alias.map(str::to_string),
                 column_aliases: Vec::new(),
                 bound_columns: None,

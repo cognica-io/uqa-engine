@@ -117,6 +117,7 @@ impl SchemaScope {
         else {
             unreachable!("relation source")
         };
+        let position = qualifier.position();
         let qualifier = alias.as_deref().unwrap_or(qualifier);
         let relation = super::RelationSource {
             name,
@@ -269,11 +270,9 @@ impl SchemaScope {
         if let Some(relation) =
             catalog.unopenable_relation_with_control(&resolution, name, &control)?
         {
-            return Err(relation.error_with_control(&control));
+            return Err(relation.error_with_control(&control).at_position(position));
         }
-        Err(SQLError::UnknownTable(
-            control.copy_text(name)?.into_parts().0,
-        ))
+        Err(SQLError::UnknownTable(control.copy_text(name)?.into_parts().0).at_position(position))
     }
 
     fn bind_view_source(

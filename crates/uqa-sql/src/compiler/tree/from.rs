@@ -203,7 +203,8 @@ pub(in crate::compiler) fn compile_from_node(node: &Node) -> Result<FromClause> 
             let (alias, column_aliases) = compile_alias(r.alias.as_ref())?;
             Ok(FromClause::Table {
                 name: range_var_name(r)?,
-                qualifier: r.relname.clone(),
+                qualifier: crate::ast::TableQualifier::from(&r.relname)
+                    .with_position(crate::compiler::source_positions::position(r.location)),
                 alias,
                 column_aliases,
                 bound_columns: None,

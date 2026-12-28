@@ -254,7 +254,7 @@ fn collect_visible_qualifiers(from: &FromClause, names: &mut std::collections::B
             if let Some(alias) = alias {
                 names.insert(alias.clone());
             } else {
-                names.insert(qualifier.clone());
+                names.insert(qualifier.to_string());
                 names.insert(name.clone());
                 if let Some((_, local)) = name.rsplit_once('.') {
                     names.insert(local.to_string());

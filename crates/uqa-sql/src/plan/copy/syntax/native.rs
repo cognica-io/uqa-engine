@@ -351,6 +351,14 @@ impl Field for String {
         Ok(input.copying.take(value))
     }
 }
+impl Field for ast::TableQualifier {
+    async fn copy_from<'s>(&'s self, input: &mut Input<'s>) -> Result<Self> {
+        let text =
+            crate::catalog::work::copy_text(&mut input.work, self.as_str(), &input.copying.control)
+                .await?;
+        Ok(Self::from(input.copying.take(text)).with_position(self.position()))
+    }
+}
 impl Field for ast::ReferenceName {
     fn fits(&self, window: &mut Window) -> bool {
         window.text(self.as_str()) && self.namespace().is_none_or(|s| window.text(s))

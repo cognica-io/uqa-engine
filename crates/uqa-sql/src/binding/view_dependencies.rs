@@ -217,7 +217,7 @@ fn bind_source_targets<E>(
             ..
         } => {
             if qualifier.is_empty() {
-                *qualifier = RelationIdentity::parse_reference(name)
+                **qualifier = RelationIdentity::parse_reference(name)
                     .map_or_else(|_| name.clone(), |(_, relation)| relation);
             }
             let is_cte = RelationIdentity::parse_reference(name).is_ok_and(|(schema, relation)| {

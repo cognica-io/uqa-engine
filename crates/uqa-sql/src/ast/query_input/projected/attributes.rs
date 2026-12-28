@@ -9,7 +9,7 @@ use super::{
     Read, Result,
 };
 use crate::{
-    ast::{ArraySliceBounds, MergeTargetColumnBinding, ReferenceName},
+    ast::{reference_name::PositionedName, ArraySliceBounds, MergeTargetColumnBinding},
     catalog::collations::CollationSelection,
 };
 use std::fmt::Write;
@@ -21,7 +21,7 @@ projected_struct!(MergeTargetColumnBinding {
     domain_dependencies: defaulted
 });
 
-impl Projected for ReferenceName {
+impl<N: Default + Send + 'static> Projected for PositionedName<N> {
     fn read_value<'i, 'a>(
         input: Input<'i>,
         work: &'a mut crate::ast::query_input::projected::Work<'i>,
