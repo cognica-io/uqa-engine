@@ -6,7 +6,7 @@
 
 //! Captured view outputs retain admitted expressions, source boxes and lexical substitutions.
 
-use super::{plain_projection, virtual_columns, DeferredOuterRewrite, ViewRewriteContext};
+use super::{virtual_columns, DeferredOuterRewrite, ViewRewriteContext};
 use crate::{
     ast::InternalRelationId,
     binding::production::ControlledBindingContext,
@@ -48,7 +48,7 @@ pub fn capture_view_projection_owned(
     else {
         return Ok(None);
     };
-    if !query.ctes.is_empty() || !plain_projection(block) {
+    if !query.ctes.is_empty() || !block.is_plain_projection() {
         return Ok(None);
     }
     let Some(layer) = automatic_view_layer_owned(services, name, control)? else {

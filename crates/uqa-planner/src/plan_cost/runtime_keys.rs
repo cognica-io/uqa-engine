@@ -146,8 +146,8 @@ impl PlanCostEstimator<'_, '_> {
         };
         let size = self
             .statistics
-            .relation_statistics(name)
-            .map_or(super::DEFAULT_ROWS, |stats| stats.row_count as f64);
+            .relation_row_count(name)
+            .map_or(super::DEFAULT_ROWS, |rows| rows as f64);
         let probe = Capture::node(capture, PlanCostInput::Source(inner), || {
             let execution = self
                 .costs

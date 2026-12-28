@@ -224,7 +224,9 @@ impl Inspector<'_> {
                 }
                 self.optional(else_branch.as_deref(), scope, context)?;
             }
-            Expr::ScalarSubquery(query) | Expr::Exists { body: query, .. } => {
+            Expr::ScalarSubquery(query)
+            | Expr::ArraySubquery(query)
+            | Expr::Exists { body: query, .. } => {
                 self.select(query, scope, context)?;
             }
             Expr::InSubquery { expr, body, .. } | Expr::QuantifiedSubquery { expr, body, .. } => {

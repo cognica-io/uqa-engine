@@ -275,11 +275,18 @@ pub fn resolve_table_function_with_control(
     else {
         return Ok(None);
     };
-    let binding = crate::routines::resolution::selected_binding(
-        &matched.function,
-        matched.invocation,
-        control,
-    )?;
+    let binding = if binding.object_id == matched.function.def.object_id
+        && binding.invocation.as_deref() == Some(&*matched.invocation)
+    {
+        binding
+    } else {
+        crate::routines::resolution::selected_binding(
+            &matched.function,
+            matched.invocation,
+            binding.input_collation,
+            control,
+        )?
+    };
     Ok(Some(SelectedTableFunction::User(
         ControlledUserTableFunction {
             function: matched.function,
@@ -438,7 +445,6 @@ fn has_builtin_table_function_overloads(name: &str) -> bool {
                 | "regexp_split_to_table"
                 | "string_to_table"
                 | "pg_get_sequence_data"
-                | "ts_token_type"
                 | "pg_sequence_parameters"
                 | "aclexplode"
         )
@@ -471,7 +477,6 @@ pub fn is_builtin_table_function(name: &str) -> bool {
                 | "regexp_split_to_table"
                 | "string_to_table"
                 | "pg_get_sequence_data"
-                | "ts_token_type"
                 | "pg_sequence_parameters"
                 | "aclexplode"
                 | "create_analyzer"

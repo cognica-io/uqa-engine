@@ -53,7 +53,7 @@ impl Fields<'_> {
         value: &mut Expr,
     ) -> Result<(), SQLError> {
         match tag {
-            0..=5 | 8 | crate::catalog::image::expressions::POSITION_TAG => {
+            0..=5 | 8 | crate::catalog::image::expressions::statement_tag::POSITION => {
                 await_field!(self.scalar_reference(tag, memory, value))
             }
             6 => {
@@ -89,7 +89,7 @@ impl Fields<'_> {
                 u32::from_le_bytes(self.binary.array().await?),
             )),
             8 => Expr::Param(self.binary.count().await?),
-            crate::catalog::image::expressions::POSITION_TAG => {
+            crate::catalog::image::expressions::statement_tag::POSITION => {
                 Expr::Position(self.binary.count().await?)
             }
             _ => unreachable!("stored reference tag"),

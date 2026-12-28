@@ -97,7 +97,7 @@ fn check_value(
         None => matches!(value, Value::Null),
     };
     if failed {
-        Err(violation(&relation.identity.name, column, check.is_some()))
+        Err(violation(&relation.identity, column, check.is_some()))
     } else {
         Ok(())
     }
@@ -124,6 +124,7 @@ fn validate_table<S: Clone + 'static>(
             .collect(),
     );
     let mut source = LocalTableRowSource::new(LocalTableScanConfig {
+        generated: inputs.tables.generated_catalog(),
         tuple_header_projection:
             crate::query::document_projection::TupleHeaderProjection::ValuesOnly,
         cancellation: inputs.cancellation.clone(),
@@ -161,7 +162,8 @@ fn validate_table<S: Clone + 'static>(
     Ok(())
 }
 
-fn violation(table: &str, column: &str, check: bool) -> SQLError {
+fn violation(identity: &uqa_core::RelationIdentity, column: &str, check: bool) -> SQLError {
+    let table = &identity.name;
     SQLError::Routine {
         sqlstate: if check { "23514" } else { "23502" }.into(),
         message: format!(
@@ -173,6 +175,7 @@ fn violation(table: &str, column: &str, check: bool) -> SQLError {
             }
         ),
     }
+    .with_objects(uqa_sql::error::DiagnosticObjects::relation(identity).with_column(column))
 }
 
 fn locked_relations<S: Clone + 'static>(

@@ -12,7 +12,7 @@ use super::{
         abort_explicit_statement_error, rollback_after_statement_error, rollback_implicit_statement,
     },
 };
-use crate::query::locking::query_has_row_locks;
+use crate::query::locking::query_has_row_locks_with_control;
 use context::{BatchExecutionContext, CachedStatement};
 use std::sync::Arc;
 use uqa_sql::{
@@ -416,7 +416,7 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
                             continue;
                         }
                     }
-                    let statement = statement.compile().map_err(|error| {
+                    let statement = statement.compile_for_binding().map_err(|error| {
                         abort_explicit_statement_error(context.transactions, error)
                     })?;
                     if is_single_statement {
@@ -487,7 +487,7 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
                     let empty_statement = matches!(initial_plan.as_ref(), UnifiedPlan::Command(command)
                         if matches!(command.as_ref(), uqa_sql::plan::CommandPlan::Empty));
                     let has_row_locks = matches!(initial_plan.as_ref(), UnifiedPlan::Query(query)
-                        if query_has_row_locks(query));
+                        if query_has_row_locks_with_control(query, control)?);
                     let needs_row_lock_statement = has_row_locks
                         || matches!(initial_plan.as_ref(), UnifiedPlan::Command(_))
                             && !empty_statement;
@@ -683,7 +683,10 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
             );
             let (has_row_locks, needs_row_lock_statement) = match initial_plan.as_ref() {
                 uqa_sql::plan::UnifiedPlan::Query(query) => {
-                    let has_row_locks = query_has_row_locks(query);
+                    let has_row_locks =
+                        query_has_row_locks_with_control(query, control).map_err(|error| {
+                            abort_explicit_statement_error(context.transactions, error)
+                        })?;
                     (has_row_locks, has_row_locks)
                 }
                 uqa_sql::plan::UnifiedPlan::Command(_) => (false, !empty_statement),

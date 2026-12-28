@@ -188,7 +188,9 @@ syntax_enum!(crate::catalog::record_function::CatalogRecord {
     CopyLogicalSlotPlugin,
     WALSenders,
     WALReceiver,
-    PreparedTransactions
+    PreparedTransactions,
+    ParserTokensByName,
+    ParserTokensByOID
 });
 
 macro_rules! backend_operations {
@@ -224,7 +226,10 @@ syntax_enum!(crate::ast::SQLValueExpression {
     CurrentSchema
 });
 
+syntax_struct!(crate::ast::ArrayOperator { oid, left, right });
+
 syntax_enum!(crate::ast::FunctionValueBinding {
+    ArrayOperator(value0),
     CompositeField(value0),
     Assignment(value0),
     OutputTypes(value0),

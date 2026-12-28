@@ -31,23 +31,39 @@ impl Interpreter<'_> {
             if matches!(self.datums[*index], super::PLpgSQLDatum::Rec { .. }) {
                 self.assign_datum(*index, super::Value::Null)?;
             } else if let super::PLpgSQLDatum::Var(variable) = &self.datums[*index] {
-                self.values[*index] = super::Value::Null;
-                let (value, source) = match &variable.default {
-                    Some(expression) => self.eval_expr_with_type(expression)?,
-                    None => (super::Value::Null, None),
-                };
-                let value =
-                    self.coerce_datum(*index, &variable.type_name, &value, source.as_ref())?;
-                if variable.not_null && matches!(value, super::Value::Null) {
-                    return Err(SQLError::Routine {
-                        sqlstate: "22004".into(),
-                        message: format!(
+                let initialize = |this: &mut Self| {
+                    this.values[*index] = super::Value::Null;
+                    let (value, source) = match &variable.default {
+                        Some(expression) => this.eval_expr_with_type(expression)?,
+                        None => (super::Value::Null, None),
+                    };
+                    let value = this.coerce_datum(
+                        *index,
+                        &variable.type_name,
+                        &value,
+                        source.as_ref(),
+                        this.services.expressions.procedural_casts(),
+                    )?;
+                    if variable.not_null && matches!(value, super::Value::Null) {
+                        return Err(SQLError::Routine {
+                            sqlstate: "22004".into(),
+                            message: format!(
                             "null value cannot be assigned to variable \"{}\" declared NOT NULL",
                             variable.name
                         ),
-                    });
+                        });
+                    }
+                    this.values[*index] = value;
+                    Ok(())
+                };
+                if let Some(line) = variable.lineno {
+                    self.at_location(
+                        super::error_context::Location::Initialization { line },
+                        initialize,
+                    )?;
+                } else {
+                    initialize(self)?;
                 }
-                self.values[*index] = value;
             }
             // A declaration's DEFAULT sees preceding declarations and the
             // enclosing scope, before this declaration starts shadowing it.

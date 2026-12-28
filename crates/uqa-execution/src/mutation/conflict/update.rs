@@ -426,6 +426,7 @@ fn conflict_evaluation_row<S: Clone + 'static>(
         .ok_or_else(|| SQLError::UnknownTable(table.to_string()))?;
     let mut excluded_document = document.clone();
     crate::query::generated::materialize_virtual_generated_columns(
+        context.constraints.catalog,
         &definitions,
         &mut excluded_document,
     )?;

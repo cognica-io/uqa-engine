@@ -22,11 +22,7 @@ fn collated_operand(operand: Expr, parts: &[Node]) -> Result<Expr> {
 }
 
 pub(in crate::compiler) fn compile_collation_name(parts: &[Node]) -> Result<String> {
-    Ok(extract_strings(parts)?
-        .iter()
-        .map(|part| crate::expr::quote_ident(part))
-        .collect::<Vec<_>>()
-        .join("."))
+    Ok(crate::catalog::collations::expression::qualified_identifier(&extract_strings(parts)?))
 }
 
 /// Mark a dedicated `PostgreSQL` syntax expression as a polymorphic built-in call; the empty argument signature is inferred from the expression operands instead of representing a fixed overload.
@@ -382,13 +378,17 @@ pub(in crate::compiler) fn compile_sublink(sl: &pg_query::protobuf::SubLink) -> 
     let body = Box::new(inner_select);
     let operator = extract_strings(&sl.oper_name)?;
     match sl.sub_link_type() {
-        SubLinkType::ExprSublink => {
+        kind @ (SubLinkType::ExprSublink | SubLinkType::ArraySublink) => {
             if sl.testexpr.is_some() || !operator.is_empty() {
                 return Err(SQLError::Internal(
                     "scalar SubLink unexpectedly has a test expression or operator".into(),
                 ));
             }
-            Ok(Expr::ScalarSubquery(body))
+            Ok(if kind == SubLinkType::ArraySublink {
+                Expr::ArraySubquery(body)
+            } else {
+                Expr::ScalarSubquery(body)
+            })
         }
         SubLinkType::ExistsSublink => {
             if sl.testexpr.is_some() || !operator.is_empty() {

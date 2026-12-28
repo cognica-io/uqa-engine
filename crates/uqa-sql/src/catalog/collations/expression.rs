@@ -194,6 +194,14 @@ pub(crate) fn take_key_collation<T: std::borrow::Borrow<ColumnType>>(
     Ok(selected)
 }
 
+pub(crate) fn qualified_identifier(parts: &[String]) -> String {
+    parts
+        .iter()
+        .map(|part| crate::expr::quote_ident(part))
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
 pub fn select(
     name: &str,
     selected: Option<u32>,
@@ -257,7 +265,9 @@ fn builtin_name(name: &str, control: &ProductionControl<'_>) -> Result<u32, SQLE
     let (schema, local) = match names.as_slice() {
         [local] => (None, local),
         [schema, local] => (Some(schema.as_str()), local),
-        [database, schema, local] if database == "uqa" => (Some(schema.as_str()), local),
+        [database, schema, local] if database == crate::catalog::DATABASE_NAME => {
+            (Some(schema.as_str()), local)
+        }
         [_, _, _] => {
             return Err(diagnostic(
                 control,

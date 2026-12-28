@@ -107,6 +107,42 @@ static void builtins(uqa_engine engine, uqa_result result, uqa_buffer buffer) {
         assert(equal(text, "'a':2B 'z':3"));
         CHECK(uqa_value_destroy(&value));
     }
+    {
+        uint32_t oid = 0;
+        uint8_t matches = 0;
+        uqa_value_view returned = NULL;
+        uqa_string_view text = {NULL, 0};
+        CHECK(uqa_value_create_from_text(engine, "tsquery", "a <-> b:*", &value));
+        CHECK(uqa_value_get_type(value, &type));
+        CHECK(uqa_type_get_kind(type, &kind));
+        CHECK(uqa_type_get_oid(type, &oid));
+        assert(kind == UQA_TYPE_TSQUERY && oid == 3615);
+        CHECK(uqa_value_get_text(value, &text));
+        assert(equal(text, "'a' <-> 'b':*"));
+        const uqa_value_view params[] = {value};
+        CHECK(uqa_engine_execute_params(engine, "SELECT 'a:2 beta:3'::tsvector @@ $1", params, 1, result));
+        CHECK(uqa_result_get_value(result, 0, 0, &returned));
+        CHECK(uqa_value_get_bool(returned, &matches));
+        assert(matches == 1);
+        CHECK(uqa_value_destroy(&value));
+    }
+    {
+        const char *names[] = {"regconfig", "regdictionary"};
+        const uqa_type_kind kinds[] = {UQA_TYPE_REGCONFIG, UQA_TYPE_REGDICTIONARY};
+        const uint32_t types[] = {3734, 3769};
+        const uint32_t identities[] = {3748, 3765};
+        for (size_t i = 0; i < sizeof(types) / sizeof(types[0]); i++) {
+            uint32_t oid = 0;
+            CHECK(uqa_value_create_from_text(engine, names[i], "pg_catalog.simple", &value));
+            CHECK(uqa_value_get_type(value, &type));
+            CHECK(uqa_type_get_kind(type, &kind));
+            CHECK(uqa_type_get_oid(type, &oid));
+            assert(kind == kinds[i] && oid == types[i]);
+            CHECK(uqa_value_get_oid(value, &oid));
+            assert(oid == identities[i]);
+            CHECK(uqa_value_destroy(&value));
+        }
+    }
     CHECK(uqa_value_create_typed_null(engine, "smallint", &value));
     CHECK(uqa_value_get_is_null(value, &is_null));
     assert(is_null == 1);

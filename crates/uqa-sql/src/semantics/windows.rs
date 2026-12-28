@@ -98,6 +98,7 @@ pub fn expr_has_window(expr: &ScalarExpr) -> bool {
         | ScalarExpr::RetainedLiteral(_)
         | ScalarExpr::Param(_)
         | ScalarExpr::ScalarSubquery(_)
+        | ScalarExpr::ArraySubquery(_)
         | ScalarExpr::Exists { .. }
         | ScalarExpr::InSubquery { .. }
         | ScalarExpr::QuantifiedSubquery { .. } => false,

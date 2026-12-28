@@ -14,7 +14,7 @@ mod key;
 mod mapping;
 mod normalization;
 mod numeric;
-pub(super) use normalization::unicode_call;
+pub(super) use normalization::{nfkc_fragments, unicode_call};
 mod profiles;
 mod root_elements;
 mod stream;

@@ -319,6 +319,8 @@ fn is_oid_alias(ty: &ColumnType) -> bool {
             | ColumnType::Regoper
             | ColumnType::Regoperator
             | ColumnType::Regcollation
+            | ColumnType::Regconfig
+            | ColumnType::Regdictionary
             | ColumnType::Regnamespace
     )
 }

@@ -57,6 +57,7 @@ impl<W: ScalarInputWork, I: QueryIndexInput<W>, const BEFORE: bool> Edit<W>
     ) -> impl Future<Output = Result<OwnedScalarExpr, SQLError>> + Send {
         let replacement = control.check().map(|()| match &expression.expression {
             ScalarExpr::ScalarSubquery(index)
+            | ScalarExpr::ArraySubquery(index)
             | ScalarExpr::Exists {
                 subquery: index, ..
             }
@@ -73,6 +74,7 @@ impl<W: ScalarInputWork, I: QueryIndexInput<W>, const BEFORE: bool> Edit<W>
                 let replacement = replacement.await?;
                 match &mut expression.expression {
                     ScalarExpr::ScalarSubquery(index)
+                    | ScalarExpr::ArraySubquery(index)
                     | ScalarExpr::Exists {
                         subquery: index, ..
                     }

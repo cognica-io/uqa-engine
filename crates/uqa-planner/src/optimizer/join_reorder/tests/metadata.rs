@@ -37,7 +37,7 @@ fn rejected_join_search_borrows_relation_names_before_admission() {
         let pointer = payload.as_ptr();
         match selected {
             0 => *alias = Some(payload),
-            1 => *qualifier = payload,
+            1 => **qualifier = payload,
             _ => *name = payload,
         }
         let calls = std::cell::Cell::new(0);

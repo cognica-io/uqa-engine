@@ -48,6 +48,7 @@ pub(crate) fn rewrite_output_filter(
                 }
             }
             ScalarExpr::ScalarSubquery(_)
+            | ScalarExpr::ArraySubquery(_)
             | ScalarExpr::Exists { .. }
             | ScalarExpr::InSubquery { .. }
             | ScalarExpr::QuantifiedSubquery { .. }
@@ -60,6 +61,7 @@ pub(crate) fn rewrite_output_filter(
             | ScalarExpr::QualifiedStar(_)
             | ScalarExpr::WindowCall { .. }
             | ScalarExpr::ScalarSubquery(_)
+            | ScalarExpr::ArraySubquery(_)
             | ScalarExpr::Exists { .. }
             | ScalarExpr::InSubquery { .. }
             | ScalarExpr::QuantifiedSubquery { .. } => valid = false,

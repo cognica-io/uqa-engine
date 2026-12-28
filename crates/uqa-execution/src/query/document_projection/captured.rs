@@ -25,6 +25,7 @@ use uqa_storage::DocumentStore;
 mod tests;
 
 pub struct FilterProjection<'a> {
+    pub generated: &'a dyn crate::query::generated::GeneratedColumnCatalog,
     pub source: &'a dyn DocumentStore,
     pub changes: Option<&'a DocumentChanges>,
     pub definitions: &'a [ColumnDef],
@@ -141,6 +142,7 @@ impl FilterProjection<'_> {
             ] {
                 let Some(source) = source else { continue };
                 let projected = Projection {
+                    generated: self.generated,
                     source,
                     definitions: self.definitions,
                     field,
@@ -183,6 +185,7 @@ impl FilterProjection<'_> {
 }
 
 struct Projection<'a> {
+    generated: &'a dyn crate::query::generated::GeneratedColumnCatalog,
     source: &'a dyn DocumentStore,
     definitions: &'a [ColumnDef],
     field: &'a str,
@@ -240,6 +243,7 @@ impl Projection<'_> {
                     ));
                 };
                 super::super::generated::materialize_projected_virtual_generated_columns(
+                    self.generated,
                     self.definitions,
                     &mut document,
                     &requested,

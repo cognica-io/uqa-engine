@@ -225,10 +225,18 @@ impl<K: Ord, T> DefinitionRegistry<K, T> {
     where
         K: Borrow<Q>,
     {
+        self.get_key_value(name).map(|(_, value)| value)
+    }
+
+    /// Borrow the catalog key and its definition from the same selected root.
+    pub fn get_key_value<Q: Ord + ?Sized>(&self, name: &Q) -> Option<(&K, &T)>
+    where
+        K: Borrow<Q>,
+    {
         self.durable
-            .get(name)
-            .or_else(|| self.temporary.get(name))
-            .map(|value| &**value)
+            .get_key_value(name)
+            .or_else(|| self.temporary.get_key_value(name))
+            .map(|(key, value)| (key, &**value))
     }
 
     pub async fn get_from<Q: ?Sized, C: uqa_core::memory::MapKeyInput<Q, K>>(

@@ -135,10 +135,11 @@ impl DatumResolver<'_> {
                     collation_oid: None,
                 }));
         }
+        let ty = self.datum_type(index)?;
         Ok(TypedVariable {
-            collation_oid: None,
+            collation_oid: self.datums[index].collation_oid(ty.as_ref(), self.input_collation),
             value: self.values[index].clone(),
-            ty: self.datum_type(index)?,
+            ty,
         })
     }
 

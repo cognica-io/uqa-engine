@@ -13,7 +13,7 @@ use super::{
         abort_explicit_statement_error, rollback_after_statement_error, rollback_implicit_statement,
     },
 };
-use crate::query::{cursor::SQLCursor, locking::query_has_row_locks};
+use crate::query::{cursor::SQLCursor, locking::query_has_row_locks_with_control};
 use std::sync::Arc;
 use uqa_sql::semantics::effects::{query_may_mutate_engine, query_requires_statement_transaction};
 use uqa_sql::{plan::UnifiedPlan, SQLError, SQLParam};
@@ -137,7 +137,7 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
         }
         let mut statements = parsed
             .iter()
-            .map(uqa_sql::ParsedStatement::compile)
+            .map(uqa_sql::ParsedStatement::compile_for_binding)
             .collect::<Result<Vec<_>, _>>()
             .map_err(|error| abort_explicit_statement_error(context.transactions, error))?;
         if statements.len() != 1 {
@@ -168,7 +168,8 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
     }
     let query = query_from_plan(initial_plan.as_ref())
         .map_err(|error| abort_explicit_statement_error(context.transactions, error))?;
-    let has_row_locks = query_has_row_locks(query);
+    let has_row_locks = query_has_row_locks_with_control(query, control)
+        .map_err(|error| abort_explicit_statement_error(context.transactions, error))?;
     let _row_lock_statement = has_row_locks.then(|| context.row_locks.begin_row_lock_statement());
 
     if context.transactions.transaction_depth() != 0 {

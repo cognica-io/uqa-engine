@@ -1,0 +1,532 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT 'abc' LIKE ALL (ARRAY['abc'::varchar, 'a%']), 'ABC' ILIKE SOME(ARRAY['a%'::varchar]), 'ABC' ~ ALL ('{^A,C$}')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cast"
+    },
+    {
+      "sql": "SELECT 'abc' LIKE ANY ('{}'), NULL NOT LIKE ALL('{}'::text[]), 'a' LIKE SOME(NULL)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "t",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "empty"
+    },
+    {
+      "sql": "SELECT 'abc' ^@ ALL(ARRAY['a','ab']), 'abc' OPERATOR(pg_catalog.!~~*) ANY(ARRAY['x%','A%'])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "any"
+    },
+    {
+      "sql": "SELECT 2 <@ ANY(ARRAY[int4range(1,3),NULL]), int4range(2,4) && SOME(ARRAY[int4range(3,6)]), int4range(1,3) -|- ALL(ARRAY[int4range(3,9)])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "range"
+    },
+    {
+      "sql": "SELECT int4range(3,5) @> ALL (ARRAY[int4range(3,4),int4range(3,5)]), '{[2,5)}'::int4multirange @> ANY (ARRAY[3,9])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "contains"
+    },
+    {
+      "sql": "SELECT '{\"a\":1}'::jsonb ? ALL (ARRAY['b','a']), '[1,2]'::jsonb @> SOME(ARRAY['[2]'::jsonb]), '1'::jsonb <@ ALL(ARRAY['[1]'::jsonb])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "json"
+    },
+    {
+      "sql": "SELECT '{\"a\":1}'::jsonb ?| ANY(ARRAY[ARRAY['a']])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "operator does not exist: jsonb ?| text",
+        "detail": null,
+        "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_json"
+    },
+    {
+      "sql": "SELECT '10.0.0.1'::inet << ANY(ARRAY['10.0.0.0/8'::inet]), '10.0.0.1'::inet && ALL(ARRAY['10.0.0.0/8'::inet])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "network"
+    },
+    {
+      "sql": "SELECT 'a'::text OPERATOR(pg_catalog.~*) ALL(ARRAY['A'::text])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "path"
+    },
+    {
+      "sql": "SELECT 'x'::text || SOME(ARRAY['a'])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42809",
+        "message": "op ANY/ALL (array) requires operator to yield boolean",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "scalar_error"
+    },
+    {
+      "sql": "SELECT 5 % ANY(ARRAY[2])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42809",
+        "message": "op ANY/ALL (array) requires operator to yield boolean",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "numeric"
+    },
+    {
+      "sql": "SELECT 'a' LIKE ANY (ARRAY['a', NULL]), NULL LIKE ANY (ARRAY[NULL]::text[]), 3 < ALL (ARRAY[4,5]), 3 <> ALL (ARRAY[5,3])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              null,
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "control"
+    },
+    {
+      "sql": "SELECT 'a' ~ ANY (ARRAY['a', '[']), 'a' !~ ALL (ARRAY['a', '['])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "short_circuit"
+    },
+    {
+      "sql": "SELECT 'Été' COLLATE \"C\" ILIKE ANY (ARRAY['é%']), 'Été' COLLATE \"unicode\" ILIKE ANY (ARRAY['é%'])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "collation"
+    },
+    {
+      "sql": "SELECT t, t LIKE ANY(p) FROM (VALUES ('one', ARRAY['o%','z%']),('two',ARRAY['a%',NULL])) v(t,p) ORDER BY t",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "t",
+            "?column?"
+          ],
+          "type_oids": [
+            25,
+            16
+          ],
+          "rows": [
+            [
+              "one",
+              "t"
+            ],
+            [
+              "two",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "column"
+    },
+    {
+      "sql": "SELECT 3 = ANY(ARRAY[[1,2],[3,4]]), 'ab' ~~ ANY('[5:6]={x,a%}'::text[])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "dimensions"
+    },
+    {
+      "sql": "CREATE VIEW by_operator AS SELECT 'abc' LIKE ANY(ARRAY['a%','d%']) AS pattern, int4range(1,4) @> SOME(ARRAY[5]) AS contains_element",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "explain"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('by_operator',true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT 'abc'::text ~~ ANY (ARRAY['a%'::text, 'd%'::text]) AS pattern,\n    int4range(1, 4) @> ANY (ARRAY[5]) AS contains_element;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "def"
+    },
+    {
+      "sql": "SELECT * FROM by_operator",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pattern",
+            "contains_element"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read"
+    },
+    {
+      "sql": "SELECT * FROM by_operator",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pattern",
+            "contains_element"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    }
+  ]
+}

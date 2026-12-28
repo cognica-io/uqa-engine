@@ -22,6 +22,8 @@ pub fn format_key_value(
         | ColumnType::Regoperator
         | ColumnType::Regclass
         | ColumnType::Regcollation
+        | ColumnType::Regconfig
+        | ColumnType::Regdictionary
         | ColumnType::Regnamespace
         | ColumnType::Regrole
         | ColumnType::Regtype => format_postgres_text(value, &ColumnType::Oid, resolver),

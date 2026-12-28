@@ -49,18 +49,11 @@ pub(in crate::compiler) fn compile_insert(
             NodeEnum::SelectStmt(s) => s,
             _ => return Err(SQLError::Unsupported("INSERT body must be SELECT".into())),
         };
-        rows = super::compile_values_lists(&select.values_lists)?;
-        // INSERT ... SELECT: when the body has no values_lists but does
-        // have a from_clause / target_list, treat it as `INSERT FROM
-        // SELECT` and forward the inner SELECT.
-        if rows.is_empty()
-            && (select.op != pg_query::protobuf::SetOperation::SetopNone as i32
-                || !select.from_clause.is_empty()
-                || !select.target_list.is_empty())
-        {
-            Some(Box::new(compile_select(select)?))
-        } else {
+        if super::bare_values(select) {
+            rows = super::compile_values_lists(&select.values_lists)?;
             None
+        } else {
+            Some(Box::new(compile_select(select)?))
         }
     } else {
         // PostgreSQL represents DEFAULT VALUES by omitting select_stmt; one empty input row preserves its one-row cardinality while letting the ordinary default pipeline fill it.

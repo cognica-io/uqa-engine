@@ -6,7 +6,7 @@
 
 //! Input-value traversal for output liveness, distinct from row-count demand.
 
-use crate::{SQLError, ScalarExpr};
+use crate::{catalog::aggregates::AggregateOperation, SQLError, ScalarExpr};
 use uqa_core::memory::ProductionControl;
 
 /// Traverse values observed by an expression. COUNT(*) consumes rows, while its FILTER and ORDER BY still consume their own input values.
@@ -57,15 +57,9 @@ fn visit_inputs<'a, E>(
             ..
         } = node
         {
-            let selected = binding
-                .as_ref()
-                .map_or(name.as_str(), |binding| &binding.name);
             if matches!(args.as_slice(), [ScalarExpr::Star])
-                && crate::semantics::is_builtin_aggregate(node)
-                && selected
-                    .rsplit('.')
-                    .next()
-                    .is_some_and(|name| name.eq_ignore_ascii_case("count"))
+                && AggregateOperation::resolve(name, binding.as_ref())
+                    == Some(AggregateOperation::Count)
             {
                 for expression in order_by
                     .iter()

@@ -1,0 +1,28 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "base",
+      "sql": "CREATE TABLE dropped_dims(a varchar(8)[], b varchar(8)[][], c _varchar, d varchar(8))"
+    },
+    {
+      "id": "alter",
+      "sql": "ALTER TABLE dropped_dims ALTER COLUMN d TYPE varchar(8)[][][] USING ARRAY[[[d]]]"
+    },
+    {
+      "id": "before",
+      "sql": "SELECT attnum,attlen,atttypmod,attndims,attisdropped FROM pg_attribute WHERE attrelid='dropped_dims'::regclass AND attnum>0 ORDER BY 1"
+    },
+    {
+      "id": "drop",
+      "sql": "ALTER TABLE dropped_dims DROP COLUMN a,DROP COLUMN b,DROP COLUMN c,DROP COLUMN d"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT attnum,attlen,atttypmod,attndims,attisdropped FROM pg_attribute WHERE attrelid='dropped_dims'::regclass AND attnum>0 ORDER BY 1"
+    }
+  ]
+}

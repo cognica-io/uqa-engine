@@ -23,7 +23,7 @@ projected_struct!(
         strength,
         wait,
         relations
-    }
+    } skip { problem }
 );
 image_struct!(ReturningAliases {
     old,

@@ -34,7 +34,6 @@ const SET_RETURNING_BUILTINS: &[&str] = &[
     "regexp_matches",
     "regexp_split_to_table",
     "string_to_table",
-    "ts_token_type",
     "unnest",
 ];
 
@@ -482,6 +481,7 @@ fn validate_set_context(
         | ScalarExpr::RetainedLiteral(_)
         | ScalarExpr::Param(_)
         | ScalarExpr::ScalarSubquery(_)
+        | ScalarExpr::ArraySubquery(_)
         | ScalarExpr::Exists { .. } => {}
     }
     Ok(())

@@ -682,6 +682,39 @@ pub fn assign_stored_query_input_collations(
 }
 
 /// The input collation of a call whose binding is selected after statement analysis, such as a table function in `FROM`, derived from its arguments as analysis derives every other call's.
+/// Type the decoded CALL operands once and retain their shared input collation.
+pub fn bind_procedure_arguments(
+    routines: &dyn RoutineResolution,
+    arguments: &[crate::plan::ExpressionPlan],
+    decoded: &[crate::ir::ScalarCallArgument<'_>],
+    params: &[crate::SQLParam],
+    binding: &BindingContext<'_>,
+) -> Result<(Vec<Option<ColumnType>>, Option<u32>), SQLError> {
+    let mut scope = SchemaScope::from_context(binding)?;
+    let mut analysis = Preparation {
+        bound_condition_queries: None,
+        routines,
+        parameters: ParameterTypes::fixed_with_control(params, &scope.control())?,
+        scope: &mut scope,
+        schema_expression: (),
+    };
+    let mut collation = function_calls::CallCollation::new();
+    let input = RowSchema::default();
+    let types = crate::routines::call::infer_call_argument_types_from(
+        arguments,
+        decoded,
+        |argument, value| {
+            let typed = analysis.expression(value, &input, &argument.subqueries)?;
+            collation.observe(&typed);
+            Ok(typed.ty.as_deref().cloned())
+        },
+    )?;
+    let selected = collation
+        .selection()?
+        .and_then(|selection| selection.determinate_oid());
+    Ok((types, selected))
+}
+
 pub(super) fn call_input_collation(
     scope: &mut SchemaScope,
     routines: &dyn RoutineResolution,

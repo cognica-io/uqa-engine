@@ -1,0 +1,461 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE FUNCTION get_error(q text) RETURNS text LANGUAGE plpgsql AS $$\nDECLARE v0 text; v1 text; v2 text; v3 text; v4 text; v5 text; v6 text; v7 text; v8 text; v9 text;\nBEGIN\n  EXECUTE q;\n  RETURN 'success';\nEXCEPTION WHEN OTHERS THEN\n  GET STACKED DIAGNOSTICS v0=RETURNED_SQLSTATE, v1=MESSAGE_TEXT, v2=PG_EXCEPTION_DETAIL, v3=PG_EXCEPTION_HINT, v4=SCHEMA_NAME, v5=TABLE_NAME, v6=COLUMN_NAME, v7=PG_DATATYPE_NAME, v8=CONSTRAINT_NAME, v9=PG_EXCEPTION_CONTEXT;\n  RETURN v0||'/'||v1||'/'||v2||'/'||v3||'/'||v4||'/'||v5||'/'||v6||'/'||v7||'/'||v8||'/'||v9;\nEND;\n$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "helper"
+    },
+    {
+      "sql": "CREATE TABLE subjects (id bigint primary key)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "parent"
+    },
+    {
+      "sql": "INSERT INTO subjects VALUES(1)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "seed"
+    },
+    {
+      "sql": "CREATE TABLE detail (f int, constraint detail_ref FOREIGN KEY(f) REFERENCES subjects DEFERRABLE INITIALLY DEFERRED)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "deferred"
+    },
+    {
+      "sql": "INSERT INTO detail VALUES (1)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "seed_detail"
+    },
+    {
+      "sql": "CREATE FUNCTION validate_detail(q text) RETURNS text LANGUAGE plpgsql AS $$\nDECLARE v0 text; v1 text; v2 text; v3 text; v4 text; v5 text; v6 text; v7 text; v8 text; v9 text;\nBEGIN\n  EXECUTE q;\n  SET CONSTRAINTS ALL IMMEDIATE;\n  RETURN 'success';\nEXCEPTION WHEN OTHERS THEN\n  GET STACKED DIAGNOSTICS v0=RETURNED_SQLSTATE, v1=MESSAGE_TEXT, v2=PG_EXCEPTION_DETAIL, v3=PG_EXCEPTION_HINT, v4=SCHEMA_NAME, v5=TABLE_NAME, v6=COLUMN_NAME, v7=PG_DATATYPE_NAME, v8=CONSTRAINT_NAME, v9=PG_EXCEPTION_CONTEXT;\n  RETURN v0||'/'||v1||'/'||v2||'/'||v3||'/'||v4||'/'||v5||'/'||v6||'/'||v7||'/'||v8||'/'||v9;\nEND;\n$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "helper_deferred"
+    },
+    {
+      "sql": "SELECT validate_detail('INSERT INTO detail VALUES(42)')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "validate_detail"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "23503/insert or update on table \"detail\" violates foreign key constraint \"detail_ref\"/Key (f)=(42) is not present in table \"subjects\".//public/detail///detail_ref/SQL statement \"SET CONSTRAINTS ALL IMMEDIATE\"\nPL/pgSQL function validate_detail(text) line 5 at SQL statement"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "missing"
+    },
+    {
+      "sql": "SELECT validate_detail('DELETE FROM subjects')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "validate_detail"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "23503/update or delete on table \"subjects\" violates foreign key constraint \"detail_ref\" on table \"detail\"/Key (id)=(1) is still referenced from table \"detail\".//public/detail///detail_ref/SQL statement \"SET CONSTRAINTS ALL IMMEDIATE\"\nPL/pgSQL function validate_detail(text) line 5 at SQL statement"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "referenced"
+    },
+    {
+      "sql": "DROP TABLE detail",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop"
+    },
+    {
+      "sql": "CREATE TABLE \"x\"\"c\" (\"F\"\"K\" int NOT NULL REFERENCES subjects ON DELETE SET NULL)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "quote"
+    },
+    {
+      "sql": "INSERT INTO \"x\"\"c\" VALUES(1)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "seed_child"
+    },
+    {
+      "sql": "SELECT get_error('DELETE FROM subjects')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "get_error"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "23502/null value in column \"F\"K\" of relation \"x\"c\" violates not-null constraint/Failing row contains (null).//public/x\"c/F\"K///SQL statement \"UPDATE ONLY \"public\".\"x\"\"c\" SET \"F\"\"K\" = NULL WHERE $1 OPERATOR(pg_catalog.=) \"F\"\"K\"\"\nSQL statement \"DELETE FROM subjects\"\nPL/pgSQL function get_error(text) line 4 at EXECUTE"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "quoted"
+    },
+    {
+      "sql": "DROP TABLE \"x\"\"c\"",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "clean_child"
+    },
+    {
+      "sql": "CREATE TABLE middle(mid bigint PRIMARY KEY REFERENCES subjects ON DELETE CASCADE)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "lower"
+    },
+    {
+      "sql": "CREATE TABLE leaf (child int NOT NULL REFERENCES middle ON DELETE SET NULL)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "leaf"
+    },
+    {
+      "sql": "INSERT INTO middle VALUES(1)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "seed_m"
+    },
+    {
+      "sql": "INSERT INTO leaf VALUES(1)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "seed_l"
+    },
+    {
+      "sql": "SELECT get_error('DELETE FROM subjects')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "get_error"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "23502/null value in column \"child\" of relation \"leaf\" violates not-null constraint/Failing row contains (null).//public/leaf/child///SQL statement \"UPDATE ONLY \"public\".\"leaf\" SET \"child\" = NULL WHERE $1 OPERATOR(pg_catalog.=) \"child\"\"\nSQL statement \"DELETE FROM subjects\"\nPL/pgSQL function get_error(text) line 4 at EXECUTE"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cascade"
+    },
+    {
+      "sql": "DROP TABLE leaf,middle",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "cleanup"
+    },
+    {
+      "sql": "CREATE TABLE children (id int, parent int NOT NULL REFERENCES subjects ON DELETE SET NULL) PARTITION BY RANGE(id)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partition"
+    },
+    {
+      "sql": "CREATE TABLE ch1 PARTITION OF children FOR VALUES FROM (1) TO (5)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "part1"
+    },
+    {
+      "sql": "INSERT INTO children VALUES(1,1)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert_part"
+    },
+    {
+      "sql": "SELECT get_error('DELETE FROM subjects')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "get_error"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "23502/null value in column \"parent\" of relation \"ch1\" violates not-null constraint/Failing row contains (1, null).//public/ch1/parent///SQL statement \"UPDATE \"public\".\"children\" SET \"parent\" = NULL WHERE $1 OPERATOR(pg_catalog.=) \"parent\"\"\nSQL statement \"DELETE FROM subjects\"\nPL/pgSQL function get_error(text) line 4 at EXECUTE"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "delete_part"
+    },
+    {
+      "sql": "SELECT get_error('DELETE FROM subjects')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "get_error"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "23502/null value in column \"parent\" of relation \"ch1\" violates not-null constraint/Failing row contains (1, null).//public/ch1/parent///SQL statement \"UPDATE \"public\".\"children\" SET \"parent\" = NULL WHERE $1 OPERATOR(pg_catalog.=) \"parent\"\"\nSQL statement \"DELETE FROM subjects\"\nPL/pgSQL function get_error(text) line 4 at EXECUTE"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    }
+  ]
+}

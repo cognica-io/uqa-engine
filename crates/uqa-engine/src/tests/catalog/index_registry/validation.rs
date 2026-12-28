@@ -14,11 +14,7 @@ fn diagnostic(result: Result<uqa_sql::SQLResult, SQLError>) -> serde_json::Value
     match result {
         Ok(_) => json!({"state": null}),
         Err(error) => {
-            let (detail, hint) = match &error {
-                SQLError::Diagnostic { detail, hint, .. } => (detail.as_deref(), hint.as_deref()),
-                _ => (None, None),
-            };
-            json!({"state": error.sqlstate(), "message": error.to_string(), "detail": detail, "hint": hint})
+            json!({"state": error.sqlstate(), "message": error.to_string(), "detail": error.detail(), "hint": error.hint()})
         }
     }
 }

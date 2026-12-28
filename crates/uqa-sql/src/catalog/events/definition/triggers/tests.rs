@@ -190,7 +190,17 @@ fn trigger_predicates_report_the_first_invalid_expression_before_row_restriction
             r#"column "missing" does not exist"#,
         ),
         (
+            "missing AND ARRAY(SELECT NEW.missing) IS NOT NULL",
+            "42703",
+            r#"column "missing" does not exist"#,
+        ),
+        (
             "EXISTS (SELECT OLD.missing) AND missing",
+            "0A000",
+            "cannot use subquery in trigger WHEN condition",
+        ),
+        (
+            "ARRAY(SELECT NEW.missing) IS NOT NULL AND missing",
             "0A000",
             "cannot use subquery in trigger WHEN condition",
         ),

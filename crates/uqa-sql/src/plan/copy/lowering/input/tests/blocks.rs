@@ -110,11 +110,13 @@ fn fixture() -> SelectStmt {
     source.distinct_on = vec![scalar_query(11)];
     source.locking = vec![
         LockingClause {
+            problem: None,
             strength: LockStrength::ForUpdate,
             wait: LockWait::SkipLocked,
             relations: vec!["relation_é🙂".repeat(1024), "source".into()],
         },
         LockingClause {
+            problem: None,
             strength: LockStrength::ForKeyShare,
             wait: LockWait::NoWait,
             relations: vec![],
@@ -219,6 +221,7 @@ fn retained_query_blocks_bound_empty_wide_locking_and_aggregate_observation() {
         source.windows = vec![query("SELECT 1 WINDOW named AS ()").windows.remove(0); count];
         source.locking = vec![
             LockingClause {
+                problem: None,
                 strength: LockStrength::ForShare,
                 wait: LockWait::Block,
                 relations: vec![],
@@ -258,6 +261,7 @@ fn retained_query_blocks_retire_deep_fields_after_late_scalar_or_locking_failure
                 source.projections[0].expr = expression;
                 if locking_failure {
                     source.locking = vec![LockingClause {
+                        problem: None,
                         strength: LockStrength::ForUpdate,
                         wait: LockWait::Block,
                         relations: vec!["reject_source_alias".into()],

@@ -42,6 +42,7 @@ fn fixture(negated: bool, control: &ProductionControl<'_>) -> Fixture {
     .copy_for_rewrite(control)
     .unwrap();
     let mut analysis = MembershipAnalysis {
+        array_binding: None,
         array_items: AnalysisVec::new(control),
         array_coercions: AnalysisVec::new(control),
         left_constants: AnalysisVec::new(control),
@@ -392,6 +393,7 @@ fn retained_membership_application_bounds_wide_coercions_and_deep_replacement_re
                 let expression = source.copy_for_rewrite(&control).unwrap();
                 drop(source);
                 let mut analysis = MembershipAnalysis {
+                    array_binding: None,
                     array_items: AnalysisVec::new(&control),
                     array_coercions: AnalysisVec::new(&control),
                     left_constants: AnalysisVec::new(&control),

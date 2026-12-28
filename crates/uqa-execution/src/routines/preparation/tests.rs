@@ -26,6 +26,7 @@ fn fragment() -> PreparedFragment {
         .unwrap()
         .into_shared();
     PreparedFragment {
+        casts: uqa_sql::assignment::routines::ProceduralCasts::default(),
         source: Arc::new(PLpgSQLSource {
             query: Arc::from("SELECT 1"),
             mode: uqa_sql::plpgsql::PLpgSQLParseMode::Statement,

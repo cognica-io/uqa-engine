@@ -17,6 +17,13 @@ use uqa_sql::{
 pub trait RoutineInvocationState {
     fn finish(&mut self);
 }
+/// A trigger depends on its row descriptor. Regular calls depend on the resolved input collation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PLpgSQLCall {
+    Routine(Option<u32>),
+    Trigger(Option<i64>),
+}
+
 pub trait RoutineInvocationSession {
     fn database_identity(&self) -> Result<uqa_core::catalog_identity::DatabaseId, SQLError>;
     fn function_statistics(
@@ -29,7 +36,7 @@ pub trait RoutineInvocationSession {
         &self,
         function: &uqa_sql::routines::SQLUserFunction,
         definition: &uqa_sql::ast::CreateFunction,
-        relation: Option<i64>,
+        call: PLpgSQLCall,
     ) -> Result<uqa_sql::routines::SharedRoutineBody, SQLError>;
     fn depth_limit(&self) -> usize;
     fn state_guard(
@@ -43,6 +50,7 @@ pub trait RoutineInvocationSession {
     fn plpgsql_variable_conflict(&self) -> VariableConflict;
 }
 pub struct RoutineInvocationContext<'a> {
+    pub input_collation: Option<u32>,
     pub packages: &'a crate::catalog::extensions::runtime::ExtensionRegistry,
     pub runtime: RoutineContext<'a>,
     pub session: &'a dyn RoutineInvocationSession,
@@ -53,6 +61,13 @@ pub struct RoutineInvocationContext<'a> {
 }
 
 impl RoutineInvocationContext<'_> {
+    pub(super) fn with_input_collation(&self, input_collation: Option<u32>) -> Self {
+        Self {
+            input_collation,
+            ..*self
+        }
+    }
+
     pub(super) fn with_production_control<'a>(
         &'a self,
         control: uqa_core::memory::ProductionControl<'a>,

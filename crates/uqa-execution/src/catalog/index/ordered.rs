@@ -299,6 +299,7 @@ impl<'a> IndexEquality<'a> {
                 name.ok_or_else(|| SQLError::Internal("missing comparison index identity".into()))?;
             let metadata = order.iter().enumerate().map(|(pos, key)| IndexKeyMetadata {
                 ty: types.get(pos),
+                array_dimensions: 0,
                 collation_oid: key.collation_oid.or_else(|| collations.get(pos)),
             });
             Some((

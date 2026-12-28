@@ -6,9 +6,10 @@
 
 //! Procedural preparations live with a routine version and its concrete invocation type.
 use super::bodies::{routine_identity, CompiledRoutine, SessionRoutineBodies};
+use super::context::PLpgSQLCall;
 use crate::routines::preparation::PLpgSQLPreparations;
 use std::sync::Arc;
-use uqa_core::memory::{OwnedMap, Produced, ProductionControl, ProductionVec};
+use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 use uqa_sql::{
     ast::CreateFunction,
     plpgsql::{PLpgSQLDatum, PLpgSQLFunction},
@@ -19,7 +20,7 @@ use uqa_sql::{
 
 pub(super) struct PreparedBody {
     arguments: Produced<Vec<String>>,
-    relation: Option<i64>,
+    call: PLpgSQLCall,
     body: uqa_sql::routines::SharedRoutineBody,
     preparations: Arc<PLpgSQLPreparations>,
 }
@@ -27,23 +28,14 @@ impl PreparedBody {
     fn new(
         body: uqa_sql::routines::SharedRoutineBody,
         arguments: Produced<Vec<String>>,
-        relation: Option<i64>,
+        call: PLpgSQLCall,
         preparations: Arc<PLpgSQLPreparations>,
     ) -> Self {
         Self {
             arguments,
-            relation,
+            call,
             body,
             preparations,
-        }
-    }
-}
-impl CompiledRoutine {
-    pub(super) fn new(version: u64, body: uqa_sql::routines::SharedRoutineBody) -> Self {
-        Self {
-            version,
-            body,
-            plpgsql: OwnedMap::new(),
         }
     }
 }
@@ -54,7 +46,7 @@ impl SessionRoutineBodies {
         &self,
         function: &SQLUserFunction,
         definition: &CreateFunction,
-        relation: Option<i64>,
+        call: PLpgSQLCall,
         control: &ProductionControl<'_>,
         compile: impl FnOnce(&CreateFunction) -> Result<CompiledFunctionBody, SQLError>,
     ) -> Result<uqa_sql::routines::SharedRoutineBody, SQLError> {
@@ -72,26 +64,31 @@ impl SessionRoutineBodies {
         {
             let mut bodies = self.compiled.lock();
             if let Some(compiled) = bodies.get_mut(&identity).filter(|c| c.version == version) {
-                if let Some(cached) = compiled.plpgsql.values().find(|p| {
-                    p.arguments.as_slice() == arguments.as_slice() && p.relation == relation
-                }) {
+                if let Some(cached) = compiled
+                    .plpgsql
+                    .values()
+                    .find(|p| p.arguments.as_slice() == arguments.as_slice() && p.call == call)
+                {
                     return Ok(Arc::clone(&cached.body));
                 }
-                if relation.is_none()
-                    && compatible_validator(&compiled.body, &arguments, &function.def, control)?
+                if let Some(body) = compiled
+                    .body
+                    .as_ref()
+                    .filter(|_| call == PLpgSQLCall::Routine(None))
                 {
-                    let body = Arc::clone(&compiled.body);
+                    let body = Arc::clone(body);
                     // A validator body has one preparation owner even when an
                     // equivalent signature spelling is used at invocation.
-                    if !compiled
-                        .plpgsql
-                        .values()
-                        .any(|p| Arc::ptr_eq(&p.body, &body))
+                    if compatible_validator(&body, &arguments, &function.def, control)?
+                        && !compiled
+                            .plpgsql
+                            .values()
+                            .any(|p| Arc::ptr_eq(&p.body, &body))
                     {
                         compiled.retain_preparation(
                             Arc::clone(&body),
                             arguments,
-                            relation,
+                            call,
                             &self.procedural,
                             control,
                         )?;
@@ -100,25 +97,26 @@ impl SessionRoutineBodies {
                 }
             }
         }
-        let body = compile(definition)?.shared();
-        let mut bodies = self.compiled.lock();
-        let compiled = bodies
-            .entry(identity)
-            .or_insert_with(|| CompiledRoutine::new(version, Arc::clone(&body)));
-        if compiled.version != version {
-            *compiled = CompiledRoutine::new(version, Arc::clone(&body));
+        let mut body = compile(definition)?;
+        if let (CompiledFunctionBody::PLpgSQL(parsed), PLpgSQLCall::Routine(collation)) =
+            (&mut body, call)
+        {
+            parsed.input_collation = collation;
         }
+        let body = body.shared();
+        let mut bodies = self.compiled.lock();
+        let compiled = CompiledRoutine::entry(&mut bodies, identity, version);
         if let Some(cached) = compiled
             .plpgsql
             .values()
-            .find(|p| p.arguments.as_slice() == arguments.as_slice() && p.relation == relation)
+            .find(|p| p.arguments.as_slice() == arguments.as_slice() && p.call == call)
         {
             return Ok(Arc::clone(&cached.body));
         }
         compiled.retain_preparation(
             Arc::clone(&body),
             arguments,
-            relation,
+            call,
             &self.procedural,
             control,
         )?;
@@ -182,7 +180,7 @@ impl CompiledRoutine {
         &mut self,
         body: uqa_sql::routines::SharedRoutineBody,
         arguments: Produced<Vec<String>>,
-        relation: Option<i64>,
+        call: PLpgSQLCall,
         registry: &crate::routines::preparation::PLpgSQLPreparationRegistry,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
@@ -192,7 +190,7 @@ impl CompiledRoutine {
             Ok(PreparedBody::new(
                 body,
                 arguments,
-                relation,
+                call,
                 registry.register(control)?,
             ))
         };

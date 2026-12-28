@@ -84,6 +84,7 @@ impl TupleHeaders<'_> {
 
 /// The table generation, SQL row description and private changes selected for one command's field reads.
 pub struct TableDocumentProjection {
+    generated: crate::query::generated::GeneratedCatalog,
     table: Arc<dyn TableRead>,
     columns: SharedTableDefinition<Vec<ColumnDef>>,
     changes: Option<DocumentChanges>,
@@ -92,12 +93,14 @@ pub struct TableDocumentProjection {
 
 impl TableDocumentProjection {
     pub fn new(
+        generated: crate::query::generated::GeneratedCatalog,
         table: Arc<dyn TableRead>,
         columns: SharedTableDefinition<Vec<ColumnDef>>,
         changes: Option<DocumentChanges>,
     ) -> Self {
         Self {
             table,
+            generated,
             columns,
             changes,
             control: None,
@@ -151,6 +154,7 @@ impl TableDocumentProjection {
             });
         let read_persisted = |ids: &[DocId]| {
             read_projection(
+                &self.generated,
                 &**self.table.read_documents(),
                 ids,
                 fields,
@@ -175,6 +179,7 @@ impl TableDocumentProjection {
         }
         let mut rows = read_persisted(&persisted)?;
         rows.extend(read_projection(
+            &self.generated,
             changes,
             &private,
             fields,
@@ -192,10 +197,18 @@ pub fn read_document_projection(
     fields: &[&str],
     definitions: &[ColumnDef],
 ) -> Result<BTreeMap<DocId, Vec<Value>>, SQLError> {
-    read_projection(source, ids, fields, definitions, TupleHeaders::Stored)
+    read_projection(
+        &super::generated::GeneratedCatalog::default(),
+        source,
+        ids,
+        fields,
+        definitions,
+        TupleHeaders::Stored,
+    )
 }
 
 pub(crate) fn read_projection(
+    catalog: &dyn crate::query::generated::GeneratedColumnCatalog,
     source: &dyn DocumentStore,
     ids: &[DocId],
     fields: &[&str],
@@ -215,7 +228,7 @@ pub(crate) fn read_projection(
             .map(|(id, mut document)| {
                 Ok((
                     id,
-                    project_stored_row(&mut document, &requested, definitions, headers)?,
+                    project_stored_row(catalog, &mut document, &requested, definitions, headers)?,
                 ))
             })
             .collect();
@@ -435,12 +448,14 @@ pub fn project_document_column(
 
 /// Project a complete stored row and resolve its mutable system attributes once for all requested columns.
 pub(crate) fn project_stored_row(
+    catalog: &dyn crate::query::generated::GeneratedColumnCatalog,
     document: &mut StoredDocument,
     columns: &[String],
     definitions: &[ColumnDef],
     headers: TupleHeaders<'_>,
 ) -> Result<Vec<Value>, SQLError> {
     project_stored_row_image(
+        catalog,
         document,
         columns,
         definitions,
@@ -451,6 +466,7 @@ pub(crate) fn project_stored_row(
 }
 
 pub(super) fn project_stored_row_image(
+    catalog: &dyn crate::query::generated::GeneratedColumnCatalog,
     document: &mut StoredDocument,
     columns: &[String],
     definitions: &[ColumnDef],
@@ -458,6 +474,7 @@ pub(super) fn project_stored_row_image(
     projection: TupleHeaderProjection,
 ) -> Result<(Vec<Value>, DocumentMetadata), SQLError> {
     super::generated::materialize_projected_virtual_generated_columns(
+        catalog,
         definitions,
         document.fields_mut(),
         columns,

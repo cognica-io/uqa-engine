@@ -86,7 +86,7 @@ impl MutableSourcePlan {
         }
         if let Some(qualifier) = qualifier {
             install(
-                current_qualifier,
+                &mut **current_qualifier,
                 self.memory.as_mut(),
                 "qualifier",
                 qualifier,

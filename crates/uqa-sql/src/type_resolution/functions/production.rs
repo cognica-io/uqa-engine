@@ -850,30 +850,14 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                 return copy(first(), control)
             }
             FunctionDispatch::AnyOperator | FunctionDispatch::AllOperator => {
-                // The operator compares with the array's element type; an `unknown` array literal stays unknown until the operator selects its type.
-                let element = match effective(1).map(base_type) {
-                    None => None,
-                    Some(ty) if super::super::array_element_type(ty).is_some() => {
-                        super::super::array_element_type(ty)
-                    }
-                    Some(_) => {
-                        return Err(SQLError::Routine {
-                            sqlstate: "42809".into(),
-                            message: "op ANY/ALL (array) requires array on right side".into(),
-                        })
-                    }
-                };
-                if binding.and_then(FunctionBinding::operator_oid).is_none() {
-                    if let Some(ScalarExpr::Literal(Value::Str(token))) = args.get(2) {
-                        crate::type_resolution::BinaryOperatorInput::quantified(
-                            token,
-                            effective(0),
-                            element,
-                            resolver,
-                            control,
-                        )?;
-                    }
-                }
+                crate::type_resolution::BinaryOperatorInput::array_signature(
+                    binding,
+                    args,
+                    effective(0),
+                    effective(1),
+                    resolver,
+                    control,
+                )?;
                 return inline(ColumnType::Boolean, control);
             }
             FunctionDispatch::ValueNullTest { .. }

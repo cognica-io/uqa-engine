@@ -29,6 +29,15 @@ pub(crate) use inputs::{
 pub use signature::function_call_argument_signature_with_control;
 pub(crate) use signature::signature_with_work;
 
+/// An untyped string already represents the value of a text operand.
+pub(crate) fn keeps_text_operand(expression: &ScalarExpr, target: &ColumnType) -> bool {
+    matches!(expression, ScalarExpr::Literal(Value::Str(_)))
+        && matches!(
+            base_type(target),
+            ColumnType::Text | ColumnType::Varchar(None)
+        )
+}
+
 /// Inputs whose absent type means `PostgreSQL` `unknown`, rather than an unresolved UQA runtime value.
 pub(super) fn unknown_input(mut expression: &ScalarExpr) -> bool {
     while let Ok(Some(clause)) = crate::catalog::collations::expression::scalar_clause(expression) {
@@ -153,7 +162,7 @@ pub(crate) fn unnest_result_type(
             Some(resolver) => resolver.multirange_member_type_with_control(base, control),
             None => Ok(None),
         },
-        ColumnType::TsVector => Ok(Some(ColumnType::Record.clone_with_control(control)?)),
+        ColumnType::TSVector => Ok(Some(ColumnType::Record.clone_with_control(control)?)),
         _ => array_element_type(base)
             .map(|element| element.clone_with_control(control).map_err(Into::into))
             .transpose(),

@@ -143,7 +143,8 @@ fn period_violation(
         message,
         detail,
         hint: None,
-    })
+    }
+    .on_table_constraint(table, name))
 }
 
 pub fn lock_document_key_dependencies(
@@ -506,7 +507,8 @@ impl KeyConflict {
                     message: format!("duplicate key value violates unique constraint \"{name}\""),
                     detail: super::diagnostics::unique_key_detail(context, table, key, &values)?,
                     hint: None,
-                })
+                }
+                .on_table_constraint(table, name))
             }
         }
     }

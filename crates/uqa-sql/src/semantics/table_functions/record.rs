@@ -48,14 +48,6 @@ pub(crate) fn fixed_record_for_call(
 fn fixed_record_output(name: &str) -> Option<FixedRecordOutput> {
     use ColumnType::{BigInteger, Boolean, Oid, Text};
     let (names, types): (&[&str], &[ColumnType]) = match name {
-        "ts_token_type" => {
-            const {
-                (
-                    crate::catalog::text_search::TOKEN_COLUMNS,
-                    &[ColumnType::Integer, Text, Text],
-                )
-            }
-        }
         "pg_get_sequence_data" => const { (&["last_value", "is_called"], &[BigInteger, Boolean]) },
         "pg_sequence_parameters" => {
             const {

@@ -7,6 +7,7 @@
 //! Identity columns take the values `PostgreSQL` writes to them: `OVERRIDING SYSTEM VALUE` and `OVERRIDING USER VALUE` select what an insert writes, a NULL a statement supplies is a value, `DEFAULT` draws the next sequence value in an update, and a `GENERATED ALWAYS` column takes no other assigned value. The checks precede every row, so a statement whose source yields none is rejected as well. The expected values are those of `PostgreSQL` 18.4.
 
 use super::*;
+use crate::diagnostics::diagnostic;
 
 /// Run `scenario` on a memory engine and on a native `SQLite` engine.
 fn on_memory_and_native(scenario: impl Fn(&Engine, &str)) {
@@ -16,22 +17,6 @@ fn on_memory_and_native(scenario: impl Fn(&Engine, &str)) {
         &open(Layout::Native, &directory.path().join("identity-values.db")),
         "native",
     );
-}
-
-/// The SQLSTATE, message, detail and hint of the error `statement` fails with.
-fn diagnostic(
-    engine: &Engine,
-    statement: &str,
-) -> (String, String, Option<String>, Option<String>) {
-    match engine.sql(statement, &[]) {
-        Err(uqa_sql::SQLError::Diagnostic {
-            sqlstate,
-            message,
-            detail,
-            hint,
-        }) => (sqlstate, message, detail, hint),
-        other => panic!("{statement}: expected a diagnostic, got {other:?}"),
-    }
 }
 
 fn assert_insert_rejected(engine: &Engine, label: &str, statement: &str) {

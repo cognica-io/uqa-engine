@@ -217,13 +217,10 @@ mod tests {
     fn output() -> AliasConstantOutput {
         AliasConstantOutput {
             catalog: RegtypeOutputCatalog {
-                operators: uqa_core::memory::RetainedValue::default(),
-                collations: uqa_core::memory::RetainedValue::default(),
                 namespaces: BTreeMap::from([
                     (11, "pg_catalog".into()),
                     (20_000, "body_shadow".into()),
                 ]),
-                classes: BTreeMap::new(),
                 procs: BTreeMap::from([
                     (720, entry("octet_length", 11, &[17], true)),
                     (1374, entry("octet_length", 11, &[25], true)),
@@ -237,7 +234,7 @@ mod tests {
                     (17, entry("bytea", 11, &[], false)),
                     (25, entry("text", 11, &[], false)),
                 ]),
-                dependencies: crate::catalog::projection::DependencyCatalogCache::default(),
+                ..RegtypeOutputCatalog::default()
             }
             .into(),
             visibility: OutputVisibility {

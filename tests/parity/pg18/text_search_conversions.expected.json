@@ -1,0 +1,1227 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT datlocprovider,datlocale,datcollate,datctype FROM pg_database WHERE datname=current_database()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "datlocprovider",
+            "datlocale",
+            "datcollate",
+            "datctype"
+          ],
+          "type_oids": [
+            18,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "b",
+              "PG_UNICODE_FAST",
+              "C",
+              "C"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "database"
+    },
+    {
+      "sql": "SELECT to_tsvector('simple',$$Hi, I'm an example... O\u2019Reilly's last:first & 'Thing'. a_b$$)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "to_tsvector"
+          ],
+          "type_oids": [
+            3614
+          ],
+          "rows": [
+            [
+              "'a':11 'an':4 'b':12 'example':5 'first':9 'hi':1 'i':2 'last':8 'm':3 'o\u2019reilly':6 's':7 'thing':10"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "doc1"
+    },
+    {
+      "sql": "SELECT to_tsvector('simple',$$caf\u00e9 na\u00efve \ud55c\uae00 (\u6771\u4eac) \u4e2d\u6587 \ud83d\ude0a e\u0301 a-b-c \u03b1-\u03b2 x-a12-a9$$)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "to_tsvector"
+          ],
+          "type_oids": [
+            3614
+          ],
+          "rows": [
+            [
+              "'a':9 'a-b-c':8 'a12':17 'a9':18 'b':10 'c':11 'caf\u00e9':1 'e\u0301':7 'na\u00efve':2 'x':16 'x-a12-a9':15 '\u03b1':13 '\u03b1-\u03b2':12 '\u03b2':14 '\u4e2d\u6587':5 '\u6771\u4eac':4 '\ud55c\uae00':3 '\ud83d\ude0a':6"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "doc3"
+    },
+    {
+      "sql": "SELECT to_tsvector('simple',$$a\u00a0b \u03b1\u2003\u03b2 \u0393\u2019\u0394 e\u0301!! f$$),to_tsquery('simple',$$'\u03b1\u2003\u03b2' & \u0393\u2019\u0394$$)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "to_tsvector",
+            "to_tsquery"
+          ],
+          "type_oids": [
+            3614,
+            3615
+          ],
+          "rows": [
+            [
+              "'a\u00a0b':1 'e\u0301':4 'f':5 '\u03b1\u2003\u03b2':2 '\u03b3\u2019\u03b4':3",
+              "'\u03b1\u2003\u03b2' & '\u03b3\u2019\u03b4'"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "characters"
+    },
+    {
+      "sql": "SELECT pg_typeof('a'::tsquery), pg_typeof(ARRAY['a'::tsquery]), pg_typeof(to_tsquery('simple','a')), pg_typeof(to_tsvector('simple','a'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "pg_typeof",
+            "pg_typeof",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            2206,
+            2206,
+            2206,
+            2206
+          ],
+          "rows": [
+            [
+              "tsquery",
+              "tsquery[]",
+              "tsquery",
+              "tsvector"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "types"
+    },
+    {
+      "sql": "SELECT to_tsquery('simple','ONE & Next'), to_tsvector('simple','One one NEXT!'), to_tsvector('pg_catalog.simple','One+two 123 foo-bar')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "to_tsquery",
+            "to_tsvector",
+            "to_tsvector"
+          ],
+          "type_oids": [
+            3615,
+            3614,
+            3614
+          ],
+          "rows": [
+            [
+              "'one' & 'next'",
+              "'next':3 'one':1,2",
+              "'123':3 'bar':6 'foo':5 'foo-bar':4 'one':1 'two':2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "parse"
+    },
+    {
+      "sql": "SELECT to_tsvector('simple','one two') @@ ANY(SELECT to_tsquery('simple','two'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "match"
+    },
+    {
+      "sql": "SELECT to_tsquery('absent', 'x')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "text search configuration \"absent\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing"
+    },
+    {
+      "sql": "SELECT to_tsvector('simple','Cat, cat e-mail foo@example.org'),to_tsquery('simple','e-mail')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "to_tsvector",
+            "to_tsquery"
+          ],
+          "type_oids": [
+            3614,
+            3615
+          ],
+          "rows": [
+            [
+              "'cat':1,2 'e':4 'e-mail':3 'foo@example.org':6 'mail':5",
+              "'e-mail' <-> 'e' <-> 'mail'"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "convert0"
+    },
+    {
+      "sql": "SELECT to_tsquery('simple',$$'A B':*AC & !Other$$),to_tsquery('simple',$$a <-> '...' <-> b$$)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "to_tsquery",
+            "to_tsquery"
+          ],
+          "type_oids": [
+            3615,
+            3615
+          ],
+          "rows": [
+            [
+              "'a':*AC <-> 'b':*AC & !'other'",
+              "'a' <2> 'b'"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "convert1"
+    },
+    {
+      "sql": "SELECT to_tsquery('simple','one two')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "syntax error in tsquery: \"one two\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "convert2"
+    },
+    {
+      "sql": "SELECT to_tsquery('simple',$$'...'$$), to_tsquery('simple',''), to_tsvector('simple','')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "to_tsquery",
+            "to_tsquery",
+            "to_tsvector"
+          ],
+          "type_oids": [
+            3615,
+            3615,
+            3614
+          ],
+          "rows": [
+            [
+              "",
+              "",
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "text-search query contains only stop words or doesn't contain lexemes, ignored",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "text-search query doesn't contain lexemes: \"\"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "convert3"
+    },
+    {
+      "sql": "SELECT to_tsvector('simple','\u03a3\u0399\u0393\u039c\u0391\u03a3 \u03a3\u03a3 caf\u00e9'),to_tsquery('simple',$$'\ud55c\uae00 Caf\u00e9'$$)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "to_tsvector",
+            "to_tsquery"
+          ],
+          "type_oids": [
+            3614,
+            3615
+          ],
+          "rows": [
+            [
+              "'caf\u00e9':3 '\u03c3\u03b9\u03b3\u03bc\u03b1\u03c2':1 '\u03c3\u03c2':2",
+              "'\ud55c\uae00' <-> 'caf\u00e9'"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "convert4"
+    },
+    {
+      "sql": "SELECT to_tsvector('simple',repeat('q',2047) || ' two')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "to_tsvector"
+          ],
+          "type_oids": [
+            3614
+          ],
+          "rows": [
+            [
+              "'two':1"
+            ]
+          ]
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "54000",
+          "message": "word is too long to be indexed",
+          "detail": "Words longer than 2047 characters are ignored.",
+          "hint": null
+        }
+      ],
+      "id": "convert5"
+    },
+    {
+      "sql": "SELECT to_tsquery('simple',NULL),to_tsvector(NULL,'abc')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "to_tsquery",
+            "to_tsvector"
+          ],
+          "type_oids": [
+            3615,
+            3614
+          ],
+          "rows": [
+            [
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "convert6"
+    },
+    {
+      "sql": "SELECT ''::char(5)::tsquery, 'a'::char(5)::tsquery, ' '::bpchar::tsquery, 'red'::bpchar::tsvector, ' a b '::char(6)::tsvector",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "tsquery",
+            "tsquery",
+            "tsquery",
+            "tsvector",
+            "tsvector"
+          ],
+          "type_oids": [
+            3615,
+            3615,
+            3615,
+            3614,
+            3614
+          ],
+          "rows": [
+            [
+              "",
+              "'a'",
+              "",
+              "'red'",
+              "'a' 'b'"
+            ]
+          ]
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "text-search query doesn't contain lexemes: \"     \"",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "text-search query doesn't contain lexemes: \" \"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "fixed_input"
+    },
+    {
+      "sql": "SELECT ''::bpchar::tsquery, '{}'::tsquery[], '{\"\",a}'::tsquery[]",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "tsquery",
+            "tsquery",
+            "tsquery"
+          ],
+          "type_oids": [
+            3615,
+            3645,
+            3645
+          ],
+          "rows": [
+            [
+              "",
+              "{}",
+              "{\"\",'a'}"
+            ]
+          ]
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "text-search query doesn't contain lexemes: \"\"",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "text-search query doesn't contain lexemes: \"\"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "empty_array_element"
+    },
+    {
+      "sql": "SELECT 'a <-1> b'::tsquery",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "syntax error in tsquery: \"a <-1> b\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "invalid_negative"
+    },
+    {
+      "sql": "SELECT 'a <16385> b'::tsquery",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "distance in phrase operator must be an integer value between zero and 16384 inclusive",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "direct_distance_limit"
+    },
+    {
+      "sql": "SELECT to_tsquery('simple', 'a <16384> ''_'' <16383> b') AS last_positive, to_tsquery('simple', 'a <16384> ''_'' <16384> b') AS first_negative, to_tsquery('simple', 'a <16384> ''_'' <16384> ''_'' <16384> ''_'' <16384> b') AS adjacent_overlap",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "last_positive",
+            "first_negative",
+            "adjacent_overlap"
+          ],
+          "type_oids": [
+            3615,
+            3615,
+            3615
+          ],
+          "rows": [
+            [
+              "'a' <32767> 'b'",
+              "'a' <-32768> 'b'",
+              "'a' <0> 'b'"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "typed_distances"
+    },
+    {
+      "sql": "CREATE TABLE search_edges(id int, cfg regconfig, body text, q tsquery)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "stored_distances"
+    },
+    {
+      "sql": "INSERT INTO search_edges VALUES (1,'simple',NULL,to_tsquery('simple', 'a <16384> ''_'' <16384> b')), (2,NULL,'word',to_tsquery('simple', 'a <16384> ''_'' <16384> ''_'' <16384> ''_'' <16383> b')), (3,'simple','A',''::tsquery)",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "text-search query doesn't contain lexemes: \"\"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "insert_distances"
+    },
+    {
+      "sql": "SELECT id, to_tsvector(cfg, body) AS document, to_tsquery(cfg, body) AS query FROM search_edges ORDER BY id",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "document",
+            "query"
+          ],
+          "type_oids": [
+            23,
+            3614,
+            3615
+          ],
+          "rows": [
+            [
+              "1",
+              null,
+              null
+            ],
+            [
+              "2",
+              null,
+              null
+            ],
+            [
+              "3",
+              "'a':1",
+              "'a'"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nullable"
+    },
+    {
+      "sql": "UPDATE search_edges SET q=q",
+      "command_tags": [
+        "UPDATE 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "query_assignment"
+    },
+    {
+      "sql": "SELECT to_tsvector(0::regconfig,'one')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "XX000",
+        "message": "cache lookup failed for text search configuration 0",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "convert7"
+    },
+    {
+      "sql": "SELECT to_tsvector('simple','one one') @@ ANY (SELECT to_tsquery('simple',term) FROM (VALUES ('!one'),('one'),(NULL)) AS t(term))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "convert8"
+    },
+    {
+      "sql": "SELECT to_tsquery('simple', 'word') @@ ALL (SELECT to_tsvector('simple',s) FROM (VALUES ('words'),('word'),(NULL)) v(s))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "convert9"
+    },
+    {
+      "sql": "SELECT to_tsvector('simple','a+b') @@ ANY(ARRAY[to_tsquery('simple','a <-> b'),NULL])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "convert10"
+    },
+    {
+      "sql": "CREATE TEXT SEARCH CONFIGURATION docs (COPY = simple)",
+      "command_tags": [
+        "CREATE TEXT SEARCH CONFIGURATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "convert11"
+    },
+    {
+      "sql": "CREATE TABLE articles(id int, title text, q tsquery, doc tsvector)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "convert12"
+    },
+    {
+      "sql": "INSERT INTO articles VALUES (1,'First line',to_tsquery('docs','one'),to_tsvector('docs','ONE one')), (2,'Second',to_tsquery('docs','200'),to_tsvector('docs','200')), (3,'unchanged',NULL,NULL)",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "convert13"
+    },
+    {
+      "sql": "CREATE VIEW readback AS SELECT id, to_tsvector('docs',title) AS tokens, doc @@ ANY(SELECT q FROM articles a2 WHERE a2.id<=a.id) AS ok FROM articles a",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "convert14"
+    },
+    {
+      "sql": "CREATE FUNCTION matches_text(text,text) RETURNS boolean LANGUAGE SQL RETURN to_tsvector('docs',$1) @@ ALL(SELECT to_tsquery('docs',$2))",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "convert15"
+    },
+    {
+      "sql": "SELECT * FROM readback ORDER BY id",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "tokens",
+            "ok"
+          ],
+          "type_oids": [
+            23,
+            3614,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "'first':1 'line':2",
+              "t"
+            ],
+            [
+              "2",
+              "'second':1",
+              "t"
+            ],
+            [
+              "3",
+              "'unchanged':1",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "convert16"
+    },
+    {
+      "sql": "SELECT matches_text('ONE other','One'),matches_text('TWO','One')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "matches_text",
+            "matches_text"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "convert17"
+    },
+    {
+      "sql": "ALTER TEXT SEARCH CONFIGURATION docs DROP MAPPING FOR asciiword",
+      "command_tags": [
+        "ALTER TEXT SEARCH CONFIGURATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "convert18"
+    },
+    {
+      "sql": "SELECT * FROM readback ORDER BY id",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "tokens",
+            "ok"
+          ],
+          "type_oids": [
+            23,
+            3614,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "",
+              "t"
+            ],
+            [
+              "2",
+              "",
+              "t"
+            ],
+            [
+              "3",
+              "",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "convert19"
+    },
+    {
+      "sql": "SELECT matches_text('ONE other','One')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "matches_text"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "text-search query contains only stop words or doesn't contain lexemes, ignored",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "convert20"
+    },
+    {
+      "sql": "ALTER TEXT SEARCH CONFIGURATION docs ADD MAPPING FOR asciiword WITH simple",
+      "command_tags": [
+        "ALTER TEXT SEARCH CONFIGURATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "convert21"
+    },
+    {
+      "sql": "SELECT * FROM readback ORDER BY id",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "tokens",
+            "ok"
+          ],
+          "type_oids": [
+            23,
+            3614,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "'first':1 'line':2",
+              "t"
+            ],
+            [
+              "2",
+              "'second':1",
+              "t"
+            ],
+            [
+              "3",
+              "'unchanged':1",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT id,q,'a:2 b:1'::tsvector @@ q AS reverse, 'a:1 b:2'::tsvector @@ q AS forward_match FROM search_edges ORDER BY id",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "q",
+            "reverse",
+            "forward_match"
+          ],
+          "type_oids": [
+            23,
+            3615,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "'a' <-32768> 'b'",
+              "f",
+              "f"
+            ],
+            [
+              "2",
+              "'a' <-1> 'b'",
+              "t",
+              "f"
+            ],
+            [
+              "3",
+              "",
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "typed_match"
+    },
+    {
+      "sql": "SELECT matches_text('ONE other','One')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "matches_text"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "convert23"
+    },
+    {
+      "sql": "CREATE SCHEMA names",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "convert24"
+    },
+    {
+      "sql": "CREATE FUNCTION names.to_tsvector(regconfig,text) RETURNS text LANGUAGE SQL RETURN $2",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "convert25"
+    },
+    {
+      "sql": "SET search_path=names,pg_catalog,public",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "convert26"
+    },
+    {
+      "sql": "SELECT to_tsvector('simple','Hi'),pg_catalog.to_tsvector('simple','Hi')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "to_tsvector",
+            "to_tsvector"
+          ],
+          "type_oids": [
+            25,
+            3614
+          ],
+          "rows": [
+            [
+              "Hi",
+              "'hi':1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "convert27"
+    },
+    {
+      "sql": "SELECT pg_catalog.to_tsquery('simple','Hi') @@ ALL(SELECT pg_catalog.to_tsvector('simple','Hi'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "convert28"
+    }
+  ]
+}

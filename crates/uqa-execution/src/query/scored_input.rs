@@ -272,6 +272,7 @@ impl ScoredInput {
 }
 
 pub struct ScoredDocumentSource {
+    generated: crate::query::generated::GeneratedCatalog,
     statistics: crate::cumulative::access::RelationScan,
     index_read_control: uqa_storage::read_control::StorageReadControl,
     serializable: crate::serializable::SerializableScan,
@@ -312,8 +313,9 @@ pub enum ScoredInputCursor {
     Ordered(Box<dyn uqa_storage::btree_index::OrderedIndexCursor>),
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 pub struct ScoredSourceAttributes {
+    generated: super::generated::GeneratedCatalog,
     shared_score: Option<uqa_sql::ast::InternalColumnRef>,
     metadata: RelationMetadataProjection,
 }
@@ -323,8 +325,21 @@ impl ScoredSourceAttributes {
         column: uqa_sql::ast::InternalColumnRef,
         metadata: RelationMetadataProjection,
     ) -> Self {
+        Self::for_scan(
+            Some(column),
+            metadata,
+            super::generated::GeneratedCatalog::default(),
+        )
+    }
+
+    pub(super) fn for_scan(
+        shared_score: Option<uqa_sql::ast::InternalColumnRef>,
+        metadata: RelationMetadataProjection,
+        generated: super::generated::GeneratedCatalog,
+    ) -> Self {
         Self {
-            shared_score: Some(column),
+            generated,
+            shared_score,
             metadata,
         }
     }
@@ -448,6 +463,7 @@ impl ScoredDocumentSource {
         attributes: ScoredSourceAttributes,
     ) -> Self {
         let ScoredSourceAttributes {
+            generated,
             shared_score: score_column,
             metadata,
         } = attributes;
@@ -623,6 +639,7 @@ impl ScoredDocumentSource {
             table_name: table_name.to_string(),
             table,
             column_definitions,
+            generated,
             input,
             schema,
             projected_fields,
@@ -887,6 +904,21 @@ impl ScoredDocumentSource {
         })
     }
 
+    /// An empty projection with no row identity, filter or header cannot
+    /// distinguish two visible rows. Ordering their physical addresses
+    /// would require fetching a header for every row on persistent stores.
+    fn rows_are_interchangeable(&self) -> bool {
+        self.schema.columns().is_empty()
+            && self.predicate.is_none()
+            && self.lock_origin.is_none()
+            && !self.recheck_pinned
+            && !self.requires_materialization()
+            && self.metadata_doc_id_attribute.is_none()
+            && self.metadata_score_attribute.is_none()
+            && self.appended_doc_id_attribute.is_none()
+            && self.appended_score_attribute.is_none()
+    }
+
     fn next_entries(&mut self, max_rows: usize) -> Result<Vec<ScoredEntry>, SQLError> {
         if max_rows == 0 {
             return Ok(Vec::new());
@@ -1025,6 +1057,21 @@ impl crate::RowSource for ScoredDocumentSource {
         }
         if !executor.supports_projected_rows() {
             return Ok(false);
+        }
+        if matches!(self.input, ScoredInputCursor::All { after: None })
+            && self.rows_are_interchangeable()
+            && executor.accepts_cardinality()
+        {
+            let cancellation = self.index_read_control.cancellation();
+            cancellation.check().map_err(SQLError::from)?;
+            self.statistics.begin();
+            self.serializable.observe_relation()?;
+            let rows = self.table.visible_document_count()?;
+            self.statistics.visited(rows);
+            self.input = ScoredInputCursor::Entries(std::vec::IntoIter::default());
+            cancellation.check().map_err(SQLError::from)?;
+            executor.consume_cardinality(rows)?;
+            return Ok(true);
         }
         let supports_storage_borrowed_rows = executor.supports_storage_borrowed_rows();
         loop {

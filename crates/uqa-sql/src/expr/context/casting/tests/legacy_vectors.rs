@@ -17,11 +17,11 @@ fn catalog_vector_casts_preserve_element_identity_bounds_and_admission() {
     let target = ColumnType::Array(Box::new(ColumnType::Regtype));
     for kind in [LegacyVectorKind::Oid, LegacyVectorKind::SmallInteger] {
         for elements in [vec![Value::Int(23), Value::Int(25)], Vec::new()] {
+            let source = ColumnType::from_sql_name(kind.type_name()).unwrap();
             let input =
                 Value::LegacyVector(LegacyVectorValue::try_new(kind, elements.clone()).unwrap());
             let output =
-                cast_catalog_array(&input, Some(kind.type_name()), &target, &catalog, &control)
-                    .unwrap();
+                cast_catalog_array(&input, Some(&source), &target, &catalog, &control).unwrap();
             let Value::Array(array) = &*output else {
                 panic!("catalog array");
             };
@@ -37,8 +37,7 @@ fn catalog_vector_casts_preserve_element_identity_bounds_and_admission() {
             assert_eq!(budget.used(), output.reserved_bytes());
             let occupied = budget.reserve(budget.limit() - budget.used()).unwrap();
             let failure =
-                cast_catalog_array(&input, Some(kind.type_name()), &target, &catalog, &control)
-                    .unwrap_err();
+                cast_catalog_array(&input, Some(&source), &target, &catalog, &control).unwrap_err();
             assert_eq!(failure.sqlstate(), Some("53200"));
             drop(occupied);
             assert_eq!(budget.used(), output.reserved_bytes());
@@ -55,8 +54,14 @@ fn catalog_vector_casts_preserve_element_identity_bounds_and_admission() {
         let input = Value::LegacyVector(
             LegacyVectorValue::try_new(LegacyVectorKind::Oid, vec![Value::Int(23)]).unwrap(),
         );
-        let failure =
-            cast_catalog_array(&input, Some("oidvector"), &target, &catalog, &control).unwrap_err();
+        let failure = cast_catalog_array(
+            &input,
+            Some(&ColumnType::OidVector),
+            &target,
+            &catalog,
+            &control,
+        )
+        .unwrap_err();
         assert_eq!(failure.sqlstate(), Some("57014"));
         assert_eq!(budget.used(), 0);
         token.reset();

@@ -63,6 +63,7 @@ impl MutableQueryPlan {
             return Ok(self);
         };
         let clause = crate::ast::LockingClause {
+            problem: None,
             strength,
             wait,
             relations: Vec::new(),
@@ -72,6 +73,7 @@ impl MutableQueryPlan {
             let locking = copying.map(0..count, |copying, index| {
                 let clause = block.locking.get(index).unwrap_or(&clause);
                 Ok(crate::ast::LockingClause {
+                    problem: clause.problem,
                     strength: clause.strength,
                     wait: clause.wait,
                     relations: copying.texts(&clause.relations)?,

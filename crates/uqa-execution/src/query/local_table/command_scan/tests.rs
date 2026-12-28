@@ -73,6 +73,7 @@ fn scan(projection: &[&str]) -> LocalTableRowSource {
         .map(|field| (*field).to_string())
         .collect::<Vec<_>>();
     LocalTableRowSource::new(LocalTableScanConfig {
+        generated: crate::query::generated::GeneratedCatalog::default(),
         tuple_header_projection:
             crate::query::document_projection::TupleHeaderProjection::ValuesOnly,
         cancellation: CancellationToken::new(),

@@ -21,6 +21,15 @@ pub struct BindingTypeResolver<'a, Scope = BindingSnapshot> {
 }
 
 impl<Scope: BindingTypeScope> FunctionTypeResolver for BindingTypeResolver<'_, Scope> {
+    fn require_namespace_usage_with_control(
+        &self,
+        name: &str,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        self.routines
+            .require_namespace_usage_with_control(name, control)
+    }
+
     fn multirange_member_type_with_control(
         &self,
         ty: &crate::ColumnType,

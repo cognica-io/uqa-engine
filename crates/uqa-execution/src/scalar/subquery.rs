@@ -48,6 +48,12 @@ pub enum RowSubqueryTest<'a> {
 
 /// Runtime callback for query children referenced by [`SubqueryId`]. The planner owns the actual query-plan arena; execution only needs this stable slot interface.
 pub trait ScalarSubqueryRunner {
+    /// The analyzed result descriptor is available before the first row, even
+    /// when a correlated invocation produces no rows.
+    fn output_schema(&self, _subquery: SubqueryId) -> Option<&RowSchema> {
+        None
+    }
+
     fn subquery_contains_selected(
         &self,
         subquery: SubqueryId,
@@ -250,6 +256,59 @@ impl SubqueryResult {
             }
         }
         Ok(truth.value())
+    }
+
+    pub(super) fn into_array(
+        self,
+        output: Option<&RowSchema>,
+        catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<Value>, SQLError> {
+        use crate::aggregation::array_inputs::ArrayInputShape;
+        use uqa_core::memory::ProductionVec;
+        use uqa_sql::ColumnType;
+        let mut rows = self.rows;
+        let mut values = ProductionVec::new(*control);
+        let mut shape = ArrayInputShape::default();
+        control.check()?;
+        let first = rows.next().transpose()?;
+        let ty = output
+            .or_else(|| first.as_ref().map(|row| &row.schema))
+            .and_then(|schema| schema.column_type(0));
+        let mut push = |row: &OwnedPhysicalRow| -> Result<(), SQLError> {
+            let value = row
+                .positional_column(0)
+                .ok_or_else(|| SQLError::Internal("array subquery returned no column".into()))?;
+            let item = match value {
+                Value::Datum(datum) if matches!(ty, Some(ColumnType::Array(_))) => {
+                    uqa_sql::expr::datums::read_with_value_catalog_and_control(
+                        datum, catalog, control,
+                    )?
+                }
+                _ => control.copy_value(value)?,
+            };
+            if matches!(ty, Some(ColumnType::Array(_))) {
+                shape.accept(&item)?;
+            }
+            values.push_produced(item)?;
+            Ok(())
+        };
+        if let Some(first) = &first {
+            push(first)?;
+            loop {
+                control.check()?;
+                let Some(row) = rows.next().transpose()? else {
+                    break;
+                };
+                push(&row)?;
+            }
+        }
+        uqa_sql::expr::finish_array_with_control(
+            values.finish()?,
+            ty,
+            shape.lower_bounds(),
+            control,
+        )
     }
 
     pub fn into_scalar_value(self) -> Result<Value, SQLError> {

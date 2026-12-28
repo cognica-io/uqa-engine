@@ -111,7 +111,6 @@ pub(super) fn builtin_table_function_overloads_with_control(
         crate::catalog::builtin_routines::SeriesFunction::NAME
             | "regexp_matches"
             | "regexp_split_to_table"
-            | "ts_token_type"
             | "unnest"
     ) {
         let declarations =

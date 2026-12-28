@@ -105,6 +105,15 @@ fn evaluate_with_resolution(
             None,
         ));
     }
+    if let Some(crate::ast::FunctionDispatch::OperatorProcedure(oid)) = dispatch {
+        let binding = FunctionBinding::dispatched_with_control(
+            crate::ast::FunctionDispatch::OperatorProcedure(oid),
+            control,
+        )?;
+        let context = EvalContext::new(None, &[]);
+        return eval_procedure(oid, &binding, &arguments, &context, control)
+            .map(|value| (value, None));
+    }
     if let Some(crate::ast::FunctionDispatch::Range {
         operation,
         subtype,
@@ -146,6 +155,13 @@ pub(super) fn eval_procedure(
     use crate::catalog::operators::{procedure, Kernel, Procedure};
     let selected =
         procedure(oid).ok_or_else(|| SQLError::Internal("missing operator procedure".into()))?;
+    if selected.entry().strict
+        && arguments
+            .iter()
+            .any(|argument| matches!(argument, Value::Null))
+    {
+        return Ok(control.finish(Value::Null, control.empty_reservation())?);
+    }
     let (op, kernel) = match *selected {
         Procedure::Operator { operator, kernel } => (operator, kernel),
         Procedure::IntegerComparison { difference, .. } => {
@@ -186,6 +202,18 @@ pub(super) fn eval_procedure(
                     }
                 },
             )
+        }
+        (Kernel::TextSearch, [Value::Str(left), Value::Str(right)]) => {
+            let (vector, query) = if op.left == crate::catalog::operators::OperandType::TSVector {
+                (left, right)
+            } else {
+                (right, left)
+            };
+            let matched = crate::tsvector::query::matches(vector, query, control)?;
+            Ok(control.finish(Value::Bool(matched), control.empty_reservation())?)
+        }
+        (Kernel::Network(operation), [left, right]) => {
+            super::casting::inet::predicate(operation, left, right, control)
         }
         (Kernel::JSONPath(op), values) => super::json::path_positional(op, true, values, control),
         (Kernel::JSONExists(operation), values) => super::json::exists(operation, values, control),

@@ -137,6 +137,7 @@ impl Engine {
         if let Some(document) = document.as_mut() {
             let columns = table.columns.read();
             crate::generated::materialize_virtual_generated_columns(
+                self,
                 &columns,
                 document.fields_mut(),
             )?;

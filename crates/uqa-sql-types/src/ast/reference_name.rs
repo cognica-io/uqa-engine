@@ -17,23 +17,22 @@ use std::{
 /// A reference's name and optional one-based character position. Identity, ordering, hashing, debug rendering and serialization depend only on the name; serialized expressions never retain an earlier client's SQL position.
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 #[serde(transparent)]
-pub struct ReferenceName {
+pub struct PositionedName<N> {
     name: String,
     #[serde(skip)]
     position: Option<u32>,
-    // An additional namespace in a three-part column reference is needed
-    // until ordinary column and SQL parameter resolution have both run.
+    // Keep the written qualification through both ordinary column and
+    // SQL parameter resolution, including errors governed by expression kind.
     #[serde(skip)]
-    namespace: Option<String>,
+    namespace: N,
 }
 
-impl ReferenceName {
-    #[must_use]
-    pub fn with_position(mut self, position: Option<u32>) -> Self {
-        self.position = position.filter(|position| *position != 0);
-        self
-    }
+pub type ReferenceName = PositionedName<Option<String>>;
 
+/// The relation as written in FROM. Its location points to the first token of the range variable, even with an explicit schema or alias.
+pub type TableQualifier = PositionedName<()>;
+
+impl ReferenceName {
     pub fn with_namespace(mut self, namespace: Option<String>) -> Self {
         self.namespace = namespace;
         self
@@ -45,6 +44,14 @@ impl ReferenceName {
 
     pub fn take_namespace(&mut self) -> Option<String> {
         self.namespace.take()
+    }
+}
+
+impl<N> PositionedName<N> {
+    #[must_use]
+    pub fn with_position(mut self, position: Option<u32>) -> Self {
+        self.position = position.filter(|position| *position != 0);
+        self
     }
 
     pub fn set_position(&mut self, position: Option<u32>) {
@@ -67,114 +74,114 @@ impl ReferenceName {
     }
 }
 
-impl From<String> for ReferenceName {
+impl<N: Default> From<String> for PositionedName<N> {
     fn from(name: String) -> Self {
         Self {
             name,
             position: None,
-            namespace: None,
+            namespace: N::default(),
         }
     }
 }
-impl From<&str> for ReferenceName {
+impl<N: Default> From<&str> for PositionedName<N> {
     fn from(name: &str) -> Self {
         name.to_owned().into()
     }
 }
-impl From<&String> for ReferenceName {
+impl<N: Default> From<&String> for PositionedName<N> {
     fn from(name: &String) -> Self {
         name.clone().into()
     }
 }
-impl From<&ReferenceName> for ReferenceName {
-    fn from(name: &ReferenceName) -> Self {
+impl<N: Clone> From<&PositionedName<N>> for PositionedName<N> {
+    fn from(name: &PositionedName<N>) -> Self {
         name.clone()
     }
 }
-impl From<ReferenceName> for String {
-    fn from(name: ReferenceName) -> Self {
+impl<N> From<PositionedName<N>> for String {
+    fn from(name: PositionedName<N>) -> Self {
         name.name
     }
 }
-impl From<&ReferenceName> for String {
-    fn from(name: &ReferenceName) -> Self {
+impl<N> From<&PositionedName<N>> for String {
+    fn from(name: &PositionedName<N>) -> Self {
         name.name.clone()
     }
 }
-impl Deref for ReferenceName {
+impl<N> Deref for PositionedName<N> {
     type Target = String;
     fn deref(&self) -> &String {
         &self.name
     }
 }
-impl DerefMut for ReferenceName {
+impl<N> DerefMut for PositionedName<N> {
     fn deref_mut(&mut self) -> &mut String {
         &mut self.name
     }
 }
-impl AsRef<str> for ReferenceName {
+impl<N> AsRef<str> for PositionedName<N> {
     fn as_ref(&self) -> &str {
         &self.name
     }
 }
-impl Borrow<str> for ReferenceName {
+impl<N> Borrow<str> for PositionedName<N> {
     fn borrow(&self) -> &str {
         &self.name
     }
 }
-impl fmt::Display for ReferenceName {
+impl<N> fmt::Display for PositionedName<N> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.name.fmt(formatter)
     }
 }
-impl fmt::Debug for ReferenceName {
+impl<N> fmt::Debug for PositionedName<N> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Debug::fmt(&self.name, formatter)
     }
 }
-impl PartialEq for ReferenceName {
+impl<N> PartialEq for PositionedName<N> {
     fn eq(&self, other: &Self) -> bool {
         self.name == other.name
     }
 }
-impl Eq for ReferenceName {}
-impl PartialOrd for ReferenceName {
+impl<N> Eq for PositionedName<N> {}
+impl<N> PartialOrd for PositionedName<N> {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
-impl Ord for ReferenceName {
+impl<N> Ord for PositionedName<N> {
     fn cmp(&self, other: &Self) -> Ordering {
         self.name.cmp(&other.name)
     }
 }
-impl Hash for ReferenceName {
+impl<N> Hash for PositionedName<N> {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.name.hash(state);
     }
 }
-impl PartialEq<String> for ReferenceName {
+impl<N> PartialEq<String> for PositionedName<N> {
     fn eq(&self, other: &String) -> bool {
         self.name == *other
     }
 }
-impl PartialEq<ReferenceName> for String {
-    fn eq(&self, other: &ReferenceName) -> bool {
+impl<N> PartialEq<PositionedName<N>> for String {
+    fn eq(&self, other: &PositionedName<N>) -> bool {
         *self == other.name
     }
 }
-impl PartialEq<str> for ReferenceName {
+impl<N> PartialEq<str> for PositionedName<N> {
     fn eq(&self, other: &str) -> bool {
         self.name == other
     }
 }
-impl PartialEq<&str> for ReferenceName {
+impl<N> PartialEq<&str> for PositionedName<N> {
     fn eq(&self, other: &&str) -> bool {
         self.name == *other
     }
 }
-impl PartialEq<ReferenceName> for str {
-    fn eq(&self, other: &ReferenceName) -> bool {
+impl<N> PartialEq<PositionedName<N>> for str {
+    fn eq(&self, other: &PositionedName<N>) -> bool {
         self == other.name
     }
 }
@@ -194,6 +201,15 @@ impl uqa_core::memory::ObserveAllocations for ReferenceName {
             observer.child(namespace)?;
         }
         Ok(())
+    }
+}
+
+impl uqa_core::memory::ObserveAllocations for TableQualifier {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.name)
     }
 }
 

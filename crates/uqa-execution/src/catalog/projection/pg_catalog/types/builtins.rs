@@ -34,7 +34,8 @@ pub(super) const CATALOG_TYPES: &[(ColumnType, &str, bool, &str)] = &[
     (ColumnType::OidVector, "A", false, "b"),
     (ColumnType::JSON, "U", false, "b"),
     (ColumnType::Xml, "U", false, "b"),
-    (ColumnType::TsVector, "U", false, "b"),
+    (ColumnType::TSVector, "U", false, "b"),
+    (ColumnType::TSQuery, "U", false, "b"),
     (ColumnType::PgNodeTree, "Z", false, "b"),
     (
         ColumnType::Statistics(uqa_sql::ast::StatisticsKind::NDistinct),
@@ -78,6 +79,8 @@ pub(super) const CATALOG_TYPES: &[(ColumnType, &str, bool, &str)] = &[
     ),
     (ColumnType::Regtype, "N", false, "b"),
     (ColumnType::Regcollation, "N", false, "b"),
+    (ColumnType::Regconfig, "N", false, "b"),
+    (ColumnType::Regdictionary, "N", false, "b"),
     (ColumnType::Regnamespace, "N", false, "b"),
     (ColumnType::Regrole, "N", false, "b"),
     (ColumnType::AnyArray, "P", false, "p"),

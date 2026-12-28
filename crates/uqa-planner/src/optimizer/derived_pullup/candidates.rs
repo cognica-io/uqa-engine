@@ -189,7 +189,7 @@ fn projectable_source<'a>(
         || block.from.is_none()
         || input.schema.columns_are_open(None)
         || !block.subqueries.is_empty()
-        || !crate::empty_sources::result::plain_projection(block)
+        || !block.is_plain_projection()
     {
         return None;
     }

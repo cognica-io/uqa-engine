@@ -169,12 +169,7 @@ fn check_value(
             .iter()
             .any(|domain| domain.definition.not_null.is_some())
     {
-        return Err(diagnostics::violation(
-            context,
-            chain[0].oid,
-            None,
-            control,
-        )?);
+        return Err(diagnostics::violation(context, &chain[0], None, control)?);
     }
     // Checks may change the catalog. Retain the admitted tuple before invoking them.
     let value = crate::expr::composites::retain_value_with_control(
@@ -204,7 +199,7 @@ fn check_value(
         if *result == Value::Bool(false) {
             return Err(diagnostics::violation(
                 context,
-                chain[0].oid,
+                &chain[0],
                 Some(check.name.as_deref().expect("bound domain constraint")),
                 control,
             )?);

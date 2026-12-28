@@ -16,6 +16,34 @@ use super::{
 };
 
 impl AdaptiveAggregateSet {
+    pub(in crate::aggregation) fn accepts_cardinality(&self) -> bool {
+        self.is_global()
+            && self.statement_subqueries_are_empty()
+            && self.projected_aggregate_plans.counts_rows()
+    }
+
+    pub(in crate::aggregation) fn consume_cardinality(
+        &mut self,
+        rows: usize,
+    ) -> Result<(), SQLError> {
+        if rows == 0 {
+            return Ok(());
+        }
+        let rows = u64::try_from(rows).map_err(|_| super::super::transitions::count_overflow())?;
+        let Some(index) = self.ungrouped_index()? else {
+            return Ok(());
+        };
+        for state in &mut self.groups[index].state.accumulators {
+            let super::super::accumulator::Transition::Count(count) = &mut state.transition else {
+                return Err(SQLError::Internal(
+                    "row count plan lost its count transition".into(),
+                ));
+            };
+            super::super::transitions::add_count(count, rows)?;
+        }
+        self.finish_observation(index)
+    }
+
     pub(in crate::aggregation) fn consume_projected_row(
         &mut self,
         context: &dyn QueryExpressionContext,
@@ -29,10 +57,10 @@ impl AdaptiveAggregateSet {
                 .with_row_schema(row.row_schema())
                 .with_function_hook(context)
         };
+        let Some(index) = self.group_for_row(row, enums, scalar)? else {
+            return Ok(());
+        };
         if self.projected_aggregate_plans.all_direct() {
-            let Some(index) = self.group_for_row(row, enums, scalar)? else {
-                return Ok(());
-            };
             self.projected_aggregate_plans.observe_direct(
                 &mut self.groups[index].state.accumulators,
                 row,
@@ -40,13 +68,9 @@ impl AdaptiveAggregateSet {
                 params,
                 enums,
             )?;
-            return self.finish_observation(index);
+        } else {
+            self.observe_projected(index, row, &scalar())?;
         }
-        let scalar = scalar();
-        let Some(index) = self.group_for_row(row, enums, || scalar)? else {
-            return Ok(());
-        };
-        self.observe_projected(index, row, &scalar)?;
         self.finish_observation(index)
     }
 
@@ -76,7 +100,7 @@ impl AdaptiveAggregateSet {
             None => None,
         };
         let lookup = if let Some(key) = packed {
-            if let Some(&index) = self.indexes.packed.get(&key) {
+            if let Some(index) = self.indexes.packed.get(key) {
                 return Ok(Some(index));
             }
             GroupLookup::Packed(key)

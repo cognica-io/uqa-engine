@@ -77,7 +77,7 @@ pub(super) fn result_oid(node: &Node) -> Result<i64, SQLError> {
     }
     if node.kind == "SUBLINK" {
         let (kind, query) = SubLinkType::read(node)?;
-        if kind != SubLinkType::Scalar {
+        if !matches!(kind, SubLinkType::Scalar | SubLinkType::Array) {
             return Ok(0);
         }
         let mut targets = target_entries(query)?;

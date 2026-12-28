@@ -85,6 +85,23 @@ impl Interpreter<'_> {
         source: Option<&ColumnType>,
         record_schema: Option<uqa_sql::RowSchema>,
     ) -> Result<(), SQLError> {
+        self.assign_datum_from(
+            idx,
+            value,
+            source,
+            record_schema,
+            self.services.expressions.procedural_casts(),
+        )
+    }
+
+    pub(super) fn assign_datum_from(
+        &mut self,
+        idx: usize,
+        value: Value,
+        source: Option<&ColumnType>,
+        record_schema: Option<uqa_sql::RowSchema>,
+        casts: &uqa_sql::assignment::routines::ProceduralCasts,
+    ) -> Result<(), SQLError> {
         match &self.datums[idx] {
             PLpgSQLDatum::Var(var) => {
                 if var.constant {
@@ -93,7 +110,7 @@ impl Interpreter<'_> {
                         message: format!("variable \"{}\" is declared CONSTANT", var.name),
                     });
                 }
-                let value = self.coerce_datum(idx, &var.type_name, &value, source)?;
+                let value = self.coerce_datum(idx, &var.type_name, &value, source, casts)?;
                 if var.not_null && matches!(value, Value::Null) {
                     return Err(SQLError::Routine {
                         sqlstate: "22004".into(),

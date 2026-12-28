@@ -274,7 +274,8 @@ impl Engine {
         let rebuild = matches!(phase, AnalyzerPhase::Index | AnalyzerPhase::Both)
             && t.fts_fields().iter().any(|f| f == field);
         if rebuild {
-            let mut source = Self::fts_source(&t, Some(&self.runtime.cancellation))
+            let mut source = self
+                .fts_source(&t, Some(&self.runtime.cancellation))
                 .map_err(|error| storage_error("read FTS rebuild source", &error))?;
             t.inverted_index
                 .write()
@@ -293,7 +294,7 @@ impl Engine {
                 .map_err(|error| SQLError::Unsupported(format!("set_table_analyzer: {error}")))?;
         }
         if let Err(error) = self.persist_field_analyzer_binding(&table_name, field, &candidate) {
-            return Err(Self::restore_analyzer_error(
+            return Err(self.restore_analyzer_error(
                 &t,
                 field,
                 old_index,
@@ -311,6 +312,7 @@ impl Engine {
     }
 
     fn restore_analyzer_error(
+        &self,
         table: &std::sync::Arc<super::TableState>,
         field: &str,
         index_analyzer: Arc<uqa_analysis::CompiledAnalyzer>,
@@ -318,8 +320,7 @@ impl Engine {
         rebuild: bool,
         original: SQLError,
     ) -> SQLError {
-        match Self::restore_field_analyzers(table, field, index_analyzer, search_analyzer, rebuild)
-        {
+        match self.restore_field_analyzers(table, field, index_analyzer, search_analyzer, rebuild) {
             Ok(()) => original,
             Err(cleanup) => SQLError::Routine {
                 sqlstate: original.sqlstate().unwrap_or("XX000").into(),
@@ -331,6 +332,7 @@ impl Engine {
     }
 
     fn restore_field_analyzers(
+        &self,
         table: &std::sync::Arc<super::TableState>,
         field: &str,
         index_analyzer: Arc<uqa_analysis::CompiledAnalyzer>,
@@ -338,7 +340,7 @@ impl Engine {
         rebuild: bool,
     ) -> StorageBackendResult<()> {
         let source = if rebuild {
-            Some(Self::fts_source(table, None)?)
+            Some(self.fts_source(table, None)?)
         } else {
             None
         };

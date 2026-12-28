@@ -114,7 +114,7 @@ impl RoutineInliningContext<'_> {
         let error_context =
             sql_context_with_control(definition, SQLRoutineStage::Inlining, control)?;
         let Some(body) = self
-            .analyze_plan_owned(&function, definition, control)
+            .analyze_plan_owned(&function, definition, binding.input_collation, control)
             .map_err(|error| error.with_context(error_context.as_str()))?
         else {
             return Ok(None);
@@ -189,6 +189,7 @@ fn substitutable_arguments(
             subplan |= matches!(
                 node,
                 ScalarExpr::ScalarSubquery(_)
+                    | ScalarExpr::ArraySubquery(_)
                     | ScalarExpr::Exists { .. }
                     | ScalarExpr::InSubquery { .. }
                     | ScalarExpr::QuantifiedSubquery { .. }

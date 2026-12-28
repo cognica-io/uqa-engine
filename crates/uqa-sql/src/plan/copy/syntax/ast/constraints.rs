@@ -79,7 +79,8 @@ syntax_struct!(observe crate::ast::ColumnDef {
     check_is_local,
     check_object_id,
     check_catalog_oid,
-    references
+    references,
+    array_dimensions
 });
 
 syntax_struct!(observe crate::ast::RelationPlacement {

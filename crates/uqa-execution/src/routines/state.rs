@@ -82,6 +82,7 @@ impl<'a> Interpreter<'a> {
             services,
             def,
             datums,
+            input_collation: parsed.input_collation,
             values: vec![Value::Null; datums.len()],
             case_operand: None,
             record_descriptors: HashMap::new(),
@@ -267,6 +268,7 @@ impl<'a> Interpreter<'a> {
     }
 
     pub fn run(&mut self, action: &PLpgSQLBlock) -> Result<(), SQLError> {
+        let _context = self.enter_context();
         match self.exec_block(action)? {
             Flow::Return => Ok(()),
             Flow::Normal => self.complete_bare_return(),
@@ -286,6 +288,7 @@ impl<'a> Interpreter<'a> {
             descriptions: self.descriptions,
             types: self.services.expressions,
             datums: self.datums,
+            input_collation: self.input_collation,
             values: &self.values,
             case_operand: self.case_operand.as_ref(),
             record_descriptors: &self.record_descriptors,
@@ -303,7 +306,22 @@ impl<'a> Interpreter<'a> {
         expr: &PLpgSQLExpression,
     ) -> Result<(Value, Option<ColumnType>), SQLError> {
         let prepared = self.prepare_expression(expr)?;
-        let result = self.execute_fragment(&prepared)?;
+        self.eval_prepared_expression(&prepared)
+    }
+
+    pub(super) fn eval_prepared_expression(
+        &self,
+        prepared: &super::preparation::PreparedFragment,
+    ) -> Result<(Value, Option<ColumnType>), SQLError> {
+        self.execute_fragment(prepared)
+            .and_then(|result| Self::expression_result(prepared, result))
+    }
+
+    /// Shape the result after nested calls have released their expression frames.
+    fn expression_result(
+        prepared: &super::preparation::PreparedFragment,
+        result: SQLResult,
+    ) -> Result<(Value, Option<ColumnType>), SQLError> {
         if result.rows.len() > 1 {
             return Err(SQLError::Routine {
                 sqlstate: "21000".into(),

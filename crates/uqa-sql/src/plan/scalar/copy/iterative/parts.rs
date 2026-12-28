@@ -154,6 +154,7 @@ impl Parts {
             | ScalarExpr::RetainedLiteral(_)
             | ScalarExpr::Param(_)
             | ScalarExpr::ScalarSubquery(_)
+            | ScalarExpr::ArraySubquery(_)
             | ScalarExpr::Exists { .. } => {
                 Self::Leaf(lowering.scalar_leaf_from(source, work).await?)
             }

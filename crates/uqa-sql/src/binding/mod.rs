@@ -61,7 +61,7 @@ pub use execution::{
 pub(crate) use preparation::bind_expression_plan_routines_for_storage_with_work;
 pub(crate) use preparation::bind_routine_parameter_references_from;
 pub use preparation::{
-    analyze_column_type_transform, assign_stored_query_input_collations,
+    analyze_column_type_transform, assign_stored_query_input_collations, bind_procedure_arguments,
     bind_routine_parameter_references_owned, infer_prepared_parameter_types,
     parameter_input_types_with_control, prepare_routine_body_inputs_owned,
     read_prepared_inputs_owned, read_procedural_inputs_owned, read_procedure_inputs_owned,
@@ -470,13 +470,20 @@ impl SchemaScope {
         subqueries: &[QueryPlan],
         params: &[SQLParam],
     ) -> Result<Option<ColumnType>, SQLError> {
-        if let ScalarExpr::ScalarSubquery(index) = expression {
+        if let ScalarExpr::ScalarSubquery(index) | ScalarExpr::ArraySubquery(index) = expression {
             let plan = subqueries.get(*index).ok_or_else(|| {
                 SQLError::Internal(format!("scalar subquery slot {index} is out of bounds"))
             })?;
             // Result typing and validation share the complete lexical row scope.
             let subquery_outer = Some(schema);
             let output = self.bind_query(routines, plan, params, subquery_outer)?;
+            if matches!(expression, ScalarExpr::ArraySubquery(_)) {
+                crate::semantics::scalar_subquery_target(output.columns())?;
+                return Ok(output
+                    .column_type(0)
+                    .cloned()
+                    .map(|ty| ColumnType::Array(Box::new(ty))));
+            }
             return Ok(output.column_type(0).cloned());
         }
         let schema = self.with_stored_outer_internal_aliases(schema)?;

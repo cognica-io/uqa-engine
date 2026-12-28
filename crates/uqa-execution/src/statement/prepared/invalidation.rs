@@ -28,6 +28,16 @@ pub fn invalidate_execution_plans_with_routines<'a>(
     routines.invalidate_execution_plans();
 }
 
+/// Both DISCARD PLANS and DISCARD ALL invalidate prepared statements, routine
+/// expressions and the conversions retained by the session's PL/pgSQL runtime.
+pub fn discard_session_plans<'a>(
+    entries: impl IntoIterator<Item = &'a mut PreparedStatementPlan>,
+    routines: &crate::routines::invocation::bodies::SessionRoutineBodies,
+) {
+    PreparedCatalogChange::GlobalCatalog.invalidate_with_routines(entries, routines);
+    routines.casts.clear();
+}
+
 /// Registry publication distinguishes executable definitions from builtin ACL tuples. Surviving calls check their ACL at execution initialization; already-folded calls have no remaining execution permission dependency.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CatalogRegistryChange {

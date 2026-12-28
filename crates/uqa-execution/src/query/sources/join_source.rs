@@ -171,6 +171,7 @@ pub(super) fn build_join_source_operator<'a, S: Clone + Send + Sync + 'static>(
                         right,
                         input,
                         ctes,
+                        &context.ctes.production_resources()?.control(),
                     )?,
                     None => false,
                 };

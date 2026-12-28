@@ -233,6 +233,7 @@ pub(in crate::compiler) fn compile_a_expr(a: &pg_query::protobuf::AExpr) -> Resu
 }
 
 // Select the output node before reading children, then lower each operand once. Recursive calls retain two operand slots instead of a separate pair for every operator spelling.
+#[derive(Clone, Copy)]
 pub(crate) enum OperatorLowering {
     Binary(BinaryOp),
     Dispatched(FunctionDispatch),
@@ -415,7 +416,13 @@ fn compile_unary_operator(name: &str, rhs: &pg_query::protobuf::Node) -> Result<
             dispatched_call(FunctionDispatch::NumericOperator(operator), vec![rhs])
         }
         Some(Kernel::Negate) => Expr::UnaryMinus(Box::new(rhs)),
-        Some(Kernel::Binary(_) | Kernel::JSONExists(_) | Kernel::JSONPath(_)) => {
+        Some(
+            Kernel::Binary(_)
+            | Kernel::JSONExists(_)
+            | Kernel::JSONPath(_)
+            | Kernel::Network(_)
+            | Kernel::TextSearch,
+        ) => {
             unreachable!("prefix operator")
         }
         None => catalog_operator(name, vec![rhs]),

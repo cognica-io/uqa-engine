@@ -103,7 +103,7 @@ pub fn constructs_whole_row(
         return Ok(false);
     }
     match &body.root {
-        RelationalPlan::QueryBlock(block) if result::plain_projection(block) => {
+        RelationalPlan::QueryBlock(block) if block.is_plain_projection() => {
             for field in &block.projections {
                 if !foldable(&field.expr)? {
                     return Ok(false);

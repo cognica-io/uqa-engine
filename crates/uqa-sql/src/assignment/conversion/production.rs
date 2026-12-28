@@ -229,7 +229,9 @@ fn convert_value(
         }
         ColumnType::JSON => cast_value_from_with_control(&value, "json", None, control),
         ColumnType::Xml => cast_value_from_with_control(&value, "xml", None, control),
-        ColumnType::TsVector => cast_value_from_with_control(&value, "tsvector", None, control),
+        ColumnType::TSVector | ColumnType::TSQuery => {
+            cast_value_from_with_control(&value, column_type_name(ty), None, control)
+        }
         ColumnType::JSONB => cast_value_from_with_control(&value, "jsonb", None, control),
         ColumnType::Bit(length) | ColumnType::VarBit(length) => {
             use crate::expr::bit_string::{input_with_control, BitStringKind};
@@ -278,6 +280,8 @@ fn convert_value(
         | ColumnType::Regoperator
         | ColumnType::Regclass
         | ColumnType::Regcollation
+        | ColumnType::Regconfig
+        | ColumnType::Regdictionary
         | ColumnType::Regnamespace
         | ColumnType::Regtype
         | ColumnType::ACLItem => {

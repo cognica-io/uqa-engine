@@ -34,6 +34,12 @@ impl CollationSelection {
         }
     }
 
+    /// Routine parameters keep their declared collation when the arguments disagree.
+    #[must_use]
+    pub fn determinate_oid(self) -> Option<u32> {
+        (self != Self::INDETERMINATE).then(|| self.oid())
+    }
+
     /// User-created providers resolve through the statement's transactional catalog.
     #[must_use]
     pub const fn requires_catalog(self) -> bool {

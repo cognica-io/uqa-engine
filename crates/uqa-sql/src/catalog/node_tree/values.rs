@@ -138,6 +138,8 @@ fn datum(value: &Value, ty: &ColumnType, descriptors: &Descriptors) -> Result<Fi
             | ColumnType::Regclass
             | ColumnType::Regtype
             | ColumnType::Regcollation
+            | ColumnType::Regconfig
+            | ColumnType::Regdictionary
             | ColumnType::Regnamespace
             | ColumnType::Regrole
             | ColumnType::Regproc

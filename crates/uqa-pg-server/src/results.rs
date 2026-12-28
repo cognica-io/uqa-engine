@@ -144,13 +144,25 @@ pub(crate) fn send_notices(
         };
         response.detail = notice.detail;
         response.hint = notice.hint;
+        object_fields(&mut response, notice.objects.as_deref());
         transport.send(&BackendMessage::NoticeResponse(response))?;
     }
     Ok(())
 }
 
+fn object_fields(response: &mut ErrorOrNotice, names: Option<&uqa_sql::error::DiagnosticObjects>) {
+    if let Some(names) = names {
+        response.schema.clone_from(&names.schema);
+        response.table.clone_from(&names.table);
+        response.column.clone_from(&names.column);
+        response.data_type.clone_from(&names.data_type);
+        response.constraint.clone_from(&names.constraint);
+    }
+}
+
 pub(crate) fn sql_error(error: &SQLError) -> ErrorOrNotice {
     let mut response = ErrorOrNotice::error(error.sqlstate().unwrap_or("XX000"), error.to_string());
+    object_fields(&mut response, error.objects());
     response.detail = error.detail().map(str::to_owned);
     response.where_ = error.context().map(str::to_owned);
     response.hint = error.hint().map(str::to_owned);

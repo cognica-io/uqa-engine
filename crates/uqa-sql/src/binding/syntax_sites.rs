@@ -941,6 +941,7 @@ where
                     .await
             }
             (ScalarExpr::ScalarSubquery(index), ScalarExpr::ScalarSubquery(bound))
+            | (ScalarExpr::ArraySubquery(index), ScalarExpr::ArraySubquery(bound))
             | (
                 ScalarExpr::Exists {
                     subquery: index, ..

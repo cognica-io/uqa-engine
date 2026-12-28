@@ -7,9 +7,9 @@
 //! Dynamic SQL, `RAISE`, and statement-result bookkeeping.
 
 use super::{
-    cast_value_from, coercion_type_name, compile, condition_sqlstate, looks_like_sqlstate,
-    result_row_count, result_row_values, strict_into_check, Flow, Interpreter, IntoTarget,
-    PLpgSQLExpression, RaiseLevel, SQLError, SQLParam, SQLResult, Statement, Value,
+    cast_value_from, coercion_type_name, condition_sqlstate, looks_like_sqlstate, result_row_count,
+    result_row_values, strict_into_check, Flow, Interpreter, IntoTarget, PLpgSQLExpression,
+    RaiseLevel, SQLError, SQLParam, SQLResult, Statement, Value,
 };
 
 impl Interpreter<'_> {
@@ -136,18 +136,21 @@ impl Interpreter<'_> {
                     .to_owned()
             });
         let Some(level) = notice_level else {
-            if diagnostic.detail.is_none() && diagnostic.hint.is_none() {
-                return Err(SQLError::Routine {
-                    sqlstate: sqlstate.unwrap_or_else(|| "P0001".to_string()),
+            let sqlstate = sqlstate.unwrap_or_else(|| "P0001".to_owned());
+            let error = if diagnostic.detail.is_none() && diagnostic.hint.is_none() {
+                SQLError::Routine {
+                    sqlstate,
                     message: text,
-                });
-            }
-            return Err(SQLError::Diagnostic {
-                sqlstate: sqlstate.unwrap_or_else(|| "P0001".to_string()),
-                message: text,
-                detail: diagnostic.detail,
-                hint: diagnostic.hint,
-            });
+                }
+            } else {
+                SQLError::Diagnostic {
+                    sqlstate,
+                    message: text,
+                    detail: diagnostic.detail,
+                    hint: diagnostic.hint,
+                }
+            };
+            return Err(error.with_objects(diagnostic.objects));
         };
         let mut notice = uqa_sql::SQLNotice::new(level, text);
         if let Some(sqlstate) = sqlstate {
@@ -155,6 +158,7 @@ impl Interpreter<'_> {
         }
         notice.detail = diagnostic.detail;
         notice.hint = diagnostic.hint;
+        notice.objects = diagnostic.objects.into_fields();
         self.services.runtime.push_notice(notice);
         Ok(Flow::Normal)
     }
@@ -167,7 +171,7 @@ impl Interpreter<'_> {
         let (text, bound_params) = self.eval_dynamic_sql(query, params)?;
         let (statements, parser) =
             uqa_sql::parser::with_settings(self.services.statements.parser_settings(), || {
-                compile(&text)
+                uqa_sql::plpgsql::compile_embedded_statements(&text)
             });
         let has_transaction = statements.as_ref().is_ok_and(|statements| {
             statements
@@ -188,7 +192,15 @@ impl Interpreter<'_> {
                 message: "EXECUTE of transaction commands is not implemented".into(),
             });
         }
-        self.services.statements.execute_text(&text, &bound_params)
+        let source = std::sync::Arc::new(uqa_sql::plpgsql::PLpgSQLSource {
+            mode: uqa_sql::plpgsql::PLpgSQLParseMode::Statement,
+            query: text.into(),
+        });
+        let _source = super::error_context::SQL::enter(&source);
+        self.services
+            .statements
+            .execute_text(&source.query, &bound_params)
+            .map_err(|error| source.error_context(error))
     }
 
     pub(super) fn eval_dynamic_sql(

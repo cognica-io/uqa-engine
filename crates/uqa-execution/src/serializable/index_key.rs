@@ -70,6 +70,8 @@ impl ScalarIndexDomain {
             | ColumnType::Regoperator
             | ColumnType::Regclass
             | ColumnType::Regcollation
+            | ColumnType::Regconfig
+            | ColumnType::Regdictionary
             | ColumnType::Regnamespace
             | ColumnType::Regrole
             | ColumnType::Regtype => Self::Integer,

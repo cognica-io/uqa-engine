@@ -6,6 +6,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- SQL supports `tsquery`, `regconfig` and `regdictionary` values. Text search predicates accept direct operands, arrays and quantified subqueries. The C API exposes each type for parameters and results.
+- `ARRAY(SELECT ...)` constructs an array from a single query column in result order. It accepts correlated queries, empty results and rectangular arrays.
+
+### Fixed
+
+- Unfiltered `COUNT(*)` on a local table uses the visible row count when no row values are needed. This avoids reading and sorting tuple locations on persistent stores.
+- Row locks now match only the names visible in the `FROM` clause. When unaliased relations in different schemas share a name, `FOR UPDATE OF` selects both. `VALUES` retains its ordering and row limits in subqueries and inserts, and an invalid lock reports the requested strength after expression analysis.
+- Missing relations in queries and cursor declarations report the position of the original table name, including qualified names and aliased sources. PL/pgSQL reports the location inside the embedded statement.
+- Cursors accept explicit `SCROLL` and `WITH HOLD` when only a nested query locks rows. Locks in `VALUES`, `LIMIT` and `OFFSET` subqueries now participate in statement locking and disable implicit backward movement.
+- Opening a database checks the routines used by each stored view without copying its query plan.
+- The optimizer charges pending scalar subqueries to the planning request. It also selects scan paths for subqueries in a set operation's `LIMIT` and `OFFSET` clauses. Subqueries in stored views can read folded CTEs even when a table has the same name.
+- PL/pgSQL reuses one prepared expression for the record layout, return type and value of a recursive call. Nested calls keep less temporary state on the native stack.
+- `ON CONFLICT` matches expression indexes built with `IN` or `NOT IN` to equivalent `ANY` or `ALL` comparisons. Different operand types, operators and array elements still distinguish the keys.
+- Memory backups preserve the positions of expanded row fields in stored SQL functions alongside array subqueries.
+- Array comparisons using `ANY`, `SOME` and `ALL` apply the selected Boolean operator to each element, including pattern and regular expression operators in stored functions and views.
+- String-form SQL and PL/pgSQL routines apply the call's input collation to collatable parameters. PL/pgSQL declarations can select a local collation with `COLLATE`.
+- `initcap` follows ICU dictionary word boundaries when a repetition mark precedes cased text, including in stored expressions.
+- PL/pgSQL exposes exception fields through `GET STACKED DIAGNOSTICS` and accepts object names in `RAISE ... USING`. PostgreSQL clients receive separate schema, table, column, data type and constraint fields. Foreign key action errors include the SQL statement that failed.
+- PL/pgSQL assigns diagnostic values using their declared SQL types. Prepared assignments and runtime conversions retain the selected cast and respond to changes in its function.
+
 ## [0.8.5] - 2026-12-26
 
 UQA Engine 0.8.5 adds deferrable keys, partition key collations and scan details in `EXPLAIN`. Ordered queries can stop an index scan once they have enough matching rows. Rust applications that use only `uqa-client` no longer compile the SQL parser or analyzer. Native SQLite upgrades its storage mapping on first open. Read the [upgrade guide](https://github.com/cognica-io/uqa-engine/blob/v0.8.5/docs/manual/reference/10-upgrading.md#085) before opening an existing database.

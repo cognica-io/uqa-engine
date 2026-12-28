@@ -18,6 +18,8 @@ pub const fn zero_spelling(ty: &crate::ColumnType) -> Option<&'static str> {
         | ColumnType::Regrole
         | ColumnType::Regnamespace
         | ColumnType::Regcollation
+        | ColumnType::Regconfig
+        | ColumnType::Regdictionary
         | ColumnType::Regclass => Some("-"),
         _ => None,
     }

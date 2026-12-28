@@ -765,31 +765,38 @@ dump_variable(StringInfo out, PLpgSQL_variable *node)
 }
 
 static void
-dump_type(StringInfo out, PLpgSQL_type *node)
+dump_identifiers(StringInfo out, const char *field, List *names)
 {
 	ListCell   *lc;
 
+	if (names == NIL)
+		return;
+	appendStringInfo(out, "\"%s\":[", field);
+	foreach(lc, names)
+	{
+		Node *identifier = (Node *) lfirst(lc);
+
+		if (!IsA(identifier, String))
+			elog(ERROR, "unexpected node type in PL/pgSQL identifiers: %d",
+				 (int) nodeTag(identifier));
+		_outToken(out, strVal(identifier));
+		appendStringInfoChar(out, ',');
+	}
+	removeTrailingDelimiter(out);
+	appendStringInfoString(out, "],");
+}
+
+static void
+dump_type(StringInfo out, PLpgSQL_type *node)
+{
 	WRITE_NODE_TYPE("PLpgSQL_type");
 
 	WRITE_STRING_FIELD(typname, typname, typname);
 	if (pg_query_plpgsql_catalog_available())
 		appendStringInfo(out, "\"typoid\":%u,", node->typoid);
-	if (node->origtypname != NULL && node->origtypname->names != NIL)
-	{
-		appendStringInfoString(out, "\"typname_identifiers\":[");
-		foreach(lc, node->origtypname->names)
-		{
-			Node *identifier = (Node *) lfirst(lc);
-
-			if (!IsA(identifier, String))
-				elog(ERROR, "unexpected node type in PL/pgSQL type name: %d",
-					 (int) nodeTag(identifier));
-			_outToken(out, strVal(identifier));
-			appendStringInfoChar(out, ',');
-		}
-		removeTrailingDelimiter(out);
-		appendStringInfoString(out, "],");
-	}
+	if (node->origtypname != NULL)
+		dump_identifiers(out, "typname_identifiers", node->origtypname->names);
+	dump_identifiers(out, "collation_identifiers", node->collation_name);
 }
 
 static void

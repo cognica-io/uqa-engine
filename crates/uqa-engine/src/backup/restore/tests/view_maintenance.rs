@@ -13,6 +13,57 @@ use uqa_core::Value;
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_values_sources_keep_their_query_clauses(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE VIEW chosen AS SELECT id FROM (VALUES (3), (1), (2) ORDER BY 1 LIMIT 1) AS v(id);
+                 CREATE VIEW stable_choice AS SELECT id FROM (VALUES (8), (7) ORDER BY 1 DESC LIMIT 1) AS v(id);
+                 CREATE VIEW removed_choice AS SELECT * FROM stable_choice",
+                &[],
+            ).unwrap();
+        },
+        |db| {
+            db.sql(
+                "DROP VIEW removed_choice;
+                 CREATE OR REPLACE VIEW chosen AS SELECT id FROM (VALUES (3), (1), (2) ORDER BY 1 LIMIT 1 OFFSET 1) AS v(id)",
+                &[],
+            ).unwrap();
+        },
+        |db| {
+            let read = |query: &str| {
+                let rows = db.sql(query, &[]).unwrap().rows;
+                assert_eq!(rows.len(), 1);
+                rows[0]["id"].clone()
+            };
+            let removed = db.sql("SELECT id FROM removed_choice", &[]);
+            let present = match removed {
+                Ok(result) => {
+                    assert_eq!(result.rows[0]["id"], Value::Int(8));
+                    true
+                }
+                Err(error) => {
+                    assert_eq!(error.sqlstate(), Some("42P01"));
+                    false
+                }
+            };
+            (
+                read("SELECT id FROM chosen"),
+                read("SELECT id FROM stable_choice"),
+                present,
+            )
+        },
+    );
+    assert_eq!(initial, (Value::Int(1), Value::Int(8), true));
+    assert_eq!(changed, (Value::Int(2), Value::Int(8), false));
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_view_keeps_its_cte_definition(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,
@@ -53,6 +104,54 @@ fn restored_view_keeps_its_cte_definition(#[case] provider: Provider) {
     );
     assert_eq!(initial, [Value::Int(2), Value::Int(3)]);
     assert_eq!(changed, [Value::Int(1), Value::Int(3)]);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_set_limits_keep_cte_and_table_inputs_separate(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine
+                .sql(
+                    "CREATE TABLE page_size(n integer);
+                     INSERT INTO page_size VALUES (20);
+                     CREATE TABLE settings(k integer PRIMARY KEY, n integer);
+                     INSERT INTO settings VALUES (1, 2), (2, 0), (3, 4);
+                     CREATE VIEW current_page AS
+                     WITH page_size AS (SELECT n FROM settings WHERE k = 1)
+                     SELECT 1 AS id UNION ALL SELECT 2 UNION ALL SELECT n FROM settings WHERE k = 3
+                     ORDER BY 1 LIMIT (SELECT n FROM page_size)
+                     OFFSET (SELECT n FROM settings WHERE k = 2)",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "UPDATE settings SET n = 1 WHERE k = 1;
+                     DELETE FROM settings WHERE k = 2;
+                     INSERT INTO settings VALUES (2, 2)",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql("SELECT id FROM current_page ORDER BY id", &[])
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|mut row| row.remove("id").unwrap())
+                .collect::<Vec<_>>()
+        },
+    );
+    assert_eq!(initial, [Value::Int(1), Value::Int(2)]);
+    assert_eq!(changed, [Value::Int(4)]);
 }
 
 #[rstest::rstest]
@@ -386,5 +485,353 @@ fn restores_preserve_view_column_renames_and_materialized_rows(#[case] provider:
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0][name], Value::Int(1));
         assert_eq!(rows[1][name], Value::Int(2));
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_array_subqueries_use_current_rows_and_stored_order(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql("CREATE TABLE samples(id int PRIMARY KEY, reading int);
+                INSERT INTO samples VALUES (1,10),(2,20),(3,30);
+                CREATE TABLE saved_arrays AS SELECT ARRAY(SELECT reading FROM samples ORDER BY id) AS items;
+                ALTER TABLE saved_arrays ADD COLUMN removed text[][];
+                CREATE VIEW history AS SELECT ARRAY(SELECT reading FROM samples ORDER BY id) AS items;
+                CREATE FUNCTION earlier(n int) RETURNS int[] LANGUAGE SQL RETURN ARRAY(SELECT reading FROM samples WHERE id<n ORDER BY id)",&[]).unwrap();
+        },
+        |engine| {
+            engine.sql("UPDATE samples SET reading=40 WHERE id=1;
+                DELETE FROM samples WHERE id=2;
+                INSERT INTO samples VALUES (4,50);
+                ALTER TABLE saved_arrays DROP COLUMN removed;
+                ALTER TABLE saved_arrays ALTER COLUMN items TYPE integer[][];
+                ALTER TABLE saved_arrays ADD COLUMN copy integer[];
+                CREATE OR REPLACE VIEW history AS SELECT ARRAY(SELECT reading FROM samples ORDER BY id DESC) AS items",&[]).unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "SELECT items::text AS readings, earlier(4)::text AS prior,
+                        earlier(0) AS empty_items, ARRAY[]::integer[] AS typed_empty,
+                        ARRAY(SELECT attndims FROM pg_attribute WHERE attrelid='saved_arrays'::regclass AND attnum>0 ORDER BY attnum)::text AS dimensions,
+                        ARRAY(SELECT attisdropped FROM pg_attribute WHERE attrelid='saved_arrays'::regclass AND attnum>0 ORDER BY attnum)::text AS dropped
+                      FROM history",
+                    &[],
+                )
+                .unwrap()
+                .rows
+        },
+    );
+    for (rows, readings, prior, dimensions, dropped) in [
+        (initial, "{10,20,30}", "{10,20,30}", "{0,2}", "{f,f}"),
+        (changed, "{50,30,40}", "{40,30}", "{2,2,1}", "{f,t,f}"),
+    ] {
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["readings"], Value::Str(readings.into()));
+        let empty = rows[0]["empty_items"].array_view().unwrap();
+        let typed = rows[0]["typed_empty"].array_view().unwrap();
+        assert!(empty.elements().is_empty());
+        assert_eq!(
+            empty.element_type_oid(),
+            Some(typed.element_type_oid().unwrap())
+        );
+        assert_eq!(rows[0]["prior"], Value::Str(prior.into()));
+        assert_eq!(rows[0]["dimensions"], Value::Str(dimensions.into()));
+        assert_eq!(rows[0]["dropped"], Value::Str(dropped.into()));
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_quantified_array_operators_follow_stored_signatures(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE TABLE patterns (id integer PRIMARY KEY, terms text[]);
+                    INSERT INTO patterns VALUES (1,ARRAY['A%']),(2,ARRAY['z%']),(3,ARRAY['a%',NULL]);
+                    CREATE FUNCTION matches_word(x text[]) RETURNS boolean LANGUAGE SQL RETURN 'abc' ILIKE SOME(x);
+                    CREATE VIEW checks AS SELECT id, matches_word(terms) AS folded, 'abc' LIKE ANY(terms) AS exact FROM patterns", &[]).unwrap();
+        },
+        |db| {
+            db.sql("UPDATE patterns SET terms=ARRAY['a%','b%'] WHERE id=1;
+                    DELETE FROM patterns WHERE id=2;
+                    INSERT INTO patterns VALUES (4,ARRAY['z%',NULL]);
+                    CREATE OR REPLACE VIEW checks AS SELECT id, matches_word(terms) AS folded, 'abc' LIKE ALL(terms) AS exact FROM patterns", &[]).unwrap();
+        },
+        |db| {
+            db.sql("SELECT id, folded, exact FROM checks ORDER BY id", &[])
+                .unwrap()
+                .rows
+        },
+    );
+    let t = Value::Bool(true);
+    let f = Value::Bool(false);
+    let n = Value::Null;
+    for (rows, expected) in [
+        (initial, [(1, &t, &f), (2, &f, &f), (3, &t, &t)]),
+        (changed, [(1, &t, &f), (3, &t, &n), (4, &n, &f)]),
+    ] {
+        assert_eq!(rows.len(), expected.len());
+        for (row, (id, folded, exact)) in rows.iter().zip(expected) {
+            assert_eq!(row["id"], Value::Int(id));
+            assert_eq!(&row["folded"], folded);
+            assert_eq!(&row["exact"], exact);
+        }
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_text_search_matches_keep_operator_and_configuration_identity(
+    #[case] provider: Provider,
+) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TEXT SEARCH CONFIGURATION docs (COPY = pg_catalog.simple);
+                    CREATE TABLE queries(id int, q tsquery, d tsvector,
+                        cfg regconfig DEFAULT 'docs', dict regdictionary DEFAULT 'simple');
+                    INSERT INTO queries(id,q,d) VALUES
+                        (1,'one <-> two','one:1 two:2'),(2,'missing','absent'),(3,NULL,'unchanged'),
+                        (5,to_tsquery('simple', 'a <16384> ''_'' <16384> ''_'' <16384> ''_'' <16383> b'),'a:2 b:1');
+                    CREATE FUNCTION match_query(q tsquery, d tsvector) RETURNS boolean
+                        LANGUAGE SQL RETURN q @@ ALL(ARRAY[d]);
+                    CREATE VIEW hits AS SELECT id,match_query(q,d) AS hit,
+                        cfg::text AS config_name,dict::text AS dictionary,
+                        to_tsvector(cfg,'First 2')::text AS parsed,
+                        to_tsquery(cfg,'2') @@ ANY(SELECT to_tsvector(cfg,'First 2')) AS found
+                        FROM queries",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "ALTER TEXT SEARCH CONFIGURATION docs DROP MAPPING FOR asciiword;
+                    UPDATE queries SET q='two:A' WHERE id=1;
+                    UPDATE queries SET q=to_tsquery('simple','a <16384> ''_'' <16384> b') WHERE id=5;
+                    DELETE FROM queries WHERE id=2;
+                    INSERT INTO queries(id,q,d) VALUES (4,'one:*','ones');
+                    CREATE OR REPLACE FUNCTION match_query(q tsquery, d tsvector)
+                        RETURNS boolean LANGUAGE SQL RETURN d @@ ANY(SELECT q)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| db.sql("SELECT * FROM hits ORDER BY id", &[]).unwrap().rows,
+    );
+    for (rows, parsed, expected) in [
+        (
+            initial,
+            "'2':2 'first':1",
+            [
+                (1, Value::Bool(true)),
+                (2, Value::Bool(false)),
+                (3, Value::Null),
+                (5, Value::Bool(true)),
+            ],
+        ),
+        (
+            changed,
+            "'2':1",
+            [
+                (1, Value::Bool(false)),
+                (3, Value::Null),
+                (4, Value::Bool(true)),
+                (5, Value::Bool(false)),
+            ],
+        ),
+    ] {
+        assert_eq!(rows.len(), expected.len());
+        for (row, (id, hit)) in rows.iter().zip(expected) {
+            assert_eq!(row["id"], Value::Int(id));
+            assert_eq!(row["hit"], hit);
+            assert_eq!(row["config_name"], Value::Str("docs".into()));
+            assert_eq!(row["parsed"], Value::Str(parsed.into()));
+            assert_eq!(row["found"], Value::Bool(true));
+            assert_eq!(row["dictionary"], Value::Str("simple".into()));
+        }
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_generated_search_columns_use_the_selected_configuration(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            let inserted = db.sql("CREATE TEXT SEARCH CONFIGURATION generated_words (COPY = simple);
+                CREATE TABLE generated_search (
+                 id int PRIMARY KEY, doc text, cfg regconfig, phrase text, base tsquery,
+                 stored_query tsquery GENERATED ALWAYS AS (to_tsquery('simple', phrase)) STORED,
+                 virtual_query tsquery GENERATED ALWAYS AS (to_tsquery('simple', phrase)) VIRTUAL,
+                 stored_doc tsvector GENERATED ALWAYS AS (to_tsvector(cfg, doc)) STORED,
+                 virtual_doc tsvector GENERATED ALWAYS AS (to_tsvector(cfg, doc)) VIRTUAL,
+                 copied tsquery GENERATED ALWAYS AS (base) STORED
+                );
+                INSERT INTO generated_search (id, doc, cfg, phrase, base)
+                VALUES (1, 'Alpha 1', 'generated_words', $$a <-> (('_' <16384> '_' <16384> '_') | ('_' <-> '_')) <-> b$$, to_tsquery('simple',$$a <16384> '_' <16384> '_' <16384> '_' <16383> b$$)),
+                (2, 'Beta 2', 'simple',NULL,NULL), (3, 'Gamma 3', 'generated_words', 'word',NULL), (4, 'Delta 4', 'simple', 'four', NULL) RETURNING id, stored_query, virtual_query, stored_doc, virtual_doc, copied", &[]).unwrap();
+            assert_eq!(inserted.rows.len(), 4);
+            assert_eq!(
+                inserted.rows[0]["virtual_query"],
+                Value::Str("'a' <-32766> 'b'".into())
+            );
+            assert_eq!(
+                inserted.rows[0]["copied"],
+                Value::Str("'a' <-1> 'b'".into())
+            );
+        },
+        |db| {
+            let updated = db.sql("ALTER TEXT SEARCH CONFIGURATION generated_words DROP MAPPING FOR asciiword;
+                UPDATE generated_search SET doc='New 5', phrase=$$a <16384> '_' <16384> '_' <16384> '_' <16383> b$$, base=to_tsquery('simple',$$a <-> (('_' <16384> '_' <16384> '_') | ('_' <-> '_')) <-> b$$) WHERE id=1 RETURNING id, stored_query, virtual_query, stored_doc, virtual_doc, copied", &[]).unwrap();
+            assert_eq!(
+                updated.rows[0]["virtual_query"],
+                Value::Str("'a' <-1> 'b'".into())
+            );
+            assert_eq!(
+                updated.rows[0]["copied"],
+                Value::Str("'a' <-32766> 'b'".into())
+            );
+            let inserted = db.sql("DELETE FROM generated_search WHERE id=2; INSERT INTO generated_search(id,doc,cfg,phrase) VALUES(5,'Five 5','generated_words','five') RETURNING id, stored_query, virtual_query, stored_doc, virtual_doc, copied", &[]).unwrap();
+            assert_eq!(inserted.rows[0]["virtual_doc"], Value::Str("'5':1".into()));
+        },
+        |db| {
+            db.sql("SELECT id, stored_query, virtual_query, stored_doc, virtual_doc, copied FROM generated_search ORDER BY id", &[]).unwrap().rows
+        },
+    );
+    // PostgreSQL 18.4 keeps the stored document on untouched rows after an ALTER.
+    for (rows, expected) in [
+        (
+            initial,
+            [
+                (
+                    1,
+                    Some("'a' <-32766> 'b'"),
+                    "'1':2 'alpha':1",
+                    "'1':2 'alpha':1",
+                    Some("'a' <-1> 'b'"),
+                ),
+                (2, None, "'2':2 'beta':1", "'2':2 'beta':1", None),
+                (
+                    3,
+                    Some("'word'"),
+                    "'3':2 'gamma':1",
+                    "'3':2 'gamma':1",
+                    None,
+                ),
+                (
+                    4,
+                    Some("'four'"),
+                    "'4':2 'delta':1",
+                    "'4':2 'delta':1",
+                    None,
+                ),
+            ],
+        ),
+        (
+            changed,
+            [
+                (
+                    1,
+                    Some("'a' <-1> 'b'"),
+                    "'5':1",
+                    "'5':1",
+                    Some("'a' <-32766> 'b'"),
+                ),
+                (3, Some("'word'"), "'3':2 'gamma':1", "'3':1", None),
+                (
+                    4,
+                    Some("'four'"),
+                    "'4':2 'delta':1",
+                    "'4':2 'delta':1",
+                    None,
+                ),
+                (5, Some("'five'"), "'5':1", "'5':1", None),
+            ],
+        ),
+    ] {
+        assert_eq!(rows.len(), expected.len());
+        for (row, (id, query, stored, current, copied)) in rows.iter().zip(expected) {
+            let text = |input: &str| Value::Str(input.into());
+            assert_eq!(row["id"], Value::Int(id));
+            assert_eq!(row["stored_query"], query.map_or(Value::Null, text));
+            assert_eq!(row["virtual_query"], row["stored_query"]);
+            assert_eq!(row["stored_doc"], text(stored));
+            assert_eq!(row["virtual_doc"], text(current));
+            assert_eq!(row["copied"], copied.map_or(Value::Null, text));
+        }
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_set_operation_page_retains_row_marks(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE marks (k integer PRIMARY KEY, n integer);
+                 INSERT INTO marks VALUES (1, 2), (2, 1), (3, 30);
+                 CREATE VIEW marked_page AS
+                 SELECT 10 AS id UNION ALL SELECT 20 UNION ALL SELECT n FROM marks WHERE k = 3
+                 ORDER BY 1 LIMIT (SELECT n FROM marks WHERE k = 1 FOR SHARE)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "UPDATE marks SET n = 1 WHERE k = 1;
+                 DELETE FROM marks WHERE k = 2;
+                 INSERT INTO marks VALUES (4, 2);
+                 CREATE OR REPLACE VIEW marked_page AS
+                 SELECT 10 AS id UNION ALL SELECT 20 UNION ALL SELECT n FROM marks WHERE k = 3
+                 ORDER BY 1 LIMIT (SELECT n FROM marks WHERE k = 1 FOR NO KEY UPDATE)
+                 OFFSET (SELECT n FROM marks WHERE k = 4 FOR KEY SHARE)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let query = "SELECT id FROM marked_page ORDER BY id";
+            let rows = db.sql(query, &[]).unwrap().rows;
+            db.sql("BEGIN READ ONLY", &[]).unwrap();
+            let error = db.sql(query, &[]).expect_err("lock a permanent relation");
+            db.sql("ROLLBACK", &[]).unwrap();
+            assert_eq!(error.sqlstate(), Some("25006"));
+            (rows, error.to_string())
+        },
+    );
+    for ((rows, error), expected, strength) in [
+        (initial, &[10, 20][..], "FOR SHARE"),
+        (changed, &[30][..], "FOR KEY SHARE"),
+    ] {
+        assert_eq!(rows.len(), expected.len());
+        for (row, id) in rows.iter().zip(expected) {
+            assert_eq!(row["id"], Value::Int(*id));
+        }
+        assert_eq!(
+            error,
+            format!("cannot execute SELECT {strength} in a read-only transaction")
+        );
     }
 }

@@ -63,6 +63,11 @@ impl<'a> Input<'a, '_> {
                 let body = parts.take(self.stored(token, values)?);
                 parts.finish(Expr::ScalarSubquery(body))
             }
+            "ArraySubquery" => {
+                let mut parts = Parts::new(self.control);
+                let body = parts.take(self.stored(token, values)?);
+                parts.finish(Expr::ArraySubquery(body))
+            }
             "Exists" => fields!(
                 self,
                 token,
@@ -111,18 +116,23 @@ impl<'a> Input<'a, '_> {
     }
 }
 
-impl Stored for crate::catalog::languages::RoutineLanguage {
-    fn read<'a>(
-        input: &mut Input<'a, '_>,
-        token: JSONToken<'a>,
-        _: &Values<'_>,
-    ) -> Result<Native<Self>, InputError> {
-        let mut parts = Parts::new(input.control);
-        let name: String = parts.take(input.text(token)?);
-        parts.finish(name.into())
-    }
+macro_rules! stored_name {
+    ($name:ty) => {
+        impl Stored for $name {
+            fn read<'a>(
+                input: &mut Input<'a, '_>,
+                token: JSONToken<'a>,
+                _: &Values<'_>,
+            ) -> Result<Native<Self>, InputError> {
+                let mut parts = Parts::new(input.control);
+                let name: String = parts.take(input.text(token)?);
+                parts.finish(name.into())
+            }
+        }
+    };
 }
-
+stored_name!(crate::catalog::languages::RoutineLanguage);
+stored_name!(crate::ast::TableQualifier);
 impl Stored for String {
     fn read<'a>(
         input: &mut Input<'a, '_>,

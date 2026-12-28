@@ -25,8 +25,16 @@ use uqa_core::{
     CancellationToken, Value,
 };
 
-/// Stored statement expression tags up to and including the quantified subquery are already assigned.
-pub(super) const POSITION_TAG: u8 = 29;
+/// Stored statements embed scalar syntax. All constructors beyond the original scalar range share one tag space.
+pub(super) mod statement_tag {
+    pub const SCALAR_SUBQUERY: u8 = 24;
+    pub const EXISTS: u8 = 25;
+    pub const IN_SUBQUERY: u8 = 26;
+    pub const WINDOW_CALL: u8 = 27;
+    pub const QUANTIFIED_SUBQUERY: u8 = 28;
+    pub const POSITION: u8 = 29;
+    pub const ARRAY_SUBQUERY: u8 = 30;
+}
 
 mod domains;
 mod extensions;

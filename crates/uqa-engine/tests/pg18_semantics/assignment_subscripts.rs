@@ -275,19 +275,13 @@ fn assignment_subscripts_match_pg18(
             expected["message"].as_str().unwrap(),
             "{name}"
         );
-        let (detail, hint) = match &error {
-            uqa_sql::SQLError::Diagnostic { detail, hint, .. } => {
-                (detail.as_deref(), hint.as_deref())
-            }
-            _ => (None, None),
-        };
         assert_eq!(
-            detail,
+            error.detail(),
             expected.get("detail").and_then(serde_json::Value::as_str),
             "{name}"
         );
         assert_eq!(
-            hint,
+            error.hint(),
             expected.get("hint").and_then(serde_json::Value::as_str),
             "{name}"
         );

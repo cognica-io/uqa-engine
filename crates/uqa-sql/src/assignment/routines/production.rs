@@ -14,11 +14,11 @@ use uqa_core::{
     RecordValue, Value,
 };
 
-pub fn coerce_routine_value_from_with_control(
+pub fn coerce_routine_value_from_with_control<'input>(
     context: &dyn RoutineValueContext,
     value: Produced<Value>,
     type_name: &str,
-    source: Option<&ColumnType>,
+    source: impl Into<crate::assignment::routines::AssignmentSource<'input>>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
     match RoutineValueDescription::resolve_with_control(context, type_name, control)? {
@@ -69,11 +69,11 @@ impl RoutineValueDescription {
         ))
     }
 
-    pub fn coerce_with_control(
+    pub fn coerce_with_control<'input>(
         &self,
         context: &dyn RoutineValueContext,
         value: Produced<Value>,
-        source: Option<&ColumnType>,
+        source: impl Into<crate::assignment::routines::AssignmentSource<'input>>,
         control: &ProductionControl<'_>,
     ) -> Result<Produced<Value>, SQLError> {
         control.check()?;
@@ -123,8 +123,12 @@ impl RoutineValueDescription {
             RoutineValueKind::Void if matches!(*value, Value::Null) => Ok(value),
             RoutineValueKind::Void => Err(type_error("cannot cast non-null value to type void")),
             RoutineValueKind::Catalog(target) => {
-                crate::assignment::conversion::coerce_assignment_value_with_control(
-                    context, value, target, source, control,
+                crate::assignment::conversion::coerce_assignment_input(
+                    context,
+                    value,
+                    target,
+                    source.into(),
+                    control,
                 )
             }
         }

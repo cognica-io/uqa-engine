@@ -167,6 +167,93 @@ fn scalar_cardinality_error_does_not_replace_the_materialized_cache() {
 }
 
 #[test]
+fn bound_subqueries_use_the_declaring_scope_for_folded_cte_columns() {
+    let services = Services {
+        allow_metadata: true,
+        ..Services::default()
+    };
+    let mut scope = CTEScope::new();
+    let mut input = plan(
+        r#"WITH "Page.Size"(first_key) AS (SELECT 1 AS original, 2 AS n) SELECT * FROM "Page.Size""#,
+    );
+    let mut cte = input.ctes.remove(0);
+    cte.body.query_mut().unwrap().analyzed_output =
+        Some(RowSchema::new(vec!["original".into(), "n".into()]));
+    scope.insert_deferred(cte.into());
+    for (sql, correlated) in [
+        (r#"SELECT first_key, n FROM "Page.Size""#, false),
+        (r#"SELECT k, n FROM "Page.Size" p(k)"#, false),
+        (r#"SELECT original FROM "Page.Size""#, true),
+        (r#"SELECT first_key FROM "Page.Size" p(k)"#, true),
+        (
+            r#"WITH "Page.Size" AS (SELECT 3 AS local_key) SELECT local_key FROM "Page.Size""#,
+            false,
+        ),
+        (
+            r#"WITH "Page.Size" AS (SELECT 3 AS local_key) SELECT n FROM "Page.Size""#,
+            true,
+        ),
+    ] {
+        let mut query = plan(sql);
+        query.relations_bound = true;
+        assert_eq!(
+            analysis::query_depends_on_outer_row(&services.services(), &scope, &query).unwrap(),
+            correlated,
+            "{sql}"
+        );
+    }
+    assert!(scope.deferred_reference(r#""Page.Size""#).is_some());
+    assert!(scope.deferred_reference(r#"public."Page.Size""#).is_none());
+}
+
+#[test]
+fn failed_correlation_admission_does_not_publish_a_cache_entry() {
+    use uqa_core::{
+        memory::{MemoryBudget, ProductionControl},
+        CancellationToken,
+    };
+    let scope = CTEScope::new();
+    let query = plan("SELECT (SELECT parent.n)");
+    let mut services = Services {
+        allow_metadata: true,
+        ..Services::default()
+    };
+    let parent = MemoryBudget::new(128 << 10);
+    let sibling = parent.reserve(37).unwrap();
+    for (limit, cancelled, state) in [(0, false, "53200"), (64 << 10, true, "57014")] {
+        let budget = parent.child(limit);
+        let original = CancellationToken::new();
+        let invoking = CancellationToken::new();
+        if cancelled {
+            invoking.cancel();
+        }
+        services.resources = Some(ProductionControl::new(&budget, &original, &invoking).capture());
+        let error = services
+            .context(&scope)
+            .scalar_subquery_value(0, &query, PhysicalOuterRow::Absent, &[])
+            .unwrap_err();
+        assert_eq!(error.sqlstate(), Some(state));
+        assert!(scope.cached_subquery(0).is_none());
+        assert_eq!(budget.used(), 0);
+        assert_eq!(parent.used(), sibling.bytes());
+    }
+    let token = CancellationToken::new();
+    services.resources = Some(ProductionControl::new(&parent, &token, &token).capture());
+    let error = services
+        .context(&scope)
+        .scalar_subquery_value(0, &query, PhysicalOuterRow::Absent, &[])
+        .unwrap_err();
+    assert!(
+        matches!(error, SQLError::Internal(message) if message.contains("without a positional outer row"))
+    );
+    assert!(matches!(
+        scope.cached_subquery(0),
+        Some(ScalarSubqueryCacheEntry::Correlated)
+    ));
+    assert_eq!(parent.used(), sibling.bytes());
+}
+
+#[test]
 fn correlation_is_cached_before_a_missing_outer_row_fails() {
     let mut services = Services {
         allow_metadata: true,
@@ -189,7 +276,7 @@ fn correlation_is_cached_before_a_missing_outer_row_fails() {
         assert_eq!(
             *services.events.lock(),
             if first {
-                vec!["catalog", "resolution"]
+                vec!["catalog", "resolution", "resources"]
             } else {
                 Vec::new()
             }

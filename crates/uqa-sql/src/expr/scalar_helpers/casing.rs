@@ -85,7 +85,7 @@ impl<'a> CaseMapping<'a> {
         output.reserve(text.len())?;
         let mut mapped = MappedOutput::new(&mut output);
         match self.ctype {
-            CollationCtype::Ascii => {
+            CollationCtype::ASCII => {
                 let mut previous_alphanumeric = false;
                 for (start, end) in chunks(text) {
                     control.check()?;
@@ -153,19 +153,9 @@ impl<'a> CaseMapping<'a> {
                     was_alphanumeric = locale.is_alphanumeric(c);
                 }
             }
-            CollationCtype::ICURoot => icu_titlecase(text, &mut mapped, control)?,
+            CollationCtype::ICURoot => icu_titlecase(text, None, &mut mapped, control)?,
             CollationCtype::ICULocale(locale) => {
-                let language = icu_language(locale);
-                let titlecase = icu_casemap::TitlecaseMapper::new();
-                let boundaries = word_breaks::boundaries(text, control)?;
-                for pair in boundaries.windows(2) {
-                    control.check()?;
-                    mapped.write(&titlecase.titlecase_segment(
-                        &text[pair[0]..pair[1]],
-                        &language,
-                        icu_casemap::options::TitlecaseOptions::default(),
-                    ))?;
-                }
+                icu_titlecase(text, Some(locale), &mut mapped, control)?;
             }
         }
         mapped.finish()?;
@@ -253,7 +243,7 @@ impl<'a> CaseMapping<'a> {
                 .position(u8::is_ascii)
                 .map_or(end, |length| position + length);
             match self.ctype {
-                CollationCtype::Ascii => mapped.push_str(&text[position..run_end])?,
+                CollationCtype::ASCII => mapped.push_str(&text[position..run_end])?,
                 CollationCtype::UnicodeSimple => {
                     for character in text[position..run_end].chars() {
                         mapped.push(characters.simple(character, kind))?;
@@ -301,10 +291,16 @@ fn chunks(text: &str) -> impl Iterator<Item = (usize, usize)> + '_ {
 /// ICU's `ustrcase_internalToTitle` with its default break adjustment: in each word, characters before the first letter, number, symbol, private-use character or cased modifier letter are copied, that character maps to titlecase, and the rest of the word maps to lowercase in the context of the whole string.
 fn icu_titlecase(
     text: &str,
+    locale: Option<&str>,
     mapped: &mut MappedOutput<'_, '_>,
     control: &ProductionControl<'_>,
 ) -> Result<(), ValueRetentionError> {
     let characters = UnicodeCharacters::new(FinalSigmaRule::ICU);
+    let language = locale.map(icu_language);
+    // ICU4C skips uncased modifier letters before the title. Select the start
+    // once for all locales and leave language-specific mapping to ICU4X.
+    let mut options = icu_casemap::options::TitlecaseOptions::default();
+    options.leading_adjustment = Some(icu_casemap::options::LeadingAdjustment::None);
     let icu = CaseMapping {
         ctype: CollationCtype::ICURoot,
     };
@@ -324,6 +320,14 @@ fn icu_titlecase(
         };
         let title = start + offset;
         mapped.push_str(&text[start..title])?;
+        if let Some(language) = &language {
+            mapped.write(&icu_casemap::TitlecaseMapper::new().titlecase_segment(
+                &text[title..end],
+                language,
+                options,
+            ))?;
+            continue;
+        }
         characters.push_full(text, title, character, CaseKind::Title, mapped, control)?;
         icu.map_range(
             text,

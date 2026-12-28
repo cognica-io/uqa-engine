@@ -1,0 +1,52 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "ns",
+      "sql": "CREATE SCHEMA fleet"
+    },
+    {
+      "id": "base",
+      "sql": "CREATE TABLE fleet.seats(id int, zone int, CONSTRAINT seat_code UNIQUE(id,zone) DEFERRABLE INITIALLY DEFERRED)"
+    },
+    {
+      "id": "row",
+      "sql": "INSERT INTO fleet.seats VALUES (42,1)"
+    },
+    {
+      "id": "func",
+      "sql": "CREATE FUNCTION reserve_seat() RETURNS text LANGUAGE plpgsql AS $$\nDECLARE\n    ns text;\n    rel text;\n    key_name text;\n    detail text;\nBEGIN\n    INSERT INTO fleet.seats VALUES (42,1);\n    SET CONSTRAINTS fleet.seat_code IMMEDIATE;\n    RETURN 'ok';\nEXCEPTION WHEN unique_violation THEN\n    GET STACKED DIAGNOSTICS ns = SCHEMA_NAME, rel = TABLE_NAME,\n        key_name = CONSTRAINT_NAME, detail = PG_EXCEPTION_DETAIL;\n    RETURN ns || '.' || rel || '.' || key_name || ' ' || detail;\nEND\n$$"
+    },
+    {
+      "id": "deferred",
+      "sql": "SELECT reserve_seat()"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT reserve_seat()"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER TABLE fleet.seats RENAME CONSTRAINT seat_code TO reservation"
+    },
+    {
+      "id": "commit",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "dup",
+      "sql": "INSERT INTO fleet.seats VALUES (42,1)"
+    },
+    {
+      "id": "finish",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "count",
+      "sql": "SELECT COUNT(*) FROM fleet.seats"
+    }
+  ]
+}

@@ -420,13 +420,16 @@ impl<'a> PlanCostEstimator<'a, '_> {
         allow_index: bool,
     ) -> Result<PlanCost, SQLError> {
         self.control.check()?;
-        let stats = self
-            .statistics
-            .relation_statistics(table)
-            .unwrap_or_else(|| RelationStats {
-                row_count: DEFAULT_ROWS as u64,
-                ..RelationStats::default()
-            });
+        // Column distributions inform selectivity. Asking for them can trigger
+        // lazy collection on a table whose statistics are stale.
+        let stats = if predicate.is_some() {
+            self.statistics.relation_statistics(table)
+        } else {
+            self.statistics
+                .relation_row_count(table)
+                .map(RelationStats::new)
+        }
+        .unwrap_or_else(|| RelationStats::new(DEFAULT_ROWS as u64));
         let mut cost = PlanCost {
             rows: stats.row_count as f64,
             execution: self.unary(OperatorKind::TableScan, stats.row_count as f64),

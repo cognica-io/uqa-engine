@@ -470,7 +470,7 @@ fn alter_table_add_unique_constraint_rejects_legacy_duplicates_atomically() {
         let error = eng.sql(statement, &[]).unwrap_err();
         assert_eq!(error.sqlstate(), Some("23505"), "{error}");
         assert!(matches!(
-            error,
+            error.primary(),
             uqa_sql::SQLError::Diagnostic { message, detail: Some(detail), .. }
                 if message == "could not create unique index \"labels_tenant_slug_key\""
                     && detail == "Key (tenant, slug)=(a, one) is duplicated."

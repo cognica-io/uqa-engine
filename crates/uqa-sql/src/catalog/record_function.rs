@@ -66,6 +66,23 @@ pub enum CatalogRecord {
     WALSenders,
     WALReceiver,
     PreparedTransactions,
+    ParserTokensByName,
+    ParserTokensByOID,
+}
+
+const TOKEN_TYPE_NAME: &str = "ts_token_type";
+const fn token_types(parser: OperandType) -> [i64; 4] {
+    [
+        parser as i64,
+        OperandType::Int4 as i64,
+        OperandType::Text as i64,
+        OperandType::Text as i64,
+    ]
+}
+
+const fn token_names(parser: &'static str) -> [&'static str; 4] {
+    use super::text_search::TOKEN_COLUMNS;
+    [parser, TOKEN_COLUMNS[0], TOKEN_COLUMNS[1], TOKEN_COLUMNS[2]]
 }
 
 const PUBLICATION_OUTPUT: [i64; 4] = [
@@ -140,7 +157,7 @@ impl CatalogRecord {
         }
     }
 
-    pub const ALL: [Self; Self::PreparedTransactions as usize + 1] = [
+    pub const ALL: [Self; Self::ParserTokensByOID as usize + 1] = [
         Self::Locks,
         Self::WaitEvents,
         Self::MultiXactMembers,
@@ -182,6 +199,8 @@ impl CatalogRecord {
         Self::WALSenders,
         Self::WALReceiver,
         Self::PreparedTransactions,
+        Self::ParserTokensByName,
+        Self::ParserTokensByOID,
     ];
 
     pub const fn identity(self) -> BuiltinRoutineIdentity {
@@ -236,6 +255,16 @@ impl CatalogRecord {
                 kind: 'f',
                 argument_types: MCV_TYPES.split_at(1).0,
             },
+            Self::ParserTokensByName | Self::ParserTokensByOID => BuiltinRoutineIdentity {
+                oid: if matches!(self, Self::ParserTokensByName) {
+                    3714
+                } else {
+                    3713
+                },
+                name: TOKEN_TYPE_NAME,
+                kind: 'f',
+                argument_types: self.all_types().split_at(1).0,
+            },
             Self::MultiXactMembers => BuiltinRoutineIdentity {
                 oid: 3819,
                 name: "pg_get_multixact_members",
@@ -286,6 +315,8 @@ impl CatalogRecord {
             Self::SharedMemoryAllocationsNUMA => super::shared_memory::NUMA.names,
             Self::BackendMemoryContexts => super::backend_memory_contexts::NAMES,
             Self::WaitEvents => &wait_events::NAMES,
+            Self::ParserTokensByName => const { &token_names("parser_name") },
+            Self::ParserTokensByOID => const { &token_names("parser_oid") },
             Self::MultiXactMembers => MEMBERS_NAMES,
             Self::MCVListItems => &[
                 "mcv_list",
@@ -339,6 +370,8 @@ impl CatalogRecord {
             Self::SharedMemoryAllocationsNUMA => super::shared_memory::NUMA.oids,
             Self::BackendMemoryContexts => super::backend_memory_contexts::OIDS,
             Self::WaitEvents => &[OperandType::Text as i64; wait_events::NAMES.len()],
+            Self::ParserTokensByName => const { &token_types(OperandType::Text) },
+            Self::ParserTokensByOID => const { &token_types(OperandType::Oid) },
             Self::MultiXactMembers => MEMBERS_OIDS,
             Self::MCVListItems => MCV_TYPES,
         }
@@ -385,6 +418,7 @@ impl CatalogRecord {
             Self::SharedMemoryAllocationsNUMA => super::shared_memory::NUMA.modes,
             Self::BackendMemoryContexts => super::backend_memory_contexts::MODES,
             Self::WaitEvents => &["o"; wait_events::NAMES.len()],
+            Self::ParserTokensByName | Self::ParserTokensByOID => &["i", "o", "o", "o"],
             Self::MultiXactMembers => &["i", "o", "o"],
             Self::MCVListItems => &["i", "o", "o", "o", "o", "o"],
         }
@@ -437,6 +471,9 @@ impl CatalogRecord {
             Self::SharedMemoryAllocationsNUMA => super::shared_memory::NUMA.types,
             Self::BackendMemoryContexts => &*super::backend_memory_contexts::TYPES,
             Self::WaitEvents => WAIT_EVENT_OUTPUT_TYPES,
+            Self::ParserTokensByName | Self::ParserTokensByOID => {
+                const { &[ColumnType::Integer, ColumnType::Text, ColumnType::Text] }
+            }
             Self::MultiXactMembers => MEMBER_OUTPUT_TYPES,
             Self::MCVListItems => &*MCV_OUTPUT_TYPES,
         }
@@ -489,9 +526,12 @@ impl CatalogRecord {
                     | Self::SLRU
                     | Self::ReplicationOriginStatus
             ),
-            volatility: if matches!(
+            volatility: if matches!(self, Self::ParserTokensByOID) {
+                "i"
+            } else if matches!(
                 self,
-                Self::WALSenders
+                Self::ParserTokensByName
+                    | Self::WALSenders
                     | Self::WALReceiver
                     | Self::ReplicationSlotStats
                     | Self::ReplicationSlots
@@ -546,6 +586,8 @@ impl CatalogRecord {
             default_arguments,
             argument_defaults,
             source: match self {
+                Self::ParserTokensByName => "ts_token_type_byname",
+                Self::ParserTokensByOID => "ts_token_type_byid",
                 Self::CopyPhysicalSlot => "pg_copy_physical_replication_slot_b",
                 Self::CopyPhysicalSlotTemporary => "pg_copy_physical_replication_slot_a",
                 Self::CopyLogicalSlot => "pg_copy_logical_replication_slot_c",
@@ -596,6 +638,7 @@ impl CatalogRecord {
             | Self::AvailableExtensionVersions
             | Self::ExtensionUpdatePaths
             | Self::SLRU => 100.0,
+            Self::ParserTokensByName | Self::ParserTokensByOID => 16.0,
             Self::RecoveryPrefetch => 1.0,
             Self::Archiver => 0.0,
             Self::IO => 30.0,
@@ -664,6 +707,8 @@ impl CatalogRecord {
             | Self::Locks
             | Self::MCVListItems
             | Self::PublicationTables
+            | Self::ParserTokensByName
+            | Self::ParserTokensByOID
             | Self::MultiXactMembers
             | Self::SharedMemoryAllocations
             | Self::Config

@@ -1,0 +1,104 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "helper",
+      "sql": "CREATE FUNCTION get_error(q text) RETURNS text LANGUAGE plpgsql AS $$\nDECLARE v0 text; v1 text; v2 text; v3 text; v4 text; v5 text; v6 text; v7 text; v8 text; v9 text;\nBEGIN\n  EXECUTE q;\n  RETURN 'success';\nEXCEPTION WHEN OTHERS THEN\n  GET STACKED DIAGNOSTICS v0=RETURNED_SQLSTATE, v1=MESSAGE_TEXT, v2=PG_EXCEPTION_DETAIL, v3=PG_EXCEPTION_HINT, v4=SCHEMA_NAME, v5=TABLE_NAME, v6=COLUMN_NAME, v7=PG_DATATYPE_NAME, v8=CONSTRAINT_NAME, v9=PG_EXCEPTION_CONTEXT;\n  RETURN v0||'/'||v1||'/'||v2||'/'||v3||'/'||v4||'/'||v5||'/'||v6||'/'||v7||'/'||v8||'/'||v9;\nEND;\n$$"
+    },
+    {
+      "id": "parent",
+      "sql": "CREATE TABLE subjects (id bigint primary key)"
+    },
+    {
+      "id": "seed",
+      "sql": "INSERT INTO subjects VALUES(1)"
+    },
+    {
+      "id": "deferred",
+      "sql": "CREATE TABLE detail (f int, constraint detail_ref FOREIGN KEY(f) REFERENCES subjects DEFERRABLE INITIALLY DEFERRED)"
+    },
+    {
+      "id": "seed_detail",
+      "sql": "INSERT INTO detail VALUES (1)"
+    },
+    {
+      "id": "helper_deferred",
+      "sql": "CREATE FUNCTION validate_detail(q text) RETURNS text LANGUAGE plpgsql AS $$\nDECLARE v0 text; v1 text; v2 text; v3 text; v4 text; v5 text; v6 text; v7 text; v8 text; v9 text;\nBEGIN\n  EXECUTE q;\n  SET CONSTRAINTS ALL IMMEDIATE;\n  RETURN 'success';\nEXCEPTION WHEN OTHERS THEN\n  GET STACKED DIAGNOSTICS v0=RETURNED_SQLSTATE, v1=MESSAGE_TEXT, v2=PG_EXCEPTION_DETAIL, v3=PG_EXCEPTION_HINT, v4=SCHEMA_NAME, v5=TABLE_NAME, v6=COLUMN_NAME, v7=PG_DATATYPE_NAME, v8=CONSTRAINT_NAME, v9=PG_EXCEPTION_CONTEXT;\n  RETURN v0||'/'||v1||'/'||v2||'/'||v3||'/'||v4||'/'||v5||'/'||v6||'/'||v7||'/'||v8||'/'||v9;\nEND;\n$$"
+    },
+    {
+      "id": "missing",
+      "sql": "SELECT validate_detail('INSERT INTO detail VALUES(42)')"
+    },
+    {
+      "id": "referenced",
+      "sql": "SELECT validate_detail('DELETE FROM subjects')"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP TABLE detail"
+    },
+    {
+      "id": "quote",
+      "sql": "CREATE TABLE \"x\"\"c\" (\"F\"\"K\" int NOT NULL REFERENCES subjects ON DELETE SET NULL)"
+    },
+    {
+      "id": "seed_child",
+      "sql": "INSERT INTO \"x\"\"c\" VALUES(1)"
+    },
+    {
+      "id": "quoted",
+      "sql": "SELECT get_error('DELETE FROM subjects')"
+    },
+    {
+      "id": "clean_child",
+      "sql": "DROP TABLE \"x\"\"c\""
+    },
+    {
+      "id": "lower",
+      "sql": "CREATE TABLE middle(mid bigint PRIMARY KEY REFERENCES subjects ON DELETE CASCADE)"
+    },
+    {
+      "id": "leaf",
+      "sql": "CREATE TABLE leaf (child int NOT NULL REFERENCES middle ON DELETE SET NULL)"
+    },
+    {
+      "id": "seed_m",
+      "sql": "INSERT INTO middle VALUES(1)"
+    },
+    {
+      "id": "seed_l",
+      "sql": "INSERT INTO leaf VALUES(1)"
+    },
+    {
+      "id": "cascade",
+      "sql": "SELECT get_error('DELETE FROM subjects')"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP TABLE leaf,middle"
+    },
+    {
+      "id": "partition",
+      "sql": "CREATE TABLE children (id int, parent int NOT NULL REFERENCES subjects ON DELETE SET NULL) PARTITION BY RANGE(id)"
+    },
+    {
+      "id": "part1",
+      "sql": "CREATE TABLE ch1 PARTITION OF children FOR VALUES FROM (1) TO (5)"
+    },
+    {
+      "id": "insert_part",
+      "sql": "INSERT INTO children VALUES(1,1)"
+    },
+    {
+      "id": "delete_part",
+      "sql": "SELECT get_error('DELETE FROM subjects')"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT get_error('DELETE FROM subjects')"
+    }
+  ]
+}
