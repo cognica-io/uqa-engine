@@ -90,6 +90,70 @@ fn live_creators_precede_first_write_after_full_and_incremental_restore(
     assert_eq!(initial.last(), changed.last());
 }
 
+// The stored document and physical tuple record must identify the same creator.
+fn install_version(db: &Engine, xid: u32) {
+    db.sql("BEGIN", &[]).unwrap();
+    db.prepare_explicit_transaction_writer().unwrap();
+    let table = db.require_table("located").unwrap();
+    let location = db.allocate_tuple_location("located", &table).unwrap();
+    let header = DocumentMetadata::with_tuple_xmin(xid).with_tuple_location(location);
+    db.put_document_version(
+        &table,
+        table.document_store.write().as_mut(),
+        1,
+        StoredDocument::with_metadata(super::document(1), header),
+        None,
+    )
+    .unwrap();
+    db.note_row_changed("located", 1).unwrap();
+    db.sql("COMMIT", &[]).unwrap();
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn portable_restores_seed_the_cursor_from_high_creators(#[case] provider: Provider) {
+    use super::super::providers::{compare_live_and_restored, Observation};
+    use uqa_sql::catalog::type_metadata::FIRST_TRANSACTION_XID;
+
+    let high = FIRST_TRANSACTION_XID.wrapping_add(i32::MIN.cast_unsigned());
+    let (initial, changed) = compare_live_and_restored(
+        provider,
+        |path| {
+            let db = provider.open(path);
+            db.sql("CREATE TABLE located(value integer)", &[]).unwrap();
+            install_version(&db, high);
+            (db, ())
+        },
+        |db| {
+            db.sql("TRUNCATE located", &[]).unwrap();
+            install_version(db, u32::MAX);
+        },
+        |db, state| {
+            let row = db
+                .sql("SELECT xmin::text AS creator FROM located", &[])
+                .unwrap();
+            let prior = creator(&row.rows[0]["creator"]);
+            if state == Observation::Restored {
+                let result = db
+                    .sql(
+                        "UPDATE located SET value = value + 1 RETURNING xmin::text AS creator",
+                        &[],
+                    )
+                    .unwrap();
+                assert_eq!(
+                    creator(&result.rows[0]["creator"]),
+                    prior.checked_add(1).unwrap_or(FIRST_TRANSACTION_XID)
+                );
+            }
+            prior
+        },
+    );
+    assert_eq!((initial, changed), (high, u32::MAX));
+}
+
 #[rstest::rstest]
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]

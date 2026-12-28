@@ -11,7 +11,7 @@
 mod admission;
 pub(super) use admission::Admission;
 mod locks;
-use super::RowLockManager;
+use super::{RecoveredTransactionIDs, RowLockManager};
 pub use locks::Participant;
 pub type Reader = Box<dyn Fn() -> Result<Vec<Arc<Participant>>, SQLError> + Send + Sync>;
 use locks::Registered;
@@ -66,7 +66,7 @@ impl RowLockManager {
     /// Only the first opener of an unseeded database reads tuple headers.
     pub fn recover_database_transactions(
         &self,
-        creators: impl FnOnce() -> Result<super::RecoveredTransactionIDs, SQLError>,
+        creators: impl FnOnce() -> Result<RecoveredTransactionIDs, SQLError>,
         read: impl FnOnce() -> Result<Vec<Arc<Participant>>, SQLError>,
         open: impl FnOnce() -> Result<Reader, SQLError>,
     ) -> Result<(), SQLError> {
@@ -82,10 +82,16 @@ impl RowLockManager {
         read: impl FnOnce() -> Result<Vec<Arc<Participant>>, SQLError>,
         open: impl FnOnce() -> Result<Reader, SQLError>,
     ) -> Result<(), SQLError> {
-        self.prepared.access.recover(self, || Ok(()), read, open)
+        self.prepared
+            .access
+            .recover(self, || Ok(RecoveredTransactionIDs::default()), read, open)
     }
 
-    fn restore_directory(&self, pending: Vec<Arc<Participant>>) -> Result<(), SQLError> {
+    fn restore_directory(
+        &self,
+        pending: Vec<Arc<Participant>>,
+        mut recovered: RecoveredTransactionIDs,
+    ) -> Result<(), SQLError> {
         let capacity = self.prepared_capacity().expect("initialized database");
         if pending.len() > capacity {
             return Err(SQLError::Routine {
@@ -110,13 +116,10 @@ impl RowLockManager {
                 });
             }
         }
-        if !xids.is_empty() {
-            let mut recovered = super::RecoveredTransactionIDs::default();
-            for xid in xids {
-                recovered.observe(xid);
-            }
-            self.reserve_recovered_ids(recovered)?;
+        for xid in xids {
+            recovered.observe(xid);
         }
+        self.reserve_recovered_ids(recovered)?;
         let previous = std::mem::take(&mut *self.prepared.entries.write());
         for owner in previous.into_values() {
             owner.release(self);

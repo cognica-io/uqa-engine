@@ -10,7 +10,7 @@
 
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 use super::super::cross_process::prepared::Lease;
-use super::{Participant, Reader, RowLockManager, SQLError};
+use super::{Participant, Reader, RecoveredTransactionIDs, RowLockManager, SQLError};
 use parking_lot::{Mutex, MutexGuard};
 use std::sync::{Arc, OnceLock};
 
@@ -111,7 +111,7 @@ impl Access {
     pub(super) fn recover(
         &self,
         locks: &RowLockManager,
-        recover_ids: impl FnOnce() -> Result<(), SQLError>,
+        recover_ids: impl FnOnce() -> Result<RecoveredTransactionIDs, SQLError>,
         read: impl FnOnce() -> Result<Vec<Arc<Participant>>, SQLError>,
         open: impl FnOnce() -> Result<Reader, SQLError>,
     ) -> Result<(), SQLError> {
@@ -122,18 +122,18 @@ impl Access {
         if locks.prepared.recovered.get().is_some() {
             return Ok(());
         }
-        recover_ids()?;
+        let creators = recover_ids()?;
         let mut admission = self.enter(locks)?;
         if admission.revision.is_some() {
             let source = open()?;
-            locks.restore_directory(source()?)?;
+            locks.restore_directory(source()?, creators)?;
             let version = admission.revision()?;
             if let Some(cache) = admission.revision.as_deref_mut() {
                 *cache = version;
             }
             let _ = self.source.set(source);
         } else {
-            locks.restore_directory(read()?)?;
+            locks.restore_directory(read()?, creators)?;
         }
         let _ = locks.prepared.recovered.set(());
         Ok(())
@@ -150,7 +150,7 @@ impl RowLockManager {
             let revision = admission.revision()?;
             if let Some(cache) = admission.revision.as_deref_mut() {
                 if revision.is_none() || *cache != revision {
-                    self.restore_directory(source()?)?;
+                    self.restore_directory(source()?, RecoveredTransactionIDs::default())?;
                     *cache = revision;
                 }
             }

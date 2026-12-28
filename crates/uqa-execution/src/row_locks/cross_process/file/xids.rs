@@ -21,7 +21,7 @@ use super::{
 use crate::row_locks::transaction_locks::{
     following_xid, native_claim, older_xid, FIRST_TRANSACTION_XID,
 };
-use crate::row_locks::TransactionLockId;
+use crate::row_locks::{RecoveredTransactionIDs, TransactionLockId};
 
 /// Transaction IDs one durable reservation covers at most. A coordinator reserves one identifier first and doubles each later reservation, so a process that ends without returning its reservation wastes fewer identifiers than it used.
 const MAXIMUM_RESERVATION: u32 = 1024;
@@ -170,17 +170,23 @@ impl FileLockCoordinator {
     /// openers may have already advanced the shared cursor in the meantime.
     pub(in crate::row_locks) fn reserve_recovered_xid(
         &self,
-        latest: Option<u32>,
+        ids: RecoveredTransactionIDs,
     ) -> Result<(), String> {
         self.with_xid_allocator(|xids| {
-            let state = self.xid_state(self.xid_file_length()?)?;
-            if let Some(latest) = latest {
-                let (next, limit) = self.read_xid_cursor(xids)?;
-                if older_xid(latest, next) == next {
-                    self.reserve_through(xids, latest, limit)?;
-                    if older_xid(latest, limit) == limit {
-                        return Ok(());
+            let length = self.xid_file_length()?;
+            let state = self.xid_state(length)?;
+            let reservation = state.map(|_| self.read_xid_cursor(xids)).transpose()?;
+            if let Some(next) = ids.advance_from(reservation.map(|(cursor, _)| cursor))? {
+                // A reservation covers the half-open range from cursor to
+                // limit. Retain its durable end when the advance fits.
+                if let Some((cursor, limit)) = reservation {
+                    if next.wrapping_sub(cursor) > limit.wrapping_sub(cursor) {
+                        return self.persist_limit(next);
                     }
+                    self.write_xid_cursor(next, limit)?;
+                } else {
+                    self.discard_transaction_xid_cursor(length)?;
+                    return self.persist_limit(next);
                 }
             }
             if let Some((UNSEEDED_XID_STATE_VERSION, limit)) = state {
@@ -209,10 +215,14 @@ impl FileLockCoordinator {
             self.persist_limit(limit)?;
             xids.reservation = xids.reservation.saturating_mul(2).min(MAXIMUM_RESERVATION);
         }
+        self.write_xid_cursor(following_xid(next), limit)
+    }
+
+    fn write_xid_cursor(&self, next: u32, limit: u32) -> Result<(), String> {
         let mut cursor = [0_u8; TRANSACTION_XID_CURSOR_SIZE];
         cursor[0..4].copy_from_slice(&TRANSACTION_XID_CURSOR_MAGIC.to_be_bytes());
         cursor[4..8].copy_from_slice(&TRANSACTION_XID_CURSOR_VERSION.to_be_bytes());
-        cursor[8..16].copy_from_slice(&u64::from(following_xid(next)).to_be_bytes());
+        cursor[8..16].copy_from_slice(&u64::from(next).to_be_bytes());
         cursor[16..24].copy_from_slice(&u64::from(limit).to_be_bytes());
         write_all_at(&self.file, &cursor, TRANSACTION_XID_CURSOR_OFFSET)
             .map_err(|error| format!("write transaction XID cursor failed: {error}"))?;

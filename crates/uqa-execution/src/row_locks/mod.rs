@@ -135,7 +135,7 @@ pub struct RowLockManager {
     baseline_owner: Weak<Self>,
     heap_snapshots: Arc<snapshots::HeapSnapshots>,
     next_session: AtomicU64,
-    next_transaction_xid: std::sync::atomic::AtomicU32,
+    local_transaction_ids: recovery::LocalTransactionIDs,
     /// The OID counter of a database whose storage does not reserve identifiers durably.
     catalog_oids: crate::catalog::identity::CatalogOidCounter,
     namespace_heap: crate::catalog::identity::tuple_heap::CatalogTupleHeap,
