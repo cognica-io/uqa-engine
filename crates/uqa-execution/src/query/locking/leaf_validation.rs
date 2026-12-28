@@ -160,7 +160,7 @@ pub(super) fn reject_unusable_lock_leaf<S: Clone + Send + Sync + 'static>(
                 .format(format_args!(
                     "{} cannot be applied to foreign table \"{}\"",
                     strength.sql_name(),
-                    source.display_name
+                    source.exposed_name
                 ))?
                 .into_parts()
                 .0,
@@ -173,7 +173,7 @@ pub(super) fn reject_unusable_lock_leaf<S: Clone + Send + Sync + 'static>(
                 .format(format_args!(
                     "{} cannot be applied to relation \"{}\"",
                     strength.sql_name(),
-                    source.display_name
+                    source.exposed_name
                 ))?
                 .into_parts()
                 .0,

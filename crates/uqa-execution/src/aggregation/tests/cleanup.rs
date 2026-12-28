@@ -224,18 +224,15 @@ fn group_output_closes_every_state_on_success_filter_or_expression_failure() {
     }
 }
 
-#[test]
-fn aggregate_executor_rejects_consumption_and_finalization_after_close() {
-    use crate::AggregateExecutor;
-    let UnifiedPlan::Query(query) =
-        UnifiedPlan::lower(uqa_sql::compile("SELECT count(*)").unwrap().remove(0))
+fn executor(sql: &str) -> PhysicalAggregateExecutor<'static> {
+    let UnifiedPlan::Query(query) = UnifiedPlan::lower(uqa_sql::compile(sql).unwrap().remove(0))
     else {
         panic!("query")
     };
     let RelationalPlan::QueryBlock(block) = query.root else {
         panic!("block")
     };
-    let mut executor = PhysicalAggregateExecutor::new(
+    PhysicalAggregateExecutor::new(
         Arc::new(Services),
         &block,
         &[],
@@ -243,10 +240,36 @@ fn aggregate_executor_rejects_consumption_and_finalization_after_close() {
         crate::RowSchema::new(vec!["v".into()]),
         1024,
     )
-    .unwrap();
+    .unwrap()
+}
+
+#[test]
+fn aggregate_executor_rejects_counts_when_a_transition_needs_individual_rows() {
+    use crate::AggregateExecutor;
+    for sql in [
+        "SELECT count(NULL::integer)",
+        "SELECT count(*) FILTER (WHERE false)",
+        "SELECT count(*), sum(1)",
+    ] {
+        let mut executor = executor(sql);
+        assert!(!executor.accepts_cardinality(), "{sql}");
+        for rows in [0, 3] {
+            assert!(executor.consume_cardinality(rows).is_err(), "{sql}");
+        }
+        executor.close().unwrap();
+    }
+}
+
+#[test]
+fn aggregate_executor_rejects_consumption_and_finalization_after_close() {
+    use crate::AggregateExecutor;
+    let mut executor = executor("SELECT count(*)");
+    assert!(executor.accepts_cardinality());
     executor.close().unwrap();
     executor.close().unwrap();
     assert!(!executor.supports_projected_rows());
+    assert!(!executor.accepts_cardinality());
+    assert!(executor.consume_cardinality(1).is_err());
     assert!(!executor.supports_storage_borrowed_rows());
     assert!(executor
         .consume(crate::Batch::from_physical_rows(

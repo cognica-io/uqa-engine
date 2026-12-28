@@ -36,7 +36,7 @@ mod tuple_location;
 pub use tuple_location::TupleLocationCursor;
 pub use uqa_core::TupleLocation;
 mod tuple_migration;
-pub use tuple_migration::{TupleLocationMigration, TupleMigrationRead};
+pub use tuple_migration::{TupleLocationMigration, TupleMigrationRead, TupleMigrationRow};
 mod retained;
 pub use retained::{RetainedDocumentFields, RetainedStoredDocument};
 mod retained_store;
@@ -439,6 +439,32 @@ pub trait DocumentStore: Send + Sync {
         self.get_stored(doc_id)
             .map(|document| document.map(|document| document.metadata()))
     }
+
+    /// Read one version's header from the selected storage view. Encoded
+    /// stores can skip user fields when reconstructing transaction IDs.
+    fn read_tuple_metadata(
+        &self,
+        id: DocId,
+        _read: TupleMigrationRead,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<DocumentMetadata>> {
+        control.check()?;
+        self.get_metadata(id)
+    }
+
+    /// Inspect one predecessor header or assign its missing address from the supplied cursor.
+    /// The caller pins the table for both passes. Return None only for a missing row.
+    /// Stores with separate payloads can preserve those records without materializing them.
+    fn migrate_tuple_location(
+        &mut self,
+        id: DocId,
+        read: TupleMigrationRead,
+        cursor: Option<&mut TupleLocationCursor>,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<TupleMigrationRow>> {
+        read.migrate_owned(self, id, cursor, control)
+    }
+
     fn contains_doc_id(&self, doc_id: DocId) -> StorageBackendResult<bool> {
         Ok(self.get(doc_id)?.is_some())
     }

@@ -264,7 +264,7 @@ pub(super) fn merge_accumulators(
     };
     match (&mut target.transition, source.transition) {
         (Transition::Count(left), Transition::Count(right)) => {
-            *left = left.checked_add(right).ok_or_else(count_overflow)?;
+            super::transitions::add_count(left, right)?;
         }
         (Transition::Sum(left), Transition::Sum(right)) => merge_sums(left, &right)?,
         (Transition::Min(left), Transition::Min(right)) => {

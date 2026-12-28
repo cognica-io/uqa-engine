@@ -418,15 +418,23 @@ fn namespace_versions_and_retired_addresses_survive_full_and_incremental_restore
             second_retired.set(Some(retire_highest(db)));
         },
         |db| {
-            let positions = [
+            let names = [
                 "rewritten",
                 "stable",
                 "deleted",
                 "renamed",
                 "added",
                 "public",
-            ]
-            .map(|name| address(db, name));
+            ];
+            let positions = names.map(|name| address(db, name));
+            if db.is_persistent() {
+                let peer = db.new_session().unwrap();
+                assert!(uqa_core::memory::RetainedValue::ptr_eq(
+                    &db.durable.schemas.snapshot(),
+                    &peer.durable.schemas.snapshot()
+                ));
+                assert_eq!(names.map(|name| address(&peer, name)), positions);
+            }
             let current = positions
                 .iter()
                 .flatten()

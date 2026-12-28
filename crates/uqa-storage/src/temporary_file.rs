@@ -6,6 +6,7 @@
 
 //! Ephemeral authenticated byte files with independent reader positions and bounded workspace.
 
+mod append;
 mod quota;
 pub(crate) use quota::{FileBudget, FileLimit};
 
@@ -316,6 +317,26 @@ impl<const BYTES: usize> Owner<BYTES> {
         Ok(plaintext)
     }
 
+    fn seal_block(&self, block: u64, ciphertext: &mut [u8]) -> io::Result<[u8; SLOT_HEADER_BYTES]> {
+        let populated = ciphertext.len();
+        let mut nonce = [0_u8; NONCE_BYTES];
+        getrandom::fill(&mut nonce).map_err(|error| io::Error::other(error.to_string()))?;
+        let length = u16::try_from(populated).expect("temporary blocks are at most 16 KiB");
+        let tag = self
+            .cipher
+            .encrypt_inout_detached(
+                (&nonce).into(),
+                &block_aad(block, length),
+                ciphertext.into(),
+            )
+            .map_err(|_| io::Error::other("temporary file encryption failed"))?;
+        let mut header = [0_u8; SLOT_HEADER_BYTES];
+        header[..NONCE_BYTES].copy_from_slice(&nonce);
+        header[NONCE_BYTES..NONCE_BYTES + LENGTH_BYTES].copy_from_slice(&length.to_le_bytes());
+        header[NONCE_BYTES + LENGTH_BYTES..].copy_from_slice(&tag);
+        Ok(header)
+    }
+
     fn write_block(
         &mut self,
         block: u64,
@@ -328,21 +349,7 @@ impl<const BYTES: usize> Owner<BYTES> {
         } else {
             0
         };
-        let mut nonce = [0_u8; NONCE_BYTES];
-        getrandom::fill(&mut nonce).map_err(|error| io::Error::other(error.to_string()))?;
-        let length = u16::try_from(populated).expect("temporary blocks are at most 16 KiB");
-        let tag = self
-            .cipher
-            .encrypt_inout_detached(
-                (&nonce).into(),
-                &block_aad(block, length),
-                (&mut ciphertext[..populated]).into(),
-            )
-            .map_err(|_| io::Error::other("temporary file encryption failed"))?;
-        let mut header = [0_u8; SLOT_HEADER_BYTES];
-        header[..NONCE_BYTES].copy_from_slice(&nonce);
-        header[NONCE_BYTES..NONCE_BYTES + LENGTH_BYTES].copy_from_slice(&length.to_le_bytes());
-        header[NONCE_BYTES + LENGTH_BYTES..].copy_from_slice(&tag);
+        let header = self.seal_block(block, &mut ciphertext[..populated])?;
         let observation =
             IOContext::block_operation(BlockClass::Temporary, BlockOperation::Write, 1);
         if !existing {

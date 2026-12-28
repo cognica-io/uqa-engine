@@ -7,12 +7,15 @@
 //! Evaluated document, BLOB and dependent B-tree mutations form one atomic private batch.
 
 use rusqlite::types::ValueRef;
-use uqa_storage::{document_store::identifiers::DocumentIdNamespace, KeyValueBatch};
+use uqa_storage::{
+    document_store::{identifiers::DocumentIdNamespace, TupleLocationCursor},
+    read_control::StorageReadControl,
+    KeyValueBatch,
+};
 
 use super::NativeDocumentRead;
 use crate::document_store::{
-    encode_document_blobs, sqlite_doc_id, BTreeMap, DocId, Document, DocumentMetadata,
-    SQLiteResult, Value,
+    encode_document_blobs, sqlite_doc_id, BTreeMap, DocId, DocumentMetadata, SQLiteResult, Value,
 };
 use crate::mvcc::native::{NativeRecordFamily as Family, NativeRecordOwner};
 
@@ -38,7 +41,14 @@ impl NativeDocumentRead<'_> {
                 &[ValueRef::Integer(id)],
             )?;
         }
-        self.stage_body(batch, owner, id, &fields, metadata, unused)?;
+        self.stage_body(
+            batch,
+            owner,
+            id,
+            &serde_json::to_vec(&fields)?,
+            metadata,
+            unused,
+        )?;
         for (field, bytes) in blobs {
             self.stage_blob(batch, owner, id, &field, &bytes, unused)?;
         }
@@ -76,11 +86,55 @@ impl NativeDocumentRead<'_> {
             )?;
         }
         fields.extend(encoded);
-        self.stage_body(batch, owner, id, &fields, metadata, false)?;
+        self.stage_body(
+            batch,
+            owner,
+            id,
+            &serde_json::to_vec(&fields)?,
+            metadata,
+            false,
+        )?;
         for (field, bytes) in blobs {
             self.stage_blob(batch, owner, id, &field, &bytes, false)?;
         }
         Ok(true)
+    }
+
+    /// The encoded body already references the correct BLOBs. Keep their revisions
+    /// and the body bytes intact when assigning an address to a predecessor row.
+    pub(in crate::document_store) fn restore_location(
+        &self,
+        batch: &mut dyn KeyValueBatch,
+        doc_id: DocId,
+        cursor: &mut TupleLocationCursor,
+        control: &StorageReadControl,
+    ) -> SQLiteResult<Option<DocumentMetadata>> {
+        let Some(owner) = self.owner else {
+            return Ok(None);
+        };
+        let id = sqlite_doc_id(doc_id)?;
+        self.snapshot.read_row_controlled(
+            Family::Documents,
+            owner,
+            &[ValueRef::Integer(id)],
+            control,
+            |row| {
+                let metadata = crate::document_store::stored_metadata(
+                    row[3], row[4], row[5], row[6], self.table, doc_id,
+                )?;
+                if metadata.tuple_location().is_some() {
+                    return Ok(metadata);
+                }
+                let ValueRef::Text(body) = row[2] else {
+                    return Err(crate::SQLiteError::StorageBackend(
+                        "native document body must be text".into(),
+                    ));
+                };
+                let metadata = cursor.restore_metadata(metadata)?;
+                self.stage_body(batch, owner, id, body, metadata, false)?;
+                Ok(metadata)
+            },
+        )
     }
 
     fn stage_body(
@@ -88,11 +142,10 @@ impl NativeDocumentRead<'_> {
         batch: &mut dyn KeyValueBatch,
         owner: NativeRecordOwner,
         id: i64,
-        fields: &Document,
+        body: &[u8],
         metadata: DocumentMetadata,
         unused: bool,
     ) -> SQLiteResult<()> {
-        let body = serde_json::to_string(fields)?;
         let NativeRecordOwner::Object {
             identity,
             generation,
@@ -119,7 +172,7 @@ impl NativeDocumentRead<'_> {
         let row = crate::mvcc::native::document_row(
             self.table,
             id,
-            body.as_bytes(),
+            body,
             metadata
                 .tuple_xmin()
                 .map_or(ValueRef::Null, |xmin| ValueRef::Integer(i64::from(xmin))),

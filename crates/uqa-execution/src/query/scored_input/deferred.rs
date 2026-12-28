@@ -71,6 +71,7 @@ pub(in crate::query) fn defer_entries<'a>(
     let Some(pending) = pending else {
         let mut source = source.with_recheck_pins(pins)?;
         if matches!(source.input, super::ScoredInputCursor::All { .. })
+            && !source.rows_are_interchangeable()
             && !source.table.read_documents().ids_follow_tuple_order()
         {
             let schema = source

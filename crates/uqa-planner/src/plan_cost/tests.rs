@@ -22,6 +22,29 @@ fn estimate(sql: &str) -> PlanCost {
 }
 
 #[test]
+fn base_scan_costing_only_collects_column_statistics_for_selectivity() {
+    struct Samples(std::cell::Cell<usize>);
+    impl crate::SourceStatistics for Samples {
+        fn relation_row_count(&self, _: &str) -> Option<u64> {
+            Some(43)
+        }
+        fn relation_statistics(&self, table: &str) -> Option<RelationStats> {
+            self.0.set(self.0.get() + 1);
+            self.relation_row_count(table).map(RelationStats::new)
+        }
+    }
+    let samples = Samples(std::cell::Cell::new(0));
+    let estimator = PlanCostEstimator::new(&samples);
+    let scan = estimator.estimate(&plan("SELECT id FROM items"));
+    assert_eq!(scan.rows, 43.0);
+    let count = estimator.estimate(&plan("SELECT count(*) FROM items"));
+    assert_eq!(count.rows, 1.0);
+    assert_eq!(samples.0.get(), 0);
+    let _ = estimator.estimate(&plan("SELECT count(*) FROM items WHERE id > 1"));
+    assert!(samples.0.get() > 0);
+}
+
+#[test]
 fn controlled_plan_costing_admits_constant_casts_before_materialization() {
     let statistics = |_: &str| None;
     let estimator = PlanCostEstimator::new(&statistics);

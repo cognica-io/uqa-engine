@@ -97,23 +97,55 @@ pub(super) fn decode_value<T: for<'de> Deserialize<'de>>(bytes: &[u8]) -> Storag
     serde_json::from_slice(bytes).map_err(StorageBackendError::from)
 }
 
+fn write_document_header(
+    metadata: DocumentMetadata,
+    mut write: impl FnMut(&[u8]) -> StorageBackendResult<()>,
+) -> StorageBackendResult<()> {
+    let Some(location) = metadata.tuple_location() else {
+        return write(DOCUMENT_VALUE_V2_PREFIX);
+    };
+    if let Some(offset) = metadata.index_root_offset() {
+        write(DOCUMENT_VALUE_V4_PREFIX)?;
+        write(&offset.to_le_bytes())?;
+    } else {
+        write(DOCUMENT_VALUE_V3_PREFIX)?;
+    }
+    write(&location.to_le_bytes())
+}
+
+pub(super) enum MigratedRecord {
+    Legacy,
+    Present(DocumentMetadata),
+    Replace(DocumentMetadata, uqa_core::memory::BudgetedVec<u8>),
+}
+
+/// A V2 record stores xmin and the command ID with the fields. The V3 body has the same layout.
+pub(super) fn migrate_record(
+    bytes: &[u8],
+    cursor: Option<&mut crate::document_store::TupleLocationCursor>,
+    control: &crate::read_control::StorageReadControl,
+) -> StorageBackendResult<MigratedRecord> {
+    let Some(record) = DocumentRecord::read(bytes)? else {
+        return Ok(MigratedRecord::Legacy);
+    };
+    let Some(cursor) = cursor.filter(|_| record.position.tuple_location().is_none()) else {
+        return Ok(MigratedRecord::Present(record.position));
+    };
+    let position = cursor.restore_metadata(record.position)?;
+    let mut output = uqa_core::memory::BudgetedVec::new(control.memory());
+    write_document_header(position, |chunk| Ok(output.extend_from_slice(chunk)?))?;
+    output.extend_from_slice(record.body)?;
+    Ok(MigratedRecord::Replace(position, output))
+}
+
 pub(crate) fn encode_stored_document_value(
     document: &StoredDocument,
 ) -> StorageBackendResult<Vec<u8>> {
-    let mut encoded = match document.metadata().tuple_location() {
-        Some(location) => {
-            let mut prefix = if let Some(offset) = document.metadata().index_root_offset() {
-                let mut prefix = DOCUMENT_VALUE_V4_PREFIX.to_vec();
-                prefix.extend_from_slice(&offset.to_le_bytes());
-                prefix
-            } else {
-                DOCUMENT_VALUE_V3_PREFIX.to_vec()
-            };
-            prefix.extend_from_slice(&location.to_le_bytes());
-            prefix
-        }
-        None => DOCUMENT_VALUE_V2_PREFIX.to_vec(),
-    };
+    let mut encoded = Vec::new();
+    write_document_header(document.metadata(), |chunk| {
+        encoded.extend_from_slice(chunk);
+        Ok(())
+    })?;
     serde_json::to_writer(
         &mut encoded,
         &StoredDocumentV2 {
@@ -132,6 +164,18 @@ pub(super) fn document_location(
     scan: TupleScan,
 ) -> StorageBackendResult<Option<TupleLocation>> {
     Ok(DocumentRecord::read(bytes)?.and_then(|record| record.position.scan_location(scan)))
+}
+
+pub(super) fn document_metadata(
+    bytes: &[u8],
+    control: &crate::read_control::StorageReadControl,
+) -> StorageBackendResult<DocumentMetadata> {
+    if let Some(record) = DocumentRecord::read(bytes)? {
+        let (_, metadata) = retained::current_field_input(record.body, control)?;
+        return Ok(record.metadata(metadata));
+    }
+    // The oldest encoding kept system metadata inside the field map.
+    Ok(decode_retained_stored_document_value(bytes, control)?.metadata())
 }
 
 pub(crate) fn decode_stored_document_value(bytes: &[u8]) -> StorageBackendResult<StoredDocument> {

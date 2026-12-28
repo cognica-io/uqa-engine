@@ -133,7 +133,7 @@ impl uqa_sql::semantics::locking::RowLockTarget for LockLeaf<'_> {
     }
 
     fn qualifier(&self) -> &str {
-        self.qualifier
+        self.exposed_name
     }
 }
 
@@ -167,9 +167,9 @@ fn retain_target(
     wait: LockWait,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<ResolvedRowLock>, SQLError> {
-    let qualifier = control.copy_text(source.qualifier)?;
+    let qualifier = control.copy_text(source.scan_qualifier)?;
     let storage_name = control.copy_text(&source.storage_name)?;
-    let display_name = control.copy_text(source.display_name)?;
+    let display_name = control.copy_text(source.exposed_name)?;
     let (qualifier, first) = qualifier.into_parts();
     let (storage_name, second) = storage_name.into_parts();
     let (display_name, third) = display_name.into_parts();
