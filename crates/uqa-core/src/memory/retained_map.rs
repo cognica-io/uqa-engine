@@ -174,7 +174,17 @@ impl<K: Ord, V> RetainedMap<K, V> {
     where
         K: Borrow<Q>,
     {
-        self.values.get(key).map(|entry| &entry.value)
+        self.get_key_value(key).map(|(_, value)| value)
+    }
+
+    /// Borrow the stored key and payload together from the same root.
+    pub fn get_key_value<Q: Ord + ?Sized>(&self, key: &Q) -> Option<(&K, &V)>
+    where
+        K: Borrow<Q>,
+    {
+        self.values
+            .get_key_value(key)
+            .map(|(key, entry)| (key, &entry.value))
     }
 
     /// Borrow one original payload while its immutable search path retains the caller's comparison progress.

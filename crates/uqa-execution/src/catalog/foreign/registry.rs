@@ -55,10 +55,16 @@ impl ForeignTables {
         self.len() == 0
     }
     pub fn get(&self, relation: &RelationIdentity) -> Option<&StoredForeignTable> {
+        self.get_key_value(relation).map(|(_, table)| table)
+    }
+    pub(crate) fn get_key_value(
+        &self,
+        relation: &RelationIdentity,
+    ) -> Option<(&RelationIdentity, &StoredForeignTable)> {
         self.durable
-            .get(relation)
-            .or_else(|| self.temporary.get(relation))
-            .map(|value| &**value)
+            .get_key_value(relation)
+            .or_else(|| self.temporary.get_key_value(relation))
+            .map(|(identity, value)| (identity, &**value))
     }
     pub fn first_durable_key_from(
         &self,
