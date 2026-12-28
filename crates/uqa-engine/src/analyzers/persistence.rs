@@ -102,7 +102,7 @@ impl Engine {
             let table = self
                 .try_table(&table_name)?
                 .ok_or_else(|| corrupt("missing analyzer migration table"))?;
-            Self::rebuild_fts_index(&table)?;
+            self.rebuild_fts_index(&table)?;
             self.try_save_table_schema(&table_name, &table)?;
         }
         for (name, compiled) in pending_names {

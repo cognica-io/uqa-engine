@@ -47,6 +47,7 @@ fn captured_field_projection_keeps_private_generated_values_and_tuple_metadata()
         "CREATE TABLE t(value integer, derived integer GENERATED ALWAYS AS (value*2) VIRTUAL)",
     );
     let projection = FilterProjection {
+        generated: &crate::query::generated::GeneratedCatalog::default(),
         source: &source,
         changes: Some(&changes),
         definitions: &columns,
@@ -128,6 +129,7 @@ fn captured_field_projection_keeps_storage_and_private_phase_error_order() {
     let ids = SelectedIds::capture([Ok(1), Ok(2)], 0, &cancellation).unwrap();
     let execute = |source: &ReadFailure, changes: Option<&DocumentChanges>| {
         FilterProjection {
+            generated: &crate::query::generated::GeneratedCatalog::default(),
             source,
             changes,
             definitions: &columns,
@@ -198,6 +200,7 @@ fn captured_qualification_preserves_projection_and_candidate_error_order() {
             .put(present, Document::from([("key".into(), row.clone())]))
             .unwrap();
         let error = FilterProjection {
+            generated: &crate::query::generated::GeneratedCatalog::default(),
             source: &source,
             changes: None,
             definitions: &[],
@@ -224,6 +227,7 @@ fn captured_field_projection_bounds_wide_values_and_releases_cancelled_input() {
     let cancellation = CancellationToken::new();
     let ids = SelectedIds::capture((0..513).map(Ok), 4096, &cancellation).unwrap();
     let projection = FilterProjection {
+        generated: &crate::query::generated::GeneratedCatalog::default(),
         source: &source,
         changes: None,
         definitions: &columns,

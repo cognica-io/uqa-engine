@@ -91,7 +91,11 @@ pub fn returning_image_values<S: Clone + 'static>(
         return Ok(vec![Value::Null; columns.len()]);
     };
     let mut document = image.document.clone();
-    crate::query::generated::materialize_virtual_generated_columns(definitions, &mut document)?;
+    crate::query::generated::materialize_virtual_generated_columns(
+        services.rows.relations,
+        definitions,
+        &mut document,
+    )?;
     columns
         .iter()
         .map(|column| {

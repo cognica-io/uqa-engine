@@ -33,7 +33,7 @@ use uqa_sql::{
     semantics::runtime_scalars::{merge_action_value, no_scalar_arguments, notification_arguments},
     SQLError, ScalarExpr,
 };
-pub trait ScalarSession {
+pub trait ScalarSession: super::generated::GeneratedColumnCatalog {
     fn extension_publication(&self) -> &dyn crate::catalog::extensions::ExtensionPublication;
     fn replication_origin_command(
         &self,
@@ -408,8 +408,8 @@ fn role_operation(
     }
 }
 
-fn text_search<'a>(
-    context: &ScalarFunctionContext<'_>,
+pub(super) fn text_search<'a>(
+    source: &dyn super::generated::GeneratedColumnCatalog,
     operation: CatalogScalar,
     mut values: impl ExactSizeIterator<Item = &'a Value>,
     control: &uqa_core::memory::ProductionControl<'_>,
@@ -428,13 +428,10 @@ fn text_search<'a>(
     };
     let oid = u32::try_from(oid)
         .map_err(|_| SQLError::Internal("invalid text search configuration OID".into()))?;
-    let view = context.catalog.catalog_read_view();
-    let mut emit = |notice| context.runtime.push_notice(notice);
-    let mut conversion = uqa_sql::tsvector::Normalizer::new(
-        &view.snapshot().definitions.text_search_definitions,
-        oid,
-        &mut emit,
-    );
+    let catalog = source.generated_catalog();
+    let definitions = catalog.source.search_definitions();
+    let mut emit = |notice| catalog.notices.push(notice);
+    let mut conversion = uqa_sql::tsvector::Normalizer::new(&definitions, oid, &mut emit);
     match operation {
         CatalogScalar::ToTSVector => conversion.vector(text, control),
         CatalogScalar::ToTSQuery => conversion.query(text, control),
@@ -477,7 +474,7 @@ fn catalog_operation(
         |kind| crate::catalog::index_support::visible(catalog, kind, arguments, control);
     match operation {
         CatalogScalar::ToTSVector | CatalogScalar::ToTSQuery => {
-            text_search(context, operation, arguments.iter(), control)
+            text_search(context.session, operation, arguments.iter(), control)
                 .map(|output| output.into_parts().0)
         }
         CatalogScalar::CurrentSchema | CatalogScalar::CurrentSchemas => {
@@ -639,7 +636,7 @@ pub fn call_bound_builtin_with_control(
             CatalogScalar::ToTSVector | CatalogScalar::ToTSQuery
         ) {
             return Some(text_search(
-                context,
+                context.session,
                 operation,
                 arguments.iter().map(|(_, value)| value),
                 control,

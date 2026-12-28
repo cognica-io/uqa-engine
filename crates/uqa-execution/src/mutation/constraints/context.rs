@@ -17,6 +17,16 @@ use uqa_sql::{
 use uqa_storage::{document_store::Document, ValueIndexKey};
 
 pub use uqa_sql::semantics::constraint_catalog::ConstraintCatalog;
+
+pub trait RowConstraintCatalog:
+    ConstraintCatalog + crate::query::generated::GeneratedColumnCatalog
+{
+}
+impl<T: ConstraintCatalog + crate::query::generated::GeneratedColumnCatalog> RowConstraintCatalog
+    for T
+{
+}
+
 /// Mutation-visible row images and the identities changed by an active command overlay.
 pub trait MutationRead {
     fn table_doc_ids(&self, table: &str) -> Result<Vec<DocId>, SQLError>;
@@ -164,7 +174,7 @@ pub trait MutationNamespace {
 }
 #[derive(Clone, Copy)]
 pub struct ConstraintContext<'a> {
-    pub catalog: &'a dyn ConstraintCatalog,
+    pub catalog: &'a dyn RowConstraintCatalog,
     pub values: &'a (dyn uqa_sql::expr::SQLValueCatalog + Send + Sync),
     pub reads: &'a dyn MutationRead,
     pub indexes: &'a dyn MutationIndexRead,

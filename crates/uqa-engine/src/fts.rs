@@ -170,6 +170,7 @@ impl Engine {
 
     /// The text of the table's indexed fields, which a rebuild reads a page at a time from a snapshot of its documents instead of collecting it first.
     pub(crate) fn fts_source(
+        &self,
         t: &Arc<TableState>,
         cancellation: Option<&uqa_core::CancellationToken>,
     ) -> StorageBackendResult<DocumentTextSource> {
@@ -183,25 +184,32 @@ impl Engine {
             crate::generated::projection_contains_virtual_generated_column(&columns, &fields);
         let source = DocumentTextSource::new(documents, fields, cancellation.cloned());
         if generated {
+            let catalog = crate::generated::GeneratedColumnCatalog::generated_catalog(self);
             return Ok(source.with_projection(move |document, fields| {
-                crate::generated::indexed_text_fields(&columns, document, fields).map_err(|error| {
-                    uqa_storage::StorageBackendError::backend("project text index fields", error)
-                })
+                crate::generated::indexed_text_fields(&catalog, &columns, document, fields).map_err(
+                    |error| {
+                        uqa_storage::StorageBackendError::backend(
+                            "project text index fields",
+                            error,
+                        )
+                    },
+                )
             }));
         }
         Ok(source)
     }
 
-    pub(crate) fn rebuild_fts_index(t: &Arc<TableState>) -> StorageBackendResult<()> {
-        let mut source = Self::fts_source(t, None)?;
+    pub(crate) fn rebuild_fts_index(&self, t: &Arc<TableState>) -> StorageBackendResult<()> {
+        let mut source = self.fts_source(t, None)?;
         t.inverted_index.write().try_rebuild_documents(&mut source)
     }
 
     pub(crate) fn rebuild_fts_index_cancellable(
+        &self,
         t: &Arc<TableState>,
         cancellation: &uqa_core::CancellationToken,
     ) -> StorageBackendResult<()> {
-        let mut source = Self::fts_source(t, Some(cancellation))?;
+        let mut source = self.fts_source(t, Some(cancellation))?;
         t.inverted_index
             .write()
             .try_rebuild_documents_cancellable(&mut source, cancellation)
@@ -305,7 +313,12 @@ impl Engine {
         else {
             return Err(SQLError::UnknownTable(table.to_string()));
         };
-        crate::generated::indexed_text_fields(&t.columns.snapshot(), document, &t.fts_fields())
+        crate::generated::indexed_text_fields(
+            self,
+            &t.columns.snapshot(),
+            document,
+            &t.fts_fields(),
+        )
     }
 
     pub(crate) fn add_prepared_fts_documents(

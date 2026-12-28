@@ -113,6 +113,7 @@ impl Engine {
         let mut document = self.raw_command_visible_document(table, &state, doc_id)?;
         if let Some(document) = document.as_mut() {
             crate::generated::materialize_virtual_generated_columns(
+                self,
                 &state.columns.read(),
                 document.fields_mut(),
             )?;
@@ -475,6 +476,7 @@ impl Engine {
                 if let Some(document) = document.as_mut() {
                     let state = self.require_table(canonical)?;
                     crate::generated::materialize_virtual_generated_columns(
+                        self,
                         &state.columns.read(),
                         document.fields_mut(),
                     )?;
@@ -611,6 +613,7 @@ impl Engine {
         let control = self.query_retention_control()?;
         for document in documents.values_mut() {
             crate::generated::materialize_projected_virtual_generated_columns(
+                self,
                 &columns,
                 document.fields_mut(),
                 projection,
@@ -635,8 +638,13 @@ impl Engine {
         let table_state = self.require_query_table(table)?;
         let columns = table_state.columns.snapshot();
         let changes = self.command_overlay_changes(table)?;
-        Ok(TableDocumentProjection::new(table_state, columns, changes)
-            .with_read_control(self.query_retention_control()?))
+        Ok(TableDocumentProjection::new(
+            crate::generated::GeneratedColumnCatalog::generated_catalog(self),
+            table_state,
+            columns,
+            changes,
+        )
+        .with_read_control(self.query_retention_control()?))
     }
 
     pub(crate) fn get_query_document_fields_multi(

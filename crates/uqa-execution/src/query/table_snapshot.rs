@@ -34,6 +34,7 @@ mod tests;
 
 /// The selected catalog supplies immutable column definitions, field revisions and registered vector dimensions. The reconstruction does not consult live catalog state.
 pub struct SnapshotSchema<'a> {
+    pub generated: crate::query::generated::GeneratedCatalog,
     pub columns: SharedTableDefinition<Vec<ColumnDef>>,
     pub text_fields: &'a [FieldName],
     pub text_revisions: &'a dyn InvertedIndex,
@@ -76,12 +77,17 @@ pub fn retain_with_vector_indexes(
     let cancellation = control.cancellation();
     cancellation.check()?;
     let columns = RetainedColumns::capture(&schema.columns, control.memory(), cancellation)?;
-    let layout = RowLayout::new(source_columns, columns.clone(), control)
-        .map_err(|error| snapshot_error("base row layout", &error))?;
+    let layout = RowLayout::new(
+        schema.generated.clone(),
+        source_columns,
+        columns.clone(),
+        control,
+    )
+    .map_err(|error| snapshot_error("base row layout", &error))?;
     let documents = documents::RetainedDocuments::new(
         source,
         layout,
-        RowLayout::new(&schema.columns, columns, control)
+        RowLayout::new(schema.generated.clone(), &schema.columns, columns, control)
             .map_err(|error| snapshot_error("private row layout", &error))?,
         changes,
         control,

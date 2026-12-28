@@ -557,6 +557,7 @@ impl ScoredDocumentSource {
         visitor: &mut KeptEntryVisitor<'_>,
     ) -> ExecResult<()> {
         let (values, metadata) = crate::query::document_projection::project_stored_row_image(
+            &self.generated,
             document,
             &self.projected_fields,
             &self.column_definitions,

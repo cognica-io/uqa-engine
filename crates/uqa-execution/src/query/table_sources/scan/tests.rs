@@ -173,8 +173,13 @@ fn bound_field_reader_holds_private_spill_blocks_until_it_closes() {
         Box::new(documents),
     ))));
     let control = StorageReadControl::with_limit(1 << 20);
-    let projection = TableDocumentProjection::new(table, Arc::new(Vec::new()).into(), None)
-        .with_read_control(control.clone());
+    let projection = TableDocumentProjection::new(
+        crate::query::generated::GeneratedCatalog::default(),
+        table,
+        Arc::new(Vec::new()).into(),
+        None,
+    )
+    .with_read_control(control.clone());
     let fields = [String::from("id")];
     let mut read = projection.bind_fields(&fields).unwrap();
     assert!(
@@ -218,6 +223,7 @@ fn document_field_projection_does_not_copy_unrequested_payload() {
         .collect::<Vec<_>>();
     let schema = projected_scan_schema("d", &columns, &columns, &[], false, None).unwrap();
     let mut scan = LocalTableRowSource::new(LocalTableScanConfig {
+        generated: crate::query::generated::GeneratedCatalog::default(),
         tuple_header_projection:
             crate::query::document_projection::TupleHeaderProjection::ValuesOnly,
         cancellation: uqa_core::CancellationToken::new(),

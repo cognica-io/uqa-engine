@@ -34,7 +34,13 @@ fn generated_preparation_retains_lowering_lease_through_evaluation() {
     assert!(retained >= 700);
     let row = Document::new();
     assert_eq!(
-        evaluate_generated_expression(&expression.scalar, &row).unwrap(),
+        *evaluate_generated_expression_with_control(
+            &GeneratedCatalog::default(),
+            &expression.scalar,
+            &row,
+            &ProductionControl::uncontrolled()
+        )
+        .unwrap(),
         Value::Str("literal".repeat(100))
     );
     assert_eq!(budget.used(), retained);
@@ -106,7 +112,8 @@ fn generated_reads_borrow_retained_column_types_without_changing_results() {
         ("v".into(), Value::Int(3)),
         ("label".into(), Value::Str("text".into())),
     ]);
-    materialize_missing_generated_columns(&columns, &mut document).unwrap();
+    materialize_missing_generated_columns(&GeneratedCatalog::default(), &columns, &mut document)
+        .unwrap();
     assert_eq!(document["kind"], Value::Int(21));
     assert_eq!(document["v"], Value::Int(3));
 }
@@ -126,6 +133,7 @@ fn generated_byte_values_keep_source_identity_under_the_original_allowance() {
     let mut memory = budget.empty_reservation();
     let mut document = Document::from([("c".into(), Value::Str("ÿ".into()))]);
     materialize_missing_generated_columns_with_control(
+        &GeneratedCatalog::default(),
         &table.columns,
         &mut document,
         &mut memory,
@@ -246,7 +254,13 @@ fn generated_preparation_retains_binder_allocations_and_rejects_partial_quota() 
     .unwrap();
     assert!(budget.used() > initial);
     assert_eq!(
-        evaluate_generated_expression(&prepared.scalar, &Document::new()).unwrap(),
+        *evaluate_generated_expression_with_control(
+            &GeneratedCatalog::default(),
+            &prepared.scalar,
+            &Document::new(),
+            &ProductionControl::uncontrolled()
+        )
+        .unwrap(),
         Value::Int(21)
     );
     drop(prepared);
@@ -286,6 +300,7 @@ fn generated_document_results_keep_their_allowance_after_preparation_drops() {
     let mut memory = budget.empty_reservation();
     let mut document = Document::new();
     materialize_missing_generated_columns_with_control(
+        &GeneratedCatalog::default(),
         &columns,
         &mut document,
         &mut memory,
@@ -300,6 +315,7 @@ fn generated_document_results_keep_their_allowance_after_preparation_drops() {
         token.cancel();
         let used = budget.used();
         let error = materialize_missing_generated_columns_with_control(
+            &GeneratedCatalog::default(),
             &columns,
             &mut document,
             &mut memory,
@@ -329,6 +345,7 @@ fn later_generated_quota_failure_keeps_already_installed_values_charged() {
     let mut memory = budget.empty_reservation();
     let mut document = Document::new();
     let error = materialize_missing_generated_columns_with_control(
+        &GeneratedCatalog::default(),
         &columns,
         &mut document,
         &mut memory,
@@ -361,6 +378,7 @@ fn generated_completion_preserves_present_nulls_without_constructing_replacement
         ("second".into(), Value::Null),
     ]);
     materialize_missing_generated_columns_with_control(
+        &GeneratedCatalog::default(),
         &columns,
         &mut document,
         &mut memory,
