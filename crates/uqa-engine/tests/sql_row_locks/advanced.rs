@@ -815,6 +815,45 @@ fn row_lock_targets_use_the_exposed_identifier_and_the_written_strength() {
 }
 
 #[test]
+fn one_lock_name_selects_each_unaliased_range_before_physical_slot_assignment() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = Engine::open(&directory.path().join("ranges.db")).unwrap();
+    root.sql(
+        r#"CREATE SCHEMA west;
+           CREATE SCHEMA east;
+           CREATE TABLE west."a.b"(id integer PRIMARY KEY);
+           CREATE TABLE east."a.b"(id integer PRIMARY KEY);
+           INSERT INTO west."a.b" VALUES (1);
+           INSERT INTO east."a.b" VALUES (2);
+           CREATE VIEW east.rooms AS SELECT * FROM east."a.b";
+           CREATE VIEW west.rooms AS SELECT * FROM west."a.b";"#,
+        &[],
+    )
+    .unwrap();
+    let waiter = root.new_session().unwrap();
+    for (sources, target, expected) in [
+        (r#"west."a.b", east."a.b""#, r#""a.b""#, [true, true]),
+        (r#"west."a.b" AS w, east."a.b""#, r#""a.b""#, [false, true]),
+        (r#"west."a.b" AS w, east."a.b""#, "w", [true, false]),
+        ("west.rooms, east.rooms", "rooms", [true, true]),
+    ] {
+        root.sql("BEGIN", &[]).unwrap();
+        let query = format!("SELECT * FROM {sources} FOR UPDATE OF {target}");
+        assert_eq!(root.sql(&query, &[]).unwrap().rows.len(), 1);
+        for (schema, locked) in ["west", "east"].into_iter().zip(expected) {
+            let probe = format!(r#"SELECT * FROM {schema}."a.b" FOR UPDATE NOWAIT"#);
+            let result = waiter.sql(&probe, &[]);
+            if locked {
+                assert_eq!(sqlstate(&result.unwrap_err()), "55P03", "{query} {schema}");
+            } else {
+                assert_eq!(result.unwrap().rows.len(), 1, "{query} {schema}");
+            }
+        }
+        root.sql("ROLLBACK", &[]).unwrap();
+    }
+}
+
+#[test]
 fn row_lock_checks_follow_target_analysis_even_without_a_table() {
     let engine = Engine::new();
     for strength in [

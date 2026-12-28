@@ -313,3 +313,63 @@ fn borrowed_scored_points_keep_duplicate_ranking_positions() {
 
 mod point_aggregate;
 mod spill;
+
+#[test]
+fn count_only_scan_consumes_snapshot_length_without_reading_ids_or_rows() {
+    use crate::aggregation::PhysicalAggregateExecutor;
+    use crate::query::relational::values::test_support::Services;
+    use crate::query::scored_input::{defer_entries, DeferredOrder};
+    use crate::{AggregateExecutor, RowSchema};
+    use uqa_sql::plan::{RelationalPlan, UnifiedPlan};
+
+    let UnifiedPlan::Query(query) = UnifiedPlan::lower(
+        uqa_sql::compile("SELECT pg_catalog.count(*) AS n FROM t")
+            .unwrap()
+            .remove(0),
+    ) else {
+        panic!("query")
+    };
+    let RelationalPlan::QueryBlock(block) = query.root else {
+        panic!("query block")
+    };
+    let mut documents = MemoryDocumentStore::new();
+    for (id, offset) in [(1, 3), (3, 2), (7, 1)] {
+        documents
+            .put_stored(
+                id,
+                StoredDocument::with_metadata(
+                    [("body".into(), Value::Str("x".repeat(24 << 10)))].into(),
+                    uqa_storage::DocumentMetadata::default()
+                        .with_tuple_location(uqa_core::TupleLocation::new(0, offset).unwrap()),
+                ),
+            )
+            .unwrap();
+    }
+    assert!(!documents.ids_follow_tuple_order());
+    // CursorDocuments rejects identity enumeration, point reads and borrowed rows.
+    let table = Arc::new(Table(RwLock::new(uqa_storage::StorageHandle::new(
+        Box::new(CursorDocuments(documents, true)),
+    ))));
+    let source = ScoredDocumentSource::new("t", table, ScoredInput::All, Vec::new(), None, None);
+    let mut scan = defer_entries(source, None, DeferredOrder::Retrieval(None), None).unwrap();
+    let mut executor = PhysicalAggregateExecutor::new(
+        Arc::new(Services),
+        &block,
+        &[],
+        RowSchema::default(),
+        RowSchema::new(vec!["n".into()]),
+        1024,
+    )
+    .unwrap();
+    assert!(executor.accepts_cardinality());
+    scan.open().unwrap();
+    assert!(scan.consume_into_aggregate(&mut executor).unwrap());
+    assert!(scan.next().unwrap().is_none());
+    let mut output = executor.finish().unwrap();
+    let mut rows = output.drain_rows().unwrap();
+    let value = rows.next().unwrap().unwrap();
+    assert_eq!(value.get("n"), Some(&Value::Int(3)));
+    assert!(rows.next().is_none());
+    executor.close().unwrap();
+    scan.close().unwrap();
+}

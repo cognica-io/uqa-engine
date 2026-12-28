@@ -53,6 +53,14 @@ fn stored_queries_preserve_same_named_relations_across_snapshots(#[case] provide
                 )
                 .unwrap();
             assert_eq!(from_view.rows, direct.rows);
+            let locked = db
+                .sql(
+                    "SELECT stock.items.id, stock.items.qty - sales.items.qty AS qty
+                     FROM stock.items JOIN sales.items USING(id) ORDER BY 1 FOR UPDATE OF items",
+                    &[],
+                )
+                .unwrap();
+            assert_eq!(locked.rows, direct.rows);
             let ambiguous = db
                 .sql("SELECT items.id FROM stock.items, sales.items", &[])
                 .unwrap_err();

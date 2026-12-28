@@ -38,7 +38,12 @@ fn projection(expression: &ScalarExpr) -> (bool, SourceProjection) {
 
 #[test]
 fn row_count_star_has_no_document_payload_dependency() {
-    for sql in ["SELECT count(*)", "SELECT COUNT(*)", "SELECT count(*) + 1"] {
+    for sql in [
+        "SELECT count(*)",
+        "SELECT COUNT(*)",
+        "SELECT pg_catalog.count(*)",
+        "SELECT count(*) + 1",
+    ] {
         let (valid, projection) = projection(&expression(sql));
         assert!(valid, "{sql}");
         assert!(projection.metadata().is_empty());
@@ -81,6 +86,19 @@ fn count_column_and_composite_counts_keep_their_input_values() {
     for sql in ["SELECT count(items.*)", "SELECT *"] {
         assert!(!projection(&expression(sql)).0, "{sql}");
     }
+}
+
+#[test]
+fn selected_count_overload_owns_the_input_demand() {
+    let mut count = expression("SELECT count(*)");
+    if let ScalarExpr::Func { binding, .. } = &mut count {
+        let mut user = uqa_sql::ast::FunctionBinding::builtin_by_name("count", None);
+        user.builtin = false;
+        user.object_id = Some([7; 16]);
+        *binding = Some(user);
+    }
+    assert!(!projection(&count).0);
+    assert!(!projection(&expression("SELECT public.count(*)")).0);
 }
 
 #[test]

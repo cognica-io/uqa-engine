@@ -16,9 +16,9 @@ fn lock_target_production_retires_partial_names_before_publishing() {
     let control = ProductionControl::new(&budget, &query, &session);
     let name = "x".repeat(4 << 20);
     let source = LockLeaf {
-        qualifier: &name,
+        scan_qualifier: &name,
         storage_name: control.copy_text("public.items").unwrap(),
-        display_name: &name,
+        exposed_name: &name,
         kind: LockLeafKind::Base,
         nullable: false,
     };
