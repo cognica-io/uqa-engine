@@ -175,6 +175,25 @@ impl DocumentStore for KeyValueDocumentStore {
         })
     }
 
+    fn get_metadata_controlled(
+        &self,
+        id: DocId,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<crate::document_store::DocumentMetadata>> {
+        control.check()?;
+        self.read(|view| {
+            let mut metadata = None;
+            view.read
+                .visit_value(&document_key(view.table, id)?, &mut |record| {
+                    metadata = record
+                        .map(|bytes| super::codec::document_metadata(bytes, control))
+                        .transpose()?;
+                    Ok(())
+                })?;
+            Ok(metadata)
+        })
+    }
+
     fn get_stored(&self, id: DocId) -> StorageBackendResult<Option<StoredDocument>> {
         self.read(|view| view.get(id))
     }

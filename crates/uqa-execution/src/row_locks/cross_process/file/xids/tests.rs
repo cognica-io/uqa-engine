@@ -34,11 +34,40 @@ fn limit(coordinator: &FileLockCoordinator) -> u32 {
 
 /// A sidecar as a coordinator without reservations left it: only the state, holding its next transaction ID.
 fn write_state(database: &Path, magic: u32, next: u64) {
+    write_state_version(database, magic, TRANSACTION_XID_STATE_VERSION, next);
+}
+
+fn write_state_version(database: &Path, magic: u32, version: u32, next: u64) {
     let mut image = vec![0_u8; usize::try_from(TRANSACTION_XID_STATE_OFFSET).unwrap()];
     image.extend_from_slice(&magic.to_be_bytes());
-    image.extend_from_slice(&TRANSACTION_XID_STATE_VERSION.to_be_bytes());
+    image.extend_from_slice(&version.to_be_bytes());
     image.extend_from_slice(&next.to_be_bytes());
     std::fs::write(sidecar(database), image).unwrap();
+}
+
+#[test]
+fn a_previous_reservation_is_reconciled_without_rewinding_the_cursor() {
+    for (reserved, latest) in [(60, 9), (9, 60), (9, 9)] {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("restored.db");
+        write_state_version(
+            &path,
+            TRANSACTION_XID_STATE_MAGIC,
+            super::UNSEEDED_XID_STATE_VERSION,
+            u64::from(reserved),
+        );
+        let coordinator = FileLockCoordinator::open(&path).unwrap();
+        assert!(!coordinator.tuple_creators_recovered().unwrap());
+        coordinator.reserve_recovered_xid(Some(latest)).unwrap();
+        assert!(coordinator.tuple_creators_recovered().unwrap());
+        let expected = reserved.max(super::following_xid(latest));
+        assert_eq!(allocate(&coordinator), expected);
+        coordinator.reserve_recovered_xid(Some(latest)).unwrap();
+        drop(coordinator);
+        let reopened = FileLockCoordinator::open(&path).unwrap();
+        assert!(reopened.tuple_creators_recovered().unwrap());
+        assert_eq!(allocate(&reopened), super::following_xid(expected));
+    }
 }
 
 #[test]

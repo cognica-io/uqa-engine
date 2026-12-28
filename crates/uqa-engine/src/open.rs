@@ -51,7 +51,7 @@ mod type_input;
 pub(crate) use persistent_input::{PersistentEngineInput, PersistentEngineState};
 mod table_restore;
 mod tuple_locations;
-pub(crate) use tuple_locations::CatalogTupleLocations;
+pub(crate) use tuple_locations::{CatalogTupleLocations, TupleCreators};
 mod value_restoration;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

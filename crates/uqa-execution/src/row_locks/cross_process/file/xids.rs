@@ -15,7 +15,7 @@ use super::{
     TRANSACTION_XID_ATTACHMENT_BYTE, TRANSACTION_XID_CURSOR_MAGIC, TRANSACTION_XID_CURSOR_OFFSET,
     TRANSACTION_XID_CURSOR_SIZE, TRANSACTION_XID_CURSOR_VERSION, TRANSACTION_XID_LOCK_BYTE,
     TRANSACTION_XID_STATE_MAGIC, TRANSACTION_XID_STATE_OFFSET, TRANSACTION_XID_STATE_SIZE,
-    TRANSACTION_XID_STATE_VERSION,
+    TRANSACTION_XID_STATE_VERSION, UNSEEDED_XID_STATE_VERSION,
 };
 
 use crate::row_locks::transaction_locks::{
@@ -133,12 +133,15 @@ impl FileLockCoordinator {
         }
     }
 
-    fn read_xid_cursor(&self, xids: &mut TransactionXids) -> Result<(u32, u32), String> {
-        let length = self
-            .file
+    fn xid_file_length(&self) -> Result<u64, String> {
+        self.file
             .metadata()
-            .map_err(|error| format!("read transaction XID state length failed: {error}"))?
-            .len();
+            .map(|metadata| metadata.len())
+            .map_err(|error| format!("read transaction XID state length failed: {error}"))
+    }
+
+    fn read_xid_cursor(&self, xids: &mut TransactionXids) -> Result<(u32, u32), String> {
+        let length = self.xid_file_length()?;
         let limit = self.transaction_xid_limit(length)?;
         if !xids.attached {
             self.attach_transaction_xids(length)?;
@@ -154,16 +157,44 @@ impl FileLockCoordinator {
         Ok(next)
     }
 
-    /// Restored data can include detached XIDs from the source allocator.
-    /// Skip the recovered range before another transaction can take its IDs.
-    pub(in crate::row_locks) fn reserve_prepared_xid(&self, latest: u32) -> Result<(), String> {
+    pub(in crate::row_locks) fn tuple_creators_recovered(&self) -> Result<bool, String> {
+        self.with_xid_allocator(|_| {
+            Ok(matches!(
+                self.xid_state(self.xid_file_length()?)?,
+                Some((TRANSACTION_XID_STATE_VERSION, _))
+            ))
+        })
+    }
+
+    /// Read the current reservation again after snapshot traversal. Concurrent
+    /// openers may have already advanced the shared cursor in the meantime.
+    pub(in crate::row_locks) fn reserve_recovered_xid(
+        &self,
+        latest: Option<u32>,
+    ) -> Result<(), String> {
         self.with_xid_allocator(|xids| {
-            let (next, limit) = self.read_xid_cursor(xids)?;
-            if older_xid(latest, next) == next {
-                self.reserve_through(xids, latest, limit)?;
+            let state = self.xid_state(self.xid_file_length()?)?;
+            if let Some(latest) = latest {
+                let (next, limit) = self.read_xid_cursor(xids)?;
+                if older_xid(latest, next) == next {
+                    self.reserve_through(xids, latest, limit)?;
+                    if older_xid(latest, limit) == limit {
+                        return Ok(());
+                    }
+                }
+            }
+            if let Some((UNSEEDED_XID_STATE_VERSION, limit)) = state {
+                self.persist_limit(limit)?;
             }
             Ok(())
         })
+    }
+
+    fn persist_limit(&self, limit: u32) -> Result<(), String> {
+        self.write_transaction_xid_limit(limit)?;
+        self.file
+            .sync_data()
+            .map_err(|error| format!("sync transaction XID state failed: {error}"))
     }
 
     fn reserve_through(
@@ -175,10 +206,7 @@ impl FileLockCoordinator {
         if older_xid(next, limit) == limit {
             // The reservation is used up, or nothing vouches for its cursor. The new limit is durable before any identifier below it is handed out.
             limit = reservation_limit(next, xids.reservation);
-            self.write_transaction_xid_limit(limit)?;
-            self.file
-                .sync_data()
-                .map_err(|error| format!("sync transaction XID state failed: {error}"))?;
+            self.persist_limit(limit)?;
             xids.reservation = xids.reservation.saturating_mul(2).min(MAXIMUM_RESERVATION);
         }
         let mut cursor = [0_u8; TRANSACTION_XID_CURSOR_SIZE];
@@ -193,17 +221,23 @@ impl FileLockCoordinator {
 
     /// The first transaction ID that no durable reservation covers. A sidecar written before reservations existed stores its next transaction ID here, which is the limit of an empty reservation.
     fn transaction_xid_limit(&self, length: u64) -> Result<u32, String> {
+        Ok(self
+            .xid_state(length)?
+            .map_or(FIRST_TRANSACTION_XID, |(_, limit)| limit))
+    }
+
+    fn xid_state(&self, length: u64) -> Result<Option<(u32, u32)>, String> {
         let state_end = TRANSACTION_XID_STATE_OFFSET
             + u64::try_from(TRANSACTION_XID_STATE_SIZE)
                 .expect("transaction XID state size fits u64");
         if length < state_end {
-            return Ok(FIRST_TRANSACTION_XID);
+            return Ok(None);
         }
         let mut state = [0_u8; TRANSACTION_XID_STATE_SIZE];
         read_exact_at(&self.file, &mut state, TRANSACTION_XID_STATE_OFFSET)
             .map_err(|error| format!("read transaction XID state failed: {error}"))?;
         if state.iter().all(|byte| *byte == 0) {
-            return Ok(FIRST_TRANSACTION_XID);
+            return Ok(None);
         }
         let magic =
             u32::from_be_bytes(state[0..4].try_into().expect("transaction XID magic width"));
@@ -217,12 +251,18 @@ impl FileLockCoordinator {
                 .try_into()
                 .expect("transaction XID value width"),
         );
-        if magic != TRANSACTION_XID_STATE_MAGIC || version != TRANSACTION_XID_STATE_VERSION {
+        if magic != TRANSACTION_XID_STATE_MAGIC
+            || !matches!(
+                version,
+                UNSEEDED_XID_STATE_VERSION | TRANSACTION_XID_STATE_VERSION
+            )
+        {
             return Err("transaction XID allocator state is corrupt".to_string());
         }
         u32::try_from(stored)
             .ok()
             .filter(|limit| *limit >= FIRST_TRANSACTION_XID)
+            .map(|limit| Some((version, limit)))
             .ok_or_else(|| "transaction XID allocator state is corrupt".to_string())
     }
 
@@ -338,11 +378,7 @@ impl FileLockCoordinator {
     }
 
     fn return_transaction_xid_reservation(&self) -> Result<(), String> {
-        let length = self
-            .file
-            .metadata()
-            .map_err(|error| format!("read transaction XID state length failed: {error}"))?
-            .len();
+        let length = self.xid_file_length()?;
         let limit = self.transaction_xid_limit(length)?;
         match self.transaction_xid_cursor(length, limit)? {
             Some(next) if next != limit => self.write_transaction_xid_limit(next),

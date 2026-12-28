@@ -158,6 +158,14 @@ impl DocumentStore for ReadOnlySnapshot<dyn DocumentStore> {
         self.0.get_metadata(doc_id)
     }
 
+    fn get_metadata_controlled(
+        &self,
+        id: DocId,
+        control: &crate::read_control::StorageReadControl,
+    ) -> StorageBackendResult<Option<DocumentMetadata>> {
+        self.0.get_metadata_controlled(id, control)
+    }
+
     fn contains_doc_id(&self, doc_id: DocId) -> StorageBackendResult<bool> {
         self.0.contains_doc_id(doc_id)
     }

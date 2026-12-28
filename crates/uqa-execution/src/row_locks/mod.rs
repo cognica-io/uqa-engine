@@ -61,11 +61,13 @@ pub use snapshots::{
     ActiveTransactionSnapshot, HeapRemovalHorizon, RegisteredTransactionSnapshot,
     TransactionSnapshot, TransactionSnapshotBaseline,
 };
+mod recovery;
 pub(crate) mod shared_memory;
 pub mod shared_objects;
 mod status;
 pub mod temporary_roles;
 mod transaction_locks;
+pub use recovery::RecoveredTransactionIDs;
 pub use status::{LockTarget, ObservedLock};
 mod waits;
 pub use transaction_locks::{

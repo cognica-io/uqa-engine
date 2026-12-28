@@ -62,6 +62,19 @@ impl RowLockManager {
         Ok(actual)
     }
 
+    /// Recover the allocator before publishing any session or detached owner.
+    /// Only the first opener of an unseeded database reads tuple headers.
+    pub fn recover_database_transactions(
+        &self,
+        creators: impl FnOnce() -> Result<super::RecoveredTransactionIDs, SQLError>,
+        read: impl FnOnce() -> Result<Vec<Arc<Participant>>, SQLError>,
+        open: impl FnOnce() -> Result<Reader, SQLError>,
+    ) -> Result<(), SQLError> {
+        self.prepared
+            .access
+            .recover(self, || self.recover_tuple_creators(creators), read, open)
+    }
+
     /// Reconstruct detached owners before the first client can acquire a
     /// conflicting grant. A failed read installs none of the recovered set.
     pub fn recover_prepared_transactions(
@@ -69,7 +82,7 @@ impl RowLockManager {
         read: impl FnOnce() -> Result<Vec<Arc<Participant>>, SQLError>,
         open: impl FnOnce() -> Result<Reader, SQLError>,
     ) -> Result<(), SQLError> {
-        self.prepared.access.recover(self, read, open)
+        self.prepared.access.recover(self, || Ok(()), read, open)
     }
 
     fn restore_directory(&self, pending: Vec<Arc<Participant>>) -> Result<(), SQLError> {
@@ -97,27 +110,12 @@ impl RowLockManager {
                 });
             }
         }
-        if let Some(latest) = xids.into_iter().reduce(|a, b| {
-            if super::transaction_locks::older_xid(a, b) == a {
-                b
-            } else {
-                a
+        if !xids.is_empty() {
+            let mut recovered = super::RecoveredTransactionIDs::default();
+            for xid in xids {
+                recovered.observe(xid);
             }
-        }) {
-            #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
-            if let Some(native) = self.coordinator()? {
-                native
-                    .reserve_prepared_xid(latest)
-                    .map_err(SQLError::Internal)?;
-            }
-            let _ = self.next_transaction_xid.fetch_update(
-                std::sync::atomic::Ordering::Relaxed,
-                std::sync::atomic::Ordering::Relaxed,
-                |next| {
-                    (super::transaction_locks::older_xid(latest, next) == next)
-                        .then(|| super::transaction_locks::following_xid(latest))
-                },
-            );
+            self.reserve_recovered_ids(recovered)?;
         }
         let previous = std::mem::take(&mut *self.prepared.entries.write());
         for owner in previous.into_values() {

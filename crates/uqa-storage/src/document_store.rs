@@ -439,6 +439,18 @@ pub trait DocumentStore: Send + Sync {
         self.get_stored(doc_id)
             .map(|document| document.map(|document| document.metadata()))
     }
+
+    /// Read one version's header from the selected storage view. Encoded
+    /// stores can skip user fields when reconstructing transaction IDs.
+    fn get_metadata_controlled(
+        &self,
+        id: DocId,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<DocumentMetadata>> {
+        control.check()?;
+        self.get_metadata(id)
+    }
+
     fn contains_doc_id(&self, doc_id: DocId) -> StorageBackendResult<bool> {
         Ok(self.get(doc_id)?.is_some())
     }

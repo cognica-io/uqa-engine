@@ -111,6 +111,7 @@ impl Access {
     pub(super) fn recover(
         &self,
         locks: &RowLockManager,
+        recover_ids: impl FnOnce() -> Result<(), SQLError>,
         read: impl FnOnce() -> Result<Vec<Arc<Participant>>, SQLError>,
         open: impl FnOnce() -> Result<Reader, SQLError>,
     ) -> Result<(), SQLError> {
@@ -121,6 +122,7 @@ impl Access {
         if locks.prepared.recovered.get().is_some() {
             return Ok(());
         }
+        recover_ids()?;
         let mut admission = self.enter(locks)?;
         if admission.revision.is_some() {
             let source = open()?;

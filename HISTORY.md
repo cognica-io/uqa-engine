@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Opening a copied or restored database recovers the transaction IDs of existing rows. The first UPDATE or DELETE can now modify rows imported without an insertion command ID.
 - Row locks now match only the names visible in the `FROM` clause. `VALUES` retains its ordering and row limits in subqueries and inserts, and an invalid lock reports the requested strength after expression analysis.
 - Missing relations in queries and cursor declarations report the position of the original table name, including qualified names and aliased sources. PL/pgSQL reports the location inside the embedded statement.
 - Cursors accept explicit `SCROLL` and `WITH HOLD` when only a nested query locks rows. Locks in `VALUES`, `LIMIT` and `OFFSET` subqueries now participate in statement locking and disable implicit backward movement.

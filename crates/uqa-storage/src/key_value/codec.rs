@@ -134,6 +134,18 @@ pub(super) fn document_location(
     Ok(DocumentRecord::read(bytes)?.and_then(|record| record.position.scan_location(scan)))
 }
 
+pub(super) fn document_metadata(
+    bytes: &[u8],
+    control: &crate::read_control::StorageReadControl,
+) -> StorageBackendResult<DocumentMetadata> {
+    if let Some(record) = DocumentRecord::read(bytes)? {
+        let (_, metadata) = retained::current_field_input(record.body, control)?;
+        return Ok(record.metadata(metadata));
+    }
+    // The oldest encoding kept system metadata inside the field map.
+    Ok(decode_retained_stored_document_value(bytes, control)?.metadata())
+}
+
 pub(crate) fn decode_stored_document_value(bytes: &[u8]) -> StorageBackendResult<StoredDocument> {
     if let Some(record) = DocumentRecord::read(bytes)? {
         let stored: StoredDocumentV2 = decode_value(record.body)?;

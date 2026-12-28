@@ -38,11 +38,7 @@ impl CatalogTupleLocations {
         let relations = needs_upgrade(catalog.get_metadata(RELATION_FORMAT)?.as_deref())?
             .then(RelationCatalogUpgrade::new);
         Ok((documents || relations.is_some()).then_some(Self {
-            read: if catalog.transaction_model().is_versioned() {
-                TupleMigrationRead::Controlled
-            } else {
-                TupleMigrationRead::Serialized
-            },
+            read: migration_read(Some(catalog)),
             documents,
             relations,
             after: None,
@@ -108,13 +104,7 @@ impl CatalogTupleLocations {
             }
             return Ok(false);
         }
-        let tables = engine.storage.tables.read();
-        let bound = self
-            .after
-            .as_deref()
-            .map_or(Bound::Unbounded, Bound::Excluded);
-        let Some((name, table)) = tables.first_from(bound) else {
-            drop(tables);
+        let Some(table) = next_table(engine, &mut self.after, control)? else {
             engine
                 .storage
                 .catalog
@@ -125,13 +115,81 @@ impl CatalogTupleLocations {
             self.after = None;
             return Ok(self.relations.is_none());
         };
-        self.after = Some(retain_relation(name, control)?);
-        self.current = Some((
-            Arc::clone(table),
-            TupleLocationMigration::new(table.storage_generation(), self.read, control),
-        ));
+        let migration = TupleLocationMigration::new(table.storage_generation(), self.read, control);
+        self.current = Some((table, migration));
         Ok(false)
     }
+}
+
+/// Inspect one table identity or one header page per step. The candidate
+/// remains private until its allocator and prepared owners are recovered.
+#[derive(Default)]
+pub(crate) struct TupleCreators {
+    after: Option<Budgeted<RelationIdentity>>,
+    table: Option<Arc<TableState>>,
+    last: Option<uqa_core::DocId>,
+    creators: uqa_execution::row_locks::RecoveredTransactionIDs,
+}
+
+impl TupleCreators {
+    pub(crate) fn advance(
+        &mut self,
+        engine: &Engine,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<uqa_execution::row_locks::RecoveredTransactionIDs>> {
+        control.check()?;
+        if let Some(table) = &self.table {
+            let read = migration_read(engine.storage.catalog.as_deref());
+            self.last = read.visit_creators(
+                table.document_store.read().as_ref(),
+                self.last,
+                control,
+                |xid| self.creators.observe(xid),
+            )?;
+            if self.last.is_none() {
+                self.table = None;
+            }
+            return Ok(None);
+        }
+        self.table = next_table(engine, &mut self.after, control)?;
+        Ok(self.table.is_none().then_some(self.creators))
+    }
+
+    pub(super) fn read(
+        engine: &Engine,
+    ) -> Result<uqa_execution::row_locks::RecoveredTransactionIDs, uqa_sql::SQLError> {
+        let mut input = Self::default();
+        let control = engine.query_retention_control()?;
+        loop {
+            if let Some(ids) = input.advance(engine, &control).map_err(|error| {
+                uqa_execution::storage_errors::storage_error("read tuple creators", &error)
+            })? {
+                return Ok(ids);
+            }
+        }
+    }
+}
+
+fn migration_read(catalog: Option<&dyn CatalogFacade>) -> TupleMigrationRead {
+    if catalog.is_some_and(|catalog| !catalog.transaction_model().is_versioned()) {
+        TupleMigrationRead::Serialized
+    } else {
+        TupleMigrationRead::Controlled
+    }
+}
+
+fn next_table(
+    engine: &Engine,
+    after: &mut Option<Budgeted<RelationIdentity>>,
+    control: &StorageReadControl,
+) -> StorageBackendResult<Option<Arc<TableState>>> {
+    let tables = engine.storage.tables.read();
+    let bound = after.as_deref().map_or(Bound::Unbounded, Bound::Excluded);
+    let Some((name, table)) = tables.first_from(bound) else {
+        return Ok(None);
+    };
+    *after = Some(retain_relation(name, control)?);
+    Ok(Some(Arc::clone(table)))
 }
 
 fn needs_upgrade(format: Option<&str>) -> StorageBackendResult<bool> {
