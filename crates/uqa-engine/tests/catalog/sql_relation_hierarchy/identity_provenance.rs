@@ -213,6 +213,7 @@ fn legacy_boolean_auto_increment_metadata_remains_readable() {
         attribute_number: None,
         array_dimensions: 0,
         missing_value: None,
+        statistics_target: None,
         primary_key: false,
         not_null: true,
         not_null_explicit: false,

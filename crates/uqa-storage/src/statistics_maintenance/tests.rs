@@ -7,11 +7,28 @@
 use super::*;
 
 #[test]
+fn a_heap_rewrite_invalidates_the_sample_without_advancing_the_row_threshold() {
+    let object = [7; 16];
+    let mut state = StatisticsMaintenance::default();
+    state.analyzed(object, 20000, 1, None).unwrap();
+    state.record_changes(object, 0, None, 100).unwrap();
+    let mut loaded: StatisticsMaintenance =
+        serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap();
+    assert!(loaded.invalidates_existing_statistics());
+    assert_eq!(loaded.changes, 0);
+    assert_eq!(loaded.dirty_since_ms, 0);
+    assert!(!loaded.due(false, u64::MAX, 1));
+    loaded.analyzed(object, 0, 1, None).unwrap();
+    assert!(!loaded.invalidates_existing_statistics());
+}
+
+#[test]
 fn captured_statistics_maintenance_keeps_all_inline_state_without_payload_allocation() {
     let source = StatisticsMaintenance {
         object_id: Some([7; 16]),
         generation: 8,
         changes: 9,
+        covered_changes: 7,
         dirty_since_ms: 10,
         analyzed_rows: Some(11),
         statistics_format: 12,
@@ -41,88 +58,47 @@ fn captured_statistics_maintenance_keeps_all_inline_state_without_payload_alloca
 }
 
 #[test]
-fn automatic_refresh_covers_first_use_threshold_and_small_idle_changes() {
-    assert!(StatisticsMaintenance::default().due(true, 0, 1));
-    let mut state = StatisticsMaintenance {
-        changes: 1,
-        dirty_since_ms: 100,
-        analyzed_rows: Some(100),
-        statistics_format: 1,
-        ..StatisticsMaintenance::default()
-    };
-    assert!(!state.due(false, 101, 1));
-    assert!(state.due(false, 60_100, 1));
-    state.changes = 60;
-    assert!(state.due(false, 101, 1));
-}
-
-#[test]
-fn next_analysis_deadline_preserves_clean_dirty_missing_and_obsolete_states() {
-    let mut state = StatisticsMaintenance {
-        analyzed_rows: Some(100),
-        statistics_format: 1,
-        ..StatisticsMaintenance::default()
-    };
+fn automatic_refresh_requires_more_changes_than_the_analyze_threshold() {
+    let mut state = StatisticsMaintenance::default();
+    assert!(state.due(true, 0, 1));
+    state.analyzed([1; 16], 20_000, 1, Some(1)).unwrap();
     assert_eq!(state.next_due_at(false, 100, 1), None);
     assert_eq!(state.next_due_at(true, 100, 1), Some(100));
     assert_eq!(state.next_due_at(false, 100, 2), Some(100));
-    state.record_changes([1; 16], 1, Some(100), 100).unwrap();
-    for now in [0, 100, 1_000, 60_099] {
-        assert_eq!(state.next_due_at(false, now, 1), Some(60_100));
-        assert!(!state.due(false, now, 1));
+    state.record_changes([1; 16], 1, None, 100).unwrap();
+    for now in [100, 60_099, 60_100, u64::MAX] {
+        assert!(!state.due(false, now, 1), "one change at {now}");
+        assert_eq!(state.next_due_at(false, now, 1), None);
     }
-    assert_eq!(state.next_due_at(false, 60_100, 1), Some(60_100));
-    state.changes = 60;
-    assert_eq!(state.next_due_at(false, 101, 1), Some(101));
-    state.changes = 1;
-    state.analyzed_rows = Some(0);
-    assert_eq!(state.next_due_at(false, 101, 1), Some(101));
-    state.analyzed_rows = Some(100);
-    state.dirty_since_ms = u64::MAX - 1;
-    assert_eq!(state.next_due_at(false, u64::MAX, 1), None);
+    state.record_changes([1; 16], 2_049, None, 101).unwrap();
     assert!(!state.due(false, u64::MAX, 1));
+    assert!(!state.defers(1, u64::MAX));
+    state.record_changes([1; 16], 1, None, 102).unwrap();
+    assert_eq!(state.next_due_at(false, 102, 1), Some(102));
 }
 
 #[test]
-fn a_session_keeps_only_the_changes_that_decide_nothing() {
-    // Clean statistics: the first change marks them stale and starts their age.
-    let clean = StatisticsMaintenance {
-        analyzed_rows: Some(1_000),
-        statistics_format: 1,
-        ..StatisticsMaintenance::default()
-    };
-    assert!(!clean.defers(1, 100));
-    let mut state = clean.clone();
-    state.record_changes([1; 16], 1, Some(1_000), 100).unwrap();
-    // An analysis of 1,000 rows is due after 150 changes, and a session keeps fewer than a quarter of that.
-    assert!(state.defers(1, 200));
-    assert!(state.defers(36, 200));
-    assert!(!state.defers(37, 200));
-    // The changes that make the analysis due are recorded, however few they are.
-    state.changes = 140;
-    assert!(state.defers(9, 200));
-    assert!(!state.defers(10, 200));
-    // An analysis that is due already decides nothing more, by count or by age.
-    state.changes = 150;
-    assert!(state.defers(1_000_000, 200));
-    state.changes = 1;
-    assert!(state.defers(1_000_000, 60_100));
-    assert!(!state.defers(37, 60_099));
+fn an_empty_sample_is_invalidated_by_its_first_row() {
+    let mut state = StatisticsMaintenance::default();
+    state.analyzed([1; 16], 0, 1, None).unwrap();
+    assert!(!state.due(false, u64::MAX, 1));
+    state.record_changes([1; 16], 1, None, 100).unwrap();
+    assert!(state.due(false, 100, 1));
+}
 
-    // A small table keeps sixteen changes, an empty one or one without statistics awaits its analysis.
-    let mut small = StatisticsMaintenance {
-        changes: 1,
-        dirty_since_ms: 100,
-        analyzed_rows: Some(10),
-        statistics_format: 1,
-        ..StatisticsMaintenance::default()
-    };
-    assert!(small.defers(15, 200));
-    assert!(!small.defers(16, 200));
-    small.analyzed_rows = Some(0);
-    assert!(small.defers(1_000, 200));
-    small.analyzed_rows = None;
-    assert!(small.defers(1_000, 200));
+#[test]
+fn worker_admission_tracks_the_first_change_and_threshold_crossing() {
+    let mut state = StatisticsMaintenance::default();
+    state.analyzed([1; 16], 1_000, 1, None).unwrap();
+    assert!(!state.defers(1, 100));
+    state.record_changes([1; 16], 1, None, 100).unwrap();
+    assert!(state.defers(149, 200));
+    assert!(!state.defers(150, 200));
+    state.record_changes([1; 16], 149, None, 201).unwrap();
+    assert!(!state.defers(1, u64::MAX));
+    state.record_changes([1; 16], 1, None, 202).unwrap();
+    assert!(state.defers(1, 203));
+    assert!(state.due(false, 203, 1));
 }
 
 #[test]
@@ -190,7 +166,7 @@ fn sampled_analysis_keeps_only_changes_after_its_captured_counter() {
     assert!(!merged.covers(Some(9)));
     assert!(merged.dirty());
     assert!(!merged.due(false, 300, 1));
-    assert!(merged.due(false, 60_300, 1));
+    assert!(!merged.due(false, u64::MAX, 1));
     let restored: StatisticsMaintenance =
         serde_json::from_str(&serde_json::to_string(&merged).unwrap()).unwrap();
     assert_eq!(merged, restored);
@@ -270,6 +246,144 @@ fn merged_changes_reject_overflow_and_incompatible_object_replacements() {
     assert!(StatisticsMaintenance::merge(&before, &replacement, &before)
         .unwrap()
         .is_none());
+}
+
+#[test]
+fn sampled_publication_survives_rebasing_over_the_writers_it_already_observed() {
+    let id = [3; 16];
+    for initial in [false, true] {
+        let mut before = StatisticsMaintenance::default();
+        if initial {
+            before.analyzed(id, 1, 1, Some(1)).unwrap();
+        }
+        before.record_changes(id, 60, None, 100).unwrap();
+        let mut sample = before.clone();
+        sample.analyzed(id, 61, 1, Some(2)).unwrap();
+        let mut writer = before.clone();
+        for writes in 1..=3 {
+            writer.record_changes(id, 1, None, 200).unwrap();
+            let published = sample
+                .merge_sample(&before, &writer, true, 300)
+                .unwrap()
+                .unwrap();
+            assert_eq!(published.changes, writes);
+            // The automatic worker saves its evaluated publication in a
+            // transaction whose baseline already contains the writer.
+            let commit = StatisticsMaintenance::merge(&writer, &published, &writer)
+                .unwrap()
+                .unwrap();
+            assert_eq!(commit, published);
+            let mut later = writer.clone();
+            later.record_changes(id, 2, None, 400).unwrap();
+            let commit = StatisticsMaintenance::merge(&writer, &published, &later)
+                .unwrap()
+                .unwrap();
+            assert_eq!(commit.changes, writes + 2);
+            assert!(commit.same_analysis(&sample));
+            assert_eq!(commit.covered_changes, 60);
+        }
+    }
+}
+
+#[test]
+fn a_legacy_sample_acquiring_a_writer_marker_does_not_replace_a_new_analysis() {
+    let id = [3; 16];
+    let mut legacy: StatisticsMaintenance = serde_json::from_str(
+        r#"{"generation":4,"changes":0,"analyzed_rows":12,"statistics_format":1}"#,
+    )
+    .unwrap();
+    legacy.record_relation_size(id, 12, 1);
+    let mut writer = legacy.clone();
+    writer.record_changes(id, 0, None, 100).unwrap();
+    assert!(writer.invalidates_existing_statistics());
+    assert!(writer.same_analysis(&legacy));
+    let mut newer = legacy.clone();
+    newer.analyzed(id, 24, 1, Some(3)).unwrap();
+    let merged = StatisticsMaintenance::merge(&legacy, &writer, &newer)
+        .unwrap()
+        .unwrap();
+    assert!(merged.same_analysis(&newer));
+    assert!(merged.invalidates_existing_statistics());
+}
+
+#[test]
+fn independent_analyses_consume_the_common_pending_changes_once() {
+    let id = [5; 16];
+    let mut before = StatisticsMaintenance::default();
+    before.record_changes(id, 2, None, 100).unwrap();
+    before.analyzed(id, 2, 1, Some(1)).unwrap();
+    before.record_relation_size(id, 2, 1);
+    before.record_changes(id, 1, None, 200).unwrap();
+    let mut prepared = before.clone();
+    prepared.analyzed(id, 3, 1, Some(2)).unwrap();
+    let refreshed = prepared.clone();
+    let result = StatisticsMaintenance::merge(&before, &prepared, &refreshed)
+        .unwrap()
+        .unwrap();
+    assert_eq!(result.changes, 0);
+    assert_eq!(result.covered_changes, 3);
+    assert!(!result.invalidates_existing_statistics());
+    assert!(!result.same_analysis(&refreshed));
+
+    // The private sample contains its own changes and no concurrent ones,
+    // even when the other session has refreshed more than once.
+    prepared.record_changes(id, 4, None, 300).unwrap();
+    prepared.analyzed(id, 2, 1, None).unwrap();
+    prepared.record_relation_size(id, 2, 1);
+    prepared.record_changes(id, 3, None, 400).unwrap();
+    let mut current = refreshed;
+    current.record_changes(id, 5, None, 500).unwrap();
+    current.analyzed(id, 8, 1, Some(3)).unwrap();
+    current.record_relation_size(id, 8, 2);
+    current.record_changes(id, 7, None, 600).unwrap();
+    let merged = StatisticsMaintenance::merge(&before, &prepared, &current)
+        .unwrap()
+        .unwrap();
+    assert_eq!(merged.changes, 3 + 5 + 7);
+    assert_eq!(merged.covered_changes, 3 + 4);
+    assert_eq!(merged.dirty_since_ms, 400);
+    assert_eq!(merged.analyzed_rows, Some(2));
+    assert_eq!(merged.analyzed_at, None);
+    assert_eq!(merged.relation_rows(), Some(2));
+    assert_eq!(merged.relation_pages(), Some(1));
+    assert!(merged.invalidates_existing_statistics());
+    let opposite = StatisticsMaintenance::merge(&before, &current, &prepared)
+        .unwrap()
+        .unwrap();
+    assert_eq!(opposite.changes, 4 + 3 + 7);
+    assert_eq!(opposite.total_changes(), merged.total_changes());
+    assert_eq!(opposite.analyzed_at, Some(3));
+}
+
+#[test]
+fn a_writer_rebases_over_an_independent_collection_without_reopening_covered_changes() {
+    let id = [5; 16];
+    let mut before = StatisticsMaintenance::default();
+    before.record_changes(id, 12, None, 100).unwrap();
+    let mut current = before.clone();
+    current.record_changes(id, 4, None, 200).unwrap();
+    current.analyzed(id, 16, 1, Some(4)).unwrap();
+    let mut after = before.clone();
+    after.record_changes(id, 7, None, 300).unwrap();
+    let merged = StatisticsMaintenance::merge(&before, &after, &current)
+        .unwrap()
+        .unwrap();
+    assert_eq!(merged.changes, 7);
+    assert_eq!(merged.covered_changes, 16);
+    assert!(merged.same_analysis(&current));
+    assert!(merged.dirty());
+}
+
+#[test]
+fn overflowing_statistics_coverage_leaves_the_previous_sample_intact() {
+    let id = [5; 16];
+    let mut state = StatisticsMaintenance::default();
+    state.record_changes(id, u64::MAX, None, 100).unwrap();
+    state.analyzed(id, 42, 1, None).unwrap();
+    state.record_changes(id, 1, None, 200).unwrap();
+    let previous = state.clone();
+    assert!(state.analyzed(id, 43, 1, None).is_err());
+    assert_eq!(state, previous);
 }
 
 #[test]

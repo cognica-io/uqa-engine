@@ -171,6 +171,7 @@ pub(super) fn column_to_rust(col: &PythonColumnDef) -> Result<ColumnDef, PythonM
         object_id: None,
         attribute_number: None,
         missing_value: None,
+        statistics_target: None,
         primary_key: col.primary_key,
         not_null: col.not_null,
         not_null_explicit: col.not_null,

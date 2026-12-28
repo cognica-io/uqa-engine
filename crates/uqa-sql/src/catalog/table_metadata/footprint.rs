@@ -17,6 +17,11 @@ pub(super) fn retained<T: Payload>(value: &T) -> Option<usize> {
     size_of::<T>().checked_add(value.payload_bytes()?)
 }
 
+impl Payload for crate::schema::relation_options::TableOptions {
+    fn payload_bytes(&self) -> Option<usize> {
+        self.storage().payload_bytes()
+    }
+}
 impl Payload for String {
     fn payload_bytes(&self) -> Option<usize> {
         Some(self.capacity())

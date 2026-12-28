@@ -40,9 +40,30 @@ pub fn build_sample(
     control: ProductionControl<'_>,
     project: impl Fn(&ColumnType, u32, ExpressionStatistics) -> Result<Value, SQLError>,
 ) -> Result<Produced<StatisticsSample>, SQLError> {
+    build_sample_with_defaults(
+        object,
+        inputs,
+        population,
+        catalog,
+        control,
+        limits::MCV_VALUES,
+        project,
+    )
+}
+
+/// A statistics object's own target takes precedence over its input columns.
+pub fn build_sample_with_defaults(
+    object: &StatisticsObject,
+    inputs: &[StatisticsInput<'_>],
+    population: u64,
+    catalog: Option<&dyn SQLValueCatalog>,
+    control: ProductionControl<'_>,
+    column_target: usize,
+    project: impl Fn(&ColumnType, u32, ExpressionStatistics) -> Result<Value, SQLError>,
+) -> Result<Produced<StatisticsSample>, SQLError> {
     let target = match object.target {
         Some(n) => usize::try_from(n).map_err(|_| super::invalid("negative statistics target"))?,
-        None => limits::MCV_VALUES,
+        None => column_target,
     };
     let mut memory = control.empty_reservation();
     let mut take = |data: Produced<Vec<u8>>| {

@@ -87,3 +87,42 @@ fn partial_analysis_retains_a_completed_automatic_sample(#[case] provider: Provi
     engine.sql("ANALYZE pairs(a)", &[]).unwrap();
     assert_eq!(pair_statistics(), published);
 }
+
+#[test]
+fn extended_statistics_follow_the_largest_effective_column_target() {
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::tests::providers::Provider::Memory.open(directory.path());
+    db.drive_statistics_manually();
+    db.sql(
+        "SET default_statistics_target=4;
+         CREATE TABLE mts(a integer,b integer);
+         INSERT INTO mts SELECT i%20,i%20 FROM generate_series(1,200)g(i);
+         CREATE STATISTICS mts_ab(mcv) ON a,b FROM mts",
+        &[],
+    )
+    .unwrap();
+    for (ddl, length) in [
+        ("", 4),
+        ("ALTER TABLE mts ALTER a SET STATISTICS 2", 4),
+        ("ALTER TABLE mts ALTER b SET STATISTICS 3", 3),
+        ("ALTER STATISTICS mts_ab SET STATISTICS 6", 6),
+        (
+            "ALTER STATISTICS mts_ab SET STATISTICS -1; ALTER TABLE mts ALTER a SET STATISTICS 0",
+            6,
+        ),
+    ] {
+        if !ddl.is_empty() {
+            db.sql(ddl, &[]).unwrap();
+        }
+        db.sql("ANALYZE mts", &[]).unwrap();
+        let result = db.sql(
+            "SELECT cardinality(most_common_freqs)::bigint AS items FROM pg_stats_ext WHERE statistics_name='mts_ab'", &[]
+        ).unwrap();
+        assert_eq!(result.rows.len(), 1, "{ddl}");
+        assert_eq!(
+            result.rows[0]["items"],
+            uqa_core::Value::Int(length),
+            "{ddl}"
+        );
+    }
+}

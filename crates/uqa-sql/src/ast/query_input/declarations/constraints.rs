@@ -74,6 +74,7 @@ stored_struct!(ColumnDef {
     check_catalog_oid: defaulted,
     references: defaulted,
     array_dimensions: defaulted,
+    statistics_target: defaulted,
 });
 
 stored_struct!(RelationPlacement {
@@ -99,6 +100,7 @@ stored_struct!(CreateTable {
     element_order: defaulted,
     not_null_declarations: defaulted,
     untyped_columns: defaulted,
+    storage_options: defaulted,
 });
 
 stored_enum!(DeclaredCheck {

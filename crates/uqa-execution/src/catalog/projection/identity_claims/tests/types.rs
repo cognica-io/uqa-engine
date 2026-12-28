@@ -22,6 +22,7 @@ use uqa_sql::{
 
 fn table(oid: u32) -> CatalogTableSnapshot {
     CatalogTableSnapshot {
+        storage_options: uqa_sql::catalog::table_metadata::SharedTableMetadata::default(),
         row_security: SharedTableDefinition::default(),
         dropped_attributes: Vec::new().into(),
         object_id: [1; 16],

@@ -24,6 +24,7 @@ use crate::Engine;
 pub(super) type DataGenerations = Vec<(String, Option<u64>)>;
 
 struct AutomaticAnalysis {
+    policy: uqa_storage::statistics_maintenance::AnalyzePolicy,
     object_id: [u8; 16],
     maintenance: MaintenanceState,
     columns: SharedTableDefinition<Vec<ColumnDef>>,
@@ -98,9 +99,10 @@ impl Engine {
         };
         let maintenance = MaintenanceState::load_for(catalog, name, table.object_id())?;
         let missing = maintenance.missing(table.column_stats.read().is_empty());
-        if !maintenance.due(
+        let policy = table.analyze_policy();
+        if !maintenance.due_with(
+            policy,
             missing,
-            now_ms(),
             crate::statistics::value_size::FORMAT_VERSION,
         ) {
             return Ok(None);
@@ -138,6 +140,7 @@ impl Engine {
         )?;
         command.phase(Phase::Finalize);
         consume(AutomaticAnalysis {
+            policy,
             object_id: table.object_id(),
             maintenance,
             columns: definitions,
@@ -230,6 +233,7 @@ impl Engine {
                 && columns.iter().zip(analysis.columns.iter()).all(|(a, b)| {
                     a.object_id == b.object_id
                         && a.attribute_number == b.attribute_number
+                        && a.statistics_target == b.statistics_target
                         && a.name == b.name
                         && a.ty == b.ty
                         && a.generated.as_ref().map(|value| &value.kind)
@@ -240,6 +244,7 @@ impl Engine {
             if table.object_id() != analysis.object_id
                 || engine.statistics_publication_identity(name)? != analysis.publication
                 || !current.same_analysis(&analysis.maintenance)
+                || table.analyze_policy() != analysis.policy
                 || !same_columns
             {
                 return Ok(false);
@@ -280,7 +285,7 @@ impl Engine {
             Self::persist_column_stats_rows(catalog, name, table.object_id(), &merged_statistics)?;
             published.save(catalog, name)?;
             engine.publish_extended(analysis.extended)?;
-            engine.retain_statistics_sample(name, table.object_id(), analysis.data_generations);
+            engine.retain_statistics_sample(table.object_id(), analysis.data_generations);
             *table.column_stats.write() = merged_statistics;
             *table.column_stats_loaded.write() = true;
             *table.column_stats_dirty.write() = published.dirty();

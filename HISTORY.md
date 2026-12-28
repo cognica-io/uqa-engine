@@ -8,11 +8,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Tables can suspend automatic analysis or set a change threshold and scale factor. Use `default_statistics_target` for a session or `ALTER TABLE ... ALTER COLUMN ... SET STATISTICS` for a column. Column and table settings survive full and incremental backup.
 - SQL supports `tsquery`, `regconfig` and `regdictionary` values. Text search predicates accept direct operands, arrays and quantified subqueries. The C API exposes each type for parameters and results.
 - `ARRAY(SELECT ...)` constructs an array from a single query column in result order. It accepts correlated queries, empty results and rectangular arrays.
 
 ### Fixed
 
+- Prepared writes contribute to automatic analysis when they commit. Changing analysis options on a memory table preserves the previous sample and pending change count.
+- An isolated write to a previously analyzed nonempty table no longer starts automatic statistics collection after one minute. Automatic refresh waits until recorded changes exceed the table threshold. Explicit `ANALYZE` remains available at any time.
 - Opening a copied or restored database recovers the transaction IDs of existing rows. The first UPDATE or DELETE can now modify rows imported without an insertion command ID.
 - Unfiltered `COUNT(*)` on a local table uses the visible row count when no row values are needed. This avoids reading and sorting tuple locations on persistent stores.
 - SQL sessions opened after a restart reuse the committed catalog on native SQLite databases. Previously, each new session could reload every table definition until the next schema change.

@@ -17,6 +17,7 @@ pub use declarations::{SchemaBindingContext, SchemaExpressionCatalog};
 pub mod generated;
 pub mod indexes;
 pub mod publications;
+pub mod relation_options;
 pub mod statistics;
 
 pub mod columns;

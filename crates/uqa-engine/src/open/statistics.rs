@@ -68,14 +68,15 @@ impl Engine {
         Ok(out.into())
     }
 
-    pub(crate) fn delete_table_stats_extensions(
+    pub(crate) fn delete_table_statistics_metadata(
         catalog: &dyn CatalogFacade,
         table_name: &str,
     ) -> StorageBackendResult<()> {
-        catalog.delete_metadata(&extensions_metadata_key(table_name))
+        catalog.delete_metadata(&extensions_metadata_key(table_name))?;
+        catalog.delete_metadata(&crate::statistics::MaintenanceState::key(table_name))
     }
 
-    pub(crate) fn rename_table_stats_extensions(
+    pub(crate) fn rename_table_statistics_metadata(
         catalog: &dyn CatalogFacade,
         from: &str,
         to: &str,
@@ -83,10 +84,15 @@ impl Engine {
         if from == to {
             return Ok(());
         }
-        let old_key = extensions_metadata_key(from);
-        if let Some(ext_json) = catalog.get_metadata(&old_key)? {
-            catalog.set_metadata(&extensions_metadata_key(to), &ext_json)?;
-            catalog.delete_metadata(&old_key)?;
+        for key in [
+            extensions_metadata_key,
+            crate::statistics::MaintenanceState::key,
+        ] {
+            let old_key = key(from);
+            if let Some(value) = catalog.get_metadata(&old_key)? {
+                catalog.set_metadata(&key(to), &value)?;
+                catalog.delete_metadata(&old_key)?;
+            }
         }
         Ok(())
     }

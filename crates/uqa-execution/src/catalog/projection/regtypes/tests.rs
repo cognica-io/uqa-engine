@@ -57,6 +57,7 @@ fn relation_name_projection_uses_immutable_metadata_without_row_readers() {
     snapshot.tables.insert(
         identity.clone(),
         CatalogTableSnapshot {
+            storage_options: uqa_sql::catalog::table_metadata::SharedTableMetadata::default(),
             row_security: SharedTableDefinition::default(),
             dropped_attributes: Vec::new().into(),
             object_id: [7; 16],

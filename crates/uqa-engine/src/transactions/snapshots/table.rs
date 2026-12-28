@@ -106,6 +106,7 @@ impl TableDataSnapshot {
             table_checks: metadata!(table_checks),
             row_security: metadata!(row_security),
             foreign_keys: metadata!(foreign_keys),
+            storage_options: metadata!(storage_options),
             key_constraints: metadata!(key_constraints),
             hierarchy: metadata!(hierarchy),
             row_type_array_name: metadata!(row_type_array_name),

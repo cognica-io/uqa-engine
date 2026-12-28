@@ -61,16 +61,38 @@ impl<'a> HeapBlockVisits<'a> {
         mut location: impl FnMut(DocId) -> StorageBackendResult<Option<TupleLocation>>,
     ) -> StorageBackendResult<Option<i64>> {
         let previous = self.count;
-        if !ids.is_empty() && self.count < self.total {
-            if self.total == 1 {
-                self.visit(0)?;
-            } else {
-                for &id in ids {
-                    if let Some(location) = location(id)? {
-                        self.visit(location.block())?;
-                    }
-                }
+        for &id in ids {
+            if self.complete() {
+                break;
             }
+            let position = if self.needs_position() {
+                location(id)?
+            } else {
+                None
+            };
+            self.observe_position(position)?;
+        }
+        Ok((self.count != previous).then_some(self.count))
+    }
+
+    pub(super) fn complete(&self) -> bool {
+        self.count >= self.total
+    }
+
+    pub(super) fn needs_position(&self) -> bool {
+        self.total > 1 && !self.complete()
+    }
+
+    /// A selected position already read for tuple ordering can also supply progress.
+    pub(super) fn observe_position(
+        &mut self,
+        position: Option<TupleLocation>,
+    ) -> Result<Option<i64>, ValueRetentionError> {
+        let previous = self.count;
+        if self.total == 1 {
+            self.visit(0)?;
+        } else if let Some(location) = position {
+            self.visit(location.block())?;
         }
         Ok((self.count != previous).then_some(self.count))
     }
@@ -96,6 +118,18 @@ struct PhysicalScan<'a> {
     cursor: Box<dyn TupleVersionScan>,
     reads: &'a StorageReadControl,
     consume: Option<&'a mut HeapBatch<'a>>,
+}
+
+/// Read the visible heap version rather than an index root from an earlier update.
+pub(super) fn heap_location(
+    store: &dyn DocumentStore,
+    id: DocId,
+) -> Result<Option<TupleLocation>, SQLError> {
+    store
+        .visible_tuple_location(id, uqa_storage::document_store::TupleScan::Heap)
+        .map_err(|error| {
+            crate::storage_errors::storage_error("read maintenance tuple position", &error)
+        })
 }
 
 impl RelationScan<'_> {
@@ -153,15 +187,7 @@ impl RelationScan<'_> {
         self.visit_id_batches(ROW_BATCH, cancellation, control, |ids| {
             for &id in ids {
                 control.check()?;
-                let location = self
-                    .store
-                    .visible_tuple_location(id, uqa_storage::document_store::TupleScan::Heap)
-                    .map_err(|error| {
-                        crate::storage_errors::storage_error(
-                            "read maintenance tuple position",
-                            &error,
-                        )
-                    })?;
+                let location = heap_location(self.store.as_ref(), id)?;
                 positions.insert(id, location)?;
             }
             Ok(())

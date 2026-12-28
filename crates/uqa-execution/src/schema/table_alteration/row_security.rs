@@ -374,13 +374,12 @@ fn publish(
         .map_err(|e| ddl_storage_error(command, e))?;
     let mut declaration = state.constraints();
     declaration.row_security = security;
-    state
-        .persist_candidate(&state.columns(), &declaration)
-        .map_err(|e| ddl_storage_error(command, e))?;
-    state
-        .publish_row_security(declaration.row_security)
-        .map_err(|e| ddl_storage_error(command, e))?;
-    context.changes.prepared_relation_changed(relation);
-    context.changes.table_catalog_changed();
-    Ok(())
+    crate::schema::publication::publish_table_metadata(
+        context,
+        relation,
+        state.as_ref(),
+        declaration,
+        |updated| state.publish_row_security(updated.row_security),
+    )
+    .map_err(|e| ddl_storage_error(command, e))
 }

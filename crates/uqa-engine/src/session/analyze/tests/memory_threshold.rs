@@ -57,3 +57,40 @@ fn memory_statistics_wait_for_the_change_threshold_before_reanalyzing() {
     assert_eq!(engine.column_stats("growing").unwrap()["v"].row_count, 1099);
     assert_eq!(analyzed_rows(&engine), Some(1099));
 }
+
+#[test]
+fn automatic_analysis_uses_the_committed_relation_options_in_memory() {
+    let engine = Engine::new();
+    engine.sql(
+        "CREATE TABLE growing (id integer PRIMARY KEY, v integer)
+            WITH (autovacuum_enabled=false, autovacuum_analyze_threshold=1, autovacuum_analyze_scale_factor=0.25);
+         INSERT INTO growing SELECT g,g FROM generate_series(1,4) AS g", &[]
+    ).unwrap();
+    assert_eq!(analyzed_rows(&engine), None);
+    engine
+        .sql(
+            "ANALYZE growing; INSERT INTO growing VALUES (5,5),(6,6),(7,7)",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(analyzed_rows(&engine), Some(4));
+    engine
+        .sql(
+            "BEGIN; ALTER TABLE growing RESET (autovacuum_enabled); ROLLBACK",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(analyzed_rows(&engine), Some(4));
+    engine
+        .sql("ALTER TABLE growing RESET (autovacuum_enabled)", &[])
+        .unwrap();
+    assert_eq!(analyzed_rows(&engine), Some(7));
+    engine
+        .sql("INSERT INTO growing VALUES (8,8),(9,9)", &[])
+        .unwrap();
+    assert_eq!(analyzed_rows(&engine), Some(7));
+    engine
+        .sql("INSERT INTO growing VALUES (10,10)", &[])
+        .unwrap();
+    assert_eq!(analyzed_rows(&engine), Some(10));
+}

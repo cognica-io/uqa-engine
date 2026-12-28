@@ -24,6 +24,7 @@ pub(crate) struct TableConstraintAllocations {
     pub hierarchy: MemoryReservation,
     pub row_type_array_name: MemoryReservation,
     pub row_security: MemoryReservation,
+    pub storage_options: MemoryReservation,
 }
 
 impl ParsedTableConstraints {
@@ -40,6 +41,7 @@ impl ParsedTableConstraints {
                 hierarchy: memory.empty_reservation(),
                 row_type_array_name: memory.empty_reservation(),
                 row_security: memory.empty_reservation(),
+                storage_options: memory.empty_reservation(),
             },
         })
     }
@@ -55,6 +57,7 @@ impl ParsedTableConstraints {
         memory.absorb(self.memory.hierarchy);
         memory.absorb(self.memory.row_type_array_name);
         memory.absorb(self.memory.row_security);
+        memory.absorb(self.memory.storage_options);
         Ok(control.finish(self.value, Some(memory))?)
     }
 }

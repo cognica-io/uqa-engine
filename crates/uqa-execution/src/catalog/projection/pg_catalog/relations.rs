@@ -161,6 +161,17 @@ pub fn table_rowtype_oid_from(
     Ok(i64::from(table_state.catalog_oids.reltype()))
 }
 
+pub(in crate::catalog::projection) fn table_reloptions(
+    row: &mut ResultRow,
+    options: impl Iterator<Item = String>,
+) {
+    let values = options.map(str_value).collect();
+    row.insert(
+        "reloptions".into(),
+        catalog_array(values, "pg_class.reloptions").unwrap_or(Value::Null),
+    );
+}
+
 pub fn pg_class_row(
     catalog: &CatalogReadView,
     schema: &str,
@@ -222,13 +233,11 @@ pub fn pg_class_row_with_lifecycle(
     );
     row.insert("relispopulated".into(), bool_value(populated));
     if !options.is_empty() {
-        let values = options
-            .iter()
-            .map(|(name, value)| str_value(format!("{name}={value}")))
-            .collect();
-        row.insert(
-            "reloptions".into(),
-            catalog_array(values, "pg_class.reloptions").unwrap_or(Value::Null),
+        table_reloptions(
+            &mut row,
+            options
+                .iter()
+                .map(|(name, value)| format!("{name}={value}")),
         );
     }
     row

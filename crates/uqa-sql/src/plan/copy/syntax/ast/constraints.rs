@@ -58,6 +58,7 @@ syntax_struct!(observe crate::ast::ColumnDef {
     object_id,
     attribute_number,
     missing_value,
+    statistics_target,
     primary_key,
     not_null,
     not_null_explicit,
@@ -89,6 +90,7 @@ syntax_struct!(observe crate::ast::RelationPlacement {
 });
 syntax_struct!(observe crate::ast::CreateTable {
     name,
+    storage_options,
     placement,
     qualifier,
     columns,

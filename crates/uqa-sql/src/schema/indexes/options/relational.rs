@@ -8,7 +8,7 @@
 
 use crate::SQLError;
 
-mod values;
+use crate::schema::relation_options::{self, invalid};
 
 const FILL_FACTOR: &str = "fillfactor";
 const MINIMUM_FILL: i32 = 10;
@@ -36,7 +36,7 @@ impl BTreeFillFactor {
         let Some(value) = options.get(FILL_FACTOR) else {
             return Ok(Self::default());
         };
-        let percent = values::integer(value)
+        let percent = relation_options::integer_value(value)
             .filter(|value| (MINIMUM_FILL..=MAXIMUM_FILL).contains(value))
             .and_then(|value| u8::try_from(value).ok())
             .ok_or_else(|| SQLError::Internal("invalid stored B-tree fill factor".into()))?;
@@ -61,45 +61,17 @@ pub(super) fn validate(options: &[(String, String)], gin: bool) -> Result<(), SQ
             name.as_str()
         };
         if !seen.insert(identity) {
-            return Err(invalid(format!(
-                "parameter \"{name}\" specified more than once"
-            )));
+            return Err(relation_options::duplicate(name));
         }
         match kind {
             Kind::Boolean => {
-                if !values::boolean(value) {
-                    return Err(invalid(format!(
-                        "invalid value for boolean option \"{name}\": {value}"
-                    )));
-                }
+                relation_options::boolean(name, value)?;
             }
             Kind::Integer(min, max) => {
-                let parsed = values::integer(value).ok_or_else(|| {
-                    invalid(format!(
-                        "invalid value for integer option \"{name}\": {value}"
-                    ))
-                })?;
-                if !(min..=max).contains(&parsed) {
-                    return Err(bounds(
-                        name,
-                        value,
-                        format!("Valid values are between \"{min}\" and \"{max}\"."),
-                    ));
-                }
+                relation_options::integer(name, value, min, max)?;
             }
             Kind::Real => {
-                let parsed = values::real(value).ok_or_else(|| {
-                    invalid(format!(
-                        "invalid value for floating point option \"{name}\": {value}"
-                    ))
-                })?;
-                if !(0.0..=1e10).contains(&parsed) {
-                    return Err(bounds(
-                        name,
-                        value,
-                        "Valid values are between \"0.000000\" and \"10000000000.000000\".".into(),
-                    ));
-                }
+                relation_options::real(name, value, 0.0, 1e10)?;
             }
             Kind::Analyzer => {}
         }
@@ -112,22 +84,6 @@ enum Kind {
     Integer(i32, i32),
     Real,
     Analyzer,
-}
-
-fn invalid(message: String) -> SQLError {
-    SQLError::Routine {
-        sqlstate: "22023".into(),
-        message,
-    }
-}
-
-fn bounds(name: &str, value: &str, detail: String) -> SQLError {
-    SQLError::Diagnostic {
-        sqlstate: "22023".into(),
-        message: format!("value {value} out of bounds for option \"{name}\""),
-        detail: Some(detail),
-        hint: None,
-    }
 }
 
 #[cfg(test)]

@@ -13,13 +13,39 @@ mod image;
 mod stored;
 pub use image::StatisticsMaintenanceImageReader;
 
-const MAX_DIRTY_AGE_MS: u64 = 60_000;
-/// What a session may keep to itself of a small table, whose analysis threshold is fifty changes.
-const MIN_KEPT_CHANGES: u64 = 16;
+/// Resolved maintenance settings for one table. The snapshot owns the
+/// settings and the durable counters continue to advance while disabled.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AnalyzePolicy {
+    pub enabled: bool,
+    pub threshold: Option<i32>,
+    pub scale_factor: Option<f64>,
+}
 
-/// The changes that make an analysis due: the analyze threshold of 50 rows and the scale factor of a tenth of the analyzed rows that `PostgreSQL` uses.
-const fn change_threshold(analyzed_rows: u64) -> u64 {
-    50 + analyzed_rows / 10
+impl Default for AnalyzePolicy {
+    fn default() -> Self {
+        Self {
+            enabled: uqa_core::catalog_statistics::AUTOMATIC_ANALYZE_ENABLED,
+            threshold: None,
+            scale_factor: None,
+        }
+    }
+}
+
+impl AnalyzePolicy {
+    fn change_threshold(self, rows: u64) -> u64 {
+        // An empty sample has no distribution to reuse on the first insert.
+        if rows == 0 && self.threshold.is_none() {
+            return 0;
+        }
+        let base = self
+            .threshold
+            .unwrap_or(uqa_core::catalog_statistics::ANALYZE_THRESHOLD);
+        let scale = self
+            .scale_factor
+            .unwrap_or(uqa_core::catalog_statistics::ANALYZE_SCALE_FACTOR);
+        (f64::from(base) + scale * rows as f64) as u64
+    }
 }
 
 #[cfg(test)]
@@ -49,6 +75,9 @@ pub struct StatisticsMaintenance {
     /// Logical pages in the same heap sample as the tuple estimate.
     #[serde(skip_serializing_if = "Option::is_none")]
     relation_pages: Option<u32>,
+    /// Cumulative changes included in the published sample. Adding the pending
+    /// count gives the same total before and after a collection.
+    covered_changes: u64,
 }
 
 impl StatisticsMaintenance {
@@ -69,6 +98,7 @@ impl StatisticsMaintenance {
                 analysis_generation: self.analysis_generation,
                 relation_rows: self.relation_rows,
                 relation_pages: self.relation_pages,
+                covered_changes: self.covered_changes,
             },
             control.empty_reservation(),
         )
@@ -137,51 +167,47 @@ impl StatisticsMaintenance {
     }
 
     pub fn invalidates_existing_statistics(&self) -> bool {
-        // Initial imported statistics predate this maintenance protocol.
-        // A new write adopts that baseline before marking it stale.
-        self.dirty() && self.analyzed_rows.is_some()
+        // A heap or descriptor rewrite can retire an estimate without modifying a row. Older samples with no generation still use their modification count.
+        self.analyzed_rows.is_some()
+            && (self.dirty()
+                || self
+                    .analysis_generation
+                    .is_some_and(|sample| sample != self.generation))
     }
 
-    pub fn due(&self, missing: bool, now: u64, statistics_format: u32) -> bool {
-        self.statistics_format != statistics_format
-            || missing
-            || (self.dirty()
-                && (self.analyzed_rows == Some(0)
-                    || self.changes >= change_threshold(self.analyzed_rows.unwrap_or(0))
-                    || now.saturating_sub(self.dirty_since_ms) >= MAX_DIRTY_AGE_MS))
+    /// Whether statistics need collection at the given observation time.
+    /// A pending change has no time-based expiry. The clock remains part of
+    /// the public scheduling API and the record retains the first change time.
+    pub fn due(&self, missing: bool, _now: u64, statistics_format: u32) -> bool {
+        self.due_with(AnalyzePolicy::default(), missing, statistics_format)
     }
 
-    /// Earliest clock value that can make this unchanged state due. A clean
-    /// state has no deadline; missing, obsolete or already due statistics must
-    /// be revisited now. New committed changes still invalidate this decision.
+    pub fn due_with(&self, policy: AnalyzePolicy, missing: bool, statistics_format: u32) -> bool {
+        policy.enabled
+            && (self.statistics_format != statistics_format
+                || missing
+                || self.changes > policy.change_threshold(self.analyzed_rows.unwrap_or_default()))
+    }
+
+    /// The next opportunity is either immediate or requires a new publication
+    /// or a committed change. A later poll cannot make a stable record due.
     pub fn next_due_at(&self, missing: bool, now: u64, statistics_format: u32) -> Option<u64> {
-        if self.due(missing, now, statistics_format) {
-            Some(now)
-        } else if self.dirty() {
-            self.dirty_since_ms.checked_add(MAX_DIRTY_AGE_MS)
-        } else {
-            None
-        }
+        self.due(missing, now, statistics_format).then_some(now)
     }
 
-    /// Whether a session may keep `unrecorded` changes of its commits to itself instead of recording them now. A record written by every commit is a write of two records to each of them, and the count decides only when an analysis becomes due, so a session records the changes that decide something: the first one after an analysis, which marks the statistics stale and starts their age, and the ones that make an analysis due. Otherwise it keeps up to a quarter of what makes one due, or sixteen changes of a small table, which bounds what sessions hide from one another and what a session loses when it ends. While an analysis is due already, more changes decide nothing.
-    pub fn defers(&self, unrecorded: u64, now: u64) -> bool {
-        if !self.dirty() {
-            return false;
-        }
-        let Some(analyzed_rows) = self.analyzed_rows else {
-            // Changes without analyzed rows are those of a table without statistics, whose analysis is due whatever it counts.
-            return true;
-        };
-        let threshold = change_threshold(analyzed_rows);
-        if analyzed_rows == 0
-            || self.changes >= threshold
-            || now.saturating_sub(self.dirty_since_ms) >= MAX_DIRTY_AGE_MS
-        {
+    /// A commit must always publish its count. The worker can defer attention
+    /// when an already dirty table stays on the same side of the threshold.
+    pub fn defers(&self, unrecorded: u64, _now: u64) -> bool {
+        self.defers_with(AnalyzePolicy::default(), unrecorded)
+    }
+
+    pub fn defers_with(&self, policy: AnalyzePolicy, unrecorded: u64) -> bool {
+        if !policy.enabled {
             return true;
         }
-        self.changes.saturating_add(unrecorded) < threshold
-            && unrecorded < (threshold / 4).max(MIN_KEPT_CHANGES)
+        let threshold = policy.change_threshold(self.analyzed_rows.unwrap_or_default());
+        self.dirty()
+            && (self.changes > threshold || self.changes.saturating_add(unrecorded) <= threshold)
     }
 
     pub fn analyzed_for(
@@ -206,8 +232,12 @@ impl StatisticsMaintenance {
         statistics_format: u32,
         sampled_at: Option<u64>,
     ) -> StorageBackendResult<()> {
-        self.object_id = Some(object_id);
+        let covered = u64::try_from(self.total_changes()).map_err(|_| {
+            crate::StorageBackendError::Other("statistics change count overflow".into())
+        })?;
         self.advance_generation()?;
+        self.object_id = Some(object_id);
+        self.covered_changes = covered;
         self.analysis_generation = Some(self.generation);
         self.changes = 0;
         self.dirty_since_ms = 0;
@@ -217,15 +247,21 @@ impl StatisticsMaintenance {
         Ok(())
     }
 
-    /// Whether the last analysis sampled every commit up to `through`, so that changes a session kept of commits up to there need no counting.
+    /// Whether the last analysis sampled every commit up to `through`.
     pub fn covers(&self, through: Option<u64>) -> bool {
         matches!((self.analyzed_at, through), (Some(at), Some(through)) if through <= at)
     }
 
-    /// Row changes retain the last statistics publication; another analysis
+    // Generation zero precedes every analysis. A legacy sample can acquire
+    // that marker on invalidation without becoming a new publication.
+    fn publication(&self) -> u64 {
+        self.analysis_generation.unwrap_or_default()
+    }
+
+    /// Row changes retain the last statistics publication. Another analysis
     /// replaces it even when the resulting estimates happen to be identical.
     pub fn same_analysis(&self, other: &Self) -> bool {
-        self.analysis_generation == other.analysis_generation
+        self.publication() == other.publication()
             && self.analyzed_at == other.analyzed_at
             && self.analyzed_rows == other.analyzed_rows
             && self.statistics_format == other.statistics_format
@@ -271,11 +307,14 @@ impl StatisticsMaintenance {
         now: u64,
     ) -> StorageBackendResult<()> {
         self.object_id = Some(object_id);
-        self.advance_generation()?;
         if self.analyzed_rows.is_none() {
             self.analyzed_rows = previous_rows;
         }
-        if !self.dirty() {
+        if self.analyzed_rows.is_some() {
+            self.analysis_generation.get_or_insert_default();
+        }
+        self.advance_generation()?;
+        if count != 0 && !self.dirty() {
             self.dirty_since_ms = now;
         }
         self.changes = self.changes.checked_add(count).ok_or_else(|| {
@@ -292,8 +331,15 @@ impl StatisticsMaintenance {
         crate::key_value::record_json::encode(self, control)
     }
 
-    /// Merge evaluated counter changes. A replacement object or overlapping reset that cannot retain the original baseline remains a conditional canonical replacement.
-    pub(crate) fn merge(
+    fn total_changes(&self) -> u128 {
+        u128::from(self.covered_changes) + u128::from(self.changes)
+    }
+
+    /// Publish the transaction's sample when it analyzed, otherwise retain the
+    /// committed sample. The selected sample covers its own branch's writes up
+    /// to collection. Add every write on the other branch since their common
+    /// snapshot, including writes already covered by a competing collection.
+    pub fn merge(
         before: &Self,
         after: &Self,
         current: &Self,
@@ -309,33 +355,52 @@ impl StatisticsMaintenance {
         {
             return Ok(None);
         }
-        let changes =
-            i128::from(current.changes) + i128::from(after.changes) - i128::from(before.changes);
-        if changes < 0 {
-            return Ok(None);
-        }
-        let changes = u64::try_from(changes)
-            .map_err(|_| VersionError::InvalidEncoding("statistics change count overflow"))?;
         let generation = current
             .generation
             .checked_add(after.generation - before.generation)
             .ok_or(VersionError::InvalidEncoding(
                 "statistics generation space exhausted",
             ))?;
-        let changed_estimate = after.statistics_format != 0
-            && (after.analyzed_rows != before.analyzed_rows
-                || after.statistics_format != before.statistics_format);
-        let population = if (after.relation_rows, after.relation_pages)
-            == (before.relation_rows, before.relation_pages)
-        {
-            current
+        // A worker can collect before a writer commits, then save its
+        // rebased sample in a transaction that already sees the write.
+        // Compare publications, since writes alone advance the record clock.
+        let published = after.publication() != before.publication();
+        let (sample, other) = if published {
+            (after, current)
         } else {
-            after
+            (current, after)
         };
+        let Some(additional) = other.total_changes().checked_sub(before.total_changes()) else {
+            return Ok(None);
+        };
+        let changes = u64::try_from(u128::from(sample.changes) + additional)
+            .map_err(|_| VersionError::InvalidEncoding("statistics change count overflow"))?;
+        let population = if published
+            || (after.relation_rows, after.relation_pages)
+                != (before.relation_rows, before.relation_pages)
+        {
+            after
+        } else {
+            current
+        };
+        // Two independent analyses can have identical estimates and local
+        // generations. Order their publications while retaining later writes.
+        let analysis_generation =
+            if published && current.publication() != before.publication() {
+                let Some(elapsed) = current.generation.checked_sub(before.generation) else {
+                    return Ok(None);
+                };
+                Some(after.publication().checked_add(elapsed).ok_or(
+                    VersionError::InvalidEncoding("statistics generation space exhausted"),
+                )?)
+            } else {
+                sample.analysis_generation.or(after.analysis_generation)
+            };
         Ok(Some(Self {
             object_id: after.object_id,
             generation,
             changes,
+            covered_changes: sample.covered_changes,
             dirty_since_ms: if changes == 0 {
                 0
             } else {
@@ -345,29 +410,12 @@ impl StatisticsMaintenance {
                     .min()
                     .unwrap_or(0)
             },
-            analyzed_rows: if changed_estimate {
-                after.analyzed_rows
-            } else {
-                current.analyzed_rows.or(after.analyzed_rows)
-            },
-            statistics_format: if changed_estimate {
-                after.statistics_format
-            } else {
-                current.statistics_format
-            },
+            analyzed_rows: sample.analyzed_rows.or(after.analyzed_rows),
+            statistics_format: sample.statistics_format,
             relation_rows: population.relation_rows,
             relation_pages: population.relation_pages,
-            // An analysis of the merged transaction is the one whose statistics it publishes.
-            analyzed_at: if after.analyzed_at == before.analyzed_at {
-                current.analyzed_at
-            } else {
-                after.analyzed_at
-            },
-            analysis_generation: if after.analysis_generation == before.analysis_generation {
-                current.analysis_generation
-            } else {
-                after.analysis_generation
-            },
+            analyzed_at: sample.analyzed_at,
+            analysis_generation,
         }))
     }
 }
