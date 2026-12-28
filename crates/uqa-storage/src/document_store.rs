@@ -36,7 +36,7 @@ mod tuple_location;
 pub use tuple_location::TupleLocationCursor;
 pub use uqa_core::TupleLocation;
 mod tuple_migration;
-pub use tuple_migration::{TupleLocationMigration, TupleMigrationRead};
+pub use tuple_migration::{TupleLocationMigration, TupleMigrationRead, TupleMigrationRow};
 mod retained;
 pub use retained::{RetainedDocumentFields, RetainedStoredDocument};
 mod retained_store;
@@ -449,20 +449,8 @@ pub trait DocumentStore: Send + Sync {
         read: TupleMigrationRead,
         cursor: Option<&mut TupleLocationCursor>,
         control: &StorageReadControl,
-    ) -> StorageBackendResult<Option<DocumentMetadata>> {
-        let Some(row) = read.row(self, id, control)? else {
-            return Ok(None);
-        };
-        let mut metadata = row.metadata();
-        if let Some(cursor) = cursor.filter(|_| metadata.tuple_location().is_none()) {
-            let (document, _memory) = row.into_budgeted(control)?.into_parts();
-            metadata = cursor.restore_metadata(metadata)?;
-            self.put_stored(
-                id,
-                StoredDocument::with_metadata(document.into_fields(), metadata),
-            )?;
-        }
-        Ok(Some(metadata))
+    ) -> StorageBackendResult<Option<TupleMigrationRow>> {
+        read.migrate_owned(self, id, cursor, control)
     }
 
     fn contains_doc_id(&self, doc_id: DocId) -> StorageBackendResult<bool> {

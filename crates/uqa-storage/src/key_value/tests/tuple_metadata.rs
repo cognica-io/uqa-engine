@@ -185,3 +185,95 @@ fn key_value_document_migration_rolls_back_every_record_on_invalid_metadata() {
         .is_none());
     assert!(!store.in_transaction());
 }
+
+#[test]
+fn location_migration_reuses_v2_bodies_and_preserves_positioned_records() {
+    use crate::document_store::{TupleLocation, TupleLocationMigration, TupleMigrationRead};
+    use crate::read_control::StorageReadControl;
+    use crate::StorageBackendError;
+
+    for read in [
+        TupleMigrationRead::Controlled,
+        TupleMigrationRead::Serialized,
+    ] {
+        let store = store();
+        let mut docs = KeyValueDocumentStore::new(Arc::clone(&store), "articles");
+        let first = document_key("articles", 1).unwrap();
+        let second = document_key("articles", 2).unwrap();
+        let header = DocumentMetadata::with_tuple_xmin(42).with_tuple_command_id(7);
+        let located = header
+            .with_tuple_location(TupleLocation::new(3, 9).unwrap())
+            .with_index_root_offset(4)
+            .unwrap();
+        let fields = BTreeMap::from([("title".into(), Value::Str("abcd".repeat(8192)))]);
+        docs.put_stored(1, StoredDocument::with_metadata(fields.clone(), header))
+            .unwrap();
+        docs.put_stored(2, StoredDocument::with_metadata(BTreeMap::new(), located))
+            .unwrap();
+        let mut original = store.get(&first).unwrap().unwrap();
+        // Whitespace distinguishes byte preservation from a round trip through the field codec.
+        original.extend_from_slice(b"  ");
+        store.put(&first, &original).unwrap();
+        let body = original.strip_prefix(DOCUMENT_VALUE_V2_PREFIX).unwrap();
+        let unchanged = store.get(&second).unwrap().unwrap();
+
+        let small = StorageReadControl::with_limit(4096);
+        let control = StorageReadControl::with_limit(128 << 10);
+        let next = TupleLocation::new(3, 10).unwrap();
+        for rollback in [true, false] {
+            store.begin_transaction().unwrap();
+            let mut migration = TupleLocationMigration::new([5; 16], read, &small);
+            // Inspecting the unplaced header fits even when its replacement does not.
+            let unplaced = docs
+                .migrate_tuple_location(1, read, None, &small)
+                .unwrap()
+                .unwrap();
+            assert_eq!(unplaced.location, None);
+            let failure = loop {
+                match migration.advance(&mut docs, &small) {
+                    Ok(false) => continue,
+                    Ok(true) => panic!("the replacement exceeded the migration allowance"),
+                    Err(error) => break error,
+                }
+            };
+            assert!(matches!(failure, StorageBackendError::Memory(_)));
+            assert_eq!(store.get(&first).unwrap().unwrap(), original);
+            while !migration.advance(&mut docs, &control).unwrap() {}
+            assert_eq!(migration.completed_maximum(), Some(next));
+            assert!(store.get(&first).unwrap().unwrap().ends_with(body));
+            assert_eq!(store.get(&second).unwrap().unwrap(), unchanged);
+            let row = docs.get_stored(1).unwrap().unwrap();
+            assert_eq!(row.metadata(), header.with_tuple_location(next));
+            assert_eq!(row.fields(), &fields);
+            if rollback {
+                store.rollback_transaction().unwrap();
+                assert_eq!(store.get(&first).unwrap().unwrap(), original);
+            } else {
+                store.commit_transaction().unwrap();
+                assert_eq!(docs.get_metadata(2).unwrap(), Some(located));
+            }
+        }
+    }
+}
+
+#[test]
+fn location_migration_keeps_legacy_metadata_conversion() {
+    use crate::document_store::{TupleLocationMigration, TupleMigrationRead};
+    use crate::read_control::StorageReadControl;
+
+    let store = store();
+    let mut docs = KeyValueDocumentStore::new(Arc::clone(&store), "articles");
+    let mut bytes = DOCUMENT_VALUE_V1_PREFIX.to_vec();
+    bytes.extend(encode_value(&BTreeMap::from([("\0uqa.system.xmin", Value::Int(23))])).unwrap());
+    store
+        .put(&document_key("articles", 1).unwrap(), &bytes)
+        .unwrap();
+    let control = StorageReadControl::with_limit(64 << 10);
+    let mut migration =
+        TupleLocationMigration::new([9; 16], TupleMigrationRead::Controlled, &control);
+    while !migration.advance(&mut docs, &control).unwrap() {}
+    let row = docs.get_stored(1).unwrap().unwrap();
+    assert_eq!(row.metadata().tuple_xmin(), Some(23));
+    assert!(row.metadata().tuple_location().is_some());
+    assert!(row.fields().is_empty());
+}

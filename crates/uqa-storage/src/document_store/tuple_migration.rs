@@ -7,8 +7,8 @@
 //! Upgrade row versions in one pinned store. Each step reads one identity page or visits one row.
 
 use super::{
-    DocumentStore, RetainedDocumentFields, RetainedStoredDocument, TupleLocation,
-    TupleLocationCursor,
+    DocumentMetadata, DocumentStore, RetainedDocumentFields, RetainedStoredDocument,
+    StoredDocument, TupleLocation, TupleLocationCursor,
 };
 use crate::{read_control::StorageReadControl, StorageBackendError, StorageBackendResult};
 use uqa_core::{memory::BudgetedVec, DocId};
@@ -29,8 +29,43 @@ pub enum TupleMigrationRead {
     Serialized,
 }
 
+/// A present row can predate physical addresses. Its position can be read independently of all other version fields.
+pub struct TupleMigrationRow {
+    pub location: Option<TupleLocation>,
+}
+
+impl From<DocumentMetadata> for TupleMigrationRow {
+    fn from(metadata: DocumentMetadata) -> Self {
+        Self {
+            location: metadata.tuple_location(),
+        }
+    }
+}
+
 impl TupleMigrationRead {
-    pub(super) fn row(
+    pub(crate) fn migrate_owned(
+        self,
+        store: &mut (impl DocumentStore + ?Sized),
+        id: DocId,
+        cursor: Option<&mut TupleLocationCursor>,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<TupleMigrationRow>> {
+        let Some(row) = self.row(store, id, control)? else {
+            return Ok(None);
+        };
+        let mut metadata = row.metadata();
+        if let Some(cursor) = cursor.filter(|_| metadata.tuple_location().is_none()) {
+            let (document, _memory) = row.into_budgeted(control)?.into_parts();
+            metadata = cursor.restore_metadata(metadata)?;
+            store.put_stored(
+                id,
+                StoredDocument::with_metadata(document.into_fields(), metadata),
+            )?;
+        }
+        Ok(Some(metadata.into()))
+    }
+
+    fn row(
         self,
         store: &(impl DocumentStore + ?Sized),
         id: DocId,
@@ -127,7 +162,7 @@ impl TupleLocationMigration {
                 Pass::Inspect { maximum, missing } => match store
                     .migrate_tuple_location(id, self.read, None, control)?
                     .ok_or_else(absent)?
-                    .tuple_location()
+                    .location
                 {
                     Some(location) => *maximum = (*maximum).max(Some(location)),
                     None => *missing = true,
