@@ -11,7 +11,7 @@ use uqa_execution::{
     catalog::{projection::expression_statistic, statistics::analyze::ExtendedAnalysis},
     maintenance::analyze::{extended::ObservationSource, sample::AnalyzeSample},
 };
-use uqa_planner::cardinality::analyze::{build_sample, StatisticsInput};
+use uqa_planner::cardinality::analyze::{build_sample_with_defaults, StatisticsInput};
 
 pub(super) struct AnalyzePopulation<'a> {
     pub(super) table: &'a str,
@@ -32,6 +32,7 @@ impl AnalyzePopulation<'_> {
         let Some(analysis) = self.extended.filter(|_| population > 0) else {
             return Ok(());
         };
+        let default_target = engine.default_statistics_target()?;
         let control = command.reads.production_control();
         let expressions = engine
             .constraint_execution_context()
@@ -61,7 +62,16 @@ impl AnalyzePopulation<'_> {
                             values: &key.values,
                         })
                         .collect::<Vec<_>>();
-                    build_sample(
+                    let column_target = observed
+                        .iter()
+                        .filter(|key| key.attribute > 0)
+                        .map(|key| {
+                            key.statistics_target
+                                .map_or(default_target, |n| usize::from(n.get()))
+                        })
+                        .max()
+                        .unwrap_or(default_target);
+                    build_sample_with_defaults(
                         object,
                         &inputs,
                         population,
@@ -69,6 +79,7 @@ impl AnalyzePopulation<'_> {
                             .values
                             .map(|values| values as &dyn uqa_sql::expr::SQLValueCatalog),
                         control,
+                        column_target,
                         |ty, collation, stats| {
                             let column =
                                 Engine::project_column_statistics("", &stats.distribution, false);

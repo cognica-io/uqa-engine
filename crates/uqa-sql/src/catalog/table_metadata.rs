@@ -28,6 +28,7 @@ mod tests;
 /// Metadata with exclusively owned, non-executable payloads. SQL seals this set so shared execution sources cannot enter an immutable generation without their own capture boundary.
 pub trait TableMetadataValue: footprint::Payload + Clone + Send + Sync + 'static {}
 impl TableMetadataValue for crate::catalog::security::BoundTableSecurity {}
+impl TableMetadataValue for crate::schema::relation_options::TableOptions {}
 impl TableMetadataValue for String {}
 impl TableMetadataValue for Vec<String> {}
 impl TableMetadataValue for Option<String> {}
@@ -37,6 +38,7 @@ impl TableMetadataValue for Vec<crate::catalog::relation_attributes::DroppedAttr
 
 /// Stored metadata fields own every payload through one exact decoder reservation; they cannot contain independently admitted catalog nodes.
 pub(crate) trait DecodedTableMetadataValue: TableMetadataValue {}
+impl DecodedTableMetadataValue for crate::schema::relation_options::TableOptions {}
 impl DecodedTableMetadataValue for Vec<String> {}
 impl DecodedTableMetadataValue for Option<String> {}
 impl DecodedTableMetadataValue for Vec<crate::ast::ForeignKey> {}

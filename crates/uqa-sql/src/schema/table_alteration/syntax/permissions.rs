@@ -72,6 +72,16 @@ fn command_targets(action: &AlterTableAction) -> Option<(&'static str, &'static 
                 Kind::ForeignTable,
             ],
         ),
+        Action::AlterStorageOptions { reset, .. } => (
+            if reset.is_empty() { "SET" } else { "RESET" },
+            &[
+                Kind::Table,
+                Kind::PartitionedTable,
+                Kind::View,
+                Kind::MaterializedView,
+                Kind::Index,
+            ],
+        ),
         Action::AlterColumnType { .. } => ("ALTER COLUMN ... SET DATA TYPE", WITH_COMPOSITE),
         Action::AddKeyConstraint { .. }
         | Action::AddCheckConstraint { .. }

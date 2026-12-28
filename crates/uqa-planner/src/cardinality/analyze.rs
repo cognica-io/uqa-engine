@@ -21,7 +21,7 @@ pub mod multivariate;
 mod statistics;
 use crate::scratch::Buffer;
 use distribution::{Distribution, ResidualHistogram};
-pub use statistics::{build_sample, StatisticsInput};
+pub use statistics::{build_sample, build_sample_with_defaults, StatisticsInput};
 
 #[cfg(test)]
 mod tests;

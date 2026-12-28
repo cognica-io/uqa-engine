@@ -869,3 +869,37 @@ fn assert_analysis_counters(writer: &Engine, manual: i64, automatic: i64) {
     assert_eq!(current["recorded"], Value::Bool(automatic != 0));
     assert_eq!(current["elapsed"], Value::Bool(automatic != 0));
 }
+
+#[rstest::rstest]
+fn automatic_analysis_uses_the_committed_relation_options(#[values(0, 1, 2)] provider: usize) {
+    let (_directory, db, worker) = sessions_for(provider);
+    db.sql(
+        "CREATE TABLE article(id int) WITH (autovacuum_enabled=false,
+            autovacuum_analyze_threshold=3, autovacuum_analyze_scale_factor=0.25);
+            INSERT INTO article SELECT i FROM generate_series(1,4) AS g(i)",
+        &[],
+    )
+    .unwrap();
+    let analyze = || worker.run_automatic_analyze("public.article").unwrap();
+    assert!(!analyze());
+    db.sql("ANALYZE article; UPDATE article SET id=id+1", &[])
+        .unwrap();
+    assert_eq!(committed_changes(&db, "public.article"), Some(4));
+    assert!(!analyze());
+    db.sql("BEGIN;ALTER TABLE article SET (autovacuum_enabled=true,autovacuum_analyze_threshold=0);ROLLBACK;
+            ALTER TABLE article ALTER COLUMN id SET STATISTICS 7;
+            ALTER TABLE article RESET (autovacuum_enabled)",&[]).unwrap();
+    assert!(!analyze());
+    db.sql("INSERT INTO article VALUES(7)", &[]).unwrap();
+    assert!(analyze());
+    assert!(!analyze());
+    db.sql("ALTER TABLE article SET (autovacuum_enabled=off,autovacuum_analyze_threshold=0,autovacuum_analyze_scale_factor=0.0);
+            INSERT INTO article VALUES(8)",&[]).unwrap();
+    assert!(!analyze());
+    db.sql("ALTER TABLE article SET(autovacuum_enabled=yes)", &[])
+        .unwrap();
+    assert!(analyze());
+    db.sql("ALTER TABLE article RESET(autovacuum_enabled,autovacuum_analyze_threshold,autovacuum_analyze_scale_factor);
+            UPDATE article SET id=id+1",&[]).unwrap();
+    assert!(!analyze());
+}

@@ -90,6 +90,7 @@ syntax_struct!(observe crate::ast::RelationPlacement {
 });
 syntax_struct!(observe crate::ast::CreateTable {
     name,
+    storage_options,
     placement,
     qualifier,
     columns,

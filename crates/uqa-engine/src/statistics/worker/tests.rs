@@ -159,23 +159,21 @@ fn idle_changes_wait_for_peer_commits_to_cross_the_analyze_threshold(
     let peer = engine.new_session().unwrap();
     peer.drive_statistics_manually();
     let mut cache = cache::MaintenanceCache::default();
-    let now = now_ms();
-    refresh_due_tables_at(&engine, &mut cache, now).unwrap();
+    refresh_due_tables(&engine, &mut cache).unwrap();
     assert_eq!(cache.full_passes, 1);
-    for offset in 1..=4 {
-        refresh_due_tables_at(&engine, &mut cache, now + offset).unwrap();
+    for _ in 1..=4 {
+        refresh_due_tables(&engine, &mut cache).unwrap();
     }
     assert_eq!(cache.full_passes, 1, "idle polls must not enumerate tables");
 
     peer.sql("INSERT INTO items VALUES (2)", &[]).unwrap();
     let completed = engine.automatic_statistics_status().completed;
-    // A retained first-change timestamp can be arbitrarily old after reopen.
-    refresh_due_tables_at(&engine, &mut cache, u64::MAX).unwrap();
+    refresh_due_tables(&engine, &mut cache).unwrap();
     assert_eq!(
         cache.full_passes, 2,
         "a peer commit invalidates the completed pass"
     );
-    refresh_due_tables_at(&engine, &mut cache, u64::MAX).unwrap();
+    refresh_due_tables(&engine, &mut cache).unwrap();
     assert_eq!(cache.full_passes, 2);
     assert_eq!(engine.automatic_statistics_status().completed, completed);
 
@@ -186,7 +184,7 @@ fn idle_changes_wait_for_peer_commits_to_cross_the_analyze_threshold(
         &[],
     )
     .unwrap();
-    refresh_due_tables_at(&engine, &mut cache, u64::MAX).unwrap();
+    refresh_due_tables(&engine, &mut cache).unwrap();
     assert_eq!(engine.automatic_statistics_status().completed, completed);
     peer.sql("INSERT INTO items VALUES (52)", &[]).unwrap();
     refresh_due_tables(&engine, &mut cache).unwrap();
@@ -196,7 +194,7 @@ fn idle_changes_wait_for_peer_commits_to_cross_the_analyze_threshold(
     );
     refresh_due_tables(&engine, &mut cache).unwrap();
     let settled = cache.full_passes;
-    refresh_due_tables_at(&engine, &mut cache, u64::MAX).unwrap();
+    refresh_due_tables(&engine, &mut cache).unwrap();
     assert_eq!(cache.full_passes, settled);
 
     peer.sql("CREATE TABLE events (id INTEGER)", &[]).unwrap();
@@ -234,17 +232,16 @@ fn rolled_back_heap_changes_preserve_the_completed_statistics_pass(
     let peer = engine.new_session().unwrap();
     peer.drive_statistics_manually();
     let mut cache = cache::MaintenanceCache::default();
-    let now = now_ms();
-    refresh_due_tables_at(&engine, &mut cache, now).unwrap();
+    refresh_due_tables(&engine, &mut cache).unwrap();
     let backend = engine.storage.backend.as_ref().unwrap();
     let before = backend.change_version().unwrap().unwrap();
     peer.sql("BEGIN; UPDATE items SET id = 2; ROLLBACK", &[])
         .unwrap();
     assert!(backend.change_version().unwrap().unwrap() > before);
-    refresh_due_tables_at(&engine, &mut cache, now).unwrap();
+    refresh_due_tables(&engine, &mut cache).unwrap();
     assert_eq!(cache.full_passes, 1);
     peer.sql("INSERT INTO items VALUES (2)", &[]).unwrap();
-    refresh_due_tables_at(&engine, &mut cache, now).unwrap();
+    refresh_due_tables(&engine, &mut cache).unwrap();
     assert_eq!(cache.full_passes, 2);
 }
 

@@ -41,7 +41,7 @@ pub(in crate::session::analyze) fn collect_sample<'source>(
     .map_err(|error| StorageBackendError::backend("automatic ANALYZE values", error))?;
     command.phase(Phase::ComputeStatistics);
     let sample_count = inputs.row_count;
-    let statistics = Engine::compile_analyze_observations(
+    let statistics = engine.compile_analyze_observations(
         &inputs,
         columns,
         attributes,

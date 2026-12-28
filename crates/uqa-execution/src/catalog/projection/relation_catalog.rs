@@ -87,6 +87,12 @@ pub fn build_pg_class(
             true,
             &[],
         );
+        if !table_snapshot.storage_options.is_empty() {
+            super::pg_catalog::table_reloptions(
+                &mut row,
+                table_snapshot.storage_options.entries().iter().cloned(),
+            );
+        }
         row.insert(
             "relrowsecurity".into(),
             bool_value(table_snapshot.row_security.enabled),

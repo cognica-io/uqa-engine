@@ -798,3 +798,86 @@ fn disabled_columns_keep_prior_distributions_during_automatic_analysis() {
     assert_eq!(fresh["b"].histogram.len(), 4);
     assert!(!fresh.contains_key("raw"));
 }
+
+#[test]
+fn analyze_reloptions_reject_invalid_changes_atomically() {
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::tests::providers::Provider::Memory.open(directory.path());
+    db.sql(
+        "CREATE TABLE events(id integer) WITH (autovacuum_enabled=false);
+            CREATE TABLE split_events(id integer) PARTITION BY RANGE(id)",
+        &[],
+    )
+    .unwrap();
+    for (sql,expected) in [
+       ("ALTER TABLE events SET (autovacuum_enabled=true, autovacuum_analyze_threshold=-1)","22023"),
+       ("ALTER TABLE events SET (autovacuum_analyze_threshold=2147483648)","22023"),
+       ("ALTER TABLE events SET (autovacuum_enabled='bogus')","22023"),
+       ("ALTER TABLE events SET (autovacuum_analyze_scale_factor=100.1)","22023"),
+       ("ALTER TABLE events SET (autovacuum_analyze_threshold=1,autovacuum_analyze_threshold=2)","22023"),
+       ("ALTER TABLE events RESET(autovacuum_enabled=false)","42601"),
+       ("ALTER TABLE split_events SET(autovacuum_enabled=false)","42809"),
+    ]{
+        let err=db.sql(sql,&[]).unwrap_err();
+        assert_eq!(err.sqlstate(),Some(expected),"{sql}");
+    }
+    let opts = || {
+        db.sql(
+            "SELECT reloptions::text AS opts FROM pg_class WHERE oid='events'::regclass",
+            &[],
+        )
+        .unwrap()
+        .rows[0]["opts"]
+            .clone()
+    };
+    assert_eq!(opts(), Value::Str("{autovacuum_enabled=false}".into()));
+    db.sql("ALTER TABLE events RESET(unavailable); ALTER TABLE events RESET(autovacuum_enabled,autovacuum_enabled)",&[]).unwrap();
+    assert_eq!(opts(), Value::Null);
+}
+
+#[test]
+fn analyze_uses_the_session_target_except_on_overridden_columns() {
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::tests::providers::Provider::Memory.open(directory.path());
+    for sql in [
+        "SET autovacuum=off",
+        "RESET autovacuum",
+        "SET autovacuum_analyze_threshold=1",
+        "SET autovacuum_analyze_scale_factor=0.25",
+    ] {
+        let error = db.sql(sql, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("55P02"), "{sql}");
+    }
+    for sql in [
+        "SET default_statistics_target=0",
+        "SET default_statistics_target=10001",
+    ] {
+        let error = db.sql(sql, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("22023"), "{sql}");
+    }
+    db.sql(
+        "SET default_statistics_target=3;
+            CREATE TABLE sample(key integer,other integer);
+            ALTER TABLE sample ALTER COLUMN key SET STATISTICS 7;
+            INSERT INTO sample SELECT i,i FROM generate_series(1,100) g(i);
+            ANALYZE sample",
+        &[],
+    )
+    .unwrap();
+    let distribution = || {
+        let stats = db.column_stats("sample").unwrap();
+        [stats["key"].histogram.len(), stats["other"].histogram.len()]
+    };
+    assert_eq!(distribution(), [8, 4]);
+    db.sql(
+        "BEGIN; SET LOCAL default_statistics_target=5; ANALYZE sample",
+        &[],
+    )
+    .unwrap();
+    assert_eq!(distribution(), [8, 6]);
+    db.sql("COMMIT; ANALYZE sample", &[]).unwrap();
+    assert_eq!(distribution(), [8, 4]);
+    db.sql("RESET default_statistics_target;ANALYZE sample", &[])
+        .unwrap();
+    assert_eq!(distribution(), [8, 100]);
+}

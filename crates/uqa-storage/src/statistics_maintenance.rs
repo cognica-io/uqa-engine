@@ -13,14 +13,38 @@ mod image;
 mod stored;
 pub use image::StatisticsMaintenanceImageReader;
 
-/// A nonempty sample remains current until committed changes exceed the
-/// `PostgreSQL` analyze threshold. An empty sample has no distribution to reuse
-/// after the first insert.
-const fn change_threshold(analyzed_rows: u64) -> u64 {
-    if analyzed_rows == 0 {
-        0
-    } else {
-        50 + analyzed_rows / 10
+/// Resolved maintenance settings for one table. The snapshot owns the
+/// settings and the durable counters continue to advance while disabled.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AnalyzePolicy {
+    pub enabled: bool,
+    pub threshold: Option<i32>,
+    pub scale_factor: Option<f64>,
+}
+
+impl Default for AnalyzePolicy {
+    fn default() -> Self {
+        Self {
+            enabled: uqa_core::catalog_statistics::AUTOMATIC_ANALYZE_ENABLED,
+            threshold: None,
+            scale_factor: None,
+        }
+    }
+}
+
+impl AnalyzePolicy {
+    fn change_threshold(self, rows: u64) -> u64 {
+        // An empty sample has no distribution to reuse on the first insert.
+        if rows == 0 && self.threshold.is_none() {
+            return 0;
+        }
+        let base = self
+            .threshold
+            .unwrap_or(uqa_core::catalog_statistics::ANALYZE_THRESHOLD);
+        let scale = self
+            .scale_factor
+            .unwrap_or(uqa_core::catalog_statistics::ANALYZE_SCALE_FACTOR);
+        (f64::from(base) + scale * rows as f64) as u64
     }
 }
 
@@ -151,9 +175,14 @@ impl StatisticsMaintenance {
     /// A pending change has no time-based expiry. The clock remains part of
     /// the public scheduling API and the record retains the first change time.
     pub fn due(&self, missing: bool, _now: u64, statistics_format: u32) -> bool {
-        self.statistics_format != statistics_format
-            || missing
-            || self.changes > change_threshold(self.analyzed_rows.unwrap_or_default())
+        self.due_with(AnalyzePolicy::default(), missing, statistics_format)
+    }
+
+    pub fn due_with(&self, policy: AnalyzePolicy, missing: bool, statistics_format: u32) -> bool {
+        policy.enabled
+            && (self.statistics_format != statistics_format
+                || missing
+                || self.changes > policy.change_threshold(self.analyzed_rows.unwrap_or_default()))
     }
 
     /// The next opportunity is either immediate or requires a new publication
@@ -164,11 +193,17 @@ impl StatisticsMaintenance {
 
     /// A commit must always publish its count. The worker can defer attention
     /// when an already dirty table stays on the same side of the threshold.
-    pub fn defers(&self, unrecorded: u64, now: u64) -> bool {
+    pub fn defers(&self, unrecorded: u64, _now: u64) -> bool {
+        self.defers_with(AnalyzePolicy::default(), unrecorded)
+    }
+
+    pub fn defers_with(&self, policy: AnalyzePolicy, unrecorded: u64) -> bool {
+        if !policy.enabled {
+            return true;
+        }
+        let threshold = policy.change_threshold(self.analyzed_rows.unwrap_or_default());
         self.dirty()
-            && (self.due(false, now, self.statistics_format)
-                || self.changes.saturating_add(unrecorded)
-                    <= change_threshold(self.analyzed_rows.unwrap_or_default()))
+            && (self.changes > threshold || self.changes.saturating_add(unrecorded) <= threshold)
     }
 
     pub fn analyzed_for(

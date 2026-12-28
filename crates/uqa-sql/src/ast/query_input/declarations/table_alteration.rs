@@ -131,6 +131,10 @@ stored_enum!(AlterTableAction {
         name: required,
         if_exists: required,
     },
+    AlterStorageOptions {
+        set: required,
+        reset: required,
+    },
     SetStatistics {
         name: required,
         target: optional,

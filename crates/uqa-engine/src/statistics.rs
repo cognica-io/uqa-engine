@@ -25,6 +25,17 @@ use crate::{Engine, TableState};
 
 pub(crate) use uqa_storage::statistics_maintenance::StatisticsMaintenance as MaintenanceState;
 
+impl TableState {
+    pub(crate) fn analyze_policy(&self) -> uqa_storage::statistics_maintenance::AnalyzePolicy {
+        let options = self.storage_options.read();
+        uqa_storage::statistics_maintenance::AnalyzePolicy {
+            enabled: options.enabled(),
+            threshold: options.threshold(),
+            scale_factor: options.scale_factor(),
+        }
+    }
+}
+
 type SampledDataGenerations = Arc<[(String, Option<u64>)]>;
 
 #[derive(Clone, Default)]
@@ -273,7 +284,8 @@ impl Engine {
                 continue;
             };
             let mut state = MaintenanceState::load_for(catalog, name, object_id)?;
-            schedule |= modified_rows != 0 && !state.defers(modified_rows, now);
+            schedule |=
+                modified_rows != 0 && !state.defers_with(table.analyze_policy(), modified_rows);
             state.record_changes(
                 object_id,
                 modified_rows,

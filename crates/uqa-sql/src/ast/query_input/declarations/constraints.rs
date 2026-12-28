@@ -100,6 +100,7 @@ stored_struct!(CreateTable {
     element_order: defaulted,
     not_null_declarations: defaulted,
     untyped_columns: defaulted,
+    storage_options: defaulted,
 });
 
 stored_enum!(DeclaredCheck {

@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use uqa_storage::{PersistentStorageProvider, StorageBackendResult};
 
-use super::{now_ms, MaintenanceState};
+use super::MaintenanceState;
 use crate::{row_locks::RowLockManager, Engine};
 
 const POLL: Duration = Duration::from_secs(1);
@@ -171,13 +171,6 @@ fn wait_until(
     }
 }
 
-fn refresh_due_tables(
-    engine: &Engine,
-    maintenance: &mut cache::MaintenanceCache,
-) -> StorageBackendResult<()> {
-    refresh_due_tables_at(engine, maintenance, now_ms())
-}
-
 fn catalog_version(engine: &Engine) -> StorageBackendResult<Option<u64>> {
     engine
         .storage
@@ -188,10 +181,9 @@ fn catalog_version(engine: &Engine) -> StorageBackendResult<Option<u64>> {
         .map(Option::flatten)
 }
 
-fn refresh_due_tables_at(
+fn refresh_due_tables(
     engine: &Engine,
     maintenance: &mut cache::MaintenanceCache,
-    now: u64,
 ) -> StorageBackendResult<()> {
     let before = catalog_version(engine)?;
     if maintenance.unchanged(before) {
@@ -245,7 +237,11 @@ fn refresh_due_tables_at(
                 Ok((state, stable))
             })?;
             let missing = state.missing(table.column_stats.read().is_empty());
-            if !state.due(missing, now, crate::statistics::value_size::FORMAT_VERSION) {
+            if !state.due_with(
+                table.analyze_policy(),
+                missing,
+                crate::statistics::value_size::FORMAT_VERSION,
+            ) {
                 return Ok(false);
             }
             pending_analysis = true;

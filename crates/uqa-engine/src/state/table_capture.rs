@@ -59,6 +59,7 @@ impl StorageContext {
         table.row_security = table.row_security.capture_source(registry, control)?;
         table.hierarchy = table.hierarchy.capture_source(registry, control)?;
         table.foreign_keys = table.foreign_keys.capture_source(registry, control)?;
+        table.storage_options = table.storage_options.capture_source(registry, control)?;
         table.key_constraints = table.key_constraints.capture_source(registry, control)?;
         table.fts_fields = table.fts_fields.capture_source(registry, control)?;
         table.row_type_array_name = table

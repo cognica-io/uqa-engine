@@ -425,6 +425,35 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                 index: Some(cmd.name.clone()),
             },
             AlterTableType::AtDropCluster => AlterTableAction::SetClusterIndex { index: None },
+            AlterTableType::AtSetRelOptions | AlterTableType::AtResetRelOptions => {
+                let resetting = cmd.subtype() == AlterTableType::AtResetRelOptions;
+                let mut set = Vec::new();
+                let mut reset = Vec::new();
+                for node in alter_reloption_nodes(cmd)? {
+                    let option = super::relations::option_element(node)?;
+                    if !option.defnamespace.is_empty() {
+                        return Err(SQLError::Unsupported(format!(
+                            "unsupported table storage options namespace {}",
+                            option.defnamespace
+                        )));
+                    }
+                    if resetting {
+                        if option.arg.is_some() {
+                            return Err(SQLError::Routine {
+                                sqlstate: "42601".into(),
+                                message: "RESET must not include values for parameters".into(),
+                            });
+                        }
+                        reset.push(option.defname.clone());
+                    } else {
+                        set.push((
+                            option.defname.clone(),
+                            super::relations::option_value(option)?,
+                        ));
+                    }
+                }
+                AlterTableAction::AlterStorageOptions { set, reset }
+            }
             AlterTableType::AtSetLogged => AlterTableAction::SetPersistence {
                 persistence: RelationPersistence::Permanent,
             },

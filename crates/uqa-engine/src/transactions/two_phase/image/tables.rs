@@ -78,6 +78,10 @@ impl Changes {
                         &table.foreign_keys.generation(),
                     )
                     && CatalogGeneration::ptr_eq(
+                        &old.storage_options,
+                        &table.storage_options.generation(),
+                    )
+                    && CatalogGeneration::ptr_eq(
                         &old.key_constraints,
                         &table.key_constraints.generation(),
                     )

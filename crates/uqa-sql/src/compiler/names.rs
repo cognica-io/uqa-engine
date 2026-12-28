@@ -133,10 +133,15 @@ pub(crate) fn validate_create_table_envelope(
             "{statement}: out-of-line constraint payloads are not supported"
         )));
     }
-    if !stmt.options.is_empty() {
-        return Err(SQLError::Unsupported(format!(
-            "{statement}: table storage options are not supported"
-        )));
+    for node in &stmt.options {
+        let option = super::relations::option_element(node)?;
+        if !option.defnamespace.is_empty() {
+            return Err(SQLError::Unsupported(format!(
+                "{statement}: unsupported table storage options namespace {}",
+                option.defnamespace
+            )));
+        }
+        crate::schema::relation_options::check_table_parameter(&option.defname)?;
     }
     compile_on_commit(stmt.oncommit(), persistence)?;
     Ok(())

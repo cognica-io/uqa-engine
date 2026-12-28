@@ -211,6 +211,9 @@ impl Engine {
             foreign_keys: crate::state::TableMetadataCell::from_generation(
                 metadata.foreign_keys.generation(),
             ),
+            storage_options: crate::state::TableMetadataCell::from_generation(
+                metadata.storage_options.generation(),
+            ),
             key_constraints: crate::state::TableMetadataCell::from_generation(
                 metadata.key_constraints.generation(),
             ),

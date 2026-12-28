@@ -98,6 +98,7 @@ fn assemble(
             checks: metadata.checks,
             row_security: metadata.row_security,
             foreign_keys: metadata.foreign_keys,
+            storage_options: metadata.storage_options,
             key_constraints: metadata.keys,
             hierarchy: metadata.hierarchy,
             persistence,

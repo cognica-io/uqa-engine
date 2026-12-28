@@ -238,6 +238,7 @@ pub(in crate::compiler) fn compile_create_table(
     }
     Ok(CreateTable {
         name,
+        storage_options: crate::compiler::relations::collect_def_elem_options(&stmt.options)?,
         placement: crate::ast::RelationPlacement::from_names(
             &stmt.tablespacename,
             &stmt.access_method,

@@ -117,10 +117,7 @@ impl AnalyzeAttributes {
             .map(|name| {
                 let definition = available.iter().find(|column| &column.name == name);
                 let ty = definition.map(|column| column.ty.clone());
-                let target = definition
-                    .and_then(|column| column.statistics_target)
-                    .and_then(|value| u16::try_from(value).ok())
-                    .and_then(std::num::NonZeroU16::new);
+                let target = definition.and_then(uqa_sql::ast::ColumnDef::analysis_target);
                 (ty, target)
             })
             .unzip();
@@ -579,7 +576,7 @@ impl Engine {
             command.phase(Phase::ComputeStatistics);
         }
         let stats =
-            Self::compile_analyze_observations(&inputs, columns, attributes, None, control)?;
+            self.compile_analyze_observations(&inputs, columns, attributes, None, control)?;
         let rows = inputs.row_count;
         let sample = AnalyzeSample::All(&snapshots);
         let stats = if let Some(indexes) = population.indexes {
@@ -593,7 +590,15 @@ impl Engine {
         Ok((stats, rows))
     }
 
+    fn default_statistics_target(&self) -> StorageBackendResult<usize> {
+        self.session
+            .setting(uqa_sql::semantics::parameters::catalog::DEFAULT_STATISTICS_TARGET_SETTING)
+            .parse::<usize>()
+            .map_err(|error| StorageBackendError::backend("ANALYZE statistics target", error))
+    }
+
     fn compile_analyze_observations(
+        &self,
         inputs: &uqa_execution::maintenance::analyze::values::AnalyzeObservations,
         columns: &[String],
         attributes: &AnalyzeAttributes,
@@ -625,13 +630,14 @@ impl Engine {
         let first_pass = inputs
             .replay()
             .map_err(|error| StorageBackendError::backend("ANALYZE sorted replay", error))?;
+        let default_target = self.default_statistics_target()?;
         let stats = uqa_planner::cardinality::analyze::collect_named_statistics_with_passes(
             inputs.row_count,
             counts,
             first_pass.ranked(),
             || Ok(inputs.replay()?.ranked()),
-            crate::statistics::value_size::HISTOGRAM_VALUES,
-            crate::statistics::value_size::MCV_VALUES,
+            default_target + 1,
+            default_target,
             control,
         )
         .map_err(|error| StorageBackendError::backend("ANALYZE distributions", error))?;
@@ -779,10 +785,10 @@ impl Engine {
                 let due = match refresh {
                     StatisticsRefresh::Current => true,
                     StatisticsRefresh::Maintained => {
-                        let maintenance = t.statistics_maintenance.write();
-                        maintenance.due(
+                        let maintenance = t.statistics_maintenance.read();
+                        maintenance.due_with(
+                            t.analyze_policy(),
                             maintenance.missing(t.column_stats.read().is_empty()),
-                            crate::statistics::now_ms(),
                             crate::statistics::value_size::FORMAT_VERSION,
                         )
                     }

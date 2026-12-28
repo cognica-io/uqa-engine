@@ -27,6 +27,7 @@ use crate::{
 /// `PostgreSQL` uses `STATS_MAX_DIMENSIONS` and `MAX_STATISTICS_TARGET` for these limits.
 pub const MAX_DIMENSIONS: usize = 8;
 pub const MAX_TARGET: i16 = 10_000;
+pub const DEFAULT_TARGET: i16 = 100;
 
 pub(crate) fn valid_target(target: i16) -> bool {
     (0..=MAX_TARGET).contains(&target)

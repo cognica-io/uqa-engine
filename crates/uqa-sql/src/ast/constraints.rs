@@ -121,6 +121,14 @@ pub struct ColumnDef {
 }
 
 impl ColumnDef {
+    /// An explicit distribution size for a column selected by ANALYZE.
+    /// A zero target excludes the column from selection.
+    pub fn analysis_target(&self) -> Option<std::num::NonZeroU16> {
+        self.statistics_target
+            .and_then(|value| u16::try_from(value).ok())
+            .and_then(std::num::NonZeroU16::new)
+    }
+
     /// Return the expressions that can run against a newly inserted or updated row.
     pub fn stored_value_expressions(&self) -> impl Iterator<Item = &Expr> {
         self.default
@@ -287,6 +295,8 @@ pub struct CreateTable {
     /// The columns a `PARTITION OF` statement declares without a type, which are options on the parent's columns and take their types when the columns merge. Only the statement carries it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub untyped_columns: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub storage_options: Vec<(String, String)>,
 }
 
 /// An element of a CREATE TABLE statement that `transformCreateStmt` examines in written order.
@@ -491,6 +501,11 @@ pub struct TableConstraintSet {
         skip_serializing_if = "crate::catalog::row_security::TableRowSecurity::is_default"
     )]
     pub row_security: crate::catalog::row_security::TableRowSecurity,
+    #[serde(
+        default,
+        skip_serializing_if = "crate::schema::relation_options::TableOptions::is_empty"
+    )]
+    pub storage_options: crate::schema::relation_options::TableOptions,
 }
 
 /// `CHECK (expr)` constraint with an optional name (`CONSTRAINT <name>

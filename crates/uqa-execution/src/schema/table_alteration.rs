@@ -30,6 +30,37 @@ use recursion::{materialize_recursive_action_names, run_recursive_alter_action};
 fn ddl_storage_error(action: &str, error: uqa_storage::StorageBackendError) -> SQLError {
     crate::storage_errors::storage_error(action, &error)
 }
+
+fn alter_storage_options(
+    context: &crate::schema::publication::SchemaPublicationContext<'_>,
+    table: &str,
+    set: &[(String, String)],
+    reset: &[String],
+) -> Result<(), SQLError> {
+    let relation =
+        uqa_core::RelationIdentity::from_legacy_name(table).map_err(SQLError::Internal)?;
+    let storage_error = |error| ddl_storage_error("ALTER TABLE", error);
+    let state = context
+        .catalog
+        .table_state(table)
+        .map_err(storage_error)?
+        .ok_or_else(|| SQLError::UnknownTable(table.to_owned()))?;
+    let mut declaration = state.constraints();
+    declaration.storage_options = declaration.storage_options.alter(
+        set,
+        reset,
+        declaration.hierarchy.partition_spec.is_some(),
+    )?;
+    crate::schema::publication::publish_table_metadata(
+        context,
+        &relation,
+        state.as_ref(),
+        declaration,
+        |updated| state.publish_storage_options(updated.storage_options),
+    )
+    .map_err(storage_error)
+}
+
 /// `ATExecAddColumn` checks the partition and column name before transforming the declaration. An existing ordinary column with `IF NOT EXISTS` skips its type and clauses entirely.
 fn check_added_column_declaration<S: Clone + 'static>(
     context: &TableAlterContext<'_, S>,
@@ -577,6 +608,9 @@ fn run_alter_table_action<S: Clone + 'static>(
                     Ok(())
                 })?;
             }
+        }
+        AlterTableAction::AlterStorageOptions { set, reset } => {
+            alter_storage_options(&context.constraints.publication, &stmt.table, &set, &reset)?;
         }
         AlterTableAction::SetStatistics { name, target } => {
             if let Some(warning) = crate::schema::columns::alteration::set_statistics(

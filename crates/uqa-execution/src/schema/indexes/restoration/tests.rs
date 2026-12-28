@@ -40,6 +40,7 @@ fn fixture() -> (KeyValueCatalog, CatalogReadView, RelationNameResolution) {
     snapshot.tables.insert(
         relation,
         CatalogTableSnapshot {
+            storage_options: uqa_sql::catalog::table_metadata::SharedTableMetadata::default(),
             row_security: SharedTableDefinition::default(),
             dropped_attributes: Vec::new().into(),
             row_type_array_name: None.into(),

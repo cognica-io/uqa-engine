@@ -35,7 +35,7 @@ mod languages;
 pub(super) mod operator_classes;
 pub(super) mod operators;
 mod relations;
-pub(super) use relations::build_pg_tablespace;
+pub(super) use relations::{build_pg_tablespace, table_reloptions};
 mod roles;
 mod row_types;
 mod sequences;

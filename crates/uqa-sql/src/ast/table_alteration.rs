@@ -199,6 +199,10 @@ pub enum AlterTableAction {
         name: String,
         if_exists: bool,
     },
+    AlterStorageOptions {
+        set: Vec<(String, String)>,
+        reset: Vec<String>,
+    },
     SetStatistics {
         name: String,
         target: Option<i32>,

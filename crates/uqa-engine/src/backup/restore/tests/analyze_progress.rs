@@ -360,3 +360,88 @@ fn column_statistics_targets_survive_snapshot_changes(#[case] provider: Provider
     assert!(initial.4 && !changed.4);
     assert!(initial.5 && !changed.5);
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn automatic_analyze_parameters_follow_the_table_at_each_snapshot(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.drive_statistics_manually();
+            db.sql(
+                "CREATE TABLE jobs(i integer) WITH (autovacuum_enabled=false,
+                          autovacuum_analyze_threshold=3, autovacuum_analyze_scale_factor=0.25);
+                    INSERT INTO jobs SELECT i FROM generate_series(1,4) g(i);
+                    ANALYZE jobs",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let options = || {
+                db.sql(
+                    "SELECT reloptions::text AS opts FROM pg_class WHERE oid='jobs'::regclass",
+                    &[],
+                )
+                .unwrap()
+                .rows[0]["opts"]
+                    .clone()
+            };
+            let original = options();
+            // A BEGIN within the same request continues its implicit transaction.
+            db.sql(
+                "ALTER TABLE jobs SET (autovacuum_analyze_scale_factor=2.0);
+                 BEGIN; ALTER TABLE jobs RESET (autovacuum_analyze_scale_factor); ROLLBACK",
+                &[],
+            )
+            .unwrap();
+            assert_eq!(options(), original);
+            db.sql(
+                "ALTER TABLE jobs SET (autovacuum_analyze_scale_factor=2.0)",
+                &[],
+            )
+            .unwrap();
+            let committed = options();
+            assert_ne!(committed, original);
+            db.sql(
+                "BEGIN; ALTER TABLE jobs RESET (autovacuum_analyze_scale_factor); ROLLBACK",
+                &[],
+            )
+            .unwrap();
+            assert_eq!(options(), committed);
+            db.sql(
+                "ALTER TABLE jobs SET (autovacuum_enabled=off);
+                    ALTER TABLE jobs RESET(autovacuum_analyze_threshold);
+                    ALTER TABLE jobs RENAME TO jobs_archived;
+                    CREATE TABLE jobs(i integer) WITH (autovacuum_analyze_threshold=0);
+                    ALTER TABLE jobs RESET (autovacuum_analyze_threshold)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "SELECT relname,reloptions::text AS opts
+                    FROM pg_catalog.pg_class WHERE relname IN ('jobs','jobs_archived')
+                    ORDER BY relname",
+                &[],
+            )
+            .unwrap()
+            .rows
+            .into_iter()
+            .map(|row| row["opts"].clone())
+            .collect::<Vec<_>>()
+        },
+    );
+    assert_eq!(initial,[Value::Str("{autovacuum_enabled=false,autovacuum_analyze_threshold=3,autovacuum_analyze_scale_factor=0.25}".into())]);
+    assert_eq!(
+        changed,
+        [
+            Value::Null,
+            Value::Str("{autovacuum_analyze_scale_factor=2.0,autovacuum_enabled=off}".into())
+        ]
+    );
+}

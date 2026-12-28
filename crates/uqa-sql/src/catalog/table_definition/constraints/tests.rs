@@ -17,18 +17,20 @@ fn fixture() -> String {
         "persistence":"Unlogged", "on_commit":"PreserveRows",
         "hierarchy":{"parents":["parent"],"local_columns":["v"],"partition_inherited_key_constraints":[key]},
         "catalog_oids":{"relation":40000,"row_type":40004,"array_type":40005,"rule":40006},
-        "row_type_array_name":"_original"
+        "row_type_array_name":"_original",
+        "storage_options":["autovacuum_enabled=false","autovacuum_analyze_scale_factor=0.25"]
     }).to_string()
 }
 
-fn headers() -> [usize; 6] {
-    [
+fn headers() -> &'static [usize] {
+    &[
         size_of::<Budgeted<Vec<DroppedAttribute>>>(),
         size_of::<Budgeted<Vec<TableCheck>>>(),
         size_of::<Budgeted<Vec<ForeignKey>>>(),
         size_of::<Budgeted<Vec<TableKeyConstraint>>>(),
         size_of::<Budgeted<TableHierarchy>>(),
         size_of::<Budgeted<Option<String>>>(),
+        size_of::<Budgeted<crate::schema::relation_options::TableOptions>>(),
     ]
 }
 
@@ -44,6 +46,7 @@ fn snapshot(value: &NativeTableConstraints) -> TableConstraintSet {
         hierarchy: (*value.hierarchy).clone(),
         catalog_oids: value.catalog_oids,
         row_type_array_name: (*value.row_type_array_name).clone(),
+        storage_options: (*value.storage_options).clone(),
         row_security: (*value.row_security).clone(),
     }
 }
@@ -72,7 +75,11 @@ fn stored_table_field_publication_moves_original_payloads_into_independent_owner
         let allocations = allocation_counter::measure(|| {
             native = Some(stored.into_native().unwrap());
         });
-        assert_eq!(allocations.count_total, 6, "{allocations:?}");
+        assert_eq!(
+            allocations.count_total,
+            u64::try_from(headers().len()).unwrap(),
+            "{allocations:?}"
+        );
         assert_eq!(memory.used(), payloads + headers().iter().sum::<usize>());
         let native = native.unwrap();
         drop(text);
@@ -213,7 +220,7 @@ fn stored_table_key_names_move_exact_allowances_without_changing_other_fields() 
 #[test]
 fn stored_table_field_publication_retires_every_denied_header_and_cancellation_owner() {
     let text = fixture();
-    for completed in 0..6 {
+    for completed in 0..headers().len() {
         let memory = MemoryBudget::new(8 << 20);
         let token = CancellationToken::new();
         let stored =
