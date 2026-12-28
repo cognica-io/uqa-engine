@@ -241,6 +241,7 @@ async fn locking<'s, 'c, I: Input<'s, 'c>>(
         .await?);
         values
             .push(LockingClause {
+                problem: clause.problem,
                 strength,
                 wait,
                 relations,

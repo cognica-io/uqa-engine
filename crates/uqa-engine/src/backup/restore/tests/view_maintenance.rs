@@ -727,3 +727,60 @@ fn restored_generated_search_columns_use_the_selected_configuration(#[case] prov
         }
     }
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_set_operation_page_retains_row_marks(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE marks (k integer PRIMARY KEY, n integer);
+                 INSERT INTO marks VALUES (1, 2), (2, 1), (3, 30);
+                 CREATE VIEW marked_page AS
+                 SELECT 10 AS id UNION ALL SELECT 20 UNION ALL SELECT n FROM marks WHERE k = 3
+                 ORDER BY 1 LIMIT (SELECT n FROM marks WHERE k = 1 FOR SHARE)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "UPDATE marks SET n = 1 WHERE k = 1;
+                 DELETE FROM marks WHERE k = 2;
+                 INSERT INTO marks VALUES (4, 2);
+                 CREATE OR REPLACE VIEW marked_page AS
+                 SELECT 10 AS id UNION ALL SELECT 20 UNION ALL SELECT n FROM marks WHERE k = 3
+                 ORDER BY 1 LIMIT (SELECT n FROM marks WHERE k = 1 FOR NO KEY UPDATE)
+                 OFFSET (SELECT n FROM marks WHERE k = 4 FOR KEY SHARE)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let query = "SELECT id FROM marked_page ORDER BY id";
+            let rows = db.sql(query, &[]).unwrap().rows;
+            db.sql("BEGIN READ ONLY", &[]).unwrap();
+            let error = db.sql(query, &[]).expect_err("lock a permanent relation");
+            db.sql("ROLLBACK", &[]).unwrap();
+            assert_eq!(error.sqlstate(), Some("25006"));
+            (rows, error.to_string())
+        },
+    );
+    for ((rows, error), expected, strength) in [
+        (initial, &[10, 20][..], "FOR SHARE"),
+        (changed, &[30][..], "FOR KEY SHARE"),
+    ] {
+        assert_eq!(rows.len(), expected.len());
+        for (row, id) in rows.iter().zip(expected) {
+            assert_eq!(row["id"], Value::Int(*id));
+        }
+        assert_eq!(
+            error,
+            format!("cannot execute SELECT {strength} in a read-only transaction")
+        );
+    }
+}

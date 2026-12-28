@@ -194,7 +194,7 @@ impl RoutineInliningContext<'_> {
                     let [statement] = statements.as_slice() else {
                         return Ok(None);
                     };
-                    let syntax = statement.compile()?;
+                    let syntax = statement.compile_for_binding()?;
                     UnifiedPlan::lower_borrowed_for_rewrite(
                         &syntax,
                         &crate::routines::AggregateLookup(self.routines),

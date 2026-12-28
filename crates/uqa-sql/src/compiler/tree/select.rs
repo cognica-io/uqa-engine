@@ -174,8 +174,7 @@ pub(in crate::compiler) fn compile_select(
         locking,
     };
     super::resolve_named_windows_in_select(&mut compiled, &mut named_windows)?;
-    super::locking::validate_select_locking(&compiled)?;
-    super::locking::propagate_select_locking(&mut compiled)?;
+    super::locking::bind_select_locking(&mut compiled, &stmt.locking_clause)?;
     Ok(compiled)
 }
 

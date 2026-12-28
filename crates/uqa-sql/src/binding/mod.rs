@@ -459,6 +459,9 @@ impl SchemaScope {
             )
             .await?;
         }
+        for clause in &block.locking {
+            clause.validate(&control)?;
+        }
         Ok(output)
     }
 

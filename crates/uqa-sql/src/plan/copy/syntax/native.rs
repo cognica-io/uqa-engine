@@ -164,6 +164,7 @@ inline_fields!(
     ast::JoinKind,
     ast::LockStrength,
     ast::LockWait,
+    ast::RowLockProblem,
     ast::FrameMode,
     ast::FrameExclusion,
     ast::OverridingKind,

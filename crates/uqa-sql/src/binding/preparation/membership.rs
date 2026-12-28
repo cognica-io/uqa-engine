@@ -279,21 +279,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         }
         let mut dependent = false;
         visit_in(expression, control, work, Scope::Complete, &mut |node| {
-            let query = match node {
-                ScalarExpr::ScalarSubquery(index)
-                | ScalarExpr::ArraySubquery(index)
-                | ScalarExpr::Exists {
-                    subquery: index, ..
-                }
-                | ScalarExpr::InSubquery {
-                    subquery: index, ..
-                }
-                | ScalarExpr::QuantifiedSubquery {
-                    subquery: index, ..
-                } => Some(*index),
-                _ => None,
-            };
-            if let Some(index) = query {
+            if let Some(index) = crate::semantics::subquery_reference(node) {
                 let query = subqueries.get(index).ok_or_else(|| {
                     SQLError::Internal("membership subquery is outside its plan".into())
                 })?;
@@ -306,6 +292,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                     },
                     query,
                     input,
+                    control,
                 )?;
             }
             Ok(if dependent {

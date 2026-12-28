@@ -160,6 +160,7 @@ copy_inline!(
     crate::ast::FunctionCallSyntax,
     crate::catalog::collations::CollationSelection,
     uqa_core::catalog_identity::CatalogObjectIdentity,
+    crate::ast::RowLockProblem,
     uqa_core::TupleLocation,
     uqa_core::catalog_role::RoleIdentity,
     crate::catalog::security::rights::ObjectRights,

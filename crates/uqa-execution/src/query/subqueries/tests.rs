@@ -207,6 +207,53 @@ fn bound_subqueries_use_the_declaring_scope_for_folded_cte_columns() {
 }
 
 #[test]
+fn failed_correlation_admission_does_not_publish_a_cache_entry() {
+    use uqa_core::{
+        memory::{MemoryBudget, ProductionControl},
+        CancellationToken,
+    };
+    let scope = CTEScope::new();
+    let query = plan("SELECT (SELECT parent.n)");
+    let mut services = Services {
+        allow_metadata: true,
+        ..Services::default()
+    };
+    let parent = MemoryBudget::new(128 << 10);
+    let sibling = parent.reserve(37).unwrap();
+    for (limit, cancelled, state) in [(0, false, "53200"), (64 << 10, true, "57014")] {
+        let budget = parent.child(limit);
+        let original = CancellationToken::new();
+        let invoking = CancellationToken::new();
+        if cancelled {
+            invoking.cancel();
+        }
+        services.resources = Some(ProductionControl::new(&budget, &original, &invoking).capture());
+        let error = services
+            .context(&scope)
+            .scalar_subquery_value(0, &query, PhysicalOuterRow::Absent, &[])
+            .unwrap_err();
+        assert_eq!(error.sqlstate(), Some(state));
+        assert!(scope.cached_subquery(0).is_none());
+        assert_eq!(budget.used(), 0);
+        assert_eq!(parent.used(), sibling.bytes());
+    }
+    let token = CancellationToken::new();
+    services.resources = Some(ProductionControl::new(&parent, &token, &token).capture());
+    let error = services
+        .context(&scope)
+        .scalar_subquery_value(0, &query, PhysicalOuterRow::Absent, &[])
+        .unwrap_err();
+    assert!(
+        matches!(error, SQLError::Internal(message) if message.contains("without a positional outer row"))
+    );
+    assert!(matches!(
+        scope.cached_subquery(0),
+        Some(ScalarSubqueryCacheEntry::Correlated)
+    ));
+    assert_eq!(parent.used(), sibling.bytes());
+}
+
+#[test]
 fn correlation_is_cached_before_a_missing_outer_row_fails() {
     let mut services = Services {
         allow_metadata: true,
@@ -229,7 +276,7 @@ fn correlation_is_cached_before_a_missing_outer_row_fails() {
         assert_eq!(
             *services.events.lock(),
             if first {
-                vec!["catalog", "resolution"]
+                vec!["catalog", "resolution", "resources"]
             } else {
                 Vec::new()
             }

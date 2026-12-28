@@ -86,7 +86,8 @@ pub fn execute_query_plan_output<S: Clone + Send + Sync + 'static>(
         scope.set_command_cte_snapshot(Some(std::sync::Arc::new(context.snapshots.capture()?)));
     }
     let _running_statement = if scope.statement_commands().is_none()
-        && (modifies_with || crate::query::locking::query_has_row_locks(plan))
+        && (modifies_with
+            || crate::query::locking::query_has_row_locks_with_control(plan, control)?)
     {
         let (statement, running) =
             crate::mutation::statement_end::statement_commands(context.source.ctes, None)?;

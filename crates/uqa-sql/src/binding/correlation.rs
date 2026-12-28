@@ -16,15 +16,16 @@ use crate::SQLError;
 use crate::ScalarExpr;
 use uqa_core::memory::{OwnedMap, OwnedSet, ProductionControl};
 mod memory;
-use memory::{copy_ctes, insert, insert_set, Analysis, CTEs, QueryScope, RelationColumns};
+use memory::{insert, insert_set, Analysis, CTEs, QueryScope, RelationColumns};
 
 use crate::catalog::{analysis::AnalysisCatalog, resolution::RelationNameResolution};
 mod outputs;
 use outputs::{cte_output_columns, query_output_columns, source_scope};
 
 mod sources;
-pub use sources::source_depends_on_current_row;
-use sources::{expression_references_outer, source_references_outer};
+pub use sources::{source_depends_on_current_row, source_depends_on_current_row_with_control};
+mod traversal;
+use traversal::{references_outer, Task};
 
 /// A single immutable namespace and catalog view used throughout correlation analysis.
 #[derive(Clone, Copy)]
@@ -58,9 +59,19 @@ pub fn decorrelate_exists(
     context: CorrelationContext<'_>,
     plan: &QueryPlan,
 ) -> Result<Option<DecorrelatedExistsPlan>, SQLError> {
+    decorrelate_exists_with_control(context, plan, &ProductionControl::uncontrolled())
+}
+
+/// Resolve candidate dependencies under the same admission and cancellation controls as the query.
+pub fn decorrelate_exists_with_control(
+    context: CorrelationContext<'_>,
+    plan: &QueryPlan,
+    control: &ProductionControl<'_>,
+) -> Result<Option<DecorrelatedExistsPlan>, SQLError> {
+    control.check()?;
     let context = Analysis {
         context,
-        control: ProductionControl::uncontrolled(),
+        control: *control,
     };
     context.in_lookup_mode(plan.relation_lookup_mode(), |context| {
         decorrelate_in_scope(context, plan)
@@ -95,12 +106,11 @@ fn decorrelate_in_scope(
     }
 
     let scope = source_scope(context, source, &CTEs::new(), &[])?;
-    if source_references_outer(
+    if references_outer(
         context,
-        source,
-        &block.subqueries,
+        Task::Source(source, &block.subqueries, false),
         &mut Buffer::new(&context.control),
-        &CTEs::new(),
+        CTEs::new(),
     )? {
         return Ok(None);
     }
@@ -281,7 +291,7 @@ pub fn expression_depends_on_outer_row_with_control(
     if let Some(source) = source {
         scopes.push(source_scope(context, source, &ctes, &[])?, control)?;
     }
-    expression_references_outer(context, scalar, subqueries, &mut scopes, &ctes)
+    references_outer(context, Task::Scalar(scalar, subqueries), &mut scopes, ctes)
 }
 
 /// Enclosing identities resolve beyond the calling row rather than becoming level-zero dependencies.
@@ -289,11 +299,15 @@ pub(crate) fn query_depends_on_current_row(
     context: CorrelationContext<'_>,
     plan: &QueryPlan,
     input: &crate::RowSchema,
+    control: &ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
-    let control = ProductionControl::uncontrolled();
-    let context = Analysis { context, control };
-    let mut scopes = Buffer::new(&control);
-    scopes.push(enclosing_scope(input, &control)?, &control)?;
+    control.check()?;
+    let context = Analysis {
+        context,
+        control: *control,
+    };
+    let mut scopes = Buffer::new(control);
+    scopes.push(enclosing_scope(input, control)?, control)?;
     query_has_external_reference(context, plan, &mut scopes)
 }
 
@@ -344,143 +358,7 @@ fn query_has_external_reference(
     plan: &QueryPlan,
     scopes: &mut Buffer<QueryScope>,
 ) -> Result<bool, SQLError> {
-    query_references_outer(context, plan, scopes, &CTEs::new())
-}
-
-fn query_references_outer(
-    context: Analysis<'_, '_>,
-    plan: &QueryPlan,
-    scopes: &mut Buffer<QueryScope>,
-    parent_ctes: &CTEs,
-) -> Result<bool, SQLError> {
-    context.in_lookup_mode(plan.relation_lookup_mode(), |context| {
-        query_references_outer_in_scope(context, plan, scopes, parent_ctes)
-    })
-}
-
-#[expect(
-    clippy::too_many_lines,
-    reason = "preserves scope and subquery identity"
-)]
-fn query_references_outer_in_scope(
-    context: Analysis<'_, '_>,
-    plan: &QueryPlan,
-    scopes: &mut Buffer<QueryScope>,
-    parent_ctes: &CTEs,
-) -> Result<bool, SQLError> {
-    context.control.check()?;
-    let control = &context.control;
-    let mut ctes = copy_ctes(parent_ctes, control)?;
-    if plan.ctes.iter().any(|cte| cte.recursive) {
-        for cte in &plan.ctes {
-            let columns = RelationColumns::declared(&cte.columns, control)?;
-            insert(
-                &mut ctes,
-                control.copy_text(&cte.name)?,
-                columns.share(control)?,
-                control,
-            )?;
-        }
-    }
-    for cte in &plan.ctes {
-        let columns = cte_output_columns(context, cte, &ctes, scopes)?.share(control)?;
-        if cte.recursive {
-            insert(
-                &mut ctes,
-                control.copy_text(&cte.name)?,
-                Arc::clone(&columns),
-                control,
-            )?;
-        }
-        if cte.body.query().map_or(Ok(true), |query| {
-            query_references_outer(context, query, scopes, &ctes)
-        })? {
-            return Ok(true);
-        }
-        insert(&mut ctes, control.copy_text(&cte.name)?, columns, control)?;
-    }
-
-    match &plan.root {
-        RelationalPlan::QueryBlock(block) => {
-            // A FROM item's own output is not visible to its arguments. Bind its dependencies before adding the complete query namespace used by projections and predicates.
-            if let Some(source) = block.from.as_ref() {
-                if source_references_outer(context, source, &block.subqueries, scopes, &ctes)? {
-                    return Ok(true);
-                }
-            }
-            let scope = match block.from.as_ref() {
-                Some(source) => source_scope(context, source, &ctes, scopes)?,
-                None => QueryScope::empty(control)?,
-            };
-            scopes.push(scope, control)?;
-            let result = block
-                .try_visit_expressions(&mut |expression| {
-                    expression_references_outer(
-                        context,
-                        expression,
-                        &block.subqueries,
-                        scopes,
-                        &ctes,
-                    )
-                    .map(|references_outer| !references_outer)
-                })
-                .map(|completed| !completed);
-            scopes.pop();
-            result
-        }
-        RelationalPlan::SetOp {
-            left,
-            right,
-            order_by,
-            limit,
-            offset,
-            subqueries,
-            ..
-        } => {
-            if query_references_outer(context, left, scopes, &ctes)?
-                || query_references_outer(context, right, scopes, &ctes)?
-            {
-                return Ok(true);
-            }
-            let scope = QueryScope::relation(
-                None,
-                query_output_columns(context, left, &ctes, scopes)?,
-                control,
-            )?;
-            scopes.push(scope, control)?;
-            let result = (|| {
-                for expression in order_by.iter().map(|order| &order.expr) {
-                    if expression_references_outer(context, expression, subqueries, scopes, &ctes)?
-                    {
-                        return Ok(true);
-                    }
-                }
-                for expression in limit.iter().chain(offset).map(AsRef::as_ref) {
-                    if expression_references_outer(context, expression, subqueries, scopes, &ctes)?
-                    {
-                        return Ok(true);
-                    }
-                }
-                Ok(false)
-            })();
-            scopes.pop();
-            result
-        }
-        RelationalPlan::Values { rows, subqueries } => {
-            scopes.push(QueryScope::empty(control)?, control)?;
-            let result = (|| {
-                for expression in rows.iter().flatten() {
-                    if expression_references_outer(context, expression, subqueries, scopes, &ctes)?
-                    {
-                        return Ok(true);
-                    }
-                }
-                Ok(false)
-            })();
-            scopes.pop();
-            result
-        }
-    }
+    references_outer(context, Task::Query(plan), scopes, CTEs::new())
 }
 
 fn expression_has_external_reference(
@@ -488,13 +366,9 @@ fn expression_has_external_reference(
     scopes: &[QueryScope],
     control: &ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
-    let mut found = false;
-    expression.try_visit(&mut |node| {
-        control.check()?;
-        if found {
-            return Ok(false);
-        }
-        found = match node {
+    let mut nodes = crate::ir::observation::ScalarWalk::new(expression, control)?;
+    while let Some(node) = nodes.next(control)? {
+        let found = match node {
             ScalarExpr::Column(column) => !resolves_unqualified(column, scopes),
             ScalarExpr::QualifiedColumn { qualifier, .. } => !scopes
                 .iter()
@@ -519,9 +393,11 @@ fn expression_has_external_reference(
                 }),
             _ => false,
         };
-        Ok::<_, SQLError>(!found)
-    })?;
-    Ok(found)
+        if found {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn resolves_unqualified(column: &str, scopes: &[QueryScope]) -> bool {

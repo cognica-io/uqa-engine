@@ -42,8 +42,12 @@ impl<'a> SelectedSource<'a> {
         })
     }
 
-    pub(super) fn has_row_locks(&self) -> bool {
-        crate::query::locking::query_has_row_locks(self.optimized.as_deref().unwrap_or(self.query))
+    pub(super) fn has_row_locks(&self) -> Result<bool, SQLError> {
+        let resources = self.queries.planning_control()?;
+        crate::query::locking::query_has_row_locks_with_control(
+            self.optimized.as_deref().unwrap_or(self.query),
+            resources.control(),
+        )
     }
 
     pub(super) fn execute(&self) -> Result<SQLResult, SQLError> {

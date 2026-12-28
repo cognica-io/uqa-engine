@@ -122,8 +122,20 @@ pub(super) fn lower_sourced_statement(
     Ok((PLpgSQLFragment::new(source, validation), query))
 }
 
+/// Retain the embedded text for diagnostics and defer catalog-dependent checks to binding.
+pub fn compile_embedded_statements(sql: &str) -> Result<Vec<Statement>> {
+    crate::parse_statements(sql)
+        .and_then(|parsed| {
+            parsed
+                .iter()
+                .map(crate::ParsedStatement::compile_for_binding)
+                .collect::<Result<Vec<_>>>()
+        })
+        .map_err(|error| error.in_routine_source(sql, None))
+}
+
 pub(super) fn compile_statement_source(source: &PLpgSQLSource) -> Result<Statement> {
-    let mut statements = crate::compile(&source.query)?;
+    let mut statements = compile_embedded_statements(&source.query)?;
     match statements.len() {
         1 => Ok(statements.remove(0)),
         n => Err(SQLError::Internal(format!(

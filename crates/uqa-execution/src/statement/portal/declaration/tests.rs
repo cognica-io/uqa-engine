@@ -22,7 +22,11 @@ fn scrollable(query: &QueryPlan, requested: Option<bool>) -> bool {
         query,
         &[],
         &crate::catalog::test_support::empty_scope(),
-        requested,
+        uqa_sql::semantics::portals::CursorRowMarks {
+            locks_rows: crate::query::locking::query_has_row_locks(query),
+            ..Default::default()
+        }
+        .scroll_option(requested),
         uqa_core::memory::ProductionControl::uncontrolled(),
     )
     .unwrap()

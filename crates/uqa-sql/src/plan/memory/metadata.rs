@@ -282,6 +282,7 @@ impl ObserveAllocations for LockingClause {
     ) -> Result<(), ValueRetentionError> {
         let Self {
             strength: _,
+            problem: _,
             wait,
             relations,
         } = self;

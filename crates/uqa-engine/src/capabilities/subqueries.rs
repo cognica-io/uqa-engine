@@ -40,6 +40,10 @@ impl Engine {
 }
 
 impl SubqueryQueryContexts<StatementReadSnapshot> for Engine {
+    fn production_resources(&self) -> Result<uqa_core::memory::OwnedProductionControl, SQLError> {
+        uqa_execution::query::relational::QueryExpressionFactory::production_resources(self)
+    }
+
     fn query_context(&self) -> QueryContext<'_, StatementReadSnapshot> {
         self.query_execution_context()
     }
