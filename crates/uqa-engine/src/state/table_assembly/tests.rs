@@ -154,80 +154,80 @@ fn native_table_assembly_keeps_payloads_and_snapshot_headers_after_parent_retire
     assert_eq!(control.memory().used(), 0);
 }
 
-fn header_sizes(value: &TableContents, control: &StorageReadControl) -> Vec<usize> {
-    fn header<T: Clone>(value: &T, control: &StorageReadControl) -> usize {
-        let before = control.memory().used();
-        let owner = CatalogGeneration::with_budget(value.clone(), control.memory()).unwrap();
-        let bytes = control.memory().used() - before;
-        drop(owner);
-        bytes
-    }
-    vec![
-        size_of::<TableState>(),
-        header(&value.security, control),
-        header(&value.storage_generation, control),
-        header(&value.fts_fields, control),
-        header(&value.columns, control),
-        header(&false, control),
-        header(&value.next_id, control),
-        header(&value.heap_retirements, control),
-        header(&false, control),
-        header(&value.analyzer, control),
-        header(&value.statistics, control),
-        header(&false, control),
-        header(&false, control),
-        header(&value.maintenance, control),
-        header(&value.constraints.checks, control),
-        header(&value.constraints.row_security, control),
-        header(&value.constraints.foreign_keys, control),
-        header(&value.constraints.key_constraints, control),
-        header(&value.constraints.hierarchy, control),
-        header(&value.constraints.row_type_array_name, control),
-        header(&value.constraints.dropped_attributes, control),
-    ]
-}
+/// Start with no header space. Each denial reports the next reservation's
+/// shortfall, so a new generation participates without a second field list.
+fn check_header_admission<T, U>(
+    total: usize,
+    prepare: impl Fn(&StorageReadControl) -> T,
+    admit: impl Fn(T, &StorageReadControl) -> StorageBackendResult<U>,
+) {
+    use uqa_core::memory::MemoryError;
 
-#[test]
-fn native_table_assembly_retires_every_denied_header_and_cancelled_candidate() {
-    let probe = StorageReadControl::with_limit(1 << 20);
-    let original = contents(&probe, 1024);
-    let headers = header_sizes(&original, &probe);
-    drop(original);
-    assert_eq!(probe.memory().used(), 0);
     let mut allowed = 0;
-    for header in headers {
+    while allowed < total {
         let control = StorageReadControl::with_limit(1 << 20);
-        let value = contents(&control, 1024);
+        let value = prepare(&control);
         let occupied = control
             .memory()
             .reserve(control.memory().available() - allowed)
             .unwrap();
-        assert!(matches!(
-            value.into_state(Some(&control)),
-            Err(StorageBackendError::Memory(_))
-        ));
+        let Err(StorageBackendError::Memory(MemoryError::Limit { required, limit })) =
+            admit(value, &control)
+        else {
+            panic!("header admission should exceed its {allowed}-byte allowance");
+        };
+        assert!(required > limit);
         assert_eq!(control.memory().used(), occupied.bytes());
         drop(occupied);
         assert_eq!(control.memory().used(), 0);
-        allowed += header;
+        allowed += required - limit;
     }
+    assert_eq!(allowed, total);
     let control = StorageReadControl::with_limit(1 << 20);
-    let value = contents(&control, 1024);
+    let value = prepare(&control);
     let occupied = control
         .memory()
-        .reserve(control.memory().available() - allowed)
+        .reserve(control.memory().available() - total)
         .unwrap();
-    let table = value.into_state(Some(&control)).unwrap();
-    drop(table);
+    let admitted = admit(value, &control).unwrap();
+    assert_eq!(control.memory().available(), 0);
+    drop(admitted);
     assert_eq!(control.memory().used(), occupied.bytes());
     drop(occupied);
-    let value = contents(&control, 1024);
+    assert_eq!(control.memory().used(), 0);
+
+    let value = prepare(&control);
     control.cancellation().cancel();
     assert!(matches!(
-        value.into_state(Some(&control)),
+        admit(value, &control),
         Err(StorageBackendError::Cancelled(_))
     ));
     assert_eq!(control.memory().used(), 0);
+}
+
+#[test]
+fn native_table_assembly_retires_every_denied_header_and_cancelled_candidate() {
+    let prepare = |control: &StorageReadControl| contents(control, 1024);
+    let probe = StorageReadControl::with_limit(1 << 20);
+    let value = prepare(&probe);
+    let before = probe.memory().used();
+    let table = value.into_state(Some(&probe)).unwrap();
+    let total = probe.memory().used() - before;
+    assert!(total > size_of::<TableState>());
+
+    // Keep the payload alive to isolate the header of the storage options.
+    let options = table.storage_options.snapshot();
+    let generation = table.storage_options.generation();
+    drop(table);
+    let retained = probe.memory().used();
+    drop(generation);
+    assert!(probe.memory().used() < retained);
+    drop(options);
+    assert_eq!(probe.memory().used(), 0);
+
+    check_header_admission(total, prepare, |value, control| {
+        value.into_state(Some(control))
+    });
 }
 
 #[test]

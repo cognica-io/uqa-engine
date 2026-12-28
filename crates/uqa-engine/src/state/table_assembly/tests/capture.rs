@@ -4,9 +4,8 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{contents, StorageBackendError, StorageReadControl};
+use super::{check_header_admission, contents, StorageReadControl};
 use crate::state::StorageContext;
-use uqa_core::memory::MemoryError;
 
 #[test]
 fn native_table_capture_registration_retains_headers_and_original_generations() {
@@ -50,37 +49,14 @@ fn native_table_capture_registration_retains_headers_and_original_generations() 
 fn native_table_capture_registration_retires_every_rejected_source_prefix() {
     let state = StorageContext::memory();
     let probe = StorageReadControl::with_limit(1 << 20);
-    let table = contents(&probe, 1024).into_state(Some(&probe)).unwrap();
+    let prepare =
+        |control: &StorageReadControl| contents(control, 1024).into_state(Some(control)).unwrap();
+    let table = prepare(&probe);
     let table = state.table_state(table, Some(&probe)).unwrap();
     let total = table.captured_source_header_bytes();
     drop(table);
     assert_eq!(probe.memory().used(), 0);
-    let mut allowed = 0;
-    while allowed < total {
-        let control = StorageReadControl::with_limit(1 << 20);
-        let table = contents(&control, 1024).into_state(Some(&control)).unwrap();
-        let occupied = control
-            .memory()
-            .reserve(control.memory().available() - allowed)
-            .unwrap();
-        let Err(StorageBackendError::Memory(MemoryError::Limit { required, limit })) =
-            state.table_state(table, Some(&control))
-        else {
-            panic!("registration should exceed its {allowed}-byte allowance");
-        };
-        assert!(required > limit);
-        assert_eq!(control.memory().used(), occupied.bytes());
-        drop(occupied);
-        assert_eq!(control.memory().used(), 0);
-        allowed += required - limit;
-    }
-    assert_eq!(allowed, total);
-    let control = StorageReadControl::with_limit(1 << 20);
-    let table = contents(&control, 1024).into_state(Some(&control)).unwrap();
-    control.cancellation().cancel();
-    assert!(matches!(
-        state.table_state(table, Some(&control)),
-        Err(StorageBackendError::Cancelled(_))
-    ));
-    assert_eq!(control.memory().used(), 0);
+    check_header_admission(total, prepare, |table, control| {
+        state.table_state(table, Some(control))
+    });
 }
