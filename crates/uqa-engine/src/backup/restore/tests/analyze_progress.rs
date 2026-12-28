@@ -177,3 +177,57 @@ fn restore_partial_index_statistics(#[case] provider: Provider) {
         )
     );
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_statistics_wait_for_change_threshold(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE docs(id integer PRIMARY KEY, body text, touched integer);
+                INSERT INTO docs SELECT i, repeat('x', 32000), 0 FROM generate_series(1,4) AS g(i);
+                ANALYZE docs",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "BEGIN;
+                UPDATE docs SET touched = touched + 1 WHERE id = 2;
+                DELETE FROM docs WHERE id=3;
+                INSERT INTO docs VALUES(5,'added',0);
+                COMMIT",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let rows = db
+                .sql(
+                    "SELECT id, length(body), touched FROM docs ORDER BY id",
+                    &[],
+                )
+                .unwrap();
+            let state = db.measured_relation_size("public.docs").unwrap().unwrap();
+            assert!(!state.due(
+                false,
+                u64::MAX,
+                crate::statistics::value_size::FORMAT_VERSION
+            ));
+            (state.dirty(), rows.rows)
+        },
+    );
+    assert!(!initial.0);
+    assert!(changed.0);
+    assert_eq!(initial.1.len(), 4);
+    assert_eq!(changed.1.len(), 4);
+    assert_eq!(initial.1[0], changed.1[0]);
+    assert_eq!(changed.1[1]["touched"], Value::Int(1));
+    assert_eq!(changed.1[2]["id"], Value::Int(4));
+    assert_eq!(changed.1[3]["id"], Value::Int(5));
+}

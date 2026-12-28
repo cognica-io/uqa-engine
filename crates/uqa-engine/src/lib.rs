@@ -478,8 +478,8 @@ struct TransactionFrame {
     fixed_identities: Option<uqa_execution::query::document_changes::ChangedIdentities>,
     statistics_changes: statistics::StatisticsChanges,
     relation_writes: uqa_execution::cumulative::relations::RelationWrites,
-    /// What this frame's commit did with its statistics changes, for the session to take over when the commit has succeeded.
-    statistics_settlement: statistics::StatisticsSettlement,
+    /// A committed maintenance transition needs the database worker.
+    schedule_statistics: bool,
     deferred_constraint_checks: Vec<DeferredConstraintCheck>,
     deferred_constraint_trigger_events:
         Vec<uqa_execution::mutation::triggers::DeferredConstraintTriggerEvent>,

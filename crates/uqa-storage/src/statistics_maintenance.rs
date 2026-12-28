@@ -13,13 +13,15 @@ mod image;
 mod stored;
 pub use image::StatisticsMaintenanceImageReader;
 
-const MAX_DIRTY_AGE_MS: u64 = 60_000;
-/// What a session may keep to itself of a small table, whose analysis threshold is fifty changes.
-const MIN_KEPT_CHANGES: u64 = 16;
-
-/// The changes that make an analysis due: the analyze threshold of 50 rows and the scale factor of a tenth of the analyzed rows that `PostgreSQL` uses.
+/// A nonempty sample remains current until committed changes exceed the
+/// `PostgreSQL` analyze threshold. An empty sample has no distribution to reuse
+/// after the first insert.
 const fn change_threshold(analyzed_rows: u64) -> u64 {
-    50 + analyzed_rows / 10
+    if analyzed_rows == 0 {
+        0
+    } else {
+        50 + analyzed_rows / 10
+    }
 }
 
 #[cfg(test)]
@@ -142,46 +144,28 @@ impl StatisticsMaintenance {
         self.dirty() && self.analyzed_rows.is_some()
     }
 
-    pub fn due(&self, missing: bool, now: u64, statistics_format: u32) -> bool {
+    /// Whether statistics need collection at the given observation time.
+    /// A pending change has no time-based expiry. The clock remains part of
+    /// the public scheduling API and the record retains the first change time.
+    pub fn due(&self, missing: bool, _now: u64, statistics_format: u32) -> bool {
         self.statistics_format != statistics_format
             || missing
-            || (self.dirty()
-                && (self.analyzed_rows == Some(0)
-                    || self.changes >= change_threshold(self.analyzed_rows.unwrap_or(0))
-                    || now.saturating_sub(self.dirty_since_ms) >= MAX_DIRTY_AGE_MS))
+            || self.changes > change_threshold(self.analyzed_rows.unwrap_or_default())
     }
 
-    /// Earliest clock value that can make this unchanged state due. A clean
-    /// state has no deadline; missing, obsolete or already due statistics must
-    /// be revisited now. New committed changes still invalidate this decision.
+    /// The next opportunity is either immediate or requires a new publication
+    /// or a committed change. A later poll cannot make a stable record due.
     pub fn next_due_at(&self, missing: bool, now: u64, statistics_format: u32) -> Option<u64> {
-        if self.due(missing, now, statistics_format) {
-            Some(now)
-        } else if self.dirty() {
-            self.dirty_since_ms.checked_add(MAX_DIRTY_AGE_MS)
-        } else {
-            None
-        }
+        self.due(missing, now, statistics_format).then_some(now)
     }
 
-    /// Whether a session may keep `unrecorded` changes of its commits to itself instead of recording them now. A record written by every commit is a write of two records to each of them, and the count decides only when an analysis becomes due, so a session records the changes that decide something: the first one after an analysis, which marks the statistics stale and starts their age, and the ones that make an analysis due. Otherwise it keeps up to a quarter of what makes one due, or sixteen changes of a small table, which bounds what sessions hide from one another and what a session loses when it ends. While an analysis is due already, more changes decide nothing.
+    /// A commit must always publish its count. The worker can defer attention
+    /// when an already dirty table stays on the same side of the threshold.
     pub fn defers(&self, unrecorded: u64, now: u64) -> bool {
-        if !self.dirty() {
-            return false;
-        }
-        let Some(analyzed_rows) = self.analyzed_rows else {
-            // Changes without analyzed rows are those of a table without statistics, whose analysis is due whatever it counts.
-            return true;
-        };
-        let threshold = change_threshold(analyzed_rows);
-        if analyzed_rows == 0
-            || self.changes >= threshold
-            || now.saturating_sub(self.dirty_since_ms) >= MAX_DIRTY_AGE_MS
-        {
-            return true;
-        }
-        self.changes.saturating_add(unrecorded) < threshold
-            && unrecorded < (threshold / 4).max(MIN_KEPT_CHANGES)
+        self.dirty()
+            && (self.due(false, now, self.statistics_format)
+                || self.changes.saturating_add(unrecorded)
+                    <= change_threshold(self.analyzed_rows.unwrap_or_default()))
     }
 
     pub fn analyzed_for(
@@ -217,7 +201,7 @@ impl StatisticsMaintenance {
         Ok(())
     }
 
-    /// Whether the last analysis sampled every commit up to `through`, so that changes a session kept of commits up to there need no counting.
+    /// Whether the last analysis sampled every commit up to `through`.
     pub fn covers(&self, through: Option<u64>) -> bool {
         matches!((self.analyzed_at, through), (Some(at), Some(through)) if through <= at)
     }

@@ -194,7 +194,7 @@ fn refresh_due_tables_at(
     now: u64,
 ) -> StorageBackendResult<()> {
     let before = catalog_version(engine)?;
-    if maintenance.unchanged(before, now) {
+    if maintenance.unchanged(before) {
         return Ok(());
     }
     maintenance.begin_pass();
@@ -220,7 +220,7 @@ fn refresh_due_tables_at(
                 .load(Ordering::Acquire)
     });
     let mut failure = None;
-    let mut next_due_at = None;
+    let mut pending_analysis = false;
     for (name, table) in tables {
         engine
             .runtime
@@ -245,14 +245,10 @@ fn refresh_due_tables_at(
                 Ok((state, stable))
             })?;
             let missing = state.missing(table.column_stats.read().is_empty());
-            let deadline =
-                state.next_due_at(missing, now, crate::statistics::value_size::FORMAT_VERSION);
-            if let Some(deadline) = deadline {
-                next_due_at = Some(next_due_at.map_or(deadline, |next: u64| next.min(deadline)));
-            }
-            if deadline.is_none_or(|deadline| now < deadline) {
+            if !state.due(missing, now, crate::statistics::value_size::FORMAT_VERSION) {
                 return Ok(false);
             }
+            pending_analysis = true;
             engine.run_automatic_analyze(&name)
         })();
         match result {
@@ -273,10 +269,11 @@ fn refresh_due_tables_at(
         return Err(error);
     }
     // Bracket the whole pass, including its table list and metadata reads.
-    // An analysis that committed or a racing writer requires another pass.
+    // A skipped analysis must remain eligible even without a new version.
+    // A completed analysis or a racing commit changes the version.
     if let Some(version) = version.filter(|version| Some(*version) == before) {
-        if catalog_version(engine)? == before {
-            maintenance.complete_pass(version, next_due_at);
+        if !pending_analysis && catalog_version(engine)? == before {
+            maintenance.complete_pass(version);
         }
     }
     Ok(())

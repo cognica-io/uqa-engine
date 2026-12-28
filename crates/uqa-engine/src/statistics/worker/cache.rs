@@ -20,21 +20,14 @@ struct Entry {
 #[derive(Default)]
 pub(super) struct MaintenanceCache {
     entries: BTreeMap<String, Entry>,
-    completed: Option<CompletedPass>,
+    completed: Option<u64>,
     #[cfg(test)]
     pub(super) full_passes: usize,
 }
 
-struct CompletedPass {
-    version: u64,
-    next_due_at: Option<u64>,
-}
-
 impl MaintenanceCache {
-    pub(super) fn unchanged(&self, version: Option<u64>, now: u64) -> bool {
-        self.completed.as_ref().is_some_and(|pass| {
-            version == Some(pass.version) && pass.next_due_at.is_none_or(|deadline| now < deadline)
-        })
+    pub(super) fn unchanged(&self, version: Option<u64>) -> bool {
+        self.completed.is_some() && self.completed == version
     }
 
     pub(super) fn begin_pass(&mut self) {
@@ -46,11 +39,8 @@ impl MaintenanceCache {
         }
     }
 
-    pub(super) fn complete_pass(&mut self, version: u64, next_due_at: Option<u64>) {
-        self.completed = Some(CompletedPass {
-            version,
-            next_due_at,
-        });
+    pub(super) fn complete_pass(&mut self, version: u64) {
+        self.completed = Some(version);
     }
 
     pub(super) fn retain<'a>(&mut self, names: impl Iterator<Item = &'a str>) {
@@ -98,18 +88,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_completed_pass_requires_a_known_unchanged_version_and_an_unexpired_deadline() {
+    fn a_completed_pass_requires_a_known_unchanged_version() {
         let mut cache = MaintenanceCache::default();
-        assert!(!cache.unchanged(Some(1), 0));
-        cache.complete_pass(1, None);
-        assert!(cache.unchanged(Some(1), u64::MAX));
-        assert!(!cache.unchanged(None, 0));
-        assert!(!cache.unchanged(Some(2), 0));
-        cache.complete_pass(1, Some(60_100));
-        assert!(cache.unchanged(Some(1), 60_099));
-        assert!(!cache.unchanged(Some(1), 60_100));
+        assert!(!cache.unchanged(None));
+        assert!(!cache.unchanged(Some(1)));
+        cache.complete_pass(1);
+        assert!(cache.unchanged(Some(1)));
+        assert!(!cache.unchanged(None));
+        assert!(!cache.unchanged(Some(2)));
         cache.begin_pass();
-        assert!(!cache.unchanged(Some(1), 60_099));
+        assert!(!cache.unchanged(Some(1)));
     }
 
     #[test]
@@ -162,7 +150,7 @@ mod tests {
     }
 
     #[test]
-    fn cached_metadata_keeps_time_based_due_checks_live() {
+    fn cached_pending_metadata_waits_for_a_committed_change() {
         let mut cache = MaintenanceCache::default();
         let state: MaintenanceState = serde_json::from_str(
             r#"{"changes":1,"dirty_since_ms":10,"analyzed_rows":100,"statistics_format":1}"#,
@@ -177,6 +165,6 @@ mod tests {
             })
             .unwrap();
         assert!(!cached.due(false, 60_009, 1));
-        assert!(cached.due(false, 60_010, 1));
+        assert!(!cached.due(false, u64::MAX, 1));
     }
 }

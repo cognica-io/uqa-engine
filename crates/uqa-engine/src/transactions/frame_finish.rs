@@ -194,7 +194,7 @@ impl Engine {
         Ok(())
     }
 
-    /// Maintenance counters are derived at publication, after any earlier publisher. A savepoint can restore an older command base, and concurrent commands must not overwrite each other's accumulated maintenance state. The committing frame keeps what the session takes over once the commit has succeeded.
+    /// Maintenance counters are derived at publication, after any earlier publisher. A savepoint can restore an older command base, and concurrent commands must not overwrite each other's accumulated maintenance state. Worker admission follows a successful commit.
     fn prepare_statistics_changes(
         &self,
         stack: &mut [TransactionFrame],
@@ -210,9 +210,9 @@ impl Engine {
                 backend.refresh_sql_snapshot(&self.runtime.cancellation)?;
             }
         }
-        let settlement = self.persist_statistics_changes(statistics_changes)?;
+        let schedule = self.persist_statistics_changes(statistics_changes)?;
         if let Some(frame) = stack.last_mut() {
-            frame.statistics_settlement = settlement;
+            frame.schedule_statistics = schedule;
         }
         Ok(())
     }

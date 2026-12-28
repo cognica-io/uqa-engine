@@ -144,11 +144,11 @@ fn shutdown_interrupts_a_pending_maintenance_deadline() {
 }
 
 #[rstest::rstest]
-fn unchanged_polls_skip_table_passes_but_peer_commits_and_age_still_refresh(
+fn idle_changes_wait_for_peer_commits_to_cross_the_analyze_threshold(
     #[values(0, 1, 2, 3)] provider: usize,
 ) {
     let directory = tempfile::tempdir().unwrap();
-    let engine = persistent(provider, &directory.path().join("deadlines.db"));
+    let engine = persistent(provider, &directory.path().join("statistics-polls.db"));
     engine.drive_statistics_manually();
     engine
         .sql(
@@ -168,53 +168,49 @@ fn unchanged_polls_skip_table_passes_but_peer_commits_and_age_still_refresh(
     assert_eq!(cache.full_passes, 1, "idle polls must not enumerate tables");
 
     peer.sql("INSERT INTO items VALUES (2)", &[]).unwrap();
-    // Use an old durable timestamp so both the scheduler's explicit clock and
-    // ANALYZE's ordinary clock can cross the deadline without sleeping.
-    peer.begin().unwrap();
-    let catalog = peer.storage.catalog.as_deref().unwrap();
-    let key = MaintenanceState::key("public.items");
-    let mut stored: serde_json::Value =
-        serde_json::from_str(&catalog.get_metadata(&key).unwrap().unwrap()).unwrap();
-    stored["dirty_since_ms"] = serde_json::json!(1);
-    catalog.set_metadata(&key, &stored.to_string()).unwrap();
-    peer.commit().unwrap();
-    let state =
-        MaintenanceState::load(engine.storage.catalog.as_deref().unwrap(), "public.items").unwrap();
-    let deadline = state
-        .next_due_at(false, 1, crate::statistics::value_size::FORMAT_VERSION)
-        .unwrap();
     let completed = engine.automatic_statistics_status().completed;
-    refresh_due_tables_at(&engine, &mut cache, deadline - 1).unwrap();
+    // A retained first-change timestamp can be arbitrarily old after reopen.
+    refresh_due_tables_at(&engine, &mut cache, u64::MAX).unwrap();
     assert_eq!(
         cache.full_passes, 2,
         "a peer commit invalidates the completed pass"
     );
-    refresh_due_tables_at(&engine, &mut cache, deadline - 1).unwrap();
+    refresh_due_tables_at(&engine, &mut cache, u64::MAX).unwrap();
     assert_eq!(cache.full_passes, 2);
     assert_eq!(engine.automatic_statistics_status().completed, completed);
-    refresh_due_tables_at(&engine, &mut cache, deadline).unwrap();
-    assert_eq!(cache.full_passes, 3);
+
+    // There was one row at ANALYZE. After 50 changes the threshold is still
+    // unexceeded, and the next committed change makes the sample due.
+    peer.sql(
+        "INSERT INTO items SELECT i FROM generate_series(3,51) AS g(i)",
+        &[],
+    )
+    .unwrap();
+    refresh_due_tables_at(&engine, &mut cache, u64::MAX).unwrap();
+    assert_eq!(engine.automatic_statistics_status().completed, completed);
+    peer.sql("INSERT INTO items VALUES (52)", &[]).unwrap();
+    refresh_due_tables(&engine, &mut cache).unwrap();
     assert_eq!(
         engine.automatic_statistics_status().completed,
         completed + 1
     );
-    refresh_due_tables_at(&engine, &mut cache, deadline).unwrap();
+    refresh_due_tables(&engine, &mut cache).unwrap();
     let settled = cache.full_passes;
-    refresh_due_tables_at(&engine, &mut cache, deadline + 1).unwrap();
+    refresh_due_tables_at(&engine, &mut cache, u64::MAX).unwrap();
     assert_eq!(cache.full_passes, settled);
 
     peer.sql("CREATE TABLE events (id INTEGER)", &[]).unwrap();
-    refresh_due_tables_at(&engine, &mut cache, deadline + 2).unwrap();
+    refresh_due_tables(&engine, &mut cache).unwrap();
     assert_eq!(
         engine.automatic_statistics_status().completed,
         completed + 2
     );
     peer.sql("INSERT INTO items VALUES (3)", &[]).unwrap();
     engine.runtime.cancellation.cancel();
-    assert!(refresh_due_tables_at(&engine, &mut cache, deadline + 3).is_err());
+    assert!(refresh_due_tables(&engine, &mut cache).is_err());
     engine.runtime.cancellation.reset();
     let failed = cache.full_passes;
-    refresh_due_tables_at(&engine, &mut cache, deadline + 4).unwrap();
+    refresh_due_tables(&engine, &mut cache).unwrap();
     assert_eq!(
         cache.full_passes,
         failed + 1,

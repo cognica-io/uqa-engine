@@ -130,9 +130,7 @@ fn sampling_publishes_while_concurrent_writes_remain_pending(#[values(0, 1, 2)] 
 }
 
 #[rstest::rstest]
-fn sampled_statistics_preserve_changes_a_writer_keeps_in_its_session(
-    #[values(0, 1, 2)] provider: usize,
-) {
+fn sampled_statistics_preserve_concurrent_committed_changes(#[values(0, 1, 2)] provider: usize) {
     let (_directory, writer, worker) = sessions_for(provider);
     let changes = |engine: &Engine| {
         let json = engine
@@ -140,7 +138,7 @@ fn sampled_statistics_preserve_changes_a_writer_keeps_in_its_session(
             .catalog
             .as_deref()
             .unwrap()
-            .get_metadata("uqa.statistics.maintenance.v1:public.t")
+            .get_metadata(&MaintenanceState::key("public.t"))
             .unwrap()
             .unwrap();
         serde_json::from_str::<serde_json::Value>(&json).unwrap()["changes"].clone()
@@ -162,11 +160,10 @@ fn sampled_statistics_preserve_changes_a_writer_keeps_in_its_session(
         .unwrap()
         .unwrap();
     assert_eq!(sampled.row_count, 61);
-    // Native SQLite can retain this change in its session because its data
-    // generation records the write. The K/V providers record every change.
+    // A write after sampling contributes to the next analysis.
     writer.sql("INSERT INTO t VALUES (62)", &[]).unwrap();
     backend.rollback_transaction().unwrap();
-    assert_eq!(changes(&writer), if provider == 0 { 60 } else { 61 });
+    assert_eq!(changes(&writer), 61);
     assert!(worker
         .publish_automatic_analysis("public.t", sampled)
         .unwrap());
@@ -174,19 +171,18 @@ fn sampled_statistics_preserve_changes_a_writer_keeps_in_its_session(
     assert!(!worker.run_automatic_analyze("public.t").unwrap());
     assert_eq!(worker.column_stats("t").unwrap()["id"].row_count, 62);
     assert_eq!(changes(&writer), 0);
-    // That analysis sampled the change the writer kept, so the writer's next change is recorded alone.
+    // The last analysis includes all preceding writes.
     writer.sql("INSERT INTO t VALUES (63)", &[]).unwrap();
     assert_eq!(changes(&writer), 1);
 
-    // A sample has not seen this later change. Native SQLite retains it until the writer's next change, so publication keeps a conservative dirty marker; K/V publication keeps its already recorded delta.
+    // A concurrent commit survives publication of the earlier sample.
     worker.sql("BEGIN; ANALYZE t", &[]).unwrap();
     writer.sql("INSERT INTO t VALUES (64)", &[]).unwrap();
-    assert_eq!(changes(&writer), if provider == 0 { 1 } else { 2 });
+    assert_eq!(changes(&writer), 2);
     worker.sql("COMMIT", &[]).unwrap();
     assert_eq!(changes(&writer), 1);
     writer.sql("INSERT INTO t VALUES (65)", &[]).unwrap();
-    // The marker keeps native SQLite dirty while its writer still batches the two later changes. K/V providers publish both changes immediately.
-    assert_eq!(changes(&writer), if provider == 0 { 1 } else { 2 });
+    assert_eq!(changes(&writer), 2);
     writer
         .sql(
             "INSERT INTO t SELECT n FROM generate_series(66, 120) AS g(n)",
@@ -685,7 +681,7 @@ fn legacy_wide_statistics_are_bounded_on_reopen_and_replaced_without_new_writes(
             .unwrap();
         catalog
             .set_metadata(
-                "uqa.statistics.maintenance.v1:public.items",
+                &MaintenanceState::key("public.items"),
                 r#"{"generation":1,"changes":0,"analyzed_rows":1}"#,
             )
             .unwrap();
