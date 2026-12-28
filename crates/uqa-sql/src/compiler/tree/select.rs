@@ -17,15 +17,21 @@ use crate::semantics::locking::null_rejection::{
 mod cte;
 pub(in crate::compiler) use cte::compile_with_clause;
 
-/// A compact VALUES input owns rows only. Any query-level clause needs its own block.
+/// A VALUES root can retain CTEs on its enclosing query. Sorting, slicing and
+/// row marks belong to a query block above the rows.
+fn values_need_block(stmt: &pg_query::protobuf::SelectStmt) -> bool {
+    !stmt.locking_clause.is_empty()
+        || !stmt.sort_clause.is_empty()
+        || stmt.limit_count.is_some()
+        || stmt.limit_offset.is_some()
+}
+
+/// A standalone statement or inline INSERT input has no enclosing CTE scope.
 pub(in crate::compiler) fn bare_values(stmt: &pg_query::protobuf::SelectStmt) -> bool {
     stmt.target_list.is_empty()
         && !stmt.values_lists.is_empty()
         && stmt.with_clause.is_none()
-        && stmt.locking_clause.is_empty()
-        && stmt.sort_clause.is_empty()
-        && stmt.limit_count.is_none()
-        && stmt.limit_offset.is_none()
+        && !values_need_block(stmt)
 }
 
 #[expect(clippy::too_many_lines, reason = "preserves PostgreSQL lowering order")]
@@ -172,7 +178,7 @@ pub(in crate::compiler) fn compile_select(
     super::locking::bind_select_locking(&mut compiled, &stmt.locking_clause)?;
     // Classify row marks on the written VALUES query before lowering its
     // rows. The surrounding block owns ordering, limits and deferred errors.
-    if !stmt.values_lists.is_empty() && !bare_values(stmt) {
+    if !stmt.values_lists.is_empty() && values_need_block(stmt) {
         compiled.from = Some(FromClause::Values {
             lateral: false,
             rows: std::mem::take(&mut compiled.values),

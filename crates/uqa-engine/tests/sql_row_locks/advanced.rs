@@ -872,6 +872,11 @@ fn row_lock_values_inputs_keep_order_and_limit_in_from_and_insert() {
     let input = "VALUES (3), (1), (2) ORDER BY 1 LIMIT 1 OFFSET 1";
     let query = format!("SELECT id FROM ({input}) AS s(id)");
     assert_eq!(ids(&engine, &query), [2]);
+    let cte = "WITH scope(id) AS (VALUES (3), (2)) VALUES ((SELECT min(id) FROM scope))";
+    assert_eq!(
+        ids(&engine, &format!("SELECT id FROM ({cte}) AS s(id)")),
+        [2]
+    );
     engine.sql("CREATE TABLE dest(id integer)", &[]).unwrap();
     engine
         .sql(&format!("INSERT INTO dest {input}"), &[])

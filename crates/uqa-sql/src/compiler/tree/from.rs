@@ -278,7 +278,7 @@ pub(in crate::compiler) fn compile_from_node(node: &Node) -> Result<FromClause> 
                 }
             };
             let (alias, column_aliases) = compile_alias(rs.alias.as_ref())?;
-            if select.set_op.is_none() && !select.values.is_empty() {
+            if select.set_op.is_none() && select.with.is_empty() && !select.values.is_empty() {
                 return Ok(FromClause::Values {
                     lateral: rs.lateral,
                     rows: select.values,
