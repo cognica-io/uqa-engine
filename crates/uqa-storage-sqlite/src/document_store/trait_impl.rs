@@ -187,6 +187,47 @@ impl DocumentStore for SQLiteDocumentStore {
         })?)
     }
 
+    fn migrate_tuple_location(
+        &mut self,
+        id: DocId,
+        _read: uqa_storage::document_store::TupleMigrationRead,
+        cursor: Option<&mut uqa_storage::document_store::TupleLocationCursor>,
+        control: &uqa_storage::read_control::StorageReadControl,
+    ) -> StorageBackendResult<Option<DocumentMetadata>> {
+        control.check()?;
+        let Some(cursor) = cursor else {
+            if let Some(header) =
+                self.read_native_with_control(Some(control), |read| read.metadata(id))?
+            {
+                return Ok(header);
+            }
+            return self.get_metadata(id);
+        };
+        if let Some(header) =
+            self.write_native(|read, batch| read.restore_location(batch, id, cursor, control))?
+        {
+            return Ok(header);
+        }
+        // The serialized catalog transaction owns this physical row for both passes.
+        let Some(metadata) = self.get_metadata(id)? else {
+            return Ok(None);
+        };
+        if metadata.tuple_location().is_some() {
+            return Ok(Some(metadata));
+        }
+        let metadata = cursor.restore_metadata(metadata)?;
+        let location = metadata
+            .tuple_location()
+            .expect("restored location")
+            .to_le_bytes();
+        let changed = self.conn.with(|connection| {
+            Ok(connection.prepare_cached(
+                "UPDATE _documents SET tuple_location = ?3 WHERE table_name = ?1 AND doc_id = ?2 AND tuple_location IS NULL",
+            )?.execute(params![self.table.as_str(), sqlite_doc_id(id)?, &location])?)
+        })?;
+        Ok((changed == 1).then_some(metadata))
+    }
+
     fn contains_doc_id(&self, doc_id: DocId) -> StorageBackendResult<bool> {
         if let Some(found) = self.read_native(|read| read.contains(doc_id))? {
             return Ok(found);

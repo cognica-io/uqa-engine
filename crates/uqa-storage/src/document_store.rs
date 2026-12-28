@@ -439,6 +439,32 @@ pub trait DocumentStore: Send + Sync {
         self.get_stored(doc_id)
             .map(|document| document.map(|document| document.metadata()))
     }
+
+    /// Inspect one predecessor header or assign its missing address from the supplied cursor.
+    /// The caller pins the table for both passes. Return None only for a missing row.
+    /// Stores with separate payloads can preserve those records without materializing them.
+    fn migrate_tuple_location(
+        &mut self,
+        id: DocId,
+        read: TupleMigrationRead,
+        cursor: Option<&mut TupleLocationCursor>,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<DocumentMetadata>> {
+        let Some(row) = read.row(self, id, control)? else {
+            return Ok(None);
+        };
+        let mut metadata = row.metadata();
+        if let Some(cursor) = cursor.filter(|_| metadata.tuple_location().is_none()) {
+            let (document, _memory) = row.into_budgeted(control)?.into_parts();
+            metadata = cursor.restore_metadata(metadata)?;
+            self.put_stored(
+                id,
+                StoredDocument::with_metadata(document.into_fields(), metadata),
+            )?;
+        }
+        Ok(Some(metadata))
+    }
+
     fn contains_doc_id(&self, doc_id: DocId) -> StorageBackendResult<bool> {
         Ok(self.get(doc_id)?.is_some())
     }

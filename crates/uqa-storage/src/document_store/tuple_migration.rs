@@ -7,7 +7,7 @@
 //! Upgrade row versions in one pinned store. Each step reads one identity page or visits one row.
 
 use super::{
-    DocumentStore, RetainedDocumentFields, RetainedStoredDocument, StoredDocument, TupleLocation,
+    DocumentStore, RetainedDocumentFields, RetainedStoredDocument, TupleLocation,
     TupleLocationCursor,
 };
 use crate::{read_control::StorageReadControl, StorageBackendError, StorageBackendResult};
@@ -30,9 +30,9 @@ pub enum TupleMigrationRead {
 }
 
 impl TupleMigrationRead {
-    fn row(
+    pub(super) fn row(
         self,
-        store: &dyn DocumentStore,
+        store: &(impl DocumentStore + ?Sized),
         id: DocId,
         control: &StorageReadControl,
     ) -> StorageBackendResult<Option<RetainedStoredDocument>> {
@@ -123,24 +123,21 @@ impl TupleLocationMigration {
                     "document {id} disappeared during tuple location migration"
                 ))
             };
-            let row = self.read.row(store, id, control)?.ok_or_else(absent)?;
             match &mut self.pass {
-                Pass::Inspect { maximum, missing } => match row.metadata().tuple_location() {
+                Pass::Inspect { maximum, missing } => match store
+                    .migrate_tuple_location(id, self.read, None, control)?
+                    .ok_or_else(absent)?
+                    .tuple_location()
+                {
                     Some(location) => *maximum = (*maximum).max(Some(location)),
                     None => *missing = true,
                 },
                 Pass::Assign(cursor) => {
-                    if row.metadata().tuple_location().is_none() {
-                        let (document, _memory) = row.into_budgeted(control)?.into_parts();
-                        let (fields, metadata) = document.into_parts();
-                        store.put_stored(
-                            id,
-                            StoredDocument::with_metadata(
-                                fields,
-                                cursor.restore_metadata(metadata)?,
-                            ),
-                        )?;
-                    }
+                    let mut next = *cursor;
+                    store
+                        .migrate_tuple_location(id, self.read, Some(&mut next), control)?
+                        .ok_or_else(absent)?;
+                    *cursor = next;
                 }
                 Pass::Complete(_) => unreachable!("completed migration does not visit rows"),
             }
