@@ -7,6 +7,7 @@
 //! Ordered persisted scans with pure projection under the storage borrow.
 
 use super::LocalTableRowSource;
+use crate::query::shared_rows::{self, SharedPage};
 use crate::{ExecResult, PhysicalRow};
 use uqa_sql::SQLError;
 
@@ -21,43 +22,46 @@ impl LocalTableRowSource {
         while rows.len() < max_rows {
             self.cancellation.check().map_err(SQLError::from)?;
             let remaining = max_rows - rows.len();
-            let shared = self
-                .table
-                .read_documents()
-                .next_shared_fields(self.after, remaining.min(self.shared_page_rows), &fields)
-                .map_err(|error| {
+            let input = SharedPage {
+                table: self.table.as_ref(),
+                columns: &fields,
+                limit: remaining,
+                prefetch: self.shared_page_rows,
+            };
+            let mut after = self.after;
+            let mut largest_row = 0;
+            let mut page = self.statistics.page();
+            let shared = input.visit(
+                after,
+                |id, input| {
+                    page.visit();
+                    after = Some(id);
+                    let Some(shared) = shared_rows::select(input, self.predicate.as_ref())? else {
+                        return Ok(true);
+                    };
+                    let row =
+                        self.with_lock_identity(PhysicalRow::from_document_row(shared), id)?;
+                    let before = size.bytes();
+                    size.append(&row)?;
+                    largest_row = largest_row.max(size.bytes() - before);
+                    rows.push(row);
+                    Ok(size.bytes() < self.scan_batch_bytes)
+                },
+                |error| {
                     SQLError::Internal(format!(
                         "scan shared projected fields from `{}`: {error}",
                         self.table_name
                     ))
-                })?;
-            if let Some(shared) = shared {
-                let reached_end = shared.is_empty();
-                let mut page = self.statistics.page();
-                for (id, shared) in shared {
-                    page.visit();
-                    self.after = Some(id);
-                    let keep = shared.with_projected(|values| {
-                        self.predicate
-                            .as_ref()
-                            .map_or(Ok(true), |predicate| predicate.keep(values))
-                    })?;
-                    if keep {
-                        let row =
-                            self.with_lock_identity(PhysicalRow::from_document_row(shared), id)?;
-                        let before = size.bytes();
-                        size.append(&row)?;
-                        self.shared_page_rows = self
-                            .scan_batch_bytes
-                            .div_ceil((size.bytes() - before).max(1))
-                            .clamp(1, crate::DEFAULT_BATCH_SIZE);
-                        rows.push(row);
-                        if size.bytes() >= self.scan_batch_bytes {
-                            break;
-                        }
-                    }
+                },
+            );
+            drop(page);
+            self.after = after;
+            if let Some(visited) = shared? {
+                if largest_row != 0 {
+                    self.shared_page_rows =
+                        shared_rows::page_capacity(self.scan_batch_bytes, largest_row);
                 }
-                if reached_end || (!rows.is_empty() && size.bytes() >= self.scan_batch_bytes) {
+                if visited == 0 || (!rows.is_empty() && size.bytes() >= self.scan_batch_bytes) {
                     break;
                 }
                 continue;

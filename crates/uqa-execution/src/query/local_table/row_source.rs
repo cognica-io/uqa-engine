@@ -8,7 +8,6 @@
 use super::{Arc, LocalTableRowSource, ResultRow, SQLError, SharedLockOrigin, Value};
 use crate::catalog::{CatalogReadView, RelationNameResolution};
 use crate::RowSchemaExecution;
-use uqa_sql::semantics::doc_id_value;
 
 pub fn table_lock_origin(
     catalog: &CatalogReadView,
@@ -334,16 +333,7 @@ impl LocalTableRowSource {
         if let Some(table_oid) = self.table_oid.as_ref() {
             row = row.append_values(vec![table_oid.clone()]);
         }
-        let mut metadata = Vec::with_capacity(2);
-        if self.metadata.includes_doc_id() {
-            metadata.push(doc_id_value(doc_id)?);
-        }
-        if self.metadata.includes_score() {
-            metadata.push(Value::Float(0.0));
-        }
-        if !metadata.is_empty() {
-            row = row.append_values(metadata);
-        }
+        let row = crate::query::shared_rows::append_metadata(row, self.metadata, doc_id, 0.0)?;
         let Some((qualifier, storage_name)) = self.lock_origin.as_ref() else {
             return Ok(row);
         };
