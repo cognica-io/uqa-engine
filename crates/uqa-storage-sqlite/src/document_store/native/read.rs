@@ -45,12 +45,17 @@ impl NativeDocumentRead<'_> {
         let Some(owner) = self.owner else {
             return Ok(None);
         };
-        self.snapshot
-            .read_row(Family::Documents, owner, &[ValueRef::Integer(id)], |row| {
+        self.snapshot.borrow_row_controlled(
+            Family::Documents,
+            owner,
+            &[ValueRef::Integer(id)],
+            self.control,
+            |row| {
                 crate::document_store::stored_metadata(
                     row[3], row[4], row[5], row[6], self.table, doc_id,
                 )
-            })
+            },
+        )
     }
 
     pub(crate) fn contains(&self, doc_id: DocId) -> SQLiteResult<bool> {
