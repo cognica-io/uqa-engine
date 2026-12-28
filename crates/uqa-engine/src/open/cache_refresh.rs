@@ -188,12 +188,7 @@ impl Engine {
         version: Option<u64>,
         data_epoch: u64,
     ) {
-        *self.epochs.seen_storage_read_view.lock() = Some(view);
-        if let Some(version) = version {
-            self.epochs
-                .seen_storage_change_version
-                .store(version, Ordering::Release);
-        }
+        self.observe_read_view(Some(view), version);
         self.epochs
             .table_data
             .seen

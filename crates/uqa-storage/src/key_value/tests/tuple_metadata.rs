@@ -201,7 +201,8 @@ fn location_migration_reuses_v2_bodies_and_preserves_positioned_records() {
         let first = document_key("articles", 1).unwrap();
         let second = document_key("articles", 2).unwrap();
         let header = DocumentMetadata::with_tuple_xmin(42).with_tuple_command_id(7);
-        let located = header
+        let located = DocumentMetadata::with_tuple_xmin(43)
+            .with_tuple_command_id(8)
             .with_tuple_location(TupleLocation::new(3, 9).unwrap())
             .with_index_root_offset(4)
             .unwrap();
@@ -229,9 +230,28 @@ fn location_migration_reuses_v2_bodies_and_preserves_positioned_records() {
                 .unwrap()
                 .unwrap();
             assert_eq!(unplaced.location, None);
+            assert_eq!(
+                docs.read_tuple_metadata(1, read, &small).unwrap(),
+                Some(header)
+            );
+            assert_eq!(
+                docs.read_tuple_metadata(2, read, &small).unwrap(),
+                Some(located)
+            );
+            assert_eq!(docs.read_tuple_metadata(3, read, &small).unwrap(), None);
+            let mut creators = Vec::new();
+            assert_eq!(
+                read.visit_creators(&docs, None, &small, |xid| creators.push(xid))
+                    .unwrap(),
+                Some(2)
+            );
+            assert_eq!(
+                creators,
+                [header.tuple_xmin().unwrap(), located.tuple_xmin().unwrap()]
+            );
             let failure = loop {
                 match migration.advance(&mut docs, &small) {
-                    Ok(false) => continue,
+                    Ok(false) => {}
                     Ok(true) => panic!("the replacement exceeded the migration allowance"),
                     Err(error) => break error,
                 }
@@ -240,6 +260,10 @@ fn location_migration_reuses_v2_bodies_and_preserves_positioned_records() {
             assert_eq!(store.get(&first).unwrap().unwrap(), original);
             while !migration.advance(&mut docs, &control).unwrap() {}
             assert_eq!(migration.completed_maximum(), Some(next));
+            assert_eq!(
+                docs.read_tuple_metadata(1, read, &small).unwrap(),
+                Some(header.with_tuple_location(next))
+            );
             assert!(store.get(&first).unwrap().unwrap().ends_with(body));
             assert_eq!(store.get(&second).unwrap().unwrap(), unchanged);
             let row = docs.get_stored(1).unwrap().unwrap();

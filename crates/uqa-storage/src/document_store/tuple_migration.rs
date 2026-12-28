@@ -13,6 +13,8 @@ use super::{
 use crate::{read_control::StorageReadControl, StorageBackendError, StorageBackendResult};
 use uqa_core::{memory::BudgetedVec, DocId};
 
+const PAGE_SIZE: usize = 64;
+
 enum Pass {
     Inspect {
         maximum: Option<TupleLocation>,
@@ -43,6 +45,18 @@ impl From<DocumentMetadata> for TupleMigrationRow {
 }
 
 impl TupleMigrationRead {
+    /// A serialized provider uses its own read boundary. Versioned providers
+    /// charge temporary buffers to the caller that retained the snapshot.
+    pub(crate) fn supplied_control(
+        self,
+        control: &StorageReadControl,
+    ) -> Option<&StorageReadControl> {
+        match self {
+            Self::Controlled => Some(control),
+            Self::Serialized => None,
+        }
+    }
+
     pub(crate) fn migrate_owned(
         self,
         store: &mut (impl DocumentStore + ?Sized),
@@ -89,6 +103,28 @@ impl TupleMigrationRead {
         }
     }
 
+    /// Visit a bounded page of version headers from the same view as its
+    /// ordered identities. An absent page terminates this table.
+    pub fn visit_creators(
+        self,
+        store: &dyn DocumentStore,
+        after: Option<DocId>,
+        control: &StorageReadControl,
+        mut observe: impl FnMut(u32),
+    ) -> StorageBackendResult<Option<DocId>> {
+        control.check()?;
+        let page = self.ids(store, after, control)?;
+        for &id in page.iter() {
+            if let Some(xmin) = store
+                .read_tuple_metadata(id, self, control)?
+                .and_then(super::DocumentMetadata::tuple_xmin)
+            {
+                observe(xmin);
+            }
+        }
+        Ok(page.last().copied())
+    }
+
     fn ids(
         self,
         store: &dyn DocumentStore,
@@ -96,11 +132,11 @@ impl TupleMigrationRead {
         control: &StorageReadControl,
     ) -> StorageBackendResult<BudgetedVec<DocId>> {
         match self {
-            Self::Controlled => store.next_doc_ids_controlled(after, 64, control),
+            Self::Controlled => super::read_document_ids(store, after, PAGE_SIZE, control),
             Self::Serialized => {
                 let mut page = BudgetedVec::new(control.memory());
-                page.extend_from_slice(&store.next_doc_ids(after, 64)?)?;
-                Ok(page)
+                page.extend_from_slice(&store.next_doc_ids(after, PAGE_SIZE)?)?;
+                super::controlled_ids::validate_document_ids(page, after, PAGE_SIZE, control)
             }
         }
     }

@@ -161,8 +161,16 @@ impl Engine {
         &self,
         requested: Option<usize>,
     ) -> Result<(), SQLError> {
+        self.install_recovered_transactions(requested, || super::TupleCreators::read(self))
+    }
+
+    pub(crate) fn install_recovered_transactions(
+        &self,
+        requested: Option<usize>,
+        creators: impl FnOnce() -> Result<uqa_execution::row_locks::RecoveredTransactionIDs, SQLError>,
+    ) -> Result<(), SQLError> {
         let limit = self.row_locks.start_prepared_transactions(requested)?;
-        self.recover_prepared_transactions()?;
+        self.recover_database_transactions(creators)?;
         if limit != DEFAULT_MAX_PREPARED_TRANSACTIONS as usize {
             self.session.parameters.lock().set_startup_setting(
                 MAX_PREPARED_TRANSACTIONS_SETTING,

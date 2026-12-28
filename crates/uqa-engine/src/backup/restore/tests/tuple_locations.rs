@@ -12,6 +12,7 @@ use uqa_core::DocId;
 use uqa_storage::mvcc::TupleVersionRecord;
 use uqa_storage::{document_store::Document, DocumentMetadata, StoredDocument, TupleLocation};
 
+mod creators;
 mod migration;
 mod retirements;
 

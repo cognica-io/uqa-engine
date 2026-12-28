@@ -269,6 +269,22 @@ impl Engine {
         self.refresh_pinned_transaction_snapshot_with(|| {})
     }
 
+    /// A change monitor can advance independently of a pinned snapshot. Its
+    /// generation describes the pin only if both observations agree.
+    pub(super) fn pin_catalog_version(
+        backend: &dyn uqa_storage::PersistentStorageBackend,
+    ) -> StorageBackendResult<Option<u64>> {
+        if !backend.change_version_monitor_is_nonblocking()? {
+            // A writer waiting for this reader can itself block the monitor.
+            backend.pin_transaction_snapshot()?;
+            return Ok(None);
+        }
+        let before = backend.catalog_change_version()?;
+        backend.pin_transaction_snapshot()?;
+        let after = backend.catalog_change_version()?;
+        Ok(before.filter(|before| after == Some(*before)))
+    }
+
     /// Pin the outer transaction and report whether the observed change version
     /// was stable across the pin and matches the last successful refresh.
     fn pin_storage_version(&self) -> StorageBackendResult<(bool, Option<u64>)> {
@@ -276,17 +292,7 @@ impl Engine {
         let Some(backend) = self.storage.backend.as_ref() else {
             return Ok((true, None));
         };
-        if !backend.change_version_monitor_is_nonblocking()? {
-            // An existing writer or reader can hold a lock needed by the monitor.
-            // Refresh through this session without waiting on such a lock cycle.
-            backend.pin_transaction_snapshot()?;
-            return Ok((false, None));
-        }
-        let before = backend.catalog_change_version()?;
-        backend.pin_transaction_snapshot()?;
-        let version = backend
-            .catalog_change_version()?
-            .filter(|value| Some(*value) == before);
+        let version = Self::pin_catalog_version(backend.as_ref())?;
         let unchanged = version.is_some_and(|value| {
             self.epochs
                 .seen_storage_change_version
@@ -333,6 +339,11 @@ impl Engine {
         if (same_read_view || (read_view.is_none() && !private_view && storage_snapshot_unchanged))
             && self.observes_epochs(epochs)
         {
+            // A prior pin may have identified the exact view while the change
+            // monitor was unavailable. This pin also certifies the generation.
+            if !storage_snapshot_unchanged && stable_storage_version.is_some() {
+                self.observe_read_view(read_view, stable_storage_version);
+            }
             return Ok(());
         }
         // With the committed state unchanged since the last refresh, every private generation comes from this session's own transaction, whose writes its caches already include.
@@ -401,7 +412,7 @@ impl Engine {
     }
 
     /// Record the read view the caches now reflect, and the commit version when it stood still around the pin.
-    fn observe_read_view(
+    pub(super) fn observe_read_view(
         &self,
         read_view: Option<uqa_storage::key_value::KeyValueReadRevision>,
         stable_version: Option<u64>,

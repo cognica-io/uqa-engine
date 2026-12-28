@@ -440,6 +440,18 @@ pub trait DocumentStore: Send + Sync {
             .map(|document| document.map(|document| document.metadata()))
     }
 
+    /// Read one version's header from the selected storage view. Encoded
+    /// stores can skip user fields when reconstructing transaction IDs.
+    fn read_tuple_metadata(
+        &self,
+        id: DocId,
+        _read: TupleMigrationRead,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<DocumentMetadata>> {
+        control.check()?;
+        self.get_metadata(id)
+    }
+
     /// Inspect one predecessor header or assign its missing address from the supplied cursor.
     /// The caller pins the table for both passes. Return None only for a missing row.
     /// Stores with separate payloads can preserve those records without materializing them.

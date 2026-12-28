@@ -78,9 +78,7 @@ impl RowLockManager {
                 _ => None,
             })),
             next_session: AtomicU64::new(1),
-            next_transaction_xid: std::sync::atomic::AtomicU32::new(
-                super::transaction_locks::FIRST_TRANSACTION_XID,
-            ),
+            local_transaction_ids: super::recovery::LocalTransactionIDs::default(),
             catalog_oids,
             relation_heaps: crate::catalog::identity::tuple_heap::RelationCatalogHeaps::new(
                 relation_ends,
@@ -154,7 +152,7 @@ impl RowLockManager {
         if let Some(coordinator) = self.coordinator()? {
             return coordinator.read_next_xid().map_err(SQLError::Internal);
         }
-        Ok(self.next_transaction_xid.load(Ordering::Relaxed))
+        Ok(self.local_transaction_ids.cursor())
     }
 
     pub fn allocate_transaction_xid(&self) -> Result<u32, SQLError> {
@@ -174,15 +172,7 @@ impl RowLockManager {
             }
             None => {}
         }
-        Ok(self.allocate_local_transaction_xid())
-    }
-
-    pub(super) fn allocate_local_transaction_xid(&self) -> u32 {
-        self.next_transaction_xid
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |xid| {
-                Some(super::transaction_locks::following_xid(xid))
-            })
-            .expect("a normal transaction ID always has a successor")
+        Ok(self.local_transaction_ids.allocate())
     }
 
     /// The database's OID counter for storage without durable identifier reservations; storage with them keeps the counter's position itself.

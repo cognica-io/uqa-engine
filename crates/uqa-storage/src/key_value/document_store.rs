@@ -178,10 +178,7 @@ impl DocumentStore for KeyValueDocumentStore {
     ) -> StorageBackendResult<Option<TupleMigrationRow>> {
         use super::codec::{migrate_record, MigratedRecord};
         control.check()?;
-        let supplied = match read {
-            TupleMigrationRead::Controlled => Some(control),
-            TupleMigrationRead::Serialized => None,
-        };
+        let supplied = read.supplied_control(control);
         let record = self.read(|view| {
             view.read_value(id, supplied, |bytes| {
                 migrate_record(bytes, cursor.as_deref_mut(), control)
@@ -207,16 +204,24 @@ impl DocumentStore for KeyValueDocumentStore {
         scan: crate::document_store::TupleScan,
     ) -> StorageBackendResult<Option<crate::TupleLocation>> {
         self.read(|view| {
-            let mut location = None;
-            view.read
-                .visit_value(&document_key(view.table, id)?, &mut |record| {
-                    location = record
-                        .map(|bytes| super::codec::document_location(bytes, scan))
-                        .transpose()?
-                        .flatten();
-                    Ok(())
-                })?;
-            Ok(location)
+            view.read_value(id, None, |bytes| {
+                super::codec::document_location(bytes, scan)
+            })
+            .map(Option::flatten)
+        })
+    }
+
+    fn read_tuple_metadata(
+        &self,
+        id: DocId,
+        read: TupleMigrationRead,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<DocumentMetadata>> {
+        control.check()?;
+        self.read(|view| {
+            view.read_value(id, read.supplied_control(control), |bytes| {
+                super::codec::document_metadata(bytes, control)
+            })
         })
     }
 

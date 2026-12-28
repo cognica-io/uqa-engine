@@ -28,8 +28,12 @@ pub(super) enum Outcome {
 }
 
 impl Engine {
-    pub(crate) fn recover_prepared_transactions(&self) -> Result<(), SQLError> {
-        self.row_locks.recover_prepared_transactions(
+    pub(crate) fn recover_database_transactions(
+        &self,
+        creators: impl FnOnce() -> Result<uqa_execution::row_locks::RecoveredTransactionIDs, SQLError>,
+    ) -> Result<(), SQLError> {
+        self.row_locks.recover_database_transactions(
+            creators,
             || PreparedImage::recovery(self),
             || PreparedImage::committed_reader(self),
         )
