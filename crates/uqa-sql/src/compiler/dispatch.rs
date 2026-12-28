@@ -498,13 +498,7 @@ fn compile_utility_statement(node: &NodeEnum) -> Result<Statement> {
 
 /// Standalone `VALUES (...) (...)` parses as a `SelectStmt` with an empty target list and populated values lists; it is a relation-producing statement of its own.
 fn compile_select_statement(stmt: &SelectStmt) -> Result<Statement> {
-    if stmt.target_list.is_empty()
-        && !stmt.values_lists.is_empty()
-        && stmt.locking_clause.is_empty()
-        && stmt.sort_clause.is_empty()
-        && stmt.limit_count.is_none()
-        && stmt.limit_offset.is_none()
-    {
+    if super::tree::bare_values(stmt) {
         let rows = compile_values_lists(&stmt.values_lists)?;
         return Ok(Statement::Values { rows });
     }

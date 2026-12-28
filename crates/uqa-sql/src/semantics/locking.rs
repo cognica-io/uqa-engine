@@ -35,7 +35,8 @@ fn locking_block(query: &QueryPlan) -> Option<&QueryBlockPlan> {
 /// A source exposes the same alias rules during syntax validation and execution.
 pub trait RowLockTarget {
     fn implicitly_lockable(&self) -> bool;
-    fn matches_relation(&self, relation: &str) -> bool;
+    /// Only the exposed range name is visible to OF. An anonymous source has no name.
+    fn qualifier(&self) -> &str;
 }
 
 /// Effective row mark after combining every clause selecting the same input.
@@ -114,7 +115,8 @@ impl LockingClause {
             let mut found = false;
             for (index, target) in targets.iter().enumerate() {
                 check()?;
-                if target.matches_relation(relation) {
+                let name = target.qualifier();
+                if !name.is_empty() && name == relation {
                     found = true;
                     visit(Some(slot), Ok(index))?;
                 }
@@ -157,10 +159,6 @@ impl RowLockProblem {
             RowLockCause::NotAppliedTo(target) => (
                 "0A000",
                 control.format(format_args!("{label} cannot be applied to {target}")),
-            ),
-            RowLockCause::Values => (
-                "0A000",
-                control.copy_text("FOR UPDATE/SHARE cannot be applied to VALUES"),
             ),
         };
         match message

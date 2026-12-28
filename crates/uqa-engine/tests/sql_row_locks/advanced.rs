@@ -746,3 +746,135 @@ fn memory_target_engine_open_skips_filesystem_identity() {
     engine.sql("COMMIT", &[]).unwrap();
     assert!(!std::path::Path::new(":memory:.uqa-locks").exists());
 }
+
+#[test]
+fn row_lock_targets_use_the_exposed_identifier_and_the_written_strength() {
+    let engine = Engine::new();
+    engine
+        .sql(
+            r#"CREATE SCHEMA office;
+        CREATE TABLE office.rooms(id integer PRIMARY KEY);
+        CREATE TABLE office."a.b"(id integer PRIMARY KEY);
+        INSERT INTO office.rooms VALUES (3);
+        INSERT INTO office."a.b" VALUES (7);"#,
+            &[],
+        )
+        .unwrap();
+    for (query, id) in [
+        ("SELECT id FROM office.rooms FOR UPDATE OF rooms", 3),
+        (
+            r#"SELECT id FROM office.rooms AS "office.rooms" FOR UPDATE OF "office.rooms""#,
+            3,
+        ),
+        (r#"SELECT id FROM office."a.b" FOR SHARE OF "a.b""#, 7),
+        (r#"SELECT id FROM office."a.b" AS x FOR SHARE OF x"#, 7),
+    ] {
+        assert_eq!(ids(&engine, query), [id], "{query}");
+    }
+    for (query, state, message) in [
+        (
+            r#"SELECT id FROM office.rooms FOR UPDATE OF "office.rooms""#,
+            "42P01",
+            r#"relation "office.rooms" in FOR UPDATE clause not found in FROM clause"#,
+        ),
+        (
+            r#"SELECT id FROM office."a.b" FOR SHARE OF "b""""#,
+            "42P01",
+            r#"relation "b"" in FOR SHARE clause not found in FROM clause"#,
+        ),
+        (
+            r#"SELECT id FROM office."a.b" AS x FOR SHARE OF "a.b""#,
+            "42P01",
+            r#"relation "a.b" in FOR SHARE clause not found in FROM clause"#,
+        ),
+        (
+            "SELECT 1 FOR KEY SHARE OF absent",
+            "42P01",
+            r#"relation "absent" in FOR KEY SHARE clause not found in FROM clause"#,
+        ),
+        (
+            "SELECT id FROM office.rooms FOR NO KEY UPDATE OF office.rooms",
+            "42601",
+            "FOR NO KEY UPDATE must specify unqualified relation names",
+        ),
+        (
+            "SELECT * FROM generate_series(1,1) AS g FOR KEY SHARE OF g",
+            "0A000",
+            "FOR KEY SHARE cannot be applied to a function",
+        ),
+        (
+            r#"SELECT * FROM pg_catalog.generate_series(1,1) FOR UPDATE OF "pg_catalog.generate_series""#,
+            "42P01",
+            r#"relation "pg_catalog.generate_series" in FOR UPDATE clause not found in FROM clause"#,
+        ),
+    ] {
+        let error = engine.sql(query, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some(state), "{query} {error}");
+        assert!(error.to_string().contains(message), "{query} {error}");
+    }
+}
+
+#[test]
+fn row_lock_checks_follow_target_analysis_even_without_a_table() {
+    let engine = Engine::new();
+    for strength in [
+        "FOR UPDATE",
+        "FOR NO KEY UPDATE",
+        "FOR SHARE",
+        "FOR KEY SHARE",
+    ] {
+        for query in [
+            format!("VALUES (1) {strength}"),
+            format!("VALUES (1), (2) ORDER BY 1 LIMIT 1 {strength}"),
+            format!("SELECT * FROM (VALUES (1) {strength}) AS v"),
+            format!("EXPLAIN VALUES (1) {strength}"),
+            format!("PREPARE invalid_mark AS VALUES (1) {strength}"),
+            format!("WITH v AS (VALUES (1) {strength}) SELECT * FROM v"),
+        ] {
+            let error = engine.sql(&query, &[]).unwrap_err();
+            assert_eq!(error.sqlstate(), Some("0A000"), "{query} {error}");
+            assert!(
+                error
+                    .to_string()
+                    .contains(&format!("{strength} cannot be applied to VALUES")),
+                "{query} {error}"
+            );
+        }
+        let query = format!("SELECT * FROM (VALUES (3), (1)) AS v(id) {strength} OF v");
+        assert_eq!(ids(&engine, &query), [3, 1]);
+    }
+    for query in [
+        "SELECT 1 FOR SHARE OF missing",
+        "EXPLAIN SELECT 1 FOR SHARE OF missing",
+        "PREPARE invalid_mark AS SELECT 1 FOR SHARE OF missing",
+        "SELECT (SELECT 1 FOR SHARE OF missing)",
+    ] {
+        let error = engine.sql(query, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42P01"), "{query} {error}");
+        assert_eq!(
+            error.position(),
+            Some(u32::try_from(query.find("missing").unwrap() + 1).unwrap()),
+            "{query}"
+        );
+    }
+    for query in [
+        "VALUES (absent) FOR UPDATE",
+        "SELECT absent FOR SHARE OF missing",
+    ] {
+        let error = engine.sql(query, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42703"), "{query} {error}");
+    }
+}
+
+#[test]
+fn row_lock_values_inputs_keep_order_and_limit_in_from_and_insert() {
+    let engine = Engine::new();
+    let input = "VALUES (3), (1), (2) ORDER BY 1 LIMIT 1 OFFSET 1";
+    let query = format!("SELECT id FROM ({input}) AS s(id)");
+    assert_eq!(ids(&engine, &query), [2]);
+    engine.sql("CREATE TABLE dest(id integer)", &[]).unwrap();
+    engine
+        .sql(&format!("INSERT INTO dest {input}"), &[])
+        .unwrap();
+    assert_eq!(ids(&engine, "SELECT id FROM dest"), [2]);
+}

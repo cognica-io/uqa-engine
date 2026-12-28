@@ -132,8 +132,8 @@ impl uqa_sql::semantics::locking::RowLockTarget for LockLeaf<'_> {
         self.kind.implicitly_lockable()
     }
 
-    fn matches_relation(&self, relation: &str) -> bool {
-        self.names.iter().flatten().any(|name| *name == relation)
+    fn qualifier(&self) -> &str {
+        self.qualifier
     }
 }
 

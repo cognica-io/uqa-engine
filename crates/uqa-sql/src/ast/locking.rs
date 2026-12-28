@@ -58,7 +58,6 @@ pub(crate) enum RowLockCause {
     Qualified,
     NotAllowedWith(&'static str),
     NotAppliedTo(&'static str),
-    Values,
 }
 
 /// `PostgreSQL` row-lock strength, strongest last.

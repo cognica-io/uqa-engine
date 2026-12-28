@@ -40,9 +40,10 @@ fn compile_locking_clause(node: &Node) -> Result<LockingClause> {
     let mut relations = Vec::with_capacity(clause.locked_rels.len());
     for relation in &clause.locked_rels {
         let Some(NodeEnum::RangeVar(range)) = relation.node.as_ref() else {
-            return Err(SQLError::Internal(
-                "FOR UPDATE/SHARE OF target is not a relation".into(),
-            ));
+            return Err(SQLError::Internal(format!(
+                "{} OF target is not a relation",
+                strength.sql_name()
+            )));
         };
         // OF names identify FROM items by their visible name, exactly as written after identifier processing: an alias, or an unqualified relation name. PostgreSQL compares the raw identifier, so `OF "A"` matches the alias `"A"`; the rendered (quoted) form is not used.
         relations.push(range.relname.clone());
@@ -205,13 +206,13 @@ fn validate_locking_shape(statement: &SelectStmt) -> std::result::Result<(), Row
         return Err(RowLockCause::NotAllowedWith("aggregate functions"));
     }
     if !statement.values.is_empty() {
-        return Err(RowLockCause::Values);
+        return Err(RowLockCause::NotAppliedTo("VALUES"));
     }
     Ok(())
 }
 
 struct LockSource<'a> {
-    names: Vec<String>,
+    qualifier: &'a str,
     kind: LockSourceKind<'a>,
     nullable: bool,
 }
@@ -239,27 +240,8 @@ fn collect_lock_sources<'a>(
             alias,
             ..
         } => {
-            if let Some(alias) = alias {
-                let mut names = Vec::new();
-                push_unique(&mut names, alias);
-                return vec![LockSource {
-                    names,
-                    kind: if is_cte(name) {
-                        LockSourceKind::CTE
-                    } else {
-                        LockSourceKind::Relation
-                    },
-                    nullable,
-                }];
-            }
-            let mut names = Vec::new();
-            push_unique(&mut names, qualifier);
-            push_unique(&mut names, name);
-            if let Some((_, local)) = name.rsplit_once('.') {
-                push_unique(&mut names, local);
-            }
             vec![LockSource {
-                names,
+                qualifier: alias.as_deref().unwrap_or(qualifier),
                 kind: if is_cte(name) {
                     LockSourceKind::CTE
                 } else {
@@ -277,47 +259,29 @@ fn collect_lock_sources<'a>(
             sources
         }
         FromClause::Values { alias, .. } => vec![LockSource {
-            names: alias.iter().cloned().collect(),
+            qualifier: alias.as_deref().unwrap_or(""),
             kind: LockSourceKind::Values,
             nullable,
         }],
         FromClause::Function {
-            name,
-            output_name,
-            alias,
-            ..
-        } => {
-            let mut names = Vec::new();
-            if let Some(alias) = alias {
-                push_unique(&mut names, alias);
-            } else {
-                push_unique(&mut names, output_name);
-                push_unique(&mut names, name);
-            }
-            vec![LockSource {
-                names,
-                kind: LockSourceKind::Function,
-                nullable,
-            }]
-        }
+            output_name, alias, ..
+        } => vec![LockSource {
+            qualifier: alias.as_deref().unwrap_or(output_name),
+            kind: LockSourceKind::Function,
+            nullable,
+        }],
         FromClause::FunctionGroup {
             functions, alias, ..
-        } => {
-            let mut names = Vec::new();
-            if let Some(alias) = alias {
-                push_unique(&mut names, alias);
-            } else if let Some(function) = functions.first() {
-                push_unique(&mut names, &function.output_name);
-                push_unique(&mut names, &function.name);
-            }
-            vec![LockSource {
-                names,
-                kind: LockSourceKind::Function,
-                nullable,
-            }]
-        }
+        } => vec![LockSource {
+            qualifier: alias
+                .as_deref()
+                .or_else(|| functions.first().map(|first| first.output_name.as_str()))
+                .unwrap_or(""),
+            kind: LockSourceKind::Function,
+            nullable,
+        }],
         FromClause::Subquery { body, alias, .. } => vec![LockSource {
-            names: alias.iter().cloned().collect(),
+            qualifier: alias.as_deref().unwrap_or(""),
             kind: LockSourceKind::Subquery(body),
             nullable,
         }],
@@ -329,8 +293,8 @@ impl crate::semantics::locking::RowLockTarget for LockSource<'_> {
         self.kind.implicitly_lockable()
     }
 
-    fn matches_relation(&self, relation: &str) -> bool {
-        self.names.iter().any(|name| name == relation)
+    fn qualifier(&self) -> &str {
+        self.qualifier
     }
 }
 
@@ -425,11 +389,5 @@ fn check_source(
 impl LockSourceKind<'_> {
     fn implicitly_lockable(self) -> bool {
         matches!(self, Self::Relation | Self::Subquery(_))
-    }
-}
-
-fn push_unique(names: &mut Vec<String>, name: &str) {
-    if !name.is_empty() && !names.iter().any(|existing| existing == name) {
-        names.push(name.to_string());
     }
 }

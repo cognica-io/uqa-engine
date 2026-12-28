@@ -13,6 +13,57 @@ use uqa_core::Value;
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_values_sources_keep_their_query_clauses(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE VIEW chosen AS SELECT id FROM (VALUES (3), (1), (2) ORDER BY 1 LIMIT 1) AS v(id);
+                 CREATE VIEW stable_choice AS SELECT id FROM (VALUES (8), (7) ORDER BY 1 DESC LIMIT 1) AS v(id);
+                 CREATE VIEW removed_choice AS SELECT * FROM stable_choice",
+                &[],
+            ).unwrap();
+        },
+        |db| {
+            db.sql(
+                "DROP VIEW removed_choice;
+                 CREATE OR REPLACE VIEW chosen AS SELECT id FROM (VALUES (3), (1), (2) ORDER BY 1 LIMIT 1 OFFSET 1) AS v(id)",
+                &[],
+            ).unwrap();
+        },
+        |db| {
+            let read = |query: &str| {
+                let rows = db.sql(query, &[]).unwrap().rows;
+                assert_eq!(rows.len(), 1);
+                rows[0]["id"].clone()
+            };
+            let removed = db.sql("SELECT id FROM removed_choice", &[]);
+            let present = match removed {
+                Ok(result) => {
+                    assert_eq!(result.rows[0]["id"], Value::Int(8));
+                    true
+                }
+                Err(error) => {
+                    assert_eq!(error.sqlstate(), Some("42P01"));
+                    false
+                }
+            };
+            (
+                read("SELECT id FROM chosen"),
+                read("SELECT id FROM stable_choice"),
+                present,
+            )
+        },
+    );
+    assert_eq!(initial, (Value::Int(1), Value::Int(8), true));
+    assert_eq!(changed, (Value::Int(2), Value::Int(8), false));
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_view_keeps_its_cte_definition(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,
