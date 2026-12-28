@@ -6,8 +6,6 @@
 
 //! Write the changes of a sorted source into a new run.
 
-use std::io::Write;
-
 use uqa_core::memory::{BudgetedVec, MemoryBudget};
 
 use crate::mvcc::commit::RecordWriteKind;
@@ -21,7 +19,7 @@ use super::filter::KeyFilter;
 use super::{spill_error, RunBlock, SpilledRun};
 
 /// The bytes a writer gathers before it hands a whole block to the encrypted file, which rewrites a partially written block on every write.
-const FLUSH_BYTES: usize = 16 * 1024;
+const FLUSH_BYTES: usize = TemporaryFile::BLOCK_BYTES;
 /// The fewest entry bytes in a block.
 const MIN_BLOCK_BYTES: u64 = 16 * 1024;
 /// The most blocks a run's index holds; a larger run has larger blocks, so its index stays within a fixed allowance.
@@ -66,7 +64,9 @@ impl BufferedFile {
         if self.buffer.is_empty() {
             return Ok(());
         }
-        self.file.write_all(&self.buffer).map_err(spill_error)?;
+        self.file
+            .write_run_buffer(&mut self.buffer)
+            .map_err(spill_error)?;
         self.written += self.buffer.len() as u64;
         self.buffer.clear();
         Ok(())
@@ -107,10 +107,14 @@ impl SpilledRunWriter {
 
     fn buffer_sizes(encoded: u64, memory: &MemoryBudget) -> (usize, usize) {
         // Keep the resident input intact until publication and leave half the available workspace for the run index and merge readers.
-        let values = (memory.available() / 4).clamp(1, FLUSH_BYTES);
+        let single = (memory.available() / 4).clamp(1, FLUSH_BYTES);
+        // Grow a large run's sequential value buffer only out of spare
+        // capacity. Small allowances retain their original block size.
+        let blocks = (memory.available() / 64).min(TemporaryFile::RUN_BUFFER_BYTES) / FLUSH_BYTES;
+        let values = (blocks * FLUSH_BYTES).max(single);
         let entries = usize::try_from(encoded)
             .unwrap_or(usize::MAX)
-            .clamp(1, values);
+            .clamp(1, single);
         (entries, values)
     }
 

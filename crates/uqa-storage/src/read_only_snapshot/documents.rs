@@ -158,12 +158,13 @@ impl DocumentStore for ReadOnlySnapshot<dyn DocumentStore> {
         self.0.get_metadata(doc_id)
     }
 
-    fn get_metadata_controlled(
+    fn read_tuple_metadata(
         &self,
         id: DocId,
+        read: crate::document_store::TupleMigrationRead,
         control: &crate::read_control::StorageReadControl,
     ) -> StorageBackendResult<Option<DocumentMetadata>> {
-        self.0.get_metadata_controlled(id, control)
+        self.0.read_tuple_metadata(id, read, control)
     }
 
     fn contains_doc_id(&self, doc_id: DocId) -> StorageBackendResult<bool> {

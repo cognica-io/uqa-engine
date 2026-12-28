@@ -16,7 +16,9 @@ use std::sync::Arc;
 
 use super::codec::{document_key, document_key_prefix, encode_stored_document_value, other_error};
 use super::{table_owners, KeyValueBatch, KeyValueRead, KeyValueStore};
-use crate::document_store::Document;
+use crate::document_store::{
+    Document, DocumentMetadata, TupleLocationCursor, TupleMigrationRead, TupleMigrationRow,
+};
 use crate::read_control::StorageReadControl;
 use crate::{DocumentStore, StorageBackendResult, StoredDocument};
 use read::Documents;
@@ -118,13 +120,24 @@ fn put_document(
     let (mut fields, metadata) = document.into_parts();
     fields.retain(|_, value| !matches!(value, Value::Null));
     let bytes = encode_stored_document_value(&StoredDocument::with_metadata(fields, metadata))?;
+    put_record(batch, table, owner, id, metadata, &bytes)
+}
+
+fn put_record(
+    batch: &mut dyn KeyValueBatch,
+    table: &str,
+    owner: Option<table_owners::Owner>,
+    id: DocId,
+    metadata: DocumentMetadata,
+    bytes: &[u8],
+) -> StorageBackendResult<()> {
     if let Some(owner) = owner {
         owner.observe(batch, id)?;
         if let Some(location) = metadata.tuple_location() {
             owner.observe_tuple(batch, location)?;
         }
     }
-    batch.put(&document_key(table, id)?, &bytes)
+    batch.put(&document_key(table, id)?, bytes)
 }
 
 impl DocumentStore for KeyValueDocumentStore {
@@ -156,41 +169,59 @@ impl DocumentStore for KeyValueDocumentStore {
         self.mutate(|view, batch, owner| put_document(batch, view.table, owner, id, document))
     }
 
+    fn migrate_tuple_location(
+        &mut self,
+        id: DocId,
+        read: TupleMigrationRead,
+        mut cursor: Option<&mut TupleLocationCursor>,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<TupleMigrationRow>> {
+        use super::codec::{migrate_record, MigratedRecord};
+        control.check()?;
+        let supplied = read.supplied_control(control);
+        let record = self.read(|view| {
+            view.read_value(id, supplied, |bytes| {
+                migrate_record(bytes, cursor.as_deref_mut(), control)
+            })
+        })?;
+        control.check()?;
+        match record {
+            None => Ok(None),
+            Some(MigratedRecord::Legacy) => read.migrate_owned(self, id, cursor, control),
+            Some(MigratedRecord::Present(position)) => Ok(Some(position.into())),
+            Some(MigratedRecord::Replace(position, bytes)) => {
+                self.mutate(|view, batch, owner| {
+                    put_record(batch, view.table, owner, id, position, &bytes)
+                })?;
+                Ok(Some(position.into()))
+            }
+        }
+    }
+
     fn visible_tuple_location(
         &self,
         id: DocId,
         scan: crate::document_store::TupleScan,
     ) -> StorageBackendResult<Option<crate::TupleLocation>> {
         self.read(|view| {
-            let mut location = None;
-            view.read
-                .visit_value(&document_key(view.table, id)?, &mut |record| {
-                    location = record
-                        .map(|bytes| super::codec::document_location(bytes, scan))
-                        .transpose()?
-                        .flatten();
-                    Ok(())
-                })?;
-            Ok(location)
+            view.read_value(id, None, |bytes| {
+                super::codec::document_location(bytes, scan)
+            })
+            .map(Option::flatten)
         })
     }
 
-    fn get_metadata_controlled(
+    fn read_tuple_metadata(
         &self,
         id: DocId,
+        read: TupleMigrationRead,
         control: &StorageReadControl,
-    ) -> StorageBackendResult<Option<crate::document_store::DocumentMetadata>> {
+    ) -> StorageBackendResult<Option<DocumentMetadata>> {
         control.check()?;
         self.read(|view| {
-            let mut metadata = None;
-            view.read
-                .visit_value(&document_key(view.table, id)?, &mut |record| {
-                    metadata = record
-                        .map(|bytes| super::codec::document_metadata(bytes, control))
-                        .transpose()?;
-                    Ok(())
-                })?;
-            Ok(metadata)
+            view.read_value(id, read.supplied_control(control), |bytes| {
+                super::codec::document_metadata(bytes, control)
+            })
         })
     }
 

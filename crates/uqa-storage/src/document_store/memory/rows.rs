@@ -55,6 +55,13 @@ impl DocumentRows {
         }
     }
 
+    pub(super) fn get_mut(&mut self, id: DocId) -> Option<&mut MemoryDocumentRow> {
+        match self {
+            Self::Ordinary(rows) => rows.get_mut(&id),
+            Self::Owned(rows) => rows.get_mut(&id),
+        }
+    }
+
     pub(super) fn contains_key(&self, id: DocId) -> bool {
         self.get(id).is_some()
     }

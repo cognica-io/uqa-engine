@@ -342,6 +342,32 @@ impl DocumentStore for MemoryDocumentStore {
         !matches!(self.state.order, TupleOrder::Unknown)
     }
 
+    fn migrate_tuple_location(
+        &mut self,
+        id: DocId,
+        _read: super::TupleMigrationRead,
+        cursor: Option<&mut super::TupleLocationCursor>,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<super::TupleMigrationRow>> {
+        control.check()?;
+        let Some(mut metadata) = self.get_metadata(id)? else {
+            return Ok(None);
+        };
+        if let Some(cursor) = cursor.filter(|_| metadata.tuple_location().is_none()) {
+            self.admit_write()?;
+            metadata = cursor.restore_metadata(metadata)?;
+            let state = Arc::make_mut(&mut self.state);
+            state.retention.invalidate();
+            state
+                .documents
+                .get_mut(id)
+                .expect("pinned document")
+                .metadata = metadata;
+            state.order.observe(id, metadata);
+        }
+        Ok(Some(metadata.into()))
+    }
+
     fn get_metadata(&self, doc_id: DocId) -> StorageBackendResult<Option<DocumentMetadata>> {
         self.check_retained_read()?;
         Ok(self
