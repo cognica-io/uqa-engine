@@ -75,6 +75,9 @@ pub struct StatisticsMaintenance {
     /// Logical pages in the same heap sample as the tuple estimate.
     #[serde(skip_serializing_if = "Option::is_none")]
     relation_pages: Option<u32>,
+    /// Cumulative changes included in the published sample. Adding the pending
+    /// count gives the same total before and after a collection.
+    covered_changes: u64,
 }
 
 impl StatisticsMaintenance {
@@ -95,6 +98,7 @@ impl StatisticsMaintenance {
                 analysis_generation: self.analysis_generation,
                 relation_rows: self.relation_rows,
                 relation_pages: self.relation_pages,
+                covered_changes: self.covered_changes,
             },
             control.empty_reservation(),
         )
@@ -228,8 +232,12 @@ impl StatisticsMaintenance {
         statistics_format: u32,
         sampled_at: Option<u64>,
     ) -> StorageBackendResult<()> {
-        self.object_id = Some(object_id);
+        let covered = u64::try_from(self.total_changes()).map_err(|_| {
+            crate::StorageBackendError::Other("statistics change count overflow".into())
+        })?;
         self.advance_generation()?;
+        self.object_id = Some(object_id);
+        self.covered_changes = covered;
         self.analysis_generation = Some(self.generation);
         self.changes = 0;
         self.dirty_since_ms = 0;
@@ -317,7 +325,14 @@ impl StatisticsMaintenance {
         crate::key_value::record_json::encode(self, control)
     }
 
-    /// Merge evaluated counter changes. A replacement object or overlapping reset that cannot retain the original baseline remains a conditional canonical replacement.
+    fn total_changes(&self) -> u128 {
+        u128::from(self.covered_changes) + u128::from(self.changes)
+    }
+
+    /// Publish the transaction's sample when it analyzed, otherwise retain the
+    /// committed sample. The selected sample covers its own branch's writes up
+    /// to collection. Add every write on the other branch since their common
+    /// snapshot, including writes already covered by a competing collection.
     pub fn merge(
         before: &Self,
         after: &Self,
@@ -334,33 +349,50 @@ impl StatisticsMaintenance {
         {
             return Ok(None);
         }
-        let changes =
-            i128::from(current.changes) + i128::from(after.changes) - i128::from(before.changes);
-        if changes < 0 {
-            return Ok(None);
-        }
-        let changes = u64::try_from(changes)
-            .map_err(|_| VersionError::InvalidEncoding("statistics change count overflow"))?;
         let generation = current
             .generation
             .checked_add(after.generation - before.generation)
             .ok_or(VersionError::InvalidEncoding(
                 "statistics generation space exhausted",
             ))?;
-        let changed_estimate = after.statistics_format != 0
-            && (after.analyzed_rows != before.analyzed_rows
-                || after.statistics_format != before.statistics_format);
-        let population = if (after.relation_rows, after.relation_pages)
-            == (before.relation_rows, before.relation_pages)
-        {
-            current
+        // A writer can identify a legacy sample at the original generation.
+        // Only a collection advances the sample beyond the snapshot.
+        let publication = after
+            .analysis_generation
+            .filter(|&at| at > before.generation);
+        let (sample, other) = if publication.is_some() {
+            (after, current)
         } else {
+            (current, after)
+        };
+        let Some(additional) = other.total_changes().checked_sub(before.total_changes()) else {
+            return Ok(None);
+        };
+        let changes = u64::try_from(u128::from(sample.changes) + additional)
+            .map_err(|_| VersionError::InvalidEncoding("statistics change count overflow"))?;
+        let population = if publication.is_some()
+            || (after.relation_rows, after.relation_pages)
+                != (before.relation_rows, before.relation_pages)
+        {
             after
+        } else {
+            current
+        };
+        // Two independent analyses can have identical estimates and local
+        // generations. Order their publications while retaining later writes.
+        let analysis_generation = match (publication, current.analysis_generation) {
+            (Some(at), Some(latest)) if latest > before.generation => {
+                Some(latest.checked_add(at - before.generation).ok_or(
+                    VersionError::InvalidEncoding("statistics generation space exhausted"),
+                )?)
+            }
+            _ => sample.analysis_generation.or(after.analysis_generation),
         };
         Ok(Some(Self {
             object_id: after.object_id,
             generation,
             changes,
+            covered_changes: sample.covered_changes,
             dirty_since_ms: if changes == 0 {
                 0
             } else {
@@ -370,29 +402,12 @@ impl StatisticsMaintenance {
                     .min()
                     .unwrap_or(0)
             },
-            analyzed_rows: if changed_estimate {
-                after.analyzed_rows
-            } else {
-                current.analyzed_rows.or(after.analyzed_rows)
-            },
-            statistics_format: if changed_estimate {
-                after.statistics_format
-            } else {
-                current.statistics_format
-            },
+            analyzed_rows: sample.analyzed_rows.or(after.analyzed_rows),
+            statistics_format: sample.statistics_format,
             relation_rows: population.relation_rows,
             relation_pages: population.relation_pages,
-            // An analysis of the merged transaction is the one whose statistics it publishes.
-            analyzed_at: if after.analyzed_at == before.analyzed_at {
-                current.analyzed_at
-            } else {
-                after.analyzed_at
-            },
-            analysis_generation: if after.analysis_generation == before.analysis_generation {
-                current.analysis_generation
-            } else {
-                after.analysis_generation
-            },
+            analyzed_at: sample.analyzed_at,
+            analysis_generation,
         }))
     }
 }

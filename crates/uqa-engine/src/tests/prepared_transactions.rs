@@ -385,6 +385,43 @@ fn prepared_heap_replacements_keep_surviving_rows_and_the_declared_indexes(
 }
 
 #[rstest::rstest]
+#[case::enabled("")]
+#[case::disabled(" WITH (autovacuum_enabled = false)")]
+fn memory_analysis_and_a_detached_publication_share_the_pending_baseline(#[case] options: &str) {
+    use super::relation_lock_support::sql;
+    use uqa_core::Value;
+
+    for outcome in ["ROLLBACK", "COMMIT"] {
+        let db = configured().in_memory().unwrap();
+        sql(&db, &format!("CREATE TABLE sampled(v integer){options}"));
+        sql(&db, "INSERT INTO sampled VALUES (1), (2)");
+        sql(&db, "ANALYZE sampled");
+        sql(&db, "INSERT INTO sampled VALUES (3)");
+        sql(&db, "BEGIN");
+        sql(&db, "ANALYZE sampled");
+        sql(&db, "PREPARE TRANSACTION 'sample'");
+        let stats = db.column_stats("sampled").unwrap();
+        assert_eq!(stats["v"].row_count, 3);
+        assert_eq!(stats["v"].max_value, Some(Value::Int(3)));
+        let maintenance = || {
+            db.measured_relation_size("public.sampled")
+                .unwrap()
+                .unwrap()
+        };
+        let read = maintenance();
+        assert!(!read.dirty());
+        sql(&db, &format!("{outcome} PREPARED 'sample'"));
+        let published = maintenance();
+        assert!(!published.invalidates_existing_statistics());
+        assert_eq!(published.same_analysis(&read), outcome == "ROLLBACK");
+        assert_eq!(
+            db.try_query_column_stats("public.sampled").unwrap()["v"].row_count,
+            3
+        );
+    }
+}
+
+#[rstest::rstest]
 #[case::memory(Provider::Memory)]
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]

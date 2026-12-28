@@ -430,6 +430,55 @@ fn a_pending_rename_keeps_untouched_rows_and_indexes_after_restore(#[case] provi
     assert_eq!(after[0]["gid"], Value::Str("rename".into()));
 }
 
+#[test]
+fn restored_prepared_analysis_retains_changes_sampled_after_detach() {
+    use uqa_core::Value;
+
+    let (initial, changed) = compare_live_and_restored(
+        Provider::Memory,
+        |path| {
+            let db = Provider::Memory.open_with_startup(path, configured());
+            db.sql(
+                "CREATE TABLE readings(v integer) WITH (autovacuum_enabled=false);
+                 INSERT INTO readings VALUES (1), (2);
+                 ANALYZE readings;
+                 INSERT INTO readings VALUES (3)",
+                &[],
+            )
+            .unwrap();
+            db.sql(
+                "BEGIN;
+                 ANALYZE readings;
+                 PREPARE TRANSACTION 'sample'",
+                &[],
+            )
+            .unwrap();
+            assert_eq!(db.column_stats("readings").unwrap()["v"].row_count, 3);
+            (db, ())
+        },
+        |db| {
+            db.sql("INSERT INTO readings VALUES (4), (5)", &[]).unwrap();
+            assert_eq!(db.column_stats("readings").unwrap()["v"].row_count, 5);
+        },
+        |db, side| {
+            let rows = db.try_query_column_stats("public.readings").unwrap()["v"].row_count;
+            if side == Observation::Restored {
+                db.sql("COMMIT PREPARED 'sample'", &[]).unwrap();
+                let state = db
+                    .measured_relation_size("public.readings")
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(serde_json::to_value(state).unwrap()["changes"], rows - 3);
+                let sample = db.try_query_column_stats("public.readings").unwrap();
+                assert_eq!(sample["v"].max_value, Some(Value::Int(3)));
+                assert_eq!(db.column_stats("readings").unwrap()["v"].row_count, rows);
+            }
+            rows
+        },
+    );
+    assert_eq!((initial, changed), (3, 5));
+}
+
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]
 #[case::sqlite_native(Provider::SQLiteNative)]

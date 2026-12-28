@@ -28,6 +28,7 @@ fn captured_statistics_maintenance_keeps_all_inline_state_without_payload_alloca
         object_id: Some([7; 16]),
         generation: 8,
         changes: 9,
+        covered_changes: 7,
         dirty_since_ms: 10,
         analyzed_rows: Some(11),
         statistics_format: 12,
@@ -245,6 +246,86 @@ fn merged_changes_reject_overflow_and_incompatible_object_replacements() {
     assert!(StatisticsMaintenance::merge(&before, &replacement, &before)
         .unwrap()
         .is_none());
+}
+
+#[test]
+fn independent_analyses_consume_the_common_pending_changes_once() {
+    let id = [5; 16];
+    let mut before = StatisticsMaintenance::default();
+    before.record_changes(id, 2, None, 100).unwrap();
+    before.analyzed(id, 2, 1, Some(1)).unwrap();
+    before.record_relation_size(id, 2, 1);
+    before.record_changes(id, 1, None, 200).unwrap();
+    let mut prepared = before.clone();
+    prepared.analyzed(id, 3, 1, Some(2)).unwrap();
+    let refreshed = prepared.clone();
+    let result = StatisticsMaintenance::merge(&before, &prepared, &refreshed)
+        .unwrap()
+        .unwrap();
+    assert_eq!(result.changes, 0);
+    assert_eq!(result.covered_changes, 3);
+    assert!(!result.invalidates_existing_statistics());
+    assert!(!result.same_analysis(&refreshed));
+
+    // The private sample contains its own changes and no concurrent ones,
+    // even when the other session has refreshed more than once.
+    prepared.record_changes(id, 4, None, 300).unwrap();
+    prepared.analyzed(id, 2, 1, None).unwrap();
+    prepared.record_relation_size(id, 2, 1);
+    prepared.record_changes(id, 3, None, 400).unwrap();
+    let mut current = refreshed;
+    current.record_changes(id, 5, None, 500).unwrap();
+    current.analyzed(id, 8, 1, Some(3)).unwrap();
+    current.record_relation_size(id, 8, 2);
+    current.record_changes(id, 7, None, 600).unwrap();
+    let merged = StatisticsMaintenance::merge(&before, &prepared, &current)
+        .unwrap()
+        .unwrap();
+    assert_eq!(merged.changes, 3 + 5 + 7);
+    assert_eq!(merged.covered_changes, 3 + 4);
+    assert_eq!(merged.dirty_since_ms, 400);
+    assert_eq!(merged.analyzed_rows, Some(2));
+    assert_eq!(merged.analyzed_at, None);
+    assert_eq!(merged.relation_rows(), Some(2));
+    assert_eq!(merged.relation_pages(), Some(1));
+    assert!(merged.invalidates_existing_statistics());
+    let opposite = StatisticsMaintenance::merge(&before, &current, &prepared)
+        .unwrap()
+        .unwrap();
+    assert_eq!(opposite.changes, 4 + 3 + 7);
+    assert_eq!(opposite.total_changes(), merged.total_changes());
+    assert_eq!(opposite.analyzed_at, Some(3));
+}
+
+#[test]
+fn a_writer_rebases_over_an_independent_collection_without_reopening_covered_changes() {
+    let id = [5; 16];
+    let mut before = StatisticsMaintenance::default();
+    before.record_changes(id, 12, None, 100).unwrap();
+    let mut current = before.clone();
+    current.record_changes(id, 4, None, 200).unwrap();
+    current.analyzed(id, 16, 1, Some(4)).unwrap();
+    let mut after = before.clone();
+    after.record_changes(id, 7, None, 300).unwrap();
+    let merged = StatisticsMaintenance::merge(&before, &after, &current)
+        .unwrap()
+        .unwrap();
+    assert_eq!(merged.changes, 7);
+    assert_eq!(merged.covered_changes, 16);
+    assert!(merged.same_analysis(&current));
+    assert!(merged.dirty());
+}
+
+#[test]
+fn overflowing_statistics_coverage_leaves_the_previous_sample_intact() {
+    let id = [5; 16];
+    let mut state = StatisticsMaintenance::default();
+    state.record_changes(id, u64::MAX, None, 100).unwrap();
+    state.analyzed(id, 42, 1, None).unwrap();
+    state.record_changes(id, 1, None, 200).unwrap();
+    let previous = state.clone();
+    assert!(state.analyzed(id, 43, 1, None).is_err());
+    assert_eq!(state, previous);
 }
 
 #[test]
