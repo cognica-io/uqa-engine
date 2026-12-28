@@ -179,7 +179,6 @@ fn is_pg_catalog_function(local: &str) -> bool {
             | "pg_sleep_for"
             | "pg_sleep_until"
             | "pg_listening_channels"
-            | "ts_token_type"
     ) || crate::catalog::builtin_routines::BackendFunction::lookup(local).is_some()
         || crate::catalog::builtin_routines::CatalogScalar::lookup(local).is_some()
 }

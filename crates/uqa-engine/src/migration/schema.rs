@@ -260,6 +260,8 @@ pub(super) fn rust_scalar_column_type(
         "pg_lsn" => Ok(ColumnType::LogSequenceNumber),
         "regclass" => Ok(ColumnType::Regclass),
         "regcollation" => Ok(ColumnType::Regcollation),
+        "regconfig" => Ok(ColumnType::Regconfig),
+        "regdictionary" => Ok(ColumnType::Regdictionary),
         "regnamespace" => Ok(ColumnType::Regnamespace),
         "regrole" => Ok(ColumnType::Regrole),
         "bool" | "boolean" => Ok(ColumnType::Boolean),
@@ -291,6 +293,8 @@ pub(super) fn rust_scalar_column_type(
         }
         "json" => Ok(ColumnType::JSON),
         "jsonb" => Ok(ColumnType::JSONB),
+        "tsvector" => Ok(ColumnType::TSVector),
+        "tsquery" => Ok(ColumnType::TSQuery),
         "bytea" => Ok(ColumnType::Bytea),
         "interval" => Ok(ColumnType::Interval),
         _ => Err(PythonMigrationError::Invalid(format!(

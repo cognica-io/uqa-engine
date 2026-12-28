@@ -99,6 +99,7 @@ impl RetrievalRelations for Engine {
         let changes = self.command_overlay_changes(table)?;
         let documents = state.document_store.read();
         uqa_execution::query::document_projection::FilterProjection {
+            generated: self,
             source: documents.as_ref(),
             changes: changes.as_ref(),
             definitions: &columns,

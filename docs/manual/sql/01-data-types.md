@@ -349,6 +349,18 @@ Exact document and transaction-overlay lookups use record equality and retain ty
 
 [ADD ATTRIBUTE](02-ddl.md#adding-composite-attributes) appends NULL fields to existing non-NULL records while preserving outer NULLs, array bounds and existing field identities. Stored ROW constructors, composite input constants and prepared values retain their original fields; fresh inputs use the current descriptor. [DROP ATTRIBUTE](02-ddl.md#removing-composite-attributes) removes fields while preserving surviving attribute identities, nested values and transaction atomicity. [RENAME ATTRIBUTE](02-ddl.md#renaming-composite-attributes) preserves field numbers and values while updating stored references and catalog names. [ALTER ATTRIBUTE TYPE](02-ddl.md#changing-composite-attribute-types) replaces permitted attribute descriptors with dependency checks and atomic rollback. Retained physical-layout verification and complete record comparison through each field's order remain active work in the [type implementation plan](../../plans/0018-extension-packages-and-types.md#composite-types).
 
+## Text search values
+
+A `tsvector` holds ordered lexemes with optional positions and weights. A `tsquery` combines lexemes with `&` (and), `|` (or), `!` (not), `<->` (adjacent) and `<N>` (exactly N positions apart). A query lexeme can require a weight such as `'query':A` or match prefixes with `'quer':*`. A cast reads the lexemes as written. Use `to_tsvector('simple', 'Red apple')` to parse a document. Use `to_tsquery('simple', 'red <-> apple')` to normalize the operands of a query. See [Matching text search values](04-expressions-and-functions.md#matching-text-search-values) for the argument types and query syntax.
+
+`regconfig` identifies a text search configuration and `regdictionary` identifies a dictionary. An unqualified name follows the search path. Use a schema-qualified name to select a specific object.
+
+```sql execute
+SELECT 'a:1A b:2'::tsvector @@ 'a:A <-> b'::tsquery AS adjacent;
+SELECT to_tsvector('pg_catalog.simple', 'Red apple')
+       @@ ANY (SELECT to_tsquery('pg_catalog.simple', 'red <-> apple')) AS matches;
+```
+
 ## JSON and JSONB
 
 JSON values must be syntactically valid. JSONB provides canonical object behavior and containment, path, update, insertion, deletion, key, and expansion functions.

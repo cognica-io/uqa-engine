@@ -106,6 +106,7 @@ impl Engine {
     }
 
     pub(super) fn with_query_snapshot_schema<T>(
+        &self,
         metadata: &TableState,
         operation: impl FnOnce(
             &uqa_execution::query::table_snapshot::SnapshotSchema<'_>,
@@ -116,6 +117,7 @@ impl Engine {
         let text_revisions = metadata.inverted_index.read();
         let vector_dimensions = metadata.vector_indexes.read();
         operation(&uqa_execution::query::table_snapshot::SnapshotSchema {
+            generated: crate::generated::GeneratedColumnCatalog::generated_catalog(self),
             columns,
             text_fields: &text_fields,
             text_revisions: text_revisions.as_ref(),

@@ -261,6 +261,7 @@ impl LocalTableRowSource {
             }
         }
         let projected = read_projection(
+            &self.generated,
             source,
             ids,
             &fields,

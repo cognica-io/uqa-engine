@@ -124,6 +124,7 @@ fn validate_table<S: Clone + 'static>(
             .collect(),
     );
     let mut source = LocalTableRowSource::new(LocalTableScanConfig {
+        generated: inputs.tables.generated_catalog(),
         tuple_header_projection:
             crate::query::document_projection::TupleHeaderProjection::ValuesOnly,
         cancellation: inputs.cancellation.clone(),

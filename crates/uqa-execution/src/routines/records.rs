@@ -14,6 +14,12 @@ use super::{
 mod descriptor;
 pub(super) use descriptor::RecordVariableDescriptor;
 
+/// Both the return descriptor and the value belong to the same prepared expression.
+pub(super) enum PreparedReturn {
+    Expression(super::preparation::SharedFragment),
+    Datum(usize),
+}
+
 impl<'a> Interpreter<'a> {
     pub(super) fn set_record_target(
         &mut self,
@@ -79,6 +85,13 @@ impl<'a> Interpreter<'a> {
         expression: &PLpgSQLExpression,
     ) -> Result<Option<uqa_sql::RowSchema>, SQLError> {
         let prepared = self.prepare_expression(expression)?;
+        self.prepared_record_schema(&prepared)
+    }
+
+    fn prepared_record_schema(
+        &self,
+        prepared: &super::preparation::PreparedFragment,
+    ) -> Result<Option<uqa_sql::RowSchema>, SQLError> {
         if let Some(schema) = self.raw_record_expression_schema(prepared.expression()?)? {
             return Ok(Some(schema));
         }
@@ -117,15 +130,27 @@ impl<'a> Interpreter<'a> {
         }
     }
 
-    pub(super) fn return_record_types(
+    pub(super) fn prepare_return(
         &self,
         value: &PLpgSQLReturnValue,
+    ) -> Result<PreparedReturn, SQLError> {
+        match value {
+            PLpgSQLReturnValue::Expr(expr) => self
+                .prepare_expression(expr)
+                .map(PreparedReturn::Expression),
+            PLpgSQLReturnValue::Datum(index) => Ok(PreparedReturn::Datum(*index)),
+        }
+    }
+
+    pub(super) fn return_record_types(
+        &self,
+        value: &PreparedReturn,
     ) -> Result<Option<Vec<Option<ColumnType>>>, SQLError> {
         match value {
-            PLpgSQLReturnValue::Expr(expr) => Ok(self
-                .record_expression_schema(expr)?
+            PreparedReturn::Expression(prepared) => Ok(self
+                .prepared_record_schema(prepared)?
                 .map(|schema| schema.column_types().to_vec())),
-            PLpgSQLReturnValue::Datum(index) => match &self.datums[*index] {
+            PreparedReturn::Datum(index) => match &self.datums[*index] {
                 PLpgSQLDatum::Row { fields } => Ok(Some(
                     fields
                         .iter()
@@ -142,18 +167,17 @@ impl<'a> Interpreter<'a> {
 
     pub(super) fn return_value_type(
         &self,
-        value: &PLpgSQLReturnValue,
+        value: &PreparedReturn,
     ) -> Result<Option<ColumnType>, SQLError> {
         match value {
-            PLpgSQLReturnValue::Expr(expr) => Ok(self
-                .prepare_expression(expr)?
+            PreparedReturn::Expression(prepared) => Ok(prepared
                 .analysis
                 .result
                 .column_types()
                 .and_then(|types| types.first())
                 .cloned()
                 .flatten()),
-            PLpgSQLReturnValue::Datum(index) => self.datum_type(*index),
+            PreparedReturn::Datum(index) => self.datum_type(*index),
         }
     }
 }

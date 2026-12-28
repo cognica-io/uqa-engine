@@ -20,6 +20,7 @@ mod row_source;
 pub type SharedLockOrigin = (crate::RowLockName, crate::RowLockName);
 
 pub struct LocalTableRowSource {
+    generated: crate::query::generated::GeneratedCatalog,
     statistics: crate::cumulative::access::RelationScan,
     scan_batch_bytes: usize,
     batch_layout: crate::spill::EncodedBatchLayout,
@@ -141,6 +142,7 @@ impl crate::RowSource for HierarchyRowSource {
 }
 
 pub struct LocalTableScanConfig {
+    pub generated: crate::query::generated::GeneratedCatalog,
     pub cancellation: uqa_core::CancellationToken,
     pub serializable: Option<crate::serializable::SerializableRelationRead>,
     pub table_name: String,
@@ -192,6 +194,7 @@ impl LocalTableRowSource {
             serializable: crate::serializable::SerializableScan::new(config.serializable),
             table_name: config.table_name,
             table: config.table,
+            generated: config.generated,
             column_definitions: config.column_definitions,
             columns: config.columns,
             schema: config.schema,

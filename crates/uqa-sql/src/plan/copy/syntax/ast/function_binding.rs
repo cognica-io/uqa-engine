@@ -188,7 +188,9 @@ syntax_enum!(crate::catalog::record_function::CatalogRecord {
     CopyLogicalSlotPlugin,
     WALSenders,
     WALReceiver,
-    PreparedTransactions
+    PreparedTransactions,
+    ParserTokensByName,
+    ParserTokensByOID
 });
 
 macro_rules! backend_operations {

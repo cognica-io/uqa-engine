@@ -155,6 +155,38 @@
     {
       "id": "rollback_reader",
       "sql": "ROLLBACK"
+    },
+    {
+      "id": "same_catalog",
+      "sql": "SELECT p.oid, p.provolatile, p.proparallel, p.proisstrict, p.proretset, p.prorows, p.prosrc FROM pg_proc p WHERE p.proname='ts_token_type' ORDER BY p.oid"
+    },
+    {
+      "id": "shadow_schema",
+      "sql": "CREATE SCHEMA app_tokens"
+    },
+    {
+      "id": "shadow_function",
+      "sql": "CREATE FUNCTION app_tokens.ts_token_type(text) RETURNS TABLE (item text) LANGUAGE SQL AS $$ SELECT 'app:' || $1 $$"
+    },
+    {
+      "id": "shadow_path",
+      "sql": "SET search_path = app_tokens, pg_catalog"
+    },
+    {
+      "id": "shadow_qualified",
+      "sql": "SELECT * FROM app_tokens.ts_token_type('custom'::text)"
+    },
+    {
+      "id": "shadow_unqualified",
+      "sql": "SELECT * FROM ts_token_type('custom'::text)"
+    },
+    {
+      "id": "builtin_qualified",
+      "sql": "SELECT alias FROM pg_catalog.ts_token_type('default'::text) WHERE tokid=1"
+    },
+    {
+      "id": "builtin_overload",
+      "sql": "SELECT alias FROM ts_token_type(3722::oid) WHERE tokid=1"
     }
   ]
 }

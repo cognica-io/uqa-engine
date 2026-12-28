@@ -203,6 +203,15 @@ pub(super) fn eval_procedure(
                 },
             )
         }
+        (Kernel::TextSearch, [Value::Str(left), Value::Str(right)]) => {
+            let (vector, query) = if op.left == crate::catalog::operators::OperandType::TSVector {
+                (left, right)
+            } else {
+                (right, left)
+            };
+            let matched = crate::tsvector::query::matches(vector, query, control)?;
+            Ok(control.finish(Value::Bool(matched), control.empty_reservation())?)
+        }
         (Kernel::Network(operation), [left, right]) => {
             super::casting::inet::predicate(operation, left, right, control)
         }

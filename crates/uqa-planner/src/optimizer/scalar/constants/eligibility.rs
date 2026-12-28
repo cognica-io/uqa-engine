@@ -278,7 +278,17 @@ fn builtin_evaluation(
             Some(binding),
             arity,
         ) == FunctionVolatility::Immutable;
-    Ok(immutable.then_some(ConstantEvaluation::Scalar))
+    // An immutable procedure can still read a selected catalog object. For
+    // example, an explicit text search configuration owns its token mappings.
+    Ok(immutable.then(|| {
+        if uqa_sql::catalog::builtin_routines::CatalogScalar::for_call(name.as_ref(), Some(binding))
+            .is_some()
+        {
+            ConstantEvaluation::Catalog
+        } else {
+            ConstantEvaluation::Scalar
+        }
+    }))
 }
 
 fn immutable_cast(

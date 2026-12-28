@@ -423,7 +423,7 @@ impl Engine {
         let source = data.document_store.read();
         let base_vectors =
             (!std::sync::Arc::ptr_eq(data, metadata)).then(|| data.vector_indexes.read());
-        let storage = Self::with_query_snapshot_schema(metadata, |schema| {
+        let storage = self.with_query_snapshot_schema(metadata, |schema| {
             if self.storage.backend.is_none() || self.versioned_backend_transactions() {
                 return uqa_execution::query::table_snapshot::retain_with_vector_indexes(
                     source
@@ -463,7 +463,7 @@ impl Engine {
         metadata: &std::sync::Arc<TableState>,
     ) -> Result<std::sync::Arc<TableState>, SQLError> {
         let control = self.query_retention_control()?;
-        let storage = Self::with_query_snapshot_schema(metadata, |schema| {
+        let storage = self.with_query_snapshot_schema(metadata, |schema| {
             uqa_execution::query::table_snapshot::empty(schema, &control)
         })?;
         Ok(Self::query_table_with_storage(

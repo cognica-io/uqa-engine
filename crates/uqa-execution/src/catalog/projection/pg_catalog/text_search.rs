@@ -11,7 +11,8 @@ use uqa_core::{catalog_role::RoleIdentity, Value};
 use uqa_sql::{
     catalog::{
         oids::schema_oid,
-        text_search::{DEFAULT_PARSER_OID, TEMPLATES},
+        text_search::{DEFAULT_PARSER, TEMPLATES},
+        PG_CATALOG_SCHEMA,
     },
     ResultRow,
 };
@@ -66,7 +67,7 @@ pub(in crate::catalog::projection) fn mappings(
 pub(in crate::catalog::projection) fn dictionaries(
     catalog: &crate::catalog::CatalogReadView,
 ) -> Vec<ResultRow> {
-    let namespace = schema_oid("pg_catalog");
+    let namespace = schema_oid(PG_CATALOG_SCHEMA);
     catalog
         .snapshot()
         .definitions
@@ -90,14 +91,14 @@ pub(in crate::catalog::projection) fn dictionaries(
 
 pub(in crate::catalog::projection) fn parsers() -> Vec<ResultRow> {
     vec![row([
-        ("oid", int_value(i64::from(DEFAULT_PARSER_OID))),
-        ("prsname", str_value("default")),
-        ("prsnamespace", int_value(schema_oid("pg_catalog"))),
-        ("prsstart", int_value(3717)),
-        ("prstoken", int_value(3718)),
-        ("prsend", int_value(3719)),
-        ("prsheadline", int_value(3720)),
-        ("prslextype", int_value(3721)),
+        ("oid", int_value(i64::from(DEFAULT_PARSER.oid))),
+        ("prsname", str_value(DEFAULT_PARSER.name)),
+        ("prsnamespace", int_value(schema_oid(PG_CATALOG_SCHEMA))),
+        ("prsstart", int_value(DEFAULT_PARSER.start)),
+        ("prstoken", int_value(DEFAULT_PARSER.token)),
+        ("prsend", int_value(DEFAULT_PARSER.end)),
+        ("prsheadline", int_value(DEFAULT_PARSER.headline)),
+        ("prslextype", int_value(DEFAULT_PARSER.lex_type)),
     ])]
 }
 
@@ -111,7 +112,7 @@ pub fn parser_oid(
 }
 
 pub(in crate::catalog::projection) fn templates() -> Vec<ResultRow> {
-    let namespace = schema_oid("pg_catalog");
+    let namespace = schema_oid(PG_CATALOG_SCHEMA);
     TEMPLATES
         .iter()
         .map(|template| {

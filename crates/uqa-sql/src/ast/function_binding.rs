@@ -175,6 +175,11 @@ impl FunctionBinding {
         }
     }
 
+    /// The comparison already has its definition-time operator identity.
+    pub(crate) fn has_selected_operator(&self) -> bool {
+        self.operator_oid().is_some() || self.array_operator().is_some()
+    }
+
     pub fn array_operator(&self) -> Option<ArrayOperator> {
         match self.value_binding.as_deref() {
             Some(FunctionValueBinding::ArrayOperator(selected)) => Some(*selected),

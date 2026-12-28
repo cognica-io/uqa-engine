@@ -20,8 +20,8 @@ use uqa_sql::{
             TEXT_SEARCH_PARSER_CLASS, TEXT_SEARCH_TEMPLATE_CLASS,
         },
         text_search::{
-            DEFAULT_PARSER_OID, SIMPLE_CONFIGURATION_OID, SIMPLE_DICTIONARY_OID,
-            SNOWBALL_TEMPLATE_OID, TEMPLATES,
+            DEFAULT_PARSER, SIMPLE_CONFIGURATION_OID, SIMPLE_DICTIONARY_OID, SNOWBALL_TEMPLATE_OID,
+            TEMPLATES,
         },
     },
     SQLError,
@@ -123,7 +123,9 @@ pub(super) fn describe(
         return Ok(Some(format!("{} {name}", kind.description())));
     }
     let Some((kind, name)) = (match address.class_id {
-        TEXT_SEARCH_PARSER_CLASS => (oid == DEFAULT_PARSER_OID).then_some(("parser", "default")),
+        TEXT_SEARCH_PARSER_CLASS => {
+            (oid == DEFAULT_PARSER.oid).then_some(("parser", DEFAULT_PARSER.name))
+        }
         TEXT_SEARCH_TEMPLATE_CLASS => TEMPLATES
             .iter()
             .find(|template| template.oid == oid)

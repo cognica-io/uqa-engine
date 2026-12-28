@@ -154,6 +154,8 @@ fn scalar(
             | ColumnType::Regclass
             | ColumnType::Regnamespace
             | ColumnType::Regcollation
+            | ColumnType::Regconfig
+            | ColumnType::Regdictionary
             | ColumnType::Regrole
             | ColumnType::Regtype,
             Value::Int(value),

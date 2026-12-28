@@ -53,10 +53,43 @@ impl OwnedScalarExpr {
             name[start..end].make_ascii_lowercase();
             start = end;
         }
-        if name.starts_with("pg_catalog.") {
-            name.drain(.."pg_catalog.".len());
+        if let Some(local) = name
+            .strip_prefix(crate::catalog::PG_CATALOG_SCHEMA)
+            .and_then(|tail| tail.strip_prefix('.'))
+        {
+            name.drain(..name.len() - local.len());
         }
         control.check()?;
+        Ok(self)
+    }
+
+    /// An inferred array comparison keeps the selected overload. Its written namespace only participated in lookup. Shortening the token preserves the owned buffer and its reservation.
+    pub(crate) fn canonicalize_array_operator(
+        mut self,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self> {
+        use crate::ast::FunctionDispatch;
+        self.assert_owner(control);
+        control.check()?;
+        let ScalarExpr::Func {
+            binding: Some(binding),
+            args,
+            ..
+        } = &mut self.expression
+        else {
+            return Ok(self);
+        };
+        if binding.has_selected_operator()
+            && matches!(
+                binding.dispatch,
+                Some(FunctionDispatch::AnyOperator | FunctionDispatch::AllOperator)
+            )
+        {
+            if let [_, _, ScalarExpr::Literal(uqa_core::Value::Str(token))] = args.as_mut_slice() {
+                let name = crate::type_resolution::BinaryOperatorInput::from_token(token).name();
+                token.drain(..token.len() - name.len());
+            }
+        }
         Ok(self)
     }
 

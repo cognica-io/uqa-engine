@@ -6,6 +6,7 @@
 
 use super::{invalid, Body, Empty, Field, Fields, Input, PlanMemory, SQLError, Step};
 use crate::ast::{Expr, FrameBound, WindowCallModifiers};
+use crate::catalog::image::expressions::statement_tag;
 
 syntax_enum!(FrameBound, FrameBound::CurrentRow;
     0 => UnboundedPreceding, 1 => UnboundedFollowing, 2 => CurrentRow,
@@ -182,32 +183,33 @@ macro_rules! statement_expression_header {
         impl $input<'_> {
             $($async)? fn statement_expression(&mut self, memory: &mut PlanMemory) -> Result<Expr, SQLError> {
                 Ok(match $read!(self.binary.array::<1>())?[0] {
-                    24 => Expr::ScalarSubquery(Field::new(memory)?),
-                    29 => Expr::ArraySubquery(Field::new(memory)?),
-                    25 => Expr::Exists {
+                    statement_tag::SCALAR_SUBQUERY => Expr::ScalarSubquery(Field::new(memory)?),
+                    statement_tag::ARRAY_SUBQUERY => Expr::ArraySubquery(Field::new(memory)?),
+                    statement_tag::EXISTS => Expr::Exists {
                         body: Field::new(memory)?,
                         negated: false,
                     },
-                    26 => Expr::InSubquery {
+                    statement_tag::IN_SUBQUERY => Expr::InSubquery {
                         expr: Field::new(memory)?,
                         body: Field::new(memory)?,
                         negated: false,
                     },
-                    27 => Expr::WindowCall {
+                    statement_tag::WINDOW_CALL => Expr::WindowCall {
                         name: String::new(),
                         args: Vec::new(),
                         spec: Field::new(memory)?,
                         filter: None,
                         modifiers: WindowCallModifiers::default(),
                     },
-                    28 => Expr::QuantifiedSubquery {
+                    statement_tag::QUANTIFIED_SUBQUERY => Expr::QuantifiedSubquery {
                         expr: Field::new(memory)?,
                         body: Field::new(memory)?,
                         operator: Vec::new(),
                         quantifier: Field::new(memory)?,
                         test: None,
                     },
-                    tag => $read!(self.statement_scalar_tag(tag, memory))?,
+                    tag @ (0..=23 | statement_tag::POSITION) => $read!(self.statement_scalar_tag(tag, memory))?,
+                    _ => return Err(invalid("statement expression tag")),
                 })
             }
         }

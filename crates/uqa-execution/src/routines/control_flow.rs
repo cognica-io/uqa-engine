@@ -7,9 +7,10 @@
 //! Loop and return control-flow execution.
 
 use super::{
-    canonical_routine_type_name, result_row_values, to_i64_value, value_type_name, ArrayValue,
-    ColumnType, Flow, FunctionReturns, Interpreter, LoopSignal, PLpgSQLDatum, PLpgSQLExpression,
-    PLpgSQLReturnValue, PLpgSQLStmt, RoutineContext, SQLError, SQLResult, Value,
+    canonical_routine_type_name, records::PreparedReturn, result_row_values, to_i64_value,
+    value_type_name, ArrayValue, ColumnType, Flow, FunctionReturns, Interpreter, LoopSignal,
+    PLpgSQLDatum, PLpgSQLExpression, PLpgSQLReturnValue, PLpgSQLStmt, RoutineContext, SQLError,
+    SQLResult, Value,
 };
 
 impl Interpreter<'_> {
@@ -229,9 +230,10 @@ impl Interpreter<'_> {
             if self.def.is_procedure || self.is_set || !self.out_datums.is_empty() {
                 return Ok(Flow::Return);
             }
-            self.ret_record_types = self.return_record_types(value)?;
-            let source = self.return_value_type(value)?;
-            let value = self.eval_return_value(value)?;
+            let prepared = self.prepare_return(value)?;
+            self.ret_record_types = self.return_record_types(&prepared)?;
+            let source = self.return_value_type(&prepared)?;
+            let value = self.eval_return_value(&prepared)?;
             self.validate_record_return(&value, self.ret_record_types.as_deref())?;
             self.ret = match &self.def.returns {
                 FunctionReturns::Scalar { type_name } | FunctionReturns::SetOf { type_name } => {
@@ -296,8 +298,9 @@ impl Interpreter<'_> {
                 message: "RETURN NEXT must have a parameter".into(),
             });
         };
-        let types = self.return_record_types(value)?;
-        let value = self.eval_return_value(value)?;
+        let prepared = self.prepare_return(value)?;
+        let types = self.return_record_types(&prepared)?;
+        let value = self.eval_return_value(&prepared)?;
         self.validate_record_return(&value, types.as_deref())?;
         let value = match &self.def.returns {
             FunctionReturns::SetOf { type_name } => self.coerce_return(type_name, &value, None)?,
@@ -307,28 +310,33 @@ impl Interpreter<'_> {
         Ok(Flow::Normal)
     }
 
-    fn eval_return_value(&self, value: &PLpgSQLReturnValue) -> Result<Value, SQLError> {
+    fn eval_return_value(&self, value: &PreparedReturn) -> Result<Value, SQLError> {
         match value {
-            PLpgSQLReturnValue::Expr(expr) => self.eval_expr(expr),
-            PLpgSQLReturnValue::Datum(index) => match self.datums.get(*index) {
-                Some(
-                    uqa_sql::plpgsql::PLpgSQLDatum::Var(_)
-                    | uqa_sql::plpgsql::PLpgSQLDatum::Rec { .. },
-                ) => Ok(self.values[*index].clone()),
-                Some(uqa_sql::plpgsql::PLpgSQLDatum::Row { fields }) => Ok(Value::Record(
-                    fields
-                        .iter()
-                        .map(|field| (field.name.clone(), self.values[field.varno].clone()))
-                        .collect::<Vec<_>>()
-                        .into(),
-                )),
-                Some(_) => Err(SQLError::Internal(format!(
-                    "PL/pgSQL retvarno {index} is not a returnable datum"
-                ))),
-                None => Err(SQLError::Internal(format!(
-                    "PL/pgSQL RETURN references missing datum {index}"
-                ))),
-            },
+            PreparedReturn::Expression(prepared) => self
+                .eval_prepared_expression(prepared)
+                .map(|(value, _)| value),
+            PreparedReturn::Datum(index) => self.return_datum(*index),
+        }
+    }
+
+    fn return_datum(&self, index: usize) -> Result<Value, SQLError> {
+        match self.datums.get(index) {
+            Some(
+                uqa_sql::plpgsql::PLpgSQLDatum::Var(_) | uqa_sql::plpgsql::PLpgSQLDatum::Rec { .. },
+            ) => Ok(self.values[index].clone()),
+            Some(uqa_sql::plpgsql::PLpgSQLDatum::Row { fields }) => Ok(Value::Record(
+                fields
+                    .iter()
+                    .map(|field| (field.name.clone(), self.values[field.varno].clone()))
+                    .collect::<Vec<_>>()
+                    .into(),
+            )),
+            Some(_) => Err(SQLError::Internal(format!(
+                "PL/pgSQL retvarno {index} is not a returnable datum"
+            ))),
+            None => Err(SQLError::Internal(format!(
+                "PL/pgSQL RETURN references missing datum {index}"
+            ))),
         }
     }
 

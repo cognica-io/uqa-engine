@@ -488,3 +488,194 @@ fn restored_quantified_array_operators_follow_stored_signatures(#[case] provider
         }
     }
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_text_search_matches_keep_operator_and_configuration_identity(
+    #[case] provider: Provider,
+) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TEXT SEARCH CONFIGURATION docs (COPY = pg_catalog.simple);
+                    CREATE TABLE queries(id int, q tsquery, d tsvector,
+                        cfg regconfig DEFAULT 'docs', dict regdictionary DEFAULT 'simple');
+                    INSERT INTO queries(id,q,d) VALUES
+                        (1,'one <-> two','one:1 two:2'),(2,'missing','absent'),(3,NULL,'unchanged'),
+                        (5,to_tsquery('simple', 'a <16384> ''_'' <16384> ''_'' <16384> ''_'' <16383> b'),'a:2 b:1');
+                    CREATE FUNCTION match_query(q tsquery, d tsvector) RETURNS boolean
+                        LANGUAGE SQL RETURN q @@ ALL(ARRAY[d]);
+                    CREATE VIEW hits AS SELECT id,match_query(q,d) AS hit,
+                        cfg::text AS config_name,dict::text AS dictionary,
+                        to_tsvector(cfg,'First 2')::text AS parsed,
+                        to_tsquery(cfg,'2') @@ ANY(SELECT to_tsvector(cfg,'First 2')) AS found
+                        FROM queries",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "ALTER TEXT SEARCH CONFIGURATION docs DROP MAPPING FOR asciiword;
+                    UPDATE queries SET q='two:A' WHERE id=1;
+                    UPDATE queries SET q=to_tsquery('simple','a <16384> ''_'' <16384> b') WHERE id=5;
+                    DELETE FROM queries WHERE id=2;
+                    INSERT INTO queries(id,q,d) VALUES (4,'one:*','ones');
+                    CREATE OR REPLACE FUNCTION match_query(q tsquery, d tsvector)
+                        RETURNS boolean LANGUAGE SQL RETURN d @@ ANY(SELECT q)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| db.sql("SELECT * FROM hits ORDER BY id", &[]).unwrap().rows,
+    );
+    for (rows, parsed, expected) in [
+        (
+            initial,
+            "'2':2 'first':1",
+            [
+                (1, Value::Bool(true)),
+                (2, Value::Bool(false)),
+                (3, Value::Null),
+                (5, Value::Bool(true)),
+            ],
+        ),
+        (
+            changed,
+            "'2':1",
+            [
+                (1, Value::Bool(false)),
+                (3, Value::Null),
+                (4, Value::Bool(true)),
+                (5, Value::Bool(false)),
+            ],
+        ),
+    ] {
+        assert_eq!(rows.len(), expected.len());
+        for (row, (id, hit)) in rows.iter().zip(expected) {
+            assert_eq!(row["id"], Value::Int(id));
+            assert_eq!(row["hit"], hit);
+            assert_eq!(row["config_name"], Value::Str("docs".into()));
+            assert_eq!(row["parsed"], Value::Str(parsed.into()));
+            assert_eq!(row["found"], Value::Bool(true));
+            assert_eq!(row["dictionary"], Value::Str("simple".into()));
+        }
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_generated_search_columns_use_the_selected_configuration(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            let inserted = db.sql("CREATE TEXT SEARCH CONFIGURATION generated_words (COPY = simple);
+                CREATE TABLE generated_search (
+                 id int PRIMARY KEY, doc text, cfg regconfig, phrase text, base tsquery,
+                 stored_query tsquery GENERATED ALWAYS AS (to_tsquery('simple', phrase)) STORED,
+                 virtual_query tsquery GENERATED ALWAYS AS (to_tsquery('simple', phrase)) VIRTUAL,
+                 stored_doc tsvector GENERATED ALWAYS AS (to_tsvector(cfg, doc)) STORED,
+                 virtual_doc tsvector GENERATED ALWAYS AS (to_tsvector(cfg, doc)) VIRTUAL,
+                 copied tsquery GENERATED ALWAYS AS (base) STORED
+                );
+                INSERT INTO generated_search (id, doc, cfg, phrase, base)
+                VALUES (1, 'Alpha 1', 'generated_words', $$a <-> (('_' <16384> '_' <16384> '_') | ('_' <-> '_')) <-> b$$, to_tsquery('simple',$$a <16384> '_' <16384> '_' <16384> '_' <16383> b$$)),
+                (2, 'Beta 2', 'simple',NULL,NULL), (3, 'Gamma 3', 'generated_words', 'word',NULL), (4, 'Delta 4', 'simple', 'four', NULL) RETURNING id, stored_query, virtual_query, stored_doc, virtual_doc, copied", &[]).unwrap();
+            assert_eq!(inserted.rows.len(), 4);
+            assert_eq!(
+                inserted.rows[0]["virtual_query"],
+                Value::Str("'a' <-32766> 'b'".into())
+            );
+            assert_eq!(
+                inserted.rows[0]["copied"],
+                Value::Str("'a' <-1> 'b'".into())
+            );
+        },
+        |db| {
+            let updated = db.sql("ALTER TEXT SEARCH CONFIGURATION generated_words DROP MAPPING FOR asciiword;
+                UPDATE generated_search SET doc='New 5', phrase=$$a <16384> '_' <16384> '_' <16384> '_' <16383> b$$, base=to_tsquery('simple',$$a <-> (('_' <16384> '_' <16384> '_') | ('_' <-> '_')) <-> b$$) WHERE id=1 RETURNING id, stored_query, virtual_query, stored_doc, virtual_doc, copied", &[]).unwrap();
+            assert_eq!(
+                updated.rows[0]["virtual_query"],
+                Value::Str("'a' <-1> 'b'".into())
+            );
+            assert_eq!(
+                updated.rows[0]["copied"],
+                Value::Str("'a' <-32766> 'b'".into())
+            );
+            let inserted = db.sql("DELETE FROM generated_search WHERE id=2; INSERT INTO generated_search(id,doc,cfg,phrase) VALUES(5,'Five 5','generated_words','five') RETURNING id, stored_query, virtual_query, stored_doc, virtual_doc, copied", &[]).unwrap();
+            assert_eq!(inserted.rows[0]["virtual_doc"], Value::Str("'5':1".into()));
+        },
+        |db| {
+            db.sql("SELECT id, stored_query, virtual_query, stored_doc, virtual_doc, copied FROM generated_search ORDER BY id", &[]).unwrap().rows
+        },
+    );
+    // PostgreSQL 18.4 keeps the stored document on untouched rows after an ALTER.
+    for (rows, expected) in [
+        (
+            initial,
+            [
+                (
+                    1,
+                    Some("'a' <-32766> 'b'"),
+                    "'1':2 'alpha':1",
+                    "'1':2 'alpha':1",
+                    Some("'a' <-1> 'b'"),
+                ),
+                (2, None, "'2':2 'beta':1", "'2':2 'beta':1", None),
+                (
+                    3,
+                    Some("'word'"),
+                    "'3':2 'gamma':1",
+                    "'3':2 'gamma':1",
+                    None,
+                ),
+                (
+                    4,
+                    Some("'four'"),
+                    "'4':2 'delta':1",
+                    "'4':2 'delta':1",
+                    None,
+                ),
+            ],
+        ),
+        (
+            changed,
+            [
+                (
+                    1,
+                    Some("'a' <-1> 'b'"),
+                    "'5':1",
+                    "'5':1",
+                    Some("'a' <-32766> 'b'"),
+                ),
+                (3, Some("'word'"), "'3':2 'gamma':1", "'3':1", None),
+                (
+                    4,
+                    Some("'four'"),
+                    "'4':2 'delta':1",
+                    "'4':2 'delta':1",
+                    None,
+                ),
+                (5, Some("'five'"), "'5':1", "'5':1", None),
+            ],
+        ),
+    ] {
+        assert_eq!(rows.len(), expected.len());
+        for (row, (id, query, stored, current, copied)) in rows.iter().zip(expected) {
+            let text = |input: &str| Value::Str(input.into());
+            assert_eq!(row["id"], Value::Int(id));
+            assert_eq!(row["stored_query"], query.map_or(Value::Null, text));
+            assert_eq!(row["virtual_query"], row["stored_query"]);
+            assert_eq!(row["stored_doc"], text(stored));
+            assert_eq!(row["virtual_doc"], text(current));
+            assert_eq!(row["copied"], copied.map_or(Value::Null, text));
+        }
+    }
+}

@@ -254,3 +254,12 @@ pub use json_carrier::{core_value_to_json, value_to_text, value_to_text_with_con
 
 /// A prepared LIKE pattern for a session-independent collation.
 pub type CompiledLikePattern = scalar_helpers::CompiledLikePattern<'static>;
+
+pub(crate) fn search_lowercase(
+    text: &str,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<uqa_core::memory::Produced<String>> {
+    use crate::catalog::collations::DEFAULT_COLLATION_OID;
+    scalar_helpers::casing::CaseMapping::select(DEFAULT_COLLATION_OID as u32, "text search")?
+        .lowercase(text, control)
+}

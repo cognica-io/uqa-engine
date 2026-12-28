@@ -64,7 +64,9 @@ pub trait TableRead: Send + Sync {
 }
 
 /// The chosen transaction snapshot supplies a table generation and the command's row overlay separately.
-pub trait QueryTableAccess: super::indexed_filter::QueryIndexRead {
+pub trait QueryTableAccess:
+    super::indexed_filter::QueryIndexRead + super::generated::GeneratedColumnCatalog
+{
     fn scan_statistics(
         &self,
         table: &dyn TableRead,

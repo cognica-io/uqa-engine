@@ -272,6 +272,7 @@ impl ScoredInput {
 }
 
 pub struct ScoredDocumentSource {
+    generated: crate::query::generated::GeneratedCatalog,
     statistics: crate::cumulative::access::RelationScan,
     index_read_control: uqa_storage::read_control::StorageReadControl,
     serializable: crate::serializable::SerializableScan,
@@ -312,8 +313,9 @@ pub enum ScoredInputCursor {
     Ordered(Box<dyn uqa_storage::btree_index::OrderedIndexCursor>),
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 pub struct ScoredSourceAttributes {
+    generated: super::generated::GeneratedCatalog,
     shared_score: Option<uqa_sql::ast::InternalColumnRef>,
     metadata: RelationMetadataProjection,
 }
@@ -323,8 +325,21 @@ impl ScoredSourceAttributes {
         column: uqa_sql::ast::InternalColumnRef,
         metadata: RelationMetadataProjection,
     ) -> Self {
+        Self::for_scan(
+            Some(column),
+            metadata,
+            super::generated::GeneratedCatalog::default(),
+        )
+    }
+
+    pub(super) fn for_scan(
+        shared_score: Option<uqa_sql::ast::InternalColumnRef>,
+        metadata: RelationMetadataProjection,
+        generated: super::generated::GeneratedCatalog,
+    ) -> Self {
         Self {
-            shared_score: Some(column),
+            generated,
+            shared_score,
             metadata,
         }
     }
@@ -448,6 +463,7 @@ impl ScoredDocumentSource {
         attributes: ScoredSourceAttributes,
     ) -> Self {
         let ScoredSourceAttributes {
+            generated,
             shared_score: score_column,
             metadata,
         } = attributes;
@@ -623,6 +639,7 @@ impl ScoredDocumentSource {
             table_name: table_name.to_string(),
             table,
             column_definitions,
+            generated,
             input,
             schema,
             projected_fields,

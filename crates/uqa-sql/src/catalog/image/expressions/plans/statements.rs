@@ -10,6 +10,7 @@ use super::{
     fields, invalid, variant, DefinitionImageReader, Frame, ImageFrame, Node, Part, SQLError,
 };
 use crate::ast::{Expr, Statement};
+use crate::catalog::image::expressions::statement_tag;
 use uqa_core::{
     memory::{BudgetedMapIter, MemoryBudget, MemoryReservation, OwnedMap, OwnedSet},
     CancellationToken,
@@ -63,28 +64,40 @@ impl Node for Statement {
 impl Node for Expr {
     fn part(&self, position: usize) -> Result<Option<Part<'_>>, SQLError> {
         Ok(match self {
-            Self::ScalarSubquery(body) => variant(position, 24, &[body]),
-            Self::ArraySubquery(body) => variant(position, 29, &[body]),
-            Self::Exists { body, negated } => variant(position, 25, &[negated, body]),
+            Self::ScalarSubquery(body) => {
+                variant(position, statement_tag::SCALAR_SUBQUERY, &[body])
+            }
+            Self::ArraySubquery(body) => variant(position, statement_tag::ARRAY_SUBQUERY, &[body]),
+            Self::Exists { body, negated } => {
+                variant(position, statement_tag::EXISTS, &[negated, body])
+            }
             Self::InSubquery {
                 expr,
                 body,
                 negated,
-            } => variant(position, 26, &[negated, expr, body]),
+            } => variant(position, statement_tag::IN_SUBQUERY, &[negated, expr, body]),
             Self::QuantifiedSubquery {
                 expr,
                 body,
                 operator,
                 quantifier,
                 test,
-            } => variant(position, 28, &[quantifier, operator, test, expr, body]),
+            } => variant(
+                position,
+                statement_tag::QUANTIFIED_SUBQUERY,
+                &[quantifier, operator, test, expr, body],
+            ),
             Self::WindowCall {
                 name,
                 args,
                 spec,
                 filter,
                 modifiers,
-            } => variant(position, 27, &[name, args, spec, filter, modifiers]),
+            } => variant(
+                position,
+                statement_tag::WINDOW_CALL,
+                &[name, args, spec, filter, modifiers],
+            ),
             _ => (position == 0).then_some(Part::Expression(self)),
         })
     }

@@ -105,7 +105,7 @@ impl CollationChange {
                 declared.deterministic
                     && match locale {
                         "C" => matches!(declared.encoding, -1 | 6),
-                        "C.UTF-8" | "PG_UNICODE_FAST" => declared.encoding == 6,
+                        "C.UTF-8" | super::PG_UNICODE_FAST => declared.encoding == 6,
                         _ => false,
                     }
             }

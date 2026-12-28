@@ -110,6 +110,8 @@ pub fn default_btree_operator_class(ty: &ColumnType) -> Option<&'static BuiltinB
         | ColumnType::Regclass
         | ColumnType::Regnamespace
         | ColumnType::Regcollation
+        | ColumnType::Regconfig
+        | ColumnType::Regdictionary
         | ColumnType::Regrole
         | ColumnType::Regtype => &ColumnType::Oid,
         _ => family.as_ref().unwrap_or(declared),

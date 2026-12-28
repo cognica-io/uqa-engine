@@ -196,6 +196,12 @@ SQL resolves a Boolean operator against the left operand and the array element t
 
 After each prefix, a decisive result ends evaluation. Otherwise the accumulator records whether a comparison returned NULL. The empty prefix has the identity result of the quantifier. Extending an undecided prefix by one element therefore yields the same Boolean or NULL as the corresponding ordered disjunction or conjunction, with the same first observable error. A NULL array has no prefix and yields NULL directly. The predicate supplies one scalar per input and preserves row order and multiplicity. A full restore and an incremental restore of the same catalog and rows supply the same bindings and elements.
 
+### Text search comparisons
+
+SQL resolves the two operand types and the operator procedure before planning. The selected procedure determines which operand contains the document. Execution supplies the active catalog for a configuration and forwards notices. SQL owns token boundaries, term normalization, query precedence, positions and matching. Stored expressions retain the operation and configuration identities. Both ordinary and quantified predicates evaluate the selected comparison.
+
+For each parsed query subtree, the evaluator retains the truth value and, when a phrase needs it, the matching end positions and span. A phrase shifts the left positions by the distance plus the right span before intersecting with the right positions. A negated branch excludes positions using the same coordinate system. Reduction in postfix order leaves both inputs available until their parent consumes them. Comparison against a vector uses this same reduction regardless of the order of the SQL operands.
+
 ## Enforcement
 
 Run `bash scripts/install-git-hooks.sh` in a checkout to install the repository's versioned pre-commit hook. The hook runs `python3 scripts/check-workspace-dependencies.py --staged` on every commit. It builds Cargo metadata from the index's manifests, lockfile, and target paths, so an unstaged manifest or policy edit cannot change what is checked. Runtime, build, and platform-specific dependencies are checked; development-only dependencies are excluded from the runtime graph. The common storage and graph crates additionally forbid provider dependencies in all dependency kinds, including test and benchmark dependencies. SQLite graph conformance tests and the vector persistence benchmark live in `uqa-storage-sqlite`, so provider publication does not introduce a dependency cycle through those consumers.

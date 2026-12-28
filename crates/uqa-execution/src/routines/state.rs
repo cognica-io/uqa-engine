@@ -313,7 +313,15 @@ impl<'a> Interpreter<'a> {
         &self,
         prepared: &super::preparation::PreparedFragment,
     ) -> Result<(Value, Option<ColumnType>), SQLError> {
-        let result = self.execute_fragment(prepared)?;
+        self.execute_fragment(prepared)
+            .and_then(|result| Self::expression_result(prepared, result))
+    }
+
+    /// Shape the result after nested calls have released their expression frames.
+    fn expression_result(
+        prepared: &super::preparation::PreparedFragment,
+        result: SQLResult,
+    ) -> Result<(Value, Option<ColumnType>), SQLError> {
         if result.rows.len() > 1 {
             return Err(SQLError::Routine {
                 sqlstate: "21000".into(),

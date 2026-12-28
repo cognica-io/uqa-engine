@@ -190,6 +190,7 @@ fn borrowed_local_scan_preserves_lock_identity_and_cancellation() {
         let cancellation = uqa_core::CancellationToken::new();
         let columns = vec!["key".into(), "missing".into()];
         let mut source = LocalTableRowSource::new(LocalTableScanConfig {
+            generated: crate::query::generated::GeneratedCatalog::default(),
             tuple_header_projection:
                 crate::query::document_projection::TupleHeaderProjection::ValuesOnly,
             cancellation: cancellation.clone(),
