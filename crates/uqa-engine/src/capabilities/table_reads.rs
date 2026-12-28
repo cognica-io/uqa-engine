@@ -48,6 +48,11 @@ impl TableRead for TableState {
         self.document_store.read()
     }
 
+    fn visible_document_count(&self) -> Result<usize, SQLError> {
+        usize::try_from(self.stored_document_count()?)
+            .map_err(|_| SQLError::Internal("document count exceeds usize".into()))
+    }
+
     fn observe_tuple_header(
         &self,
         metadata: uqa_storage::DocumentMetadata,

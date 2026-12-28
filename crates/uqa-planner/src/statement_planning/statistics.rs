@@ -150,28 +150,30 @@ impl crate::SourceStatistics for CatalogSourceStatistics<'_, '_> {
         self.context.catalog.heap_estimate(table, current, field)
     }
 
-    fn relation_statistics(&self, table: &str) -> Option<crate::RelationStats> {
-        match self.context.catalog.storage_table(table) {
-            Ok(None) => None,
-            Ok(Some(_)) => match (
-                hierarchy_row_count(self.context.catalog, table),
-                self.context.catalog.column_statistics(table),
-            ) {
-                (Ok(row_count), Ok(columns)) => Some(crate::RelationStats { row_count, columns }),
-                (Err(error), _) => {
-                    self.record_error(error);
-                    None
-                }
-                (_, Err(error)) => {
-                    self.record_error(error);
-                    None
-                }
-            },
-            Err(error) => {
+    fn relation_row_count(&self, table: &str) -> Option<u64> {
+        let catalog = self.context.catalog;
+        catalog
+            .storage_table(table)
+            .and_then(|source| {
+                source
+                    .map(|_| hierarchy_row_count(catalog, table))
+                    .transpose()
+            })
+            .unwrap_or_else(|error| {
                 self.record_error(error);
                 None
-            }
-        }
+            })
+    }
+
+    fn relation_statistics(&self, table: &str) -> Option<crate::RelationStats> {
+        let row_count = self.relation_row_count(table)?;
+        let columns = self
+            .context
+            .catalog
+            .column_statistics(table)
+            .map_err(|error| self.record_error(error))
+            .ok()?;
+        Some(crate::RelationStats { row_count, columns })
     }
 
     fn source_access_estimate(

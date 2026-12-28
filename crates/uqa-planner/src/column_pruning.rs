@@ -550,48 +550,26 @@ fn collect_expr_prune_columns(
     prune: &mut ColumnPrune,
     valid: &mut bool,
 ) {
-    let result = expr.try_visit(&mut |node| {
-        match node {
-            ScalarExpr::Column(column) => {
-                *valid &= collect_source_column(None, column, scope, prune);
-            }
-            ScalarExpr::QualifiedColumn { qualifier, column } => {
-                *valid &= collect_source_column(Some(qualifier), column, scope, prune);
-            }
-            ScalarExpr::Func {
-                name,
-                args,
-                order_by,
-                filter,
-                ..
-            } if name.eq_ignore_ascii_case("count")
-                && matches!(args.as_slice(), [ScalarExpr::Star]) =>
-            {
-                // COUNT(*) needs input rows. Only its ordering and FILTER expressions read source columns.
-                for order in order_by {
-                    collect_expr_prune_columns(&order.expr, scope, prune, valid);
-                }
-                if let Some(filter) = filter {
-                    collect_expr_prune_columns(filter, scope, prune, valid);
-                }
-                return Ok(false);
-            }
-            ScalarExpr::Default
-            | ScalarExpr::Star
-            | ScalarExpr::Position(_)
-            | ScalarExpr::InternalColumn(_)
-            | ScalarExpr::QualifiedStar(_)
-            | ScalarExpr::ScalarSubquery(_)
-            | ScalarExpr::ArraySubquery(_)
-            | ScalarExpr::Exists { .. }
-            | ScalarExpr::WindowCall { .. }
-            | ScalarExpr::InSubquery { .. }
-            | ScalarExpr::QuantifiedSubquery { .. } => *valid = false,
-            _ => (),
+    uqa_sql::semantics::visit_input_values(expr, &mut |node| match node {
+        ScalarExpr::Column(column) => {
+            *valid &= collect_source_column(None, column, scope, prune);
         }
-        Ok::<_, std::convert::Infallible>(true)
+        ScalarExpr::QualifiedColumn { qualifier, column } => {
+            *valid &= collect_source_column(Some(qualifier), column, scope, prune);
+        }
+        ScalarExpr::Default
+        | ScalarExpr::Star
+        | ScalarExpr::Position(_)
+        | ScalarExpr::InternalColumn(_)
+        | ScalarExpr::QualifiedStar(_)
+        | ScalarExpr::ScalarSubquery(_)
+        | ScalarExpr::ArraySubquery(_)
+        | ScalarExpr::Exists { .. }
+        | ScalarExpr::WindowCall { .. }
+        | ScalarExpr::InSubquery { .. }
+        | ScalarExpr::QuantifiedSubquery { .. } => *valid = false,
+        _ => (),
     });
-    result.unwrap_or_else(|never| match never {});
 }
 
 fn collect_source_column(

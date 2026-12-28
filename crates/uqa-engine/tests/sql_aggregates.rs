@@ -1075,3 +1075,42 @@ fn min_and_max_compare_composite_values_lexicographically() {
         Some(&Value::Row(vec![Value::Int(1), Value::Int(2)].into()))
     );
 }
+
+#[test]
+fn exact_count_respects_private_rows_savepoints_and_per_row_inputs() {
+    let db = engine_with_data();
+    let count = |sql| db.sql(sql, &[]).unwrap().rows[0]["n"].clone();
+    let total = || count("SELECT count(*) AS n FROM users");
+    assert_eq!(total(), Value::Int(4));
+    db.sql("BEGIN; DELETE FROM users WHERE age > 25; SAVEPOINT s", &[])
+        .unwrap();
+    assert_eq!(total(), Value::Int(2));
+    db.sql("INSERT INTO users VALUES (5,'Eve',NULL)", &[])
+        .unwrap();
+    assert_eq!(total(), Value::Int(3));
+    assert_eq!(count("SELECT count(age) AS n FROM users"), Value::Int(2));
+    assert_eq!(
+        count("SELECT count(DISTINCT age) AS n FROM users"),
+        Value::Int(1)
+    );
+    db.sql("ROLLBACK TO s", &[]).unwrap();
+    assert_eq!(total(), Value::Int(2));
+    db.sql("ROLLBACK", &[]).unwrap();
+    assert_eq!(total(), Value::Int(4));
+    assert_eq!(
+        count("SELECT count(*) + pg_catalog.count(*) AS n FROM users"),
+        Value::Int(8)
+    );
+    assert_eq!(
+        count("SELECT count(*) AS n FROM users WHERE false"),
+        Value::Int(0)
+    );
+    assert_eq!(
+        count("SELECT count(*) FILTER (WHERE age > 25) AS n FROM users"),
+        Value::Int(2)
+    );
+    let error = db
+        .sql("SELECT count(1 / (id - 3)) FROM users", &[])
+        .unwrap_err();
+    assert_eq!(error.sqlstate(), Some("22012"));
+}

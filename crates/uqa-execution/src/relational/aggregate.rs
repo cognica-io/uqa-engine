@@ -63,6 +63,18 @@ pub trait AggregateExecutor: Send {
         false
     }
 
+    /// Whether the exact number of visible input rows suffices for all transitions.
+    fn accepts_cardinality(&self) -> bool {
+        false
+    }
+
+    /// Fold an exact input cardinality without visiting individual rows. Estimates are never eligible.
+    fn consume_cardinality(&mut self, _rows: usize) -> ExecResult<()> {
+        Err(ExecError::Other(
+            "aggregate executor needs individual rows".into(),
+        ))
+    }
+
     /// Fold one projected row. Implementations advertising support must
     /// preserve the same expression and aggregate semantics as [`Self::consume`].
     fn consume_projected_row(&mut self, _row: &ProjectedRow<'_, '_>) -> ExecResult<()> {

@@ -618,6 +618,29 @@ mod tests {
     }
 
     #[test]
+    fn only_scalar_counts_without_per_row_inputs_accept_cardinality() {
+        let mut counts = aggregate("SELECT count(*), pg_catalog.count(*) + 1 FROM t", 1024);
+        assert!(counts.accepts_cardinality());
+        counts.consume_cardinality(0).unwrap();
+        counts.consume_cardinality(7).unwrap();
+        counts.consume_cardinality(3).unwrap();
+        assert_eq!(counts.groups.len(), 1);
+        let states = &counts.groups[0].state.accumulators;
+        assert!(!states.is_empty());
+        assert!(states.iter().all(|state| state.count() == 10));
+        let schema = RowSchema::with_types(vec!["a".into()], vec![Some(ColumnType::Integer)]);
+        for query in [
+            "SELECT count(a) FROM t",
+            "SELECT count(*) FILTER (WHERE a > 1) FROM t",
+            "SELECT count(*) FROM t GROUP BY a",
+            "SELECT count(*), sum(a) FROM t",
+        ] {
+            let set = aggregate_with_schema(query, 1024, &schema);
+            assert!(!set.accepts_cardinality(), "{query}");
+        }
+    }
+
+    #[test]
     fn stored_and_expanded_text_have_one_group_in_either_order() {
         let schema = RowSchema::with_types(
             vec!["a".into(), "b".into()],
