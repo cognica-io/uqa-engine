@@ -128,6 +128,16 @@ fn normalized_distance_keeps_signed_storage_and_literal_validation() {
     let mut notice = |n| panic!("unexpected notice {n:?}");
     let mut normalizer = Normalizer::new(&definitions, SIMPLE_CONFIGURATION_OID, &mut notice);
     let cases = [
+        (
+            "a <-> (('_' <16384> '_' <16384> '_') | ('_' <-> '_')) <-> b",
+            "'a' <-32766> 'b'",
+            false,
+        ),
+        (
+            "a <-> (('_' <-> '_') & ('_' <16384> '_' <16384> '_')) <-> b",
+            "'a' <-32766> 'b'",
+            false,
+        ),
         ("a <16384> '_' <1> b", "'a' <16385> 'b'", false),
         ("a <16384> '_' <16383> b", "'a' <32767> 'b'", false),
         ("a <16384> '_' <16384> b", "'a' <-32768> 'b'", false),
@@ -161,6 +171,25 @@ fn normalized_distance_keeps_signed_storage_and_literal_validation() {
                 .unwrap_err()
                 .sqlstate(),
             Some(state)
+        );
+    }
+}
+
+#[test]
+fn sessionless_cast_distinguishes_a_normalized_query_from_its_literal_spelling() {
+    let query = uqa_core::Value::Str("'a' <-1> 'b'".into());
+    for source in ["tsquery", "pg_catalog.tsquery"] {
+        assert_eq!(
+            crate::expr::cast_value_from(&query, "tsquery", Some(source)).unwrap(),
+            query,
+        );
+    }
+    for source in [None, Some("text"), Some("unknown")] {
+        assert_eq!(
+            crate::expr::cast_value_from(&query, "tsquery", source)
+                .unwrap_err()
+                .sqlstate(),
+            Some("42601"),
         );
     }
 }

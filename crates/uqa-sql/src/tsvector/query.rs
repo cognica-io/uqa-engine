@@ -148,8 +148,8 @@ enum Item {
 #[derive(Clone, Copy, Default)]
 struct Root {
     index: Option<usize>,
-    before: i16,
-    after: i16,
+    before: i32,
+    after: i32,
 }
 
 impl Root {
@@ -167,7 +167,7 @@ impl Root {
         emit: impl FnOnce(Operator, usize, usize) -> Result<usize>,
     ) -> Result<Self> {
         let distance = match op {
-            Operator::Phrase(n) => Some(n),
+            Operator::Phrase(n) => Some(i32::from(n)),
             _ => None,
         };
         Ok(match (self.index, right.index) {
@@ -196,10 +196,10 @@ impl Root {
             }
             (Some(a), Some(b)) => {
                 if let Some(n) = distance {
-                    // PostgreSQL stores the combined distance in QueryOperator.distance (int16).
+                    // PostgreSQL compares pending gaps as int and narrows only the surviving QueryOperator.distance.
                     let span = n.wrapping_add(self.after).wrapping_add(right.before);
                     Self {
-                        index: Some(emit(Operator::Phrase(span), a, b)?),
+                        index: Some(emit(Operator::Phrase(span as i16), a, b)?),
                         before: self.before,
                         after: right.after,
                     }
@@ -468,6 +468,23 @@ fn render(items: &[Item], control: &ProductionControl<'_>) -> Result<Produced<Va
     Ok(control.finish(Value::Str(text), memory)?)
 }
 
+/// A normalized query can contain distances that literal input cannot express.
+pub(crate) fn cast(
+    value: &Value,
+    source: Option<&crate::ColumnType>,
+    control: &ProductionControl<'_>,
+    notice: impl FnOnce(crate::SQLNotice),
+) -> Result<Produced<Value>> {
+    let (Value::Str(text) | Value::FixedChar(text)) = value else {
+        return Err(SQLError::TypeMismatch("tsquery input requires text".into()));
+    };
+    if matches!(source, Some(crate::ColumnType::TSQuery)) {
+        return Ok(control.copy_value(value)?);
+    }
+    input(text, control, notice)
+}
+
+#[cfg(test)]
 pub(crate) fn canonical_text(
     input: &str,
     control: &ProductionControl<'_>,
@@ -475,7 +492,7 @@ pub(crate) fn canonical_text(
     self::input(input, control, |_| {})
 }
 
-pub(crate) fn input(
+fn input(
     text: &str,
     control: &ProductionControl<'_>,
     notice: impl FnOnce(crate::SQLNotice),

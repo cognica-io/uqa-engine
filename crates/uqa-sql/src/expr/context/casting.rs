@@ -552,11 +552,10 @@ fn cast_defined_type(
     if let Some(value) = engine.cast_domain_with_control(value, source_name, target, control)? {
         return Ok(Some(value));
     }
-    if let (ColumnType::TSQuery, Value::Str(text) | Value::FixedChar(text)) = (target, value) {
-        if matches!(source, Some(ColumnType::TSQuery)) {
-            return Ok(Some(control.copy_value(value)?));
-        }
-        return crate::tsvector::query::input(text, control, |n| engine.sql_notice(n)).map(Some);
+    if matches!(target, ColumnType::TSQuery) && matches!(value, Value::Str(_) | Value::FixedChar(_))
+    {
+        return crate::tsvector::query::cast(value, source, control, |n| engine.sql_notice(n))
+            .map(Some);
     }
     if matches!(target, ColumnType::Xml) {
         return xml::cast(value, source_name, source, engine, control).map(Some);

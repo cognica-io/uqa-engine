@@ -483,10 +483,9 @@ pub fn cast_value_from_with_control(
             return crate::tsvector::canonical_text(input, control);
         }
         "tsquery" => {
-            let (Value::Str(input) | Value::FixedChar(input)) = v else {
-                return Err(SQLError::TypeMismatch("tsquery input requires text".into()));
-            };
-            return crate::tsvector::query::canonical_text(input, control);
+            let source =
+                source_ty.and_then(crate::catalog::type_metadata::builtin_scalar_type_by_name);
+            return crate::tsvector::query::cast(v, source, control, |_| {});
         }
         "jsonb" => return super::json::cast_json_value_with_control(v, true, control),
         "bytea" => return cast_bytea(v, source_ty, control),
