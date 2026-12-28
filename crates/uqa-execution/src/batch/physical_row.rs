@@ -137,6 +137,11 @@ impl RowFragment {
         matches!(self, Self::Constant { .. }) || self.has_shared_values()
     }
 
+    #[inline]
+    fn values(&self) -> impl Iterator<Item = Option<&Value>> {
+        (0..self.len()).map(|slot| self.get(slot))
+    }
+
     fn stored_slot(&self, slot: usize) -> Option<usize> {
         match self {
             Self::Constant { width, .. } => (slot < *width).then_some(slot),
@@ -395,9 +400,16 @@ impl PhysicalRow {
 
     /// Visit physical slots once in order, including absent values in malformed projections so the caller can preserve its slot diagnostic.
     pub(crate) fn values(&self) -> impl Iterator<Item = Option<&Value>> {
-        self.fragments
-            .iter()
-            .flat_map(|fragment| (0..fragment.len()).map(move |slot| fragment.get(slot)))
+        self.fragments.iter().flat_map(RowFragment::values)
+    }
+
+    /// A projected scan normally has one fragment. Preserve its positional
+    /// mapping without advancing an outer fragment iterator for every slot.
+    pub(crate) fn single_fragment_values(&self) -> Option<impl Iterator<Item = Option<&Value>>> {
+        let [fragment] = self.fragments.as_slice() else {
+            return None;
+        };
+        Some(fragment.values())
     }
 
     /// Re-express selected flattened slots as a compact positional row while
