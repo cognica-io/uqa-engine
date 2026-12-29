@@ -46,9 +46,9 @@ pub use hierarchical::{
 };
 pub use hybrid::{
     AdaptivePositiveEvidencePoolOperator, BayesianEvidenceFusionOperator, FacetVectorOperator,
-    HybridTextVectorOperator, IndexScanOperator, ProbBoolFusionOperator,
-    ProbBoolMode as HybridProbBoolMode, ProbNotOperator, RobustPositiveEvidencePoolOperator,
-    SemanticFilterOperator, VectorExclusionOperator,
+    FusionCalibration, HybridTextVectorOperator, IndexScanOperator, PooledEvidenceOperator,
+    ProbBoolFusionOperator, ProbBoolMode as HybridProbBoolMode, ProbNotOperator,
+    RobustPositiveEvidencePoolOperator, SemanticFilterOperator, VectorExclusionOperator,
 };
 pub use multi_stage::{Cutoff, MultiStageOperator};
 pub use primitive::{
