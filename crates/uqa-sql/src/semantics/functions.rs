@@ -139,7 +139,7 @@ fn is_age_catalog_function(local: &str) -> bool {
 }
 
 pub(crate) fn is_age_lifecycle_function(name: &str) -> bool {
-    super::graph_commands::AgeLifecycleCommand::named(name).is_some()
+    super::graph_commands::AGELifecycleCommand::named(name).is_some()
 }
 
 /// The built-in functions outside the scalar registry that a `pg_catalog`-qualified call names.

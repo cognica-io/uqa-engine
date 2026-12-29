@@ -89,7 +89,7 @@ pub trait EngineHook {
 
     fn call_age_lifecycle(
         &self,
-        _command: crate::semantics::graph_commands::AgeLifecycleCommand,
+        _command: crate::semantics::graph_commands::AGELifecycleCommand,
         _args: &[Value],
     ) -> Result<Value> {
         Err(SQLError::Unsupported(

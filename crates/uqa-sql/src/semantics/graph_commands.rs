@@ -10,7 +10,7 @@ use crate::{semantics::retrieval::expect_evaluated_string, SQLError, ScalarExpr}
 use uqa_core::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AgeLifecycleCommand {
+pub enum AGELifecycleCommand {
     CreateGraph,
     DropGraph,
     CreateVertexLabel,
@@ -19,7 +19,7 @@ pub enum AgeLifecycleCommand {
     AlterGraph,
 }
 
-impl AgeLifecycleCommand {
+impl AGELifecycleCommand {
     pub fn named(name: &str) -> Option<Self> {
         Some(match name.strip_prefix("ag_catalog.").unwrap_or(name) {
             "create_graph" => Self::CreateGraph,

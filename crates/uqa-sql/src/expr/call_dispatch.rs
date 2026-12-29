@@ -134,7 +134,7 @@ fn eval_function_call_inner(
     }
 
     if !named {
-        if let Some(command) = crate::semantics::graph_commands::AgeLifecycleCommand::named(lower) {
+        if let Some(command) = crate::semantics::graph_commands::AGELifecycleCommand::named(lower) {
             if let Some(result) = ctx
                 .engine
                 .filter(|_| allow_dynamic_dispatch)
@@ -306,7 +306,7 @@ fn eval_function_call_inner(
 }
 
 fn age_lifecycle_value(
-    command: crate::semantics::graph_commands::AgeLifecycleCommand,
+    command: crate::semantics::graph_commands::AGELifecycleCommand,
     arguments: &[Value],
     context: &EvalContext<'_>,
 ) -> Result<Value> {

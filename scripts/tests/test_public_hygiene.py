@@ -232,6 +232,24 @@ class PublicHygieneTest(unittest.TestCase):
                 "uses.rs:3:pub struct QrRule(QR);", "uses.rs:4:struct BufferedQr(QR);",
             ])
 
+    def test_documented_property_and_initialism_belong_to_different_owners(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / "README.md").write_text("Random Access Memory (RAM)\nRamPage\n")
+            (root / "memory.rs").write_text(
+                "// Unified Query Algebra\nstruct RAMPage;\nstruct RamBuffer;\n"
+            )
+            (root / "animals.rs").write_text(
+                "// Unified Query Algebra\npub(super) enum Animal {\n"
+                "    /// A `Ram` in the flock.\n    Ram,\n}\n"
+                "enum Count {\n    RamCount,\n}\n"
+                "fn count() { record(Animal::Ram, RamCount); }\n"
+            )
+            self.assertEqual(HYGIENE.check_repository(root), [
+                "README.md:2:RamPage", "memory.rs:3:struct RamBuffer;",
+            ])
+
     def test_handwritten_serde_container_names_come_from_the_codec_arguments(self):
         source = (
             'use serde::Serialize;\nconst STORED_NAME: &str = "OldQrPlan";\n'

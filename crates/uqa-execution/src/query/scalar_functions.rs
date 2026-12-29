@@ -83,7 +83,7 @@ pub fn intercept_function(
     evaluate: &mut dyn FnMut(&ScalarExpr) -> Result<Value, SQLError>,
 ) -> Result<Option<Value>, SQLError> {
     let lower = uqa_sql::semantics::builtin_function_dispatch_name(name);
-    if let Some(command) = uqa_sql::semantics::graph_commands::AgeLifecycleCommand::named(&lower) {
+    if let Some(command) = uqa_sql::semantics::graph_commands::AGELifecycleCommand::named(&lower) {
         let graphs = require_scalar_context(context, &lower)?.graphs;
         return run_age_lifecycle(graphs, command, args, evaluate).map(Some);
     }

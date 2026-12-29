@@ -439,7 +439,7 @@ fn eval_scalar(
         }
     }
     let name = crate::semantics::native_routine_candidate(identity);
-    if let Some(command) = crate::semantics::graph_commands::AgeLifecycleCommand::named(name) {
+    if let Some(command) = crate::semantics::graph_commands::AGELifecycleCommand::named(name) {
         let value = super::age_lifecycle_value(command, arguments, context)?;
         return Ok(control.finish(value, None)?);
     }

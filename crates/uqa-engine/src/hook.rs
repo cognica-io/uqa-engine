@@ -344,7 +344,7 @@ impl uqa_sql::expr::EngineHook for Engine {
 
     fn call_age_lifecycle(
         &self,
-        command: uqa_sql::semantics::graph_commands::AgeLifecycleCommand,
+        command: uqa_sql::semantics::graph_commands::AGELifecycleCommand,
         args: &[Value],
     ) -> Result<Value, SQLError> {
         uqa_execution::query::graph_lifecycle::run_age_lifecycle(
