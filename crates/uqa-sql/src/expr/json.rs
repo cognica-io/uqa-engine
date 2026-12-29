@@ -392,21 +392,30 @@ pub fn validate_json_object_key_type_with_catalog(
 }
 
 fn scalar_key(value: &Value, catalog: Option<&dyn super::SQLValueCatalog>) -> Result<String> {
+    scalar_key_with_control(
+        value,
+        catalog,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )
+    .map(|text| text.into_uncontrolled().expect("ordinary JSON key output"))
+}
+
+pub(super) fn scalar_key_with_control(
+    value: &Value,
+    catalog: Option<&dyn super::SQLValueCatalog>,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<uqa_core::memory::Produced<String>> {
     match value {
         Value::Datum(datum) => {
-            let decoded = super::datums::read_with_value_catalog_and_control(
-                datum,
-                catalog,
-                &uqa_core::memory::ProductionControl::uncontrolled(),
-            )?;
-            scalar_key(&decoded, catalog)
+            let decoded =
+                super::datums::read_with_value_catalog_and_control(datum, catalog, control)?;
+            scalar_key_with_control(&decoded, catalog, control)
         }
         Value::Extension(value) => catalog
             .ok_or_else(super::missing_type_output)?
-            .extension_output(value, &uqa_core::memory::ProductionControl::uncontrolled())
-            .map(|text| text.into_uncontrolled().expect("ordinary JSON type output")),
-        Value::Enum(value) => Ok(super::enums::enum_label(catalog, value)?.label),
-        _ => super::value_to_string(value),
+            .extension_output(value, control),
+        Value::Enum(value) => super::enums::enum_label_text_with_control(catalog, value, control),
+        _ => super::value_to_string_with_control(value, control),
     }
 }
 

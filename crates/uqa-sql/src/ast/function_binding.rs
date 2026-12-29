@@ -200,6 +200,16 @@ impl FunctionBinding {
             _ => None,
         }
     }
+    /// An explicit variadic array records its element type once. Expanded
+    /// arguments retain that type at every position following the fixed inputs.
+    pub(crate) fn expanded_output_type(&self, index: usize) -> Option<u32> {
+        let position = match self.invocation.as_deref().map(|call| call.variadic_mode) {
+            Some(RoutineVariadicMode::Explicit { parameter_index }) => index.min(parameter_index),
+            _ => index,
+        };
+        self.output_types()?.get(position).copied()
+    }
+
     pub fn composite_field(&self) -> Option<&CompositeFieldBinding> {
         match self.value_binding.as_deref() {
             Some(FunctionValueBinding::CompositeField(field)) => Some(field),

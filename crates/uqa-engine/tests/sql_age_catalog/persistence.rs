@@ -7,6 +7,77 @@
 use super::*;
 
 #[test]
+fn explicit_variadic_maps_use_the_bound_element_type() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = crate::open_test_provider(0, &dir.path().join("map.db"));
+    exec(&db, "SET search_path=ag_catalog,public");
+    for (array, expected) in [
+        ("ARRAY[1,2]", r#"{"1": 2}"#),
+        ("ARRAY[]::text[]", "{}"),
+        (
+            "ARRAY[['k','value'],['foo','bar']]",
+            r#"{"k": "value", "foo": "bar"}"#,
+        ),
+        (
+            r#"ARRAY['"k"'::agtype,'[1,2]'::agtype]"#,
+            r#"{"k": [1, 2]}"#,
+        ),
+    ] {
+        assert_eq!(
+            scalar(&db, &format!("SELECT agtype_build_map(VARIADIC {array})")),
+            Value::Str(expected.into()),
+            "{array}"
+        );
+    }
+    assert_eq!(
+        scalar(
+            &db,
+            "SELECT agtype_build_map(VARIADIC NULL::text[]) IS NULL"
+        ),
+        Value::Bool(true)
+    );
+    assert_age_error(
+        &db,
+        "SELECT agtype_build_map(VARIADIC ARRAY['k'])",
+        "22023",
+        "argument list must have been even number of elements",
+    );
+}
+
+#[test]
+fn maps_use_the_current_enum_labels_in_keys_values_and_arrays() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = crate::open_test_provider(0, &dir.path().join("map.db"));
+    exec(&db, "SET search_path=ag_catalog,public");
+    exec(
+        &db,
+        r#"CREATE TYPE public.mood AS ENUM ('happy','sad','a"b')"#,
+    );
+    assert_eq!(
+        scalar(&db, "SELECT ag_catalog.agtype_build_map('happy'::mood, 1)"),
+        Value::Str(r#"{"happy": 1}"#.into())
+    );
+    exec(&db, "ALTER TYPE mood RENAME VALUE 'happy' TO 'cheerful'");
+    for (args, expected) in [
+        ("'cheerful'::mood,'sad'::mood", r#"{"cheerful": "sad"}"#),
+        (
+            r#"'v',ARRAY['a"b','cheerful']::mood[]"#,
+            r#"{"v": ["a\"b", "cheerful"]}"#,
+        ),
+        (
+            "VARIADIC ARRAY['sad','cheerful']::mood[]",
+            r#"{"sad": "cheerful"}"#,
+        ),
+    ] {
+        assert_eq!(
+            scalar(&db, &format!("SELECT agtype_build_map({args})")),
+            Value::Str(expected.into()),
+            "{args}"
+        );
+    }
+}
+
+#[test]
 fn graph_namespaces_and_schemas_share_one_name_space() {
     let engine = Engine::new();
     exec(&engine, "SELECT create_graph('shared_ns')");

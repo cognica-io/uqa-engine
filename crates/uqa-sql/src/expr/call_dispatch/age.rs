@@ -54,7 +54,7 @@ fn compose_graphid(label: i64, entry: i64) -> Result<i64, SQLError> {
 pub(super) fn execute(
     operation: AGEFunction,
     arguments: &[Value],
-    types: Option<&[u32]>,
+    binding: Option<&crate::ast::FunctionBinding>,
     catalog: Option<&dyn crate::expr::SQLValueCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
@@ -82,9 +82,8 @@ pub(super) fn execute(
                 });
             }
             let is_agtype = |i| {
-                types
-                    .and_then(|oids| oids.get(i))
-                    .copied()
+                binding
+                    .and_then(|binding| binding.expanded_output_type(i))
                     .and_then(AGEBaseType::from_oid)
                     == Some(AGEBaseType::Value)
             };
@@ -101,7 +100,7 @@ pub(super) fn execute(
                     agtype_key(key, control)?
                 } else {
                     crate::expr::validate_json_object_key_type_with_catalog(key, catalog)?;
-                    crate::expr::value_to_string_with_control(key, control)?
+                    crate::expr::json::scalar_key_with_control(key, catalog, control)?
                 };
                 keys.push_produced(text)?;
             }
@@ -128,6 +127,12 @@ pub(super) fn execute(
                             out.push_str(&crate::expr::quote_json_string_with_control(
                                 &text, control,
                             )?)?;
+                        }
+                        _ if crate::expr::enums::needs_catalog_output(value) => {
+                            let rendered = crate::expr::enums::render_enum_labels_with_control(
+                                catalog, value, control,
+                            )?;
+                            agtype::render_into(&rendered, out)?;
                         }
                         _ => agtype::render_into(value, out)?,
                     }

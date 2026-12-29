@@ -146,7 +146,7 @@ fn evaluate(
             return super::age::execute(
                 operation,
                 &evaluated.values,
-                binding.output_types(),
+                Some(binding),
                 catalog
                     .as_ref()
                     .map(|catalog| catalog as &dyn crate::expr::SQLValueCatalog),
