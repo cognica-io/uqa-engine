@@ -6,7 +6,10 @@
 
 use super::*;
 
+use callback_file::CallbackFile;
+
 mod anchors;
+mod callback_file;
 mod compatibility;
 mod initialization;
 pub(super) mod journal;
@@ -72,41 +75,20 @@ fn vfs_delete_with_dir_sync_removes_real_file() {
 fn delete_on_close_removes_the_file_and_every_lock_sidecar() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("temporary.sqlite3");
-    let name = std::ffi::CString::new(path.to_str().unwrap()).unwrap();
-    let mut file = CompressedSQLiteFile {
-        base: ffi::sqlite3_file {
-            pMethods: ptr::null(),
-        },
-        handle: ptr::null_mut(),
-    };
-    // SAFETY: the file wrapper provides the VFS's complete allocation, and the path remains NUL-terminated during xOpen.
+    let mut file = CallbackFile::open(
+        &path,
+        ffi::SQLITE_OPEN_READWRITE | ffi::SQLITE_OPEN_CREATE | ffi::SQLITE_OPEN_DELETEONCLOSE,
+    );
+    // SAFETY: the callback file owns the open handle and the write reads the supplied bytes.
     unsafe {
         assert_eq!(
-            vfs_open(
-                ptr::null_mut(),
-                name.as_ptr(),
-                &raw mut file.base,
-                ffi::SQLITE_OPEN_READWRITE
-                    | ffi::SQLITE_OPEN_CREATE
-                    | ffi::SQLITE_OPEN_DELETEONCLOSE,
-                ptr::null_mut()
-            ),
+            IO_METHODS.xWrite.unwrap()(file.base(), [1_u8].as_ptr().cast(), 1, 0),
             ffi::SQLITE_OK
         );
-        assert_eq!(
-            IO_METHODS.xWrite.unwrap()(&raw mut file.base, [1_u8].as_ptr().cast(), 1, 0),
-            ffi::SQLITE_OK
-        );
-        assert_eq!(
-            IO_METHODS.xSync.unwrap()(&raw mut file.base, 0),
-            ffi::SQLITE_OK
-        );
+        assert_eq!(IO_METHODS.xSync.unwrap()(file.base(), 0), ffi::SQLITE_OK);
         assert!(path.exists());
         assert!(locking::lock_paths(&path).iter().all(|path| path.exists()));
-        assert_eq!(
-            IO_METHODS.xClose.unwrap()(&raw mut file.base),
-            ffi::SQLITE_OK
-        );
+        assert_eq!(file.close(), ffi::SQLITE_OK);
     }
     assert!(!path.exists());
     assert!(locking::lock_paths(&path).iter().all(|path| !path.exists()));
@@ -116,54 +98,35 @@ fn delete_on_close_removes_the_file_and_every_lock_sidecar() {
 fn exclusive_downgrade_publishes_truncation_before_admitting_readers() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("downgrade.sqlite3");
-    let name = std::ffi::CString::new(path.to_str().unwrap()).unwrap();
-    let mut file = CompressedSQLiteFile {
-        base: ffi::sqlite3_file {
-            pMethods: ptr::null(),
-        },
-        handle: ptr::null_mut(),
-    };
-    // SAFETY: the file wrapper, NUL-terminated path, and write buffer remain valid throughout the VFS callbacks.
+    let mut file = CallbackFile::open(
+        &path,
+        ffi::SQLITE_OPEN_READWRITE | ffi::SQLITE_OPEN_CREATE | ffi::SQLITE_OPEN_MAIN_DB,
+    );
+    // SAFETY: the callback file owns the open handle and the write reads the supplied bytes.
     unsafe {
         assert_eq!(
-            vfs_open(
-                ptr::null_mut(),
-                name.as_ptr(),
-                &raw mut file.base,
-                ffi::SQLITE_OPEN_READWRITE | ffi::SQLITE_OPEN_CREATE | ffi::SQLITE_OPEN_MAIN_DB,
-                ptr::null_mut()
-            ),
+            IO_METHODS.xLock.unwrap()(file.base(), SQLITE_LOCK_SHARED),
             ffi::SQLITE_OK
         );
         assert_eq!(
-            IO_METHODS.xLock.unwrap()(&raw mut file.base, SQLITE_LOCK_SHARED),
+            IO_METHODS.xLock.unwrap()(file.base(), SQLITE_LOCK_EXCLUSIVE),
             ffi::SQLITE_OK
         );
         assert_eq!(
-            IO_METHODS.xLock.unwrap()(&raw mut file.base, SQLITE_LOCK_EXCLUSIVE),
+            IO_METHODS.xWrite.unwrap()(file.base(), [1_u8, 2, 3].as_ptr().cast(), 3, 0),
+            ffi::SQLITE_OK
+        );
+        assert_eq!(IO_METHODS.xSync.unwrap()(file.base(), 0), ffi::SQLITE_OK);
+        assert_eq!(
+            IO_METHODS.xTruncate.unwrap()(file.base(), 1),
             ffi::SQLITE_OK
         );
         assert_eq!(
-            IO_METHODS.xWrite.unwrap()(&raw mut file.base, [1_u8, 2, 3].as_ptr().cast(), 3, 0),
-            ffi::SQLITE_OK
-        );
-        assert_eq!(
-            IO_METHODS.xSync.unwrap()(&raw mut file.base, 0),
-            ffi::SQLITE_OK
-        );
-        assert_eq!(
-            IO_METHODS.xTruncate.unwrap()(&raw mut file.base, 1),
-            ffi::SQLITE_OK
-        );
-        assert_eq!(
-            IO_METHODS.xUnlock.unwrap()(&raw mut file.base, SQLITE_LOCK_SHARED),
+            IO_METHODS.xUnlock.unwrap()(file.base(), SQLITE_LOCK_SHARED),
             ffi::SQLITE_OK
         );
         let persisted = ContainerFile::load(path.clone(), None).unwrap();
-        assert_eq!(
-            IO_METHODS.xClose.unwrap()(&raw mut file.base),
-            ffi::SQLITE_OK
-        );
+        assert_eq!(file.close(), ffi::SQLITE_OK);
         assert_eq!(persisted.logical_len, 1);
     }
 }
