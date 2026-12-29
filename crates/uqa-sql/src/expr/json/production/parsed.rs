@@ -34,7 +34,7 @@ pub(super) fn read_error(
     control: &ProductionControl<'_>,
 ) -> crate::SQLError {
     match error {
-        JSONReadError::InvalidJson | JSONReadError::Malformed { .. } => {
+        JSONReadError::InvalidJSON | JSONReadError::Malformed { .. } => {
             super::super::diagnostics::invalid_input(text, reader, control)
         }
         JSONReadError::Memory(error) => error.into(),
@@ -90,11 +90,11 @@ fn parse_node(
 ) -> std::result::Result<Node, JSONReadError> {
     let token = reader
         .next_event()?
-        .ok_or(JSONReadError::InvalidJson)?
+        .ok_or(JSONReadError::InvalidJSON)?
         .token;
     let node = consume(reader, token, control)?;
     if reader.next_event()?.is_some() {
-        return Err(JSONReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJSON);
     }
     Ok(node)
 }
@@ -115,7 +115,7 @@ fn consume(
             loop {
                 let token = reader
                     .next_event()?
-                    .ok_or(JSONReadError::InvalidJson)?
+                    .ok_or(JSONReadError::InvalidJSON)?
                     .token;
                 if token == JSONToken::EndArray {
                     break;
@@ -125,7 +125,7 @@ fn consume(
             Node::Array(values)
         }
         JSONToken::StartObject => object(reader, control)?,
-        _ => return Err(JSONReadError::InvalidJson),
+        _ => return Err(JSONReadError::InvalidJSON),
     })
 }
 
@@ -137,18 +137,18 @@ fn object(
     loop {
         let token = reader
             .next_event()?
-            .ok_or(JSONReadError::InvalidJson)?
+            .ok_or(JSONReadError::InvalidJSON)?
             .token;
         if token == JSONToken::EndObject {
             break;
         }
         let JSONToken::Key(key) = token else {
-            return Err(JSONReadError::InvalidJson);
+            return Err(JSONReadError::InvalidJSON);
         };
         let key = decode_json_string_with_control(key, control)?;
         let token = reader
             .next_event()?
-            .ok_or(JSONReadError::InvalidJson)?
+            .ok_or(JSONReadError::InvalidJSON)?
             .token;
         let value = consume(reader, token, control)?;
         values.push(

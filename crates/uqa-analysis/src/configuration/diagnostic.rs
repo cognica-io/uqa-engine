@@ -13,7 +13,7 @@ use uqa_core::{
     image_io::AsyncImageInput,
     json::{
         decode_json_string_from, observe_json_text, JSONReadError, JSONReader, JSONToken,
-        JsonInputError, JsonObjectProjection, JsonScalarProtocol,
+        JsonInputError, JsonObjectProjection, JSONScalarProtocol,
     },
     memory::{Budgeted, ProductionControl},
 };
@@ -23,7 +23,7 @@ type Result<T> = std::result::Result<T, JSONReadError>;
 /// A completely validated generic JSON value borrowing its original diagnostic text. Configuration defaults and aliases are not applied to this source.
 pub struct AnalyzerDiagnostic<'a> {
     text: &'a str,
-    protocol: JsonScalarProtocol,
+    protocol: JSONScalarProtocol,
 }
 
 impl<'a> AnalyzerDiagnostic<'a> {
@@ -35,11 +35,11 @@ impl<'a> AnalyzerDiagnostic<'a> {
         let control = ProductionControl::new(input.memory, input.cancellation, input.cancellation);
         let protocol = {
             let _memory = input.memory.reserve(128)?;
-            JsonScalarProtocol::from_values(
+            JSONScalarProtocol::from_values(
                 &serde_json::Number::from(1u8),
                 serde_json::value::RawValue::NULL,
             )
-            .map_err(|_| JSONReadError::InvalidJson)?
+            .map_err(|_| JSONReadError::InvalidJSON)?
         };
         observe_json_text(text.as_bytes(), &control, input, protocol, None).await?;
         Ok(Self { text, protocol })
@@ -77,7 +77,7 @@ impl Source<'_> {
 
 async fn source<'a>(
     bytes: &'a [u8],
-    protocol: JsonScalarProtocol,
+    protocol: JSONScalarProtocol,
     input: &mut AsyncImageInput<'_>,
 ) -> Result<Source<'a>> {
     let mut source = Source {
@@ -95,7 +95,7 @@ async fn source<'a>(
 
 async fn scalar_source(
     bytes: &[u8],
-    protocol: JsonScalarProtocol,
+    protocol: JSONScalarProtocol,
     input: &mut AsyncImageInput<'_>,
 ) -> Result<Option<(Budgeted<String>, bool)>> {
     let control = ProductionControl::new(input.memory, input.cancellation, input.cancellation);
@@ -112,7 +112,7 @@ async fn scalar_source(
         return Ok(None);
     }
     let JSONToken::String(text) = next(&mut reader, input).await?.token else {
-        return Err(JSONReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJSON);
     };
     Ok(Some((decode_json_string_from(text, input).await?, number)))
 }
@@ -120,7 +120,7 @@ async fn scalar_source(
 async fn compare(
     expected: View<'_>,
     bytes: &[u8],
-    protocol: JsonScalarProtocol,
+    protocol: JSONScalarProtocol,
     input: &mut AsyncImageInput<'_>,
 ) -> Result<bool> {
     input.checkpoint().await?;
@@ -155,7 +155,7 @@ async fn compare(
         Form::Text(text) => text_equal(text, token, input).await,
         Form::Path(path) => {
             text_equal(
-                path.to_str().ok_or(JSONReadError::InvalidJson)?,
+                path.to_str().ok_or(JSONReadError::InvalidJSON)?,
                 token,
                 input,
             )
@@ -164,7 +164,7 @@ async fn compare(
         Form::Scalar(value) => {
             let _memory = input.memory.reserve(256)?;
             match (
-                serde_json::to_value(value).map_err(|_| JSONReadError::InvalidJson)?,
+                serde_json::to_value(value).map_err(|_| JSONReadError::InvalidJSON)?,
                 token,
             ) {
                 (serde_json::Value::Null, JSONToken::Null) => Ok(true),
@@ -180,7 +180,7 @@ async fn compare(
                         return Ok(false);
                     }
                     let actual: serde_json::Number =
-                        serde_json::from_slice(bytes).map_err(|_| JSONReadError::InvalidJson)?;
+                        serde_json::from_slice(bytes).map_err(|_| JSONReadError::InvalidJSON)?;
                     Ok(actual == expected)
                 }
                 _ => Ok(false),
@@ -194,7 +194,7 @@ type Comparison<'a> = Budgeted<Pin<Box<dyn Future<Output = Result<bool>> + Send 
 fn child<'a, 'c: 'a>(
     expected: View<'a>,
     bytes: &'a [u8],
-    protocol: JsonScalarProtocol,
+    protocol: JSONScalarProtocol,
     input: &'a mut AsyncImageInput<'c>,
 ) -> Result<Comparison<'a>> {
     let memory = input.memory;
@@ -206,7 +206,7 @@ fn child<'a, 'c: 'a>(
 async fn array(
     mut expected: Array<'_>,
     bytes: &[u8],
-    protocol: JsonScalarProtocol,
+    protocol: JSONScalarProtocol,
     input: &mut AsyncImageInput<'_>,
 ) -> Result<bool> {
     let control = ProductionControl::new(input.memory, input.cancellation, input.cancellation);
@@ -262,5 +262,5 @@ async fn next<'a>(
     reader
         .next_event_from(input)
         .await?
-        .ok_or(JSONReadError::InvalidJson)
+        .ok_or(JSONReadError::InvalidJSON)
 }

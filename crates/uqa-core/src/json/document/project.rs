@@ -10,7 +10,7 @@ use super::{read, JsonDocument, JsonValue, Value};
 use crate::{
     json::{
         read_json_number_text, JSONReadError, JSONReadWork, JsonDiagnostic, JsonInputError,
-        JsonPosition, JsonScalarProtocol,
+        JsonPosition, JSONScalarProtocol,
     },
     memory::{
         Budgeted, BudgetedMap, BudgetedMapIter, BudgetedVec, OwnedMap, ProductionControl,
@@ -44,7 +44,7 @@ pub(super) async fn value<W: JSONReadWork<Error = JSONReadError>>(
     source: JsonValue<'_>,
     control: &ProductionControl<'_>,
     work: &mut W,
-    protocol: JsonScalarProtocol,
+    protocol: JSONScalarProtocol,
 ) -> Result<JsonDocument> {
     project(source, control, work, protocol, Projection::Generic).await
 }
@@ -53,7 +53,7 @@ pub(super) async fn buffered<W: JSONReadWork<Error = JSONReadError>>(
     source: JsonValue<'_>,
     control: &ProductionControl<'_>,
     work: &mut W,
-    protocol: JsonScalarProtocol,
+    protocol: JSONScalarProtocol,
 ) -> Result<JsonDocument> {
     project(source, control, work, protocol, Projection::Buffered).await
 }
@@ -62,7 +62,7 @@ async fn project<W: JSONReadWork<Error = JSONReadError>>(
     source: JsonValue<'_>,
     control: &ProductionControl<'_>,
     work: &mut W,
-    protocol: JsonScalarProtocol,
+    protocol: JSONScalarProtocol,
     projection: Projection,
 ) -> Result<JsonDocument> {
     let memory = control.budget().expect("admitted generic projection");
@@ -159,7 +159,7 @@ async fn enter<'a, W: JSONReadWork<Error = JSONReadError>>(
     frames: &mut BudgetedVec<Frame<'a>>,
     control: &ProductionControl<'_>,
     work: &mut W,
-    protocol: JsonScalarProtocol,
+    protocol: JSONScalarProtocol,
     projection: Projection,
 ) -> Result<Option<usize>> {
     let memory = control.budget().expect("admitted generic projection");
@@ -231,7 +231,7 @@ async fn scalar<W: JSONReadWork<Error = JSONReadError>>(
     number: bool,
     control: &ProductionControl<'_>,
     work: &mut W,
-    protocol: JsonScalarProtocol,
+    protocol: JSONScalarProtocol,
 ) -> Result<usize> {
     let Some(text) = value.as_str() else {
         return Err(JsonDiagnostic::projected_type_with_work(

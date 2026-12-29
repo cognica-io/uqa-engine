@@ -166,7 +166,7 @@ impl JSONReadWork for Yielding {
     async fn checkpoint(&mut self) -> std::result::Result<(), Self::Error> {
         self.steps += 1;
         if self.fail_at == Some(self.steps) {
-            return Err(JSONReadError::InvalidJson);
+            return Err(JSONReadError::InvalidJSON);
         }
         let mut yielded = false;
         std::future::poll_fn(|cx| {

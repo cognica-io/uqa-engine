@@ -40,7 +40,7 @@ macro_rules! projected_entry {
                 value: uqa_core::json::JsonValue<'_>,
                 control: &uqa_core::memory::ProductionControl<'_>,
                 work: &mut W,
-                protocol: uqa_core::json::JsonScalarProtocol,
+                protocol: uqa_core::json::JSONScalarProtocol,
             ) -> Result<Produced<Self>, uqa_core::json::JsonInputError> {
                 let input = crate::ast::query_input::projected::Input {
                     value,
@@ -140,7 +140,7 @@ impl CreateFunction {
         authority: Produced<crate::routines::security::binding::BoundRoutineAuthority>,
         control: &uqa_core::memory::ProductionControl<'_>,
         work: &mut W,
-        protocol: uqa_core::json::JsonScalarProtocol,
+        protocol: uqa_core::json::JSONScalarProtocol,
     ) -> Result<Produced<Self>, uqa_core::json::JsonInputError> {
         use crate::ast::query_input::projected;
         let input = projected::Input {

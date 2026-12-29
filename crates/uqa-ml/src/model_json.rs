@@ -11,7 +11,7 @@ use uqa_core::{
     image_io::AsyncImageInput,
     json::{
         decode_json_string_from, JSONReader, JSONToken, JsonDiagnostic, JsonInputError,
-        JsonScalarProtocol,
+        JSONScalarProtocol,
     },
     memory::{Budgeted, BudgetedVec, MemoryReservation, ProductionControl},
 };
@@ -29,7 +29,7 @@ pub(crate) async fn read_model_json_from(
     let control = ProductionControl::new(io.memory, io.cancellation, io.cancellation);
     let memory = io.memory.reserve(size_of::<DeepModel>())?;
     let scalar_memory = io.memory.reserve(256)?;
-    let protocol = JsonScalarProtocol::from_values(
+    let protocol = JSONScalarProtocol::from_values(
         &serde_json::Number::from(1_u8),
         serde_json::value::RawValue::NULL,
     )
@@ -67,7 +67,7 @@ struct Input<'a, 'c> {
     io: &'a mut AsyncImageInput<'c>,
     control: ProductionControl<'c>,
     memory: MemoryReservation,
-    protocol: JsonScalarProtocol,
+    protocol: JSONScalarProtocol,
 }
 
 impl Input<'_, '_> {

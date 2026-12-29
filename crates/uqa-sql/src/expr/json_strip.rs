@@ -273,7 +273,7 @@ impl JsonStripParser<'_, '_> {
                     let source = &self.input[start..self.position];
                     let decoded = decode_json_string_with_control(source.as_bytes(), &self.control)
                         .map_err(|error| match error {
-                            JSONReadError::InvalidJson | JSONReadError::Malformed { .. } => {
+                            JSONReadError::InvalidJSON | JSONReadError::Malformed { .. } => {
                                 invalid_json_input(self.input)
                             }
                             JSONReadError::Memory(error) => error.into(),

@@ -173,7 +173,7 @@ fn native_analyzer_publication_retires_every_interrupted_continuation() {
                     )
                     | (
                         "window",
-                        Err(AnalyzerConfigurationError::Decoding(JSONReadError::InvalidJson)),
+                        Err(AnalyzerConfigurationError::Decoding(JSONReadError::InvalidJSON)),
                     ) => (),
                     (
                         "memory",

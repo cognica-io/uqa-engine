@@ -7,7 +7,7 @@
 use super::*;
 use crate::{
     memory::{MemoryBudget, ProductionVec},
-    CancellationToken, JsonValueDecoder,
+    CancellationToken, JSONValueDecoder,
 };
 
 fn field(oid: u32) -> RecordFieldType {
@@ -37,7 +37,7 @@ fn row_collations_survive_json_copy_and_both_cancellation_owners() {
     let original = CancellationToken::new();
     let invoking = CancellationToken::new();
     let control = ProductionControl::new(&budget, &original, &invoking);
-    let decoded = JsonValueDecoder::new(&budget, &original)
+    let decoded = JSONValueDecoder::new(&budget, &original)
         .value(&encoded)
         .unwrap();
     assert!(source.has_same_representation(&decoded));
@@ -72,7 +72,7 @@ fn row_collations_survive_json_copy_and_both_cancellation_owners() {
         ));
         assert_eq!(budget.used(), 0);
     }
-    assert!(JsonValueDecoder::new(&MemoryBudget::new(0), &original)
+    assert!(JSONValueDecoder::new(&MemoryBudget::new(0), &original)
         .value(&encoded)
         .is_err());
 }
@@ -161,7 +161,7 @@ fn row_tags_preserve_legacy_values_and_round_trip_type_metadata() {
         assert!(original.has_same_representation(&decoded));
         let budget = MemoryBudget::new(1 << 20);
         let cancellation = CancellationToken::new();
-        let decoded = JsonValueDecoder::new(&budget, &cancellation)
+        let decoded = JSONValueDecoder::new(&budget, &cancellation)
             .value(&text)
             .unwrap();
         assert!(original.has_same_representation(&decoded));
@@ -198,7 +198,7 @@ fn malformed_row_descriptors_fail_both_decoders_and_release_their_allowance() {
         let budget = MemoryBudget::new(1 << 20);
         let previous = budget.reserve(17).unwrap();
         assert!(
-            JsonValueDecoder::new(&budget, &CancellationToken::new())
+            JSONValueDecoder::new(&budget, &CancellationToken::new())
                 .value(text)
                 .is_err(),
             "{text}"
@@ -376,7 +376,7 @@ fn row_copy_and_decode_cancellation_release_descriptor_storage() {
         assert_eq!(budget.used(), 0);
     }
     cancellation.cancel();
-    assert!(JsonValueDecoder::new(&budget, &cancellation)
+    assert!(JSONValueDecoder::new(&budget, &cancellation)
         .value(&serde_json::to_string(&source).unwrap())
         .is_err());
     assert_eq!(budget.used(), 0);

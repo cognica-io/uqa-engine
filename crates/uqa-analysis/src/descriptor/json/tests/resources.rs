@@ -105,7 +105,7 @@ impl Work<AnalysisError> for WorkFailure {
 
 #[test]
 fn descriptor_raw_value_work_failures_preserve_the_callers_original_error() {
-    let protocol = uqa_core::json::JsonScalarProtocol::from_values(
+    let protocol = uqa_core::json::JSONScalarProtocol::from_values(
         &serde_json::Number::from(1u8),
         serde_json::value::RawValue::NULL,
     )

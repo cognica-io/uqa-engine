@@ -38,7 +38,7 @@ mod typed;
 mod value;
 pub use value::{
     observe_json_text, observe_json_text_with_control, observe_json_value, read_json_number_text,
-    read_json_unsigned, JsonFieldProjection, JsonScalarProtocol, JsonValueObservation, ScalarKind,
+    read_json_unsigned, JsonFieldProjection, JSONScalarProtocol, JsonValueObservation, ScalarKind,
 };
 mod work;
 pub use object::JsonObjectProjection;
@@ -53,7 +53,7 @@ pub use string::{
 #[derive(Debug, thiserror::Error)]
 pub enum JSONReadError {
     #[error("invalid JSON text")]
-    InvalidJson,
+    InvalidJSON,
     #[error(transparent)]
     Memory(#[from] MemoryError),
     #[error(transparent)]
@@ -303,7 +303,7 @@ impl<'a, 'c> JSONReader<'a, 'c> {
         self.token_start
     }
 
-    /// Borrow the failure position and expected structural token after `next_event` returns `InvalidJson`. No additional traversal or allocation is required.
+    /// Borrow the failure position and expected structural token after `next_event` returns `InvalidJSON`. No additional traversal or allocation is required.
     pub const fn syntax_position(&self) -> (usize, JSONExpected) {
         (self.position, self.expected)
     }
@@ -556,7 +556,7 @@ impl<'a> JSONEvent<'a, &'a [u8]> {
             JSONToken::Null => JSONToken::Null,
             JSONToken::Bool(value) => JSONToken::Bool(value),
             JSONToken::Number(value) => JSONToken::Number(
-                std::str::from_utf8(value).map_err(|_| JSONReadError::InvalidJson)?,
+                std::str::from_utf8(value).map_err(|_| JSONReadError::InvalidJSON)?,
             ),
             JSONToken::String(value) => JSONToken::String(value),
             JSONToken::Key(value) => JSONToken::Key(value),
@@ -578,7 +578,7 @@ impl From<crate::image_io::ImageIoError> for JSONReadError {
         match error {
             ImageIoError::Memory(error) => Self::Memory(error),
             ImageIoError::Cancelled(error) => Self::Cancelled(error),
-            ImageIoError::Invalid | ImageIoError::Io(_) => Self::InvalidJson,
+            ImageIoError::Invalid | ImageIoError::Io(_) => Self::InvalidJSON,
         }
     }
 }

@@ -5,13 +5,13 @@
 //
 
 use crate::{
-    json::{JSONReadError, JSONReadWork, JsonDocument, JsonInputError, JsonScalarProtocol},
+    json::{JSONReadError, JSONReadWork, JsonDocument, JsonInputError, JSONScalarProtocol},
     memory::{MemoryBudget, ProductionControl},
     CancellationToken,
 };
 
-fn protocol() -> JsonScalarProtocol {
-    JsonScalarProtocol::from_values(
+fn protocol() -> JSONScalarProtocol {
+    JSONScalarProtocol::from_values(
         &serde_json::Number::from(1u8),
         serde_json::value::RawValue::NULL,
     )

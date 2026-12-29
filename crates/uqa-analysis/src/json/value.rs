@@ -9,7 +9,7 @@
 use super::{Error, Input, InputError, JSONReadError, JSONToken, Produced, Scheduler, Value, Work};
 use std::{future::Future, pin::Pin};
 use uqa_core::json::{
-    read_json_number_text, validate_raw_json_text, JsonScalarProtocol, ScalarKind,
+    read_json_number_text, validate_raw_json_text, JSONScalarProtocol, ScalarKind,
 };
 
 enum Frame {
@@ -34,7 +34,7 @@ impl Input<'_> {
         &mut self,
         work: &mut impl Work<E>,
     ) -> Result<Value, Error<E>> {
-        let protocol = JsonScalarProtocol::installed();
+        let protocol = JSONScalarProtocol::installed();
         let mut stack = Vec::new();
         loop {
             let value = if matches!(stack.last(), Some(Frame::Scalar(_))) {

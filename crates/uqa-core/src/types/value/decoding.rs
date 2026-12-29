@@ -24,7 +24,7 @@ use root::FieldName;
 type FieldVisitor<'a> = dyn FnMut(&str, Budgeted<Value>) -> Result<(), JSONReadError> + 'a;
 
 /// Decode canonical values while reserving owned containers, strings and tagged payloads before allocation. Returned values retain their payload allowance; parser and conversion scratch is released before returning.
-pub struct JsonValueDecoder<'a> {
+pub struct JSONValueDecoder<'a> {
     memory: &'a MemoryBudget,
     cancellation: &'a CancellationToken,
     invoking: &'a CancellationToken,
@@ -80,11 +80,11 @@ impl Value {
     ) -> Result<Budgeted<Self>, JSONReadError> {
         let (fields, reservation) = fields.into_parts();
         let memory = reservation.budget().clone();
-        JsonValueDecoder::new(&memory, cancellation).object(Budgeted::new(fields, reservation))
+        JSONValueDecoder::new(&memory, cancellation).object(Budgeted::new(fields, reservation))
     }
 }
 
-impl<'a> JsonValueDecoder<'a> {
+impl<'a> JSONValueDecoder<'a> {
     pub fn new(memory: &'a MemoryBudget, cancellation: &'a CancellationToken) -> Self {
         Self {
             memory,
@@ -154,7 +154,7 @@ impl<'a> JsonValueDecoder<'a> {
             return Ok(self.scalar(value));
         }
         let decimal = DecimalValue::parse_with_control(text, &self.control())?
-            .ok_or(JSONReadError::InvalidJson)?;
+            .ok_or(JSONReadError::InvalidJSON)?;
         let (decimal, memory) = decimal.into_parts();
         Ok(Budgeted::new(
             Value::Decimal(decimal),
@@ -168,7 +168,7 @@ impl<'a> JsonValueDecoder<'a> {
     ) -> Result<Budgeted<Value>, JSONReadError> {
         if fields.len() == 1 {
             if let Some(Value::Str(text)) =
-                fields.get(crate::json::JsonScalarProtocol::installed().number)
+                fields.get(crate::json::JSONScalarProtocol::installed().number)
             {
                 return self.number(text);
             }
@@ -191,7 +191,7 @@ impl<'a> JsonValueDecoder<'a> {
         let mut first = true;
         while let Some(event) = reader.next_event()? {
             if first && field_root && event.token != JSONToken::StartObject {
-                return Err(JSONReadError::InvalidJson);
+                return Err(JSONReadError::InvalidJSON);
             }
             first = false;
             let value = match event.token {
@@ -266,7 +266,7 @@ impl<'a> JsonValueDecoder<'a> {
             }
         }
         self.control().check()?;
-        root.ok_or(JSONReadError::InvalidJson)
+        root.ok_or(JSONReadError::InvalidJSON)
     }
 }
 

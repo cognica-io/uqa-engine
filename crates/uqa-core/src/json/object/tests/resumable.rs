@@ -133,7 +133,7 @@ fn retained_object_projection_validates_overwritten_values_depth_and_every_trunc
         let actual = finish(&mut input, 1);
         assert_eq!(actual.is_ok(), expected.is_some(), "{bytes:?}");
         if let Err(error) = actual {
-            assert!(matches!(error, JSONReadError::InvalidJson));
+            assert!(matches!(error, JSONReadError::InvalidJSON));
         }
         assert_eq!(memory.used(), 0);
     }
@@ -186,7 +186,7 @@ fn retained_object_projection_retires_admitted_prefixes_on_each_terminal_boundar
                         assert!(matches!(error, JSONReadError::Cancelled(_)));
                     }
                     "memory" => assert!(matches!(error, JSONReadError::Memory(_))),
-                    "zero" => assert!(matches!(error, JSONReadError::InvalidJson)),
+                    "zero" => assert!(matches!(error, JSONReadError::InvalidJSON)),
                     _ => unreachable!(),
                 }
                 assert!(finish(&mut input, 1).is_err());

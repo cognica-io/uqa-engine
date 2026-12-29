@@ -80,7 +80,7 @@ async fn copy_number<W: JSONReadWork<Error = JSONReadError>>(
     let mut offset = 0;
     for bytes in text.chunks(4096) {
         work.checkpoint().await?;
-        let chunk = std::str::from_utf8(bytes).map_err(|_| JSONReadError::InvalidJson)?;
+        let chunk = std::str::from_utf8(bytes).map_err(|_| JSONReadError::InvalidJSON)?;
         if let Some(index) = chunk.find(['e', 'E']) {
             output.push_str(&chunk[..index])?;
             output.push('e')?;

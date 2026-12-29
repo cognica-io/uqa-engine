@@ -133,7 +133,7 @@ pub(super) async fn buffered<W: crate::json::JSONReadWork<Error = crate::json::J
     text: &str,
     control: &crate::memory::ProductionControl<'_>,
     work: &mut W,
-    protocol: crate::json::JsonScalarProtocol,
+    protocol: crate::json::JSONScalarProtocol,
 ) -> super::Result<usize> {
     use super::{copy_text, Value};
     let mut formatted = Buffer::new();

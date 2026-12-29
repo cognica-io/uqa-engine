@@ -280,7 +280,7 @@ async fn visit_json_runtime_calls<W: JSONReadWork<Error = JSONReadError>>(
                     if !frame.selected {
                         let name = frame
                             .name
-                            .ok_or_else(|| json_error(JSONReadError::InvalidJson))?;
+                            .ok_or_else(|| json_error(JSONReadError::InvalidJSON))?;
                         visit(&name, site)?;
                     }
                 }

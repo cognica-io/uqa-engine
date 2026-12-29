@@ -8,7 +8,7 @@
 
 use uqa_core::{
     json::{
-        decode_json_string, observe_json_text_with_control, JsonInputError, JsonScalarProtocol,
+        decode_json_string, observe_json_text_with_control, JsonInputError, JSONScalarProtocol,
         ScalarKind,
     },
     memory::Budgeted,
@@ -34,7 +34,7 @@ pub(super) fn private_text(
     let Some(member) = members.first() else {
         return Ok(None);
     };
-    let Some(kind) = JsonScalarProtocol::installed().kind(&member.name) else {
+    let Some(kind) = JSONScalarProtocol::installed().kind(&member.name) else {
         return Ok(None);
     };
     if members.len() != 1 {

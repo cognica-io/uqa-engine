@@ -14,8 +14,8 @@ mod projection;
 mod resources;
 mod typed_map;
 
-fn protocol() -> JsonScalarProtocol {
-    JsonScalarProtocol::from_values(
+fn protocol() -> JSONScalarProtocol {
+    JSONScalarProtocol::from_values(
         &serde_json::Number::from(1u8),
         serde_json::value::RawValue::NULL,
     )

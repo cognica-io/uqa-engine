@@ -19,7 +19,7 @@ pub(super) fn map(
 ) -> Result<Budgeted<Value>, JSONReadError> {
     let mut container = Container::new(input, control, depth)?;
     if container.kind != Kind::Object {
-        return Err(JSONReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJSON);
     }
     let mut fields = BTreeMap::new();
     let mut memory = control.memory().empty_reservation();
@@ -43,17 +43,17 @@ pub(super) fn record(
     while let Some(item) = container.next()? {
         let mut pair = array(item.value, control, depth - 1)?;
         let name = string(
-            pair.next()?.ok_or(JSONReadError::InvalidJson)?.value,
+            pair.next()?.ok_or(JSONReadError::InvalidJSON)?.value,
             control,
         )?;
         let value = decode(
-            pair.next()?.ok_or(JSONReadError::InvalidJson)?.value,
+            pair.next()?.ok_or(JSONReadError::InvalidJSON)?.value,
             control,
             depth - 2,
             buffered,
         )?;
         if pair.next()?.is_some() {
-            return Err(JSONReadError::InvalidJson);
+            return Err(JSONReadError::InvalidJSON);
         }
         fields.reserve(1)?;
         let (name, name_memory) = name.into_parts();
@@ -89,11 +89,11 @@ pub(super) fn sql_array(
     let mut container = Container::new(input, control, depth)?;
     let (mut elements, mut bounds, mut element_type_oid) = (None, None, None);
     if container.kind == Kind::Array {
-        elements = Some(container.next()?.ok_or(JSONReadError::InvalidJson)?.value);
-        bounds = Some(container.next()?.ok_or(JSONReadError::InvalidJson)?.value);
+        elements = Some(container.next()?.ok_or(JSONReadError::InvalidJSON)?.value);
+        bounds = Some(container.next()?.ok_or(JSONReadError::InvalidJSON)?.value);
         element_type_oid = container.next()?.map(|item| item.value);
         if container.next()?.is_some() {
-            return Err(JSONReadError::InvalidJson);
+            return Err(JSONReadError::InvalidJSON);
         }
     } else {
         while let Some(item) = container.next()? {
@@ -105,22 +105,22 @@ pub(super) fn sql_array(
                 _ => continue,
             };
             if slot.replace(item.value).is_some() {
-                return Err(JSONReadError::InvalidJson);
+                return Err(JSONReadError::InvalidJSON);
             }
         }
     }
     let elements = modern(
-        elements.ok_or(JSONReadError::InvalidJson)?,
+        elements.ok_or(JSONReadError::InvalidJSON)?,
         control,
         depth - 1,
     )?;
     let bounds = lower_bounds(
-        bounds.ok_or(JSONReadError::InvalidJson)?,
+        bounds.ok_or(JSONReadError::InvalidJSON)?,
         control,
         depth - 1,
     )?;
     if !matches!(&*elements, Value::List(_)) {
-        return Err(JSONReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJSON);
     }
     let mut fields = BTreeMap::new();
     let mut memory = control.memory().empty_reservation();
@@ -154,7 +154,7 @@ pub(super) fn sql_array(
     let result =
         Value::from_json_fields_budgeted(Budgeted::new(fields, memory), control.cancellation())?;
     if !matches!(&*result, Value::Array(_)) {
-        return Err(JSONReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJSON);
     }
     Ok(result)
 }
@@ -169,7 +169,7 @@ pub(super) fn temporal(
     let mut memory = control.memory().empty_reservation();
     if container.kind == Kind::Array {
         let tag = string(
-            container.next()?.ok_or(JSONReadError::InvalidJson)?.value,
+            container.next()?.ok_or(JSONReadError::InvalidJSON)?.value,
             control,
         )?;
         let names: &[&str] = match tag.as_str() {
@@ -179,7 +179,7 @@ pub(super) fn temporal(
             "time_tz" => &["micros", "offset_minutes"],
             "time_tz_seconds" => &["micros", "offset_seconds"],
             "interval" => &["months", "days", "micros"],
-            _ => return Err(JSONReadError::InvalidJson),
+            _ => return Err(JSONReadError::InvalidJSON),
         };
         let (tag, retained) = tag.into_parts();
         insert(
@@ -191,13 +191,13 @@ pub(super) fn temporal(
         for name in names {
             let value = temporal_number(
                 name,
-                container.next()?.ok_or(JSONReadError::InvalidJson)?.value,
+                container.next()?.ok_or(JSONReadError::InvalidJSON)?.value,
                 control,
             )?;
             insert(&mut fields, &mut memory, literal(name, control)?, value)?;
         }
         if container.next()?.is_some() {
-            return Err(JSONReadError::InvalidJson);
+            return Err(JSONReadError::InvalidJSON);
         }
     } else {
         while let Some(item) = container.next()? {
@@ -213,7 +213,7 @@ pub(super) fn temporal(
                     | "months"
             ) || fields.contains_key(name.as_str())
             {
-                return Err(JSONReadError::InvalidJson);
+                return Err(JSONReadError::InvalidJSON);
             }
             let value = if name.as_str() == "$uqa_type" {
                 let (value, memory) = string(item.value, control)?.into_parts();
@@ -232,17 +232,17 @@ pub(super) fn temporal(
             "time_tz" => &["$uqa_type", "micros", "offset_minutes"],
             "time_tz_seconds" => &["$uqa_type", "micros", "offset_seconds"],
             "interval" => &["$uqa_type", "months", "days", "micros"],
-            _ => return Err(JSONReadError::InvalidJson),
+            _ => return Err(JSONReadError::InvalidJSON),
         },
-        _ => return Err(JSONReadError::InvalidJson),
+        _ => return Err(JSONReadError::InvalidJSON),
     };
     if fields.len() != required.len() || required.iter().any(|name| !fields.contains_key(*name)) {
-        return Err(JSONReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJSON);
     }
     let result =
         Value::from_json_fields_budgeted(Budgeted::new(fields, memory), control.cancellation())?;
     if !matches!(&*result, Value::Temporal(_)) {
-        return Err(JSONReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJSON);
     }
     Ok(result)
 }
@@ -269,7 +269,7 @@ fn temporal_number(
 ) -> Result<Budgeted<Value>, JSONReadError> {
     let value = super::integer(input, control)?;
     if !matches!(field, "micros" | "postgres_micros") {
-        i32::try_from(value).map_err(|_| JSONReadError::InvalidJson)?;
+        i32::try_from(value).map_err(|_| JSONReadError::InvalidJSON)?;
     }
     Ok(Budgeted::new(
         Value::Int(value),
@@ -288,14 +288,14 @@ pub(super) fn enum_value(
     let mut key = None;
     let mut label_oid = None;
     if container.kind == Kind::Array {
-        type_oid = Some(container.next()?.ok_or(JSONReadError::InvalidJson)?.value);
+        type_oid = Some(container.next()?.ok_or(JSONReadError::InvalidJSON)?.value);
         key = Some(string(
-            container.next()?.ok_or(JSONReadError::InvalidJson)?.value,
+            container.next()?.ok_or(JSONReadError::InvalidJSON)?.value,
             control,
         )?);
         label_oid = container.next()?.map(|item| item.value);
         if container.next()?.is_some() {
-            return Err(JSONReadError::InvalidJson);
+            return Err(JSONReadError::InvalidJSON);
         }
     } else {
         while let Some(item) = container.next()? {
@@ -304,12 +304,12 @@ pub(super) fn enum_value(
                 "type_oid" if type_oid.is_none() => type_oid = Some(item.value),
                 "key" if key.is_none() => key = Some(string(item.value, control)?),
                 "label_oid" if label_oid.is_none() => label_oid = Some(item.value),
-                _ => return Err(JSONReadError::InvalidJson),
+                _ => return Err(JSONReadError::InvalidJSON),
             }
         }
     }
     let (Some(type_oid), Some(key)) = (type_oid, key) else {
-        return Err(JSONReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJSON);
     };
     let malformed = |reason: String| JSONReadError::Malformed {
         kind: "enum",

@@ -11,7 +11,7 @@ use std::future::Future;
 use uqa_core::{
     json::{
         JSONReadError, JSONReadWork, JsonDiagnostic, JsonDocument, JsonInputError, JsonPosition,
-        JsonScalarProtocol, JsonValue, JsonValueKind,
+        JSONScalarProtocol, JsonValue, JsonValueKind,
     },
     memory::{MemoryReservation, Produced, ProductionControl, ProductionString},
 };
@@ -50,7 +50,7 @@ pub(super) trait Projected: Sized + Send + 'static {
 pub(super) struct Input<'a> {
     pub value: JsonValue<'a>,
     pub control: ProductionControl<'a>,
-    pub protocol: JsonScalarProtocol,
+    pub protocol: JSONScalarProtocol,
     pub buffered: bool,
 }
 

@@ -58,7 +58,7 @@ fn compare(text: &str) {
                 "{text}"
             );
         }
-        (Err(_), Err(AnalyzerConfigurationError::Decoding(JSONReadError::InvalidJson))) => (),
+        (Err(_), Err(AnalyzerConfigurationError::Decoding(JSONReadError::InvalidJSON))) => (),
         (expected, actual) => panic!("{text}: expected {expected:?}, got {actual:?}"),
     }
     assert_eq!(memory.used(), 0, "{text}");

@@ -126,7 +126,7 @@ fn interrupted(source: &str) {
                     )
                     | (
                         "window",
-                        Err(AnalyzerConfigurationError::Decoding(JSONReadError::InvalidJson)),
+                        Err(AnalyzerConfigurationError::Decoding(JSONReadError::InvalidJSON)),
                     ) => (),
                     (_, value) => panic!("{stop}/{mode}: {value:?}"),
                 }

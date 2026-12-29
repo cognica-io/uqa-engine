@@ -121,7 +121,7 @@ fn read_legacy(
             .as_blob()
             .map_err(|_| corrupt(table, id, field, "document BLOB must be binary"))?;
         decode_blob(bytes, marker, control).map_err(|error| match error {
-            uqa_core::json::JSONReadError::InvalidJson => {
+            uqa_core::json::JSONReadError::InvalidJSON => {
                 corrupt(table, id, field, marker.invalid_reason())
             }
             error => read_error(error),

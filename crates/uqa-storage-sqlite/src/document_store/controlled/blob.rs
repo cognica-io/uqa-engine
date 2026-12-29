@@ -88,7 +88,7 @@ pub(in crate::document_store) fn decode_blob(
 
 fn f64_list(bytes: &[u8], control: &StorageReadControl) -> Result<Budgeted<Value>, JSONReadError> {
     if !bytes.len().is_multiple_of(size_of::<f64>()) {
-        return Err(JSONReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJSON);
     }
     let mut output = BudgetedVec::new(control.memory());
     output.reserve(bytes.len() / size_of::<f64>())?;
@@ -105,24 +105,24 @@ fn f64_tensor(
     control: &StorageReadControl,
 ) -> Result<Budgeted<Value>, JSONReadError> {
     if bytes.len() < 8 {
-        return Err(JSONReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJSON);
     }
     let rows = usize::try_from(u32::from_le_bytes(
         bytes[..4].try_into().expect("row count"),
     ))
-    .map_err(|_| JSONReadError::InvalidJson)?;
+    .map_err(|_| JSONReadError::InvalidJSON)?;
     let cols = usize::try_from(u32::from_le_bytes(
         bytes[4..8].try_into().expect("column count"),
     ))
-    .map_err(|_| JSONReadError::InvalidJson)?;
+    .map_err(|_| JSONReadError::InvalidJSON)?;
     let row_len = cols
         .checked_mul(size_of::<f64>())
-        .ok_or(JSONReadError::InvalidJson)?;
+        .ok_or(JSONReadError::InvalidJSON)?;
     let payload_len = rows
         .checked_mul(row_len)
-        .ok_or(JSONReadError::InvalidJson)?;
+        .ok_or(JSONReadError::InvalidJSON)?;
     if rows == 0 || cols == 0 || bytes.len() - 8 != payload_len {
-        return Err(JSONReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJSON);
     }
     let mut output = BudgetedVec::new(control.memory());
     output.reserve(rows)?;

@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::{
-    json::{JsonDocument, JsonScalarProtocol},
+    json::{JsonDocument, JSONScalarProtocol},
     memory::MemoryBudget,
     CancellationToken,
 };
@@ -23,8 +23,8 @@ fn inline<F: std::future::Future>(future: F) -> F::Output {
     }
 }
 
-fn protocol() -> JsonScalarProtocol {
-    JsonScalarProtocol {
+fn protocol() -> JSONScalarProtocol {
+    JSONScalarProtocol {
         number: "unused-number-protocol",
         raw: "unused-raw-protocol",
     }

@@ -109,7 +109,7 @@ fn ordered_primitives<'a>(
         let name = text(&encoded[1..encoded.len() - 1])?;
         if previous.is_some_and(|previous| previous >= name)
             || (previous.is_none()
-                && uqa_core::json::JsonScalarProtocol::installed()
+                && uqa_core::json::JSONScalarProtocol::installed()
                     .kind(name)
                     .is_some())
         {

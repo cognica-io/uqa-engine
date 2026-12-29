@@ -17,7 +17,7 @@ fn compare(bytes: &[u8]) {
         match reader.next_event() {
             Ok(Some(_)) => (),
             Ok(None) => break Ok(()),
-            Err(JSONReadError::InvalidJson) => {
+            Err(JSONReadError::InvalidJSON) => {
                 break Err(reader.syntax_error().expect("syntax cause"))
             }
             Err(error) => panic!("unexpected resource failure: {error}"),
@@ -127,7 +127,7 @@ fn native_json_diagnostics_retain_locations_across_bounded_input_without_replay(
                 match json.next_event_from(&mut work).await {
                     Ok(Some(_)) => (),
                     Ok(None) => panic!("malformed escape was accepted"),
-                    Err(JSONReadError::InvalidJson) => return Ok(json.syntax_error().unwrap()),
+                    Err(JSONReadError::InvalidJSON) => return Ok(json.syntax_error().unwrap()),
                     Err(error) => return Err(error),
                 }
             }

@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use uqa_core::{
     image_io::{ImageDecodeWindow, ImageDecoder},
-    json::{JsonInputError, JsonScalarProtocol},
+    json::{JsonInputError, JSONScalarProtocol},
     memory::MemoryBudget,
     CancellationToken,
 };
@@ -106,7 +106,7 @@ fn analyzer_diagnostics_preserve_public_field_omission_defaults_and_complete_obj
 
 #[test]
 fn analyzer_diagnostics_keep_generic_numeric_raw_and_overwritten_value_semantics() {
-    let protocol = JsonScalarProtocol::from_values(
+    let protocol = JSONScalarProtocol::from_values(
         &serde_json::Number::from(1u8),
         serde_json::value::RawValue::NULL,
     )
@@ -186,7 +186,7 @@ fn analyzer_diagnostics_keep_generic_numeric_raw_and_overwritten_value_semantics
     compare(&configuration, &(text + " false"));
 }
 
-fn compare_maximum_integer(protocol: JsonScalarProtocol) {
+fn compare_maximum_integer(protocol: JSONScalarProtocol) {
     let configuration = Analyzer::new(
         Tokenizer::NGram {
             min_gram: usize::MAX,

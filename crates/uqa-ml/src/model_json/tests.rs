@@ -182,7 +182,7 @@ fn stored_model_json_preserves_truncation_and_nested_generic_protocols() {
     for end in 0..sample.len() {
         compare(&sample[..end]);
     }
-    let protocol = uqa_core::json::JsonScalarProtocol::from_values(
+    let protocol = uqa_core::json::JSONScalarProtocol::from_values(
         &serde_json::Number::from(1_u8),
         serde_json::value::RawValue::NULL,
     )

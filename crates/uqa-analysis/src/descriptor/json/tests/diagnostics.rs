@@ -178,7 +178,7 @@ fn descriptor_diagnostics_preserve_original_lexical_and_typed_wire_boundaries() 
 
 #[test]
 fn descriptor_pipeline_preserves_public_generic_scalar_values_and_errors() {
-    let keys = uqa_core::json::JsonScalarProtocol::from_values(
+    let keys = uqa_core::json::JSONScalarProtocol::from_values(
         &serde_json::Number::from(1u8),
         serde_json::value::RawValue::NULL,
     )
@@ -215,7 +215,7 @@ fn descriptor_pipeline_preserves_public_generic_scalar_values_and_errors() {
 
 #[test]
 fn descriptor_generic_raw_values_preserve_depth_and_scalar_error_precedence() {
-    let keys = uqa_core::json::JsonScalarProtocol::from_values(
+    let keys = uqa_core::json::JSONScalarProtocol::from_values(
         &serde_json::Number::from(1u8),
         serde_json::value::RawValue::NULL,
     )

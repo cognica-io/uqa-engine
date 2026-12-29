@@ -12,7 +12,7 @@ use uqa_core::{
     image_io::AsyncImageInput,
     json::{
         JSONReadError, JSONReadWork, JsonDiagnostic, JsonDocument, JsonInputError, JsonPosition,
-        JsonScalarProtocol, JsonValue,
+        JSONScalarProtocol, JsonValue,
     },
     memory::{Budgeted, BudgetedVec, MemoryBudget, ProductionControl, ProductionString},
     CancellationToken,
@@ -244,7 +244,7 @@ async fn read_definitions<W: JSONReadWork<Error = JSONReadError>>(
     value: JsonValue<'_>,
     control: &ProductionControl<'_>,
     work: &mut W,
-    protocol: JsonScalarProtocol,
+    protocol: JSONScalarProtocol,
 ) -> StorageBackendResult<BudgetedVec<DefinitionGroup>> {
     let Some(fields) = value.fields() else {
         return Err(

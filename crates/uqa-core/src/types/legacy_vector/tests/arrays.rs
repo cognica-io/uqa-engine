@@ -74,7 +74,7 @@ fn noncanonical_array_shapes_survive_tagged_decode_and_controlled_copy() {
             let memory = MemoryBudget::new(1 << 20);
             let cancellation = CancellationToken::new();
             let encoded = serde_json::to_string(&Value::LegacyVector(value.clone())).unwrap();
-            let decoded = JsonValueDecoder::new(&memory, &cancellation)
+            let decoded = JSONValueDecoder::new(&memory, &cancellation)
                 .value(&encoded)
                 .unwrap();
             let copied = decoded.clone_budgeted(&memory, &cancellation).unwrap();

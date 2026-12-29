@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::{memory::MemoryBudget, CancellationToken, JsonValueDecoder};
+use crate::{memory::MemoryBudget, CancellationToken, JSONValueDecoder};
 
 mod arrays;
 
@@ -134,7 +134,7 @@ fn tagged_decoding_and_copying_retain_kind_shape_and_exact_payload_leases() {
     for encoded in cases {
         let memory = MemoryBudget::new(1 << 20);
         let cancellation = CancellationToken::new();
-        let decoded = JsonValueDecoder::new(&memory, &cancellation)
+        let decoded = JSONValueDecoder::new(&memory, &cancellation)
             .value(encoded)
             .unwrap();
         let array = match &*decoded {
@@ -194,7 +194,7 @@ fn invalid_carriers_and_tags_preserve_type_and_width_invariants() {
         assert!(serde_json::from_str::<LegacyVectorValue>(&encoded).is_err());
         let memory = MemoryBudget::new(1 << 20);
         let cancellation = CancellationToken::new();
-        let decoded = JsonValueDecoder::new(&memory, &cancellation)
+        let decoded = JSONValueDecoder::new(&memory, &cancellation)
             .value(&encoded)
             .unwrap();
         assert_eq!(

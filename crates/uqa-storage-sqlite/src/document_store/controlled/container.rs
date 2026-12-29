@@ -34,7 +34,7 @@ impl<'a, 'c> Container<'a, 'c> {
         depth: usize,
     ) -> Result<Self, JSONReadError> {
         if depth == 0 {
-            return Err(JSONReadError::InvalidJson);
+            return Err(JSONReadError::InvalidJSON);
         }
         // Unknown fields use serde's IgnoredAny rules; consumers strictly decode every retained key and known value themselves.
         let mut reader = JSONReader::from_slice(input, control.memory(), control.cancellation())
@@ -42,7 +42,7 @@ impl<'a, 'c> Container<'a, 'c> {
         let kind = match next(&mut reader)?.token {
             JSONToken::StartObject => Kind::Object,
             JSONToken::StartArray => Kind::Array,
-            _ => return Err(JSONReadError::InvalidJson),
+            _ => return Err(JSONReadError::InvalidJSON),
         };
         Ok(Self {
             input,
@@ -60,14 +60,14 @@ impl<'a, 'c> Container<'a, 'c> {
         if matches!(event.token, JSONToken::EndArray | JSONToken::EndObject) {
             self.finished = true;
             if self.reader.next_event()?.is_some() {
-                return Err(JSONReadError::InvalidJson);
+                return Err(JSONReadError::InvalidJSON);
             }
             return Ok(None);
         }
         let (key, event) = match (self.kind, event.token) {
             (Kind::Object, JSONToken::Key(key)) => (Some(key), next(&mut self.reader)?),
             (Kind::Array, _) => (None, event),
-            _ => return Err(JSONReadError::InvalidJson),
+            _ => return Err(JSONReadError::InvalidJSON),
         };
         let start = event.range.start;
         let mut end = event.range.end;
@@ -92,7 +92,7 @@ impl<'a, 'c> Container<'a, 'c> {
 }
 
 fn next<'a>(reader: &mut JSONReader<'a, '_>) -> Result<JSONEvent<'a>, JSONReadError> {
-    reader.next_event()?.ok_or(JSONReadError::InvalidJson)
+    reader.next_event()?.ok_or(JSONReadError::InvalidJSON)
 }
 
 pub(super) fn scalar<'a>(
@@ -104,7 +104,7 @@ pub(super) fn scalar<'a>(
     if matches!(token, JSONToken::StartArray | JSONToken::StartObject)
         || reader.next_event()?.is_some()
     {
-        return Err(JSONReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJSON);
     }
     Ok(token)
 }

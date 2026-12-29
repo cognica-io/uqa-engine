@@ -114,7 +114,7 @@ fn admitted_json_preserves_lexical_casts_and_jsonb_canonical_number_and_key_rule
 
 #[test]
 fn postgres_json_keeps_object_keys_emitted_by_host_scalar_serializers() {
-    let fields = uqa_core::json::JsonScalarProtocol::installed();
+    let fields = uqa_core::json::JSONScalarProtocol::installed();
     for key in [fields.number, fields.raw] {
         let name = serde_json::to_string(key).unwrap();
         let input = format!(r#"{{{name}:"1.00"}}"#);
