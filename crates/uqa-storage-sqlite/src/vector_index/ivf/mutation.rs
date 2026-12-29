@@ -43,8 +43,8 @@ impl SQLiteIVFIndex {
             ));
         }
         prospective.sort_by_key(|(doc_id, ordinal, _)| (*doc_id, *ordinal));
-        let snapshot = self.metadata_for_entries(&prospective)?;
-        let metadata = encode_metadata(self.params, &snapshot)?;
+        let (snapshot, cells) = self.metadata_for_entries(&prospective)?;
+        let metadata = encode_metadata(self.params, &snapshot, &cells)?;
         self.apply_replacement(encoded_doc_id, &encoded_vectors, &metadata)
     }
 
@@ -59,8 +59,8 @@ impl SQLiteIVFIndex {
         if prospective.len() == previous_len {
             return Ok(());
         }
-        let snapshot = self.metadata_for_entries(&prospective)?;
-        let metadata = encode_metadata(self.params, &snapshot)?;
+        let (snapshot, cells) = self.metadata_for_entries(&prospective)?;
+        let metadata = encode_metadata(self.params, &snapshot, &cells)?;
         self.apply_delete(encoded_doc_id, &metadata)
     }
 

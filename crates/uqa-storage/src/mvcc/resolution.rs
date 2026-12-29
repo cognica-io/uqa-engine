@@ -100,22 +100,12 @@ pub(super) fn resolve(
             control,
         )?);
     }
-    if prepared.has_kind(RecordWriteKind::StatisticsMaintenance) {
+    if super::maintenance::has_deltas(prepared) {
         resolved = Some(super::maintenance::resolve(
             resolved.as_ref().unwrap_or(prepared),
             base,
             current.as_ref(),
-            &super::maintenance::Delta::statistics(persistence.maintenance_record_layout()),
-            mode,
-            control,
-        )?);
-    }
-    if prepared.has_kind(RecordWriteKind::ModelCounter) {
-        resolved = Some(super::maintenance::resolve(
-            resolved.as_ref().unwrap_or(prepared),
-            base,
-            current.as_ref(),
-            &super::maintenance::Delta::counter(persistence.model_counter_layout()),
+            persistence,
             mode,
             control,
         )?);

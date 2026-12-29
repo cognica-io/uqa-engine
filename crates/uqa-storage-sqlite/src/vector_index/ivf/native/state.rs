@@ -67,7 +67,8 @@ pub(in crate::vector_index::ivf) fn load_state(
                 Some(owner),
                 &[read.field()],
                 |row| {
-                    let bytes = super::blob(row[3])?;
+                    let (_, bytes) =
+                        uqa_storage::ivf_index::IVFCellMoments::decode(super::blob(row[3])?)?;
                     let _memory = read.snapshot.control.memory().reserve(bytes.len())?;
                     let vector = crate::vector_index::blob_to_vector(bytes)?;
                     read.index.validate_dimensions_sqlite(&vector)?;

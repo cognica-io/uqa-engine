@@ -549,6 +549,11 @@ impl KeyValueBatch for SQLiteKeyValueBatch<'_> {
     fn put(&mut self, key: &[u8], value: &[u8]) -> StorageBackendResult<()> {
         self.batch.put(key, value)
     }
+    /// Stage an additive canonical vector summary with the ordinal records.
+    fn replace_vector_sum(&mut self, key: &[u8], value: &[u8]) -> StorageBackendResult<()> {
+        self.batch.replace_vector_sum(key, value)
+    }
+
     fn replace_model_counter(&mut self, key: &[u8], value: &[u8]) -> StorageBackendResult<()> {
         self.batch.replace_model_counter(key, value)
     }

@@ -165,6 +165,12 @@ impl DiskANNCanonicalRead for DiskANNReadSnapshot {
 }
 
 impl crate::vector_index::VectorRead for DiskANNReadSnapshot {
+    fn unit_vector_sum(
+        &self,
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<crate::vector_index::SharedUnitSum> {
+        self.canonical_unit_sum(control)
+    }
     fn corpus_fingerprint(
         &self,
         control: &StorageReadControl,
@@ -204,6 +210,12 @@ impl crate::vector_index::VectorRead for DiskANNReadSnapshot {
 }
 
 impl DiskANNQueryRead for DiskANNReadSnapshot {
+    fn canonical_unit_sum(
+        &self,
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<crate::vector_index::SharedUnitSum> {
+        self.read(control, || self.canonical.canonical_unit_sum(control))
+    }
     fn document_origin(
         &self,
         document: DocId,

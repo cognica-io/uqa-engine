@@ -140,10 +140,13 @@ impl DiskANNMemoryIndex {
         memory: MemoryReservation,
     ) -> StorageBackendResult<()> {
         self.control.check()?;
-        let canonical =
-            self.index
-                .canonical()
-                .replaced(document, values, self.clock.version()?, memory)?;
+        let canonical = self.index.canonical().replaced(
+            document,
+            values,
+            self.clock.version()?,
+            memory,
+            self.index.shares_canonical(),
+        )?;
         let candidate = self.index.with_canonical(canonical)?;
         self.control.check()?;
         self.index = candidate;
@@ -224,6 +227,15 @@ impl VectorIndex for DiskANNMemoryIndex {
     fn dimensions(&self) -> u32 {
         self.index.dimensions()
     }
+    fn background_moments(
+        &self,
+        query: &[f32],
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<Option<crate::vector_index::VectorBackgroundMoments>> {
+        self.control.check()?;
+        self.index.background_moments(query, control)
+    }
+
     fn index_kind(&self) -> &'static str {
         crate::VectorIndexSpec::DiskANN(self.options.parameters).access_method()
     }

@@ -26,6 +26,8 @@ use crate::primitive::TermOperator;
 use crate::vector::VectorSimilarityOperator;
 
 pub mod evidence;
+mod pooling;
+pub use pooling::{FusionCalibration, PooledEvidenceOperator};
 pub mod positive;
 
 pub use uqa_scoring::prob::coverage_based_default;
@@ -141,36 +143,14 @@ impl Operator for BayesianEvidenceFusionOperator {
         }
         let fusion = BayesianEvidenceFusion::new(self.base_rate)
             .map_err(|error| StorageBackendError::Other(error.to_string()))?;
-        let posting_lists: Vec<PostingList> = self
-            .signals
-            .iter()
-            .map(|signal| signal.execute(ctx))
-            .collect::<StorageBackendResult<_>>()?;
-        let mut entries = Vec::new();
-        evidence::visit_exact_evidence(
-            &fusion,
-            posting_lists.len(),
-            |signal| {
-                Ok::<_, StorageBackendError>(posting_lists[signal].entries().iter().map(|entry| {
-                    Ok(uqa_core::ScoredEntry {
-                        doc_id: entry.doc_id,
-                        score: entry.payload.score,
-                    })
-                }))
-            },
-            |entry| {
-                entries.push(PostingEntry::new(
-                    entry.doc_id,
-                    Payload::with_score(entry.score),
-                ));
-                Ok(())
-            },
-        )?;
-        let result = PostingList::from_sorted_unchecked(entries);
-        Ok(match self.top_k {
-            Some(k) => result.ranked().select_top_k(k),
-            None => result,
-        })
+        pooling::execute(
+            ctx,
+            self.signals.iter(),
+            |_| evidence::EvidenceInput::Probability,
+            &uqa_fusion::EvidencePool::independent(),
+            FusionCalibration::Prior(fusion.prior_logit()),
+            self.top_k,
+        )
     }
 
     fn cost_estimate(&self, stats: &IndexStats) -> f64 {

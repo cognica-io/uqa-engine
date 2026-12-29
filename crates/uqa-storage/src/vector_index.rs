@@ -16,6 +16,10 @@ use uqa_core::{DocId, PostingList};
 
 use crate::{StorageBackendError, StorageBackendResult};
 
+mod background;
+pub(crate) use background::{inverse_norm, SelectedUnitSum, SpillableUnitSum};
+pub use background::{migrate_field_summaries, SharedUnitSum};
+pub use background::{UnitVectorSum, VectorBackgroundMoments, VectorSecondMoment};
 mod canonical;
 pub(crate) mod capture;
 pub use capture::VectorIndexCapture;
@@ -26,7 +30,10 @@ pub mod image;
 mod memory;
 mod memory_snapshot;
 mod memory_state;
+mod reader;
 pub use memory::MemoryVectorIndex;
+pub(crate) use reader::score_document;
+pub use reader::VectorReader;
 pub mod query;
 pub use query::statistics::{DiskANNExecutionRoute, DiskANNExecutionStats, VectorQueryResult};
 pub(crate) mod retained;
@@ -247,6 +254,19 @@ pub trait VectorIndex: Send + Sync {
         ))
     }
 
+    /// All canonical vector ordinals in this generation contribute, even if the search probes only a subset.
+    fn background_moments(
+        &self,
+        query: &[f32],
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<Option<crate::vector_index::VectorBackgroundMoments>> {
+        control.check()?;
+        validate_vector_values_controlled(self.dimensions(), query, Some(control))?;
+        Err(StorageBackendError::Other(
+            "this vector index does not provide background moments".into(),
+        ))
+    }
+
     fn dimensions(&self) -> u32;
     fn index_kind(&self) -> &'static str {
         "vector"
@@ -375,13 +395,33 @@ pub trait VectorIndex: Send + Sync {
             .transpose()
     }
 
-    /// Check whether a SQL replacement can retain this document's canonical vectors. Unsupported providers return false and keep the normal replacement path. Live memory indexes override this to borrow their canonical data without cloning the entire index.
+    /// Direct access to resident values under an existing shared borrow.
+    fn resident_vectors(&self) -> Option<&(dyn VectorRead + 'static)> {
+        None
+    }
+
+    /// Borrow the resident values or retain the storage generation selected for the operation.
+    fn vector_reader(
+        &self,
+        control: &crate::read_control::StorageReadControl,
+    ) -> StorageBackendResult<VectorReader<'_>> {
+        control.check()?;
+        match self.resident_vectors() {
+            Some(source) => Ok(VectorReader::borrowed(source)),
+            None => VectorReader::retain(self, control),
+        }
+    }
+
+    /// Check whether a SQL replacement can retain this document's canonical vectors. Unsupported providers return false and keep the normal replacement path. Resident indexes borrow their canonical data directly.
     fn matches_document_vectors(
         &self,
         document: DocId,
         vectors: &[Vec<f32>],
         control: &crate::read_control::StorageReadControl,
     ) -> StorageBackendResult<bool> {
+        if let Some(source) = self.resident_vectors() {
+            return canonical_vectors_equal(source, document, vectors, control);
+        }
         self.vector_read_snapshot(control)?
             .map_or(Ok(false), |source| {
                 canonical_vectors_equal(source.as_ref(), document, vectors, control)

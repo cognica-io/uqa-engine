@@ -799,15 +799,11 @@ impl Engine {
         })();
         if let Err(validation_error) = result {
             let mut stack = self.session.transactions.lock();
-            return Err(match self.rollback_transaction_frame(&mut stack) {
-                Ok(()) => validation_error,
-                Err(rollback_error) => Self::rollback_cleanup_error(
-                    &rollback_error,
-                    format!(
-                    "{validation_error}; deferred constraint rollback also failed: {rollback_error}"
-                ),
-                ),
-            });
+            return Err(super::error::after_rollback(
+                validation_error,
+                self.rollback_transaction_frame(&mut stack),
+                "rollback after deferred constraint validation",
+            ));
         }
         Ok(())
     }

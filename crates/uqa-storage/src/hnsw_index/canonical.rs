@@ -15,6 +15,12 @@ use crate::{
 use uqa_core::{memory::BudgetedVec, DocId};
 
 impl VectorRead for HNSWIndex {
+    fn unit_vector_sum(
+        &self,
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<crate::vector_index::SharedUnitSum> {
+        self.background.snapshot(self.dimensions, control)
+    }
     fn check_control(&self, control: &StorageReadControl) -> StorageBackendResult<()> {
         control.check()
     }

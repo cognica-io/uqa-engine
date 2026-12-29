@@ -7,8 +7,54 @@
 //! Global coordination must not decode another owner's channel list.
 
 use super::*;
+use crate::tests::providers::Provider;
 use crate::{Engine, NotificationSubscriptionOptions, NotificationWait};
 use std::time::Duration;
+
+#[rstest::rstest]
+fn denied_listener_binding_preserves_the_primary_error_through_rollback(
+    #[values(Provider::SQLiteNative, Provider::SQLiteKeyValue, Provider::Redb)] provider: Provider,
+    #[values(false, true)] lose_writer: bool,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = provider.open(&directory.path().join("listener.db"));
+    db.sql("CREATE TABLE events(id INT)", &[]).unwrap();
+    let state = db.notification_hub.cross.as_ref().unwrap();
+    let backend = Arc::clone(db.storage.backend.as_ref().unwrap());
+    let denied = || std::io::Error::new(std::io::ErrorKind::PermissionDenied, "socket unavailable");
+    *state.bind_failure.lock() = Some(Box::new(move || {
+        if lose_writer {
+            backend.rollback_transaction().unwrap();
+        }
+        denied()
+    }));
+    let error = db
+        .transaction(|tx| {
+            tx.sql("INSERT INTO events VALUES(1)", &[])?;
+            tx.sql("LISTEN ready", &[])?;
+            Ok(())
+        })
+        .unwrap_err();
+    assert!(state.bind_failure.lock().is_none());
+    assert!(state.initialized_coordinator().is_none());
+    assert_eq!(db.transaction_depth(), 0);
+    assert!(db.sql("SELECT * FROM events", &[]).unwrap().rows.is_empty());
+    assert_eq!(
+        error.primary().to_string(),
+        SQLError::Internal(format!(
+            "bind asynchronous notification wake listener: {}",
+            denied()
+        ))
+        .to_string()
+    );
+    assert_eq!(error.cleanup().is_some(), lose_writer, "{error:?}");
+    if let Some((context, secondary)) = error.cleanup() {
+        assert!(context.contains("rollback"));
+        assert!(error.detail().unwrap().contains(&secondary.to_string()));
+    }
+    db.sql("LISTEN ready", &[]).unwrap();
+    assert!(state.initialized_coordinator().is_some());
+}
 
 fn corrupt_foreign_channel_metadata(path: &std::path::Path) {
     let mut registry_path = path.as_os_str().to_owned();

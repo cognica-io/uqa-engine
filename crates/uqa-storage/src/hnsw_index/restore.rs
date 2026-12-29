@@ -160,20 +160,7 @@ impl HNSWRestoreBuilder {
                 snapshot.doc_id, snapshot.vector_ordinal
             )));
         }
-        let _normalized = self.control.memory().reserve(
-            snapshot
-                .raw_vector
-                .len()
-                .checked_mul(size_of::<f32>())
-                .ok_or(MemoryError::SizeOverflow)?,
-        )?;
-        let (normalized_vector, norm) = normalize_with_norm(&snapshot.raw_vector);
-        self.put_vectors(
-            snapshot.node_id,
-            snapshot.raw_vector,
-            normalized_vector,
-            norm,
-        )?;
+        self.put_vectors(snapshot.node_id, snapshot.raw_vector, !snapshot.deleted)?;
         let node = HNSWNode {
             id: snapshot.node_id,
             doc_id: snapshot.doc_id,
@@ -198,13 +185,17 @@ impl HNSWRestoreBuilder {
             .insert(u128::from(node.id), node, Some(&self.control))
     }
 
-    fn put_vectors(
-        &mut self,
-        id: u64,
-        raw: Vec<f32>,
-        normalized: Vec<f32>,
-        norm: f32,
-    ) -> StorageBackendResult<()> {
+    fn put_vectors(&mut self, id: u64, raw: Vec<f32>, live: bool) -> StorageBackendResult<()> {
+        if live {
+            self.index
+                .background
+                .insert(&raw, self.control.memory(), Some(&self.control))?;
+        }
+        let _normalized = self
+            .control
+            .memory()
+            .reserve(std::mem::size_of_val(raw.as_slice()))?;
+        let (normalized, norm) = normalize_with_norm(&raw);
         self.raw_vectors.insert(
             u128::from(id),
             HNSWVector { values: raw, norm },

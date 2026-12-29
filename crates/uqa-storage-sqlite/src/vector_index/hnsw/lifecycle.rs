@@ -15,6 +15,14 @@ use uqa_storage::vector_index::VectorIndex;
 use uqa_storage::StorageBackendResult;
 
 impl VectorIndex for SQLiteHNSWIndex {
+    fn background_moments(
+        &self,
+        query: &[f32],
+        control: &uqa_storage::read_control::StorageReadControl,
+    ) -> StorageBackendResult<Option<uqa_storage::vector_index::VectorBackgroundMoments>> {
+        self.persistent.background_moments(query, control)
+    }
+
     fn contains_document(&self, doc_id: DocId) -> StorageBackendResult<bool> {
         self.persistent.contains_document(doc_id)
     }

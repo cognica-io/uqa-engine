@@ -8,7 +8,10 @@
 
 use std::{ops::Bound::Included, sync::Arc};
 
-use uqa_core::{memory::Budgeted, DocId, PostingList};
+use uqa_core::{
+    memory::{Budgeted, BudgetedVec},
+    DocId, PostingList,
+};
 use uqa_sql::{ast::ColumnDef, SQLError};
 use uqa_storage::{
     mvcc::{SerializableKeySpace, SerializablePredicate},
@@ -101,6 +104,95 @@ impl VectorAccess {
         })
     }
 
+    /// The population includes every ordinal and observes inserts even into an empty field.
+    pub fn background_moments(
+        &self,
+        index: &dyn VectorIndex,
+        query: &[f32],
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<uqa_storage::VectorBackgroundMoments>> {
+        control.check()?;
+        if let Some(read) = &self.participant {
+            validate_vector_values(index.dimensions(), query)?;
+            read.observe()?;
+        }
+        index.background_moments(query, control)
+    }
+
+    /// Read ordinal zero at the selected document address, including an absent key.
+    pub fn get_vector(
+        &self,
+        index: &dyn VectorIndex,
+        document: DocId,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<BudgetedVec<f32>>> {
+        let reader = index.vector_reader(control)?;
+        self.observe_documents(&[document])?;
+        reader.get(document, 0, control)
+    }
+
+    /// Observe the complete document once, regardless of its number of ordinals.
+    pub fn document_vectors(
+        &self,
+        index: &dyn VectorIndex,
+        document: DocId,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<BudgetedVec<BudgetedVec<f32>>> {
+        let reader = index.vector_reader(control)?;
+        self.observe_documents(&[document])?;
+        reader.document(document, control)
+    }
+
+    /// Writes outside the candidate set cannot change a restricted exact search.
+    pub fn search_documents(
+        &self,
+        index: &dyn VectorIndex,
+        query: &[f32],
+        k: usize,
+        documents: &[DocId],
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<PostingList> {
+        if k == 0 || documents.is_empty() {
+            return Ok(PostingList::new());
+        }
+        let reader = index.vector_reader(control)?;
+        if self.participant.is_some() {
+            uqa_storage::vector_index::validate_vector_values_controlled(
+                index.dimensions(),
+                query,
+                Some(control),
+            )?;
+            self.observe_documents(documents)?;
+        }
+        reader.search_documents(query, k, documents, control)
+    }
+
+    fn observe_documents(&self, documents: &[DocId]) -> StorageBackendResult<()> {
+        let Some(observer) = &self.participant else {
+            return Ok(());
+        };
+        let mut key = BudgetedVec::new(observer.read.control.memory());
+        key.extend_from_slice(&observer.upper[..observer.prefix_len])?;
+        for &document in documents {
+            observer.read.control.check()?;
+            key.truncate(observer.prefix_len);
+            append_document(&mut key, document)?;
+            observer
+                .read
+                .context
+                .observe_read(
+                    SerializablePredicate::point(
+                        observer.read.object,
+                        SerializableKeySpace::Vectors,
+                        &key,
+                    ),
+                    &observer.read.control,
+                )
+                .map_err(uqa_storage::mvcc::VersionError::into_storage_error)?;
+        }
+        Ok(())
+    }
+
     pub fn search(
         &self,
         index: &dyn VectorIndex,
@@ -155,6 +247,13 @@ struct VectorObservation {
     prefix_len: usize,
 }
 
+fn append_document(
+    key: &mut BudgetedVec<u8>,
+    document: DocId,
+) -> Result<(), uqa_core::memory::MemoryError> {
+    key.extend_from_slice(&document.to_be_bytes())
+}
+
 impl VectorObservation {
     fn bind(
         read: &SerializableRelationRead,
@@ -163,7 +262,7 @@ impl VectorObservation {
     ) -> StorageBackendResult<Self> {
         let mut upper = field_prefix(columns, field, &read.control)?;
         let prefix_len = upper.len();
-        upper.extend_from_slice(&DocId::MAX.to_be_bytes())?;
+        append_document(&mut upper, DocId::MAX)?;
         let (upper, memory) = upper.into_parts();
         Ok(Self {
             read: read.clone(),
@@ -190,6 +289,15 @@ impl VectorObservation {
 }
 
 impl VectorIndex for ObservedVectorIndex {
+    fn background_moments(
+        &self,
+        query: &[f32],
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<uqa_storage::VectorBackgroundMoments>> {
+        self.observation
+            .background_moments(self.index.as_ref(), query, control)
+    }
+
     fn physical_configuration(&self) -> Option<uqa_storage::VectorIndexSpec> {
         self.index.physical_configuration()
     }
@@ -381,7 +489,7 @@ pub fn observe_write(
     }
     let mut key = field_prefix(columns, field, &read.control)
         .map_err(|error| storage_error("bind serializable vector field", &error))?;
-    key.extend_from_slice(&doc_id.to_be_bytes())
+    append_document(&mut key, doc_id)
         .map_err(|error| storage_error("bind serializable vector candidate", &error.into()))?;
     let session = writes.serializable_session().ok_or_else(|| {
         SQLError::Internal("serializable vector writer lost its original session".into())

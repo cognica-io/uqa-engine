@@ -17,7 +17,43 @@ use uqa_sql::schema::columns::SystemAttribute;
 use uqa_sql::SQLError;
 use uqa_storage::{document_store::Document, InvertedIndex};
 
+/// A vector registration in the selected table snapshot.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VectorFieldSpec {
+    pub field: uqa_core::FieldName,
+    pub dimensions: u32,
+    pub index: uqa_storage::VectorIndexSpec,
+}
+
 impl Engine {
+    /// The text fields registered for full-text search, including empty indexes.
+    pub fn full_text_fields(&self, table: &str) -> Result<Vec<uqa_core::FieldName>, SQLError> {
+        self.with_direct_table_read(table, |_, _, state| Ok(state.fts_fields()))
+    }
+
+    /// Inspect the selected index handles without scoring documents or loading postings.
+    pub fn vector_field_specs(&self, table: &str) -> Result<Vec<VectorFieldSpec>, SQLError> {
+        self.with_direct_table_read(table, |_, _, state| {
+            state
+                .vector_indexes
+                .read()
+                .iter()
+                .map(|(field, handle)| {
+                    let index = handle.physical_configuration().ok_or_else(|| {
+                        SQLError::Internal(format!(
+                            "no physical configuration for vector field {field:?}"
+                        ))
+                    })?;
+                    Ok(VectorFieldSpec {
+                        field: field.clone(),
+                        dimensions: handle.dimensions(),
+                        index,
+                    })
+                })
+                .collect()
+        })
+    }
+
     pub(crate) fn with_direct_table_read<R>(
         &self,
         name: &str,
@@ -151,8 +187,11 @@ impl Engine {
         Ok(document.map(uqa_storage::StoredDocument::into_fields))
     }
 
-    /// Count documents retained by the table's text index in the selected transaction view.
-    pub fn document_count(&self, table: &str) -> Result<u64, SQLError> {
+    fn with_text_index<R>(
+        &self,
+        table: &str,
+        read: impl FnOnce(&Self, &dyn InvertedIndex) -> Result<R, SQLError>,
+    ) -> Result<R, SQLError> {
         self.with_direct_table_read(table, |engine, _, table| {
             let index = table.inverted_index.read();
             let index = uqa_execution::serializable::text::ObservedTextIndex::new(
@@ -160,8 +199,54 @@ impl Engine {
                 engine.serializable_table_state_read(table)?,
                 table.columns.snapshot(),
             );
+            read(engine, &index)
+        })
+    }
+
+    /// Count documents retained by the table's text index in the selected transaction view.
+    pub fn document_count(&self, table: &str) -> Result<u64, SQLError> {
+        self.with_text_index(table, |_, index| {
             index.doc_count().map_err(|error| {
                 uqa_execution::storage_errors::storage_error("read indexed document count", &error)
+            })
+        })
+    }
+
+    /// Count documents containing an exact, already analyzed index term.
+    pub fn term_doc_freq(&self, table: &str, field: &str, term: &str) -> Result<u64, SQLError> {
+        self.with_text_index(table, |engine, index| {
+            uqa_storage::inverted_index::term_document_frequency(
+                index,
+                field,
+                term,
+                &engine.query_retention_control()?,
+            )
+            .map_err(|error| {
+                uqa_execution::storage_errors::storage_error("read term document frequency", &error)
+            })
+        })
+    }
+
+    /// Apply the field's search analyzer once and return document frequencies
+    /// in emitted order, including duplicate terms and terms with no postings.
+    pub fn query_term_doc_freqs(
+        &self,
+        table: &str,
+        field: &str,
+        query: &str,
+    ) -> Result<Vec<(String, u64)>, SQLError> {
+        self.with_text_index(table, |engine, index| {
+            uqa_storage::inverted_index::query_term_document_frequencies(
+                index,
+                field,
+                query,
+                &engine.query_retention_control()?,
+            )
+            .map_err(|error| {
+                uqa_execution::storage_errors::storage_error(
+                    "read query term document frequencies",
+                    &error,
+                )
             })
         })
     }

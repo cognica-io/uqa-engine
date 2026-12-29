@@ -9,6 +9,12 @@
 
 use crate::{sigmoid, BayesianBM25Params, ScoringError};
 
+mod distribution;
+pub use distribution::{
+    fit_evidence_count, fit_query_scores, fit_tail_unit_vector_scores, DispersionMode,
+    QueryCalibrationFit, QueryCalibrationOptions, QueryCalibrationResult,
+};
+
 /// The paper's convention in the absence of an application-supplied count.
 pub const DEFAULT_EXPECTED_RELEVANT: f64 = 1.0;
 
@@ -27,7 +33,6 @@ pub fn fit_query_bm25<E>(
     expected_relevant: f64,
     mut visit: impl FnMut(&mut dyn FnMut(f64)) -> Result<(), E>,
 ) -> Result<BayesianBM25Params, QueryCalibrationError<E>> {
-    use QueryCalibrationError::Read;
     let invalid = |reason: &str| ScoringError::InvalidInput(reason.into());
     if !expected_relevant.is_finite() || expected_relevant <= 0.0 {
         return Err(invalid("expected_relevant must be finite and positive").into());
@@ -41,24 +46,58 @@ pub fn fit_query_bm25<E>(
     if !(prior > 0.0 && prior < 1.0) {
         return Err(invalid("expected_relevant must be smaller than the reference population and give a representable positive prevalence").into());
     }
+    let stats = match_statistics(population, &mut visit)?;
+    let root = solve_count(population, expected_relevant, &stats, |emit| {
+        visit(&mut |score| {
+            if score > 0.0 {
+                emit(score);
+            }
+        })
+    })?;
+    Ok(BayesianBM25Params {
+        alpha: root.alpha,
+        beta: root.midpoint,
+        base_rate: prior,
+        ..BayesianBM25Params::default()
+    })
+}
+
+struct CountRoot {
+    alpha: f64,
+    midpoint: f64,
+    offset: f64,
+}
+
+/// Replay only explicitly represented scores. The remaining population is
+/// one zero-valued observation with multiplicity, as in a sparse posting list.
+fn solve_count<E>(
+    population: u64,
+    expected_relevant: f64,
+    stats: &MatchStatistics,
+    mut visit: impl FnMut(&mut dyn FnMut(f64)) -> Result<(), E>,
+) -> Result<CountRoot, QueryCalibrationError<E>> {
+    use QueryCalibrationError::Read;
+    let n = population as f64;
+    let prior = expected_relevant / n;
     let MatchStatistics {
         matches,
         mean,
         min,
         max,
         scale,
-    } = match_statistics(population, &mut visit)?;
+    } = *stats;
     let alpha = scale.recip();
     if !(alpha.is_finite() && alpha > 0.0) {
-        return Err(invalid("BM25 score dispersion is not representable").into());
+        return Err(
+            ScoringError::InvalidInput("score dispersion is not representable".into()).into(),
+        );
     }
     let missing = (population - matches) as f64;
     let prior_logit = prior.ln() - (-prior).ln_1p();
-    let params = |offset: f64| BayesianBM25Params {
+    let params = |offset: f64| CountRoot {
         alpha,
-        beta: offset.mul_add(scale, mean),
-        base_rate: prior,
-        ..BayesianBM25Params::default()
+        midpoint: offset.mul_add(scale, mean),
+        offset: mean.mul_add(alpha, offset),
     };
     if matches == 0 || (matches == population && min == max) {
         return Ok(params(-prior_logit));
@@ -87,9 +126,7 @@ pub fn fit_query_bm25<E>(
         0.0
     };
     visit(&mut |score| {
-        if score > 0.0 {
-            exp_sum += (sign * z(score) - peak).exp();
-        }
+        exp_sum += (sign * z(score) - peak).exp();
     })
     .map_err(Read)?;
     let mut offset = (sign * (peak + exp_sum.ln() - target.ln())).clamp(low, high);
@@ -99,14 +136,12 @@ pub fn fit_query_bm25<E>(
         let mut curvature = missing * p0 * (1.0 - p0);
         let mut correction = 0.0;
         visit(&mut |s| {
-            if s > 0.0 {
-                let p = sigmoid(sign * (z(s) - offset));
-                let y = p - correction;
-                let next = mass + y;
-                correction = (next - mass) - y;
-                mass = next;
-                curvature += p * (1.0 - p);
-            }
+            let p = sigmoid(sign * (z(s) - offset));
+            let y = p - correction;
+            let next = mass + y;
+            correction = (next - mass) - y;
+            mass = next;
+            curvature += p * (1.0 - p);
         })
         .map_err(Read)?;
         let residual = sign * (mass - target);
@@ -145,43 +180,75 @@ fn match_statistics<E>(
     population: u64,
     visit: &mut impl FnMut(&mut dyn FnMut(f64)) -> Result<(), E>,
 ) -> Result<MatchStatistics, QueryCalibrationError<E>> {
-    let mut matches = 0_u64;
-    let (mut mean, mut squared_deviations, mut min, mut max) = (0.0, 0.0, f64::INFINITY, 0.0_f64);
+    let mut scores = Moments::empty();
     let mut valid = true;
-    visit(&mut |s| {
-        valid &= s.is_finite() && s >= 0.0;
-        if s > 0.0 {
-            matches += 1;
-            let delta = s - mean;
-            mean += delta / matches as f64;
-            squared_deviations += delta * (s - mean);
-            min = min.min(s);
-            max = max.max(s);
+    visit(&mut |score| {
+        valid &= score.is_finite() && score >= 0.0;
+        if score > 0.0 {
+            scores.push(score);
         }
     })
     .map_err(QueryCalibrationError::Read)?;
-    if !valid || matches > population {
+    if !valid || scores.matches > population {
         return Err(ScoringError::InvalidInput(
             "invalid BM25 scores or support larger than the population".into(),
         )
         .into());
     }
-    // A constant positive matching score supplies one score unit in the
-    // absence of a within-match dispersion. This retains scale equivariance.
-    let scale = if min < max {
-        (squared_deviations / matches as f64).sqrt()
-    } else if max > 0.0 {
-        max
-    } else {
-        1.0
-    };
-    Ok(MatchStatistics {
-        matches,
-        mean,
-        min,
-        max,
-        scale,
-    })
+    Ok(scores.statistics())
+}
+
+struct Moments {
+    matches: u64,
+    mean: f64,
+    squared_deviations: f64,
+    min: f64,
+    max: f64,
+}
+
+impl Moments {
+    fn empty() -> Self {
+        Self {
+            matches: 0,
+            mean: 0.0,
+            squared_deviations: 0.0,
+            min: f64::INFINITY,
+            max: f64::NEG_INFINITY,
+        }
+    }
+    fn push(&mut self, s: f64) {
+        self.matches += 1;
+        let delta = s - self.mean;
+        self.mean += delta / self.matches as f64;
+        self.squared_deviations += delta * (s - self.mean);
+        self.min = self.min.min(s);
+        self.max = self.max.max(s);
+    }
+    fn deviation(&self) -> f64 {
+        if self.matches == 0 {
+            0.0
+        } else {
+            (self.squared_deviations / self.matches as f64).sqrt()
+        }
+    }
+    fn statistics(&self) -> MatchStatistics {
+        // In the absence of a within-match dispersion, a nonzero common
+        // value supplies one score unit and preserves scale equivariance.
+        let scale = if self.min < self.max {
+            self.deviation()
+        } else if self.matches != 0 && self.max != 0.0 {
+            self.max.abs()
+        } else {
+            1.0
+        };
+        MatchStatistics {
+            matches: self.matches,
+            mean: self.mean,
+            min: self.min,
+            max: self.max,
+            scale,
+        }
+    }
 }
 
 #[cfg(test)]

@@ -81,12 +81,199 @@ fn synonym_file(path: &Path, rules: &str) -> String {
     .to_string()
 }
 
+#[rstest::rstest]
+#[case::sqlite(Backend::SQLite)]
+#[case::sqlite_kv(Backend::SQLiteKeyValue)]
+#[case::redb(Backend::Redb)]
+fn retrieval_metadata_survives_reopen_without_postings(#[case] backend: Backend) {
+    use uqa_graph::LabelKind;
+    let directory = TempDir::new().unwrap();
+    let path = directory.path().join("catalog.db");
+    let db = backend.open(&path);
+    fixture(&db);
+    db.register_named_analyzer("whole", KEYWORD).unwrap();
+    db.set_table_field_analyzer("docs", "body", "whole", "both")
+        .unwrap();
+    execute(
+        &db,
+        "CREATE TABLE shapes(a vector(2),b vector(3),c vector(4),d vector(5))",
+    );
+    execute(&db, "CREATE INDEX cells ON shapes USING ivf(b)");
+    execute(&db, "CREATE INDEX links ON shapes USING hnsw(c)");
+    execute(&db, "CREATE INDEX paths ON shapes USING diskann(d)");
+    assert!(db.create_graph("routes").unwrap());
+    assert!(db
+        .create_graph_label("routes", "stop", LabelKind::Vertex)
+        .unwrap());
+    assert!(db
+        .create_graph_label("routes", "connects", LabelKind::Edge)
+        .unwrap());
+    let inspect = |db: &Engine| {
+        assert_eq!(db.full_text_fields("docs").unwrap(), ["body"]);
+        assert!(db.full_text_fields("shapes").unwrap().is_empty());
+        assert_eq!(
+            db.table_field_analyzer("docs", "body").unwrap(),
+            Some(("whole".into(), "both".into()))
+        );
+        let labels = db.list_graph_labels("routes").unwrap().unwrap();
+        let edge = labels
+            .iter()
+            .find(|label| label.name == "connects")
+            .unwrap();
+        assert_eq!(edge.kind, LabelKind::Edge);
+        assert!(labels
+            .iter()
+            .any(|label| label.name == "stop" && label.kind == LabelKind::Vertex));
+        let mut specs = db.vector_field_specs("shapes").unwrap();
+        specs.sort_unstable_by(|a, b| a.field.cmp(&b.field));
+        assert_eq!(
+            specs
+                .iter()
+                .map(|s| (
+                    s.field.as_str(),
+                    s.dimensions,
+                    s.index.access_method(),
+                    s.index.is_exact()
+                ))
+                .collect::<Vec<_>>(),
+            [
+                ("a", 2, "bruteforce", true),
+                ("b", 3, "ivf", false),
+                ("c", 4, "hnsw", false),
+                ("d", 5, "diskann", false),
+            ]
+        );
+        (specs, edge.id)
+    };
+    let original = inspect(&db);
+    drop(db);
+    assert_eq!(inspect(&backend.open(&path)), original);
+}
+
 fn fixture(engine: &Engine) {
     execute(
         engine,
         "CREATE TABLE docs (id INTEGER PRIMARY KEY, body TEXT)",
     );
     execute(engine, "CREATE INDEX docs_fts ON docs USING gin (body)");
+}
+
+#[rstest::rstest]
+#[case::memory(Backend::Memory)]
+#[case::sqlite_native(Backend::SQLite)]
+#[case::sqlite_kv(Backend::SQLiteKeyValue)]
+#[case::redb(Backend::Redb)]
+fn exact_and_analyzed_frequencies_keep_the_bound_field_revision(#[case] backend: Backend) {
+    let directory = TempDir::new().unwrap();
+    let database = directory.path().join("terms.db");
+    let engine = backend.open(&database);
+    fixture(&engine);
+    execute(
+        &engine,
+        "INSERT INTO docs VALUES (1, 'Alpha Beta Alpha'), (2, 'Alpha'), (3, 'misses')",
+    );
+    let query = |text| engine.query_term_doc_freqs("docs", "body", text).unwrap();
+    assert_eq!(
+        query("Beta ALPHA Missing delta beta"),
+        [
+            ("beta".into(), 1),
+            ("alpha".into(), 2),
+            ("miss".into(), 1),
+            ("delta".into(), 0),
+            ("beta".into(), 1)
+        ]
+    );
+    assert_eq!(hits(&engine, "docs", "body", "Missing"), [3]);
+    assert_eq!(engine.term_doc_freq("docs", "body", "missing").unwrap(), 0);
+    assert_eq!(engine.term_doc_freq("docs", "body", "miss").unwrap(), 1);
+    assert_eq!(engine.term_doc_freq("docs", "body", "ALPHA").unwrap(), 0);
+    assert_eq!(engine.term_doc_freq("docs", "body", "alpha").unwrap(), 2);
+    engine.register_named_analyzer("whole", KEYWORD).unwrap();
+    engine
+        .set_table_field_analyzer("docs", "body", "whole", "search")
+        .unwrap();
+    assert_eq!(query("Alpha Beta Alpha"), [("Alpha Beta Alpha".into(), 0)]);
+    engine.begin().unwrap();
+    engine
+        .set_table_field_analyzer("docs", "body", "whole", "both")
+        .unwrap();
+    assert_eq!(query("Alpha Beta Alpha"), [("Alpha Beta Alpha".into(), 1)]);
+    engine.rollback().unwrap();
+    assert_eq!(query("Alpha Beta Alpha"), [("Alpha Beta Alpha".into(), 0)]);
+    engine
+        .set_table_field_analyzer("docs", "body", "whole", "both")
+        .unwrap();
+    engine
+        .register_named_analyzer("whole", r#"{"tokenizer":{"type":"whitespace"}}"#)
+        .unwrap();
+    assert_eq!(query("Alpha Beta Alpha"), [("Alpha Beta Alpha".into(), 1)]);
+    assert_eq!(
+        engine
+            .term_doc_freq("docs", "body", "Alpha Beta Alpha")
+            .unwrap(),
+        1
+    );
+    if !matches!(backend, Backend::Memory) {
+        drop(engine);
+        let reopened = backend.open(&database);
+        assert_eq!(
+            reopened
+                .query_term_doc_freqs("docs", "body", "Alpha Beta Alpha")
+                .unwrap(),
+            [("Alpha Beta Alpha".into(), 1)]
+        );
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Backend::Memory)]
+#[case::sqlite_native(Backend::SQLite)]
+#[case::sqlite_kv(Backend::SQLiteKeyValue)]
+#[case::redb(Backend::Redb)]
+fn published_epochs_follow_committed_writes_without_a_reader_statement(#[case] backend: Backend) {
+    let directory = TempDir::new().unwrap();
+    let writer = backend.open(&directory.path().join("epochs.db"));
+    let sibling = match backend {
+        Backend::Memory => None,
+        _ => Some(writer.new_session().unwrap()),
+    };
+    let reader = sibling.as_ref().unwrap_or(&writer);
+    let before: uqa_engine::EpochSnapshot = reader.current_epochs();
+    fixture(&writer);
+    let created = reader.current_epochs();
+    assert_ne!(created.table_catalog, before.table_catalog);
+    execute(&writer, "CREATE DOMAIN document_number AS integer");
+    let registry = reader.current_epochs();
+    assert_ne!(registry.catalog_registry, created.catalog_registry);
+    writer.begin().unwrap();
+    execute(&writer, "INSERT INTO docs VALUES (1,'Alpha')");
+    assert_eq!(reader.current_epochs().table_data, registry.table_data);
+    writer.rollback().unwrap();
+    assert_eq!(reader.current_epochs().table_data, registry.table_data);
+    execute(&writer, "INSERT INTO docs VALUES (1,'Alpha')");
+    let written = reader.current_epochs();
+    assert_ne!(written.table_data, registry.table_data);
+    writer
+        .add_document(
+            "docs",
+            2,
+            std::collections::BTreeMap::from([
+                ("id".into(), Value::Int(2)),
+                ("body".into(), Value::Str("Alpha".into())),
+            ]),
+        )
+        .unwrap();
+    let added = reader.current_epochs();
+    assert_ne!(added.table_data, written.table_data);
+    assert_eq!(reader.term_doc_freq("docs", "body", "alpha").unwrap(), 2);
+    writer.delete_document("docs", 2).unwrap();
+    assert_ne!(reader.current_epochs().table_data, added.table_data);
+    assert_eq!(
+        reader
+            .query_term_doc_freqs("docs", "body", "Alpha")
+            .unwrap(),
+        [("alpha".into(), 1)]
+    );
 }
 
 #[test]

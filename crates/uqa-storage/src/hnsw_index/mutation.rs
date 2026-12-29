@@ -62,6 +62,11 @@ impl HNSWIndex {
             let deleted = self.deleted_count.checked_add(1).ok_or_else(|| {
                 StorageBackendError::Other("HNSW deleted-node counter overflow".into())
             })?;
+            {
+                let vector = Self::read_raw_vector(&self.raw_vectors, node_id)?;
+                self.background
+                    .remove(&vector.values, &self.memory, control)?;
+            }
             self.modify_node(node_id, control, |node| node.deleted = true)?;
             self.active.remove(key, control)?;
             self.deleted_count = deleted;

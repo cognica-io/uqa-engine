@@ -243,6 +243,12 @@ impl MutationCoordinator<'_> {
 }
 
 impl Engine {
+    /// Read the published invalidation counters without refreshing this session,
+    /// opening a statement or consuming notifications.
+    pub fn current_epochs(&self) -> crate::EpochSnapshot {
+        self.epochs.published_epochs()
+    }
+
     pub(crate) fn catalog_epochs(&self) -> CatalogEpochs {
         CatalogEpochs {
             table_catalog: self.epochs.table_catalog.seen.load(Ordering::Acquire),

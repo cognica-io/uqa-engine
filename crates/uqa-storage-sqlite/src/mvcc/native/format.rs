@@ -44,7 +44,8 @@ const MULTIXACT_VERSION: u32 = 23;
 const MODEL_RECORDS_VERSION: u32 = 24;
 const INDEX_ROOT_VERSION: u32 = 25;
 const HEAP_RETIREMENT_VERSION: u32 = 26;
-pub(in crate::mvcc) const CURRENT_VERSION: u32 = HEAP_RETIREMENT_VERSION;
+const VECTOR_SUMS_VERSION: u32 = 27;
+pub(in crate::mvcc) const CURRENT_VERSION: u32 = VECTOR_SUMS_VERSION;
 const SIGNED_PATH_IDS_VERSION: u32 = 19;
 /// The first format whose lookup keys order as their values do, so that one interval of them holds a range.
 const ORDERED_KEYS_VERSION: u32 = 18;
@@ -98,6 +99,11 @@ pub(super) const PROVIDER_TABLES: &[(u32, Family, &str)] = &[
         HEAP_RETIREMENT_VERSION,
         Family::RetiredHeaps,
         super::heap::SQL,
+    ),
+    (
+        VECTOR_SUMS_VERSION,
+        Family::VectorSums,
+        super::vector_sums::SQL,
     ),
 ];
 
@@ -267,6 +273,7 @@ pub(in crate::mvcc) fn initialize_from_catalog(
     super::sequences::validate_source(transaction)?;
     // Sequence definitions now have their identities; their value state moves into value records keyed by them.
     super::sequence_values::seed(transaction)?;
+    super::vector_sums::seed(transaction, control)?;
     graph_lookup::seed(transaction, control)?;
     transaction.execute(
         "UPDATE _metadata SET value = ?1 WHERE key = 'schema_version'",
@@ -441,6 +448,9 @@ fn reopen(
     for &(minimum, family, sql) in PROVIDER_TABLES {
         if version < minimum {
             connection.execute_batch(sql)?;
+            if family == Family::VectorSums {
+                super::vector_sums::backfill(connection, identity, control)?;
+            }
             install_family_guards(connection, family)?;
         }
     }
@@ -772,6 +782,7 @@ fn cache_families(version: u32) -> impl Iterator<Item = Family> {
                     | Family::VectorChanges
                     | Family::VectorPopulations
                     | Family::VectorPopulationWitnesses
+                    | Family::VectorSums
                     | Family::SequenceValues
                     | Family::TupleMarks
                     | Family::MultiXacts

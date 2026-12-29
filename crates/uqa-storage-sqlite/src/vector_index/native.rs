@@ -26,6 +26,7 @@ mod guards;
 pub(super) mod identity;
 pub(in crate::vector_index) mod publication;
 pub(in crate::vector_index) mod records;
+mod summary;
 
 // Payload allocations are destroyed before either of their reservations, including on failed reads.
 pub(super) struct VectorBuffer<T> {
@@ -177,13 +178,21 @@ impl<'a> NativeVectorRead<'a> {
     /// Native vector keys order the field's nonnegative document and ordinal identities lexicographically.
     pub(super) fn visit_ordered_vectors(
         &self,
+        visit: impl FnMut(DocId, u32, &[f32]) -> Result<()>,
+    ) -> Result<()> {
+        self.visit_ordinals(&[self.field()], visit)
+    }
+
+    fn visit_ordinals(
+        &self,
+        prefix: &[ValueRef<'_>],
         mut visit: impl FnMut(DocId, u32, &[f32]) -> Result<()>,
     ) -> Result<()> {
         let mut ordinals = super::codec::PersistedOrdinalSequence::default();
         self.snapshot.control.check()?;
         if let Some(owner) = self.owner {
             self.snapshot
-                .visit_rows(Family::Vectors, Some(owner), &[self.field()], |row| {
+                .visit_rows(Family::Vectors, Some(owner), prefix, |row| {
                     let blob = blob(row[4])?;
                     let mut payload = self.snapshot.control.memory().reserve(blob.len())?;
                     let vector = blob_to_vector(blob)?;
@@ -236,6 +245,16 @@ impl<'a> NativeVectorRead<'a> {
         self.snapshot
             .coordinate_vector_field(batch, owner, self.field(), false)?;
         self.invalidate_origin(batch, owner, doc_id)?;
+        self.stage_sum(batch, owner, doc_id, |sum| {
+            for (_, bytes) in vectors {
+                self.snapshot.control.check()?;
+                let _memory = self.snapshot.control.memory().reserve(bytes.len())?;
+                let vector = blob_to_vector(bytes)?;
+                self.index.validate_dimensions_sqlite(&vector)?;
+                sum.insert(&vector);
+            }
+            Ok(())
+        })?;
         self.snapshot.delete_prefix(
             batch,
             Family::Vectors,
@@ -264,6 +283,7 @@ impl<'a> NativeVectorRead<'a> {
             self.snapshot
                 .coordinate_vector_field(batch, owner, self.field(), false)?;
             self.invalidate_origin(batch, owner, doc_id)?;
+            self.stage_sum(batch, owner, doc_id, |_| Ok(()))?;
             self.snapshot.delete_prefix(
                 batch,
                 Family::Vectors,
@@ -298,6 +318,7 @@ impl<'a> NativeVectorRead<'a> {
                     Family::VectorChanges,
                     Family::VectorPopulations,
                     Family::VectorPopulationWitnesses,
+                    Family::VectorSums,
                 ] {
                     self.snapshot
                         .delete_prefix(batch, related, owner, &[self.field()])?;

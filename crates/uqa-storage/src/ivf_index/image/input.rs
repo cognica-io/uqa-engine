@@ -103,6 +103,8 @@ async fn restore_lists(
 ) -> StorageBackendResult<()> {
     let control = input.control;
     let count = index.centroids.len();
+    memory.grow(super::super::Background::bytes(index.dimensions, count)?)?;
+    index.background = super::super::Background::new(count);
     let mut counts = BudgetedVec::new(control.memory());
     counts.reserve(count)?;
     for _ in 0..count {
@@ -116,6 +118,9 @@ async fn restore_lists(
             let count = counts.get_mut(centroid).ok_or_else(invalid)?;
             *count = count.checked_add(1).ok_or(MemoryError::SizeOverflow)?;
         }
+        index
+            .background
+            .insert(&vector.raw_vector, vector.centroid, &index.centroids);
     }
     let mut lists = BudgetedVec::new(control.memory());
     lists.reserve(count)?;

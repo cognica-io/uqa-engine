@@ -196,3 +196,64 @@ fn persistent_dictionary_restore_requires_the_archived_digest(#[case] provider: 
         assert_eq!(lookups.load(Ordering::SeqCst), 1);
     }
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_frequencies_retain_bound_analyzers_and_indexed_changes(#[case] provider: Provider) {
+    let (initial, changed) = super::providers::compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine
+                .sql(
+                    "CREATE TABLE docs(id integer PRIMARY KEY, body text, tag text);
+                        CREATE INDEX by_text ON docs USING gin(body,tag)",
+                    &[],
+                )
+                .unwrap();
+            engine
+                .register_named_analyzer("whole", r#"{"tokenizer":{"type":"keyword"}}"#)
+                .unwrap();
+            engine
+                .set_table_field_analyzer("docs", "tag", "whole", "both")
+                .unwrap();
+            engine.sql("INSERT INTO docs VALUES (1,'alpha alpha','Alpha Beta'),(2,'beta','Beta'),(3,'gamma','Gamma')",&[]).unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "UPDATE docs SET body='delta',tag='Delta' WHERE id=1;
+                        DELETE FROM docs WHERE id=2;
+                        INSERT INTO docs VALUES(4,'delta alpha','Alpha Beta')",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            let terms = engine
+                .query_term_doc_freqs("docs", "body", "ALPHA beta GAMMA delta")
+                .unwrap();
+            for (term, count) in &terms {
+                assert_eq!(engine.term_doc_freq("docs", "body", term).unwrap(), *count);
+            }
+            let tag = engine
+                .query_term_doc_freqs("docs", "tag", "Alpha Beta")
+                .unwrap();
+            assert_eq!(tag, [("Alpha Beta".into(), 1)]);
+            let tags = ["Alpha Beta", "Beta", "Gamma", "Delta"]
+                .map(|term| engine.term_doc_freq("docs", "tag", term).unwrap());
+            (terms, tags)
+        },
+    );
+    let terms = |counts: [u64; 4]| {
+        ["alpha", "beta", "gamma", "delta"]
+            .into_iter()
+            .zip(counts)
+            .map(|(term, count)| (term.to_owned(), count))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(initial, (terms([1, 1, 1, 0]), [1, 1, 1, 0]));
+    assert_eq!(changed, (terms([1, 0, 1, 2]), [1, 0, 1, 1]));
+}

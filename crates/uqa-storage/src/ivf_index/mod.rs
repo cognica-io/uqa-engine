@@ -13,6 +13,9 @@
 
 #![allow(clippy::cast_lossless, clippy::similar_names)]
 
+mod background;
+use background::Background;
+pub use background::{IVFCellMoments, IVFDirectionalEstimate};
 mod canonical;
 pub(crate) mod image;
 mod index;

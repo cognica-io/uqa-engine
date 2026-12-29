@@ -595,6 +595,15 @@ pub trait PersistentStorageBackend: Send + Sync {
         Ok(())
     }
 
+    /// Upgrade canonical summaries and trained cells inside the initial
+    /// transaction, after table namespace migration and before opening indexes.
+    fn migrate_vector_storage(
+        &self,
+        _catalog: &dyn crate::CatalogFacade,
+    ) -> StorageBackendResult<()> {
+        Ok(())
+    }
+
     fn vector_index(
         &self,
         table: &str,

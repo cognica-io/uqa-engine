@@ -185,7 +185,7 @@ impl Transaction {
             &self.changes,
             self.committed.as_ref(),
             committed.as_ref(),
-            persistence.model_counter_layout(),
+            persistence,
             control,
         )?;
         // The private search index is derived from the command's newer base.
@@ -398,6 +398,7 @@ impl Transaction {
                 | RecordWriteKind::Marker
                 | RecordWriteKind::StatisticsMaintenance
                 | RecordWriteKind::ModelCounter
+                | RecordWriteKind::VectorSum
                 | RecordWriteKind::IdempotentDelete
                 | RecordWriteKind::DiskANNOrigin
                 | RecordWriteKind::DiskANNPopulationPreview

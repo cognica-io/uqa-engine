@@ -57,6 +57,23 @@ fn sequential_native_ivf_mutations_retain_state_and_write_only_changed_assignmen
         index.search_knn(&[-1.0, 0.0], 8).unwrap(),
         reference.search_knn(&[-1.0, 0.0], 8).unwrap()
     );
+    let cold = SQLiteIVFIndex::with_params(connection.clone(), "items", "vector", 2, 2, 2, 8);
+    let query = [1., 0.];
+    let actual = cold.background_moments(&query, &control).unwrap().unwrap();
+    let expected = reference
+        .background_moments(&query, &control)
+        .unwrap()
+        .unwrap();
+    assert!((actual.mean_cosine - expected.mean_cosine).abs() < 1e-12);
+    assert_eq!(actual.vector_count, expected.vector_count);
+    let directional = |kind| match kind {
+        uqa_storage::VectorSecondMoment::IVFDirectional(value) => value,
+        _ => panic!("missing directional projection"),
+    };
+    assert!(
+        (directional(actual.second_moment) - directional(expected.second_moment)).abs() < 1e-12
+    );
+    drop(cold);
     assert_eq!(super::state::RESTORED_STATES.get(), 1);
     if explicit {
         connection.rollback_transaction().unwrap();
@@ -312,4 +329,61 @@ fn native_ivf_spills_training_and_preserves_undo_retained_readers_and_reopen() {
     assert_eq!(index.count().unwrap(), DOCUMENTS as usize - 9);
     drop(index);
     assert_eq!(control.memory().used(), 0);
+}
+
+#[test]
+fn native_summary_upgrade_retains_trained_cells_and_rolls_back_with_the_catalog() {
+    let connection = ManagedConnection::open_in_memory().unwrap();
+    Catalog::open(connection.clone()).unwrap();
+    let mut index = SQLiteIVFIndex::with_params(connection.clone(), "items", "v", 2, 2, 2, 8);
+    for id in 1..=12 {
+        index
+            .add(
+                id,
+                if id % 2 == 0 {
+                    vec![3., 0.]
+                } else {
+                    vec![0., 4.]
+                },
+            )
+            .unwrap();
+    }
+    index.initialize().unwrap();
+    let query = [0., 1.];
+    let control = uqa_storage::read_control::StorageReadControl::with_limit(1 << 20);
+    let expected = index.background_moments(&query, &control).unwrap().unwrap();
+    assert!(matches!(
+        expected.second_moment,
+        uqa_storage::VectorSecondMoment::IVFDirectional(_)
+    ));
+    let width = i64::try_from(std::mem::size_of_val(&query)).unwrap();
+    connection
+        .with(|db| {
+            db.execute(
+                "UPDATE _ivf_centroids SET vector=substr(vector,-?1)",
+                [width],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    connection
+        .bind_native_records(VersionedSessionOptions::default())
+        .unwrap();
+    let moments = || index.background_moments(&query, &control).unwrap().unwrap();
+    assert_eq!(
+        moments().second_moment,
+        uqa_storage::VectorSecondMoment::Unavailable
+    );
+    connection.begin_transaction().unwrap();
+    index.persistent.migrate_cell_summaries().unwrap();
+    assert_eq!(moments(), expected);
+    connection.rollback_transaction().unwrap();
+    assert_eq!(
+        moments().second_moment,
+        uqa_storage::VectorSecondMoment::Unavailable
+    );
+    connection.begin_transaction().unwrap();
+    index.persistent.migrate_cell_summaries().unwrap();
+    connection.commit_transaction().unwrap();
+    assert_eq!(moments(), expected);
 }

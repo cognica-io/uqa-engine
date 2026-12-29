@@ -72,6 +72,13 @@ pub(super) async fn read(
             .checked_mul(OwnedMap::<DocId, Vec<Vec<f32>>>::entry_bytes())
             .ok_or(MemoryError::SizeOverflow)?,
     )?;
+    if count > 0 {
+        memory.grow(
+            (dimensions as usize)
+                .checked_mul(size_of::<f64>())
+                .ok_or(MemoryError::SizeOverflow)?,
+        )?;
+    }
     let mut index = MemoryVectorIndex::new(dimensions);
     let state = std::sync::Arc::get_mut(&mut index.state).expect("private image root is unique");
     let mut previous = None;

@@ -29,7 +29,7 @@ pub(in crate::vector_index::ivf) struct CachedState {
 }
 
 impl SQLiteIVFIndex {
-    pub(super) fn cached_native_state(
+    pub(in crate::vector_index::ivf) fn cached_native_state(
         &self,
         read: &NativeVectorRead<'_>,
     ) -> Result<Arc<IVFPreparedMetadata>> {

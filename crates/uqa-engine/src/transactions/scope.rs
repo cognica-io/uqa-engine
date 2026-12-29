@@ -74,12 +74,11 @@ impl<'engine> TransactionScope<'engine> {
             let depth_error = SQLError::Internal(format!(
                 "transaction callback changed scoped frame depth from {expected_depth} to {current_depth}"
             ));
-            return match self.rollback() {
-                Ok(()) => Err(depth_error),
-                Err(rollback_error) => Err(Engine::rollback_cleanup_error(&rollback_error, format!(
-                    "transaction cleanup after an unbalanced callback failed: {rollback_error}; original error: {depth_error}"
-                ))),
-            };
+            return Err(super::error::after_rollback(
+                depth_error,
+                self.rollback(),
+                "rollback after an unbalanced transaction callback",
+            ));
         }
         match self.engine.commit() {
             Ok(()) => {
@@ -90,12 +89,11 @@ impl<'engine> TransactionScope<'engine> {
                     let depth_error = SQLError::Internal(
                         "transaction commit did not close its scoped frame".into(),
                     );
-                    match self.rollback() {
-                        Ok(()) => Err(depth_error),
-                        Err(rollback_error) => Err(Engine::rollback_cleanup_error(&rollback_error, format!(
-                            "transaction cleanup after an incomplete commit failed: {rollback_error}; original error: {depth_error}"
-                        ))),
-                    }
+                    Err(super::error::after_rollback(
+                        depth_error,
+                        self.rollback(),
+                        "rollback after an incomplete commit",
+                    ))
                 }
             }
             Err(commit_error) => {
@@ -107,27 +105,29 @@ impl<'engine> TransactionScope<'engine> {
                     self.state = TransactionScopeState::AwaitingResolution;
                     return Err(commit_error);
                 }
-                match self.rollback() {
-                    Ok(()) => Err(commit_error),
-                    Err(rollback_error) => Err(Engine::rollback_cleanup_error(&rollback_error, format!(
-                        "transaction rollback after commit failure failed: {rollback_error}; original commit error: {commit_error}"
-                    ))),
-                }
+                Err(super::error::after_rollback(
+                    commit_error,
+                    self.rollback(),
+                    "rollback after commit failure",
+                ))
             }
         }
     }
 
     pub(super) fn rollback(&mut self) -> Result<(), SQLError> {
         let mut first_error = None;
-        let mut additional_errors = Vec::new();
         while self.engine.transaction_depth() > self.depth_before {
             let depth_before_rollback = self.engine.transaction_depth();
             if let Err(error) = self.engine.rollback() {
-                if first_error.is_none() {
-                    first_error = Some(error);
-                } else {
-                    additional_errors.push(error);
-                }
+                first_error = Some(match first_error {
+                    Some(first) => super::error::attach(
+                        first,
+                        error,
+                        "rollback of enclosing transaction",
+                        std::convert::identity,
+                    ),
+                    None => error,
+                });
             }
             if self.engine.transaction_depth() >= depth_before_rollback {
                 break;
@@ -142,24 +142,7 @@ impl<'engine> TransactionScope<'engine> {
                 "transaction rollback did not close its scoped frame".into(),
             ));
         }
-        match (first_error, additional_errors.is_empty()) {
-            (None, _) => Ok(()),
-            (Some(error), true) => Err(error),
-            (Some(error), false) => Err(Engine::rollback_cleanup_error(
-                additional_errors
-                    .iter()
-                    .find(|error| error.sqlstate() == Some("08007"))
-                    .unwrap_or(&error),
-                format!(
-                    "{error}; additional transaction rollback failures: {}",
-                    additional_errors
-                        .iter()
-                        .map(ToString::to_string)
-                        .collect::<Vec<_>>()
-                        .join("; ")
-                ),
-            )),
-        }
+        first_error.map_or(Ok(()), Err)
     }
 
     fn finish_if_closed(&mut self) {

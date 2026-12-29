@@ -92,6 +92,7 @@ pub(super) const ORDER: [Family; Family::COUNT] = [
     Family::VectorChanges,
     Family::VectorPopulations,
     Family::VectorPopulationWitnesses,
+    Family::VectorSums,
     Family::CacheRevisions,
 ];
 

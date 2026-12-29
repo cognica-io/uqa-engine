@@ -16,6 +16,10 @@ use crate::vector_index::VectorIndex;
 use crate::StorageBackendResult;
 
 impl VectorIndex for IVFIndex {
+    fn resident_vectors(&self) -> Option<&(dyn crate::vector_index::VectorRead + 'static)> {
+        Some(self)
+    }
+
     fn into_memory_capture(
         mut self: Box<Self>,
         registry: &crate::memory_capture::MemoryCaptureRegistry,
@@ -66,6 +70,24 @@ impl VectorIndex for IVFIndex {
 
     fn dimensions(&self) -> u32 {
         self.data.read().dimensions
+    }
+
+    fn physical_configuration(&self) -> Option<crate::VectorIndexSpec> {
+        let index = self.data.read();
+        Some(crate::VectorIndexSpec::IVF(crate::IVFIndexParams {
+            nlist: index.nlist,
+            nprobe: index.nprobe,
+            train_threshold: index.train_threshold,
+        }))
+    }
+    fn background_moments(
+        &self,
+        query: &[f32],
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<Option<crate::vector_index::VectorBackgroundMoments>> {
+        let data = self.data.read_with_control(control)?;
+        data.background
+            .moments(data.dimensions, &data.centroids, query, control)
     }
 
     fn index_kind(&self) -> &'static str {
@@ -147,15 +169,6 @@ impl VectorIndex for IVFIndex {
     ) -> StorageBackendResult<Option<crate::vector_index::VectorReadSnapshot>> {
         self.snapshot_with_control(control)?
             .vector_read_snapshot(control)
-    }
-
-    fn matches_document_vectors(
-        &self,
-        document: DocId,
-        vectors: &[Vec<f32>],
-        control: &crate::read_control::StorageReadControl,
-    ) -> StorageBackendResult<bool> {
-        crate::vector_index::canonical_vectors_equal(self, document, vectors, control)
     }
 
     fn writable_snapshot(&self) -> StorageBackendResult<Box<dyn VectorIndex>> {

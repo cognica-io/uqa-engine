@@ -323,6 +323,10 @@ impl KeyValueCatalog {
         )?)?;
         batch.delete_prefix(&field_stats_key(table_name, column_name)?)?;
         batch.delete_prefix(&vector_field_prefix(table_name, column_name)?)?;
+        batch.delete(&super::super::vector_index::summary::key(
+            table_name,
+            column_name,
+        )?)?;
         batch.delete_prefix(&super::super::vector_index::origin::prefix(
             table_name,
             column_name,

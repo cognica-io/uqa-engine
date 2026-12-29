@@ -86,6 +86,18 @@ impl TransactionError for crate::migration::PythonMigrationError {
     }
 }
 
+/// Preserve the statement or commit error if rollback also reports a failure.
+pub(super) fn after_rollback(
+    error: SQLError,
+    rollback: Result<(), SQLError>,
+    operation: &'static str,
+) -> SQLError {
+    match rollback {
+        Ok(()) => error,
+        Err(cleanup) => attach(error, cleanup, operation, std::convert::identity),
+    }
+}
+
 /// Unresolved physical completion still takes precedence; otherwise retain the failed operation's typed diagnostic and metadata.
 pub(super) fn attach<E: TransactionError>(
     error: E,
@@ -117,6 +129,32 @@ mod tests {
     }
 
     #[test]
+    fn rollback_after_an_error_retains_the_primary_state_and_position() {
+        let statement = || {
+            SQLError::Routine {
+                sqlstate: "22012".into(),
+                message: "division by zero".into(),
+            }
+            .at_position(Some(17))
+        };
+        let primary = statement();
+        let failure = after_rollback(
+            statement(),
+            Err(SQLError::Internal("storage failure".into())),
+            "rollback after commit",
+        );
+        assert_eq!(failure.sqlstate(), primary.sqlstate());
+        assert_eq!(failure.position(), primary.position());
+        assert_eq!(failure.primary().to_string(), primary.primary().to_string());
+        assert!(
+            matches!(failure.cleanup(),Some(("rollback after commit",SQLError::Internal(text))) if text=="storage failure")
+        );
+        assert!(after_rollback(statement(), Ok(()), "rollback after commit")
+            .cleanup()
+            .is_none());
+    }
+
+    #[test]
     fn unresolved_completion_keeps_its_diagnostic_and_the_original_context() {
         let original = SQLError::Routine {
             sqlstate: "22012".into(),
@@ -126,7 +164,7 @@ mod tests {
             sqlstate: "08007".into(),
             message: "retained transaction requires resolution".into(),
         };
-        let error = attach(original, unresolved, "rollback", std::convert::identity);
+        let error = after_rollback(original, Err(unresolved), "rollback");
         assert_eq!(error.sqlstate(), Some("08007"));
         assert_eq!(
             error.to_string(),

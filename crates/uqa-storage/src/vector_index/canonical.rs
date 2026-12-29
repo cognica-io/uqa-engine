@@ -25,6 +25,15 @@ mod tests;
 
 /// A fixed canonical field view. Owners retain their original visibility, allowance and cancellation. Metadata enumeration never decodes coordinates; a point read owns at most one vector and releases provider locks before returning. This interface makes no claim about physical index lineage or mutation origins.
 pub trait VectorRead: Send + Sync {
+    fn unit_vector_sum(
+        &self,
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<crate::vector_index::SharedUnitSum> {
+        control.check()?;
+        Err(crate::StorageBackendError::Other(
+            "this vector source does not retain a unit sum".into(),
+        ))
+    }
     fn check_control(&self, control: &StorageReadControl) -> StorageBackendResult<()>;
     fn dimensions(&self) -> u32;
     /// Trustworthy identity of this complete fixed field, obtained from retained metadata. None means fixed-model reuse cannot be verified; callers must not replace it with a user-supplied label.
@@ -137,6 +146,12 @@ pub(crate) fn decode_vector_coordinates(
 }
 
 impl<T: VectorRead> VectorRead for Budgeted<T> {
+    fn unit_vector_sum(
+        &self,
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<crate::vector_index::SharedUnitSum> {
+        (**self).unit_vector_sum(control)
+    }
     fn check_control(&self, control: &StorageReadControl) -> StorageBackendResult<()> {
         (**self).check_control(control)
     }

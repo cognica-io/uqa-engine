@@ -36,6 +36,7 @@ pub(super) struct EncodedIVFMetadata {
 pub(super) fn encode_metadata(
     params: IVFIndexParams,
     snapshot: &IVFMetadataSnapshot,
+    cells: &[uqa_storage::ivf_index::IVFCellMoments],
 ) -> SQLiteResult<EncodedIVFMetadata> {
     let centroids = snapshot
         .centroids
@@ -44,7 +45,7 @@ pub(super) fn encode_metadata(
         .map(|(centroid_id, centroid)| {
             Ok((
                 usize_to_i64("centroid_id", centroid_id)?,
-                vector_to_blob(centroid)?,
+                cells[centroid_id].encode(vector_to_blob(centroid)?),
             ))
         })
         .collect::<SQLiteResult<Vec<_>>>()?;

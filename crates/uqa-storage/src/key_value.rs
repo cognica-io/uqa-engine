@@ -327,6 +327,11 @@ pub trait KeyValueBatch {
     ) -> StorageBackendResult<()> {
         self.put(key, value)
     }
+    /// Stage an additive canonical vector summary with the ordinal records.
+    fn replace_vector_sum(&mut self, key: &[u8], value: &[u8]) -> StorageBackendResult<()> {
+        self.put(key, value)
+    }
+
     /// Replace the preview of a model counter. Versioned sessions preserve
     /// the evaluated difference across refresh, commit and recovery.
     fn replace_model_counter(&mut self, key: &[u8], value: &[u8]) -> StorageBackendResult<()> {
@@ -365,13 +370,15 @@ pub trait KeyValueBatch {
 }
 
 pub use vector_index::guards::KeyValueVectorFieldGuards;
+pub use vector_index::summary::VectorSums;
 
-pub(crate) fn diskann_tombstone_prefixes() -> [&'static [u8]; 5] {
+pub(crate) fn diskann_tombstone_prefixes() -> [&'static [u8]; 6] {
     [
         diskann::READ_PREFIX,
         vector_index::origin::ROOT,
         vector_index::origin::journal::ROOT,
         vector_index::guards::ROOT,
+        vector_index::summary::ROOT,
         vector_index::origin::populations::ROOT,
     ]
 }
@@ -820,7 +827,7 @@ mod memory_store;
 pub mod occurrence_format;
 mod occurrence_keys;
 mod storage_backend;
-mod vector_index;
+pub(crate) mod vector_index;
 
 pub use codec::prefix_upper_bound;
 pub use document_store::KeyValueDocumentStore;

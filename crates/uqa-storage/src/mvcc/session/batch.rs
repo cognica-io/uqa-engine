@@ -409,6 +409,11 @@ impl KeyValueBatch for Batch<'_> {
     fn touch_marker(&mut self, key: &[u8], value: &[u8]) -> StorageBackendResult<()> {
         self.typed_record(key, Some(value), RecordWriteKind::Marker)
     }
+    /// Stage an additive canonical vector summary with the ordinal records.
+    fn replace_vector_sum(&mut self, key: &[u8], value: &[u8]) -> StorageBackendResult<()> {
+        self.typed_record(key, Some(value), RecordWriteKind::VectorSum)
+    }
+
     fn replace_model_counter(&mut self, key: &[u8], value: &[u8]) -> StorageBackendResult<()> {
         self.typed_record(key, Some(value), RecordWriteKind::ModelCounter)
     }

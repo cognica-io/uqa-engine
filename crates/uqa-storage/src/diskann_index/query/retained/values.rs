@@ -14,6 +14,13 @@ use crate::{
 use uqa_core::{memory::BudgetedVec, DocId};
 
 impl<S: DiskANNQueryRead + Send + Sync> VectorRead for Retained<S> {
+    fn unit_vector_sum(
+        &self,
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<crate::vector_index::SharedUnitSum> {
+        self.check_control(control)?;
+        self.canonical.canonical_unit_sum(control)
+    }
     fn corpus_fingerprint(
         &self,
         control: &StorageReadControl,

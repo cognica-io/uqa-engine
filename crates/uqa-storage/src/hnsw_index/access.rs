@@ -20,7 +20,14 @@ impl HNSWIndex {
     }
 
     pub(super) fn raw_vector(&self, id: NodeId) -> StorageBackendResult<Read<'_, HNSWVector>> {
-        self.raw_vectors.get(u128::from(id))?.ok_or_else(|| {
+        Self::read_raw_vector(&self.raw_vectors, id)
+    }
+
+    pub(super) fn read_raw_vector(
+        vectors: &super::store::Map<HNSWVector>,
+        id: NodeId,
+    ) -> StorageBackendResult<Read<'_, HNSWVector>> {
+        vectors.get(u128::from(id))?.ok_or_else(|| {
             crate::StorageBackendError::Other(format!("HNSW node {id} has no canonical vector"))
         })
     }
@@ -42,6 +49,7 @@ impl HNSWIndex {
         norm: f32,
         control: Control<'_>,
     ) -> StorageBackendResult<()> {
+        self.background.insert(&raw, &self.memory, control)?;
         self.raw_vectors
             .insert(u128::from(id), HNSWVector { values: raw, norm }, control)?;
         self.normalized_vectors.insert(

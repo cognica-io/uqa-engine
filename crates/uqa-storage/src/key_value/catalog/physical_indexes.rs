@@ -16,7 +16,7 @@ use crate::key_value::index_keys::{
     ivf_assignment_prefix, ivf_assignment_table_prefix, ivf_centroid_prefix,
     ivf_centroid_table_prefix, ivf_metadata_key, ivf_metadata_table_prefix,
 };
-use crate::key_value::vector_index::origin;
+use crate::key_value::vector_index::{origin, summary};
 use crate::key_value::{KeyValueBatch, KeyValueRead, KeyValueStore};
 use crate::{CatalogIndexRow, StorageBackendError, StorageBackendResult};
 
@@ -83,6 +83,12 @@ pub(super) fn rename_vector_data(
     from: &str,
     to: &str,
 ) -> StorageBackendResult<()> {
+    batch_rekey_prefix_or_keep_existing(
+        store,
+        batch,
+        &summary::key(table, from)?,
+        &summary::key(table, to)?,
+    )?;
     for (old, new) in vector_data_prefixes(table, from)?
         .into_iter()
         .zip(vector_data_prefixes(table, to)?)

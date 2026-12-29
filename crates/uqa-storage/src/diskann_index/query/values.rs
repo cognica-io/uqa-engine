@@ -12,9 +12,8 @@ use crate::{
     diskann_index::{scoring::selection::TopK, DiskANNScoringStats},
     read_control::StorageReadControl,
     vector_index::{
-        cosine_similarity_controlled,
         query::{postings_from_unique_scores, VectorQueryBuffer},
-        validate_threshold, validate_vector_values_controlled, VectorRead,
+        validate_threshold, VectorRead,
     },
     StorageBackendResult,
 };
@@ -38,33 +37,7 @@ pub(super) fn visit(
     source.check_control(control)
 }
 
-pub(super) fn score(
-    source: &dyn VectorRead,
-    document: DocId,
-    query: &[f32],
-    control: &StorageReadControl,
-) -> StorageBackendResult<(Option<f32>, u64)> {
-    source.check_control(control)?;
-    let count = source.document_vector_count(document, control)?;
-    if count > u64::from(u32::MAX) + 1 {
-        return Err(invalid(
-            "fixed vector ordinal count exceeds its identity range",
-        ));
-    }
-    let mut best: Option<f32> = None;
-    for ordinal in 0..count {
-        let vector = source
-            .read_vector(document, ordinal as u32, control)?
-            .ok_or_else(|| invalid("missing fixed vector ordinal"))?;
-        validate_vector_values_controlled(source.dimensions(), &vector, Some(control))?;
-        let score = cosine_similarity_controlled(query, &vector, || source.check_control(control))?;
-        if best.is_none_or(|best| score.total_cmp(&best).is_gt()) {
-            best = Some(score);
-        }
-    }
-    source.check_control(control)?;
-    Ok((best, count))
-}
+pub(super) use crate::vector_index::score_document as score;
 
 pub(super) fn exact(
     source: &dyn VectorRead,

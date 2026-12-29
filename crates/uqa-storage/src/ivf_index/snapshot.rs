@@ -70,6 +70,7 @@ impl IVFData {
             candidate.inverted_lists.push(list.clone());
         }
         check()?;
+        candidate.background = self.background.clone();
         candidate.state = self.state();
         candidate.trained_size = self.trained_size;
         candidate.deletes_since_train = self.deletes_since_train;

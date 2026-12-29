@@ -7,7 +7,10 @@
 //! An idle surviving process recovers a sender that exits without publishing a wake signal.
 
 use super::{open, Duration, Instant, Path, Value, KEY};
-use std::process::Command;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::process::{Command, Stdio};
+
+const STAGED: &str = "notification transaction staged";
 
 const CHILD_PATH: &str = "UQA_NOTIFICATION_LOSS_DATABASE";
 
@@ -34,6 +37,14 @@ fn notification_sender_process() {
             &[],
         )
         .unwrap();
+    // The fixture can spend longer opening its database than the commit itself.
+    // Start publication only when the listener is ready to observe the loss.
+    println!("\n{STAGED}");
+    std::io::stdout().flush().unwrap();
+    let mut parent = std::io::stdin().lock();
+    if parent.read(&mut [0]).unwrap() == 0 {
+        return;
+    }
     let stack = sender.session.transactions.lock();
     let mut guard = sender
         .begin_notification_commit(true, stack.last().unwrap())
@@ -64,9 +75,8 @@ fn notification_sender_process() {
     std::fs::write(&preparing, sender.backend_process_id().to_string()).unwrap();
     std::fs::rename(preparing, Path::new(&path).with_extension("sender-pid")).unwrap();
     // The parent kills this prepared child, bypassing Rust destructors and C exit handlers while the registry and session resources remain unfinished.
-    loop {
-        std::thread::park();
-    }
+    // EOF also releases a parked sender if its parent exits unexpectedly.
+    assert_eq!(parent.read(&mut [0]).unwrap(), 0);
 }
 
 #[rstest::rstest]
@@ -84,13 +94,14 @@ fn idle_listener_recovers_an_exited_process_without_a_sender_wakeup(
             &[],
         )
         .unwrap();
-    let mut pending = listener.runtime.notifications.lock();
     let mut child = Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
             "notifications::recovery_tests::process::notification_sender_process",
             "--nocapture",
         ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
         .env(CHILD_PATH, &path)
         .env("UQA_NOTIFICATION_LOSS_PROVIDER", provider.to_string())
         .env(
@@ -103,7 +114,25 @@ fn idle_listener_recovers_an_exited_process_without_a_sender_wakeup(
         )
         .spawn()
         .unwrap();
+    // Opening both databases and staging the SQL belong to setup. The existing
+    // commit deadline covers the publication boundary under test.
+    let mut control = child.stdin.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    loop {
+        line.clear();
+        assert!(
+            output.read_line(&mut line).unwrap() != 0,
+            "sender exited before staging its transaction: {}",
+            child.wait().unwrap()
+        );
+        if line.trim_end() == STAGED {
+            break;
+        }
+    }
+    let mut pending = listener.runtime.notifications.lock();
     let preparation_deadline = Instant::now() + Duration::from_secs(20);
+    control.write_all(&[1]).unwrap();
     let ready = path.with_extension("sender-pid");
     while !ready.is_file() && Instant::now() < preparation_deadline {
         if child.try_wait().unwrap().is_some() {
@@ -113,6 +142,7 @@ fn idle_listener_recovers_an_exited_process_without_a_sender_wakeup(
     }
     child.kill().unwrap();
     let status = child.wait().unwrap();
+    drop(control);
     assert!(
         ready.is_file(),
         "sender did not prepare process loss: {status}"

@@ -559,6 +559,15 @@ impl VersionedPersistence for SQLiteRecordStore {
         }
     }
 
+    fn vector_sum_layout(
+        &self,
+    ) -> &dyn uqa_storage::mvcc::RecordDeltaLayout<uqa_storage::vector_index::SharedUnitSum> {
+        if self.native.is_some() {
+            &native::NativeVectorSums
+        } else {
+            &uqa_storage::key_value::VectorSums
+        }
+    }
     fn model_counter_layout(&self) -> &dyn uqa_storage::mvcc::RecordDeltaLayout<i64> {
         if self.native.is_some() {
             &native::NativeModelCounters
@@ -725,6 +734,7 @@ impl VersionedPersistence for SQLiteRecordStore {
             native::NativeRecordFamily::VectorChanges,
             native::NativeRecordFamily::VectorPopulations,
             native::NativeRecordFamily::VectorPopulationWitnesses,
+            native::NativeRecordFamily::VectorSums,
         ] {
             let prefix = native::NativeRecordIdentity::family_prefix(family, control)?;
             visit(&prefix)?;

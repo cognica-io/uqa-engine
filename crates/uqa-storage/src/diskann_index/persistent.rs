@@ -101,6 +101,15 @@ impl<P: DiskANNPersistentOwner> VectorIndex for PersistentDiskANNIndex<P> {
     fn dimensions(&self) -> u32 {
         self.owner.dimensions()
     }
+    fn background_moments(
+        &self,
+        query: &[f32],
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<Option<crate::vector_index::VectorBackgroundMoments>> {
+        control.check()?;
+        self.owner.snapshot()?.background_moments(query, control)
+    }
+
     fn index_kind(&self) -> &'static str {
         crate::VectorIndexSpec::DiskANN(self.options.parameters).access_method()
     }

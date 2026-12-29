@@ -363,6 +363,8 @@ struct CrossProcessState {
     registry: Mutex<Option<uqa_storage_sqlite::notifications::NotificationRegistry>>,
     hub: Weak<NotificationHub>,
     coordinator: Mutex<Option<Arc<CrossProcessCoordinator>>>,
+    #[cfg(test)]
+    bind_failure: Mutex<Option<Box<dyn FnOnce() -> std::io::Error + Send>>>,
 }
 
 #[cfg(not(any(windows, all(unix, not(target_os = "emscripten")))))]
@@ -431,6 +433,13 @@ impl CrossProcessState {
         let (coordinator, listener) = CrossProcessCoordinator::open(
             &self.database_path,
             self.registry_with_cancellation(cancellation)?,
+            |address| {
+                #[cfg(test)]
+                if let Some(failure) = self.bind_failure.lock().take() {
+                    return Err(failure());
+                }
+                std::net::TcpListener::bind(address)
+            },
         )
         .map_err(SQLError::Internal)?;
         let coordinator = Arc::new(coordinator);
