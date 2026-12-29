@@ -48,25 +48,7 @@ impl<G: GraphStore> StatementReader<'_, G> {
         limit: Option<&CypherExpr>,
         bindings: &[BindingRow],
     ) -> Result<(Vec<String>, Vec<ResultRow>), CypherError> {
-        let mut columns: Vec<String> = items
-            .iter()
-            .enumerate()
-            .map(|(i, item)| item.result_label(i))
-            .collect();
-        // Result rows are keyed by column name; repeated unaliased
-        // labels (e.g. `RETURN size(a), size(b)`) must stay distinct
-        // so later columns do not clobber earlier ones.
-        let mut seen: BTreeSet<String> = BTreeSet::new();
-        for (i, column) in columns.iter_mut().enumerate() {
-            if !seen.insert(column.clone()) {
-                let mut candidate = format!("{column}_{i}");
-                while !seen.insert(candidate.clone()) {
-                    candidate.push('_');
-                }
-                *column = candidate;
-            }
-        }
-
+        let columns = ReturnItem::column_names(items);
         let has_aggregate = items.iter().any(|i| is_aggregate(&i.expr));
         let mut rows: Vec<ResultRow> = if has_aggregate {
             let mut out = self.aggregate_return(items, &columns, bindings)?;

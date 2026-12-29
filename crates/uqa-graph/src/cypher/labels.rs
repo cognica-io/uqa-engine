@@ -67,78 +67,13 @@ fn mark_path_requirements(path: &super::PathPattern, required: &mut (bool, bool)
 }
 
 fn mark_expression_requirements(expression: &super::CypherExpr, required: &mut (bool, bool)) {
-    use super::CypherExpr;
-
-    match expression {
-        CypherExpr::FunctionCall(call) => {
-            for argument in &call.args {
-                mark_expression_requirements(argument, required);
-            }
-        }
-        CypherExpr::BinaryOp(binary) => {
-            mark_expression_requirements(&binary.left, required);
-            mark_expression_requirements(&binary.right, required);
-        }
-        CypherExpr::UnaryOp(unary) => {
-            mark_expression_requirements(&unary.operand, required);
-        }
-        CypherExpr::ListIndex(index) => {
-            mark_expression_requirements(&index.expr, required);
-            mark_expression_requirements(&index.index, required);
-        }
-        CypherExpr::ListSlice(slice) => {
-            mark_expression_requirements(&slice.expr, required);
-            if let Some(start) = &slice.start {
-                mark_expression_requirements(start, required);
-            }
-            if let Some(end) = &slice.end {
-                mark_expression_requirements(end, required);
-            }
-        }
-        CypherExpr::ListComprehension(comprehension) => {
-            mark_expression_requirements(&comprehension.list_expr, required);
-            if let Some(filter) = &comprehension.filter {
-                mark_expression_requirements(filter, required);
-            }
-            if let Some(map) = &comprehension.map_expr {
-                mark_expression_requirements(map, required);
-            }
-        }
-        CypherExpr::InList(list) => {
-            mark_expression_requirements(&list.expr, required);
-            mark_expression_requirements(&list.list_expr, required);
-        }
-        CypherExpr::IsNull(null) => mark_expression_requirements(&null.expr, required),
-        CypherExpr::IsNotNull(not_null) => {
-            mark_expression_requirements(&not_null.expr, required);
-        }
-        CypherExpr::CaseExpr(case) => {
-            if let Some(operand) = &case.operand {
-                mark_expression_requirements(operand, required);
-            }
-            for (condition, result) in &case.whens {
-                mark_expression_requirements(condition, required);
-                mark_expression_requirements(result, required);
-            }
-            if let Some(else_expression) = &case.else_expr {
-                mark_expression_requirements(else_expression, required);
-            }
-        }
-        CypherExpr::ListLiteral(list) => {
-            for element in &list.elements {
-                mark_expression_requirements(element, required);
-            }
-        }
-        CypherExpr::MapLiteral(map) => {
-            for (_, value) in &map.pairs {
-                mark_expression_requirements(value, required);
-            }
-        }
-        CypherExpr::ExistsPattern(path) => mark_path_requirements(path, required),
-        CypherExpr::PropertyAccess(_)
-        | CypherExpr::Parameter(_)
-        | CypherExpr::Literal(_)
-        | CypherExpr::Variable(_) => {}
+    if let super::CypherExpr::ExistsPattern(path) = expression {
+        mark_path_requirements(path, required);
+    } else {
+        let Ok(()) = expression.try_for_each_child(|child| {
+            mark_expression_requirements(child, required);
+            Ok::<_, std::convert::Infallible>(())
+        });
     }
 }
 

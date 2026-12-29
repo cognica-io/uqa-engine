@@ -177,9 +177,11 @@ impl<G: GraphStore> WriteStatement<'_, G> {
                 .projection_bounds(output.skip.as_ref(), output.limit.as_ref())?;
             let mut inputs = Vec::new();
             if !range.is_empty() {
+                // DELETE must see the complete edge set before checking any
+                // incident vertex. Only its successors can stream one row at a time.
                 let split = clauses
                     .iter()
-                    .rposition(|c| matches!(c, CypherClause::With(_)))
+                    .rposition(|c| matches!(c, CypherClause::With(_) | CypherClause::Delete(_)))
                     .map_or(0, |i| i + 1);
                 let bindings = self.apply(&clauses[..split], vec![BindingRow::new()])?;
                 inputs.push((split, bindings.into_iter()));

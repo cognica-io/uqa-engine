@@ -321,6 +321,70 @@ pub enum CypherExpr {
     ExistsPattern(PathPattern),
 }
 
+impl CypherExpr {
+    /// Visit expression children in source order. A pattern predicate owns a
+    /// separate pattern scope, which the caller visits as a path.
+    pub(super) fn try_for_each_child<E>(
+        &self,
+        mut visit: impl FnMut(&Self) -> Result<(), E>,
+    ) -> Result<(), E> {
+        match self {
+            Self::FunctionCall(call) => call.args.iter().try_for_each(visit)?,
+            Self::BinaryOp(op) => {
+                visit(&op.left)?;
+                visit(&op.right)?;
+            }
+            Self::UnaryOp(op) => visit(&op.operand)?,
+            Self::ListIndex(index) => {
+                visit(&index.expr)?;
+                visit(&index.index)?;
+            }
+            Self::ListSlice(slice) => {
+                visit(&slice.expr)?;
+                for bound in slice.start.iter().chain(&slice.end) {
+                    visit(bound)?;
+                }
+            }
+            Self::ListComprehension(list) => {
+                visit(&list.list_expr)?;
+                for child in list.filter.iter().chain(&list.map_expr) {
+                    visit(child)?;
+                }
+            }
+            Self::InList(list) => {
+                visit(&list.expr)?;
+                visit(&list.list_expr)?;
+            }
+            Self::IsNull(arg) => visit(&arg.expr)?,
+            Self::IsNotNull(arg) => visit(&arg.expr)?,
+            Self::CaseExpr(case) => {
+                if let Some(operand) = &case.operand {
+                    visit(operand)?;
+                }
+                for (condition, value) in &case.whens {
+                    visit(condition)?;
+                    visit(value)?;
+                }
+                if let Some(other) = &case.else_expr {
+                    visit(other)?;
+                }
+            }
+            Self::ListLiteral(list) => list.elements.iter().try_for_each(visit)?,
+            Self::MapLiteral(map) => {
+                for (_, value) in &map.pairs {
+                    visit(value)?;
+                }
+            }
+            Self::ExistsPattern(_)
+            | Self::PropertyAccess(_)
+            | Self::Parameter(_)
+            | Self::Literal(_)
+            | Self::Variable(_) => {}
+        }
+        Ok(())
+    }
+}
+
 // -- Patterns ------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq)]
@@ -352,6 +416,12 @@ pub struct RelPattern {
     pub min_hops: Option<u32>,
     /// `None` = unbounded (or exactly 1 if `min_hops` is also `None`).
     pub max_hops: Option<u32>,
+}
+
+impl RelPattern {
+    pub(super) fn is_variable_length(&self) -> bool {
+        self.min_hops.is_some() || self.max_hops.is_some()
+    }
 }
 
 /// One element in a path: a node or a relationship.

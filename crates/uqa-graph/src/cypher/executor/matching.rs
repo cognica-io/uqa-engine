@@ -248,7 +248,7 @@ impl<G: GraphStore> StatementReader<'_, G> {
             RelDirection::Left => Direction::In,
             RelDirection::Both => Direction::Both,
         };
-        let is_var_length = rp.min_hops.is_some() || rp.max_hops.is_some();
+        let is_var_length = rp.is_variable_length();
         let mut out = Vec::new();
         for state in states {
             let Some(start) = state.position.as_ref() else {
