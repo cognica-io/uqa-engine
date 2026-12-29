@@ -21,6 +21,7 @@ mod projections;
 pub use projections::CatalogScalar;
 mod comments;
 mod identities;
+mod input_collation;
 pub(crate) use identities::{
     bootstrap_candidates, fixed_procedure_dispatch, lookup_catalog_name, named_routine_oid,
     named_routine_oid_with_control, operation_for_call, with_catalog_name,
@@ -28,6 +29,7 @@ pub(crate) use identities::{
 pub use identities::{
     builtin_routine_identities, builtin_routine_identity, declaration_oid, BuiltinRoutineIdentity,
 };
+pub(crate) use input_collation::{binds_input_collation, stored_input_collation};
 
 use crate::catalog::{
     access_methods::{AccessMethod, AccessMethodKind, ACCESS_METHODS},

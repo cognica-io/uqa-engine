@@ -121,6 +121,20 @@ fn retained_ordinary_calls_and_registered_callbacks_are_not_native_patterns() {
         assert!(!restore_expression(&mut stored, &Callbacks(false)).unwrap());
         assert_eq!(stored, before);
     }
+    let mut selected = expression("like('a','a')");
+    let Expr::Func { binding, .. } = &mut selected else {
+        unreachable!()
+    };
+    let mut call: FunctionBinding = serde_json::from_str(
+        r#"{"name":"pg_catalog.starts_with","argument_types":["text","text"],"builtin":true}"#,
+    )
+    .unwrap();
+    assert!(call.builtin_oid.is_some());
+    call.argument_types.clear();
+    *binding = Some(call);
+    let before = selected.clone();
+    assert!(!restore_expression(&mut selected, &Callbacks(false)).unwrap());
+    assert_eq!(selected, before);
     for builtin in [false, true] {
         let mut stored = expression("like('a','a')");
         let Expr::Func { binding, .. } = &mut stored else {

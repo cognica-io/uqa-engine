@@ -22,11 +22,21 @@ pub(super) const fn routine(
     }
 }
 
+pub(super) const LOWER: BuiltinRoutineCatalogEntry = routine(870, "lower", "i", 25, &[25], "lower");
+
+pub(super) const UPPER: BuiltinRoutineCatalogEntry = routine(871, "upper", "i", 25, &[25], "upper");
+
+pub(super) const INITCAP: BuiltinRoutineCatalogEntry =
+    routine(872, "initcap", "i", 25, &[25], "initcap");
+
+pub(super) const REPLACE: BuiltinRoutineCatalogEntry =
+    routine(2087, "replace", "i", 25, &[25, 25, 25], "replace_text");
+
 pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     TIME_OF_DAY,
-    routine(870, "lower", "i", 25, &[25], "lower"),
-    routine(871, "upper", "i", 25, &[25], "upper"),
-    routine(872, "initcap", "i", 25, &[25], "initcap"),
+    LOWER,
+    UPPER,
+    INITCAP,
     routine(1610, "pi", "i", 701, &[], "dpi"),
     routine(
         320,
@@ -45,7 +55,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         "width_bucket_numeric",
     ),
     routine(1622, "repeat", "i", 25, &[25, 23], "repeat"),
-    routine(2087, "replace", "i", 25, &[25, 25, 25], "replace_text"),
+    REPLACE,
     NOW,
     TRANSACTION,
     STATEMENT,

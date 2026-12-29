@@ -204,7 +204,58 @@ fn runtime_calls_keep_placement_and_ignore_selected_builtins() {
     let raw = &mut json["root"]["QueryBlock"]["projections"][0]["expr"]["Func"]["args"][0];
     assert!(raw.is_object());
     *raw = serde_json::json!({"Literal":{"Func":{"name":"not_a_function","args":[]}}});
-    let wire = serde_json::to_vec(&json).unwrap();
+    let projected = projected_calls(&json);
+    let mut found = Vec::new();
+    visit_stored_runtime_calls(
+        (&stored).into(),
+        &ProductionControl::uncontrolled(),
+        &mut |name, site| {
+            found.push((name.to_owned(), site));
+            Ok(())
+        },
+    )
+    .unwrap();
+    found.sort_by(|left, right| left.0.cmp(&right.0));
+    assert_eq!(found, projected);
+    assert_eq!(
+        found,
+        [
+            ("outer_scalar".into(), Expression),
+            ("rows_a".into(), From),
+            ("rows_b".into(), From),
+            ("source_scalar".into(), Expression),
+            ("window_total".into(), Window),
+        ]
+    );
+}
+
+#[test]
+fn runtime_calls_follow_positional_query_block_fields() {
+    let UnifiedPlan::Query(query) = plan(
+        "SELECT (SELECT nested_call(1)) FROM source_call(2) AS r
+         WHERE predicate_call(3) GROUP BY key_call(4) HAVING group_call(5)
+         ORDER BY order_call(6) LIMIT limit_call(7) OFFSET offset_call(8)",
+    ) else {
+        unreachable!()
+    };
+    let named = serde_json::to_value(&query).unwrap();
+    let b = &named["root"]["QueryBlock"];
+    // A positional record includes the default fields omitted by the object writer.
+    let positional = serde_json::json!([false, [], {"QueryBlock": [
+        [], b["projections"], [], [], b["from"], b["where"], b["compute"],
+        b["group_by"], b["grouping_sets"], [], false, b["having"], b["order_by"],
+        b["limit"], false, b["offset"], b["distinct"], b["distinct_on"],
+        b["subqueries"], b["access"], []
+    ]}]);
+    let decoded: crate::plan::QueryPlan = serde_json::from_value(positional.clone()).unwrap();
+    assert_eq!(serde_json::to_value(decoded).unwrap(), named);
+    let expected = projected_calls(&named);
+    assert_eq!(expected.len(), 8);
+    assert_eq!(projected_calls(&positional), expected);
+}
+
+fn projected_calls(json: &serde_json::Value) -> Vec<(String, StoredFunctionSite)> {
+    let wire = serde_json::to_vec(json).unwrap();
     let memory = MemoryBudget::new(512 << 10);
     let cancel = CancellationToken::new();
     let owned = memory.clone();
@@ -249,28 +300,7 @@ fn runtime_calls_keep_placement_and_ignore_selected_builtins() {
     assert!(windows > 20);
     projected.sort_by(|left, right| left.0.cmp(&right.0));
     assert_eq!(memory.used(), 0);
-    let mut found = Vec::new();
-    visit_stored_runtime_calls(
-        (&stored).into(),
-        &ProductionControl::uncontrolled(),
-        &mut |name, site| {
-            found.push((name.to_owned(), site));
-            Ok(())
-        },
-    )
-    .unwrap();
-    found.sort_by(|left, right| left.0.cmp(&right.0));
-    assert_eq!(found, projected);
-    assert_eq!(
-        found,
-        [
-            ("outer_scalar".into(), Expression),
-            ("rows_a".into(), From),
-            ("rows_b".into(), From),
-            ("source_scalar".into(), Expression),
-            ("window_total".into(), Window),
-        ]
-    );
+    projected
 }
 
 #[test]

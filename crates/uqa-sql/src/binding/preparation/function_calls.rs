@@ -812,7 +812,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             Some(control.finish(selected, memory)?)
         } else {
             if binding.is_none()
-                && crate::expr::binds_input_collation_by_name(name)
+                && crate::catalog::builtin_routines::binds_input_collation(name, &control)?
                 && !selection.is_runtime_callback()
             {
                 let selected =

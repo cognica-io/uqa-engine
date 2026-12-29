@@ -7,8 +7,8 @@
 //! Borrowed source traversal includes nested queries, CTEs and command inputs.
 
 use super::{
-    command_children::CommandInputs, CTEPlan, CTEPlanBody, CommandPlan, QueryPlan, RelationalPlan,
-    SourcePlan, UnifiedPlan,
+    command_children::CommandInputs, CTEPlan, CommandPlan, QueryPlan, RelationalPlan, SourcePlan,
+    UnifiedPlan,
 };
 use crate::{
     construction::{OrdinaryStack, Stack},
@@ -71,6 +71,7 @@ impl<'a> From<super::PlanRef<'a>> for SourceTree<'a> {
 
 enum Frame<'a> {
     Tree(SourceTree<'a>),
+    BodyInputs(SourceTree<'a>),
     Queries(&'a [QueryPlan]),
     CTEs(&'a [CTEPlan], usize),
     EndScope,
@@ -132,7 +133,23 @@ impl<'a> SourceTree<'a> {
         self,
         visit: &mut dyn FnMut(Self) -> Result<Decision, E>,
     ) -> Result<bool, E> {
-        self.walk::<false, E>(&mut OrdinaryStack::<_, 1>::ordinary(), |event| {
+        Self::visit_from(Frame::Tree(self), visit)
+    }
+
+    /// Visit the inputs of an owner whose WITH declarations have already
+    /// been visited. Descendants retain their own declaration lists.
+    pub(crate) fn try_visit_body_inputs<E>(
+        self,
+        visit: &mut dyn FnMut(Self) -> Result<Decision, E>,
+    ) -> Result<bool, E> {
+        Self::visit_from(Frame::BodyInputs(self), visit)
+    }
+
+    fn visit_from<E>(
+        start: Frame<'a>,
+        visit: &mut dyn FnMut(Self) -> Result<Decision, E>,
+    ) -> Result<bool, E> {
+        Self::walk::<false, E>(start, &mut OrdinaryStack::<_, 1>::ordinary(), |event| {
             let Visit::Node(node) = event else {
                 unreachable!("unscoped visit")
             };
@@ -145,13 +162,17 @@ impl<'a> SourceTree<'a> {
         control: ProductionControl<'_>,
         visit: &mut dyn FnMut(Self) -> Result<Decision, SQLError>,
     ) -> Result<bool, SQLError> {
-        self.walk::<false, _>(&mut Stack::<_, 1>::new(control), |event| {
-            let Visit::Node(node) = event else {
-                unreachable!("unscoped visit")
-            };
-            control.check()?;
-            visit(node)
-        })
+        Self::walk::<false, _>(
+            Frame::Tree(self),
+            &mut Stack::<_, 1>::new(control),
+            |event| {
+                let Visit::Node(node) = event else {
+                    unreachable!("unscoped visit")
+                };
+                control.check()?;
+                visit(node)
+            },
+        )
     }
 
     /// Borrow the enclosing WITH lists in lexical order, exposing only preceding
@@ -162,38 +183,36 @@ impl<'a> SourceTree<'a> {
         mut visit: impl FnMut(Self, &[&'a [CTEPlan]]) -> Result<Decision, SQLError>,
     ) -> Result<bool, SQLError> {
         let mut scopes = uqa_core::memory::ProductionSmallVec::<[&[CTEPlan]; 2]>::new(control);
-        self.walk::<true, _>(&mut Stack::<_, 1>::new(control), |event| {
-            control.check()?;
-            match event {
-                Visit::Node(node) => return visit(node, &scopes),
-                Visit::Begin(ctes) => scopes.push(ctes)?,
-                Visit::Visible(ctes) => *scopes.last_mut().expect("enclosing WITH") = ctes,
-                Visit::End => {
-                    scopes.pop();
+        Self::walk::<true, _>(
+            Frame::Tree(self),
+            &mut Stack::<_, 1>::new(control),
+            |event| {
+                control.check()?;
+                match event {
+                    Visit::Node(node) => return visit(node, &scopes),
+                    Visit::Begin(ctes) => scopes.push(ctes)?,
+                    Visit::Visible(ctes) => *scopes.last_mut().expect("enclosing WITH") = ctes,
+                    Visit::End => {
+                        scopes.pop();
+                    }
                 }
-            }
-            Ok(Decision::Descend)
-        })
+                Ok(Decision::Descend)
+            },
+        )
     }
 
     fn walk<const SCOPED: bool, E>(
-        self,
+        start: Frame<'a>,
         pending: &mut impl Pending<'a, E>,
         mut visit: impl FnMut(Visit<'a>) -> Result<Decision, E>,
     ) -> Result<bool, E> {
-        pending.schedule(Frame::Tree(self))?;
+        pending.schedule(start)?;
         while let Some(current) = pending.take() {
             match current {
+                Frame::BodyInputs(tree) => tree.push_body_inputs(pending)?,
                 Frame::Tree(tree) => {
                     if SCOPED {
-                        let ctes = match tree {
-                            Self::Query(query) => &query.ctes[..],
-                            Self::Command(command) => match command.command_inputs() {
-                                CommandInputs::Mutation(input) => input.ctes(),
-                                _ => &[],
-                            },
-                            Self::Source(_) => &[],
-                        };
+                        let ctes = tree.ctes();
                         if !ctes.is_empty() {
                             visit(Visit::Begin(ctes))?;
                             pending.schedule(Frame::EndScope)?;
@@ -244,32 +263,44 @@ impl<'a> SourceTree<'a> {
         Ok(false)
     }
 
-    fn push_children<E>(self, pending: &mut impl Pending<'a, E>) -> Result<(), E> {
+    pub(crate) fn ctes(self) -> &'a [CTEPlan] {
         match self {
-            Self::Query(query) => {
-                match &query.root {
-                    RelationalPlan::QueryBlock(block) => {
-                        pending.queries(&block.subqueries)?;
-                        if let Some(source) = &block.from {
-                            pending.schedule(Frame::Tree(Self::Source(source)))?;
-                        }
+            Self::Query(query) => &query.ctes,
+            Self::Command(command) => command.ctes(),
+            Self::Source(_) => &[],
+        }
+    }
+
+    fn push_children<E>(self, pending: &mut impl Pending<'a, E>) -> Result<(), E> {
+        self.push_body_inputs(pending)?;
+        let ctes = self.ctes();
+        if !ctes.is_empty() {
+            pending.schedule(Frame::CTEs(ctes, 0))?;
+        }
+        Ok(())
+    }
+
+    fn push_body_inputs<E>(self, pending: &mut impl Pending<'a, E>) -> Result<(), E> {
+        match self {
+            Self::Query(query) => match &query.root {
+                RelationalPlan::QueryBlock(block) => {
+                    pending.queries(&block.subqueries)?;
+                    if let Some(source) = &block.from {
+                        pending.schedule(Frame::Tree(Self::Source(source)))?;
                     }
-                    RelationalPlan::SetOp {
-                        left,
-                        right,
-                        subqueries,
-                        ..
-                    } => {
-                        pending.queries(subqueries)?;
-                        pending.schedule(Frame::Tree(Self::Query(right)))?;
-                        pending.schedule(Frame::Tree(Self::Query(left)))?;
-                    }
-                    RelationalPlan::Values { subqueries, .. } => pending.queries(subqueries)?,
                 }
-                if !query.ctes.is_empty() {
-                    pending.schedule(Frame::CTEs(&query.ctes, 0))?;
+                RelationalPlan::SetOp {
+                    left,
+                    right,
+                    subqueries,
+                    ..
+                } => {
+                    pending.queries(subqueries)?;
+                    pending.schedule(Frame::Tree(Self::Query(right)))?;
+                    pending.schedule(Frame::Tree(Self::Query(left)))?;
                 }
-            }
+                RelationalPlan::Values { subqueries, .. } => pending.queries(subqueries)?,
+            },
             Self::Command(command) => match command.command_inputs() {
                 CommandInputs::Plan(plan) => pending.schedule(Frame::Tree(plan.into()))?,
                 CommandInputs::Arguments(arguments) => {
@@ -285,9 +316,6 @@ impl<'a> SourceTree<'a> {
                     pending.queries(queries)?;
                     if let Some(query) = first {
                         pending.schedule(Frame::Tree(Self::Query(query)))?;
-                    }
-                    if !command.ctes().is_empty() {
-                        pending.schedule(Frame::CTEs(command.ctes(), 0))?;
                     }
                 }
                 CommandInputs::None => {}
@@ -307,48 +335,6 @@ impl<'a> SourceTree<'a> {
 
 impl UnifiedPlan {
     pub fn visit_sources_mut(&mut self, visit: &mut dyn FnMut(&mut SourcePlan)) {
-        match self {
-            Self::Query(query) => query.visit_sources_mut(visit),
-            Self::Command(command) => visit_command_mut(command, visit),
-        }
-    }
-}
-
-pub(super) fn visit_command_mut(command: &mut CommandPlan, visit: &mut dyn FnMut(&mut SourcePlan)) {
-    match command {
-        CommandPlan::CreateView { query, .. }
-        | CommandPlan::CreateTableAs { query, .. }
-        | CommandPlan::CreateMaterializedView { query, .. }
-        | CommandPlan::DeclareCursor { query, .. } => {
-            query.visit_sources_mut(visit);
-            return;
-        }
-        CommandPlan::Explain { body, .. } | CommandPlan::Prepare { body, .. } => {
-            body.visit_sources_mut(visit);
-            return;
-        }
-        CommandPlan::Execute { params, .. } | CommandPlan::Call { args: params, .. } => {
-            for input in params {
-                for query in &mut input.subqueries {
-                    query.visit_sources_mut(visit);
-                }
-            }
-            return;
-        }
-        _ => {}
-    }
-    if let Some(ctes) = command.ctes_mut() {
-        for cte in ctes {
-            match &mut cte.body {
-                CTEPlanBody::Query(query) => query.visit_sources_mut(visit),
-                CTEPlanBody::Command(command) => visit_command_mut(command, visit),
-            }
-        }
-    }
-    for query in command.query_inputs_mut() {
-        query.visit_sources_mut(visit);
-    }
-    if let Some(source) = command.source_input_mut() {
-        super::rewrite::visit_source(source, visit);
+        super::query_visit::PlanMut::Executable(self).sources(visit);
     }
 }

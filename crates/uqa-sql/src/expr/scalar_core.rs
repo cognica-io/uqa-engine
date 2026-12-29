@@ -22,35 +22,6 @@ pub(super) use numeric::exact;
 mod text;
 pub(super) use text::{concatenate_text, standard};
 
-/// Whether a built-in call by this name reads its input collation without a registered catalog signature that would bind it. Analysis keeps such a call bound by name, so its selection reaches execution; the case-mapping functions and pattern operators already keep their selected bindings.
-pub(crate) fn binds_input_collation_by_name(name: &str) -> bool {
-    if matches!(
-        crate::catalog::builtin_routines::StandardFunction::parsed(
-            name.strip_prefix("pg_catalog.").unwrap_or(name)
-        ),
-        Some(crate::ast::FunctionCallSyntax::Position)
-    ) {
-        return true;
-    }
-    matches!(
-        name.strip_prefix("pg_catalog.").unwrap_or(name),
-        "starts_with"
-            | "replace"
-            | "strpos"
-            | "split_part"
-            | "string_to_array"
-            | "regexp_count"
-            | "regexp_instr"
-            | "regexp_like"
-            | "regexp_match"
-            | "regexp_matches"
-            | "regexp_replace"
-            | "regexp_split_to_array"
-            | "regexp_split_to_table"
-            | "regexp_substr"
-    )
-}
-
 /// Built-ins whose results or diagnostics depend on the call's input collation (`PostgreSQL`'s `inputcollid`). `collation` is zero when analysis found the input collation indeterminate.
 pub(super) fn eval_collated_functions_with_control<'a>(
     name: &str,

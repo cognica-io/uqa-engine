@@ -105,3 +105,73 @@ fn cte_rewrite_counts_automatic_views_only_after_base_rules() {
         assert_eq!(result.as_ref().err().and_then(SQLError::sqlstate), expected);
     }
 }
+
+fn validate_statement(catalog: &Catalog, sql: &str) -> Result<(), SQLError> {
+    use crate::{
+        plan::UnifiedPlan,
+        semantics::cte_validation::{validate_plan, CTEValidationContext},
+    };
+    let plan = UnifiedPlan::lower(crate::compile(sql)?.remove(0));
+    validate_plan(&CTEValidationContext { catalog }, &plan)
+}
+
+#[test]
+fn modifying_declarations_belong_to_their_statement_owner() {
+    let catalog = Catalog::default();
+    let query = "WITH changed AS (DELETE FROM items RETURNING id) SELECT id FROM changed";
+    for owner in ["", "EXPLAIN ", "PREPARE sel AS ", "CREATE TABLE output AS "] {
+        validate_statement(&catalog, &format!("{owner}{query}")).unwrap();
+    }
+    validate_statement(&catalog, "WITH changed AS (DELETE FROM items RETURNING id) SELECT (WITH nested AS (SELECT id FROM changed) SELECT id FROM nested)").unwrap();
+    for (owner, expected) in [
+        (
+            "CREATE VIEW snapshot AS ",
+            "views must not contain data-modifying statements in WITH",
+        ),
+        (
+            "CREATE MATERIALIZED VIEW snapshot AS ",
+            "materialized views must not use data-modifying statements in WITH",
+        ),
+        (
+            "DECLARE c CURSOR FOR ",
+            "DECLARE CURSOR must not contain data-modifying statements in WITH",
+        ),
+    ] {
+        let error = validate_statement(&catalog, &format!("{owner}{query}")).unwrap_err();
+        assert!(
+            matches!(&error, SQLError::Unsupported(message) if message == expected),
+            "{owner}: {error}"
+        );
+    }
+}
+
+#[test]
+fn nested_writes_are_rejected_before_the_enclosing_rule_lookup() {
+    let mut catalog = Catalog::default();
+    catalog.add("CREATE RULE log AS ON DELETE TO items DO ALSO INSERT INTO more VALUES (OLD.id)");
+    let outer = "WITH removed AS (DELETE FROM items RETURNING id) SELECT id FROM removed";
+    let error = validate_statement(&catalog, outer).unwrap_err();
+    assert!(
+        matches!(&error, SQLError::Unsupported(message) if message ==
+            "DO ALSO rules are not supported for data-modifying statements in WITH"),
+        "{error}"
+    );
+
+    let nested = "WITH clause containing a data-modifying statement must be at the top level";
+    for sql in [
+        "SELECT (WITH changed AS (DELETE FROM items RETURNING id) SELECT id FROM changed)",
+        "SELECT * FROM items JOIN (WITH changed AS (DELETE FROM items RETURNING id) SELECT id FROM changed) AS side USING (id)",
+        "SELECT 1 UNION ALL (WITH changed AS (DELETE FROM items RETURNING id) SELECT id FROM changed)",
+        "WITH wrapper AS (WITH changed AS (DELETE FROM items RETURNING id) SELECT id FROM changed) SELECT id FROM wrapper",
+        "WITH removed AS (DELETE FROM items WHERE id = (WITH other AS (DELETE FROM more RETURNING id) SELECT id FROM other) RETURNING id) SELECT id FROM removed",
+    ] {
+        let error = validate_statement(&catalog, sql).unwrap_err();
+        assert!(
+            matches!(&error, SQLError::Unsupported(message) if message == nested),
+            "{sql}: {error}"
+        );
+    }
+    let recursive = "WITH RECURSIVE removed AS (DELETE FROM items WHERE id IN (SELECT id FROM removed) RETURNING id) SELECT id FROM removed";
+    let error = validate_statement(&catalog, recursive).unwrap_err();
+    assert_eq!(error.sqlstate(), Some("42P19"), "{error}");
+}

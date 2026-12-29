@@ -30,8 +30,8 @@ pub use references::{
     visit_stored_plan_relation_references_with_work, visit_stored_runtime_calls,
     visit_stored_runtime_calls_from, RelationAuthority, StoredFunctionSite,
 };
-pub(crate) use stored_query::visit_expression_plan_json_runtime_calls;
 pub use stored_query::visit_stored_query_json_runtime_calls;
+pub(crate) use stored_query::{read_stored_query, visit_expression_plan_json_runtime_calls};
 
 pub fn canonical_virtual_relation_reference(reference: &str) -> Option<String> {
     crate::catalog::resolve_virtual_relation(&[], reference)
