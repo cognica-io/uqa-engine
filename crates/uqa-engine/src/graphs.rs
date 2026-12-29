@@ -12,6 +12,19 @@ mod catalog_oids;
 mod sequence_reservations;
 mod snapshots;
 
+/// Direct calls supply source text. SQL cursors retain the parsed query and its write progress.
+pub(crate) enum CypherRequest<'a> {
+    Text {
+        query: &'a str,
+        params: BTreeMap<String, Value>,
+    },
+    Parsed {
+        query: &'a uqa_graph::cypher::CypherQuery,
+        params: &'a BTreeMap<String, Value>,
+        cursor: Option<&'a mut uqa_graph::cypher::WriteCursor>,
+    },
+}
+
 fn graph_store_error(
     error: impl std::error::Error + Send + Sync + 'static,
 ) -> super::StorageBackendError {
@@ -677,10 +690,6 @@ impl Engine {
     /// This wires the full `CREATE` / `MERGE` / `SET` / `DELETE` /
     /// `UNWIND` surface through to the selected storage backend. The named graph is
     /// auto-created on first use.
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "Keep the public owned-parameter API while SQL cursors borrow their parameters across pulls"
-    )]
     pub fn run_cypher(
         &self,
         graph: &str,
@@ -688,27 +697,33 @@ impl Engine {
         params: BTreeMap<String, Value>,
     ) -> Result<(Vec<String>, Vec<uqa_graph::cypher::ResultRow>), uqa_graph::cypher::CypherError>
     {
-        self.run_parsed_cypher(
-            graph,
-            &uqa_graph::cypher::parse_cypher(query)?,
-            &params,
-            None,
-        )
+        self.execute_cypher(graph, CypherRequest::Text { query, params })
     }
 
-    pub(crate) fn run_parsed_cypher(
+    pub(crate) fn execute_cypher(
         &self,
         graph: &str,
-        query: &uqa_graph::cypher::CypherQuery,
-        params: &BTreeMap<String, Value>,
-        cursor: Option<&mut uqa_graph::cypher::WriteCursor>,
+        request: CypherRequest<'_>,
     ) -> Result<(Vec<String>, Vec<uqa_graph::cypher::ResultRow>), uqa_graph::cypher::CypherError>
     {
         use uqa_graph::cypher::{CypherError, CypherExecutor};
         // Even a read query can create its named graph on first use.
         self.with_direct_query_snapshot(
             false,
-            |engine| {
+            move |engine| {
+                // A parse failure must abort the same transaction frame as an execution error.
+                let parsed;
+                let (query, params, cursor) = match request {
+                    CypherRequest::Text { query, ref params } => {
+                        parsed = uqa_graph::cypher::parse_cypher(query)?;
+                        (&parsed, params, None)
+                    }
+                    CypherRequest::Parsed {
+                        query,
+                        params,
+                        cursor,
+                    } => (query, params, cursor),
+                };
                 let existed = engine
                     .has_graph_in_execution(graph)
                     .map_err(CypherError::from)?;
