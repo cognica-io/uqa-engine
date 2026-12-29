@@ -18,12 +18,33 @@ enum Record {
     Version,
 }
 
-impl Record {
+/// Only displacement and version records are scanned by logical ID. The
+/// inverse index follows its displacement through copy, rename and removal.
+#[derive(Clone, Copy)]
+enum AddressKey {
+    Logical(Record),
+    Physical,
+}
+
+use AddressKey::{Logical, Physical};
+
+impl AddressKey {
     const fn direction(self) -> &'static str {
         match self {
-            Self::Displacement => "forward",
-            Self::Version => "version",
+            Logical(Record::Displacement) => "forward",
+            Logical(Record::Version) => "version",
+            Physical => "inverse",
         }
+    }
+
+    fn decode(self, id: u64, encoded: &str) -> StorageBackendResult<u64> {
+        let value = encoded.parse::<u64>().map_err(|_| invalid())?;
+        let valid = match self {
+            Logical(Record::Displacement) => value > id,
+            Logical(Record::Version) => value != 0,
+            Physical => value < id,
+        };
+        valid.then_some(value).ok_or_else(invalid)
     }
 }
 
@@ -48,7 +69,8 @@ impl<'a> GraphAddresses<'a> {
     }
 
     // The byte count separates names containing the key separator.
-    fn prefix(self, direction: &str) -> String {
+    fn prefix(self, key: AddressKey) -> String {
+        let direction = key.direction();
         format!(
             "graph_address_{direction}::{}::{}::{}::",
             self.kind.as_str(),
@@ -56,40 +78,40 @@ impl<'a> GraphAddresses<'a> {
             self.graph
         )
     }
-    fn key(self, direction: &str, id: u64) -> String {
-        format!("{}{id:016x}", self.prefix(direction))
+    fn key(self, key: AddressKey, id: u64) -> String {
+        format!("{}{id:016x}", self.prefix(key))
     }
-    fn lookup(self, direction: &str, id: u64) -> StorageBackendResult<Option<u64>> {
+    fn lookup(self, key: AddressKey, id: u64) -> StorageBackendResult<Option<u64>> {
         self.catalog
-            .get_metadata(&self.key(direction, id))?
-            .map(|value| value.parse().map_err(|_| invalid()))
+            .get_metadata(&self.key(key, id))?
+            .map(|value| key.decode(id, &value))
             .transpose()
     }
     pub fn logical(self, physical: u64) -> StorageBackendResult<u64> {
-        Ok(self.lookup("inverse", physical)?.unwrap_or(physical))
+        Ok(self.lookup(Physical, physical)?.unwrap_or(physical))
     }
     pub fn physical(self, logical: u64) -> StorageBackendResult<Option<u64>> {
-        self.lookup(Record::Displacement.direction(), logical)
+        self.lookup(Logical(Record::Displacement), logical)
     }
     pub fn insert(self, logical: u64, physical: u64) -> StorageBackendResult<()> {
         if logical == physical {
             return Ok(());
         }
         if physical < logical
-            || self.lookup("inverse", physical)?.is_some()
+            || self.lookup(Physical, physical)?.is_some()
             || self.physical(logical)?.is_some()
         {
             return Err(invalid());
         }
         self.catalog.set_metadata(
-            &self.key(Record::Displacement.direction(), logical),
+            &self.key(Logical(Record::Displacement), logical),
             &physical.to_string(),
         )?;
         self.catalog
-            .set_metadata(&self.key("inverse", physical), &logical.to_string())
+            .set_metadata(&self.key(Physical, physical), &logical.to_string())
     }
     pub fn version(self, logical: u64) -> StorageBackendResult<Option<u64>> {
-        self.lookup(Record::Version.direction(), logical)
+        self.lookup(Logical(Record::Version), logical)
     }
 
     pub fn set_version(
@@ -97,7 +119,7 @@ impl<'a> GraphAddresses<'a> {
         logical: u64,
         version: Option<std::num::NonZeroU64>,
     ) -> StorageBackendResult<()> {
-        let key = self.key(Record::Version.direction(), logical);
+        let key = self.key(Logical(Record::Version), logical);
         if let Some(version) = version {
             self.catalog.set_metadata(&key, &version.to_string())
         } else {
@@ -112,20 +134,14 @@ impl<'a> GraphAddresses<'a> {
     }
 
     fn visit(self, record: Record, mut f: impl FnMut(u64, u64)) -> StorageBackendResult<()> {
-        let prefix = self.prefix(record.direction());
+        let address = Logical(record);
+        let prefix = self.prefix(address);
         self.catalog
             .visit_metadata_with_prefix(&prefix, &mut |key, value| {
                 let logical =
                     u64::from_str_radix(key.strip_prefix(&prefix).ok_or_else(invalid)?, 16)
                         .map_err(|_| invalid())?;
-                let physical = value.parse().map_err(|_| invalid())?;
-                if match record {
-                    Record::Displacement => physical <= logical,
-                    Record::Version => physical == 0,
-                } {
-                    return Err(invalid());
-                }
-                f(logical, physical);
+                f(logical, address.decode(logical, value)?);
                 Ok(())
             })
     }
@@ -176,7 +192,7 @@ impl<'a> GraphAddresses<'a> {
                             destination.insert(logical, value)?;
                         }
                         if remove {
-                            self.catalog.delete_metadata(&self.key("inverse", value))?;
+                            self.catalog.delete_metadata(&self.key(Physical, value))?;
                         }
                     }
                     Record::Version => {
@@ -187,7 +203,7 @@ impl<'a> GraphAddresses<'a> {
                 }
                 if remove {
                     self.catalog
-                        .delete_metadata(&self.key(record.direction(), logical))?;
+                        .delete_metadata(&self.key(Logical(record), logical))?;
                 }
                 after = Some(logical);
             }
@@ -209,3 +225,6 @@ impl<'a> GraphAddresses<'a> {
         )
     }
 }
+
+#[cfg(test)]
+mod tests;
