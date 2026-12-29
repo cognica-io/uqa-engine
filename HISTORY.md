@@ -16,6 +16,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Rust callers of `uqa-core` should replace `JsonScalarProtocol`, `JsonValueDecoder` and `JSONReadError::InvalidJson` with `JSONScalarProtocol`, `JSONValueDecoder` and `JSONReadError::InvalidJSON`, respectively.
 - Index builds that spill to disk can reuse key blocks during comparisons and keep the sort order in the remaining `work_mem`. This reduces reads from encrypted temporary files while preserving which duplicate key a unique index reports.
 
 ### Fixed
