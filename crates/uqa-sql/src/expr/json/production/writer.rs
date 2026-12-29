@@ -21,20 +21,75 @@ pub(super) struct ObjectOrder<T> {
     _memory: Option<MemoryReservation>,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum Style {
+    Compact,
+    Canonical,
+    Relaxed,
+    AGType { binary: bool },
+}
+
+impl Style {
+    fn number(
+        self,
+        text: &str,
+        output: &mut ProductionString<'_>,
+        control: &ProductionControl<'_>,
+    ) -> Result<()> {
+        match self {
+            Self::Compact => output.push_str(text)?,
+            Self::AGType { binary: false } => {
+                if text.contains(['.', 'e', 'E']) {
+                    let number = text
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|n| n.is_finite())
+                        .ok_or_else(|| out_of_range("double precision"))?;
+                    output.push_str(&uqa_core::agtype::format_float_agtype(number))?;
+                } else {
+                    let number = text.parse::<i64>().map_err(|_| out_of_range("bigint"))?;
+                    output.push_str(&number.to_string())?;
+                }
+            }
+            Self::Canonical | Self::Relaxed | Self::AGType { binary: true } => {
+                if let Some(decimal) = DecimalValue::parse_with_control(text, control)? {
+                    output.push_str(&decimal.to_sql_string_with_control(control)?)?;
+                    if matches!(self, Self::AGType { .. }) {
+                        output.push_str("::numeric")?;
+                    }
+                } else if matches!(self, Self::Relaxed) {
+                    output.push_str(text)?;
+                } else {
+                    return Err(out_of_range("numeric"));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 pub(super) fn format(
     node: &Node,
     jsonb: bool,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<String>> {
     let mut output = ProductionString::new(*control);
-    write(node, jsonb, true, &mut output, control)?;
+    write(
+        node,
+        if jsonb {
+            Style::Canonical
+        } else {
+            Style::Compact
+        },
+        &mut output,
+        control,
+    )?;
     Ok(output.finish()?)
 }
 
 pub(super) fn write(
     node: &Node,
-    jsonb: bool,
-    validate_numeric: bool,
+    style: Style,
     output: &mut ProductionString<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<()> {
@@ -42,41 +97,29 @@ pub(super) fn write(
     match node {
         Node::Null => output.push_str("null")?,
         Node::Bool(value) => output.push_str(if *value { "true" } else { "false" })?,
-        Node::Number(text) => {
-            if jsonb {
-                if let Some(decimal) = DecimalValue::parse_with_control(text, control)? {
-                    output.push_str(&decimal.to_sql_string_with_control(control)?)?;
-                } else if validate_numeric {
-                    return Err(out_of_range("numeric"));
-                } else {
-                    output.push_str(text)?;
-                }
-            } else {
-                output.push_str(text)?;
-            }
-        }
+        Node::Number(text) => style.number(text, output, control)?,
         Node::String(text) => write_string(text, output, control)?,
         Node::Array(values) => {
-            write_array(values.iter(), jsonb, validate_numeric, output, control)?;
+            write_array(values.iter(), style, output, control)?;
         }
-        Node::Object(fields) => write_object(fields, jsonb, validate_numeric, output, control)?,
+        Node::Object(fields) => write_object(fields, style, output, control)?,
     }
     Ok(())
 }
 
 pub(super) fn write_array<'a>(
     values: impl Iterator<Item = &'a Node>,
-    jsonb: bool,
-    validate_numeric: bool,
+    style: Style,
     output: &mut ProductionString<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<()> {
+    let jsonb = !matches!(style, Style::Compact);
     output.push('[')?;
     for (index, value) in values.enumerate() {
         if index != 0 {
             output.push_str(if jsonb { ", " } else { "," })?;
         }
-        write(value, jsonb, validate_numeric, output, control)?;
+        write(value, style, output, control)?;
     }
     output.push(']')?;
     Ok(())
@@ -84,11 +127,11 @@ pub(super) fn write_array<'a>(
 
 fn write_object(
     fields: &[Field],
-    jsonb: bool,
-    validate_numeric: bool,
+    style: Style,
     output: &mut ProductionString<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<()> {
+    let jsonb = !matches!(style, Style::Compact);
     let order = ordered(fields, jsonb, control)?;
     output.push('{')?;
     let mut previous: Option<&str> = None;
@@ -101,7 +144,7 @@ fn write_object(
         }
         write_string(&field.key, output, control)?;
         output.push_str(if jsonb { ": " } else { ":" })?;
-        write(&field.value, jsonb, validate_numeric, output, control)?;
+        write(&field.value, style, output, control)?;
         previous = Some(&field.key);
     }
     output.push('}')?;
@@ -147,7 +190,16 @@ pub(super) fn format_relaxed(
     control: &ProductionControl<'_>,
 ) -> Result<Produced<String>> {
     let mut output = ProductionString::new(*control);
-    write(node, jsonb, false, &mut output, control)?;
+    write(
+        node,
+        if jsonb {
+            Style::Relaxed
+        } else {
+            Style::Compact
+        },
+        &mut output,
+        control,
+    )?;
     Ok(output.finish()?)
 }
 

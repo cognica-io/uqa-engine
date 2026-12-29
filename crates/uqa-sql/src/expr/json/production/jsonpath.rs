@@ -246,7 +246,12 @@ fn scalar(
             },
             Operation::QueryArray => {
                 let mut out = ProductionString::new(*control);
-                writer::write_array(items.iter().copied(), true, true, &mut out, control)?;
+                writer::write_array(
+                    items.iter().copied(),
+                    writer::Style::Canonical,
+                    &mut out,
+                    control,
+                )?;
                 text_value(out.finish()?, Some(true), control)
             }
             Operation::QueryFirst => match items.first() {

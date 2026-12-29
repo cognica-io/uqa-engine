@@ -59,16 +59,79 @@ impl<'a, G: GraphStore> CypherWriter<'a, G> {
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<(Vec<String>, Vec<ResultRow>), CypherError> {
         WriteStatement {
+            defaults: None,
             store: self.store,
             graph: &self.graph,
             params: &self.params,
             patterns: PatternCache::new(control),
         }
-        .execute(query)
+        .execute(query, None)
+    }
+}
+
+type LabelLookup<'a> = dyn Fn(&str, &str) -> Result<Option<u32>, CypherError> + 'a;
+
+struct IDDefaults<'a> {
+    graphs: BTreeMap<u32, String>,
+    lookup: &'a LabelLookup<'a>,
+}
+
+impl CypherWriter<'_, crate::GraphStoreHandle> {
+    /// Execute with the database's label catalog. The ID column default binds the
+    /// sequence to the relation and resolves the graph and label names at execution.
+    pub fn execute_in_catalog(
+        store: &mut crate::GraphStoreHandle,
+        graph: &str,
+        params: &BTreeMap<String, Value>,
+        query: &CypherQuery,
+        control: &uqa_core::memory::ProductionControl<'_>,
+        cursor: Option<&mut WriteCursor>,
+        lookup: impl Fn(&str, &str) -> Result<Option<u32>, CypherError>,
+    ) -> Result<(Vec<String>, Vec<ResultRow>), CypherError> {
+        let labels = super::labels::statement_labels(store, graph, query)?;
+        let graphs = labels
+            .into_iter()
+            .filter_map(|label| {
+                let origin = label.default_graph?;
+                (origin != graph).then_some((label.id, origin))
+            })
+            .collect();
+        WriteStatement {
+            store,
+            graph,
+            params,
+            patterns: PatternCache::new(control),
+            defaults: Some(&IDDefaults {
+                graphs,
+                lookup: &lookup,
+            }),
+        }
+        .execute(query, cursor)
+    }
+}
+
+/// Bindings retained by a SQL scan between requests. Store access and
+/// transaction publication remain inside each execution call.
+#[derive(Default)]
+pub struct WriteCursor {
+    pipeline: Option<WritePipeline>,
+    exhausted: bool,
+}
+
+struct WritePipeline {
+    inputs: Vec<(usize, std::vec::IntoIter<BindingRow>)>,
+    range: std::ops::Range<usize>,
+    position: usize,
+}
+
+impl WriteCursor {
+    pub fn exhausted(&self) -> bool {
+        self.exhausted
     }
 }
 
 struct WriteStatement<'a, G: GraphStore> {
+    defaults: Option<&'a IDDefaults<'a>>,
     store: &'a mut G,
     graph: &'a str,
     params: &'a BTreeMap<String, Value>,
@@ -83,11 +146,88 @@ impl<G: GraphStore> WriteStatement<'_, G> {
     fn execute(
         &mut self,
         query: &CypherQuery,
+        cursor: Option<&mut WriteCursor>,
     ) -> Result<(Vec<String>, Vec<ResultRow>), CypherError> {
-        let mut bindings: Vec<BindingRow> = vec![BTreeMap::new()];
-        let mut columns: Vec<String> = Vec::new();
-        let mut rows: Vec<ResultRow> = Vec::new();
-        for clause in &query.clauses {
+        let mut owned = WriteCursor::default();
+        let drain = cursor.is_none();
+        let cursor = cursor.unwrap_or(&mut owned);
+        if cursor.exhausted {
+            return Ok((Vec::new(), Vec::new()));
+        }
+        let Some((CypherClause::Return(output), clauses)) = query.clauses.split_last() else {
+            cursor.exhausted = true;
+            self.apply(&query.clauses, vec![BindingRow::new()])?;
+            return Ok((Vec::new(), Vec::new()));
+        };
+        if output.requires_all_bindings() {
+            cursor.exhausted = true;
+            let bindings = self.apply(clauses, vec![BindingRow::new()])?;
+            return self.reader().exec_return_like(
+                &output.items,
+                output.distinct,
+                output.order_by.as_deref(),
+                output.skip.as_ref(),
+                output.limit.as_ref(),
+                &bindings,
+            );
+        }
+        if cursor.pipeline.is_none() {
+            let range = self
+                .reader()
+                .projection_bounds(output.skip.as_ref(), output.limit.as_ref())?;
+            let mut inputs = Vec::new();
+            if !range.is_empty() {
+                // DELETE must see the complete edge set before checking any
+                // incident vertex. Only its successors can stream one row at a time.
+                let split = clauses
+                    .iter()
+                    .rposition(|c| matches!(c, CypherClause::With(_) | CypherClause::Delete(_)))
+                    .map_or(0, |i| i + 1);
+                let bindings = self.apply(&clauses[..split], vec![BindingRow::new()])?;
+                inputs.push((split, bindings.into_iter()));
+            }
+            cursor.pipeline = Some(WritePipeline {
+                inputs,
+                range,
+                position: 0,
+            });
+        }
+        let pipeline = cursor.pipeline.as_mut().expect("initialized pipeline");
+        let mut projected = Vec::new();
+        while pipeline.position < pipeline.range.end {
+            let Some((index, iter)) = pipeline.inputs.last_mut() else {
+                break;
+            };
+            let Some(row) = iter.next() else {
+                pipeline.inputs.pop();
+                continue;
+            };
+            let index = *index;
+            if let Some(clause) = clauses.get(index) {
+                let rows = self.apply(std::slice::from_ref(clause), vec![row])?;
+                pipeline.inputs.push((index + 1, rows.into_iter()));
+                continue;
+            }
+            pipeline.position += 1;
+            if pipeline.position > pipeline.range.start {
+                projected.push(row);
+                if !drain {
+                    break;
+                }
+            }
+        }
+        cursor.exhausted = pipeline.position >= pipeline.range.end
+            || pipeline.inputs.iter().all(|(_, i)| i.len() == 0);
+        self.reader()
+            .exec_return_like(&output.items, false, None, None, None, &projected)
+    }
+
+    fn apply(
+        &mut self,
+        clauses: &[CypherClause],
+        mut bindings: Vec<BindingRow>,
+    ) -> Result<Vec<BindingRow>, CypherError> {
+        for clause in clauses {
             match clause {
                 CypherClause::Match(m) => {
                     bindings = self.reader().exec_match(m, &bindings)?;
@@ -128,21 +268,12 @@ impl<G: GraphStore> WriteStatement<'_, G> {
                     }
                     bindings = next;
                 }
-                CypherClause::Return(r) => {
-                    let (cols, ret_rows) = self.reader().exec_return_like(
-                        &r.items,
-                        r.distinct,
-                        r.order_by.as_deref(),
-                        r.skip.as_ref(),
-                        r.limit.as_ref(),
-                        &bindings,
-                    )?;
-                    columns = cols;
-                    rows = ret_rows;
+                CypherClause::Return(_) => {
+                    return Err(CypherError::Unsupported("RETURN must end the query".into()))
                 }
             }
         }
-        Ok((columns, rows))
+        Ok(bindings)
     }
 
     // -----------------------------------------------------------------
@@ -225,6 +356,32 @@ impl<G: GraphStore> WriteStatement<'_, G> {
         Ok(id)
     }
 
+    fn allocate(&mut self, label: &str, kind: crate::LabelKind) -> Result<u64, CypherError> {
+        let defaults = self.defaults;
+        self.store
+            .allocate_label_entry(label, self.graph, kind, |id| {
+                let Some(defaults) = defaults else {
+                    return Ok(id);
+                };
+                let Some(graph) = defaults.graphs.get(&crate::graphid_label_id(id)) else {
+                    return Ok(id);
+                };
+                let name = if label.is_empty() {
+                    kind.default_label_name()
+                } else {
+                    label
+                };
+                let Some(prefix) = (defaults.lookup)(graph, name)? else {
+                    return Err(CypherError::Diagnostic(super::CypherDiagnostic {
+                        sqlstate: "22023",
+                        message: format!("label_id must be 1 .. {}", crate::MAX_GRAPHID_LABEL_ID),
+                        detail: None,
+                        hint: None,
+                    }));
+                };
+                Ok(crate::make_graphid(prefix, crate::graphid_sequence(id))?)
+            })
+    }
     fn create_vertex(
         &mut self,
         pat: &NodePattern,
@@ -238,11 +395,7 @@ impl<G: GraphStore> WriteStatement<'_, G> {
                 props.insert(k.clone(), reader.eval(expr, row)?);
             }
         }
-        // AGE graphid allocation: (label_id << 48) | per-label sequence.
-        let vid = self
-            .store
-            .allocate_vertex_id(&label, self.graph)
-            .map_err(CypherError::from)?;
+        let vid = self.allocate(&label, crate::LabelKind::Vertex)?;
         let vertex = Vertex {
             vertex_id: vid,
             label,
@@ -270,11 +423,7 @@ impl<G: GraphStore> WriteStatement<'_, G> {
                 props.insert(k.clone(), reader.eval(expr, row)?);
             }
         }
-        // AGE graphid allocation: (label_id << 48) | per-label sequence.
-        let eid = self
-            .store
-            .allocate_edge_id(&label, self.graph)
-            .map_err(CypherError::from)?;
+        let eid = self.allocate(&label, crate::LabelKind::Edge)?;
         let edge = Edge {
             edge_id: eid,
             source_id: src_id,

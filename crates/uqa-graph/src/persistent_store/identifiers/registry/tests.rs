@@ -143,3 +143,48 @@ fn registry_label_watermark_overflow_precedes_all_sequence_reads() {
     );
     assert_eq!(registry.next_label_id, 3);
 }
+
+#[test]
+fn restoring_reused_labels_reads_the_relation_that_owns_the_entry_sequence() {
+    use uqa_storage::catalog::graph_identifiers::export_registry;
+    let namespace = GraphIdentifierNamespace::new(None, [3; 16]);
+    let mut registry = GraphLabelRegistry {
+        allocation_id: [7; 16],
+        ..Default::default()
+    };
+    let label = registry
+        .register_label("old", LabelKind::Vertex)
+        .unwrap()
+        .unwrap();
+    let first = namespace.sequence_key(registry.allocation_id, label);
+    registry.remove_label("old");
+    registry.next_label_id = u64::from(crate::MAX_GRAPHID_LABEL_ID) + 1;
+    let position = u64::from(crate::MAX_GRAPHID_LABEL_ID) + u64::from(label);
+    assert_eq!(
+        registry.register_label("new", LabelKind::Vertex).unwrap(),
+        Some(label)
+    );
+    let second = namespace.entry_key(registry.allocation_id, label, Some(position));
+    assert_eq!(second.as_ref()[first.len()..], position.to_be_bytes());
+    for current in [None, Some(1)] {
+        let mut source = Source::default();
+        source.values.insert(first.to_vec(), 8);
+        if let Some(value) = current {
+            source.values.insert(second.as_ref().to_vec(), value);
+        }
+        let scope = GraphIdentifierScope::catalog(&source, [3; 16]);
+        let mut restored = registry.clone();
+        scope.restore_registry("graph", &mut restored).unwrap();
+        assert_eq!(restored.sequences.get(&label).copied(), current);
+        let json = serde_json::to_string(&registry).unwrap();
+        let image = export_registry(&json, "graph", namespace, |k| {
+            source.identifier_watermark(k)
+        })
+        .unwrap();
+        assert_eq!(
+            serde_json::from_str::<GraphLabelRegistry>(&image).unwrap(),
+            restored
+        );
+        assert!(!source.reads.lock().unwrap().iter().any(|key| key == &first));
+    }
+}

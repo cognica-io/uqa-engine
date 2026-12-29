@@ -21,6 +21,7 @@ struct Changes {
     edges: BTreeSet<u64>,
     graphs: BTreeSet<String>,
     registries: BTreeSet<String>,
+    addresses: BTreeSet<String>,
 }
 impl Changes {
     fn ids(&self, kind: GraphEntityKind) -> &BTreeSet<u64> {
@@ -56,6 +57,17 @@ impl OverlayGraphStorage {
         }
     }
 
+    fn registry_source(&self, graph: &str) -> &dyn GraphStorage {
+        let state = self.state.lock();
+        if state.write_depth > 0
+            || state.changes.registries.contains(graph)
+            || state.changes.graphs.contains(graph)
+        {
+            self.write.storage.as_ref()
+        } else {
+            self.read.storage.as_ref()
+        }
+    }
     fn changed(&self, kind: GraphEntityKind, id: u64) -> bool {
         self.state.lock().changes.ids(kind).contains(&id)
     }
@@ -135,23 +147,6 @@ impl OverlayGraphStorage {
             after = visible.last().copied();
         }
     }
-    fn matches(&self, filter: GraphEntityFilter<'_>, id: u64) -> GraphStoreResult<bool> {
-        if let Some(graph) = filter.graph {
-            if !self.has_membership(filter.kind, id, graph)? {
-                return Ok(false);
-            }
-        }
-        Ok(match filter.kind {
-            GraphEntityKind::Vertex => self
-                .vertex(id)?
-                .is_some_and(|row| filter.label.is_none_or(|label| row.label == label)),
-            GraphEntityKind::Edge => self.edge(id)?.is_some_and(|row| {
-                filter.label.is_none_or(|label| row.label == label)
-                    && filter.source.is_none_or(|source| row.source_id == source)
-                    && filter.target.is_none_or(|target| row.target_id == target)
-            }),
-        })
-    }
 }
 
 struct OverlayCheckpoint {
@@ -223,7 +218,8 @@ impl GraphStorage for OverlayGraphStorage {
         (state.changes.vertices.is_empty()
             && state.changes.edges.is_empty()
             && state.changes.graphs.is_empty()
-            && state.changes.registries.is_empty())
+            && state.changes.registries.is_empty()
+            && state.changes.addresses.is_empty())
         .then(|| self.read.clone())
     }
     fn fork_overlay(&self) -> Option<Arc<dyn GraphStorage>> {
@@ -292,16 +288,26 @@ impl GraphStorage for OverlayGraphStorage {
         Ok(())
     }
     fn registry(&self, graph: &str) -> GraphStoreResult<GraphLabelRegistry> {
-        let state = self.state.lock();
-        let live = state.write_depth > 0
-            || state.changes.registries.contains(graph)
-            || state.changes.graphs.contains(graph);
-        drop(state);
-        if live {
-            self.write.storage.registry(graph)
+        self.registry_source(graph).registry(graph)
+    }
+    fn address_catalog(&self, graph: &str) -> Option<&dyn uqa_storage::CatalogFacade> {
+        if self.state.lock().changes.addresses.contains(graph) {
+            self.write.storage.address_catalog(graph)
         } else {
-            self.read.storage.registry(graph)
+            self.registry_source(graph).address_catalog(graph)
         }
+    }
+    fn update_addresses(
+        &self,
+        graph: &str,
+        kind: GraphEntityKind,
+        update: &mut dyn FnMut(
+            uqa_storage::catalog::graph_addresses::GraphAddresses<'_>,
+        ) -> uqa_storage::StorageBackendResult<()>,
+    ) -> GraphStoreResult<()> {
+        self.write.storage.update_addresses(graph, kind, update)?;
+        self.state.lock().changes.addresses.insert(graph.to_owned());
+        Ok(())
     }
     fn save_registry(&self, graph: &str, registry: &GraphLabelRegistry) -> GraphStoreResult<()> {
         let current = self.write.storage.registry(graph)?;

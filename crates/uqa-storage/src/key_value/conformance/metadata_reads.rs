@@ -36,6 +36,7 @@ pub fn verify_catalog_metadata_visits(store: &Arc<dyn KeyValueStore>) -> Storage
             &rows,
             "fixed-width seek preserves the same metadata boundary",
         )?;
+        verify_pages(&catalog, prefix, &rows)?;
         Ok::<_, crate::StorageBackendError>(rows)
     };
     let original = read()?;
@@ -81,5 +82,47 @@ pub fn verify_catalog_metadata_visits(store: &Arc<dyn KeyValueStore>) -> Storage
         &2,
         "failed visitor leaves source records intact",
     )?;
+    Ok(())
+}
+
+fn verify_pages(
+    catalog: &KeyValueCatalog,
+    prefix: &str,
+    rows: &BTreeMap<String, String>,
+) -> StorageBackendResult<()> {
+    // Cursor byte order is independent of the encoded length of the cursor.
+    let between = format!("{prefix}aa");
+    let earlier = "0".repeat(prefix.len() + 2);
+    for first in [
+        None,
+        Some(earlier.as_str()),
+        Some(between.as_str()),
+        Some("z"),
+    ] {
+        let mut after = first;
+        let expected = rows
+            .iter()
+            .filter(|(key, _)| first.is_none_or(|cursor| key.as_str() > cursor));
+        for next in expected.map(Some).chain([None]) {
+            let mut page = Vec::new();
+            catalog.visit_metadata_page(
+                prefix,
+                prefix.len() + 1,
+                after,
+                1,
+                &mut |key, value| {
+                    page.push((key.to_owned(), value.to_owned()));
+                    Ok(())
+                },
+            )?;
+            expect(page.len() <= 1, "metadata visitor exceeded the page limit")?;
+            expect_eq(
+                &page.first().map(|(key, value)| (key, value)),
+                &next,
+                "metadata page must return exactly the next visible record",
+            )?;
+            after = next.map(|(key, _)| key.as_str());
+        }
+    }
     Ok(())
 }

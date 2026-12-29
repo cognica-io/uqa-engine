@@ -122,10 +122,15 @@ pub fn routine_name_parts(
 ) -> Result<Option<Vec<String>>, SQLError> {
     let catalog = regtype_output_catalog(context)?;
     let visibility = OutputVisibility::from_context(context)?;
-    Ok(catalog
-        .procs
-        .get(&oid)
-        .and_then(|entry| entry_name_parts(&visibility, &catalog, entry)))
+    Ok(selected_name_parts(&visibility, &catalog, oid))
+}
+
+pub(super) fn selected_name_parts(
+    visibility: &OutputVisibility,
+    catalog: &RegtypeOutputCatalog,
+    oid: i64,
+) -> Option<Vec<String>> {
+    entry_name_parts(visibility, catalog, catalog.procs.get(&oid)?)
 }
 
 pub(super) fn signature_name_parts(

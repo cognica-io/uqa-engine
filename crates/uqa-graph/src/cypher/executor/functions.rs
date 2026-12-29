@@ -7,10 +7,9 @@
 //! Cypher scalar-function evaluation.
 
 use super::{
-    agtype, domain_float_fn, exact_i64_to_f64, float_fn, is_aggregate_name,
-    nonnegative_i64_to_usize, string_fn, trunc_f64_to_i64, unsupported_argument, usize_to_i64,
-    validated_path_elements, BindingRow, CypherError, FunctionCall, GraphStore, StatementReader,
-    Value,
+    agtype, domain_float_fn, exact_i64_to_f64, float_fn, nonnegative_i64_to_usize, string_fn,
+    trunc_f64_to_i64, unsupported_argument, usize_to_i64, validated_path_elements, BindingRow,
+    CypherError, FunctionCall, GraphStore, StatementReader, Value,
 };
 
 impl<G: GraphStore> StatementReader<'_, G> {
@@ -24,15 +23,16 @@ impl<G: GraphStore> StatementReader<'_, G> {
         row: &BindingRow,
     ) -> Result<Value, CypherError> {
         // Aggregates are handled in the RETURN/WITH path.
-        if is_aggregate_name(&fc.name) {
+        use crate::cypher::CypherFunction as F;
+        if fc.operation.is_aggregate() {
             return Err(CypherError::Unsupported(format!(
                 "aggregate {} outside of RETURN/WITH",
                 fc.name
             )));
         }
-        let name = fc.name.to_lowercase();
+
         // `exists(n.prop)` needs the unevaluated property expression.
-        if name == "exists" {
+        if fc.operation == F::Exists {
             let value = match fc.args.first() {
                 Some(arg) => self.eval(arg, row)?,
                 None => Value::Null,
@@ -45,14 +45,30 @@ impl<G: GraphStore> StatementReader<'_, G> {
             .map(|a| self.eval(a, row))
             .collect::<Result<_, _>>()?;
         let arg = args.first();
-        match name.as_str() {
-            "id" => match arg {
+        match fc.operation {
+            F::StartID | F::EndID => match arg {
+                None | Some(Value::Null) => Ok(Value::Null),
+                Some(value) => {
+                    let endpoint = if fc.operation == F::StartID {
+                        agtype::edge_start_id(value)
+                    } else {
+                        agtype::edge_end_id(value)
+                    };
+                    endpoint.map(Value::Int).ok_or_else(|| {
+                        CypherError::TypeError(format!(
+                            "{}() argument must be an edge or null",
+                            fc.name
+                        ))
+                    })
+                }
+            },
+            F::ID => match arg {
                 Some(Value::Null) | None => Ok(Value::Null),
                 Some(v) => agtype::entity_id(v).map(Value::Int).ok_or_else(|| {
-                    CypherError::TypeError("id() argument must be a vertex, edge or null".into())
+                    CypherError::TypeError("id() argument must be a vertex, an edge or null".into())
                 }),
             },
-            "label" => match arg {
+            F::Label => match arg {
                 Some(Value::Null) | None => Ok(Value::Null),
                 Some(v) => agtype::entity_label(v)
                     .map(|label| Value::Str(label.to_string()))
@@ -62,7 +78,7 @@ impl<G: GraphStore> StatementReader<'_, G> {
                         )
                     }),
             },
-            "labels" => match arg {
+            F::Labels => match arg {
                 Some(Value::Null) | None => Ok(Value::Null),
                 Some(v) if agtype::entity_kind(v) == Some(agtype::EntityKind::Vertex) => {
                     Ok(Value::List(vec![Value::Str(
@@ -73,7 +89,7 @@ impl<G: GraphStore> StatementReader<'_, G> {
                     "labels() argument must be a vertex".into(),
                 )),
             },
-            "type" => match arg {
+            F::Type => match arg {
                 Some(Value::Null) | None => Ok(Value::Null),
                 Some(v) if agtype::entity_kind(v) == Some(agtype::EntityKind::Edge) => Ok(
                     Value::Str(agtype::entity_label(v).unwrap_or_default().to_string()),
@@ -82,7 +98,7 @@ impl<G: GraphStore> StatementReader<'_, G> {
                     "type() argument must be an edge or null".into(),
                 )),
             },
-            "keys" => match arg {
+            F::Keys => match arg {
                 Some(Value::Null) | None => Ok(Value::Null),
                 Some(v) => {
                     let map = agtype::entity_properties(v).cloned().or_else(|| match v {
@@ -103,7 +119,7 @@ impl<G: GraphStore> StatementReader<'_, G> {
                     }
                 }
             },
-            "properties" => match arg {
+            F::Properties => match arg {
                 Some(Value::Null) | None => Ok(Value::Null),
                 Some(v) => match agtype::entity_properties(v) {
                     Some(props) => Ok(Value::Map(props.clone())),
@@ -115,10 +131,10 @@ impl<G: GraphStore> StatementReader<'_, G> {
                     },
                 },
             },
-            "startnode" | "endnode" => match arg {
+            F::StartNode | F::EndNode => match arg {
                 Some(Value::Null) | None => Ok(Value::Null),
                 Some(v) if agtype::entity_kind(v) == Some(agtype::EntityKind::Edge) => {
-                    let id = if name == "startnode" {
+                    let id = if fc.operation == F::StartNode {
                         agtype::edge_start_id(v)
                     } else {
                         agtype::edge_end_id(v)
@@ -135,14 +151,14 @@ impl<G: GraphStore> StatementReader<'_, G> {
                 }
                 Some(_) => Err(CypherError::TypeError(format!(
                     "{}() argument must be an edge or null",
-                    if name == "startnode" {
+                    if fc.operation == F::StartNode {
                         "startNode"
                     } else {
                         "endNode"
                     }
                 ))),
             },
-            "length" => match arg {
+            F::Length => match arg {
                 Some(Value::Null) | None => Ok(Value::Null),
                 Some(v) if agtype::entity_kind(v) == Some(agtype::EntityKind::Path) => {
                     let elements = validated_path_elements(v)?;
@@ -158,14 +174,14 @@ impl<G: GraphStore> StatementReader<'_, G> {
                     "length() argument must resolve to a path or null".into(),
                 )),
             },
-            "size" => match arg {
+            F::Size => match arg {
                 Some(Value::Null) | None => Ok(Value::Null),
                 Some(Value::List(items)) => Ok(Value::Int(usize_to_i64(items.len(), "list size")?)),
                 // AGE's size() counts string BYTES, not characters.
                 Some(Value::Str(s)) => Ok(Value::Int(usize_to_i64(s.len(), "string byte size")?)),
                 Some(_) => Err(CypherError::TypeError("size() unsupported argument".into())),
             },
-            "coalesce" => {
+            F::Coalesce => {
                 for v in &args {
                     if *v != Value::Null {
                         return Ok(v.clone());
@@ -173,21 +189,21 @@ impl<G: GraphStore> StatementReader<'_, G> {
                 }
                 Ok(Value::Null)
             }
-            "head" => match arg {
+            F::Head => match arg {
                 Some(Value::Null) | None => Ok(Value::Null),
                 Some(Value::List(items)) => Ok(items.first().cloned().unwrap_or(Value::Null)),
                 Some(_) => Err(CypherError::TypeError(
                     "head() argument must resolve to a list or null".into(),
                 )),
             },
-            "last" => match arg {
+            F::Last => match arg {
                 Some(Value::Null) | None => Ok(Value::Null),
                 Some(Value::List(items)) => Ok(items.last().cloned().unwrap_or(Value::Null)),
                 Some(_) => Err(CypherError::TypeError(
                     "last() argument must resolve to a list or null".into(),
                 )),
             },
-            "tail" => match arg {
+            F::Tail => match arg {
                 Some(Value::Null) | None => Ok(Value::Null),
                 Some(Value::List(items)) => {
                     Ok(Value::List(items.iter().skip(1).cloned().collect()))
@@ -196,20 +212,21 @@ impl<G: GraphStore> StatementReader<'_, G> {
                     "tail() argument must resolve to a list or null".into(),
                 )),
             },
-            "reverse" => match arg {
+            F::Reverse => match arg {
                 Some(Value::Null) | None => Ok(Value::Null),
                 Some(Value::Str(s)) => Ok(Value::Str(s.chars().rev().collect())),
                 Some(Value::List(items)) => Ok(Value::List(items.iter().rev().cloned().collect())),
                 Some(v) => Err(unsupported_argument("reverse", v)),
             },
-            "toupper" => string_fn(arg, "toUpper", str::to_uppercase),
-            "tolower" => string_fn(arg, "toLower", str::to_lowercase),
-            "trim" => string_fn(arg, "trim", |s| s.trim().to_string()),
-            "ltrim" => string_fn(arg, "lTrim", |s| s.trim_start().to_string()),
-            "rtrim" => string_fn(arg, "rTrim", |s| s.trim_end().to_string()),
-            "left" | "right" => {
+            F::ToUpper => string_fn(arg, "toUpper", str::to_uppercase),
+            F::ToLower => string_fn(arg, "toLower", str::to_lowercase),
+            F::Trim => string_fn(arg, "trim", |s| s.trim().to_string()),
+            F::LTrim => string_fn(arg, "lTrim", |s| s.trim_start().to_string()),
+            F::RTrim => string_fn(arg, "rTrim", |s| s.trim_end().to_string()),
+            F::Left | F::Right => {
+                let name = fc.name.as_str();
                 let (Some(first), second) = (args.first(), args.get(1)) else {
-                    return Err(unsupported_argument(&name, &Value::Null));
+                    return Err(unsupported_argument(name, &Value::Null));
                 };
                 match (first, second) {
                     (Value::Null, _) => Ok(Value::Null),
@@ -221,7 +238,7 @@ impl<G: GraphStore> StatementReader<'_, G> {
                         }
                         let n = nonnegative_i64_to_usize(*n, &format!("{name} length"))?;
                         let chars: Vec<char> = s.chars().collect();
-                        let taken: String = if name == "left" {
+                        let taken: String = if fc.operation == F::Left {
                             chars.iter().take(n).collect()
                         } else {
                             let skip = chars.len().saturating_sub(n);
@@ -229,10 +246,10 @@ impl<G: GraphStore> StatementReader<'_, G> {
                         };
                         Ok(Value::Str(taken))
                     }
-                    (v, _) => Err(unsupported_argument(&name, v)),
+                    (v, _) => Err(unsupported_argument(name, v)),
                 }
             }
-            "substring" => {
+            F::Substring => {
                 let Some(first) = args.first() else {
                     return Err(unsupported_argument("substring", &Value::Null));
                 };
@@ -271,7 +288,7 @@ impl<G: GraphStore> StatementReader<'_, G> {
                     v => Err(unsupported_argument("substring", v)),
                 }
             }
-            "split" => match (args.first(), args.get(1)) {
+            F::Split => match (args.first(), args.get(1)) {
                 (Some(Value::Null) | None, _) | (_, Some(Value::Null) | None) => Ok(Value::Null),
                 (Some(Value::Str(s)), Some(Value::Str(sep))) => Ok(Value::List(
                     s.split(sep.as_str())
@@ -280,7 +297,7 @@ impl<G: GraphStore> StatementReader<'_, G> {
                 )),
                 (Some(v), _) => Err(unsupported_argument("split", v)),
             },
-            "replace" => match (args.first(), args.get(1), args.get(2)) {
+            F::Replace => match (args.first(), args.get(1), args.get(2)) {
                 (Some(Value::Null) | None, _, _)
                 | (_, Some(Value::Null), _)
                 | (_, _, Some(Value::Null)) => Ok(Value::Null),
@@ -289,7 +306,7 @@ impl<G: GraphStore> StatementReader<'_, G> {
                 }
                 (Some(v), _, _) => Err(unsupported_argument("replace", v)),
             },
-            "tostring" => match arg {
+            F::ToString => match arg {
                 Some(Value::Null) | None => Ok(Value::Null),
                 Some(Value::Str(s)) => Ok(Value::Str(s.clone())),
                 Some(Value::Int(n)) => Ok(Value::Str(n.to_string())),
@@ -299,7 +316,7 @@ impl<G: GraphStore> StatementReader<'_, G> {
                 Some(Value::Decimal(d)) => Ok(Value::Str(d.to_sql_string())),
                 Some(v) => Err(unsupported_argument("toString", v)),
             },
-            "tointeger" => match arg {
+            F::ToInteger => match arg {
                 Some(Value::Null) | None => Ok(Value::Null),
                 Some(Value::Int(n)) => Ok(Value::Int(*n)),
                 // toInteger truncates toward zero (AGE: toInteger(-4.9) = -4).
@@ -316,7 +333,7 @@ impl<G: GraphStore> StatementReader<'_, G> {
                 }
                 Some(v) => Err(unsupported_argument("toInteger", v)),
             },
-            "tofloat" => match arg {
+            F::ToFloat => match arg {
                 Some(Value::Null) | None => Ok(Value::Null),
                 Some(Value::Int(n)) => Ok(Value::Float(exact_i64_to_f64(*n, "toFloat input")?)),
                 Some(Value::Float(f)) => Ok(Value::Float(*f)),
@@ -325,7 +342,7 @@ impl<G: GraphStore> StatementReader<'_, G> {
                 }
                 Some(v) => Err(unsupported_argument("toFloat", v)),
             },
-            "toboolean" => match arg {
+            F::ToBoolean => match arg {
                 Some(Value::Null) | None => Ok(Value::Null),
                 Some(Value::Bool(b)) => Ok(Value::Bool(*b)),
                 Some(Value::Int(n)) => Ok(Value::Bool(*n != 0)),
@@ -336,13 +353,13 @@ impl<G: GraphStore> StatementReader<'_, G> {
                 }),
                 Some(v) => Err(unsupported_argument("toBoolean", v)),
             },
-            "abs" => match arg {
+            F::Abs => match arg {
                 Some(Value::Null) | None => Ok(Value::Null),
                 Some(Value::Int(n)) => Ok(Value::Int(n.wrapping_abs())),
                 Some(Value::Float(f)) => Ok(Value::Float(f.abs())),
                 Some(v) => Err(unsupported_argument("abs", v)),
             },
-            "sign" => match arg {
+            F::Sign => match arg {
                 Some(Value::Null) | None => Ok(Value::Null),
                 Some(Value::Int(n)) => Ok(Value::Int(n.signum())),
                 Some(Value::Float(f)) => Ok(Value::Int(if *f > 0.0 {
@@ -354,16 +371,16 @@ impl<G: GraphStore> StatementReader<'_, G> {
                 })),
                 Some(v) => Err(unsupported_argument("sign", v)),
             },
-            "ceil" => float_fn(arg, "ceil", f64::ceil),
-            "floor" => float_fn(arg, "floor", f64::floor),
-            "round" => float_fn(arg, "round", f64::round),
-            "sqrt" => domain_float_fn(arg, "sqrt", |f| (f >= 0.0).then(|| f.sqrt())),
-            "log" => domain_float_fn(arg, "log", |f| (f > 0.0).then(|| f.ln())),
-            "log10" => domain_float_fn(arg, "log10", |f| (f > 0.0).then(|| f.log10())),
-            "exp" => float_fn(arg, "exp", f64::exp),
-            "e" => Ok(Value::Float(std::f64::consts::E)),
-            "pi" => Ok(Value::Float(std::f64::consts::PI)),
-            "range" => {
+            F::Ceil => float_fn(arg, "ceil", f64::ceil),
+            F::Floor => float_fn(arg, "floor", f64::floor),
+            F::Round => float_fn(arg, "round", f64::round),
+            F::Sqrt => domain_float_fn(arg, "sqrt", |f| (f >= 0.0).then(|| f.sqrt())),
+            F::Log => domain_float_fn(arg, "log", |f| (f > 0.0).then(|| f.ln())),
+            F::Log10 => domain_float_fn(arg, "log10", |f| (f > 0.0).then(|| f.log10())),
+            F::Exp => float_fn(arg, "exp", f64::exp),
+            F::E => Ok(Value::Float(std::f64::consts::E)),
+            F::Pi => Ok(Value::Float(std::f64::consts::PI)),
+            F::Range => {
                 let (start, end) = match (args.first(), args.get(1)) {
                     (Some(Value::Int(a)), Some(Value::Int(b))) => (*a, *b),
                     _ => {
@@ -401,7 +418,7 @@ impl<G: GraphStore> StatementReader<'_, G> {
                 }
                 Ok(Value::List(out))
             }
-            "timestamp" => {
+            F::Timestamp => {
                 let duration = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_err(|error| {
@@ -412,7 +429,7 @@ impl<G: GraphStore> StatementReader<'_, G> {
                 })?;
                 Ok(Value::Int(ms))
             }
-            "nodes" => match arg {
+            F::Nodes => match arg {
                 Some(Value::Null) | None => Ok(Value::Null),
                 Some(v) if agtype::entity_kind(v) == Some(agtype::EntityKind::Path) => {
                     let elements = validated_path_elements(v)?;
@@ -422,7 +439,7 @@ impl<G: GraphStore> StatementReader<'_, G> {
                     "nodes() argument must be a path".into(),
                 )),
             },
-            "relationships" => match arg {
+            F::Relationships => match arg {
                 Some(Value::Null) | None => Ok(Value::Null),
                 Some(v) if agtype::entity_kind(v) == Some(agtype::EntityKind::Path) => {
                     let elements = validated_path_elements(v)?;
@@ -434,7 +451,7 @@ impl<G: GraphStore> StatementReader<'_, G> {
                     "relationships() argument must be a path".into(),
                 )),
             },
-            other => Err(CypherError::Unsupported(format!("function {other}"))),
+            _ => Err(CypherError::Unsupported(format!("function {}", fc.name))),
         }
     }
 }

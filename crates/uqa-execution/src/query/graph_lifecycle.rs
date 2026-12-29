@@ -99,11 +99,11 @@ fn age_graph_catalog_error(error: StorageBackendError) -> SQLError {
 /// Execute the selected AGE command with projected expressions or already evaluated scalar arguments.
 pub fn run_age_lifecycle<T>(
     runtime: &dyn GraphLifecycle,
-    command: uqa_sql::semantics::graph_commands::AgeLifecycleCommand,
+    command: uqa_sql::semantics::graph_commands::AGELifecycleCommand,
     args: &[T],
     evaluate: &mut dyn FnMut(&T) -> Result<Value, SQLError>,
 ) -> Result<Value, SQLError> {
-    use uqa_sql::semantics::graph_commands::AgeLifecycleCommand as Command;
+    use uqa_sql::semantics::graph_commands::AGELifecycleCommand as Command;
     match command {
         Command::CreateGraph => run_age_create_graph_with_evaluator(runtime, args, evaluate),
         Command::DropGraph => run_age_drop_graph_with_evaluator(runtime, args, evaluate),

@@ -225,3 +225,74 @@ fn retained_label_readers_keep_original_attribution_and_cancellation() {
         }
     }
 }
+
+#[test]
+fn importing_only_a_default_preserves_the_declared_graph_through_rename_and_reopen() {
+    let database = session::Database::new();
+    let a = database.session();
+    let mut graph = store(&a);
+    graph.create_graph("current").unwrap();
+    let id = graph
+        .create_label("current", "Label", LabelKind::Vertex)
+        .unwrap()
+        .unwrap();
+    let mut incoming = graph.label_registry("current").unwrap();
+    assert_eq!(incoming.default_graphs.insert(id, "declared".into()), None);
+    graph.import_label_registry("current", &incoming).unwrap();
+    graph.rename_graph("current", "renamed").unwrap();
+    let restored = store(&database.session())
+        .label_registry("renamed")
+        .unwrap();
+    assert_eq!(restored.default_graphs[&id], "declared");
+}
+
+#[test]
+fn graphid_pages_merge_direct_and_displaced_rows_in_public_order() {
+    use uqa_core::Vertex;
+    let database = session::Database::new();
+    let a = database.session();
+    let mut owner = store(&a).in_graph("owner");
+    let mut reader = store(&a).in_graph("reader");
+    owner.create_graph("owner").unwrap();
+    reader.create_graph("reader").unwrap();
+    let label = owner
+        .create_label("owner", "P", LabelKind::Vertex)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        reader
+            .create_label("reader", "P", LabelKind::Vertex)
+            .unwrap(),
+        Some(label)
+    );
+    let id = |n| uqa_graph::make_graphid(label, n).unwrap();
+    for n in [1, 3, 5, 7] {
+        owner.add_vertex(Vertex::new(id(n), "P"), "owner").unwrap();
+    }
+    for n in [7, 3, 2, 1, 5, 8, 6] {
+        reader
+            .add_vertex(Vertex::new(id(n), "P"), "reader")
+            .unwrap();
+    }
+    let expected = [1, 2, 3, 5, 6, 7, 8].map(id);
+    for limit in 1..=expected.len() + 1 {
+        let mut ids = Vec::new();
+        for page in expected.chunks(limit) {
+            let rows = reader
+                .vertex_id_page("reader", ids.last().copied(), limit)
+                .unwrap();
+            assert_eq!(rows, page);
+            ids.extend(rows);
+        }
+        assert!(reader
+            .vertex_id_page("reader", ids.last().copied(), limit)
+            .unwrap()
+            .is_empty());
+    }
+    reader.remove_vertex(id(3), "reader").unwrap();
+    assert_eq!(
+        reader.vertex_ids_by_label("P", "reader").unwrap(),
+        [1, 2, 5, 6, 7, 8].map(id)
+    );
+    assert!(owner.get_vertex(id(3)).unwrap().is_some());
+}

@@ -123,7 +123,16 @@ fn visit(
     control: &ProductionControl<'_>,
     mut visitor: impl FnMut(i64, &[i64]) -> Result<(), SQLError>,
 ) -> Result<(), SQLError> {
-    if schema == "pg_catalog" {
+    if schema == uqa_sql::catalog::AG_CATALOG_SCHEMA {
+        for op in uqa_sql::catalog::builtin_routines::AGEFunction::ALL {
+            control.check()?;
+            if op.name() == name {
+                let entry = op.entry();
+                visitor(entry.oid, entry.argument_types)?;
+            }
+        }
+    }
+    if schema == uqa_sql::catalog::PG_CATALOG_SCHEMA {
         for builtin in crate::catalog::projection::builtin_routines::builtin_routine_identities() {
             control.check()?;
             if builtin.name == name {

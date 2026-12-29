@@ -154,14 +154,22 @@ impl<G: GraphStore> StatementReader<'_, G> {
     }
 
     fn node_candidate_ids(&self, pattern: &NodePattern) -> Result<Vec<VertexId>, CypherError> {
-        Ok(if let Some(label) = pattern.labels.first() {
+        let mut ids = if let Some(label) = pattern.labels.first() {
             self.store.vertex_ids_by_label(label, self.graph)?
         } else {
             self.store
                 .vertex_ids_in_graph(self.graph)?
                 .into_iter()
                 .collect()
-        })
+        };
+        crate::order_label_scan(
+            self.store,
+            self.graph,
+            crate::LabelKind::Vertex,
+            &mut ids,
+            |id| *id,
+        )?;
+        Ok(ids)
     }
 
     /// Whether `vertex_id` is consistent with an already-bound pattern variable. An unbound (or
@@ -240,7 +248,7 @@ impl<G: GraphStore> StatementReader<'_, G> {
             RelDirection::Left => Direction::In,
             RelDirection::Both => Direction::Both,
         };
-        let is_var_length = rp.min_hops.is_some() || rp.max_hops.is_some();
+        let is_var_length = rp.is_variable_length();
         let mut out = Vec::new();
         for state in states {
             let Some(start) = state.position.as_ref() else {

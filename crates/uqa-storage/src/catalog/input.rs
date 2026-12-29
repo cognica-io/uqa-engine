@@ -296,10 +296,32 @@ impl CatalogRecords {
     /// Deliver selected values while the provider lends their bytes. The
     /// visitor must not reenter persistence.
     pub fn visit(
-        mut self,
+        self,
         mut visit: impl FnMut(&[u8], &[u8], &StorageReadControl) -> StorageBackendResult<()>,
     ) -> StorageBackendResult<()> {
-        while self.advance(|records, key| records.visit_value(key, &mut visit))? {}
+        self.visit_while_after(None, |key, value, control| {
+            visit(key, value, control)?;
+            Ok(true)
+        })
+    }
+
+    /// Resume strictly after an encoded key. Stop before reading another
+    /// record once the visitor returns false, preserving visibility filters.
+    pub fn visit_while_after(
+        mut self,
+        after: Option<BudgetedVec<u8>>,
+        mut visit: impl FnMut(&[u8], &[u8], &StorageReadControl) -> StorageBackendResult<bool>,
+    ) -> StorageBackendResult<()> {
+        self.after = after;
+        let mut more = true;
+        while more
+            && self.advance(|records, key| {
+                records.visit_value(key, |key, value, control| {
+                    more = visit(key, value, control)?;
+                    Ok(())
+                })
+            })?
+        {}
         Ok(())
     }
 

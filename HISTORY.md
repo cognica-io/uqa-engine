@@ -15,6 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - Prepared writes contribute to automatic analysis when they commit. Changing analysis options on a memory table preserves the previous sample and pending change count.
+- Each Apache AGE label allocates graph IDs independently. Graphs can store different vertices and edges under the same ID. Reusing a label number starts a new sequence and preserves existing edge endpoints through full and incremental restores.
 - An isolated write to a previously analyzed nonempty table no longer starts automatic statistics collection after one minute. Automatic refresh waits until recorded changes exceed the table threshold. Explicit `ANALYZE` remains available at any time.
 - Opening a copied or restored database recovers the transaction IDs of existing rows. The first UPDATE or DELETE can now modify rows imported without an insertion command ID.
 - Unfiltered `COUNT(*)` on a local table uses the visible row count when no row values are needed. This avoids reading and sorting tuple locations on persistent stores.

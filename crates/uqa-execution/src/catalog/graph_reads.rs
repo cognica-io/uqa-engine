@@ -194,14 +194,34 @@ impl CatalogReadView {
 
     pub fn graph_vertices(&self, graph: &str) -> Result<Option<Vec<uqa_core::Vertex>>, SQLError> {
         self.graph_read(graph)?
-            .map(|store| store.vertices_in_graph(graph))
+            .map(|store| {
+                let mut rows = store.vertices_in_graph(graph)?;
+                uqa_graph::order_label_scan(
+                    store.as_ref(),
+                    graph,
+                    uqa_graph::LabelKind::Vertex,
+                    &mut rows,
+                    |row| row.vertex_id,
+                )?;
+                Ok(rows)
+            })
             .transpose()
             .map_err(graph_error)
     }
 
     pub fn graph_edges(&self, graph: &str) -> Result<Option<Vec<uqa_core::Edge>>, SQLError> {
         self.graph_read(graph)?
-            .map(|store| store.edges_in_graph(graph))
+            .map(|store| {
+                let mut rows = store.edges_in_graph(graph)?;
+                uqa_graph::order_label_scan(
+                    store.as_ref(),
+                    graph,
+                    uqa_graph::LabelKind::Edge,
+                    &mut rows,
+                    |row| row.edge_id,
+                )?;
+                Ok(rows)
+            })
             .transpose()
             .map_err(graph_error)
     }

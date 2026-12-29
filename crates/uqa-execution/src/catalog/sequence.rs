@@ -127,3 +127,17 @@ pub mod restoration;
 pub mod session;
 pub mod snapshot;
 pub mod values;
+
+/// Convert a visible sequence position to its declared relation row.
+pub(crate) fn position_row(position: uqa_storage::SequenceValuePosition) -> uqa_sql::ResultRow {
+    use uqa_core::Value;
+    uqa_sql::schema::sequences::ROW_COLUMN_NAMES
+        .map(str::to_owned)
+        .into_iter()
+        .zip([
+            Value::Int(position.current),
+            Value::Int(position.log_count),
+            Value::Bool(position.called),
+        ])
+        .collect()
+}

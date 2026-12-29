@@ -387,23 +387,15 @@ fn cast_function(
         arguments
             .push(values::constant(&Value::Bool(coercion.explicit), &ColumnType::Boolean)?.into());
     }
-    Ok(TypedNode {
-        node: Node::new(
-            "FUNCEXPR",
-            [
-                ("funcid", oid.into()),
-                ("funcresulttype", pg_type_oid(target).into()),
-                ("funcretset", false.into()),
-                ("funcvariadic", false.into()),
-                ("funcformat", format.into()),
-                ("funccollid", pg_type_collation_oid(target).into()),
-                ("inputcollid", 0.into()),
-                ("args", Field::List(arguments)),
-                ("location", (-1).into()),
-            ],
-        ),
-        ty: Some(target.clone()),
-    })
+    Ok(super::functions::CallNode {
+        oid,
+        result: target.clone(),
+        returns_set: false,
+        variadic: false,
+        format,
+        input_collation: 0,
+    }
+    .encode(arguments))
 }
 
 fn is_string(ty: &ColumnType) -> bool {

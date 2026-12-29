@@ -27,15 +27,16 @@ impl RoutineOverloadCatalog for Engine {
     fn routine_search_path(&self) -> Vec<String> {
         crate::session::effective_search_path(&self.session.state.read())
     }
-    fn routine_schema_precedes_pg_catalog(
+    fn routine_schema_positions(
         &self,
         schema: uqa_core::RelationName<'_>,
+        builtin: &str,
         control: &uqa_core::memory::ProductionControl<'_>,
-    ) -> Result<bool, SQLError> {
+    ) -> Result<(Option<usize>, Option<usize>), SQLError> {
         control.check()?;
         let state = self.session.state.read();
         let current_user = state.authorization.current();
-        uqa_sql::routines::resolution::search_path_precedes_pg_catalog(
+        uqa_sql::routines::resolution::search_path_positions(
             state.search_path.iter().map(|entry| {
                 if entry == "$user" {
                     current_user.name.as_str()
@@ -44,6 +45,7 @@ impl RoutineOverloadCatalog for Engine {
                 }
             }),
             schema,
+            builtin,
             control,
         )
     }

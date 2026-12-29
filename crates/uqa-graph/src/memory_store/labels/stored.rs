@@ -70,7 +70,7 @@ impl NativeLabels {
                 2 => source.kinds(token, &mut result.kinds, &mut work).await?,
                 3 => {
                     source
-                        .sequences(token, &mut result.sequences, &mut work)
+                        .counters(token, &mut result.sequences, &mut work)
                         .await?;
                 }
                 4 => {
@@ -79,6 +79,25 @@ impl NativeLabels {
                         .await?;
                 }
                 5 => result.next_label_id = unsigned(token)?,
+                6 => {
+                    source
+                        .counters(token, &mut result.label_positions, &mut work)
+                        .await?;
+                }
+                7 => {
+                    require_object(token)?;
+                    while let Some(id) = source.label_key(&mut work).await? {
+                        let value = source.next(&mut work).await?;
+                        if !matches!(value, JSONToken::String(_)) {
+                            return Err(invalid());
+                        }
+                        let (graph, memory) = source.text(value, &mut work).await?.into_parts();
+                        let bytes = graph.capacity();
+                        result
+                            .default_graphs
+                            .insert_admitted(id, graph, memory, bytes)?;
+                    }
+                }
                 _ => unreachable!("known graph registry field"),
             }
         }
@@ -234,26 +253,30 @@ impl<'a, 'c> Input<'a, 'c> {
         }
     }
 
-    async fn sequences(
+    async fn label_key(&mut self, work: &mut Work<'_, '_>) -> StorageBackendResult<Option<u32>> {
+        let token = self.next(work).await?;
+        if token == JSONToken::EndObject {
+            return Ok(None);
+        }
+        let JSONToken::Key(raw) = token else {
+            return Err(invalid());
+        };
+        // Numeric map keys use the original raw numeric grammar, including rejection of escaped digits and whitespace inside the quotes.
+        let id = unsigned(JSONToken::Number(&raw[1..raw.len() - 1]))?;
+        Ok(Some(id))
+    }
+    async fn counters(
         &mut self,
         first: Token<'a>,
         result: &mut super::super::NativeMap<u32, u64>,
         work: &mut Work<'_, '_>,
     ) -> StorageBackendResult<()> {
         require_object(first)?;
-        loop {
-            let token = self.next(work).await?;
-            if token == JSONToken::EndObject {
-                return Ok(());
-            }
-            let JSONToken::Key(raw) = token else {
-                return Err(invalid());
-            };
-            // Numeric map keys use the original raw numeric grammar, including rejection of escaped digits and whitespace inside the quotes.
-            let id = unsigned(JSONToken::Number(&raw[1..raw.len() - 1]))?;
+        while let Some(id) = self.label_key(work).await? {
             let value = unsigned(self.next(work).await?)?;
             result.insert(id, value, 0, 0)?;
         }
+        Ok(())
     }
 
     async fn dropped(

@@ -94,7 +94,35 @@ struct Field {
     ordinal: usize,
 }
 
-pub(in crate::expr) fn cast_json_value_with_control(
+/// SQL JSON and JSONB use different number representations in AGE. Keep
+/// the source type while writing every level of a parsed document.
+pub(in crate::expr) fn append_agtype_json(
+    text: &str,
+    binary: bool,
+    output: &mut ProductionString<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<()> {
+    writer::write(
+        &parsed::parse(text, control)?,
+        writer::Style::AGType { binary },
+        output,
+        control,
+    )
+}
+
+pub(in crate::expr) fn decoded_json_string(
+    text: &str,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<String>> {
+    let Node::String(value) = parsed::parse(text, control)? else {
+        return Err(crate::SQLError::TypeMismatch(
+            "expected a JSON string".into(),
+        ));
+    };
+    Ok(value)
+}
+
+pub(crate) fn cast_json_value_with_control(
     value: &Value,
     jsonb: bool,
     control: &ProductionControl<'_>,
@@ -460,19 +488,7 @@ fn compare_keys(
     right: &str,
     control: &ProductionControl<'_>,
 ) -> std::result::Result<std::cmp::Ordering, ValueRetentionError> {
-    for (left, right) in left
-        .as_bytes()
-        .chunks(4096)
-        .zip(right.as_bytes().chunks(4096))
-    {
-        control.check()?;
-        let order = left.cmp(right);
-        if !order.is_eq() {
-            return Ok(order);
-        }
-    }
-    control.check()?;
-    Ok(left.len().cmp(&right.len()))
+    uqa_core::compare_bytes_with_control(left.as_bytes(), right.as_bytes(), control)
 }
 
 fn inline(value: Value, control: &ProductionControl<'_>) -> Result<Produced<Value>> {

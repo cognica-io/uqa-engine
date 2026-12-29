@@ -11,7 +11,9 @@ pub use catalog::{RoutineOverloadCatalog, RoutineTypeSnapshot};
 mod combined_overloads;
 mod production;
 pub(crate) use production::selected_binding;
-pub use production::{search_path_precedes_pg_catalog, OwnedStaticFunctionMatch};
+pub use production::{
+    search_path_positions, search_path_precedes_pg_catalog, OwnedStaticFunctionMatch,
+};
 
 use super::{declaration::RoutineTypeCatalog, routine_signature_types, StaticFunctionMatch};
 use crate::type_resolution::{

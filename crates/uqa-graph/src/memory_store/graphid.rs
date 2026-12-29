@@ -12,23 +12,12 @@ use crate::age_names::{EDGE_DEFAULT_LABEL_NAME, VERTEX_DEFAULT_LABEL_NAME};
 
 pub(super) mod registry;
 
-/// Number of bits reserved for the per-label sequence inside an AGE
-/// `graphid`. The label id occupies the remaining high 16 bits.
-pub const GRAPHID_LABEL_SHIFT: u32 = 48;
-
-/// Reserved AGE label id for unlabeled vertices (`_ag_label_vertex`).
-pub const VERTEX_DEFAULT_LABEL_ID: u32 = 1;
-
-/// Reserved AGE label id for unlabeled edges (`_ag_label_edge`).
-pub const EDGE_DEFAULT_LABEL_ID: u32 = 2;
-
-/// First label id available to user labels.
-pub const FIRST_USER_LABEL_ID: u32 = 3;
-
-/// AGE uses all sixteen upper bits for the label identity.
-pub const MAX_GRAPHID_LABEL_ID: u32 = u16::MAX as u32;
-
-pub const MAX_GRAPHID_SEQUENCE: u64 = (1_u64 << GRAPHID_LABEL_SHIFT) - 1;
+use uqa_core::agtype::graphid::graphid_bits;
+pub(crate) use uqa_core::agtype::graphid::LABEL_IDS;
+pub use uqa_core::agtype::graphid::{
+    graphid_label_id, graphid_sequence, EDGE_DEFAULT_LABEL_ID, FIRST_USER_LABEL_ID,
+    GRAPHID_LABEL_SHIFT, MAX_GRAPHID_LABEL_ID, MAX_GRAPHID_SEQUENCE, VERTEX_DEFAULT_LABEL_ID,
+};
 
 /// Value of AGE's cycling label sequence after the given number of reservations.
 #[must_use]
@@ -64,20 +53,7 @@ pub fn make_graphid(label_id: u32, sequence: u64) -> GraphStoreResult<u64> {
             "sequence {sequence} is outside 1..={MAX_GRAPHID_SEQUENCE}"
         )));
     }
-    Ok((u64::from(label_id) << GRAPHID_LABEL_SHIFT) | sequence)
-}
-
-/// Label id component of an AGE `graphid`.
-#[must_use]
-pub fn graphid_label_id(id: u64) -> u32 {
-    let bytes = id.to_be_bytes();
-    u32::from(u16::from_be_bytes([bytes[0], bytes[1]]))
-}
-
-/// Sequence component of an AGE `graphid`.
-#[must_use]
-pub fn graphid_sequence(id: u64) -> u64 {
-    id & ((1 << GRAPHID_LABEL_SHIFT) - 1)
+    Ok(graphid_bits(label_id, sequence))
 }
 
 /// AGE label kind: the `ag_label.kind` catalog value.
@@ -132,7 +108,9 @@ impl LabelKind {
 pub struct GraphLabelInfo {
     /// Label name; the default labels use the reserved AGE names.
     pub name: String,
-    /// AGE label id (the high 16 bits of every graphid under the label).
+    /// Graph name captured by the ID default before a graph rename.
+    pub default_graph: Option<String>,
+    /// AGE label relation ID. The ID default resolves its prefix at execution.
     pub id: u32,
     /// Vertex or edge label.
     pub kind: LabelKind,
@@ -165,6 +143,13 @@ pub struct GraphLabelRegistry {
     pub dropped_label_ids: BTreeSet<u32>,
     /// Next reservation position in the cycling label sequence. Positions increase across wraps so durable reservations survive rollback, reopen and restore.
     pub next_label_id: u64,
+    /// Reservation positions for labels allocated after the first cycle.
+    /// Older registries identify the original relation by its label ID.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub label_positions: BTreeMap<u32, u64>,
+    /// The graph name in the stored `_label_id` call for each label that predates a rename.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub default_graphs: BTreeMap<u32, String>,
 }
 
 impl Default for GraphLabelRegistry {
@@ -174,6 +159,8 @@ impl Default for GraphLabelRegistry {
             labels: BTreeMap::new(),
             kinds: BTreeMap::new(),
             sequences: BTreeMap::new(),
+            label_positions: BTreeMap::new(),
+            default_graphs: BTreeMap::new(),
             dropped_label_ids: BTreeSet::new(),
             next_label_id: u64::from(FIRST_USER_LABEL_ID),
         }
@@ -181,6 +168,10 @@ impl Default for GraphLabelRegistry {
 }
 
 impl GraphLabelRegistry {
+    pub(crate) fn capture_defaults(&mut self, graph: &str) {
+        let Ok(()) = registry::capture_defaults(self, graph);
+    }
+
     /// Resolve the label id for an entity of `kind`, allocating a new
     /// user label on first use. Empty labels map onto the reserved
     /// default label of the kind. Using a label registered for the

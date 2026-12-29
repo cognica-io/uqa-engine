@@ -92,7 +92,9 @@ impl NativeEventCatalog for Events<'_> {
         }
         match self.0.graph_label_kind(&relation.schema, &relation.name)? {
             Some(kind) => contains(
-                crate::catalog::graph::age_columns(kind).iter().copied(),
+                crate::catalog::graph::age_columns(kind)
+                    .iter()
+                    .map(|column| column.name()),
                 column,
                 control,
             ),

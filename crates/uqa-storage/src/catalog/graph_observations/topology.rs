@@ -137,8 +137,29 @@ impl GraphMembershipKey {
         id: u64,
         graph: Option<&str>,
     ) -> Self {
+        Self::encoded(b'm', namespace, kind, id, graph)
+    }
+
+    /// A public address is a different predicate from membership of the
+    /// physical row that happens to have the same numeric ID.
+    pub fn address(
+        namespace: GraphIdentifierNamespace,
+        kind: GraphEntityKind,
+        logical: u64,
+        graph: &str,
+    ) -> Self {
+        Self::encoded(b'a', namespace, kind, logical, Some(graph))
+    }
+
+    fn encoded(
+        tag: u8,
+        namespace: GraphIdentifierNamespace,
+        kind: GraphEntityKind,
+        id: u64,
+        graph: Option<&str>,
+    ) -> Self {
         let mut lower = [0; 42];
-        lower[0] = b'm';
+        lower[0] = tag;
         lower[1] = kind_tag(kind);
         lower[2..10].copy_from_slice(&id.to_be_bytes());
         let mut upper = lower;

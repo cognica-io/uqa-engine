@@ -1,0 +1,1252 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SET client_min_messages=warning",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "quiet"
+    },
+    {
+      "sql": "SET search_path = ag_catalog, public",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "path"
+    },
+    {
+      "sql": "SELECT create_graph('separate_a')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "create_graph"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "first_graph"
+    },
+    {
+      "sql": "SELECT create_graph('separate_b')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "create_graph"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "second_graph"
+    },
+    {
+      "sql": "SELECT schemaname,sequencename,last_value FROM pg_sequences WHERE schemaname IN ('separate_a','separate_b') ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "schemaname",
+            "sequencename",
+            "last_value"
+          ],
+          "type_oids": [
+            19,
+            19,
+            20
+          ],
+          "rows": [
+            [
+              "separate_a",
+              "_ag_label_edge_id_seq",
+              null
+            ],
+            [
+              "separate_a",
+              "_ag_label_vertex_id_seq",
+              null
+            ],
+            [
+              "separate_a",
+              "_label_id_seq",
+              "2"
+            ],
+            [
+              "separate_b",
+              "_ag_label_edge_id_seq",
+              null
+            ],
+            [
+              "separate_b",
+              "_ag_label_vertex_id_seq",
+              null
+            ],
+            [
+              "separate_b",
+              "_label_id_seq",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "uncalled"
+    },
+    {
+      "sql": "SELECT * FROM cypher('separate_a', $$CREATE (n:Item {k:1}), (m:Item {k:2}), (n)-[r:KEPT {k:3}]->(m) RETURN id(n),id(m),id(r)$$) AS (a agtype,b agtype,e agtype)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "e"
+          ],
+          "type_oids": [
+            16461,
+            16461,
+            16461
+          ],
+          "rows": [
+            [
+              "844424930131969",
+              "844424930131970",
+              "1125899906842625"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "first_path"
+    },
+    {
+      "sql": "SELECT * FROM cypher('separate_a', $$ CREATE (n) RETURN id(n) $$) AS (v agtype)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            16461
+          ],
+          "rows": [
+            [
+              "281474976710657"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "first_default"
+    },
+    {
+      "sql": "SELECT * FROM cypher('separate_b', $$CREATE (n:Item {k:2}), (m:Item {k:3}), (n)-[r:KEPT {k:4}]->(m) RETURN id(n),id(m),id(r)$$) AS (a agtype,b agtype,e agtype)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "e"
+          ],
+          "type_oids": [
+            16461,
+            16461,
+            16461
+          ],
+          "rows": [
+            [
+              "844424930131969",
+              "844424930131970",
+              "1125899906842625"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "second_path"
+    },
+    {
+      "sql": "SELECT * FROM cypher('separate_b', $$ CREATE (n) RETURN id(n) $$) AS (v agtype)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            16461
+          ],
+          "rows": [
+            [
+              "281474976710657"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "second_default"
+    },
+    {
+      "sql": "SELECT schemaname,sequencename,last_value FROM pg_sequences WHERE schemaname IN ('separate_a','separate_b','other_b') AND sequencename IN ('Item_id_seq','KEPT_id_seq') ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "schemaname",
+            "sequencename",
+            "last_value"
+          ],
+          "type_oids": [
+            19,
+            19,
+            20
+          ],
+          "rows": [
+            [
+              "separate_a",
+              "Item_id_seq",
+              "2"
+            ],
+            [
+              "separate_a",
+              "KEPT_id_seq",
+              "1"
+            ],
+            [
+              "separate_b",
+              "Item_id_seq",
+              "2"
+            ],
+            [
+              "separate_b",
+              "KEPT_id_seq",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "initial_counters"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin"
+    },
+    {
+      "sql": "SAVEPOINT changes",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "savepoint"
+    },
+    {
+      "sql": "SELECT * FROM cypher('separate_b', $$ CREATE (n:Item) RETURN id(n) $$) AS (v agtype)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            16461
+          ],
+          "rows": [
+            [
+              "844424930131971"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reserved_id"
+    },
+    {
+      "sql": "SELECT id::text AS i FROM separate_b.\"Item\" ORDER BY id",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "i"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "844424930131969"
+            ],
+            [
+              "844424930131970"
+            ],
+            [
+              "844424930131971"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "visible_private"
+    },
+    {
+      "sql": "SELECT alter_graph('separate_b','RENAME','other_b')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "alter_graph"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "rename_private"
+    },
+    {
+      "sql": "SELECT * FROM cypher('other_b', $$MATCH (n:Item)-[r:KEPT]->(m:Item) RETURN id(n),id(m),id(r),n.k,r.k,m.k$$) AS (a agtype,b agtype,c agtype,s agtype,r agtype,t agtype)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "c",
+            "s",
+            "r",
+            "t"
+          ],
+          "type_oids": [
+            16461,
+            16461,
+            16461,
+            16461,
+            16461,
+            16461
+          ],
+          "rows": [
+            [
+              "844424930131969",
+              "844424930131970",
+              "1125899906842625",
+              "2",
+              "4",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "path_private"
+    },
+    {
+      "sql": "SELECT schemaname,sequencename,last_value FROM pg_sequences WHERE schemaname IN ('separate_a','separate_b','other_b') AND sequencename IN ('Item_id_seq','KEPT_id_seq') ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "schemaname",
+            "sequencename",
+            "last_value"
+          ],
+          "type_oids": [
+            19,
+            19,
+            20
+          ],
+          "rows": [
+            [
+              "other_b",
+              "Item_id_seq",
+              "3"
+            ],
+            [
+              "other_b",
+              "KEPT_id_seq",
+              "1"
+            ],
+            [
+              "separate_a",
+              "Item_id_seq",
+              "2"
+            ],
+            [
+              "separate_a",
+              "KEPT_id_seq",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "renamed_counters"
+    },
+    {
+      "sql": "ROLLBACK TO changes",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rollback"
+    },
+    {
+      "sql": "SELECT * FROM cypher('separate_b', $$MATCH (n:Item)-[r:KEPT]->(m:Item) RETURN id(n),id(m),id(r),n.k,r.k,m.k$$) AS (a agtype,b agtype,c agtype,s agtype,r agtype,t agtype)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "c",
+            "s",
+            "r",
+            "t"
+          ],
+          "type_oids": [
+            16461,
+            16461,
+            16461,
+            16461,
+            16461,
+            16461
+          ],
+          "rows": [
+            [
+              "844424930131969",
+              "844424930131970",
+              "1125899906842625",
+              "2",
+              "4",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "original_path"
+    },
+    {
+      "sql": "SELECT id::text AS i FROM separate_b.\"Item\" ORDER BY id",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "i"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "844424930131969"
+            ],
+            [
+              "844424930131970"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "original_ids"
+    },
+    {
+      "sql": "SELECT schemaname,sequencename,last_value FROM pg_sequences WHERE schemaname IN ('separate_a','separate_b','other_b') AND sequencename IN ('Item_id_seq','KEPT_id_seq') ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "schemaname",
+            "sequencename",
+            "last_value"
+          ],
+          "type_oids": [
+            19,
+            19,
+            20
+          ],
+          "rows": [
+            [
+              "separate_a",
+              "Item_id_seq",
+              "2"
+            ],
+            [
+              "separate_a",
+              "KEPT_id_seq",
+              "1"
+            ],
+            [
+              "separate_b",
+              "Item_id_seq",
+              "3"
+            ],
+            [
+              "separate_b",
+              "KEPT_id_seq",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "consumed_after_rollback"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "commit"
+    },
+    {
+      "sql": "SELECT * FROM cypher('separate_b', $$ CREATE (n:Item) RETURN id(n) $$) AS (v agtype)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            16461
+          ],
+          "rows": [
+            [
+              "844424930131972"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "next_id"
+    },
+    {
+      "sql": "SELECT id::text AS i FROM separate_b.\"Item\" ORDER BY id",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "i"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "844424930131969"
+            ],
+            [
+              "844424930131970"
+            ],
+            [
+              "844424930131972"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "surviving_ids"
+    },
+    {
+      "sql": "SELECT schemaname,sequencename,last_value FROM pg_sequences WHERE schemaname IN ('separate_a','separate_b','other_b') AND sequencename IN ('Item_id_seq','KEPT_id_seq') ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "schemaname",
+            "sequencename",
+            "last_value"
+          ],
+          "type_oids": [
+            19,
+            19,
+            20
+          ],
+          "rows": [
+            [
+              "separate_a",
+              "Item_id_seq",
+              "2"
+            ],
+            [
+              "separate_a",
+              "KEPT_id_seq",
+              "1"
+            ],
+            [
+              "separate_b",
+              "Item_id_seq",
+              "4"
+            ],
+            [
+              "separate_b",
+              "KEPT_id_seq",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "committed_counters"
+    },
+    {
+      "sql": "SELECT 1 / (length(v::text) - length(v::text)) FROM cypher('separate_b', $$ CREATE (n:Item) RETURN id(n) $$) AS (v agtype)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22012",
+        "message": "division by zero",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "fail_after_allocation"
+    },
+    {
+      "sql": "SELECT id::text AS i FROM separate_b.\"Item\" ORDER BY id",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "i"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "844424930131969"
+            ],
+            [
+              "844424930131970"
+            ],
+            [
+              "844424930131972"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_failure"
+    },
+    {
+      "sql": "SELECT schemaname,sequencename,last_value FROM pg_sequences WHERE schemaname IN ('separate_a','separate_b','other_b') AND sequencename IN ('Item_id_seq','KEPT_id_seq') ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "schemaname",
+            "sequencename",
+            "last_value"
+          ],
+          "type_oids": [
+            19,
+            19,
+            20
+          ],
+          "rows": [
+            [
+              "separate_a",
+              "Item_id_seq",
+              "2"
+            ],
+            [
+              "separate_a",
+              "KEPT_id_seq",
+              "1"
+            ],
+            [
+              "separate_b",
+              "Item_id_seq",
+              "5"
+            ],
+            [
+              "separate_b",
+              "KEPT_id_seq",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "consumed_after_error"
+    },
+    {
+      "sql": "SELECT * FROM cypher('separate_b', $$ CREATE (n:Item) RETURN id(n) $$) AS (v agtype)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            16461
+          ],
+          "rows": [
+            [
+              "844424930131974"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "next_after_failure"
+    },
+    {
+      "sql": "SELECT id::text AS i FROM separate_b.\"Item\" ORDER BY id",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "i"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "844424930131969"
+            ],
+            [
+              "844424930131970"
+            ],
+            [
+              "844424930131972"
+            ],
+            [
+              "844424930131974"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ids_after_failure"
+    },
+    {
+      "sql": "SELECT schemaname,sequencename,last_value FROM pg_sequences WHERE schemaname IN ('separate_a','separate_b','other_b') AND sequencename IN ('Item_id_seq','KEPT_id_seq') ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "schemaname",
+            "sequencename",
+            "last_value"
+          ],
+          "type_oids": [
+            19,
+            19,
+            20
+          ],
+          "rows": [
+            [
+              "separate_a",
+              "Item_id_seq",
+              "2"
+            ],
+            [
+              "separate_a",
+              "KEPT_id_seq",
+              "1"
+            ],
+            [
+              "separate_b",
+              "Item_id_seq",
+              "6"
+            ],
+            [
+              "separate_b",
+              "KEPT_id_seq",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "advanced_counters"
+    },
+    {
+      "sql": "SELECT alter_graph('separate_b','RENAME','other_b')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "alter_graph"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "rename"
+    },
+    {
+      "sql": "SELECT * FROM cypher('other_b', $$MATCH (n:Item)-[r:KEPT]->(m:Item) RETURN id(n),id(m),id(r),n.k,r.k,m.k$$) AS (a agtype,b agtype,c agtype,s agtype,r agtype,t agtype)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "c",
+            "s",
+            "r",
+            "t"
+          ],
+          "type_oids": [
+            16461,
+            16461,
+            16461,
+            16461,
+            16461,
+            16461
+          ],
+          "rows": [
+            [
+              "844424930131969",
+              "844424930131970",
+              "1125899906842625",
+              "2",
+              "4",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "renamed_path"
+    },
+    {
+      "sql": "SELECT schemaname,sequencename,last_value FROM pg_sequences WHERE schemaname IN ('separate_a','separate_b','other_b') AND sequencename IN ('Item_id_seq','KEPT_id_seq') ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "schemaname",
+            "sequencename",
+            "last_value"
+          ],
+          "type_oids": [
+            19,
+            19,
+            20
+          ],
+          "rows": [
+            [
+              "other_b",
+              "Item_id_seq",
+              "6"
+            ],
+            [
+              "other_b",
+              "KEPT_id_seq",
+              "1"
+            ],
+            [
+              "separate_a",
+              "Item_id_seq",
+              "2"
+            ],
+            [
+              "separate_a",
+              "KEPT_id_seq",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "final_counters"
+    },
+    {
+      "sql": "SELECT drop_graph('other_b', true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "drop_graph"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "drop_renamed"
+    },
+    {
+      "sql": "SELECT * FROM cypher('separate_a', $$MATCH (n:Item)-[r:KEPT]->(m:Item) RETURN id(n),id(m),id(r),n.k,r.k,m.k$$) AS (a agtype,b agtype,c agtype,s agtype,r agtype,t agtype)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "c",
+            "s",
+            "r",
+            "t"
+          ],
+          "type_oids": [
+            16461,
+            16461,
+            16461,
+            16461,
+            16461,
+            16461
+          ],
+          "rows": [
+            [
+              "844424930131969",
+              "844424930131970",
+              "1125899906842625",
+              "1",
+              "3",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unchanged_first"
+    },
+    {
+      "sql": "SELECT create_graph('separate_b')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "create_graph"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "recreate"
+    },
+    {
+      "sql": "SELECT * FROM cypher('separate_b', $$CREATE (n:Item {k:2}), (m:Item {k:3}), (n)-[r:KEPT {k:4}]->(m) RETURN id(n),id(m),id(r)$$) AS (a agtype,b agtype,e agtype)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "e"
+          ],
+          "type_oids": [
+            16461,
+            16461,
+            16461
+          ],
+          "rows": [
+            [
+              "844424930131969",
+              "844424930131970",
+              "1125899906842625"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "new_rows"
+    },
+    {
+      "sql": "SELECT * FROM cypher('separate_b', $$MATCH (n:Item)-[r:KEPT]->(m:Item) RETURN id(n),id(m),id(r),n.k,r.k,m.k$$) AS (a agtype,b agtype,c agtype,s agtype,r agtype,t agtype)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "c",
+            "s",
+            "r",
+            "t"
+          ],
+          "type_oids": [
+            16461,
+            16461,
+            16461,
+            16461,
+            16461,
+            16461
+          ],
+          "rows": [
+            [
+              "844424930131969",
+              "844424930131970",
+              "1125899906842625",
+              "2",
+              "4",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "recreated_path"
+    },
+    {
+      "sql": "SELECT schemaname,sequencename,last_value FROM pg_sequences WHERE schemaname IN ('separate_a','separate_b','other_b') AND sequencename IN ('Item_id_seq','KEPT_id_seq') ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "schemaname",
+            "sequencename",
+            "last_value"
+          ],
+          "type_oids": [
+            19,
+            19,
+            20
+          ],
+          "rows": [
+            [
+              "separate_a",
+              "Item_id_seq",
+              "2"
+            ],
+            [
+              "separate_a",
+              "KEPT_id_seq",
+              "1"
+            ],
+            [
+              "separate_b",
+              "Item_id_seq",
+              "2"
+            ],
+            [
+              "separate_b",
+              "KEPT_id_seq",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "restarted_counters"
+    }
+  ]
+}

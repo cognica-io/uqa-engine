@@ -125,6 +125,9 @@ impl PersistentGraphStore {
             return Ok(());
         };
         read.control.check()?;
+        let filter = self.physical_filter(filter)?;
+        // Displacement only increases an ID. Every logical result above
+        // this cursor is also above it in the physical selection.
         let mut previous = None;
         self.storage.visit_selection_namespaces(&mut |namespace| {
             let object = namespace.serializable_entity_object();
@@ -149,6 +152,25 @@ impl PersistentGraphStore {
         })
     }
 
+    /// Both a missing and an existing translation decide which physical
+    /// point (or adjacency list) a named relation reads.
+    pub(super) fn observe_address(
+        &self,
+        kind: GraphEntityKind,
+        logical: u64,
+    ) -> GraphStoreResult<()> {
+        let (Some(read), Some(graph)) = (&self.read, self.relation.as_deref()) else {
+            return Ok(());
+        };
+        read.control.check()?;
+        self.storage.visit_selection_namespaces(&mut |namespace| {
+            read.observe(
+                namespace,
+                GraphMembershipKey::address(namespace, kind, logical, graph).predicate(),
+            )
+        })
+    }
+
     pub(super) fn observe_membership(
         &self,
         kind: GraphEntityKind,
@@ -159,6 +181,7 @@ impl PersistentGraphStore {
             return Ok(());
         };
         read.control.check()?;
+        let id = self.physical_id(kind, id)?;
         let namespace = self
             .storage
             .entity_observation_namespace(kind, id)?
@@ -203,6 +226,7 @@ impl PersistentGraphStore {
     pub(super) fn observe_entity(&self, kind: GraphEntityKind, id: u64) -> GraphStoreResult<()> {
         if let Some(read) = &self.read {
             read.control.check()?;
+            let id = self.physical_id(kind, id)?;
             let namespace = self
                 .storage
                 .entity_observation_namespace(kind, id)?

@@ -72,12 +72,7 @@ pub(super) fn eval_function_arguments(
     }) {
         return Ok(Some(evaluated));
     }
-    expand_variadic_any_arguments(
-        binding.map_or(name, |binding| binding.name.as_ref()),
-        arguments,
-        evaluated,
-        control,
-    )
+    expand_variadic_any_arguments(name, binding, arguments, evaluated, control)
 }
 
 fn evaluate_arguments<'a>(
@@ -108,6 +103,7 @@ fn evaluate_arguments<'a>(
 /// Expand an explicit `VARIADIC` array passed to a `VARIADIC "any"` built-in into separately admitted values. `None` means a NULL array, for which the function returns NULL.
 fn expand_variadic_any_arguments(
     name: &str,
+    binding: Option<&FunctionBinding>,
     arguments: &[ScalarExpr],
     evaluated: Produced<EvaluatedArguments>,
     control: &ProductionControl<'_>,
@@ -116,11 +112,11 @@ fn expand_variadic_any_arguments(
         .last()
         .and_then(|argument| uqa_sql::scalar_call_argument(argument).ok())
         .is_some_and(|argument| argument.explicit_variadic);
-    if !explicit_variadic || !uqa_sql::expr::variadic_any::is_variadic_any(name) {
+    if !explicit_variadic {
         return Ok(Some(evaluated));
     }
     let (values, _) = evaluated.into_parts();
-    let expanded = match uqa_sql::expr::variadic_any::expand_variadic_any(name, values)? {
+    let expanded = match uqa_sql::expr::variadic_any::expand_selected(name, binding, values)? {
         uqa_sql::expr::variadic_any::VariadicAnyArguments::Arguments(values) => values,
         uqa_sql::expr::variadic_any::VariadicAnyArguments::NullResult => return Ok(None),
     };

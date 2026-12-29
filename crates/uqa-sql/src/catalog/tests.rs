@@ -45,21 +45,21 @@ fn ag_catalog_relations_resolve_qualified_or_through_the_search_path() {
     let resolution = Vec::new();
     assert_eq!(
         resolve_virtual_relation(&resolution, "ag_catalog.ag_graph"),
-        Some(VirtualRelation::AgGraph)
+        Some(VirtualRelation::AGGraph)
     );
     assert_eq!(
         resolve_virtual_relation(&resolution, "AG_CATALOG.AG_LABEL"),
-        Some(VirtualRelation::AgLabel)
+        Some(VirtualRelation::AGLabel)
     );
     assert_eq!(resolve_virtual_relation(&resolution, "ag_graph"), None);
     let resolution = vec!["ag_catalog".into(), "$user".into(), "public".into()];
     assert_eq!(
         resolve_virtual_relation(&resolution, "ag_graph"),
-        Some(VirtualRelation::AgGraph)
+        Some(VirtualRelation::AGGraph)
     );
     assert_eq!(
         resolve_virtual_relation(&resolution, "ag_label"),
-        Some(VirtualRelation::AgLabel)
+        Some(VirtualRelation::AGLabel)
     );
     assert_eq!(
         resolve_virtual_relation(&resolution, "public.ag_graph"),

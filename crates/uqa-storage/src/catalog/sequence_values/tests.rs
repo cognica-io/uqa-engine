@@ -388,3 +388,30 @@ fn a_kept_position_follows_postgresql_and_its_log() {
         }
     }
 }
+
+#[test]
+fn consecutive_positions_agree_with_reserved_values_through_wrap() {
+    for (first, maximum) in [
+        (1, 1),
+        (1, 10),
+        (-15, 93),
+        (7, 40),
+        (i64::MAX - 180, i64::MAX),
+    ] {
+        let mut position = SequenceValuePosition::unit_stride(first, maximum, None);
+        for _ in 0..=(maximum - first + 1) * 2 {
+            let allocation =
+                sequence_value_allocation(position, 1, first, maximum, true, 1).unwrap();
+            let reservation = allocation.reservation;
+            position = SequenceValuePosition {
+                current: reservation.last_value,
+                called: true,
+                log_count: reservation.log_count,
+            };
+            assert_eq!(
+                position,
+                SequenceValuePosition::unit_stride(first, maximum, Some(position.current))
+            );
+        }
+    }
+}

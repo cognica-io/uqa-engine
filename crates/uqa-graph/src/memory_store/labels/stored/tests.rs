@@ -94,6 +94,8 @@ fn stored_graph_labels_match_original_defaults_fields_and_positional_input() {
         r#"{"8":99}"#,
         "[1,3]",
         "4294967295",
+        r#"{"8":65543}"#,
+        r#"{"8":"earlier"}"#,
     ];
     for count in 0..=fields.len() {
         compare(&format!("[{}]", fields[..count].join(",")));
@@ -106,6 +108,8 @@ fn stored_graph_labels_match_original_defaults_fields_and_positional_input() {
         "sequences",
         "dropped_label_ids",
         "next_label_id",
+        "label_positions",
+        "default_graphs",
     ] {
         compare(&format!(r#"{{"{field}":null}}"#));
     }
@@ -156,6 +160,7 @@ fn stored_graph_labels_preserve_integer_and_numeric_map_key_acceptance() {
 
 fn wide() -> String {
     serde_json::to_string(&GraphLabelRegistry {
+        default_graphs: [(3, "이전".repeat(256))].into(),
         labels: (0..128)
             .map(|id| (format!("{}-{id}", "label\0한글".repeat(20)), id + 3))
             .collect(),

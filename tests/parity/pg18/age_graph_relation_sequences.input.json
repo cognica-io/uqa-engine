@@ -1,0 +1,168 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "quiet",
+      "sql": "SET client_min_messages=warning"
+    },
+    {
+      "id": "path",
+      "sql": "SET search_path = ag_catalog, public"
+    },
+    {
+      "id": "first_graph",
+      "sql": "SELECT create_graph('separate_a')"
+    },
+    {
+      "id": "second_graph",
+      "sql": "SELECT create_graph('separate_b')"
+    },
+    {
+      "id": "uncalled",
+      "sql": "SELECT schemaname,sequencename,last_value FROM pg_sequences WHERE schemaname IN ('separate_a','separate_b') ORDER BY 1,2"
+    },
+    {
+      "id": "first_path",
+      "sql": "SELECT * FROM cypher('separate_a', $$CREATE (n:Item {k:1}), (m:Item {k:2}), (n)-[r:KEPT {k:3}]->(m) RETURN id(n),id(m),id(r)$$) AS (a agtype,b agtype,e agtype)"
+    },
+    {
+      "id": "first_default",
+      "sql": "SELECT * FROM cypher('separate_a', $$ CREATE (n) RETURN id(n) $$) AS (v agtype)"
+    },
+    {
+      "id": "second_path",
+      "sql": "SELECT * FROM cypher('separate_b', $$CREATE (n:Item {k:2}), (m:Item {k:3}), (n)-[r:KEPT {k:4}]->(m) RETURN id(n),id(m),id(r)$$) AS (a agtype,b agtype,e agtype)"
+    },
+    {
+      "id": "second_default",
+      "sql": "SELECT * FROM cypher('separate_b', $$ CREATE (n) RETURN id(n) $$) AS (v agtype)"
+    },
+    {
+      "id": "initial_counters",
+      "sql": "SELECT schemaname,sequencename,last_value FROM pg_sequences WHERE schemaname IN ('separate_a','separate_b','other_b') AND sequencename IN ('Item_id_seq','KEPT_id_seq') ORDER BY 1,2"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "savepoint",
+      "sql": "SAVEPOINT changes"
+    },
+    {
+      "id": "reserved_id",
+      "sql": "SELECT * FROM cypher('separate_b', $$ CREATE (n:Item) RETURN id(n) $$) AS (v agtype)"
+    },
+    {
+      "id": "visible_private",
+      "sql": "SELECT id::text AS i FROM separate_b.\"Item\" ORDER BY id"
+    },
+    {
+      "id": "rename_private",
+      "sql": "SELECT alter_graph('separate_b','RENAME','other_b')"
+    },
+    {
+      "id": "path_private",
+      "sql": "SELECT * FROM cypher('other_b', $$MATCH (n:Item)-[r:KEPT]->(m:Item) RETURN id(n),id(m),id(r),n.k,r.k,m.k$$) AS (a agtype,b agtype,c agtype,s agtype,r agtype,t agtype)"
+    },
+    {
+      "id": "renamed_counters",
+      "sql": "SELECT schemaname,sequencename,last_value FROM pg_sequences WHERE schemaname IN ('separate_a','separate_b','other_b') AND sequencename IN ('Item_id_seq','KEPT_id_seq') ORDER BY 1,2"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK TO changes"
+    },
+    {
+      "id": "original_path",
+      "sql": "SELECT * FROM cypher('separate_b', $$MATCH (n:Item)-[r:KEPT]->(m:Item) RETURN id(n),id(m),id(r),n.k,r.k,m.k$$) AS (a agtype,b agtype,c agtype,s agtype,r agtype,t agtype)"
+    },
+    {
+      "id": "original_ids",
+      "sql": "SELECT id::text AS i FROM separate_b.\"Item\" ORDER BY id"
+    },
+    {
+      "id": "consumed_after_rollback",
+      "sql": "SELECT schemaname,sequencename,last_value FROM pg_sequences WHERE schemaname IN ('separate_a','separate_b','other_b') AND sequencename IN ('Item_id_seq','KEPT_id_seq') ORDER BY 1,2"
+    },
+    {
+      "id": "commit",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "next_id",
+      "sql": "SELECT * FROM cypher('separate_b', $$ CREATE (n:Item) RETURN id(n) $$) AS (v agtype)"
+    },
+    {
+      "id": "surviving_ids",
+      "sql": "SELECT id::text AS i FROM separate_b.\"Item\" ORDER BY id"
+    },
+    {
+      "id": "committed_counters",
+      "sql": "SELECT schemaname,sequencename,last_value FROM pg_sequences WHERE schemaname IN ('separate_a','separate_b','other_b') AND sequencename IN ('Item_id_seq','KEPT_id_seq') ORDER BY 1,2"
+    },
+    {
+      "id": "fail_after_allocation",
+      "sql": "SELECT 1 / (length(v::text) - length(v::text)) FROM cypher('separate_b', $$ CREATE (n:Item) RETURN id(n) $$) AS (v agtype)"
+    },
+    {
+      "id": "after_failure",
+      "sql": "SELECT id::text AS i FROM separate_b.\"Item\" ORDER BY id"
+    },
+    {
+      "id": "consumed_after_error",
+      "sql": "SELECT schemaname,sequencename,last_value FROM pg_sequences WHERE schemaname IN ('separate_a','separate_b','other_b') AND sequencename IN ('Item_id_seq','KEPT_id_seq') ORDER BY 1,2"
+    },
+    {
+      "id": "next_after_failure",
+      "sql": "SELECT * FROM cypher('separate_b', $$ CREATE (n:Item) RETURN id(n) $$) AS (v agtype)"
+    },
+    {
+      "id": "ids_after_failure",
+      "sql": "SELECT id::text AS i FROM separate_b.\"Item\" ORDER BY id"
+    },
+    {
+      "id": "advanced_counters",
+      "sql": "SELECT schemaname,sequencename,last_value FROM pg_sequences WHERE schemaname IN ('separate_a','separate_b','other_b') AND sequencename IN ('Item_id_seq','KEPT_id_seq') ORDER BY 1,2"
+    },
+    {
+      "id": "rename",
+      "sql": "SELECT alter_graph('separate_b','RENAME','other_b')"
+    },
+    {
+      "id": "renamed_path",
+      "sql": "SELECT * FROM cypher('other_b', $$MATCH (n:Item)-[r:KEPT]->(m:Item) RETURN id(n),id(m),id(r),n.k,r.k,m.k$$) AS (a agtype,b agtype,c agtype,s agtype,r agtype,t agtype)"
+    },
+    {
+      "id": "final_counters",
+      "sql": "SELECT schemaname,sequencename,last_value FROM pg_sequences WHERE schemaname IN ('separate_a','separate_b','other_b') AND sequencename IN ('Item_id_seq','KEPT_id_seq') ORDER BY 1,2"
+    },
+    {
+      "id": "drop_renamed",
+      "sql": "SELECT drop_graph('other_b', true)"
+    },
+    {
+      "id": "unchanged_first",
+      "sql": "SELECT * FROM cypher('separate_a', $$MATCH (n:Item)-[r:KEPT]->(m:Item) RETURN id(n),id(m),id(r),n.k,r.k,m.k$$) AS (a agtype,b agtype,c agtype,s agtype,r agtype,t agtype)"
+    },
+    {
+      "id": "recreate",
+      "sql": "SELECT create_graph('separate_b')"
+    },
+    {
+      "id": "new_rows",
+      "sql": "SELECT * FROM cypher('separate_b', $$CREATE (n:Item {k:2}), (m:Item {k:3}), (n)-[r:KEPT {k:4}]->(m) RETURN id(n),id(m),id(r)$$) AS (a agtype,b agtype,e agtype)"
+    },
+    {
+      "id": "recreated_path",
+      "sql": "SELECT * FROM cypher('separate_b', $$MATCH (n:Item)-[r:KEPT]->(m:Item) RETURN id(n),id(m),id(r),n.k,r.k,m.k$$) AS (a agtype,b agtype,c agtype,s agtype,r agtype,t agtype)"
+    },
+    {
+      "id": "restarted_counters",
+      "sql": "SELECT schemaname,sequencename,last_value FROM pg_sequences WHERE schemaname IN ('separate_a','separate_b','other_b') AND sequencename IN ('Item_id_seq','KEPT_id_seq') ORDER BY 1,2"
+    }
+  ]
+}

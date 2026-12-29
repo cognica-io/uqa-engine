@@ -44,6 +44,19 @@ pub fn search_path_precedes_pg_catalog<'a>(
     schema: RelationName<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
+    let (user, builtin) =
+        search_path_positions(path, schema, crate::catalog::PG_CATALOG_SCHEMA, control)?;
+    Ok(user.zip(builtin).is_some_and(|(lhs, rhs)| lhs < rhs))
+}
+
+/// First positions determine both the visibility of an extension signature
+/// and which identical signature hides the other.
+pub fn search_path_positions<'a>(
+    path: impl IntoIterator<Item = &'a str>,
+    schema: RelationName<'_>,
+    builtin: &str,
+    control: &ProductionControl<'_>,
+) -> Result<(Option<usize>, Option<usize>), SQLError> {
     let mut user_position = None;
     let mut catalog_position = None;
     for (position, entry) in path.into_iter().enumerate() {
@@ -51,14 +64,14 @@ pub fn search_path_precedes_pg_catalog<'a>(
         if user_position.is_none() && RelationName::decoded(entry) == schema {
             user_position = Some(position);
         }
-        if catalog_position.is_none() && entry == "pg_catalog" {
+        if catalog_position.is_none() && entry == builtin {
             catalog_position = Some(position);
         }
-        if let (Some(user), Some(catalog)) = (user_position, catalog_position) {
-            return Ok(user < catalog);
+        if user_position.is_some() && catalog_position.is_some() {
+            break;
         }
     }
-    Ok(false)
+    Ok((user_position, catalog_position))
 }
 
 impl RoutineOverloadContext<'_> {

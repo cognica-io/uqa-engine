@@ -6,7 +6,7 @@
 
 //! Virtual `pg_catalog.pg_proc` relation builder.
 
-use super::builtin_routines::PG18_BUILTIN_ROUTINE_GROUPS;
+use super::builtin_routines::{AGEFunction, PG18_BUILTIN_ROUTINE_GROUPS};
 use super::helpers::acl::object_acl_array;
 use super::helpers::oids::{
     current_user_oid, namespace_oid, schema_oid, split_schema_name, stable_object_oid, stable_oid,
@@ -19,6 +19,7 @@ use super::regtypes::catalog_routine_type_oid;
 use crate::catalog::CatalogReadView;
 use uqa_core::Value;
 use uqa_sql::catalog::security::rights::Privilege;
+use uqa_sql::catalog::{AG_CATALOG_SCHEMA, PG_CATALOG_SCHEMA};
 use uqa_sql::registry::registered_names;
 use uqa_sql::routines::SQLUserFunction;
 use uqa_sql::{ResultRow, SQLError};
@@ -42,6 +43,9 @@ pub fn routine_oid_in_use(
     routines: &uqa_sql::routines::registry::RoutineRegistry,
     oid: i64,
 ) -> Result<bool, SQLError> {
+    if AGEFunction::by_oid(oid).is_some() {
+        return Ok(true);
+    }
     for function in routines.values().flatten() {
         if user_routine_catalog_oid(function)? == oid {
             return Ok(true);
@@ -65,6 +69,14 @@ pub(super) fn visit_routine_signatures(
     catalog: &CatalogReadView,
     mut visit: impl FnMut(i64, i64, String, Vec<i64>),
 ) -> Result<(), SQLError> {
+    for entry in AGEFunction::ALL.map(AGEFunction::entry) {
+        visit(
+            entry.oid,
+            schema_oid(AG_CATALOG_SCHEMA),
+            entry.name.into(),
+            entry.argument_types.to_vec(),
+        );
+    }
     for routine in super::builtin_routines::builtin_routine_identities() {
         visit(
             i64::from(routine.oid),
@@ -105,14 +117,23 @@ pub(super) fn build_requested_pg_proc(
         .flat_map(|group| group.iter())
         .copied()
         .chain(super::builtin_routines::native_foreign_handlers())
-        .filter(|routine| request.matches_name("proname", routine.name))
-        .map(|routine| {
+        .map(|r| (PG_CATALOG_SCHEMA, r, r.language(), r.library()))
+        .chain(AGEFunction::ALL.into_iter().map(|op| {
+            (
+                AG_CATALOG_SCHEMA,
+                op.entry(),
+                i64::from(uqa_sql::catalog::languages::C_LANGUAGE),
+                Some("$libdir/age"),
+            )
+        }))
+        .filter(|(_, routine, _, _)| request.matches_name("proname", routine.name))
+        .map(|(schema, routine, language, library)| {
             Ok(row([
                 ("oid", int_value(routine.oid)),
                 ("proname", str_value(routine.name)),
-                ("pronamespace", int_value(schema_oid("pg_catalog"))),
+                ("pronamespace", int_value(schema_oid(schema))),
                 ("proowner", int_value(current_user_oid())),
-                ("prolang", int_value(routine.language())),
+                ("prolang", int_value(language)),
                 ("procost", Value::Float(routine.cost())),
                 ("prorows", Value::Float(routine.estimated_rows())),
                 ("provariadic", int_value(routine.variadic_type())),
@@ -192,7 +213,7 @@ pub(super) fn build_requested_pg_proc(
                 ),
                 ("protrftypes", Value::Null),
                 ("prosrc", str_value(routine.source)),
-                ("probin", routine.library().map_or(Value::Null, str_value)),
+                ("probin", library.map_or(Value::Null, str_value)),
                 (
                     "prosqlbody",
                     routine.sql_body().map_or(Value::Null, str_value),

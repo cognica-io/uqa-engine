@@ -23,22 +23,30 @@ fn visit_metadata_rows(
     connection: &rusqlite::Connection,
     prefix: &str,
     key_bytes: Option<usize>,
+    after: Option<&str>,
+    mut limit: usize,
     visit: &mut uqa_storage::catalog::MetadataReadVisitor<'_>,
 ) -> uqa_storage::StorageBackendResult<()> {
     let mut statement = connection
         .prepare("SELECT key, value FROM _metadata WHERE key >= ?1 COLLATE BINARY ORDER BY key")
         .map_err(SQLiteError::from)?;
-    let mut rows = statement.query([prefix]).map_err(SQLiteError::from)?;
+    let mut rows = statement
+        .query([after.unwrap_or(prefix)])
+        .map_err(SQLiteError::from)?;
     while let Some(row) = rows.next().map_err(SQLiteError::from)? {
         let key = super::native::string_ref(row.get_ref(0).map_err(SQLiteError::from)?)?;
         if !key.starts_with(prefix) {
             break;
         }
-        if key_bytes.is_none_or(|length| key.len() == length) {
+        if Some(key) != after && key_bytes.is_none_or(|length| key.len() == length) {
             visit(
                 key,
                 super::native::string_ref(row.get_ref(1).map_err(SQLiteError::from)?)?,
             )?;
+            limit -= 1;
+            if limit == 0 {
+                break;
+            }
         }
     }
     Ok(())
@@ -60,7 +68,7 @@ impl Catalog {
         prefix: &str,
         visit: &mut uqa_storage::catalog::MetadataReadVisitor<'_>,
     ) -> uqa_storage::StorageBackendResult<()> {
-        self.visit_metadata_keys(prefix, None, visit)
+        self.visit_metadata_keys(prefix, None, None, usize::MAX, visit)
     }
 
     pub fn visit_metadata_with_key_length(
@@ -69,16 +77,23 @@ impl Catalog {
         key_bytes: usize,
         visit: &mut uqa_storage::catalog::MetadataReadVisitor<'_>,
     ) -> uqa_storage::StorageBackendResult<()> {
-        self.visit_metadata_keys(prefix, Some(key_bytes), visit)
+        self.visit_metadata_keys(prefix, Some(key_bytes), None, usize::MAX, visit)
     }
 
-    fn visit_metadata_keys(
+    pub(super) fn visit_metadata_keys(
         &self,
         prefix: &str,
         key_bytes: Option<usize>,
+        after: Option<&str>,
+        mut limit: usize,
         visit: &mut uqa_storage::catalog::MetadataReadVisitor<'_>,
     ) -> uqa_storage::StorageBackendResult<()> {
+        if limit == 0 || after.is_some_and(|name| name > prefix && !name.starts_with(prefix)) {
+            return Ok(());
+        }
+        let after = after.filter(|name| *name >= prefix);
         if let Some(snapshot) = self.conn.native_snapshot()? {
+            use crate::mvcc::native::{NativeRecordIdentity, NativeRecordOwner};
             snapshot.control.check()?;
             if key_bytes.is_some_and(|length| length < prefix.len()) {
                 return Ok(());
@@ -87,21 +102,35 @@ impl Catalog {
                 maximum_key_bytes: snapshot.control.memory().limit(),
                 maximum_value_bytes: snapshot.control.memory().limit(),
             };
+            let start = after
+                .map(|name| {
+                    NativeRecordIdentity::new(
+                        Family::Metadata,
+                        NativeRecordOwner::Database(snapshot.database),
+                    )?
+                    .encode_key(&[text(name)], &snapshot.control)
+                })
+                .transpose()
+                .map_err(uqa_storage::mvcc::VersionError::into_storage_error)?;
             return snapshot
                 .metadata_records(prefix, limits, &snapshot.control)?
-                .visit(|key, value, control| {
+                .visit_while_after(start, |key, value, control| {
                     let (_, row) = crate::mvcc::native::decode_record(key, value, control)
                         .map_err(uqa_storage::mvcc::VersionError::into_storage_error)?;
                     let name = super::native::string_ref(row[0])?;
                     if key_bytes.is_none_or(|length| name.len() == length) {
                         visit(name, super::native::string_ref(row[1])?)?;
+                        limit -= 1;
                     }
-                    Ok(())
+                    Ok(limit != 0)
                 });
         }
         // Preserve the callback's storage error independently of physical connection failures.
-        self.conn
-            .with(|connection| Ok(visit_metadata_rows(connection, prefix, key_bytes, visit)))?
+        self.conn.with(|connection| {
+            Ok(visit_metadata_rows(
+                connection, prefix, key_bytes, after, limit, visit,
+            ))
+        })?
     }
     /// Store an arbitrary key/value pair in the `_metadata` table.
     pub fn set_metadata(&self, key: &str, value: &str) -> Result<()> {

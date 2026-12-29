@@ -8,7 +8,10 @@
 
 use std::collections::BTreeMap;
 
-use uqa_core::{agtype, Value};
+use uqa_core::{
+    agtype::{self, CypherResultType as Source},
+    Value,
+};
 
 use crate::{SQLError, ScalarExpr};
 
@@ -55,8 +58,20 @@ pub fn analyze_call(
 
 /// Conversion selected when binding an AGE result column.
 pub enum ColumnCoercion {
-    Agtype,
-    Integer { min: i64, max: i64 },
+    AGType,
+    GraphID,
+    JSON {
+        binary: bool,
+    },
+    Character {
+        source: Source,
+        target: crate::ColumnType,
+    },
+    CompositeText,
+    Integer {
+        min: i64,
+        max: i64,
+    },
     Float,
     Text,
     Boolean,
@@ -69,67 +84,162 @@ impl ColumnCoercion {
         column: &str,
         catalog: Option<&dyn crate::expr::EngineHook>,
     ) -> Result<Self, SQLError> {
-        use crate::ColumnType;
+        Self::bind_source(Source::AGType, declared, column, catalog)
+    }
+
+    /// Select the conversion for a particular analyzed Cypher result. The
+    /// physical integer and string carriers do not determine castability.
+    pub fn bind_source(
+        source: Source,
+        declared: &str,
+        column: &str,
+        catalog: Option<&dyn crate::expr::EngineHook>,
+    ) -> Result<Self, SQLError> {
+        use crate::{catalog::AGEBaseType, ColumnType};
         if declared.is_empty() {
-            return Ok(Self::Agtype);
+            return Ok(Self::AGType);
         }
         let resolved = catalog
             .map(|catalog| catalog.resolve_type_name(declared))
             .transpose()
             .map_err(SQLError::Internal)?
             .flatten();
-        let unsupported = || {
-            SQLError::TypeMismatch(format!(
-                "cannot cast type agtype to {declared} for column \"{column}\""
-            ))
+        let unsupported = |target: &str| SQLError::Routine {
+            sqlstate: "42846".into(),
+            message: format!(
+                "cannot cast type {} to {target} for column \"{column}\"",
+                source.name()
+            ),
         };
         let ty = if let Some(ty) = resolved {
             ty
+        } else if let Some(age) = AGEBaseType::ALL
+            .into_iter()
+            .find(|age| age.name() == declared)
+        {
+            age.column_type()
         } else {
-            let default = crate::catalog::age_agtype();
-            if matches!(&default, ColumnType::Domain { name, .. } if name == declared) {
-                return Ok(Self::Agtype);
-            }
-            ColumnType::from_sql_name(declared).map_err(|_| unsupported())?
+            ColumnType::from_sql_name(declared).map_err(|_| unsupported(declared))?
         };
+        let agtype = source == Source::AGType;
+        let composite = matches!(source, Source::Vertex | Source::Edge);
         match ty {
-            ColumnType::SmallInteger => Ok(Self::Integer {
+            ColumnType::SmallInteger if agtype => Ok(Self::Integer {
                 min: i64::from(i16::MIN),
                 max: i64::from(i16::MAX),
             }),
-            ColumnType::Integer => Ok(Self::Integer {
+            ColumnType::Integer if agtype || source == Source::Boolean => Ok(Self::Integer {
                 min: i64::from(i32::MIN),
                 max: i64::from(i32::MAX),
             }),
-            ColumnType::BigInteger => Ok(Self::Integer {
+            ColumnType::BigInteger if agtype => Ok(Self::Integer {
                 min: i64::MIN,
                 max: i64::MAX,
             }),
-            ColumnType::Real | ColumnType::DoublePrecision => Ok(Self::Float),
-            ColumnType::Text
-            | ColumnType::Varchar(_)
+            ColumnType::DoublePrecision if agtype => Ok(Self::Float),
+            ColumnType::Text if composite => Ok(Self::CompositeText),
+            ColumnType::Text => Ok(Self::Text),
+            ColumnType::Varchar(_)
             | ColumnType::Bpchar
             | ColumnType::Character(_)
             | ColumnType::InternalChar
-            | ColumnType::Name => Ok(Self::Text),
-            ColumnType::Boolean => Ok(Self::Boolean),
-            ColumnType::Domain { .. } if ty == crate::catalog::age_agtype() => Ok(Self::Agtype),
-            _ => Err(unsupported()),
+            | ColumnType::Name => Ok(Self::Character { source, target: ty }),
+            ColumnType::Boolean if agtype || source == Source::Boolean => Ok(Self::Boolean),
+            ColumnType::JSON | ColumnType::JSONB if agtype || composite => Ok(Self::JSON {
+                binary: ty == ColumnType::JSONB,
+            }),
+            ColumnType::Domain { oid, .. } => match AGEBaseType::from_oid(oid) {
+                Some(AGEBaseType::Value) => Ok(Self::AGType),
+                Some(AGEBaseType::GraphID) if agtype || source == Source::GraphID => {
+                    Ok(Self::GraphID)
+                }
+                Some(other) => Err(unsupported(other.name())),
+                None => Err(unsupported(declared)),
+            },
+            _ => Err(unsupported(
+                crate::catalog::type_metadata::column_type_name(&ty),
+            )),
         }
     }
 
     pub fn apply(&self, value: Value) -> Result<Value, SQLError> {
+        if value == Value::Null {
+            return Ok(Value::Null);
+        }
         match self {
-            Self::Agtype => Ok(match value {
-                Value::Null => Value::Null,
-                other => Value::Str(agtype::render(&other)),
-            }),
+            Self::AGType => Ok(Value::Str(agtype::render(&value))),
+            Self::GraphID => match value {
+                Value::Int(_) => Ok(value),
+                other => Err(invalid_cast(&other, "type graphid")),
+            },
+            Self::JSON { binary } => {
+                if !matches!(
+                    &value,
+                    Value::Map(_) | Value::List(_) | Value::Array(_) | Value::Str(_)
+                ) {
+                    return Err(invalid_cast(&value, "json"));
+                }
+                let text = Value::Str(agtype::render_json(&value));
+                Ok(crate::expr::cast_json_value_with_control(
+                    &text,
+                    *binary,
+                    &uqa_core::memory::ProductionControl::uncontrolled(),
+                )?
+                .into_uncontrolled()
+                .expect("ordinary JSON conversion"))
+            }
+            Self::CompositeText => composite_text(&value),
+            Self::Character { source, target } => {
+                let text = match source {
+                    Source::Vertex | Source::Edge => composite_text(&value)?,
+                    Source::Boolean if *target == crate::ColumnType::Name => {
+                        Value::Str(crate::result::format_postgres_text(
+                            &value,
+                            &crate::ColumnType::Boolean,
+                            None,
+                        )?)
+                    }
+                    Source::Boolean => value,
+                    _ => Value::Str(agtype::render(&value)),
+                };
+                crate::expr::cast_value(&text, &target.sql_name())
+            }
             Self::Integer { min, max } => coerce_int(value, *min, *max),
             Self::Float => coerce_float(value),
             Self::Text => coerce_text(value),
             Self::Boolean => coerce_bool(value),
         }
     }
+}
+
+fn composite_text(value: &Value) -> Result<Value, SQLError> {
+    let (Some(kind), Value::Map(map)) = (agtype::entity_kind(value), value) else {
+        return Err(SQLError::Internal("expected a matched graph entity".into()));
+    };
+    let fields = kind
+        .fields()
+        .iter()
+        .map(|name| {
+            let field = map.get(*name).unwrap_or(&Value::Null);
+            ((*name).to_owned(), Value::Str(agtype::render(field)))
+        })
+        .collect::<Vec<_>>();
+    crate::expr::value_to_string(&Value::Record(fields.into())).map(Value::Str)
+}
+
+fn invalid(message: String) -> SQLError {
+    SQLError::Routine {
+        sqlstate: "22023".into(),
+        message,
+    }
+}
+fn invalid_cast(value: &Value, target: &str) -> SQLError {
+    let kind = match value {
+        Value::List(_) | Value::Array(_) => "array",
+        Value::Map(_) if agtype::entity_kind(value).is_none() => "object",
+        _ => agtype::agtype_type_name(value),
+    };
+    invalid(format!("cannot cast agtype {kind} to {target}"))
 }
 
 /// Coerce a single Cypher value without a session catalog.
@@ -156,9 +266,12 @@ fn parse_agtype_scalar(s: &str) -> Result<Value, SQLError> {
         "true" => Ok(Value::Bool(true)),
         "false" => Ok(Value::Bool(false)),
         "null" => Ok(Value::Null),
-        _ => Err(SQLError::TypeMismatch(format!(
-            "invalid input syntax for type agtype: expected agtype value, but found \"{s}\""
-        ))),
+        _ => Err(SQLError::Diagnostic {
+            sqlstate: "22P02".into(),
+            message: "invalid input syntax for type agtype".into(),
+            detail: Some(format!("Expected agtype value, but found \"{s}\".")),
+            hint: None,
+        }),
     }
 }
 
@@ -183,12 +296,7 @@ fn coerce_int(value: Value, min: i64, max: i64) -> Result<Value, SQLError> {
         Value::Str(s) => {
             return coerce_int(parse_agtype_scalar(&s)?, min, max);
         }
-        other => {
-            return Err(SQLError::TypeMismatch(format!(
-                "cannot cast agtype {} to type integer",
-                agtype::agtype_type_name(&other)
-            )));
-        }
+        other => return Err(invalid_cast(&other, "type int")),
     };
     if out < min || out > max {
         return Err(SQLError::TypeMismatch("integer out of range".into()));
@@ -201,11 +309,10 @@ fn coerce_float(value: Value) -> Result<Value, SQLError> {
         Value::Null => Ok(Value::Null),
         Value::Int(n) => Ok(Value::Float(n as f64)),
         Value::Float(f) => Ok(Value::Float(f)),
-        Value::Str(s) => coerce_float(parse_agtype_scalar(&s)?),
-        other => Err(SQLError::TypeMismatch(format!(
-            "cannot cast agtype {} to type float",
-            agtype::agtype_type_name(&other)
-        ))),
+        Value::Str(_) => {
+            crate::expr::cast_value(&value, &crate::ColumnType::DoublePrecision.sql_name())
+        }
+        other => Err(invalid_cast(&other, "type float")),
     }
 }
 
@@ -217,7 +324,7 @@ fn coerce_text(value: Value) -> Result<Value, SQLError> {
         other => {
             // AGE refuses to cast graph entities to text.
             if agtype::entity_kind(&other).is_some() {
-                return Err(SQLError::TypeMismatch(format!(
+                return Err(invalid(format!(
                     "agtype_value_to_text: unsupported argument agtype {}",
                     agtype::agtype_type_ordinal(&other)
                 )));
@@ -231,10 +338,7 @@ fn coerce_bool(value: Value) -> Result<Value, SQLError> {
     match value {
         Value::Null => Ok(Value::Null),
         Value::Bool(b) => Ok(Value::Bool(b)),
-        other => Err(SQLError::TypeMismatch(format!(
-            "cannot cast agtype {} to type boolean",
-            agtype::agtype_type_name(&other)
-        ))),
+        other => Err(invalid_cast(&other, "type boolean")),
     }
 }
 

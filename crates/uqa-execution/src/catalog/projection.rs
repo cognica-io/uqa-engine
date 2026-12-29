@@ -261,8 +261,8 @@ fn select_relation_rows(
         VirtualRelation::PgCollation => pg_catalog::collations::build_pg_collation(catalog),
         VirtualRelation::PgSequence => pg_catalog::build_pg_sequence(catalog)?,
         VirtualRelation::PgSequences => build_pg_sequences(catalog, projection.session)?,
-        VirtualRelation::AgGraph => build_ag_graph(catalog)?,
-        VirtualRelation::AgLabel => build_ag_label(catalog)?,
+        VirtualRelation::AGGraph => build_ag_graph(catalog)?,
+        VirtualRelation::AGLabel => build_ag_label(catalog)?,
         metadata => project_pg_metadata_rows(projection, metadata)?,
     }))
 }

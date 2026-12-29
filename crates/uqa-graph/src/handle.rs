@@ -32,6 +32,14 @@ impl Default for GraphStoreHandle {
 }
 
 impl GraphStoreHandle {
+    #[must_use]
+    pub fn in_graph(self, name: &str) -> Self {
+        match self {
+            Self::Memory(_) => self,
+            Self::Persistent(store) => Self::Persistent(store.in_graph(name)),
+        }
+    }
+
     /// Record a semantic definition read from a retained catalog cache without loading graph data.
     pub fn observe_definition(
         &self,
@@ -131,11 +139,11 @@ impl GraphStoreHandle {
     }
 
     /// Cypher validates the registry even for constant expressions, but only required default relations contribute semantic label dependencies.
-    pub(crate) fn default_label_relations(
+    pub(crate) fn statement_labels(
         &self,
         graph: &str,
         required: [bool; 2],
-    ) -> GraphStoreResult<[bool; 2]> {
+    ) -> GraphStoreResult<Vec<GraphLabelInfo>> {
         let kinds = [crate::LabelKind::Vertex, crate::LabelKind::Edge];
         let labels = match self {
             Self::Memory(store) => store.graph_labels(graph)?,
@@ -152,12 +160,9 @@ impl GraphStoreHandle {
                 store.restored_registry(graph)?.labels()
             }
         };
-        Ok(kinds.map(|kind| {
-            labels
-                .iter()
-                .any(|label| label.id == kind.default_label_id())
-        }))
+        Ok(labels)
     }
+
     pub fn graph_label_kind(
         &self,
         graph: &str,
@@ -352,6 +357,12 @@ impl GraphStore for GraphStoreHandle {
             Self::Persistent(store) => GraphStore::vertices_by_label(store, label, graph),
         }
     }
+    fn row_version(&self, graph: &str, kind: crate::LabelKind, id: u64) -> GraphStoreResult<u64> {
+        match self {
+            Self::Memory(store) => store.row_version(graph, kind, id),
+            Self::Persistent(store) => store.row_version(graph, kind, id),
+        }
+    }
     fn vertex_ids_by_label(&self, label: &str, graph: &str) -> GraphStoreResult<Vec<u64>> {
         match self {
             Self::Memory(store) => GraphStore::vertex_ids_by_label(store, label, graph),
@@ -480,6 +491,18 @@ impl GraphStore for GraphStoreHandle {
         match self {
             Self::Memory(store) => GraphStore::allocate_edge_id(store, label, graph),
             Self::Persistent(store) => GraphStore::allocate_edge_id(store, label, graph),
+        }
+    }
+    fn allocate_label_entry<E: From<crate::GraphStoreError> + std::fmt::Display>(
+        &mut self,
+        label: &str,
+        graph: &str,
+        kind: crate::LabelKind,
+        resolve: impl FnOnce(u64) -> Result<u64, E>,
+    ) -> Result<u64, E> {
+        match self {
+            Self::Memory(store) => store.allocate_label_entry(label, graph, kind, resolve),
+            Self::Persistent(store) => store.allocate_label_entry(label, graph, kind, resolve),
         }
     }
     fn clear(&mut self) -> GraphStoreResult<()> {

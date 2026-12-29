@@ -8,12 +8,37 @@
 
 use super::{
     aggregate_avg, aggregate_extreme, aggregate_sum, is_aggregate, nonnegative_i64_to_usize,
-    return_label, sort_keyed, trunc_f64_to_i64, usize_to_i64, BTreeMap, BTreeSet, Binding,
-    BindingRow, CypherError, CypherExpr, GraphStore, OrderByItem, ResultRow, ReturnItem,
-    StatementReader, Value,
+    sort_keyed, trunc_f64_to_i64, usize_to_i64, BTreeMap, BTreeSet, Binding, BindingRow,
+    CypherError, CypherExpr, GraphStore, OrderByItem, ResultRow, ReturnItem, StatementReader,
+    Value,
 };
 
+impl super::super::ReturnClause {
+    pub(crate) fn requires_all_bindings(&self) -> bool {
+        self.distinct || self.order_by.is_some() || self.items.iter().any(|i| is_aggregate(&i.expr))
+    }
+}
+
 impl<G: GraphStore> StatementReader<'_, G> {
+    pub(crate) fn projection_bounds(
+        &self,
+        skip: Option<&CypherExpr>,
+        limit: Option<&CypherExpr>,
+    ) -> Result<std::ops::Range<usize>, CypherError> {
+        let count = |expr: &CypherExpr, field| {
+            nonnegative_i64_to_usize(self.eval_int(expr, &BTreeMap::new())?, field)
+        };
+        let start = skip
+            .map(|e| count(e, "SKIP"))
+            .transpose()?
+            .unwrap_or_default();
+        let width = limit
+            .map(|e| count(e, "LIMIT"))
+            .transpose()?
+            .unwrap_or(usize::MAX);
+        Ok(start..start.saturating_add(width))
+    }
+
     pub(crate) fn exec_return_like(
         &self,
         items: &[ReturnItem],
@@ -23,25 +48,7 @@ impl<G: GraphStore> StatementReader<'_, G> {
         limit: Option<&CypherExpr>,
         bindings: &[BindingRow],
     ) -> Result<(Vec<String>, Vec<ResultRow>), CypherError> {
-        let mut columns: Vec<String> = items
-            .iter()
-            .enumerate()
-            .map(|(i, item)| return_label(item, i))
-            .collect();
-        // Result rows are keyed by column name; repeated unaliased
-        // labels (e.g. `RETURN size(a), size(b)`) must stay distinct
-        // so later columns do not clobber earlier ones.
-        let mut seen: BTreeSet<String> = BTreeSet::new();
-        for (i, column) in columns.iter_mut().enumerate() {
-            if !seen.insert(column.clone()) {
-                let mut candidate = format!("{column}_{i}");
-                while !seen.insert(candidate.clone()) {
-                    candidate.push('_');
-                }
-                *column = candidate;
-            }
-        }
-
+        let columns = ReturnItem::column_names(items);
         let has_aggregate = items.iter().any(|i| is_aggregate(&i.expr));
         let mut rows: Vec<ResultRow> = if has_aggregate {
             let mut out = self.aggregate_return(items, &columns, bindings)?;
@@ -58,22 +65,9 @@ impl<G: GraphStore> StatementReader<'_, G> {
             if let Some(order) = order_by {
                 self.sort_binding_rows(&mut binding_rows, order, items, &columns)?;
             }
-            if let Some(skip_expr) = skip {
-                let n =
-                    nonnegative_i64_to_usize(self.eval_int(skip_expr, &BTreeMap::new())?, "SKIP")?;
-                if n >= binding_rows.len() {
-                    binding_rows.clear();
-                } else {
-                    binding_rows.drain(0..n);
-                }
-            }
-            if let Some(limit_expr) = limit {
-                let n = nonnegative_i64_to_usize(
-                    self.eval_int(limit_expr, &BTreeMap::new())?,
-                    "LIMIT",
-                )?;
-                binding_rows.truncate(n);
-            }
+            let range = self.projection_bounds(skip, limit)?;
+            binding_rows.truncate(range.end);
+            binding_rows.drain(..range.start.min(binding_rows.len()));
             let mut out = Vec::with_capacity(binding_rows.len());
             for row in &binding_rows {
                 let mut result = ResultRow::new();
@@ -98,24 +92,10 @@ impl<G: GraphStore> StatementReader<'_, G> {
         }
 
         if has_aggregate {
-            if let Some(skip_expr) = skip {
-                let n =
-                    nonnegative_i64_to_usize(self.eval_int(skip_expr, &BTreeMap::new())?, "SKIP")?;
-                if n >= rows.len() {
-                    rows.clear();
-                } else {
-                    rows.drain(0..n);
-                }
-            }
-            if let Some(limit_expr) = limit {
-                let n = nonnegative_i64_to_usize(
-                    self.eval_int(limit_expr, &BTreeMap::new())?,
-                    "LIMIT",
-                )?;
-                rows.truncate(n);
-            }
+            let range = self.projection_bounds(skip, limit)?;
+            rows.truncate(range.end);
+            rows.drain(..range.start.min(rows.len()));
         }
-
         Ok((columns, rows))
     }
 
@@ -171,18 +151,14 @@ impl<G: GraphStore> StatementReader<'_, G> {
         expr: &CypherExpr,
         members: &[BindingRow],
     ) -> Result<Value, CypherError> {
+        use crate::cypher::CypherFunction as F;
         let CypherExpr::FunctionCall(fc) = expr else {
             return Err(CypherError::Unsupported(format!(
                 "non-function aggregate: {expr:?}"
             )));
         };
-        let name = fc.name.to_lowercase();
-        if name == "count" {
-            let is_star = fc.args.is_empty()
-                || fc
-                    .args
-                    .iter()
-                    .any(|a| matches!(a, CypherExpr::Variable(v) if v.name == "*"));
+        if fc.operation == F::Count {
+            let is_star = fc.args.is_empty();
             if is_star {
                 return Ok(Value::Int(usize_to_i64(
                     members.len(),
@@ -226,12 +202,12 @@ impl<G: GraphStore> StatementReader<'_, G> {
             values.push(v);
         }
 
-        match name.as_str() {
-            "collect" => Ok(Value::List(values)),
-            "min" | "max" => Ok(aggregate_extreme(&values, name == "min")),
-            "sum" => aggregate_sum(&values),
-            "avg" => aggregate_avg(&values),
-            other => Err(CypherError::Unsupported(format!("aggregate {other}"))),
+        match fc.operation {
+            F::Collect => Ok(Value::List(values)),
+            F::Min | F::Max => Ok(aggregate_extreme(&values, fc.operation == F::Min)),
+            F::Sum => aggregate_sum(&values),
+            F::Avg => aggregate_avg(&values),
+            _ => Err(CypherError::Unsupported(format!("aggregate {}", fc.name))),
         }
     }
 

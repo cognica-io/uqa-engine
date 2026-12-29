@@ -43,11 +43,16 @@ impl CypherTableRuntime for FailingGraph {
         }
     }
 
+    fn declare_label(&self, _: &str, _: &str, _: uqa_graph::LabelKind) -> StorageBackendResult<()> {
+        Err(self.error())
+    }
+
     fn run_cypher(
         &self,
         _: &str,
-        _: &str,
-        _: BTreeMap<String, Value>,
+        _: &uqa_graph::cypher::CypherQuery,
+        _: &BTreeMap<String, Value>,
+        _: Option<&mut uqa_graph::cypher::WriteCursor>,
     ) -> Result<(Vec<String>, Vec<ResultRow>), CypherError> {
         Err(uqa_graph::GraphStoreError::from(self.error()).into())
     }

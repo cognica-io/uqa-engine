@@ -76,7 +76,7 @@ fn parse_where_with_comparison_and_logic() {
     if let CypherClause::Match(m) = &q.clauses[0] {
         assert!(m.r#where.is_some());
         if let CypherExpr::BinaryOp(bo) = m.r#where.as_ref().unwrap() {
-            assert_eq!(bo.op, "AND");
+            assert_eq!(bo.op, crate::cypher::BinaryOperator::And);
         } else {
             panic!();
         }

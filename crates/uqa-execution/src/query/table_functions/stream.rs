@@ -42,6 +42,16 @@ pub fn build_table_function_row_stream_with_control(
     row: Option<&crate::OwnedPhysicalRow>,
     control: &ProductionControl<'_>,
 ) -> Result<RetainedTableFunctionRows, SQLError> {
+    build_table_scan(context, call, row, control, None)
+}
+
+pub fn build_table_scan<'a>(
+    context: &TableFunctionContext<'_>,
+    call: TableFunctionCall<'_>,
+    row: Option<&crate::OwnedPhysicalRow>,
+    control: &ProductionControl<'_>,
+    cypher: Option<&'a dyn crate::query::cypher::CypherTableRuntime>,
+) -> Result<super::TableFunctionScan<'a>, SQLError> {
     control.check()?;
     if let Some(binding) = call.binding {
         context.eval_hook.require_builtin_execute(binding)?;
@@ -52,7 +62,8 @@ pub fn build_table_function_row_stream_with_control(
         ordinality,
         control: *control,
     };
-    let mut output = build_table_function_value_row_stream_with_row(context, call, row, names)?;
+    let mut output =
+        build_table_function_value_row_stream_with_row(context, call, row, names, cypher)?;
     let cancellation = context.runtime.cancellation_token();
     output.rows = crate::SQLRowStream::from_source(CancellableRows {
         rows: output.rows,
@@ -73,12 +84,12 @@ pub fn build_table_function_row_stream_with_control(
     Ok(output)
 }
 
-struct CancellableRows {
-    rows: crate::PhysicalProjectRows,
+struct CancellableRows<'a> {
+    rows: crate::SQLRowStream<'a, crate::PhysicalRow>,
     cancellation: uqa_core::CancellationToken,
 }
 
-impl crate::SQLRowSource<crate::PhysicalRow> for CancellableRows {
+impl crate::SQLRowSource<crate::PhysicalRow> for CancellableRows<'_> {
     fn next_row(&mut self) -> Result<Option<crate::PhysicalRow>, SQLError> {
         self.cancellation.check()?;
         self.rows.next().transpose()
@@ -238,12 +249,13 @@ fn builtin_columns(
 }
 
 #[allow(clippy::similar_names)]
-fn build_table_function_value_row_stream_with_row(
+fn build_table_function_value_row_stream_with_row<'a>(
     context: &TableFunctionContext<'_>,
     call: TableFunctionCall<'_>,
     row: Option<&crate::OwnedPhysicalRow>,
     names: ResultColumns<'_>,
-) -> Result<RetainedTableFunctionRows, SQLError> {
+    cypher: Option<&'a dyn crate::query::cypher::CypherTableRuntime>,
+) -> Result<super::TableFunctionScan<'a>, SQLError> {
     if let Some(scan) = call
         .binding
         .and_then(uqa_sql::ast::FunctionBinding::model_binding)
@@ -312,7 +324,7 @@ fn build_table_function_value_row_stream_with_row(
             .name_returned_columns(names);
     }
 
-    build_table_function_rows_with_row(context, call, row, names)
+    build_table_function_rows_with_row(context, call, row, names, cypher)
 }
 
 fn model_rows(

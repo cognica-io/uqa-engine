@@ -24,12 +24,22 @@ impl CypherTableRuntime for Engine {
         self.has_graph_in_execution(name)
     }
 
+    fn declare_label(
+        &self,
+        graph: &str,
+        label: &str,
+        kind: uqa_graph::LabelKind,
+    ) -> StorageBackendResult<()> {
+        self.create_graph_label(graph, label, kind).map(drop)
+    }
+
     fn run_cypher(
         &self,
         graph: &str,
-        query: &str,
-        params: BTreeMap<String, Value>,
+        query: &uqa_graph::cypher::CypherQuery,
+        params: &BTreeMap<String, Value>,
+        cursor: Option<&mut uqa_graph::cypher::WriteCursor>,
     ) -> Result<(Vec<String>, Vec<ResultRow>), CypherError> {
-        self.run_cypher(graph, query, params)
+        self.run_parsed_cypher(graph, query, params, cursor)
     }
 }

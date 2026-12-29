@@ -135,7 +135,7 @@ impl Engine {
             return (create || overlay.names.contains(name))
                 .then(|| {
                     self.bind_graph_reader(GraphStoreHandle::Persistent(
-                        overlay.store.fork_for_mutation(),
+                        overlay.store.fork_for_mutation().in_graph(name),
                     ))
                 })
                 .transpose()
@@ -148,7 +148,7 @@ impl Engine {
             None => return Ok(None),
         };
         let memory = matches!(store, GraphStoreHandle::Memory(_));
-        let mut candidate = GraphWriteCandidate::new(self.bind_graph_reader(store)?);
+        let mut candidate = GraphWriteCandidate::new(self.bind_graph_reader(store.in_graph(name))?);
         if memory {
             let mut frames = self.session.transactions.lock();
             if let Some(outer) = frames.first_mut() {
@@ -278,6 +278,16 @@ impl Engine {
                     if required.is_some_and(|required| !required.contains(name)) {
                         continue;
                     }
+                    let physical;
+                    let source = match source.as_ref() {
+                        GraphStoreHandle::Persistent(store) => {
+                            physical = GraphStoreHandle::Persistent(
+                                store.physical_snapshot(catalog.as_ref())?,
+                            );
+                            &physical
+                        }
+                        memory @ GraphStoreHandle::Memory(_) => memory,
+                    };
                     let mut after = None;
                     loop {
                         self.runtime.cancellation.check().map_err(|error| {

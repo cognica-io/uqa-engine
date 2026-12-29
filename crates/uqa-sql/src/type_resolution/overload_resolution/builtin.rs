@@ -84,7 +84,12 @@ impl BuiltinFunctionOverload {
         variadic: bool,
         control: &ProductionControl<'_>,
     ) -> Result<Produced<Self>, ValueRetentionError> {
-        let name = control.format(format_args!("pg_catalog.{local}"))?;
+        let schema = if crate::catalog::builtin_routines::AGEFunction::bound(oid).is_some() {
+            crate::catalog::AG_CATALOG_SCHEMA
+        } else {
+            crate::catalog::PG_CATALOG_SCHEMA
+        };
+        let name = control.format(format_args!("{schema}.{local}"))?;
         let mut names = ProductionVec::new(*control);
         names.reserve(arguments.len())?;
         for index in 0..arguments.len() {
@@ -358,6 +363,27 @@ impl RoutineCallDescriptor<'_> {
         resolver: Option<&dyn crate::FunctionTypeResolver>,
         control: &ProductionControl<'_>,
     ) -> Result<Option<Produced<ResolvedFunctionOverload>>, SQLError> {
+        if let Some(operation) = crate::catalog::builtin_routines::AGEFunction::resolve(
+            name,
+            binding,
+            self.argument_types.len(),
+        ) {
+            if let Some(declaration) = BuiltinFunctionOverload::from_catalog_entry(
+                &operation.entry(),
+                self.argument_types.len(),
+                control,
+            )? {
+                return self
+                    .resolve_with_declarations(
+                        name,
+                        binding,
+                        std::slice::from_ref(&*declaration),
+                        resolver,
+                        control,
+                    )
+                    .map(Some);
+            }
+        }
         if let Some(selected) = resolve_bootstrap_scalar(name, binding, self, resolver, control)? {
             return Ok(Some(selected));
         }
@@ -633,7 +659,11 @@ fn resolved(
             super::super::text_output::argument_types(argument_types, false, control)?
         }
 
-        Some(crate::ast::FunctionDispatch::TextOutput(_)) => {
+        dispatch
+            if matches!(dispatch, Some(crate::ast::FunctionDispatch::TextOutput(_)))
+                || crate::catalog::builtin_routines::AGEFunction::bound(builtin_oid)
+                    == Some(crate::catalog::builtin_routines::AGEFunction::Map) =>
+        {
             super::super::text_output::argument_types(
                 argument_types,
                 matched.explicit_variadic,

@@ -267,8 +267,18 @@ impl<'a, G: GraphStore> CypherExecutor<'a, G> {
         query: &CypherQuery,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<(Vec<String>, Vec<ResultRow>), CypherError> {
+        Self::read(self.store, self.graph, &self.params, query, control)
+    }
+
+    pub fn read(
+        store: &G,
+        graph: &str,
+        params: &BTreeMap<String, Value>,
+        query: &CypherQuery,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<(Vec<String>, Vec<ResultRow>), CypherError> {
         let patterns = PatternCache::new(control);
-        StatementReader::new(self.store, self.graph, &self.params, &patterns).execute(query)
+        StatementReader::new(store, graph, params, &patterns).execute(query)
     }
 }
 
@@ -395,7 +405,7 @@ pub(super) use regex::PatternCache;
 
 use helpers::{
     aggregate_avg, aggregate_extreme, aggregate_sum, agtype_add, agtype_div, agtype_mod,
-    agtype_pow, domain_float_fn, float_fn, is_aggregate, is_aggregate_name, null_or_bool,
-    numeric_op, pattern_variables, return_label, sort_keyed, str_predicate, string_fn,
-    unsupported_argument, validated_path_elements,
+    agtype_pow, domain_float_fn, float_fn, is_aggregate, null_or_bool, numeric_op,
+    pattern_variables, sort_keyed, str_predicate, string_fn, unsupported_argument,
+    validated_path_elements,
 };

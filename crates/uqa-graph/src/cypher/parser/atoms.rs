@@ -183,14 +183,18 @@ impl Parser {
     pub(super) fn parse_function_call(&mut self) -> Result<FunctionCall, ParseError> {
         let name = self.advance().value;
         self.expect(TokenKind::LParen, "`(`")?;
+        let operation = crate::cypher::CypherFunction::parse(&name);
         let distinct = self.match_keyword("DISTINCT");
         let mut args = Vec::new();
         if self.peek().kind != TokenKind::RParen {
             if self.peek().kind == TokenKind::Star {
-                self.advance();
-                args.push(CypherExpr::Variable(Variable {
-                    name: "*".to_string(),
-                }));
+                let star = self.advance();
+                if operation != crate::cypher::CypherFunction::Count {
+                    return Err(ParseError::Unexpected {
+                        got: star.value,
+                        position: star.pos,
+                    });
+                }
             } else {
                 args.push(self.parse_expression()?);
                 while self.match_kind(TokenKind::Comma).is_some() {
@@ -200,6 +204,7 @@ impl Parser {
         }
         self.expect(TokenKind::RParen, "`)`")?;
         Ok(FunctionCall {
+            operation,
             name,
             args,
             distinct,

@@ -61,7 +61,7 @@ mod type_production;
 pub mod type_references;
 pub mod wait_events;
 pub(crate) use type_production::is_system_catalog_type_oid;
-pub use type_production::system_catalog_domain_with_control;
+pub use type_production::{system_catalog_domain_with_control, AGEBaseType};
 
 /// Namespace of the `PostgreSQL` system catalogs and bootstrap types.
 pub use uqa_sql_types::catalog::PG_CATALOG_SCHEMA;
@@ -1292,16 +1292,16 @@ impl VirtualRelation {
                 "cache_size" => Inline(ColumnType::BigInteger),
                 "last_value" => Inline(ColumnType::BigInteger),
             ],
-            Self::AgGraph => columns![
+            Self::AGGraph => columns![
                 "graphid" => Inline(ColumnType::Oid),
                 "name" => Inline(ColumnType::Name),
                 "namespace" => Inline(ColumnType::Regnamespace),
             ],
-            Self::AgLabel => columns![
+            Self::AGLabel => columns![
                 "name" => Inline(ColumnType::Name),
                 "graph" => Inline(ColumnType::Oid),
-                "id" => Domain(u32::try_from(oids::stable_oid("type", "ag_catalog.label_id")).expect("AGE type OID")),
-                "kind" => Domain(u32::try_from(oids::stable_oid("type", "ag_catalog.label_kind")).expect("AGE type OID")),
+                "id" => Domain(ag_catalog_type_oid(LABEL_ID)),
+                "kind" => Domain(ag_catalog_type_oid(LABEL_KIND)),
                 "relation" => Inline(ColumnType::Regclass),
                 "seq_name" => Inline(ColumnType::Name),
             ],
@@ -1315,29 +1315,35 @@ fn ag_catalog_domain(name: &str) -> ColumnType {
 
 /// Stable OID of an `ag_catalog` type; the extension assigns these from
 /// the OID counter, so any collision-free assignment is faithful.
-pub fn ag_catalog_type_oid(name: &str) -> u32 {
-    let oid = oids::stable_oid("type", &format!("{AG_CATALOG_SCHEMA}.{name}"));
-    u32::try_from(oid).unwrap_or(0)
+pub const fn ag_catalog_type_oid(name: &str) -> u32 {
+    oids::qualified_type_oid(AG_CATALOG_SCHEMA, name, false)
 }
+
+const fn age_array_type_oid(name: &str) -> u32 {
+    oids::qualified_type_oid(AG_CATALOG_SCHEMA, name, true)
+}
+
+const LABEL_ID: &str = "label_id";
+const LABEL_KIND: &str = "label_kind";
 
 /// AGE `label_id`: `int NOT NULL CHECK (VALUE > 0 AND VALUE <= 65535)`.
 pub fn ag_label_id() -> ColumnType {
-    ag_catalog_domain("label_id")
+    ag_catalog_domain(LABEL_ID)
 }
 
 /// AGE `label_kind`: `"char" NOT NULL CHECK (VALUE = 'v' OR VALUE = 'e')`.
 pub fn ag_label_kind() -> ColumnType {
-    ag_catalog_domain("label_kind")
+    ag_catalog_domain(LABEL_KIND)
 }
 
 /// Internal type carrier for AGE's fixed-width `graphid` base type.
 pub fn age_graphid() -> ColumnType {
-    ag_catalog_domain("graphid")
+    AGEBaseType::GraphID.column_type()
 }
 
 /// Internal type carrier for AGE's JSONB-shaped `agtype` base type.
 pub fn age_agtype() -> ColumnType {
-    ag_catalog_domain("agtype")
+    AGEBaseType::Value.column_type()
 }
 
 pub fn ag_catalog_domains() -> Vec<ColumnType> {

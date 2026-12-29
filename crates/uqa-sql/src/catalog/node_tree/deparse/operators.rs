@@ -103,14 +103,12 @@ impl Renderer<'_> {
             return self.cast(arg, node.integer("funcresulttype")?, modifier);
         }
         if format == CoercionForm::CoerceSqlSyntax {
-            let syntax = crate::catalog::function_syntax::stored_call(node.integer("funcid")?)
-                .ok_or_else(|| {
-                    SQLError::Unsupported(format!(
-                        "catalog function syntax format {}",
-                        format as i32
-                    ))
-                })?;
-            if syntax.is_sql_syntax() {
+            // ruleutils renders ordinary function syntax when an extension
+            // constructs a SQL-syntax node without a specialized spelling.
+            if let Some(syntax) =
+                crate::catalog::function_syntax::stored_call(node.integer("funcid")?)
+                    .filter(|syntax| syntax.is_sql_syntax())
+            {
                 return crate::render::standard_function_sql(
                     syntax,
                     args,

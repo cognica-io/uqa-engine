@@ -17,6 +17,30 @@ pub struct SequenceValuePosition {
     pub log_count: i64,
 }
 
+impl SequenceValuePosition {
+    /// Recover the position of a sequence that issues consecutive integers
+    /// from its lower bound, one at a time. A wrap starts a fresh log range.
+    /// The last range stops at the upper bound.
+    #[must_use]
+    pub fn unit_stride(first: i64, maximum: i64, last: Option<i64>) -> Self {
+        let Some(current) = last else {
+            return Self {
+                current: first,
+                called: false,
+                log_count: 0,
+            };
+        };
+        let offset = i128::from(current) - i128::from(first);
+        let remaining = i128::from(maximum) - i128::from(current);
+        let ahead = LOGGED_AHEAD - offset.rem_euclid(LOGGED_AHEAD + 1);
+        Self {
+            current,
+            called: true,
+            log_count: i64::try_from(ahead.min(remaining)).expect("bounded sequence log count"),
+        }
+    }
+}
+
 /// One atomic sequence reservation. `first_value` is returned immediately, while the remaining values through `last_value` belong to the allocating session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SequenceValueReservation {

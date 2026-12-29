@@ -36,6 +36,21 @@ pub trait SetFunctionRuntime:
         row: Option<&OwnedPhysicalRow>,
     ) -> Result<TableFunctionRows, SQLError>;
 
+    /// A FROM source can retain its invoking session while the executor
+    /// pulls rows. Projection callbacks still return owned rows.
+    fn table_source_rows<'a>(
+        self: Arc<Self>,
+        call: TableFunctionCall<'_>,
+        params: &[SQLParam],
+        row: Option<&OwnedPhysicalRow>,
+        control: &ProductionControl<'_>,
+    ) -> Result<super::table_functions::TableFunctionScan<'a>, SQLError>
+    where
+        Self: 'a,
+    {
+        self.table_function_rows_with_control(call, params, row, control)
+    }
+
     /// Retain a runtime-described result for schema binding. Native producers also admit their SQL names before allocation.
     fn table_function_rows_with_control(
         &self,

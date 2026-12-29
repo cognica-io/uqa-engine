@@ -135,11 +135,78 @@ fn evaluate(
     } else {
         None
     };
+    if let Some(binding) = binding {
+        use crate::catalog::builtin_routines::AGEFunction;
+        let age = AGEFunction::bound(binding.builtin_oid);
+        if let Some(operation @ (AGEFunction::GraphID | AGEFunction::Map | AGEFunction::EmptyMap)) =
+            age
+        {
+            let evaluated = MovedArguments::new(arguments, control)?;
+            let catalog = context.engine.map(crate::expr::EngineValueCatalog);
+            return super::age::execute(
+                operation,
+                &evaluated.values,
+                Some(binding),
+                catalog
+                    .as_ref()
+                    .map(|catalog| catalog as &dyn crate::expr::SQLValueCatalog),
+                control,
+            );
+        }
+        let session_operation = match binding.dispatch {
+            Some(
+                dispatch @ (FunctionDispatch::ObjectPrivilege(_) | FunctionDispatch::Backend(_)),
+            ) => Some(dispatch.label()),
+            _ => age.map(AGEFunction::name),
+        };
+        if let Some(operation) = session_operation {
+            return context
+                .engine
+                .and_then(|hook| {
+                    hook.call_bound_builtin_function_with_control(binding, &arguments, control)
+                })
+                .unwrap_or_else(|| {
+                    Err(SQLError::Unsupported(format!(
+                        "{operation} requires a logical engine session"
+                    )))
+                });
+        }
+    }
     if let Some((binding, dispatch)) =
         binding.and_then(|binding| binding.dispatch.map(|dispatch| (binding, dispatch)))
     {
         return eval_dispatched(binding, dispatch, arguments, control, context, evaluation);
     }
+    let native = NativeCall {
+        name,
+        binding,
+        sequence,
+        output,
+    };
+    evaluate_native(native, arguments, control, context, evaluation, metadata)
+}
+
+struct NativeCall<'a> {
+    name: &'a str,
+    binding: Option<&'a FunctionBinding>,
+    sequence: Option<crate::catalog::builtin_routines::SequenceFunction>,
+    output: Option<crate::catalog::builtin_routines::ValueOutput>,
+}
+
+fn evaluate_native(
+    call: NativeCall<'_>,
+    arguments: Produced<EvaluatedArguments>,
+    control: &ProductionControl<'_>,
+    context: &super::EvalContext<'_>,
+    evaluation: BuiltinEvaluation,
+    metadata: Option<&super::super::BuiltinCallMetadata>,
+) -> Result<Produced<Value>> {
+    let NativeCall {
+        name,
+        binding,
+        sequence,
+        output,
+    } = call;
     let named = arguments.iter().any(|(name, _)| name.is_some());
     if let Some(signature) =
         DateTimeSignature::for_call(name, binding, arguments.len()).filter(|_| !named)
@@ -311,22 +378,6 @@ fn eval_dispatched(
     context: &super::EvalContext<'_>,
     evaluation: BuiltinEvaluation,
 ) -> Result<Produced<Value>> {
-    if matches!(
-        dispatch,
-        FunctionDispatch::ObjectPrivilege(_) | FunctionDispatch::Backend(_)
-    ) {
-        return context
-            .engine
-            .and_then(|hook| {
-                hook.call_bound_builtin_function_with_control(binding, &arguments, control)
-            })
-            .unwrap_or_else(|| {
-                Err(SQLError::Unsupported(format!(
-                    "{} requires a logical engine session",
-                    dispatch.label()
-                )))
-            });
-    }
     if evaluation == BuiltinEvaluation::Session || context.engine.is_some() {
         if let Some(result) =
             super::super::random::eval_dispatched_random_function(dispatch, &arguments, context)
@@ -396,7 +447,7 @@ fn eval_scalar(
         }
     }
     let name = crate::semantics::native_routine_candidate(identity);
-    if let Some(command) = crate::semantics::graph_commands::AgeLifecycleCommand::named(name) {
+    if let Some(command) = crate::semantics::graph_commands::AGELifecycleCommand::named(name) {
         let value = super::age_lifecycle_value(command, arguments, context)?;
         return Ok(control.finish(value, None)?);
     }
