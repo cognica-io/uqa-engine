@@ -110,18 +110,6 @@ pub(in crate::expr) fn append_agtype_json(
     )
 }
 
-pub(in crate::expr) fn decoded_json_string(
-    text: &str,
-    control: &ProductionControl<'_>,
-) -> Result<Produced<String>> {
-    let Node::String(value) = parsed::parse(text, control)? else {
-        return Err(crate::SQLError::TypeMismatch(
-            "expected a JSON string".into(),
-        ));
-    };
-    Ok(value)
-}
-
 pub(crate) fn cast_json_value_with_control(
     value: &Value,
     jsonb: bool,

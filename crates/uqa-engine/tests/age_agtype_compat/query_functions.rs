@@ -201,7 +201,7 @@ fn aggregates_match_age() {
 )]
 fn cypher_output_coerces_to_declared_sql_types() {
     let eng = Engine::new();
-    exec(&eng, "SELECT create_graph('coerce')");
+    exec(&eng, "SELECT ag_catalog.create_graph('coerce')");
     let one = |sql: &str| -> Value {
         let result = eng.sql(sql, &[]).unwrap();
         result.rows[0].get("v").cloned().unwrap()

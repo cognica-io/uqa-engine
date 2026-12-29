@@ -7,11 +7,10 @@
 //! Cypher expression, operator, collection, and CASE evaluation.
 
 use super::{
-    agtype, agtype_add, agtype_div, agtype_mod, agtype_pow, nonnegative_i64_to_usize, null_or_bool,
-    numeric_op, str_predicate, strict_bool, usize_to_i64, value_property, BTreeMap, BinaryOp,
-    Binding, BindingRow, CaseExpr, CypherError, CypherExpr, GraphStore, InList, IsNotNull, IsNull,
-    ListComprehension, ListIndex, ListLiteral, ListSlice, Literal, MapLiteral, Parameter,
-    PropertyAccess, StatementReader, UnaryOp, Value, Variable,
+    agtype, nonnegative_i64_to_usize, null_or_bool, str_predicate, strict_bool, usize_to_i64,
+    value_property, BTreeMap, BinaryOp, Binding, BindingRow, CaseExpr, CypherError, CypherExpr,
+    GraphStore, InList, IsNotNull, IsNull, ListComprehension, ListIndex, ListLiteral, ListSlice,
+    Literal, MapLiteral, Parameter, PropertyAccess, StatementReader, UnaryOp, Value, Variable,
 };
 
 impl<G: GraphStore> StatementReader<'_, G> {
@@ -129,12 +128,24 @@ impl<G: GraphStore> StatementReader<'_, G> {
                 &rhs,
                 agtype::cmp(&lhs, &rhs) != std::cmp::Ordering::Less,
             )),
-            Op::Add => agtype_add(&lhs, &rhs),
-            Op::Subtract => numeric_op(&lhs, &rhs, "agtype_sub", i64::wrapping_sub, |a, b| a - b),
-            Op::Multiply => numeric_op(&lhs, &rhs, "agtype_mul", i64::wrapping_mul, |a, b| a * b),
-            Op::Divide => agtype_div(&lhs, &rhs),
-            Op::Remainder => agtype_mod(&lhs, &rhs),
-            Op::Power => agtype_pow(&lhs, &rhs),
+            Op::Add => agtype::arithmetic::Arithmetic::Add
+                .apply(&lhs, &rhs)
+                .map_err(Into::into),
+            Op::Subtract => agtype::arithmetic::Arithmetic::Subtract
+                .apply(&lhs, &rhs)
+                .map_err(Into::into),
+            Op::Multiply => agtype::arithmetic::Arithmetic::Multiply
+                .apply(&lhs, &rhs)
+                .map_err(Into::into),
+            Op::Divide => agtype::arithmetic::Arithmetic::Divide
+                .apply(&lhs, &rhs)
+                .map_err(Into::into),
+            Op::Remainder => agtype::arithmetic::Arithmetic::Remainder
+                .apply(&lhs, &rhs)
+                .map_err(Into::into),
+            Op::Power => agtype::arithmetic::Arithmetic::Power
+                .apply(&lhs, &rhs)
+                .map_err(Into::into),
             Op::StartsWith => Ok(str_predicate(&lhs, &rhs, |a, b| a.starts_with(b))),
             Op::EndsWith => Ok(str_predicate(&lhs, &rhs, |a, b| a.ends_with(b))),
             Op::Contains => Ok(str_predicate(&lhs, &rhs, |a, b| a.contains(b))),
@@ -150,14 +161,7 @@ impl<G: GraphStore> StatementReader<'_, G> {
                 Some(b) => Value::Bool(!b),
                 None => Value::Null,
             }),
-            Op::Negate => match operand {
-                Value::Int(n) => Ok(Value::Int(n.wrapping_neg())),
-                Value::Float(f) => Ok(Value::Float(-f)),
-                Value::Null => Ok(Value::Null),
-                _ => Err(CypherError::TypeError(
-                    "Invalid input parameter type for agtype_neg".into(),
-                )),
-            },
+            Op::Negate => agtype::arithmetic::negate(&operand).map_err(Into::into),
         }
     }
 

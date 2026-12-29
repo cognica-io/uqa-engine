@@ -261,7 +261,7 @@ def load(engine: object) -> None:
         "CREATE INDEX archived_papers_embedding_hnsw "
         "ON archived_papers USING hnsw (archived_embedding)"
     )
-    engine.sql(f"SELECT create_graph('{GRAPH}') AS ok")
+    engine.sql(f"SELECT ag_catalog.create_graph('{GRAPH}') AS ok")
     for paper_id, _, _, venue, _, _ in PAPERS:
         cypher(engine, f"CREATE (:Paper {{paper_id: {paper_id}, venue: '{venue}'}})")
     for source, target in CITES:

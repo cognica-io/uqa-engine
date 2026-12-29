@@ -17,6 +17,11 @@ use uqa_storage::StorageBackendResult;
 pub trait CypherTableRuntime: Sync {
     fn current_transaction_is_read_only(&self) -> bool;
     fn has_graph(&self, name: &str) -> StorageBackendResult<bool>;
+    fn label_kind(
+        &self,
+        graph: &str,
+        label: &str,
+    ) -> StorageBackendResult<Option<uqa_graph::LabelKind>>;
     fn declare_label(
         &self,
         graph: &str,
@@ -73,11 +78,14 @@ pub(super) fn rows<'a>(
         None => BTreeMap::new(),
     };
     let output = query
-        .bind_result(|label, kind| {
-            runtime
-                .declare_label(&graph, label, kind)
-                .map_err(|error| CypherError::from(uqa_graph::GraphStoreError::from(error)))
-        })
+        .bind_result(
+            |label, kind| {
+                runtime
+                    .declare_label(&graph, label, kind)
+                    .map_err(|error| CypherError::from(uqa_graph::GraphStoreError::from(error)))
+            },
+            |label, kind| Ok(runtime.label_kind(&graph, label)? == Some(kind)),
+        )
         .map_err(cypher_error)?;
     if !output.is_empty() && output.len() != column_aliases.len() {
         return Err(SQLError::TypeMismatch(
@@ -138,6 +146,7 @@ pub(super) fn rows<'a>(
 
 pub(super) fn cypher_error(error: CypherError) -> SQLError {
     match error {
+        CypherError::Conversion(error) => error.into(),
         CypherError::Diagnostic(diagnostic) => SQLError::Diagnostic {
             sqlstate: diagnostic.sqlstate.into(),
             message: diagnostic.message,

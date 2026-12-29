@@ -398,7 +398,7 @@ pub(super) fn to_decimal_with_control(
             i64::from(*value),
             control,
         )?),
-        Value::Float(number) => DecimalValue::from_f64_lossy_with_control(*number, control)?
+        Value::Float(number) => DecimalValue::from_double_precision_with_control(*number, control)?
             .ok_or_else(|| SQLError::TypeMismatch(format!("cannot cast {value:?} to numeric"))),
         Value::Str(text) | Value::FixedChar(text) => {
             DecimalValue::parse_with_control(text, control)?

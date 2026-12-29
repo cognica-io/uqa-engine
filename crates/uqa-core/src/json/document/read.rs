@@ -8,8 +8,8 @@ use super::{JsonDocument, Value};
 use crate::{
     json::{
         copy_json_number_with_work, decode_json_string_with_work, read_json_number_text,
-        JSONReadError, JSONReadWork, JSONReader, JSONToken, JsonDiagnostic, JsonInputError,
-        JSONScalarProtocol,
+        JSONReadError, JSONReadWork, JSONReader, JSONScalarProtocol, JSONToken, JsonDiagnostic,
+        JsonInputError,
     },
     memory::{Budgeted, BudgetedVec, MapKeyInput, OwnedMap, ProductionControl},
 };

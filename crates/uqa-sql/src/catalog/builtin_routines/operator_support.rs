@@ -165,6 +165,77 @@ pub(crate) const NUMERIC_HASH_EXTENDED: BuiltinRoutineCatalogEntry = routine(
 mod sql_bodies;
 pub(super) use sql_bodies::sql_body;
 
+pub(super) const EQSEL: BuiltinRoutineCatalogEntry =
+    routine(101, "eqsel", &[2281, 26, 2281, 23], 701, "s", false);
+pub(super) const EQJOINSEL: BuiltinRoutineCatalogEntry = routine(
+    105,
+    "eqjoinsel",
+    &[2281, 26, 2281, 21, 2281],
+    701,
+    "s",
+    false,
+);
+pub(super) const NEQSEL: BuiltinRoutineCatalogEntry =
+    routine(102, "neqsel", &[2281, 26, 2281, 23], 701, "s", false);
+pub(super) const NEQJOINSEL: BuiltinRoutineCatalogEntry = routine(
+    106,
+    "neqjoinsel",
+    &[2281, 26, 2281, 21, 2281],
+    701,
+    "s",
+    false,
+);
+pub(super) const SCALARLTSEL: BuiltinRoutineCatalogEntry =
+    routine(103, "scalarltsel", &[2281, 26, 2281, 23], 701, "s", false);
+pub(super) const SCALARLTJOINSEL: BuiltinRoutineCatalogEntry = routine(
+    107,
+    "scalarltjoinsel",
+    &[2281, 26, 2281, 21, 2281],
+    701,
+    "s",
+    false,
+);
+pub(super) const SCALARLESEL: BuiltinRoutineCatalogEntry =
+    routine(336, "scalarlesel", &[2281, 26, 2281, 23], 701, "s", false);
+pub(super) const SCALARLEJOINSEL: BuiltinRoutineCatalogEntry = routine(
+    386,
+    "scalarlejoinsel",
+    &[2281, 26, 2281, 21, 2281],
+    701,
+    "s",
+    false,
+);
+pub(super) const SCALARGTSEL: BuiltinRoutineCatalogEntry =
+    routine(104, "scalargtsel", &[2281, 26, 2281, 23], 701, "s", false);
+pub(super) const SCALARGTJOINSEL: BuiltinRoutineCatalogEntry = routine(
+    108,
+    "scalargtjoinsel",
+    &[2281, 26, 2281, 21, 2281],
+    701,
+    "s",
+    false,
+);
+pub(super) const SCALARGESEL: BuiltinRoutineCatalogEntry =
+    routine(337, "scalargesel", &[2281, 26, 2281, 23], 701, "s", false);
+pub(super) const SCALARGEJOINSEL: BuiltinRoutineCatalogEntry = routine(
+    398,
+    "scalargejoinsel",
+    &[2281, 26, 2281, 21, 2281],
+    701,
+    "s",
+    false,
+);
+pub(super) const CONTSEL: BuiltinRoutineCatalogEntry =
+    routine(1302, "contsel", &[2281, 26, 2281, 23], 701, "s", false);
+pub(super) const CONTJOINSEL: BuiltinRoutineCatalogEntry = routine(
+    1303,
+    "contjoinsel",
+    &[2281, 26, 2281, 21, 2281],
+    701,
+    "s",
+    false,
+);
+
 // Each row retains pg_proc's input signature, result type, volatility and leakproof flag.
 pub(super) const STARTS_WITH: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
     source: "text_starts_with",
@@ -191,14 +262,14 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(74, "charge", &[18, 18], 16, "i", true),
     routine(79, "nameregexeq", &[19, 25], 16, "i", false),
     routine(84, "boolne", &[16, 16], 16, "i", true),
-    routine(101, "eqsel", &[2281, 26, 2281, 23], 701, "s", false),
-    routine(102, "neqsel", &[2281, 26, 2281, 23], 701, "s", false),
-    routine(103, "scalarltsel", &[2281, 26, 2281, 23], 701, "s", false),
-    routine(104, "scalargtsel", &[2281, 26, 2281, 23], 701, "s", false),
-    routine(105, "eqjoinsel", &[2281, 26, 2281, 21, 2281], 701, "s", false),
-    routine(106, "neqjoinsel", &[2281, 26, 2281, 21, 2281], 701, "s", false),
-    routine(107, "scalarltjoinsel", &[2281, 26, 2281, 21, 2281], 701, "s", false),
-    routine(108, "scalargtjoinsel", &[2281, 26, 2281, 21, 2281], 701, "s", false),
+    EQSEL,
+    NEQSEL,
+    SCALARLTSEL,
+    SCALARGTSEL,
+    EQJOINSEL,
+    NEQJOINSEL,
+    SCALARLTJOINSEL,
+    SCALARGTJOINSEL,
     routine(115, "box_above_eq", &[603, 603], 16, "i", false),
     routine(116, "box_below_eq", &[603, 603], 16, "i", false),
     routine(125, "box_overlap", &[603, 603], 16, "i", false),
@@ -336,8 +407,8 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(310, "float84ge", &[701, 700], 16, "i", true),
     routine(328, "hashmacaddr8", &[774], 23, "i", false),
     routine(329, "hash_aclitem", &[1033], 23, "i", false),
-    routine(336, "scalarlesel", &[2281, 26, 2281, 23], 701, "s", false),
-    routine(337, "scalargesel", &[2281, 26, 2281, 23], 701, "s", false),
+    SCALARLESEL,
+    SCALARGESEL,
     routine(339, "poly_same", &[604, 604], 16, "i", false),
     routine(340, "poly_contain", &[604, 604], 16, "i", false),
     routine(341, "poly_left", &[604, 604], 16, "i", false),
@@ -374,13 +445,13 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(381, "dist_bs", &[603, 601], 701, "i", false),
     routine(382, "btarraycmp", &[2277, 2277], 23, "i", false),
     BuiltinRoutineCatalogEntry { strict: false, ..routine(383, "array_cat", &[5078, 5078], 5078, "i", false) },
-    routine(386, "scalarlejoinsel", &[2281, 26, 2281, 21, 2281], 701, "s", false),
+    SCALARLEJOINSEL,
     routine(390, "array_ne", &[2277, 2277], 16, "i", false),
     routine(391, "array_lt", &[2277, 2277], 16, "i", false),
     routine(392, "array_gt", &[2277, 2277], 16, "i", false),
     routine(393, "array_le", &[2277, 2277], 16, "i", false),
     routine(396, "array_ge", &[2277, 2277], 16, "i", false),
-    routine(398, "scalargejoinsel", &[2281, 26, 2281, 21, 2281], 701, "s", false),
+    SCALARGEJOINSEL,
     routine(399, "hashmacaddr", &[829], 23, "i", false),
     routine(400, "hashtext", &[25], 23, "i", false),
     routine(404, "btoidvectorcmp", &[30, 30], 23, "i", true),
@@ -616,8 +687,8 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     BuiltinRoutineCatalogEntry { source: "", ..routine(1298, "timetzdate_pl", &[1266, 1082], 1184, "i", false) },
     routine(1300, "positionsel", &[2281, 26, 2281, 23], 701, "s", false),
     routine(1301, "positionjoinsel", &[2281, 26, 2281, 21, 2281], 701, "s", false),
-    routine(1302, "contsel", &[2281, 26, 2281, 23], 701, "s", false),
-    routine(1303, "contjoinsel", &[2281, 26, 2281, 21, 2281], 701, "s", false),
+    CONTSEL,
+    CONTJOINSEL,
     BuiltinRoutineCatalogEntry { source: "timestamp_cmp", ..routine(1314, "timestamptz_cmp", &[1184, 1184], 23, "i", true) },
     routine(1315, "interval_cmp", &[1186, 1186], 23, "i", true),
     BuiltinRoutineCatalogEntry { source: "xideq", ..routine(1319, "xideqint4", &[28, 23], 16, "i", true) },

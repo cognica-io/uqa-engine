@@ -662,7 +662,7 @@ fn pg18_read_only_transactions_allow_only_temporary_relation_dml() {
     .unwrap();
     eng.sql("INSERT INTO readonly_search VALUES (1, 'hello world')", &[])
         .unwrap();
-    eng.sql("SELECT create_graph('readonly_escape')", &[])
+    eng.sql("SELECT ag_catalog.create_graph('readonly_escape')", &[])
         .unwrap();
     eng.sql("INSERT INTO temporary_rows VALUES (1)", &[])
         .unwrap();

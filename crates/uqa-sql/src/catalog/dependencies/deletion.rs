@@ -289,9 +289,7 @@ impl DeletionTargets {
                 });
             }
         }
-        let mut lines = Vec::new();
-        let mut unreported = 0_usize;
-        let mut allowed = true;
+        let mut report = DependencyReport::new(cascade);
         for target in self.targets.iter().rev() {
             if target.flags.contains(DeletionFlags::ORIGINAL)
                 || target.flags.contains(DeletionFlags::SUBOBJECT)
@@ -304,21 +302,70 @@ impl DeletionTargets {
             if target.flags.deleted_silently() {
                 continue;
             }
-            let line = if cascade {
-                Some(format!("drop cascades to {description}"))
+            let dependee = if cascade {
+                None
             } else {
-                allowed = false;
-                match target.dependee {
-                    Some(dependee) => describe(dependee)?
-                        .map(|dependee| format!("{description} depends on {dependee}")),
-                    None => None,
-                }
+                target.dependee.map(describe).transpose()?.flatten()
             };
-            match line {
-                Some(line) if lines.len() < MAX_REPORTED_DEPENDENTS => lines.push(line),
-                _ => unreported += 1,
-            }
+            report.record(description, dependee.as_deref());
         }
+        report.finish(|| {
+            original
+                .map(|address| describe_or_address(describe, address))
+                .transpose()
+        })
+    }
+}
+
+impl From<CascadeNotice> for crate::SQLNotice {
+    fn from(notice: CascadeNotice) -> Self {
+        let report = Self::notice(notice.message);
+        match notice.detail {
+            Some(detail) => report.with_detail(detail),
+            None => report,
+        }
+    }
+}
+
+/// Collect the visible dependencies in reporting order. A graph namespace
+/// enumerates its label relations directly from the graph catalog.
+pub struct DependencyReport {
+    cascade: bool,
+    lines: Vec<String>,
+    unreported: usize,
+}
+
+impl DependencyReport {
+    pub fn new(cascade: bool) -> Self {
+        Self {
+            cascade,
+            lines: Vec::new(),
+            unreported: 0,
+        }
+    }
+
+    pub fn record(&mut self, description: String, dependee: Option<&str>) {
+        if self.lines.len() >= MAX_REPORTED_DEPENDENTS {
+            self.unreported += 1;
+        } else if self.cascade {
+            self.lines.push(format!("drop cascades to {description}"));
+        } else if let Some(dependee) = dependee {
+            self.lines
+                .push(format!("{description} depends on {dependee}"));
+        } else {
+            self.unreported += 1;
+        }
+    }
+
+    pub fn finish(
+        self,
+        original: impl FnOnce() -> Result<Option<String>, SQLError>,
+    ) -> Result<Option<CascadeNotice>, SQLError> {
+        let Self {
+            lines,
+            unreported,
+            cascade,
+        } = self;
         let reported = lines.len();
         let mut detail = lines.join("\n");
         if unreported > 0 {
@@ -329,14 +376,13 @@ impl DeletionTargets {
             )
             .expect("writing to a String cannot fail");
         }
-        if !allowed {
+        if !cascade && reported + unreported != 0 {
             return Err(SQLError::Diagnostic {
                 sqlstate: "2BP01".into(),
-                message: match original {
-                    Some(original) => format!(
-                        "cannot drop {} because other objects depend on it",
-                        describe_or_address(describe, original)?
-                    ),
+                message: match original()? {
+                    Some(original) => {
+                        format!("cannot drop {original} because other objects depend on it")
+                    }
                     None => {
                         "cannot drop desired object(s) because other objects depend on them".into()
                     }

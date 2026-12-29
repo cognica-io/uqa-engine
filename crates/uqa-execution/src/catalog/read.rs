@@ -611,7 +611,11 @@ impl CatalogReadView {
     pub fn composites(
         &self,
     ) -> impl Iterator<Item = &uqa_sql::catalog::composite_type::StoredComposite> {
-        self.snapshot.definitions.composites.values()
+        self.snapshot
+            .definitions
+            .composites
+            .values()
+            .chain(uqa_sql::catalog::composite_type::age_composites())
     }
 
     /// Resolve a standalone composite type by its type OID or by the OID of its generated array type.

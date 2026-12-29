@@ -108,7 +108,7 @@ pub(super) fn evaluate(
 }
 
 /// `RE_compile_and_execute` without subexpressions: whether `pattern` matches anywhere in `input`. The pattern is compiled before the input is converted.
-fn matches_anywhere(
+pub(crate) fn matches_anywhere(
     input: &str,
     pattern: &str,
     cflags: CompileFlags,

@@ -7,7 +7,7 @@
 use super::*;
 use crate::catalog::work::inline;
 use uqa_core::{
-    json::{JsonDocument, JSONScalarProtocol},
+    json::{JSONScalarProtocol, JsonDocument},
     memory::MemoryBudget,
     CancellationToken,
 };

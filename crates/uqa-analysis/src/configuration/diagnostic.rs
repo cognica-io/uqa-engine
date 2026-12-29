@@ -12,8 +12,8 @@ use std::{future::Future, pin::Pin};
 use uqa_core::{
     image_io::AsyncImageInput,
     json::{
-        decode_json_string_from, observe_json_text, JSONReadError, JSONReader, JSONToken,
-        JsonInputError, JsonObjectProjection, JSONScalarProtocol,
+        decode_json_string_from, observe_json_text, JSONReadError, JSONReader, JSONScalarProtocol,
+        JSONToken, JsonInputError, JsonObjectProjection,
     },
     memory::{Budgeted, ProductionControl},
 };

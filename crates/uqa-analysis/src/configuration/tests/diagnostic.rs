@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use uqa_core::{
     image_io::{ImageDecodeWindow, ImageDecoder},
-    json::{JsonInputError, JSONScalarProtocol},
+    json::{JSONScalarProtocol, JsonInputError},
     memory::MemoryBudget,
     CancellationToken,
 };

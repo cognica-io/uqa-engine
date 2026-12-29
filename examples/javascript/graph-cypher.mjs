@@ -69,7 +69,7 @@ export async function runGraphCypher(engine) {
 }
 
 async function load(engine) {
-  await engine.sql(`SELECT create_graph('${GRAPH}') AS ok`);
+  await engine.sql(`SELECT ag_catalog.create_graph('${GRAPH}') AS ok`);
   await engine.sql(
     "CREATE TABLE members (member_id INTEGER PRIMARY KEY, name TEXT, city TEXT)",
   );

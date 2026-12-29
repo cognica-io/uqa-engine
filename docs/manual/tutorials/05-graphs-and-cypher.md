@@ -23,7 +23,7 @@ The graph will store the same `member_id` property so traversal results can join
 ## 2. Create a named graph
 
 ```sql
-SELECT create_graph('social') AS created;
+SELECT ag_catalog.create_graph('social') AS created;
 ```
 
 List graphs in `usql` with `\dg`.

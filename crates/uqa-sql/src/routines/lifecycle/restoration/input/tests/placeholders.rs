@@ -483,7 +483,7 @@ fn assert_retirement_drains(
 
 #[test]
 fn final_placeholder_retirement_drains_projected_transform_names_and_nested_parameter_types() {
-    use uqa_core::json::{JsonDocument, JSONScalarProtocol};
+    use uqa_core::json::{JSONScalarProtocol, JsonDocument};
     let native = MemoryBudget::new(64 << 20);
     let work = MemoryBudget::new(64 << 20);
     let token = CancellationToken::new();

@@ -41,6 +41,7 @@ impl CompositeDescriptorCache {
                 registry: RetainedValue::clone(registry),
                 types: registry
                     .values()
+                    .chain(uqa_sql::catalog::composite_type::age_composites())
                     .map(|definition| (definition.oid, Arc::new(definition.descriptor())))
                     .collect(),
             });

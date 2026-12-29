@@ -1043,9 +1043,6 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         return super::compatible_array_result_type(family, &known.finish()?, control);
     }
     match name {
-        name if crate::semantics::is_age_lifecycle_function(name) => {
-            inline(ColumnType::Void, control)
-        }
         "pg_typeof" => inline(ColumnType::Regtype, control),
         "typeof"
         | "upper"

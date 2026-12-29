@@ -462,14 +462,6 @@ impl uqa_sql::expr::EngineHook for ScopedEngineHook<'_> {
         )
     }
 
-    fn call_age_lifecycle(
-        &self,
-        command: uqa_sql::semantics::graph_commands::AGELifecycleCommand,
-        args: &[Value],
-    ) -> Result<Value, SQLError> {
-        self.engine.call_age_lifecycle(command, args)
-    }
-
     fn call_bound_builtin_function(
         &self,
         binding: &uqa_sql::ast::FunctionBinding,

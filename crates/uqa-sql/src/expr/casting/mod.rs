@@ -258,7 +258,6 @@ pub fn cast_value_from_with_control(
                 .map(Value::Float)
         }
         "numeric" | "decimal" => {
-            let value = super::conversion::to_decimal_with_control(v, control)?;
             let modifier = if let Some(modifier) = modifier {
                 let mut parts = modifier.split(',').map(str::trim);
                 let precision: u32 = parts
@@ -270,7 +269,21 @@ pub fn cast_value_from_with_control(
             } else {
                 None
             };
-            return numeric::finish(value, modifier, control);
+            if let (Value::Float(_), Some(name)) = (v, source_ty) {
+                let ty = crate::ColumnType::from_sql_name_with_control(name, control)?;
+                let (precision, scale) = modifier.unzip();
+                if let Some(cast) = numeric::NumericCast::select(
+                    &ty,
+                    &crate::ColumnType::Numeric { precision, scale },
+                ) {
+                    return cast.evaluate(v, control);
+                }
+            }
+            return numeric::finish(
+                super::conversion::to_decimal_with_control(v, control)?,
+                modifier,
+                control,
+            );
         }
         "regoper" | "regoperator" | "regproc" | "regprocedure" | "regrole" | "regtype"
             if matches!(v, Value::Int(_)) =>

@@ -11,8 +11,8 @@ use uqa_core::image_io::{ImageDecodeWindow, ImageDecoder};
 use uqa_core::{
     image_io::AsyncImageInput,
     json::{
-        JSONReadError, JSONReadWork, JsonDiagnostic, JsonDocument, JsonInputError, JsonPosition,
-        JSONScalarProtocol, JsonValue,
+        JSONReadError, JSONReadWork, JSONScalarProtocol, JsonDiagnostic, JsonDocument,
+        JsonInputError, JsonPosition, JsonValue,
     },
     memory::{Budgeted, BudgetedVec, MemoryBudget, ProductionControl, ProductionString},
     CancellationToken,

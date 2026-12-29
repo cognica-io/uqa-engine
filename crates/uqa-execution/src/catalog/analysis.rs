@@ -62,6 +62,11 @@ impl AnalysisCatalog for CatalogReadView {
                     .foreign_tables
                     .get(&*relation)
                     .map(super::foreign::StoredForeignTable::relation_oids)
+            })
+            .or_else(|| {
+                uqa_sql::catalog::VirtualRelation::at(&relation.schema, &relation.name)
+                    .and_then(uqa_sql::catalog::VirtualRelation::row_descriptor)
+                    .map(uqa_sql::catalog::SystemCatalogDescriptor::relation_oids)
             });
         oids.map(|oids| {
             oids.row_type_reference_with_control(&relation, control)
@@ -156,34 +161,12 @@ impl AnalysisCatalog for CatalogReadView {
         resolution: &RelationNameResolution,
         name: &str,
     ) -> Result<Option<uqa_sql::ast::CompositeTypeReference>, SQLError> {
-        let Some((canonical, _)) = self
-            .relation_kind_resolution(resolution, name)?
-            .into_found()
-        else {
-            return Ok(None);
-        };
-        let relation =
-            uqa_core::RelationIdentity::from_legacy_name(&canonical).map_err(SQLError::Internal)?;
-        let snapshot = self.snapshot();
-        let oids = snapshot
-            .tables
-            .get(&relation)
-            .map(|table| table.catalog_oids)
-            .or_else(|| {
-                snapshot
-                    .definitions
-                    .views
-                    .get(&relation)
-                    .map(|view| view.relation_oids())
-            })
-            .or_else(|| {
-                snapshot
-                    .definitions
-                    .foreign_tables
-                    .get(&relation)
-                    .map(super::foreign::StoredForeignTable::relation_oids)
-            });
-        Ok(oids.and_then(|oids| oids.row_type_reference(&relation)))
+        self.relation_row_type_with_control(
+            resolution,
+            name,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+        .map(|row| row.map(|row| row.into_uncontrolled().expect("ordinary relation row type")))
     }
 
     fn relation_dependency(

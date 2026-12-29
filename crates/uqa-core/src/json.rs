@@ -38,7 +38,7 @@ mod typed;
 mod value;
 pub use value::{
     observe_json_text, observe_json_text_with_control, observe_json_value, read_json_number_text,
-    read_json_unsigned, JsonFieldProjection, JSONScalarProtocol, JsonValueObservation, ScalarKind,
+    read_json_unsigned, JSONScalarProtocol, JsonFieldProjection, JsonValueObservation, ScalarKind,
 };
 mod work;
 pub use object::JsonObjectProjection;
@@ -335,10 +335,53 @@ impl<'a, 'c> JSONReader<'a, 'c> {
         work: &mut W,
         raw: bool,
     ) -> Result<Option<JSONEvent<'a, &'a [u8]>>, W::Error> {
+        self.next_event_with_numbers(work, raw, &[]).await
+    }
+
+    /// Some formats built on the JSON grammar have additional numeric literals.
+    pub(crate) fn next_with_numbers(
+        &mut self,
+        numbers: &[&[u8]],
+    ) -> Result<Option<JSONEvent<'a>>, JSONReadError> {
+        work::inline(self.next_event_with_numbers(&mut (), false, numbers))?
+            .map(JSONEvent::text_number)
+            .transpose()
+    }
+
+    /// Consume a suffix immediately after a completed value. Ordinary JSON leaves it to the structural reader to reject any trailing input.
+    pub(crate) fn take_annotation(&mut self, name: &str) -> bool {
+        let Some(rest) = self.input[self.position..].strip_prefix(b"::") else {
+            return false;
+        };
+        if !rest.starts_with(name.as_bytes()) {
+            return false;
+        }
+        self.position = self.input.len() - (rest.len() - name.len());
+        true
+    }
+
+    async fn next_event_with_numbers<W: Work>(
+        &mut self,
+        work: &mut W,
+        raw: bool,
+        numbers: &[&[u8]],
+    ) -> Result<Option<JSONEvent<'a, &'a [u8]>>, W::Error> {
         match self.next_step(work, raw).await? {
             ReadStep::End => Ok(None),
             ReadStep::Event(event) => Ok(Some(event)),
-            ReadStep::Value => self.value(work, raw).await.map(Some),
+            ReadStep::Value => {
+                for &literal in numbers {
+                    let start = self.position;
+                    if self.input[start..].starts_with(literal) {
+                        self.keyword(literal, work).await?;
+                        return Ok(Some(self.event(
+                            start,
+                            JSONToken::Number(&self.input[start..self.position]),
+                        )));
+                    }
+                }
+                self.value(work, raw).await.map(Some)
+            }
         }
     }
 

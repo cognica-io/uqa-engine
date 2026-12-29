@@ -29,6 +29,8 @@ mod stream;
 #[derive(Debug, thiserror::Error, PartialEq)]
 pub enum ParseError {
     #[error(transparent)]
+    Diagnostic(super::CypherDiagnostic),
+    #[error(transparent)]
     Lex(#[from] LexError),
     #[error("expected {expected}, got {got:?} ({value:?}) at position {position}")]
     Expected {

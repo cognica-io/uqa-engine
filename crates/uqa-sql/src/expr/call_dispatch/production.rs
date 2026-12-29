@@ -138,20 +138,29 @@ fn evaluate(
     if let Some(binding) = binding {
         use crate::catalog::builtin_routines::AGEFunction;
         let age = AGEFunction::bound(binding.builtin_oid);
-        if let Some(operation @ (AGEFunction::GraphID | AGEFunction::Map | AGEFunction::EmptyMap)) =
-            age
+        if let Some(
+            operation @ (AGEFunction::GraphID
+            | AGEFunction::Map
+            | AGEFunction::EmptyMap
+            | AGEFunction::Cast(_)
+            | AGEFunction::Operator(_)),
+        ) = age
         {
             let evaluated = MovedArguments::new(arguments, control)?;
-            let catalog = context.engine.map(crate::expr::EngineValueCatalog);
-            return super::age::execute(
-                operation,
-                &evaluated.values,
-                Some(binding),
-                catalog
-                    .as_ref()
-                    .map(|catalog| catalog as &dyn crate::expr::SQLValueCatalog),
-                control,
-            );
+            let decoded;
+            let values: &[Value] = if let (AGEFunction::Cast(_), [Value::Datum(datum)]) =
+                (operation, &evaluated.values[..])
+            {
+                decoded = super::super::datums::read_with_catalog_and_control(
+                    datum,
+                    context.engine,
+                    control,
+                )?;
+                std::slice::from_ref(&*decoded)
+            } else {
+                &evaluated.values
+            };
+            return super::age::execute(operation, values, Some(binding), context.engine, control);
         }
         let session_operation = match binding.dispatch {
             Some(
@@ -445,11 +454,6 @@ fn eval_scalar(
             let value = super::super::scalar_json::output(operation, arguments, Some(&catalog))?;
             return Ok(control.retain_external_value(value)?);
         }
-    }
-    let name = crate::semantics::native_routine_candidate(identity);
-    if let Some(command) = crate::semantics::graph_commands::AGELifecycleCommand::named(name) {
-        let value = super::age_lifecycle_value(command, arguments, context)?;
-        return Ok(control.finish(value, None)?);
     }
     if let Some(operation) = sequence {
         return super::super::scalar_dispatch::eval_sequence_function_with_control(

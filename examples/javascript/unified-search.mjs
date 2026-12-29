@@ -288,7 +288,7 @@ async function load(engine, vector) {
     "CREATE INDEX archived_papers_embedding_hnsw " +
       "ON archived_papers USING hnsw (archived_embedding)",
   );
-  await engine.sql(`SELECT create_graph('${GRAPH}') AS ok`);
+  await engine.sql(`SELECT ag_catalog.create_graph('${GRAPH}') AS ok`);
   for (const [id, , , venue] of PAPERS) {
     await cypher(engine, `CREATE (:Paper {paper_id: ${id}, venue: '${venue}'})`);
   }

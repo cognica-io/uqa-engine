@@ -121,10 +121,11 @@ pub(crate) fn polymorphic_unknown() -> SQLError {
     }
 }
 
-pub(crate) use uqa_sql_types::ast::base::{base_type, base_type_with_work};
+pub(crate) use uqa_sql_types::ast::base::{base_type, base_type_with_work, literal_base};
+
 /// `coerce_type` reads a scalar domain through its base input, but array input keeps each element's domain checks. Input functions receive interval modifiers; other modifiers remain on the outer coercion.
 pub(crate) fn literal_input_type_with_control(
-    mut ty: &ColumnType,
+    ty: &ColumnType,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<ColumnType>, SQLError> {
     fn input_type(
@@ -141,10 +142,7 @@ pub(crate) fn literal_input_type_with_control(
             _ => ty.without_type_modifiers_with_control(control)?,
         })
     }
-    while let ColumnType::Domain { base, .. } = ty {
-        ty = base;
-    }
-    input_type(ty, control)
+    input_type(literal_base(ty), control)
 }
 
 /// The element emitted by each catalog unnest declaration. Domain wrappers on the input container leave its member identity intact.
@@ -410,6 +408,25 @@ pub(super) fn read_unknown_literals<'a>(
     read_unknown_literals_with_control(expressions, target, &ProductionControl::uncontrolled())
 }
 
+/// Convert parser text using the selected type. An extension base type owns
+/// its input semantics independently of the physical carrier in the catalog.
+pub(crate) fn read_literal_input(
+    input: &Value,
+    target: &ColumnType,
+    name: &str,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>, SQLError> {
+    if crate::catalog::AGEBaseType::from_column(target).is_some() {
+        crate::assignment::conversion::convert_value_to_column_type_with_control(
+            control.copy_value(input)?,
+            target,
+            control,
+        )
+    } else {
+        crate::expr::cast_value_from_with_control(input, name, None, control)
+    }
+}
+
 pub(super) fn read_unknown_literals_with_control<'a>(
     expressions: impl IntoIterator<Item = &'a ScalarExpr>,
     target: &ColumnType,
@@ -423,10 +440,8 @@ pub(super) fn read_unknown_literals_with_control<'a>(
     let name = target.catalog_name_with_control(control)?;
     for expression in expressions {
         control.check()?;
-        if let ScalarExpr::Literal(Value::Str(text)) = expression {
-            let (text, memory) = control.copy_text(text)?.into_parts();
-            let input = control.finish(Value::Str(text), memory)?;
-            crate::expr::cast_value_from_with_control(&input, &name, None, control)?;
+        if let ScalarExpr::Literal(input @ Value::Str(_)) = expression {
+            read_literal_input(input, &target, &name, control)?;
         }
     }
     Ok(())

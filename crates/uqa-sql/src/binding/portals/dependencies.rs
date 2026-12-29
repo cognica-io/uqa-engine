@@ -58,6 +58,10 @@ fn collect_builtin_function_dependencies(
     if binding.is_some_and(|binding| !binding.builtin) {
         return;
     }
+    if crate::catalog::builtin_routines::AGEFunction::lifecycle(name, binding).is_some() {
+        dependencies.graph_catalog = true;
+        return;
+    }
     let name = crate::semantics::builtin_function_dispatch_name(name);
     if matches!(
         LargeObjectFunction::named(&name),
@@ -90,14 +94,7 @@ fn collect_builtin_function_dependencies(
             dependencies.graph_catalog = true;
             return;
         }
-        Some(
-            FunctionKind::GraphCreate
-            | FunctionKind::GraphDrop
-            | FunctionKind::GraphExists
-            | FunctionKind::GraphLabelCreate
-            | FunctionKind::GraphLabelDrop
-            | FunctionKind::GraphAlter,
-        ) => {
+        Some(FunctionKind::GraphCreate | FunctionKind::GraphDrop) => {
             dependencies.graph_catalog = true;
             return;
         }

@@ -8,7 +8,7 @@
 
 use uqa_core::{
     json::{
-        decode_json_string, observe_json_text_with_control, JsonInputError, JSONScalarProtocol,
+        decode_json_string, observe_json_text_with_control, JSONScalarProtocol, JsonInputError,
         ScalarKind,
     },
     memory::Budgeted,

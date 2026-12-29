@@ -40,6 +40,15 @@ pub fn convert_value_to_column_type_from_with_control(
             .map(|normalized| normalized.unwrap_or(value));
     }
     if let (
+        ColumnType::Numeric { .. },
+        Some(source @ (ColumnType::Real | ColumnType::DoublePrecision)),
+    ) = (ty, source)
+    {
+        if let Some(cast) = crate::expr::NumericCast::select(source, ty) {
+            return cast.evaluate(&value, control);
+        }
+    }
+    if let (
         ColumnType::InternalChar
         | ColumnType::Oid
         | ColumnType::Xid
@@ -376,6 +385,17 @@ fn convert_value(
         }
         ColumnType::Vector(dimensions) => convert_vector_with_control(&value, *dimensions, control),
         ColumnType::Tensor(dimensions) => convert_tensor_with_control(&value, *dimensions, control),
+        ColumnType::Domain { oid, .. }
+            if crate::catalog::AGEBaseType::from_oid(*oid)
+                == Some(crate::catalog::AGEBaseType::Value) =>
+        {
+            let input = if let Some(text) = uqa_core::agtype::rendered(&value) {
+                uqa_core::agtype::render(&uqa_core::agtype::decode_text(text)?)
+            } else {
+                uqa_core::agtype::render(&value)
+            };
+            Ok(control.retain_external_value(Value::Str(input))?)
+        }
         ColumnType::Domain { base, .. } => {
             convert_value_to_column_type_with_control(value, base, control)
         }
@@ -433,7 +453,7 @@ fn numeric_value(
         }
         Value::Int(number) => DecimalValue::from_i64_with_control(*number, control)?,
         Value::Bool(boolean) => DecimalValue::from_i64_with_control(i64::from(*boolean), control)?,
-        Value::Float(number) => DecimalValue::from_f64_lossy_with_control(*number, control)?
+        Value::Float(number) => DecimalValue::from_double_precision_with_control(*number, control)?
             .ok_or_else(|| SQLError::TypeMismatch(format!("cannot cast {number:?} to numeric")))?,
         Value::Str(text) => DecimalValue::parse_with_control(text, control)?
             .ok_or_else(|| crate::expr::invalid_numeric_input(text))?,

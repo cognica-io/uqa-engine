@@ -102,6 +102,30 @@ fn resolved_numeric_casts_keep_postgresql_rounding_and_typmods() {
             decimal("1300"),
         ),
         (
+            ColumnType::Real,
+            Value::Float(f64::from(1.234_567_8_f32)),
+            unmodified.clone(),
+            decimal("1.23457"),
+        ),
+        (
+            ColumnType::Real,
+            Value::Float(123_456.5),
+            unmodified.clone(),
+            decimal("123456"),
+        ),
+        (
+            ColumnType::Real,
+            Value::Float(123_457.5),
+            unmodified.clone(),
+            decimal("123458"),
+        ),
+        (
+            ColumnType::DoublePrecision,
+            Value::Float(1.234_567_890_123_456_7),
+            unmodified.clone(),
+            decimal("1.23456789012346"),
+        ),
+        (
             ColumnType::Integer,
             Value::Int(42),
             unmodified.clone(),

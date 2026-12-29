@@ -336,7 +336,13 @@ fn reused_vertex_label_ids_preserve_edges_in_full_and_incremental_backups(
             let Value::Str(name) = &row["label"] else {
                 panic!("unexpected label name")
             };
-            let joined=engine.sql(&format!(r#"SELECT r.id::text AS edge, a.id::text AS source, b.id::text AS target FROM reuse_edges."KEPT" r JOIN reuse_edges."{name}" a ON r.start_id=a.id JOIN reuse_edges."{name}" b ON r.end_id=b.id"#),&[]).unwrap().rows;
+            let join_sql = format!(
+                r#"SELECT r.id::text AS edge, a.id::text AS source, b.id::text AS target
+                   FROM reuse_edges."KEPT" r
+                   JOIN reuse_edges."{name}" a ON r.start_id OPERATOR(ag_catalog.=) a.id
+                   JOIN reuse_edges."{name}" b ON r.end_id OPERATOR(ag_catalog.=) b.id"#
+            );
+            let joined = engine.sql(&join_sql, &[]).unwrap().rows;
             let paths=engine.sql(&format!("SELECT * FROM ag_catalog.cypher('reuse_edges',$$ MATCH (n:{name})-[r:KEPT]->(m:{name}) RETURN id(r),id(n),id(m) $$) AS (edge ag_catalog.agtype,source ag_catalog.agtype,target ag_catalog.agtype)"),&[]).unwrap().rows;
             assert_eq!(edges, joined);
             assert_eq!(edges, paths);
@@ -653,4 +659,69 @@ fn label_row_versions_survive_rollback_rename_and_restore(#[case] provider: Prov
     );
     assert_eq!(initial, (vec![1, 2, 3], vec![1, 2]));
     assert_eq!(current, (vec![3, 1, 4], vec![2, 1]));
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn graph_rows_keep_typed_fields_and_numeric_annotations(#[case] provider: Provider) {
+    use Value::{Int, Null, Str};
+
+    let (initial, current) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(r#"CREATE TABLE graph_items (n int PRIMARY KEY, item ag_catalog.agtype, v ag_catalog.vertex, e ag_catalog.edge);
+            INSERT INTO graph_items VALUES
+              (1, '0.10::numeric', ROW('1'::ag_catalog.graphid,'"T"'::ag_catalog.agtype,'{}'::ag_catalog.agtype)::ag_catalog.vertex, NULL),
+              (2, '{"n": 3.400}', NULL, ROW('3'::ag_catalog.graphid,'"L"'::ag_catalog.agtype,'2'::ag_catalog.graphid,'1'::ag_catalog.graphid,'{}'::ag_catalog.agtype)::ag_catalog.edge),
+              (3, '"keep"', NULL, NULL);
+            CREATE VIEW graph_fields AS SELECT n, item, (v).id AS vid, (e).start_id AS src, (e).end_id AS dst FROM graph_items"#,&[]).unwrap();
+        },
+        |db| {
+            db.sql(
+                "UPDATE graph_items SET item='[1.0,2.00::numeric]' WHERE n=1;
+                DELETE FROM graph_items WHERE n=2;
+                INSERT INTO graph_items VALUES (4,'null',NULL,NULL)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql("SELECT * FROM graph_fields ORDER BY n", &[])
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|r| {
+                    ["n", "item", "vid", "src", "dst"].map(|k| match &r[k] {
+                        Value::Datum(datum) => uqa_sql::expr::datums::read(datum).unwrap(),
+                        value => value.clone(),
+                    })
+                })
+                .collect::<Vec<_>>()
+        },
+    );
+    assert_eq!(
+        initial,
+        [
+            [Int(1), Str("0.10::numeric".into()), Int(1), Null, Null],
+            [Int(2), Str(r#"{"n": 3.4}"#.into()), Null, Int(1), Int(2)],
+            [Int(3), Str(r#""keep""#.into()), Null, Null, Null],
+        ]
+    );
+    assert_eq!(
+        current,
+        [
+            [
+                Int(1),
+                Str("[1.0, 2.00::numeric]".into()),
+                Int(1),
+                Null,
+                Null
+            ],
+            initial[2].clone(),
+            [Int(4), Str("null".into()), Null, Null, Null],
+        ]
+    );
 }

@@ -46,6 +46,9 @@ impl<G: GraphStore> StatementReader<'_, G> {
             .collect::<Result<_, _>>()?;
         let arg = args.first();
         match fc.operation {
+            F::Cast(cast) => cast
+                .apply(args.into_iter().next().unwrap_or(Value::Null))
+                .map_err(Into::into),
             F::StartID | F::EndID => match arg {
                 None | Some(Value::Null) => Ok(Value::Null),
                 Some(value) => {

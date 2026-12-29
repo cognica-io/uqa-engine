@@ -1,0 +1,245 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SEQUENCE public.option_calls",
+      "command_tags": [
+        "CREATE SEQUENCE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "seq"
+    },
+    {
+      "sql": "SELECT ag_catalog.drop_graph('missing_graph', nextval('public.option_calls') < 0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "3F000",
+        "message": "graph \"missing_graph\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "drop"
+    },
+    {
+      "sql": "SELECT last_value, is_called FROM public.option_calls",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "last_value",
+            "is_called"
+          ],
+          "type_oids": [
+            20,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_drop"
+    },
+    {
+      "sql": "SELECT ag_catalog.drop_label('missing_graph', 'label', nextval('public.option_calls') < 0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "3F000",
+        "message": "graph \"missing_graph\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "label"
+    },
+    {
+      "sql": "SELECT last_value, is_called FROM public.option_calls",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "last_value",
+            "is_called"
+          ],
+          "type_oids": [
+            20,
+            16
+          ],
+          "rows": [
+            [
+              "2",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_label"
+    },
+    {
+      "sql": "SELECT ag_catalog.drop_graph(NULL::name, nextval('public.option_calls') < 0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "graph name can not be NULL",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_graph"
+    },
+    {
+      "sql": "SELECT last_value, is_called FROM public.option_calls",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "last_value",
+            "is_called"
+          ],
+          "type_oids": [
+            20,
+            16
+          ],
+          "rows": [
+            [
+              "3",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_null"
+    },
+    {
+      "sql": "SELECT ag_catalog.drop_graph('missing_graph', (1 / (nextval('public.option_calls') - 4)) > 0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22012",
+        "message": "division by zero",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "expr"
+    },
+    {
+      "sql": "SELECT last_value, is_called FROM public.option_calls",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "last_value",
+            "is_called"
+          ],
+          "type_oids": [
+            20,
+            16
+          ],
+          "rows": [
+            [
+              "4",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_expr"
+    },
+    {
+      "sql": "SELECT ag_catalog.drop_graph(cascade=>nextval('public.option_calls') < 0, graph_name=>('missing_'||nextval('public.option_calls')::text)::name)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "3F000",
+        "message": "graph \"missing_5\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "named"
+    },
+    {
+      "sql": "SELECT last_value, is_called FROM public.option_calls",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "last_value",
+            "is_called"
+          ],
+          "type_oids": [
+            20,
+            16
+          ],
+          "rows": [
+            [
+              "6",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_named"
+    }
+  ]
+}

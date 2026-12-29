@@ -5,7 +5,7 @@
 //
 
 use crate::{
-    json::{JSONReadError, JSONReadWork, JsonDocument, JsonInputError, JSONScalarProtocol},
+    json::{JSONReadError, JSONReadWork, JSONScalarProtocol, JsonDocument, JsonInputError},
     memory::{MemoryBudget, ProductionControl},
     CancellationToken,
 };

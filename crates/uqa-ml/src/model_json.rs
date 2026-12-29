@@ -10,8 +10,8 @@ use crate::{DeepLayerSpec, DeepModel, GatingSpec};
 use uqa_core::{
     image_io::AsyncImageInput,
     json::{
-        decode_json_string_from, JSONReader, JSONToken, JsonDiagnostic, JsonInputError,
-        JSONScalarProtocol,
+        decode_json_string_from, JSONReader, JSONScalarProtocol, JSONToken, JsonDiagnostic,
+        JsonInputError,
     },
     memory::{Budgeted, BudgetedVec, MemoryReservation, ProductionControl},
 };

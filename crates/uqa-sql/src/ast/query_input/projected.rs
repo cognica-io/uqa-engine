@@ -10,8 +10,8 @@ use super::{InputError, Native, Parts};
 use std::future::Future;
 use uqa_core::{
     json::{
-        JSONReadError, JSONReadWork, JsonDiagnostic, JsonDocument, JsonInputError, JsonPosition,
-        JSONScalarProtocol, JsonValue, JsonValueKind,
+        JSONReadError, JSONReadWork, JSONScalarProtocol, JsonDiagnostic, JsonDocument,
+        JsonInputError, JsonPosition, JsonValue, JsonValueKind,
     },
     memory::{MemoryReservation, Produced, ProductionControl, ProductionString},
 };

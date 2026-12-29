@@ -60,7 +60,9 @@ pub(crate) fn builtin_routine_type_with_control(
         control.finish(ColumnType::Pseudo(pseudo), control.empty_reservation())?
     } else if let Some(element) = builtin_array_element(oid) {
         ColumnType::array_with_control(element.clone_with_control(control)?, control)?
-    } else if let Some(domain) = super::system_catalog_domain_with_control(oid, control)? {
+    } else if let Some(domain) =
+        super::type_production::system_routine_type_with_control(oid, control)?
+    {
         domain
     } else {
         let Some(name) = routine_pseudo_type_name(i64::from(oid)).or_else(|| {

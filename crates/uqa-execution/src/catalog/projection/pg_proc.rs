@@ -117,23 +117,20 @@ pub(super) fn build_requested_pg_proc(
         .flat_map(|group| group.iter())
         .copied()
         .chain(super::builtin_routines::native_foreign_handlers())
-        .map(|r| (PG_CATALOG_SCHEMA, r, r.language(), r.library()))
-        .chain(AGEFunction::ALL.into_iter().map(|op| {
-            (
-                AG_CATALOG_SCHEMA,
-                op.entry(),
-                i64::from(uqa_sql::catalog::languages::C_LANGUAGE),
-                Some("$libdir/age"),
-            )
-        }))
-        .filter(|(_, routine, _, _)| request.matches_name("proname", routine.name))
-        .map(|(schema, routine, language, library)| {
+        .map(|r| (PG_CATALOG_SCHEMA, r))
+        .chain(
+            AGEFunction::ALL
+                .into_iter()
+                .map(|op| (AG_CATALOG_SCHEMA, op.entry())),
+        )
+        .filter(|(_, routine)| request.matches_name("proname", routine.name))
+        .map(|(schema, routine)| {
             Ok(row([
                 ("oid", int_value(routine.oid)),
                 ("proname", str_value(routine.name)),
                 ("pronamespace", int_value(schema_oid(schema))),
                 ("proowner", int_value(current_user_oid())),
-                ("prolang", int_value(language)),
+                ("prolang", int_value(routine.language())),
                 ("procost", Value::Float(routine.cost())),
                 ("prorows", Value::Float(routine.estimated_rows())),
                 ("provariadic", int_value(routine.variadic_type())),
@@ -213,7 +210,7 @@ pub(super) fn build_requested_pg_proc(
                 ),
                 ("protrftypes", Value::Null),
                 ("prosrc", str_value(routine.source)),
-                ("probin", library.map_or(Value::Null, str_value)),
+                ("probin", routine.library().map_or(Value::Null, str_value)),
                 (
                     "prosqlbody",
                     routine.sql_body().map_or(Value::Null, str_value),

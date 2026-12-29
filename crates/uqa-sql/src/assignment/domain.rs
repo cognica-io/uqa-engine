@@ -100,6 +100,16 @@ fn convert_domain_value_with_control(
     let ColumnType::Domain { oid, .. } = ty else {
         return Ok(None);
     };
+    if crate::catalog::AGEBaseType::from_oid(*oid).is_some()
+        && (source.is_none() || matches!(value, Value::Str(_)))
+    {
+        return super::conversion::convert_value_to_column_type_with_control(
+            control.copy_value(value)?,
+            ty,
+            control,
+        )
+        .map(Some);
+    }
     let Some(domain) = context.domain_by_oid_with_control(*oid, control)? else {
         return Ok(None);
     };

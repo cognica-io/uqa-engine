@@ -12,8 +12,8 @@ use super::{
 };
 use crate::{
     json::{
-        JSONReadError, JSONReadWork, JsonDiagnostic, JsonInputError, JsonMessageFormat,
-        JsonPosition, JSONScalarProtocol,
+        JSONReadError, JSONReadWork, JSONScalarProtocol, JsonDiagnostic, JsonInputError,
+        JsonMessageFormat, JsonPosition,
     },
     memory::{
         BudgetedMapIter, MemoryReservation, Produced, ProductionControl, ProductionString,

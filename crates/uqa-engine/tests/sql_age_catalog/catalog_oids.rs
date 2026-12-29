@@ -71,10 +71,10 @@ const EXPECTED_ROW_TYPES: &[(&str, i64)] = &[
 fn build(engine: &Engine) {
     for sql in [
         "CREATE TABLE marker_before (x integer)",
-        "SELECT create_graph('social_graph')",
+        "SELECT ag_catalog.create_graph('social_graph')",
         "CREATE TABLE marker_middle (x integer)",
-        "SELECT create_vlabel('social_graph', 'Person')",
-        "SELECT create_elabel('social_graph', 'KNOWS')",
+        "SELECT ag_catalog.create_vlabel('social_graph', 'Person')",
+        "SELECT ag_catalog.create_elabel('social_graph', 'KNOWS')",
         "CREATE TABLE marker_after (x integer)",
         "SELECT * FROM cypher('social_graph', $$ CREATE (:City {name: 'Seoul'})-[:ROAD]->(:City {name: 'Busan'}) $$) AS (v agtype)",
         "CREATE TABLE marker_end (x integer)",
@@ -147,7 +147,7 @@ fn graph_objects_keep_their_oids_across_reopen_and_rename(#[case] provider: usiz
     let person = class_oid(&engine, "social_graph", "Person");
     super::exec(
         &engine,
-        "SELECT alter_graph('social_graph', 'RENAME', 'renamed_graph')",
+        "SELECT ag_catalog.alter_graph('social_graph', 'RENAME', 'renamed_graph')",
     );
     verify_regclass_identity(&engine, "renamed_graph", "Person");
     assert_eq!(class_oid(&engine, "renamed_graph", "Person"), person);
@@ -190,8 +190,11 @@ fn verify_regclass_identity(engine: &Engine, graph: &str, label: &str) {
 fn label_regclass_visibility_shadowing_rollback_and_drop_follow_pg_class() {
     use super::{assert_age_error, exec, scalar};
     let engine = Engine::new();
-    exec(&engine, "SELECT create_graph('label_graph')");
-    exec(&engine, "SELECT create_vlabel('label_graph', 'Person')");
+    exec(&engine, "SELECT ag_catalog.create_graph('label_graph')");
+    exec(
+        &engine,
+        "SELECT ag_catalog.create_vlabel('label_graph', 'Person')",
+    );
     let oid = class_oid(&engine, "label_graph", "Person");
     exec(&engine, r#"CREATE TABLE public."Person" (x integer)"#);
     let other = class_oid(&engine, "public", "Person");

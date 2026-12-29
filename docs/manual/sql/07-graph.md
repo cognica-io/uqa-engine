@@ -4,20 +4,22 @@ Named property graphs are durable engine objects. SQL reaches them through an AG
 
 ## Graph lifecycle
 
+The graph management functions belong to `ag_catalog`. Qualify the function or put `ag_catalog` on the search path. SQL resolves overloads using the schema order, argument types and parameter names. For example, `SELECT ag_catalog.drop_graph(cascade => true, graph_name => 'network')` names both arguments in reverse order.
+
 | Contract part | Definition |
 | --- | --- |
-| Syntax | `create_graph(name TEXT)` or `drop_graph(name TEXT [, cascade BOOLEAN])` as scalar lifecycle calls, optionally qualified as `ag_catalog.create_graph` and `ag_catalog.drop_graph` |
-| Arguments | `name` is a string value naming a graph, not an SQL relation identifier; a valid AGE graph name is 3 to 63 bytes, starts with a Unicode letter or underscore, continues with letters, digits, marks, underscores, dots, or dashes, and ends with a letter, digit, mark, or underscore; `cascade = true` removes the graph with every surviving label, while false or omitted uses AGE's restrictive schema drop |
+| Syntax | `create_graph(graph_name name)` and `drop_graph(graph_name name, cascade boolean DEFAULT false)` |
+| Arguments | The value of `graph_name` must be 3 to 63 bytes. It starts with an `ID_Start` character or an underscore and ends with an `ID_Continue` character. Interior characters may also include dots and dashes. Setting `cascade` to true removes the graph with all its labels. The default uses AGE’s restrictive schema drop. |
 | Result | PostgreSQL `void` on success, displayed as an empty field |
 | Effects | Creates or removes the durable named graph in the current transaction; a created graph reserves a namespace of the same name and initially owns the AGE default labels `_ag_label_vertex` (label id 1) and `_ag_label_edge` (label id 2); a restrictive drop succeeds after every label relation has already been removed, while a cascading drop also removes stored views that depend directly or transitively on its label relations |
 | Errors | Apache AGE messages and SQLSTATEs: a SQL `NULL` name is `graph name can not be NULL` (`22023`), an invalid name is `graph name is invalid` (`22023`), a duplicate graph is `graph "name" already exists` (`3F000`), a name that is already a schema is `schema "name" already exists` (`42P06`), a missing drop target is `graph "name" does not exist` (`3F000`), and a false or omitted drop while the namespace still owns a label is `cannot drop schema name because other objects depend on it` (`2BP01`); wrong arity or argument types and persistence failures are also rejected |
 
 ```sql execute
-SELECT create_graph('network') AS created;
-SELECT drop_graph('network', true) AS dropped;
+SELECT ag_catalog.create_graph('network') AS created;
+SELECT ag_catalog.drop_graph('network', true) AS dropped;
 ```
 
-Aliases `graph_create` and `graph_drop` expose the native Boolean lifecycle result and are less strict than the AGE-compatible names. The Rust engine API also provides `create_graph`, `drop_graph`, and `list_graphs`.
+The native functions `graph_create` and `graph_drop` expose the native Boolean lifecycle result and are less strict than the AGE-compatible names. The Rust engine API also provides `create_graph`, `drop_graph`, and `list_graphs`.
 
 ## AGE session bootstrap
 
@@ -41,7 +43,7 @@ Drivers such as apache-age-python run exactly this sequence and then register th
 
 | Contract part | Definition |
 | --- | --- |
-| Syntax | `graph_exists(graph_name TEXT)`, `create_vlabel(graph_name TEXT, label_name TEXT)`, `create_elabel(graph_name TEXT, label_name TEXT)`, `drop_label(graph_name TEXT, label_name TEXT [, force BOOLEAN])`, and `alter_graph(graph_name TEXT, operation TEXT, new_value TEXT)`, optionally qualified with `ag_catalog.` |
+| Syntax | `graph_exists(graph_name name)`, `create_vlabel(graph_name cstring, label_name cstring)`, `create_elabel(graph_name cstring, label_name cstring)`, `drop_label(graph_name name, label_name name, force boolean DEFAULT false)` and `alter_graph(graph_name name, operation cstring, new_value name)` |
 | Arguments | Graph and label names are string values; a valid AGE label name is 1 to 63 bytes, starts with a Unicode letter or underscore, and continues with letters, digits, marks, or underscores; `operation` is the case-insensitive `RENAME`; `force` defaults to `false` |
 | Result | `graph_exists` returns the agtype boolean text `true` or `false`; the other functions return PostgreSQL `void` on success |
 | Effects | `create_vlabel` / `create_elabel` register an empty vertex or edge label with the next label id, so its graphids are allocated ahead of any entity; `drop_label` follows AGE's `DROP TABLE ... RESTRICT`, removes the target relation, sequence, catalog row, and its own vertex or edge rows, but preserves rows in other label relations, including edges whose endpoint vertex rows were removed; either default label can be removed and stays absent across rename and reopen; `alter_graph ... RENAME` renames the graph, its namespace, and surviving catalog rows while keeping every entity id |

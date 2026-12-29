@@ -52,55 +52,82 @@ impl ReturnItem {
     }
 }
 
-impl PathPattern {
-    // CREATE and MERGE declare relations in pattern order. At execution
-    // both endpoints must exist before their edge can be inserted.
-    fn declare_labels(
-        &self,
-        declare: &mut impl FnMut(&str, crate::LabelKind) -> Result<(), super::CypherError>,
-    ) -> Result<(), super::CypherError> {
-        for element in &self.elements {
-            let (label, kind) = match element {
-                PathElement::Node(n) => (n.labels.first(), crate::LabelKind::Vertex),
-                PathElement::Rel(r) => (r.types.first(), crate::LabelKind::Edge),
-            };
-            if let Some(label) = label {
-                declare(label, kind)?;
-            }
+impl PathElement {
+    fn relation(&self) -> (&[String], crate::LabelKind) {
+        match self {
+            Self::Node(node) => (&node.labels, crate::LabelKind::Vertex),
+            Self::Rel(edge) => (&edge.types, crate::LabelKind::Edge),
         }
-        Ok(())
     }
 
-    pub(super) fn variables(&self) -> impl Iterator<Item = (&str, Type)> {
-        self.variable
-            .as_deref()
-            .map(|v| (v, Type::AGType))
-            .into_iter()
-            .chain(self.elements.iter().filter_map(|element| match element {
-                PathElement::Node(node) => node.variable.as_deref().map(|v| (v, Type::Vertex)),
-                PathElement::Rel(edge) => edge.variable.as_deref().map(|v| {
-                    (
-                        v,
-                        if edge.is_variable_length() {
-                            Type::AGType
-                        } else {
-                            Type::Edge
-                        },
-                    )
-                }),
-            }))
+    fn variable(&self) -> Option<&str> {
+        match self {
+            Self::Node(node) => node.variable.as_deref(),
+            Self::Rel(edge) => edge.variable.as_deref(),
+        }
     }
 }
 
-#[derive(Clone, Default)]
-struct Scope(BTreeMap<String, Option<Type>>);
+impl PathPattern {
+    pub(super) fn variables(&self) -> impl Iterator<Item = &str> {
+        self.variable
+            .as_deref()
+            .into_iter()
+            .chain(self.elements.iter().filter_map(PathElement::variable))
+    }
+}
 
-impl Scope {
-    fn pattern(&mut self, pattern: &PathPattern, matched: bool) -> Result<(), CypherDiagnostic> {
-        for (name, ty) in pattern.variables() {
-            self.0
-                .entry(name.to_owned())
-                .or_insert(Some(if matched { ty } else { Type::AGType }));
+type Bindings = BTreeMap<String, Option<Type>>;
+type Resolve<'a, T> = dyn FnMut(&str, crate::LabelKind) -> Result<T, super::CypherError> + 'a;
+
+struct Scope<'a> {
+    bindings: Bindings,
+    declare: &'a mut Resolve<'a, ()>,
+    exists: &'a mut Resolve<'a, bool>,
+}
+
+impl Scope<'_> {
+    fn nested(&mut self) -> Scope<'_> {
+        Scope {
+            bindings: self.bindings.clone(),
+            declare: self.declare,
+            exists: self.exists,
+        }
+    }
+    fn pattern(&mut self, pattern: &PathPattern, matched: bool) -> Result<(), super::CypherError> {
+        if let Some(path) = &pattern.variable {
+            self.bindings
+                .entry(path.clone())
+                .or_insert(Some(Type::AGType));
+        }
+        // A missing label is a null agtype expression. Only an existing
+        // matched relation supplies the vertex or edge row descriptor.
+        for element in &pattern.elements {
+            let (labels, kind) = element.relation();
+            if !matched {
+                if let Some(name) = labels.first() {
+                    (self.declare)(name, kind)?;
+                }
+            }
+            let Some(name) = element.variable() else {
+                continue;
+            };
+            if self.bindings.contains_key(name) {
+                continue;
+            }
+            let mut relation = matched;
+            for label in labels {
+                if !relation || !(self.exists)(label, kind)? {
+                    relation = false;
+                    break;
+                }
+            }
+            let ty = match element {
+                PathElement::Node(_) if relation => Type::Vertex,
+                PathElement::Rel(r) if relation && !r.is_variable_length() => Type::Edge,
+                _ => Type::AGType,
+            };
+            self.bindings.insert(name.to_owned(), Some(ty));
         }
         for element in &pattern.elements {
             let properties = match element {
@@ -115,7 +142,7 @@ impl Scope {
     }
 
     fn lookup(&self, name: &str) -> Result<Type, CypherDiagnostic> {
-        self.0
+        self.bindings
             .get(name)
             .copied()
             .unwrap_or(Some(Type::AGType))
@@ -127,7 +154,7 @@ impl Scope {
             })
     }
 
-    fn expression(&self, expr: &Expr) -> Result<Type, CypherDiagnostic> {
+    fn expression(&mut self, expr: &Expr) -> Result<Type, super::CypherError> {
         Ok(match expr {
             Expr::Variable(var) => self.lookup(&var.name)?,
             Expr::PropertyAccess(p) => {
@@ -141,6 +168,7 @@ impl Scope {
                     other?;
                 }
                 match (call.operation, arg) {
+                    (F::Cast(cast), _) => cast.output(),
                     (F::ID, Some(Type::Vertex))
                     | (F::ID | F::StartID | F::EndID, Some(Type::Edge)) => Type::GraphID,
                     _ => Type::AGType,
@@ -173,22 +201,24 @@ impl Scope {
                                 "No operator matches the given name and argument types. You might need to add explicit type casts.",
                             ),
                             detail: None,
-                        });
+                        }.into());
                     }
                     _ => Type::AGType,
                 }
             }
             Expr::ListComprehension(list) => {
                 self.expression(&list.list_expr)?;
-                let mut local = self.clone();
-                local.0.insert(list.variable.clone(), Some(Type::AGType));
+                let mut local = self.nested();
+                local
+                    .bindings
+                    .insert(list.variable.clone(), Some(Type::AGType));
                 for child in list.filter.iter().chain(&list.map_expr) {
                     local.expression(child)?;
                 }
                 Type::AGType
             }
             Expr::ExistsPattern(path) => {
-                self.clone().pattern(path, true)?;
+                self.nested().pattern(path, true)?;
                 Type::Boolean
             }
             _ => {
@@ -203,14 +233,14 @@ impl Scope {
     }
 
     fn projection(
-        &self,
+        &mut self,
         items: &[ReturnItem],
         order: Option<&[super::OrderByItem]>,
         skip: Option<&Expr>,
         limit: Option<&Expr>,
         with: bool,
-    ) -> Result<(Self, Vec<Type>), CypherDiagnostic> {
-        let mut output = Self::default();
+    ) -> Result<(Bindings, Vec<Type>), super::CypherError> {
+        let mut output = Bindings::new();
         let mut types = Vec::with_capacity(items.len());
         for (i, item) in items.iter().enumerate() {
             let ty = self.expression(&item.expr)?;
@@ -220,11 +250,11 @@ impl Scope {
                     message: "expression item must be aliased".into(),
                     detail: None,
                     hint: Some("Items can be aliased by using AS."),
-                });
+                }
+                .into());
             }
             if with || order.is_some() {
                 output
-                    .0
                     .entry(item.result_label(i))
                     .and_modify(|t| *t = None)
                     .or_insert(Some(ty));
@@ -232,8 +262,8 @@ impl Scope {
             types.push(ty);
         }
         if let Some(order) = order {
-            let mut ordering = self.clone();
-            ordering.0.extend(output.0.clone());
+            let mut ordering = self.nested();
+            ordering.bindings.extend(output.clone());
             for key in order {
                 ordering.expression(&key.expr)?;
             }
@@ -250,8 +280,13 @@ impl CypherQuery {
     pub fn bind_result(
         &self,
         mut declare: impl FnMut(&str, crate::LabelKind) -> Result<(), super::CypherError>,
+        mut exists: impl FnMut(&str, crate::LabelKind) -> Result<bool, super::CypherError>,
     ) -> Result<Vec<Type>, super::CypherError> {
-        let mut scope = Scope::default();
+        let mut scope = Scope {
+            bindings: Bindings::new(),
+            declare: &mut declare,
+            exists: &mut exists,
+        };
         for clause in &self.clauses {
             match clause {
                 CypherClause::Match(clause) => {
@@ -264,12 +299,10 @@ impl CypherQuery {
                 }
                 CypherClause::Create(clause) => {
                     for pattern in &clause.patterns {
-                        pattern.declare_labels(&mut declare)?;
                         scope.pattern(pattern, false)?;
                     }
                 }
                 CypherClause::Merge(clause) => {
-                    clause.pattern.declare_labels(&mut declare)?;
                     scope.pattern(&clause.pattern, false)?;
                     for item in clause
                         .on_create_set
@@ -283,7 +316,9 @@ impl CypherQuery {
                 }
                 CypherClause::Unwind(clause) => {
                     scope.expression(&clause.expr)?;
-                    scope.0.insert(clause.variable.clone(), Some(Type::AGType));
+                    scope
+                        .bindings
+                        .insert(clause.variable.clone(), Some(Type::AGType));
                 }
                 CypherClause::Set(clause) => {
                     for item in &clause.items {
@@ -293,11 +328,11 @@ impl CypherQuery {
                             Expr::Variable(v) => &v.name,
                             _ => continue,
                         };
-                        scope.0.insert(name.clone(), Some(Type::AGType));
+                        scope.bindings.insert(name.clone(), Some(Type::AGType));
                     }
                 }
                 CypherClause::With(clause) => {
-                    scope = scope
+                    scope.bindings = scope
                         .projection(
                             &clause.items,
                             clause.order_by.as_deref(),
@@ -338,7 +373,22 @@ mod tests {
     use crate::cypher::{parse_cypher, CypherError};
 
     fn bind(query: &str) -> Result<Vec<Type>, CypherError> {
-        parse_cypher(query).unwrap().bind_result(|_, _| Ok(()))
+        parse_cypher(query)
+            .unwrap()
+            .bind_result(|_, _| Ok(()), |_, _| Ok(true))
+    }
+
+    #[test]
+    fn missing_labels_do_not_supply_row_descriptors_to_nested_bindings() {
+        let query = parse_cypher("MATCH (n:Unknown) WITH n AS v RETURN id(v)").unwrap();
+        let result = query
+            .bind_result(|_, _| unreachable!(), |_, _| Ok(false))
+            .unwrap();
+        assert_eq!(result, [Type::AGType]);
+        let result = query
+            .bind_result(|_, _| unreachable!(), |_, _| Ok(true))
+            .unwrap();
+        assert_eq!(result, [Type::GraphID]);
     }
 
     #[test]

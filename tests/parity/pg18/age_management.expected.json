@@ -1,0 +1,973 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SET search_path = ag_catalog, public",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "path"
+    },
+    {
+      "sql": "SELECT proname,prosrc,provolatile,proparallel,proisstrict,prorettype::regtype::text,proargtypes::text,pronargdefaults,proargnames::text FROM pg_proc WHERE pronamespace='ag_catalog'::regnamespace AND proname IN ('create_graph','drop_graph','alter_graph','create_vlabel','create_elabel','drop_label','graph_exists') ORDER BY 1",
+      "command_tags": [
+        "SELECT 7"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "proname",
+            "prosrc",
+            "provolatile",
+            "proparallel",
+            "proisstrict",
+            "prorettype",
+            "proargtypes",
+            "pronargdefaults",
+            "proargnames"
+          ],
+          "type_oids": [
+            19,
+            25,
+            18,
+            18,
+            16,
+            25,
+            25,
+            21,
+            25
+          ],
+          "rows": [
+            [
+              "alter_graph",
+              "alter_graph",
+              "v",
+              "u",
+              "f",
+              "void",
+              "19 2275 19",
+              "0",
+              "{graph_name,operation,new_value}"
+            ],
+            [
+              "create_elabel",
+              "create_elabel",
+              "v",
+              "u",
+              "f",
+              "void",
+              "2275 2275",
+              "0",
+              "{graph_name,label_name}"
+            ],
+            [
+              "create_graph",
+              "create_graph",
+              "v",
+              "u",
+              "f",
+              "void",
+              "19",
+              "0",
+              "{graph_name}"
+            ],
+            [
+              "create_vlabel",
+              "create_vlabel",
+              "v",
+              "u",
+              "f",
+              "void",
+              "2275 2275",
+              "0",
+              "{graph_name,label_name}"
+            ],
+            [
+              "drop_graph",
+              "drop_graph",
+              "v",
+              "u",
+              "f",
+              "void",
+              "19 16",
+              "1",
+              "{graph_name,cascade}"
+            ],
+            [
+              "drop_label",
+              "drop_label",
+              "v",
+              "u",
+              "f",
+              "void",
+              "19 19 16",
+              "1",
+              "{graph_name,label_name,force}"
+            ],
+            [
+              "graph_exists",
+              "age_graph_exists",
+              "v",
+              "u",
+              "f",
+              "agtype",
+              "19",
+              "0",
+              "{graph_name}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "catalog"
+    },
+    {
+      "sql": "SELECT create_graph(graph_name => 'case_graph')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "create_graph"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "graph \"case_graph\" has been created",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "named_create"
+    },
+    {
+      "sql": "SELECT graph_exists('case_graph'::name), pg_typeof(graph_exists('case_graph'))::text",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "graph_exists",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            16461,
+            25
+          ],
+          "rows": [
+            [
+              "true",
+              "agtype"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "exists"
+    },
+    {
+      "sql": "SELECT create_vlabel(label_name=>'Named',graph_name=>'case_graph')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "create_vlabel"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "VLabel \"Named\" has been created",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "reverse_parameters"
+    },
+    {
+      "sql": "SELECT create_elabel(graph_name=>'case_graph',label_name=>'Related')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "create_elabel"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "ELabel \"Related\" has been created",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "edge_create"
+    },
+    {
+      "sql": "SELECT drop_label(label_name=>'Related',graph_name=>'case_graph')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "drop_label"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "label \"case_graph\".\"Related\" has been dropped",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "edge_drop"
+    },
+    {
+      "sql": "SELECT drop_label(force=>false,label_name=>'Named',graph_name=>'case_graph')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "drop_label"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "label \"case_graph\".\"Named\" has been dropped",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "default_force"
+    },
+    {
+      "sql": "SELECT alter_graph(new_value=>'case_graph2',operation=>'RENAME',graph_name=>'case_graph')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "alter_graph"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "graph \"case_graph\" renamed to \"case_graph2\"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "graph_rename"
+    },
+    {
+      "sql": "SELECT drop_graph(cascade=>true,graph_name=>'case_graph2')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "drop_graph"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "drop cascades to 2 other objects",
+          "detail": "drop cascades to table case_graph2._ag_label_vertex\ndrop cascades to table case_graph2._ag_label_edge",
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "graph \"case_graph2\" has been dropped",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "drop_cascade"
+    },
+    {
+      "sql": "SELECT pg_catalog.create_graph('hide_graph')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function pg_catalog.create_graph(unknown) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "wrong_system_schema"
+    },
+    {
+      "sql": "SELECT public.create_graph('no_graph')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function public.create_graph(unknown) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "absent_public"
+    },
+    {
+      "sql": "SELECT create_graph()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function create_graph() does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_argument"
+    },
+    {
+      "sql": "SELECT create_graph('x',false)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function create_graph(unknown, boolean) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "extra_argument"
+    },
+    {
+      "sql": "SELECT drop_label('x')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function drop_label(unknown) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_label"
+    },
+    {
+      "sql": "SELECT create_graph(1)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function create_graph(integer) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "wrong_type"
+    },
+    {
+      "sql": "SELECT create_graph(g=>'abcd')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function create_graph(g => unknown) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "unknown_parameter"
+    },
+    {
+      "sql": "SELECT create_graph('overloads'::text)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "create_graph"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "graph \"overloads\" has been created",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "implicit_name_cast"
+    },
+    {
+      "sql": "CREATE FUNCTION public.create_graph(text) RETURNS integer LANGUAGE SQL AS 'SELECT 41'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "named_overload"
+    },
+    {
+      "sql": "SELECT create_graph('local_graph')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "create_graph"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "41"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "preferred_text"
+    },
+    {
+      "sql": "SELECT ag_catalog.create_graph('local_graph')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "create_graph"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "graph \"local_graph\" has been created",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "qualified_create"
+    },
+    {
+      "sql": "SELECT create_graph('local_graph'::name)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "3F000",
+        "message": "graph \"local_graph\" already exists",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "typed_name"
+    },
+    {
+      "sql": "SELECT public.create_graph('local_graph')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "create_graph"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "41"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "explicit_user"
+    },
+    {
+      "sql": "SELECT create_graph(NULL::name)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "graph name can not be NULL",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "null_name"
+    },
+    {
+      "sql": "SELECT pg_typeof(g)::text, g.name::text FROM ag_graph g ORDER BY 2",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "name"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "ag_graph",
+              "local_graph"
+            ],
+            [
+              "ag_graph",
+              "overloads"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "builtin_rows"
+    },
+    {
+      "sql": "SELECT pg_typeof(l)::text, l.name::text, (l).kind::text FROM ag_label l ORDER BY 2",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "name",
+            "kind"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "ag_label",
+              "_ag_label_edge",
+              "e"
+            ],
+            [
+              "ag_label",
+              "_ag_label_edge",
+              "e"
+            ],
+            [
+              "ag_label",
+              "_ag_label_vertex",
+              "v"
+            ],
+            [
+              "ag_label",
+              "_ag_label_vertex",
+              "v"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "label_rows"
+    },
+    {
+      "sql": "SELECT ag_catalog.drop_graph('local_graph', true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "drop_graph"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "drop cascades to 2 other objects",
+          "detail": "drop cascades to table local_graph._ag_label_vertex\ndrop cascades to table local_graph._ag_label_edge",
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "graph \"local_graph\" has been dropped",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "qualified_cleanup"
+    },
+    {
+      "sql": "CREATE FUNCTION public.graph_exists(name) RETURNS integer LANGUAGE SQL AS 'SELECT 12'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "scalar_overload"
+    },
+    {
+      "sql": "SELECT graph_exists('overloads')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "graph_exists"
+          ],
+          "type_oids": [
+            16461
+          ],
+          "rows": [
+            [
+              "true"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "extension_first"
+    },
+    {
+      "sql": "SET search_path=public,ag_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "user_first_path"
+    },
+    {
+      "sql": "SELECT graph_exists('overloads')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "graph_exists"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "12"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "user_first"
+    },
+    {
+      "sql": "SELECT ag_catalog.graph_exists('overloads')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "graph_exists"
+          ],
+          "type_oids": [
+            16461
+          ],
+          "rows": [
+            [
+              "true"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "schema_override"
+    },
+    {
+      "sql": "SET search_path=public",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remove_extension"
+    },
+    {
+      "sql": "SELECT create_graph('outside_path')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "create_graph"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "41"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "graph_outside_path"
+    },
+    {
+      "sql": "SELECT create_vlabel('overloads','other')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function create_vlabel(unknown, unknown) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "label_outside_path"
+    },
+    {
+      "sql": "SELECT ag_catalog.drop_graph('overloads',true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "drop_graph"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "drop cascades to 2 other objects",
+          "detail": "drop cascades to table overloads._ag_label_vertex\ndrop cascades to table overloads._ag_label_edge",
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "graph \"overloads\" has been dropped",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "qualified_drop"
+    }
+  ]
+}

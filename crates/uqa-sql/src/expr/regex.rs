@@ -36,6 +36,7 @@ mod flags;
 mod match_set;
 mod matches;
 mod query;
+pub(crate) use query::matches_anywhere;
 mod replacement;
 mod split;
 mod substring;

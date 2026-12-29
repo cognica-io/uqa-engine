@@ -422,7 +422,10 @@ fn load(engine: &Engine) -> Result<(), Box<dyn std::error::Error>> {
 
     // The citation graph is built through the same SQL boundary as everything
     // else; `cypher(...)` is a table function, not a separate API.
-    engine.sql(&format!("SELECT create_graph('{GRAPH}') AS ok"), &[])?;
+    engine.sql(
+        &format!("SELECT ag_catalog.create_graph('{GRAPH}') AS ok"),
+        &[],
+    )?;
     for (id, _, _, venue, _, _) in PAPERS {
         cypher(
             engine,

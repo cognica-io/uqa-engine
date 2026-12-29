@@ -9,8 +9,8 @@
 use super::{read, JsonDocument, JsonValue, Value};
 use crate::{
     json::{
-        read_json_number_text, JSONReadError, JSONReadWork, JsonDiagnostic, JsonInputError,
-        JsonPosition, JSONScalarProtocol,
+        read_json_number_text, JSONReadError, JSONReadWork, JSONScalarProtocol, JsonDiagnostic,
+        JsonInputError, JsonPosition,
     },
     memory::{
         Budgeted, BudgetedMap, BudgetedMapIter, BudgetedVec, OwnedMap, ProductionControl,

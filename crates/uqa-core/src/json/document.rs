@@ -6,7 +6,7 @@
 
 //! Generic JSON values retain admitted native nodes without recursive ownership.
 
-use super::{JSONReadError, JSONReadWork, JsonInputError, JSONScalarProtocol};
+use super::{JSONReadError, JSONReadWork, JSONScalarProtocol, JsonInputError};
 use crate::{
     image_io::AsyncImageInput,
     memory::{Budgeted, BudgetedMap, BudgetedVec, MemoryBudget, OwnedMap, ProductionControl},

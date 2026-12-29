@@ -116,7 +116,22 @@ impl BuiltinRoutineCatalogEntry {
         }
     }
 
+    const fn age_implementation(self) -> Option<age::Implementation> {
+        match AGEFunction::by_oid(self.oid) {
+            Some(function) => Some(function.implementation()),
+            None => None,
+        }
+    }
+
     pub const fn library(self) -> Option<&'static str> {
+        match self.age_implementation() {
+            Some(age::Implementation::C(_)) => Some("$libdir/age"),
+            Some(age::Implementation::SQL(_)) => None,
+            None => self.bootstrap_library(),
+        }
+    }
+
+    const fn bootstrap_library(self) -> Option<&'static str> {
         match self.oid {
             13_232 | 13_233 => Some("$libdir/dict_snowball"),
             oid => conversions::library(oid),
@@ -124,8 +139,11 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn language(self) -> i64 {
-        if self.library().is_some() {
-            return C_LANGUAGE as i64;
+        match self.age_implementation() {
+            Some(age::Implementation::C(_)) => return C_LANGUAGE as i64,
+            Some(age::Implementation::SQL(_)) => return SQL_LANGUAGE as i64,
+            None if self.bootstrap_library().is_some() => return C_LANGUAGE as i64,
+            None => {}
         }
         if matches!(ValueOutput::by_oid(self.oid), Some(ValueOutput::Quote(_)))
             && matches!(self.argument_types, [oid] if *oid == crate::ast::ExpressionPseudoType::AnyElement as i64)
@@ -299,6 +317,12 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn cost(self) -> f64 {
+        use crate::catalog::languages::RoutineLanguage;
+        match self.age_implementation() {
+            Some(age::Implementation::C(_)) => return RoutineLanguage::C.default_cost() as f64,
+            Some(age::Implementation::SQL(_)) => return RoutineLanguage::SQL.default_cost() as f64,
+            None => {}
+        }
         use CatalogScalar as Op;
         if let Some(observation) = CatalogRecord::by_oid(self.oid) {
             return observation.cost();
@@ -446,7 +470,7 @@ mod scalar;
 pub(crate) use scalar::{POINT, TO_TSQUERY, TO_TSVECTOR};
 mod age;
 mod scalar_signatures;
-pub use age::AGEFunction;
+pub use age::{AGECast, AGEFunction, AGELifecycleCommand, AGEOperator};
 mod sequences;
 pub use sequences::SequenceFunction;
 pub(crate) use sequences::NEXTVAL;
@@ -710,7 +734,7 @@ pub fn bootstrap_routines_named(name: &str) -> &'static [&'static BuiltinRoutine
 
 /// Resolve a selected declaration in any built-in namespace. Only
 /// unqualified lookup needs the session's search path.
-pub(crate) fn selected_routine_by_oid(oid: i64) -> Option<&'static BuiltinRoutineCatalogEntry> {
+pub fn selected_routine_by_oid(oid: i64) -> Option<&'static BuiltinRoutineCatalogEntry> {
     bootstrap_routine_by_oid(oid).or_else(|| AGEFunction::entry_by_oid(oid))
 }
 

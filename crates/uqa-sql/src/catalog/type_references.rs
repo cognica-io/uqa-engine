@@ -231,6 +231,15 @@ impl<'a> TypeReferences<'a> {
         retire_entries(self.claims.into_entries(), &control, work).await
     }
 
+    fn composite_oids(&self, oid: u32) -> Result<(u32, u32), SQLError> {
+        self.cancellation.check()?;
+        if let Some(definition) = super::composite_type::age_composites().find(|ty| ty.oid == oid) {
+            return Ok((definition.array_oid, definition.relation_oid));
+        }
+        let claim = self.claim(oid, UserTypeKind::Composite)?;
+        Ok((claim.array, claim.relation))
+    }
+
     fn claim(&self, oid: u32, kind: UserTypeKind) -> Result<&Claim<'a>, SQLError> {
         self.cancellation.check()?;
         self.claims
@@ -265,7 +274,11 @@ impl<'a> TypeReferences<'a> {
         {
             return Ok(());
         }
-        self.claim(identity.oid, identity.kind)?;
+        if identity.kind == UserTypeKind::Composite {
+            self.composite_oids(identity.oid)?;
+        } else {
+            self.claim(identity.oid, identity.kind)?;
+        }
         Ok(())
     }
 
@@ -349,9 +362,8 @@ impl<'a> TypeReferences<'a> {
                     return Ok(());
                 }
                 ColumnType::Composite(reference) => {
-                    let claim = self.claim(reference.oid, UserTypeKind::Composite)?;
-                    if claim.array != reference.array_oid
-                        || claim.relation != reference.relation_oid
+                    if self.composite_oids(reference.oid)?
+                        != (reference.array_oid, reference.relation_oid)
                     {
                         return Err(invalid("composite relation or array identity"));
                     }

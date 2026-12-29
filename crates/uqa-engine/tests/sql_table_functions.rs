@@ -936,3 +936,13 @@ fn values_coerce_unknown_literals_to_the_postgresql_common_type() {
     assert_eq!(booleans.column_types, [Some(ColumnType::Boolean)]);
     assert_eq!(booleans.rows[1]["column1"], Value::Bool(false));
 }
+
+#[rstest::rstest]
+fn volatile_named_arguments_follow_parameter_order(#[values(0, 1, 2, 3)] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("order"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../tests/parity/pg18/named_argument_evaluation.expected.json"),
+    );
+}

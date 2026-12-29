@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::{
-    json::{JsonDocument, JSONScalarProtocol},
+    json::{JSONScalarProtocol, JsonDocument},
     memory::MemoryBudget,
     CancellationToken,
 };
