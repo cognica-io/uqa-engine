@@ -172,6 +172,10 @@ thread_local! {
 mod tests;
 
 impl VectorIndex for IVFReadIndex {
+    fn resident_vectors(&self) -> Option<&(dyn crate::vector_index::VectorRead + 'static)> {
+        Some(self)
+    }
+
     fn contains_document(&self, document: DocId) -> StorageBackendResult<bool> {
         self.vectors.contains_key(key(document, 0))
     }
@@ -181,6 +185,9 @@ impl VectorIndex for IVFReadIndex {
 
     fn dimensions(&self) -> u32 {
         self.dimensions
+    }
+    fn physical_configuration(&self) -> Option<crate::VectorIndexSpec> {
+        Some(crate::VectorIndexSpec::IVF(self.candidate.params()))
     }
     fn index_kind(&self) -> &'static str {
         "ivf"

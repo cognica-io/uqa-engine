@@ -7,6 +7,9 @@
 //! KNN, calibrated vector, and similarity search.
 
 use super::{storage_sql_error, Engine, SQLError, ScoredEntry};
+use uqa_core::{DocId, DocSet};
+use uqa_execution::serializable::vector::VectorAccess;
+use uqa_storage::{read_control::StorageReadControl, StorageBackendResult, VectorIndex};
 
 impl Engine {
     pub(super) fn vector_access(
@@ -40,6 +43,92 @@ impl Engine {
             activity,
         )
         .map_err(|error| storage_sql_error("bind vector access", error))
+    }
+
+    fn with_vector_read<R>(
+        &self,
+        table: &str,
+        field: &str,
+        read: impl FnOnce(
+            &VectorAccess,
+            &dyn VectorIndex,
+            &StorageReadControl,
+        ) -> StorageBackendResult<R>,
+    ) -> Result<R, SQLError> {
+        self.with_direct_table_read(table, |engine, name, state| {
+            let indexes = state.vector_indexes.read();
+            let index = indexes
+                .get(field)
+                .ok_or_else(|| SQLError::UnknownColumn(field.to_owned()))?;
+            let control = engine.query_retention_control()?;
+            let access = engine.vector_access(name, state, field, index)?;
+            read(&access, index, &control)
+                .map_err(|error| storage_sql_error("read canonical vector field", error))
+        })
+    }
+
+    /// Return ordinal zero in the selected document, or `None` for an empty or absent tensor.
+    pub fn get_vector(
+        &self,
+        table: &str,
+        field: &str,
+        doc_id: DocId,
+    ) -> Result<Option<Vec<f32>>, SQLError> {
+        self.with_vector_read(table, field, |access, index, control| {
+            access
+                .get_vector(index, doc_id, control)
+                .map(|vector| vector.map(|value| value.into_parts().0))
+        })
+    }
+
+    /// Return the document's unnormalized vectors in their stored ordinal order.
+    pub fn get_document_vectors(
+        &self,
+        table: &str,
+        field: &str,
+        doc_id: DocId,
+    ) -> Result<Vec<Vec<f32>>, SQLError> {
+        self.with_vector_read(table, field, |access, index, control| {
+            let vectors = access.document_vectors(index, doc_id, control)?;
+            let (values, _memory) = vectors.into_parts();
+            Ok(values
+                .into_iter()
+                .map(|value| value.into_parts().0)
+                .collect())
+        })
+    }
+
+    /// Exact cosine search restricted to a document support set, even for an approximate index.
+    pub fn knn_search_filtered(
+        &self,
+        table: &str,
+        field: &str,
+        query_vector: impl AsRef<[f32]>,
+        top_k: usize,
+        allowed: &DocSet,
+    ) -> Result<Vec<ScoredEntry>, SQLError> {
+        self.knn_search_filtered_by_ids(table, field, query_vector, top_k, allowed.as_slice())
+    }
+
+    /// Rank only allowed documents. IDs can repeat and need not be sorted.
+    pub fn knn_search_filtered_by_ids(
+        &self,
+        table: &str,
+        field: &str,
+        query_vector: impl AsRef<[f32]>,
+        top_k: usize,
+        allowed_doc_ids: impl AsRef<[DocId]>,
+    ) -> Result<Vec<ScoredEntry>, SQLError> {
+        self.with_vector_read(table, field, |access, index, control| {
+            let scores = access.search_documents(
+                index,
+                query_vector.as_ref(),
+                top_k,
+                allowed_doc_ids.as_ref(),
+                control,
+            )?;
+            Ok(uqa_scoring::rank_top_k(&scores, top_k))
+        })
     }
 
     /// Top-`k` nearest neighbors against the named vector field.

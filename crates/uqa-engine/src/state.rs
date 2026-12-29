@@ -1114,11 +1114,17 @@ pub(super) struct EpochCoordinator {
     pub(super) catalog_registry: EpochChannel,
 }
 
+/// Invalidation counters shared by an engine and its sibling sessions.
+/// Compare for equality within that group. The counters are independent
+/// and do not identify a durable database version or a transaction snapshot.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct PublishedEpochs {
-    table_catalog: u64,
-    table_data: u64,
-    catalog_registry: u64,
+pub struct EpochSnapshot {
+    /// Published changes to table definitions.
+    pub table_catalog: u64,
+    /// Published changes to table contents.
+    pub table_data: u64,
+    /// Published changes to other catalog objects.
+    pub catalog_registry: u64,
 }
 
 impl EpochCoordinator {
@@ -1134,8 +1140,8 @@ impl EpochCoordinator {
         }
     }
 
-    pub(super) fn published_epochs(&self) -> PublishedEpochs {
-        PublishedEpochs {
+    pub(super) fn published_epochs(&self) -> EpochSnapshot {
+        EpochSnapshot {
             table_catalog: self.table_catalog.published.load(Ordering::Acquire),
             table_data: self.table_data.published.load(Ordering::Acquire),
             catalog_registry: self.catalog_registry.published.load(Ordering::Acquire),
@@ -1145,7 +1151,7 @@ impl EpochCoordinator {
     pub(super) fn share_published_from(&mut self, source: &Self) {
         self.share_published_from_at(
             source,
-            PublishedEpochs {
+            EpochSnapshot {
                 table_catalog: 0,
                 table_data: 0,
                 catalog_registry: 0,
@@ -1153,7 +1159,7 @@ impl EpochCoordinator {
         );
     }
 
-    pub(super) fn share_published_from_at(&mut self, source: &Self, observed: PublishedEpochs) {
+    pub(super) fn share_published_from_at(&mut self, source: &Self, observed: EpochSnapshot) {
         self.table_catalog.published = source.table_catalog.published.clone();
         self.table_data.published = source.table_data.published.clone();
         self.catalog_registry.published = source.catalog_registry.published.clone();

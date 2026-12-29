@@ -70,6 +70,11 @@ impl AnalysisToken {
         &self.term
     }
 
+    /// Transfer the original term, including any unpaired UTF-16 units.
+    pub fn into_term(self) -> TokenTerm {
+        self.term
+    }
+
     pub fn offsets(&self) -> Option<&SourceOffsets> {
         self.offsets.as_ref()
     }
@@ -252,7 +257,7 @@ impl TokenBatch {
     pub fn into_terms(self) -> AnalysisResult<Vec<String>> {
         self.tokens
             .into_iter()
-            .map(|token| token.term.into_string())
+            .map(|token| token.into_term().into_string())
             .collect()
     }
 

@@ -73,6 +73,70 @@ fn pivot(a: &Session, b: &Session) {
     a.sql("UPDATE right_t SET v = 2 WHERE id = 1");
 }
 
+#[derive(Debug, Clone, Copy)]
+enum DirectRead {
+    First,
+    Tensor,
+    Filtered,
+}
+
+#[rstest::rstest]
+#[case::replacement(1, true)]
+#[case::another_document(2, false)]
+#[case::absent_document(2, true)]
+fn direct_vector_reads_observe_the_addressed_documents(
+    #[case] observed: u64,
+    #[case] conflict: bool,
+    #[values(DirectRead::First, DirectRead::Tensor, DirectRead::Filtered)] route: DirectRead,
+    #[values(None, Some("ivf"), Some("hnsw"), Some("diskann"))] method: Option<&str>,
+) {
+    let (_directory, sessions) = fixtures();
+    for a in sessions {
+        prepare(&a, "exact", true);
+        if let Some(method) = method {
+            a.sql(&format!(
+                "CREATE INDEX by_vector ON vectors USING {method}(embedding)"
+            ));
+        }
+        let b = a.sibling();
+        a.begin();
+        b.begin();
+        let present = observed == 1;
+        let expected = present.then_some(vec![1.0, 0.0]);
+        match route {
+            DirectRead::First => assert_eq!(
+                a.engine
+                    .get_vector("vectors", "embedding", observed)
+                    .unwrap(),
+                expected
+            ),
+            DirectRead::Tensor => assert_eq!(
+                a.engine
+                    .get_document_vectors("vectors", "embedding", observed)
+                    .unwrap(),
+                expected.into_iter().collect::<Vec<_>>()
+            ),
+            DirectRead::Filtered => {
+                let hits = a
+                    .engine
+                    .knn_search_filtered_by_ids("vectors", "embedding", [1.0, 0.0], 1, [observed])
+                    .unwrap();
+                assert_eq!(
+                    hits.first().map(|hit| hit.doc_id),
+                    present.then_some(observed)
+                );
+            }
+        }
+        pivot(&a, &b);
+        if !present && conflict {
+            b.sql("INSERT INTO vectors VALUES (2, ARRAY[0.0, 1.0], NULL)");
+        } else {
+            b.sql("UPDATE vectors SET embedding=ARRAY[0.0,1.0] WHERE id=1");
+        }
+        finish(&a, &b, conflict);
+    }
+}
+
 #[test]
 fn admitted_vector_searches_retain_empty_candidate_phantoms_for_every_index_kind() {
     for kind in ["exact", "ivf", "hnsw"] {

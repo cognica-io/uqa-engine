@@ -176,7 +176,9 @@ impl VectorRead for Canonical {
         let Some(identity) = self.identity()? else {
             return Ok(0);
         };
-        let document = super::super::encode_doc_id(document)?;
+        let Some(document) = super::super::lookup_doc_id(document) else {
+            return Ok(0);
+        };
         let prefix = identity
             .encode_prefix(
                 &[ValueRef::Text(&self.field), ValueRef::Integer(document)],
@@ -213,7 +215,9 @@ impl VectorRead for Canonical {
         let Some(identity) = self.identity()? else {
             return Ok(None);
         };
-        let document = super::super::encode_doc_id(document)?;
+        let Some(document) = super::super::lookup_doc_id(document) else {
+            return Ok(None);
+        };
         let key = identity
             .encode_key(
                 &[

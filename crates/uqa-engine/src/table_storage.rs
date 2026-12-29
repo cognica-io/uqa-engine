@@ -75,3 +75,4 @@ mod tests;
 mod truncate;
 
 mod reads;
+pub use reads::VectorFieldSpec;

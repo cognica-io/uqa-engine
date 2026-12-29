@@ -14,8 +14,14 @@ pub(super) fn i64_to_usize(field: &str, value: i64) -> SQLiteResult<usize> {
     })
 }
 
+/// IDs outside the signed storage domain cannot identify an existing row.
+/// Mutations must still reject a key they cannot represent.
+pub(super) fn lookup_doc_id(doc_id: DocId) -> Option<i64> {
+    i64::try_from(doc_id).ok()
+}
+
 pub(super) fn encode_doc_id(doc_id: DocId) -> SQLiteResult<i64> {
-    i64::try_from(doc_id).map_err(|_| {
+    lookup_doc_id(doc_id).ok_or_else(|| {
         SQLiteError::StorageBackend(format!(
             "document id {doc_id} does not fit in SQLite INTEGER"
         ))

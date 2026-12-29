@@ -17,7 +17,7 @@ use crate::mvcc::native::{
     decode_record, NativeRecordFamily as Family, NativeRecordIdentity as Identity,
     NativeRecordOwner, NativeSnapshot,
 };
-use crate::vector_index::{encode_doc_id, native::records::Address, SQLiteVectorIndex};
+use crate::vector_index::{lookup_doc_id, native::records::Address, SQLiteVectorIndex};
 use rusqlite::types::ValueRef;
 use std::sync::Arc;
 use uqa_core::{
@@ -179,7 +179,9 @@ impl RetainedSQLiteDiskANNCanonical {
         control: &StorageReadControl,
     ) -> StorageBackendResult<Option<DiskANNCanonicalOrigin>> {
         self.check(control)?;
-        let document = encode_doc_id(document)?;
+        let Some(document) = lookup_doc_id(document) else {
+            return Ok(None);
+        };
         let Some(owner) = self.owner else {
             return Ok(None);
         };
@@ -402,13 +404,16 @@ impl DiskANNCanonicalRead for RetainedSQLiteDiskANNCanonical {
         control: &StorageReadControl,
     ) -> StorageBackendResult<Option<BudgetedVec<f32>>> {
         self.check(control)?;
+        let Some(document) = lookup_doc_id(document) else {
+            return Ok(None);
+        };
         let bytes = usize::try_from(self.dimensions)
             .map_err(|_| uqa_core::memory::MemoryError::SizeOverflow)?
             .checked_mul(4)
             .ok_or(uqa_core::memory::MemoryError::SizeOverflow)?;
         let mut result = None;
         self.read_payload(
-            encode_doc_id(document)?,
+            document,
             Some(u64::from(ordinal)),
             bytes,
             control,

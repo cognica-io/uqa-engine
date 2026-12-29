@@ -268,7 +268,9 @@ impl SQLiteVectorIndex {
 
 impl VectorIndex for SQLiteVectorIndex {
     fn contains_document(&self, doc_id: DocId) -> StorageBackendResult<bool> {
-        let doc_id = encode_doc_id(doc_id)?;
+        let Some(doc_id) = super::lookup_doc_id(doc_id) else {
+            return Ok(false);
+        };
         if let Some(found) = self.read_native(|read| read.contains_document(doc_id))? {
             return Ok(found);
         }
@@ -285,6 +287,9 @@ impl VectorIndex for SQLiteVectorIndex {
         self.dimensions
     }
 
+    fn physical_configuration(&self) -> Option<uqa_storage::VectorIndexSpec> {
+        Some(uqa_storage::VectorIndexSpec::BruteForce)
+    }
     fn index_kind(&self) -> &'static str {
         "sqlite-bruteforce"
     }

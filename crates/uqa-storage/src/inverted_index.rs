@@ -39,7 +39,10 @@ mod replacement;
 mod retained;
 mod snapshot;
 pub(crate) mod statistics;
-pub use statistics::{query_document_frequency, query_term_count};
+pub use statistics::{
+    query_document_frequency, query_term_count, query_term_document_frequencies,
+    term_document_frequency,
+};
 mod source;
 mod source_rebuild;
 

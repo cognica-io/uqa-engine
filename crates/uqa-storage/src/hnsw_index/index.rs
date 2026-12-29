@@ -15,6 +15,10 @@ use crate::vector_index::VectorIndex;
 use crate::{read_control::StorageReadControl, StorageBackendResult};
 
 impl VectorIndex for HNSWIndex {
+    fn resident_vectors(&self) -> Option<&(dyn crate::vector_index::VectorRead + 'static)> {
+        Some(self)
+    }
+
     fn into_memory_capture(
         self: Box<Self>,
         registry: &crate::memory_capture::MemoryCaptureRegistry,
@@ -60,6 +64,9 @@ impl VectorIndex for HNSWIndex {
         self.dimensions
     }
 
+    fn physical_configuration(&self) -> Option<crate::VectorIndexSpec> {
+        Some(crate::VectorIndexSpec::HNSW(self.params()))
+    }
     fn index_kind(&self) -> &'static str {
         "hnsw"
     }
@@ -155,15 +162,6 @@ impl VectorIndex for HNSWIndex {
     ) -> StorageBackendResult<Option<crate::vector_index::VectorReadSnapshot>> {
         self.snapshot_with_control(control)?
             .vector_read_snapshot(control)
-    }
-
-    fn matches_document_vectors(
-        &self,
-        document: DocId,
-        vectors: &[Vec<f32>],
-        control: &StorageReadControl,
-    ) -> StorageBackendResult<bool> {
-        crate::vector_index::canonical_vectors_equal(self, document, vectors, control)
     }
 
     fn writable_snapshot(&self) -> StorageBackendResult<Box<dyn VectorIndex>> {

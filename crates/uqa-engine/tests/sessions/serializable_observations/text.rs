@@ -104,6 +104,43 @@ fn search(session: &Session, route: &str, query: &str) -> usize {
     rows.len()
 }
 
+#[rstest::rstest]
+#[case::exact_missing(true, "absent", true)]
+#[case::exact_unrelated(true, "unrelated", false)]
+#[case::query_missing(false, "absent", true)]
+#[case::query_unrelated(false, "unrelated", false)]
+fn direct_frequencies_observe_only_the_selected_terms(
+    #[case] exact: bool,
+    #[case] inserted: &str,
+    #[case] conflict: bool,
+) {
+    let (_directory, sessions) = fixtures();
+    for a in sessions {
+        prepare(&a);
+        let b = a.sibling();
+        a.begin();
+        b.begin();
+        if exact {
+            assert_eq!(
+                a.engine.term_doc_freq("texts", "body", "absent").unwrap(),
+                0
+            );
+        } else {
+            assert_eq!(
+                a.engine
+                    .query_term_doc_freqs("texts", "body", "ALPHA ABSENT")
+                    .unwrap(),
+                [("alpha".into(), 1), ("absent".into(), 0)]
+            );
+        }
+        pivot(&a, &b);
+        b.sql(&format!(
+            "INSERT INTO texts VALUES (3, '{inserted}', 'absent')"
+        ));
+        finish(&a, &b, conflict);
+    }
+}
+
 #[test]
 fn admitted_text_consumers_retain_absent_term_phantoms() {
     for route in ["postings", "sql", "exhaustive", "wand", "bmw", "phrase"] {

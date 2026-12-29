@@ -158,6 +158,9 @@ impl VectorIndex for KeyValueVectorIndex {
         self.dimensions
     }
 
+    fn physical_configuration(&self) -> Option<crate::VectorIndexSpec> {
+        Some(crate::VectorIndexSpec::BruteForce)
+    }
     fn index_kind(&self) -> &'static str {
         "keyvalue-bruteforce"
     }

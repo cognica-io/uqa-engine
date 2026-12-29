@@ -242,6 +242,12 @@ impl VectorIndex for ExclusiveVectorCapture {
             .read_with_control(control)?
             .diskann_read_snapshot(control)
     }
+    fn vector_reader(
+        &self,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<super::VectorReader<'_>> {
+        super::VectorReader::captured(self.index.read_with_control(control)?, control)
+    }
     fn vector_read_snapshot(
         &self,
         control: &StorageReadControl,

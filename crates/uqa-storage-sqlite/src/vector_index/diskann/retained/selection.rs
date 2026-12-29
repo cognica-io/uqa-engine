@@ -31,7 +31,7 @@ impl DiskANNBoundRead for RetainedSQLiteDiskANNCanonical {
         document: uqa_core::DocId,
         _: &StorageReadControl,
     ) -> StorageBackendResult<Self::DocumentKey> {
-        super::encode_doc_id(document).map_err(Into::into)
+        crate::vector_index::encode_doc_id(document).map_err(Into::into)
     }
     fn read_ordinal_bytes(
         &self,
