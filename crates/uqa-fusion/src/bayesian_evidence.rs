@@ -75,10 +75,15 @@ impl BayesianEvidenceFusion {
         &self,
         evidence: &[EvidenceLogit],
     ) -> Result<PosteriorProbability, BayesianEvidenceFusionError> {
-        let posterior_logit =
-            checked_sum(self.prior.value(), evidence.iter().map(|item| item.value()))?;
-        PosteriorProbability::from_logit(posterior_logit)
+        PosteriorProbability::from_logit(self.posterior_logit(evidence)?)
             .map_err(|_| BayesianEvidenceFusionError::NonFiniteEvidenceSum)
+    }
+
+    pub(crate) fn posterior_logit(
+        self,
+        evidence: &[EvidenceLogit],
+    ) -> Result<f64, BayesianEvidenceFusionError> {
+        checked_sum(self.prior.value(), evidence.iter().map(|item| item.value()))
     }
 }
 

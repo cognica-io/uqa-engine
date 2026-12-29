@@ -320,3 +320,94 @@ fn calibrated_nonmatches_contribute_their_zero_score_evidence() {
         assert!((result.get_entry(id).unwrap().payload.score - fit.posterior(raw)).abs() < 1e-12);
     }
 }
+
+#[test]
+fn prior_selection_distinguishes_logits_with_identical_rounded_posteriors() {
+    check_saturated_selection(FusionCalibration::Prior(
+        uqa_scoring::PriorLogit::from_probability(0.5).unwrap(),
+    ));
+}
+
+#[test]
+fn fitted_selection_distinguishes_logits_with_identical_rounded_posteriors() {
+    check_saturated_selection(FusionCalibration::Count {
+        expected_relevant: 2.5,
+        omega_col: 1.0,
+        eps_v: f64::EPSILON,
+    });
+}
+
+fn check_saturated_selection(calibration: FusionCalibration) {
+    let mut operator = PooledEvidenceOperator {
+        signals: vec![(
+            Arc::new(LiteralOperator(vec![(1, 50.0), (2, 80.0), (3, 0.0)])),
+            evidence::EvidenceInput::Logit,
+        )],
+        pool: uqa_fusion::EvidencePool::independent(),
+        calibration,
+        top_k: None,
+    };
+    let ctx = ExecutionContext::new();
+    let all = operator.execute(&ctx).unwrap();
+    assert_eq!(all.get_entry(1).unwrap().payload.score, 1.0);
+    assert_eq!(all.get_entry(2).unwrap().payload.score, 1.0);
+    operator.top_k = Some(1);
+    let best = operator.execute(&ctx).unwrap();
+    assert_eq!(best.doc_ids().collect::<Vec<_>>(), [2]);
+    assert_eq!(best.get_entry(2).unwrap().payload.score, 1.0);
+}
+
+#[test]
+fn probability_selection_distinguishes_logits_with_identical_rounded_posteriors() {
+    let signal: Arc<dyn Operator> =
+        Arc::new(LiteralOperator(vec![(1, 0.999_999), (2, 0.999_999_9)]));
+    let operator = BayesianEvidenceFusionOperator::new(vec![signal; 3], 0.5);
+    let ctx = ExecutionContext::new();
+    let all = operator.execute(&ctx).unwrap();
+    assert_eq!(all.get_entry(1).unwrap().payload.score, 1.0);
+    assert_eq!(all.get_entry(2).unwrap().payload.score, 1.0);
+    let best = operator.with_top_k(1).execute(&ctx).unwrap();
+    assert_eq!(best.doc_ids().collect::<Vec<_>>(), [2]);
+}
+
+#[test]
+fn zero_count_ties_follow_document_order() {
+    let operator = PooledEvidenceOperator {
+        signals: vec![(
+            Arc::new(LiteralOperator(vec![(1, -1.0), (2, 1.0)])),
+            evidence::EvidenceInput::Logit,
+        )],
+        pool: uqa_fusion::EvidencePool::independent(),
+        calibration: FusionCalibration::Count {
+            expected_relevant: 0.0,
+            omega_col: 1.0,
+            eps_v: f64::EPSILON,
+        },
+        top_k: Some(1),
+    };
+    let result = operator.execute(&ExecutionContext::new()).unwrap();
+    assert_eq!(result.doc_ids().collect::<Vec<_>>(), [1]);
+    assert_eq!(result.get_entry(1).unwrap().payload.score, 0.0);
+}
+
+#[test]
+fn selection_retains_the_stronger_evidence_when_probabilities_underflow() {
+    let operator = PooledEvidenceOperator {
+        signals: vec![(
+            Arc::new(LiteralOperator(vec![
+                (1, -2_000.0),
+                (2, -1_000.0),
+                (3, -1_000.0),
+            ])),
+            evidence::EvidenceInput::Logit,
+        )],
+        pool: uqa_fusion::EvidencePool::equicorrelated_gaussian(0.5).unwrap(),
+        calibration: FusionCalibration::Prior(
+            uqa_scoring::PriorLogit::from_probability(0.2).unwrap(),
+        ),
+        top_k: Some(1),
+    };
+    let result = operator.execute(&ExecutionContext::new()).unwrap();
+    assert_eq!(result.doc_ids().collect::<Vec<_>>(), [2]);
+    assert_eq!(result.get_entry(2).unwrap().payload.score, 0.0);
+}

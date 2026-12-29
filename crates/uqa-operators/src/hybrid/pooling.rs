@@ -85,10 +85,9 @@ pub(super) fn execute<'a>(
             )
         },
         |evidence| match calibration {
-            FusionCalibration::Prior(prior) => pool
-                .posterior(prior, evidence)
-                .map(uqa_scoring::PosteriorProbability::value)
-                .map_err(scoring_error),
+            FusionCalibration::Prior(prior) => {
+                pool.posterior_logit(prior, evidence).map_err(scoring_error)
+            }
             FusionCalibration::Count { .. } => pool
                 .pool(evidence)
                 .map(uqa_fusion::PooledEvidence::value)
@@ -102,7 +101,7 @@ pub(super) fn execute<'a>(
             Ok(())
         },
     )?;
-    if let FusionCalibration::Count {
+    let fit = if let FusionCalibration::Count {
         expected_relevant,
         omega_col,
         eps_v,
@@ -119,15 +118,32 @@ pub(super) fn execute<'a>(
                 "infeasible post-fusion relevance count".into(),
             ));
         }
-        for entry in &mut entries {
-            entry.payload.score = fit.posterior(entry.payload.score).ok_or_else(|| {
-                StorageBackendError::Other("no posterior for a candidate document".into())
-            })?;
+        Some(fit)
+    } else {
+        None
+    };
+
+    // A finite common offset preserves order. Rounding the probabilities before
+    // selection can turn distinct scores into ties at either end of the scale.
+    if let Some(k) = top_k.filter(|&k| k < entries.len()) {
+        if matches!(fit, Some(QueryCalibrationResult::ZeroCount)) {
+            // All documents really tie. The union is already in document order.
+            entries.truncate(k);
+        } else {
+            let logits = PostingList::from_sorted_unchecked(entries);
+            entries = logits.ranked().select_top_k(k).into_iter().collect();
         }
     }
-    let result = PostingList::from_sorted_unchecked(entries);
-    Ok(match top_k {
-        Some(k) => result.ranked().select_top_k(k),
-        None => result,
-    })
+    for entry in &mut entries {
+        let score = entry.payload.score;
+        entry.payload.score = match &fit {
+            None => uqa_scoring::PosteriorProbability::from_logit(score)
+                .map_err(scoring_error)?
+                .value(),
+            Some(model) => model.posterior(score).ok_or_else(|| {
+                StorageBackendError::Other("no posterior for a candidate document".into())
+            })?,
+        };
+    }
+    Ok(PostingList::from_sorted_unchecked(entries))
 }

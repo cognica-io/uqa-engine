@@ -110,12 +110,21 @@ impl EvidencePool {
         prior: uqa_scoring::PriorLogit,
         values: &[EvidenceLogit],
     ) -> ScoringResult<uqa_scoring::PosteriorProbability> {
-        if self.0 == Model::Independent {
-            return crate::BayesianEvidenceFusion::from_prior_logit(prior)
-                .fuse(values)
-                .map_err(|error| ScoringError::ArithmeticOverflow(error.to_string()));
-        }
-        uqa_scoring::PosteriorProbability::from_logit(prior.value() + self.pool(values)?.value())
+        uqa_scoring::PosteriorProbability::from_logit(self.posterior_logit(prior, values)?)
+    }
+
+    /// Retain the finite log odds for selection before the posterior rounds to zero or one.
+    pub fn posterior_logit(
+        &self,
+        prior: uqa_scoring::PriorLogit,
+        values: &[EvidenceLogit],
+    ) -> ScoringResult<f64> {
+        let result = if self.0 == Model::Independent {
+            crate::BayesianEvidenceFusion::from_prior_logit(prior).posterior_logit(values)
+        } else {
+            checked_sum(prior.value(), std::iter::once(self.pool(values)?.value()))
+        };
+        result.map_err(|error| ScoringError::ArithmeticOverflow(error.to_string()))
     }
 
     /// Pool one joint observation in the same channel order used to bind the model.
