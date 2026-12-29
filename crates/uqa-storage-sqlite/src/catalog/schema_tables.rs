@@ -88,9 +88,10 @@ impl Catalog {
         mut limit: usize,
         visit: &mut uqa_storage::catalog::MetadataReadVisitor<'_>,
     ) -> uqa_storage::StorageBackendResult<()> {
-        if limit == 0 {
+        if limit == 0 || after.is_some_and(|name| name > prefix && !name.starts_with(prefix)) {
             return Ok(());
         }
+        let after = after.filter(|name| *name >= prefix);
         if let Some(snapshot) = self.conn.native_snapshot()? {
             use crate::mvcc::native::{NativeRecordIdentity, NativeRecordOwner};
             snapshot.control.check()?;

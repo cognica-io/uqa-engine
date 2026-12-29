@@ -502,8 +502,18 @@ impl CatalogFacade for KeyValueCatalog {
                 key_bytes,
                 read.control().memory(),
             )?;
+            // The length segment belongs to the selected key space. Encoding the
+            // cursor's own length here would compare widths before text.
             let start = after
-                .map(|name| single_str_key(TAG_METADATA, name))
+                .filter(|name| *name >= prefix)
+                .map(|name| {
+                    super::codec::single_str_key_prefix(
+                        TAG_METADATA,
+                        name,
+                        key_bytes,
+                        read.control().memory(),
+                    )
+                })
                 .transpose()?;
             read.visit_prefix_after(
                 &seek,
