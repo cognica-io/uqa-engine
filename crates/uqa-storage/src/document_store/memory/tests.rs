@@ -7,6 +7,8 @@
 use super::projection::should_merge_projected_scan;
 use super::*;
 
+mod tuple_migration;
+
 fn doc<const N: usize>(pairs: [(&str, Value); N]) -> Document {
     pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
 }

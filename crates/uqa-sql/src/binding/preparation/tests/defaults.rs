@@ -429,6 +429,51 @@ fn observe_stored_default(
     (result, calls)
 }
 
+macro_rules! stored_comparison {
+    ($name:ident, $expression:literal) => {
+        #[test]
+        fn $name() {
+            observe_stored_default($expression, 1, false, 32 << 20)
+                .0
+                .unwrap_or_else(|error| panic!("{}: {error}", $expression));
+        }
+    };
+}
+
+stored_comparison!(
+    stored_any_keeps_the_selected_operator,
+    "1 = ANY (ARRAY[1, 2])"
+);
+stored_comparison!(
+    stored_all_keeps_mixed_integer_operands,
+    "1 <> ALL (ARRAY[1::bigint, 2])"
+);
+stored_comparison!(
+    stored_any_reads_the_scalar_literal,
+    "'1' = ANY (ARRAY[1::bigint, 2])"
+);
+stored_comparison!(
+    stored_all_types_a_null_array_element,
+    "1 < ALL (ARRAY[2, NULL])"
+);
+stored_comparison!(stored_any_reads_an_array_literal, "1 = ANY ('{1,2}')");
+stored_comparison!(stored_any_types_a_null_scalar, "NULL = ANY (ARRAY[1, 2])");
+stored_comparison!(stored_all_types_a_null_array, "1 <> ALL (NULL)");
+stored_comparison!(
+    stored_any_keeps_an_untyped_text_operand,
+    "'x' = ANY (ARRAY['x', 'y'])"
+);
+stored_comparison!(
+    stored_membership_keeps_an_untyped_text_operand,
+    "'x' IN ('x', 'y')"
+);
+stored_comparison!(stored_membership_types_a_null_member, "1 IN (2, NULL)");
+stored_comparison!(stored_membership_types_a_null_scalar, "NULL NOT IN (1, 2)");
+stored_comparison!(
+    stored_case_types_a_null_result,
+    "CASE WHEN true THEN NULL ELSE 2 END"
+);
+
 #[test]
 fn stored_scalar_analysis_pairs_the_original_syntax_in_admitted_work_windows() {
     observe_stored_default("1", 1, false, 16 << 10).0.unwrap();

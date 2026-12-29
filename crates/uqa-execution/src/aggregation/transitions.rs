@@ -36,7 +36,12 @@ pub(super) fn integer_overflow() -> SQLError {
 
 #[inline]
 pub(super) fn increment(count: &mut u64) -> Result<(), SQLError> {
-    *count = count.checked_add(1).ok_or_else(count_overflow)?;
+    add_count(count, 1)
+}
+
+#[inline]
+pub(super) fn add_count(count: &mut u64, rows: u64) -> Result<(), SQLError> {
+    *count = count.checked_add(rows).ok_or_else(count_overflow)?;
     Ok(())
 }
 

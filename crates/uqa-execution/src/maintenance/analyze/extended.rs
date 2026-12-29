@@ -26,6 +26,7 @@ use uqa_storage::read_control::StorageReadControl;
 
 pub struct ObservedDimension<'a> {
     pub attribute: i16,
+    pub statistics_target: Option<std::num::NonZeroU16>,
     pub ty: ColumnType,
     pub collation: u32,
     pub stored_datum: bool,
@@ -69,6 +70,7 @@ impl<'a> ObservationSource<'a> {
                 .ok_or_else(|| SQLError::Internal("missing statistics input".into()))?;
             dimensions.push(ObservedDimension {
                 attribute,
+                statistics_target: column.analysis_target(),
                 ty: column.ty.clone(),
                 stored_datum: true,
                 collation: schema.column_collation(position).unwrap_or_default(),
@@ -83,6 +85,7 @@ impl<'a> ObservationSource<'a> {
                 .ok_or_else(|| SQLError::Internal("unknown statistics expression type".into()))?;
             dimensions.push(ObservedDimension {
                 attribute: -uqa_sql::catalog::relation_attributes::consecutive_number(position)?,
+                statistics_target: None,
                 collation: analyzed.collation,
                 stored_datum: analyzed.returns_column_datum(&ty, &control)?,
                 ty,

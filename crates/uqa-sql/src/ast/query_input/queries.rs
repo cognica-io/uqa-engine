@@ -87,7 +87,7 @@ stored_struct!(LockingClause {
     strength: required,
     wait: required,
     relations: required
-});
+} skip { problem: None });
 
 stored_struct!(WindowSpec {
     definition: default(None), reference: default(None), partition_by: required,

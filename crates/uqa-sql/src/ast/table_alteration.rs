@@ -199,6 +199,14 @@ pub enum AlterTableAction {
         name: String,
         if_exists: bool,
     },
+    AlterStorageOptions {
+        set: Vec<(String, String)>,
+        reset: Vec<String>,
+    },
+    SetStatistics {
+        name: String,
+        target: Option<i32>,
+    },
     SetNotNull {
         name: String,
     },
@@ -207,6 +215,8 @@ pub enum AlterTableAction {
     },
     AlterColumnType {
         name: String,
+        #[serde(default)]
+        array_dimensions: i16,
         ty: ColumnType,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         collation: Option<String>,

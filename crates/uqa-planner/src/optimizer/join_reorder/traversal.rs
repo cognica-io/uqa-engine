@@ -17,7 +17,7 @@ use uqa_core::memory::{ProductionControl, ProductionVec};
 use uqa_sql::{
     plan::{
         CommandQuerySlot, MutableCommandPlan, MutableExecutablePlan, MutableQueryPlan,
-        MutableSourcePlan, OwnedExecutablePlan, QueryChildSlot, SourceChildSlot,
+        MutableSourcePlan, OwnedExecutablePlan, SourceChildSlot,
     },
     SQLError, ScalarExpr,
 };
@@ -119,55 +119,51 @@ impl<P: PredicateOutput> Context<'_, '_, P> {
         }
         .query_in_scope(query)
     }
-    fn query_in_scope(&mut self, mut query: MutableQueryPlan) -> OptimizerResult<MutableQueryPlan> {
-        self.work.check().map_err(SQLError::from)?;
-        for index in 0..query.ctes.len() {
-            query = query.try_map_cte(index, self.storage, |body| self.plan(body))?;
-        }
-        let subqueries = match &query.root {
-            RelationalPlan::QueryBlock(block) => {
-                let count = block.subqueries.len();
-                if let Some(path) =
-                    crate::plan_cost::choose_scan(block, self.statistics, self.work)?
-                {
-                    query = query.set_access(path, self.storage)?;
-                }
-                count
-            }
-            RelationalPlan::Values { subqueries, .. } => subqueries.len(),
-            RelationalPlan::SetOp { .. } => {
-                query = query.try_map_query_child(QueryChildSlot::Left, self.storage, |query| {
-                    self.query(query)
-                })?;
-                query =
-                    query.try_map_query_child(QueryChildSlot::Right, self.storage, |query| {
-                        self.query(query)
-                    })?;
-                return Ok(query);
-            }
-        };
-        if matches!(&query.root, RelationalPlan::QueryBlock(_)) {
-            let (parent, source) = query.take_source(self.storage)?;
-            query = parent;
-            if let Some(source) = source {
-                let RelationalPlan::QueryBlock(block) = &query.root else {
-                    unreachable!()
+    fn query_in_scope(&mut self, query: MutableQueryPlan) -> OptimizerResult<MutableQueryPlan> {
+        query.try_map_query_inputs(
+            self.storage,
+            self.work,
+            |mut query, slot| {
+                let inputs = if slot.is_some() && !query.ctes.is_empty() {
+                    // A declaration introduces a new set of shadowed statistics.
+                    query = self.query(query)?;
+                    None
+                } else {
+                    for index in 0..query.ctes.len() {
+                        query = query.try_map_cte(index, self.storage, |body| self.plan(body))?;
+                    }
+                    query = self.choose_query_source(query)?;
+                    Some(query.root_inputs())
                 };
-                let predicates = where_predicates(&source, block.r#where.as_ref(), *self.work)?;
-                let source = self.source(source, &predicates, Some(block))?;
-                drop(predicates);
-                query = query.replace_source(Some(source), self.storage)?;
-            }
-        }
-        for index in 0..subqueries {
-            query = query.try_map_query_child(
-                QueryChildSlot::Subquery(index),
-                self.storage,
-                |query| self.query(query),
-            )?;
-        }
-        Ok(query)
+                Ok((query, inputs.into_iter().flatten()))
+            },
+            Ok,
+        )
     }
+
+    fn choose_query_source(
+        &mut self,
+        mut query: MutableQueryPlan,
+    ) -> OptimizerResult<MutableQueryPlan> {
+        let RelationalPlan::QueryBlock(block) = &query.root else {
+            return Ok(query);
+        };
+        if let Some(path) = crate::plan_cost::choose_scan(block, self.statistics, self.work)? {
+            query = query.set_access(path, self.storage)?;
+        }
+        let (parent, source) = query.take_source(self.storage)?;
+        let Some(source) = source else {
+            return Ok(parent);
+        };
+        let RelationalPlan::QueryBlock(block) = &parent.root else {
+            unreachable!()
+        };
+        let predicates = where_predicates(&source, block.r#where.as_ref(), *self.work)?;
+        let source = self.source(source, &predicates, Some(block))?;
+        drop(predicates);
+        Ok(parent.replace_source(Some(source), self.storage)?)
+    }
+
     fn command(&mut self, command: MutableCommandPlan) -> OptimizerResult<MutableCommandPlan> {
         let local = super::scope::JoinStatistics::new(self.statistics, command.ctes(), self.work)?;
         Context {

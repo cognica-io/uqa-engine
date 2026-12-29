@@ -27,6 +27,26 @@ const QUERIES: [&str; 17] = [
     "SELECT count(*) AS expanded FROM ordering_input GROUP BY generate_series(1, score) ORDER BY generate_series(1, score)",
 ];
 
+fn cursor_rows(db: &Engine) -> Vec<(Value, Value)> {
+    let cursor = db.sql_cursor("SELECT id AS pick, score AS pick FROM ordering_input WHERE score > 1 OR score IS NULL ORDER BY id", &[]).unwrap();
+    assert_eq!(cursor.columns(), ["pick", "pick"]);
+    let count = cursor.row_count();
+    let mut rows = Vec::new();
+    for batch in cursor {
+        let batch = batch.unwrap();
+        let columns = batch.columns();
+        rows.extend(
+            columns[0]
+                .values
+                .iter()
+                .cloned()
+                .zip(columns[1].values.iter().cloned()),
+        );
+    }
+    assert_eq!(rows.len(), count);
+    rows
+}
+
 fn ordered_rows(db: &Engine) -> Vec<Vec<i64>> {
     QUERIES
         .iter()
@@ -67,7 +87,7 @@ fn ordered_rows(db: &Engine) -> Vec<Vec<i64>> {
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
 fn ordered_limit_and_ties_follow_the_restored_snapshot(#[case] provider: Provider) {
-    let (initial, changed) = compare_full_and_incremental_restores(
+    let ((initial, before), (changed, after)) = compare_full_and_incremental_restores(
         provider,
         |db| {
             db.sql("CREATE TABLE ordering_input(id integer PRIMARY KEY, score integer); INSERT INTO ordering_input VALUES (1,3),(2,2),(3,2),(4,1),(5,NULL)", &[]).unwrap();
@@ -75,9 +95,29 @@ fn ordered_limit_and_ties_follow_the_restored_snapshot(#[case] provider: Provide
         |db| {
             db.sql("DELETE FROM ordering_input WHERE id=1; UPDATE ordering_input SET score=4 WHERE id=4; INSERT INTO ordering_input VALUES(6,4)", &[]).unwrap();
         },
-        ordered_rows,
+        |db| (ordered_rows(db), cursor_rows(db)),
     );
     // Each result was captured from PostgreSQL 18.4 at both snapshots.
+    let pair = |id, score| (Value::Int(id), Value::Int(score));
+    assert_eq!(
+        before,
+        [
+            pair(1, 3),
+            pair(2, 2),
+            pair(3, 2),
+            (Value::Int(5), Value::Null)
+        ]
+    );
+    assert_eq!(
+        after,
+        [
+            pair(2, 2),
+            pair(3, 2),
+            pair(4, 4),
+            (Value::Int(5), Value::Null),
+            pair(6, 4)
+        ]
+    );
     assert_eq!(
         initial,
         [

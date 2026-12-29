@@ -68,6 +68,7 @@ pub mod indexed_filter;
 pub(crate) mod key_candidates;
 pub mod local_table;
 pub mod scored_input;
+mod shared_rows;
 pub mod table_read;
 pub mod table_snapshot;
 

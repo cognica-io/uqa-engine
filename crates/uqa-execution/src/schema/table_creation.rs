@@ -281,6 +281,10 @@ fn publish_catalog_state(
         columns_declared: Some(true),
         persistence: table.persistence,
         on_commit: table.on_commit,
+        storage_options: uqa_sql::schema::relation_options::TableOptions::for_table(
+            &table.storage_options,
+            table.hierarchy.partition_spec.is_some(),
+        )?,
         checks: table.checks.clone(),
         foreign_keys: table.foreign_keys.clone(),
         key_constraints: table.key_constraints.clone(),

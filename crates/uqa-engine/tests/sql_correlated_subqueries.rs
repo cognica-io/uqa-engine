@@ -365,6 +365,13 @@ fn non_correlated_scalar_subquery_runs_once_per_statement() {
     );
     assert_eq!(second.rows.len(), 6);
     assert_eq!(calls.load(Ordering::SeqCst), 2);
+
+    let projected = query(
+        &engine,
+        "SELECT name FROM employees WHERE (SELECT (SELECT count_subquery_calls())) = 3",
+    );
+    assert_eq!(projected.rows.len(), 6);
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
 }
 
 #[test]
@@ -393,6 +400,10 @@ fn correlated_scalar_subquery_still_runs_for_each_outer_row() {
     );
     assert_eq!(result.rows.len(), 6);
     assert_eq!(calls.load(Ordering::SeqCst), 6);
+
+    let projected = query(&engine, "SELECT e.name FROM employees e WHERE (SELECT (SELECT count_correlated_calls() FROM departments d WHERE d.id = e.dept_id)) > 0");
+    assert_eq!(projected.rows.len(), result.rows.len());
+    assert_eq!(calls.load(Ordering::SeqCst), 6 + result.rows.len());
 }
 
 #[test]
@@ -410,4 +421,31 @@ fn unqualified_outer_reference_remains_correlated() {
         names(&result),
         vec!["Alice", "Bob", "Carol", "Dave", "Eve", "Frank"]
     );
+}
+
+#[test]
+fn scalar_result_retains_cardinality_and_sibling_namespaces() {
+    let engine = Engine::new();
+    for sql in [
+        "SELECT (SELECT (SELECT n FROM (VALUES (1)) AS t(n) WHERE n < 0)) AS result",
+        "SELECT (SELECT (SELECT 2) LIMIT 0) AS result",
+        "SELECT (SELECT (SELECT 2) OFFSET 1) AS result",
+    ] {
+        let result = query(&engine, sql);
+        assert_eq!(result.rows.len(), 1);
+        assert_eq!(result.rows[0]["result"], Value::Null, "{sql}");
+    }
+    let sql = "SELECT (SELECT (SELECT n FROM (VALUES (1), (2)) AS t(n)))";
+    let error = engine.sql(sql, &[]).expect_err(sql);
+    assert_eq!(error.sqlstate(), Some("21000"));
+    assert_eq!(
+        error.to_string(),
+        "more than one row returned by a subquery used as an expression"
+    );
+    let result = query(&engine, "WITH q(v) AS (VALUES (7)) SELECT (SELECT (WITH q(v) AS (VALUES (9)) SELECT (SELECT v FROM q))) AS nested, (SELECT v FROM q) AS sibling");
+    assert_eq!(result.rows[0]["nested"], Value::Int(9));
+    assert_eq!(result.rows[0]["sibling"], Value::Int(7));
+    let result = query(&engine, "SELECT EXISTS (SELECT (SELECT 1 WHERE false)) AS row_present, (SELECT (SELECT 4) + 1) AS computed");
+    assert_eq!(result.rows[0]["row_present"], Value::Bool(true));
+    assert_eq!(result.rows[0]["computed"], Value::Int(5));
 }

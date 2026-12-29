@@ -88,19 +88,11 @@ fn values_projection_moves_payloads_and_preserves_query_metadata_and_arenas() {
                 "WITH kept AS (SELECT 1) VALUES ('{literal}', (SELECT 7)), ('short', (SELECT 8))"
             )
         };
-        let UnifiedPlan::Query(mut input) =
-            UnifiedPlan::lower(crate::compile(&sql).unwrap().remove(0))
+        let UnifiedPlan::Query(input) = UnifiedPlan::lower(crate::compile(&sql).unwrap().remove(0))
         else {
             panic!("query")
         };
-        let UnifiedPlan::Query(metadata) = UnifiedPlan::lower(
-            crate::compile("WITH kept AS (SELECT 1) SELECT 1")
-                .unwrap()
-                .remove(0),
-        ) else {
-            panic!("query metadata")
-        };
-        input.ctes = metadata.ctes;
+        assert_eq!(input.ctes.len(), 1);
         let budget = MemoryBudget::new(8 * 1024 * 1024);
         let token = CancellationToken::new();
         let control = ProductionControl::new(&budget, &token, &token);

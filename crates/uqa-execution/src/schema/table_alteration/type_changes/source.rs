@@ -63,7 +63,12 @@ impl OriginalRows {
                 if let Some(document) = context.columns.rewrite.reads.raw_document(table, id)? {
                     merged.push(
                         id,
-                        original_slots(&self.columns, &current_columns, &document)?,
+                        original_slots(
+                            context.constraints.rows.catalog,
+                            &self.columns,
+                            &current_columns,
+                            &document,
+                        )?,
                     )?;
                 }
             }
@@ -90,6 +95,7 @@ fn next_row(rows: &mut RewriteRows, position: &mut u64) -> Result<Option<Rewrite
 
 /// Names identify expressions, while immutable column identities identify slots. A new column reusing a dropped name cannot supply the dropped column's old slot.
 fn original_slots(
+    catalog: &dyn crate::query::generated::GeneratedColumnCatalog,
     original: &[ColumnDef],
     current: &[ColumnDef],
     document: &uqa_storage::document_store::Document,
@@ -113,6 +119,6 @@ fn original_slots(
             (column.name.clone(), value)
         })
         .collect();
-    crate::query::generated::materialize_virtual_generated_columns(original, &mut source)?;
+    crate::query::generated::materialize_virtual_generated_columns(catalog, original, &mut source)?;
     Ok(source)
 }

@@ -88,7 +88,7 @@ fn retained_source_metadata_owns_bound_names_types_and_call_identity() {
         unreachable!()
     };
     *name = "table_é🙂".repeat(4096);
-    *qualifier = "qualifier_é🙂".repeat(4096);
+    **qualifier = "qualifier_é🙂".repeat(4096);
     *bound_columns = Some(vec!["column_é🙂".repeat(4096)]);
     let mut values = source("SELECT * FROM (VALUES (1)) AS x(a)");
     let FromClause::Values {

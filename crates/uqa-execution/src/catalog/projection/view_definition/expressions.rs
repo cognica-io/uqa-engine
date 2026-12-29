@@ -112,6 +112,7 @@ impl Deparser<'_> {
                 subqueries,
             ),
             ScalarExpr::ScalarSubquery(_)
+            | ScalarExpr::ArraySubquery(_)
             | ScalarExpr::Exists { .. }
             | ScalarExpr::InSubquery { .. }
             | ScalarExpr::QuantifiedSubquery { .. } => {
@@ -127,6 +128,9 @@ impl Deparser<'_> {
         subqueries: &[QueryPlan],
     ) -> Result<String, SQLError> {
         match expression {
+            ScalarExpr::ArraySubquery(id) => {
+                Ok(format!("ARRAY({})", self.subquery(*id, scope, subqueries)?))
+            }
             ScalarExpr::ScalarSubquery(id) => {
                 Ok(format!("({})", self.subquery(*id, scope, subqueries)?))
             }

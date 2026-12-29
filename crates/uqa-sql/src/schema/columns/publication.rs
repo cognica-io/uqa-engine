@@ -58,12 +58,27 @@ pub fn remove_local_column(hierarchy: &mut crate::ast::TableHierarchy, name: &st
 
 #[derive(Clone)]
 pub enum ColumnProperty<'a> {
+    StatisticsTarget(Option<i16>),
     Default(Option<Expr>),
     Generated(Option<GeneratedColumn>),
-    Type(&'a ColumnType, u32),
+    Type(&'a ColumnType, u32, i16),
     /// The `SERIAL` or identity provenance of the column.
     AutoIncrement(Option<crate::ast::AutoIncrement>),
 }
+
+impl ColumnProperty<'_> {
+    /// Only the type or a new generation expression can change the values of existing rows.
+    pub fn changes_existing_values(&self) -> bool {
+        match self {
+            Self::Generated(Some(_)) | Self::Type(..) => true,
+            Self::Generated(None)
+            | Self::StatisticsTarget(_)
+            | Self::Default(_)
+            | Self::AutoIncrement(_) => false,
+        }
+    }
+}
+
 pub fn column_mut<'a>(
     columns: &'a mut [ColumnDef],
     table: &str,
@@ -82,9 +97,15 @@ pub fn apply_property(
 ) -> Result<(), String> {
     let definition = column_mut(columns, table, column)?;
     match property {
+        ColumnProperty::StatisticsTarget(target) => {
+            // SET STATISTICS preserves any expression and its catalog identity.
+            definition.statistics_target = target;
+            return Ok(());
+        }
         ColumnProperty::Default(default) => definition.default = default,
         ColumnProperty::Generated(generated) => definition.generated = generated,
-        ColumnProperty::Type(ty, collation_oid) => {
+        ColumnProperty::Type(ty, collation_oid, dimensions) => {
+            definition.array_dimensions = dimensions;
             definition.ty.clone_from(ty);
             definition.collation_oid = Some(collation_oid);
         }

@@ -479,3 +479,50 @@ fn restored_server_reports_bind_to_new_owners_and_preserve_grants(#[case] provid
     assert_eq!(first.4[0]["relname"], Value::Str("archive".into()));
     assert_eq!(changed.4[0]["relname"], Value::Str("prefetch".into()));
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn visible_counts_follow_restored_inserts_updates_and_deletes(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE counted(id int PRIMARY KEY, body text);
+                 INSERT INTO counted VALUES (1, 'old'), (2, NULL), (3, 'stable');
+                 CREATE TABLE untouched(id int);
+                 INSERT INTO untouched VALUES (1);
+                 CREATE TABLE emptied(id int);
+                 INSERT INTO emptied VALUES (1), (2)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "UPDATE counted SET body = NULL WHERE id = 1;
+                 DELETE FROM counted WHERE id = 2;
+                 INSERT INTO counted VALUES (4, repeat('x', 24576)), (5, NULL);
+                 DELETE FROM emptied",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let count = |sql| db.sql(sql, &[]).unwrap().rows[0]["n"].clone();
+            [
+                count("SELECT count(*) AS n FROM counted"),
+                count("SELECT pg_catalog.count(*) AS n FROM counted"),
+                count("SELECT count(body) AS n FROM counted"),
+                count("SELECT count(*) FILTER (WHERE body IS NULL) AS n FROM counted"),
+                count("SELECT count(*) AS n FROM counted WHERE id > 2"),
+                count("SELECT count(*) AS n FROM untouched"),
+                count("SELECT count(*) AS n FROM emptied"),
+            ]
+        },
+    );
+    assert_eq!(initial, [3, 3, 2, 1, 1, 1, 2].map(Value::Int));
+    assert_eq!(changed, [4, 4, 2, 2, 3, 1, 0].map(Value::Int));
+}

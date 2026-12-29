@@ -77,7 +77,8 @@ pub enum ColumnType {
     Text,
     RefCursor,
     Xml,
-    TsVector,
+    TSVector,
+    TSQuery,
     Name,
     Uuid,
     Inet,
@@ -102,6 +103,8 @@ pub enum ColumnType {
     Regnamespace,
     /// `PostgreSQL` collation object identifier (`pg_catalog.regcollation`).
     Regcollation,
+    Regconfig,
+    Regdictionary,
     Regrole,
     Regtype,
     PgNodeTree,

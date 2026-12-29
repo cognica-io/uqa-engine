@@ -10,6 +10,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use super::{exec, tempdir, Engine, ManagedConnection, Value};
+use uqa_storage::statistics_maintenance::StatisticsMaintenance;
 
 fn stored_rows(path: &Path, table: &str) -> Option<i64> {
     let catalog = crate::native_storage::catalog(ManagedConnection::open(path).unwrap()).unwrap();
@@ -34,7 +35,7 @@ fn wait_for_rows(engine: &Engine, path: &Path, table: &str, expected: i64) {
             stored_rows(path, table),
             crate::native_storage::catalog(ManagedConnection::open(path).unwrap())
                 .unwrap()
-                .get_metadata(&format!("uqa.statistics.maintenance.v1:{table}")),
+                .get_metadata(&StatisticsMaintenance::key(table)),
         );
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -113,7 +114,7 @@ fn automatic_maintenance_counts_follow_commit_savepoint_and_rollback() {
     exec(&engine, "BEGIN; INSERT INTO t VALUES (2); SAVEPOINT keep_one; INSERT INTO t VALUES (3); ROLLBACK TO keep_one; COMMIT");
     let catalog = crate::native_storage::catalog(ManagedConnection::open(&path).unwrap()).unwrap();
     let json = catalog
-        .get_metadata("uqa.statistics.maintenance.v1:public.t")
+        .get_metadata(&StatisticsMaintenance::key("public.t"))
         .unwrap()
         .unwrap();
     let state: serde_json::Value = serde_json::from_str(&json).unwrap();
@@ -121,7 +122,7 @@ fn automatic_maintenance_counts_follow_commit_savepoint_and_rollback() {
     exec(&engine, "BEGIN; INSERT INTO t VALUES (4); ROLLBACK");
     assert_eq!(
         catalog
-            .get_metadata("uqa.statistics.maintenance.v1:public.t")
+            .get_metadata(&StatisticsMaintenance::key("public.t"))
             .unwrap()
             .unwrap(),
         json
@@ -132,46 +133,54 @@ fn automatic_maintenance_counts_follow_commit_savepoint_and_rollback() {
 fn maintenance(path: &Path, table: &str) -> serde_json::Value {
     let catalog = crate::native_storage::catalog(ManagedConnection::open(path).unwrap()).unwrap();
     let json = catalog
-        .get_metadata(&format!("uqa.statistics.maintenance.v1:{table}"))
+        .get_metadata(&StatisticsMaintenance::key(table))
         .unwrap()
         .unwrap();
     serde_json::from_str(&json).unwrap()
 }
 
 #[test]
-fn a_session_records_the_changes_that_decide_and_keeps_the_rest() {
+fn short_sessions_commit_threshold_counts_across_reopen() {
     let dir = tempdir().unwrap();
-    let path = dir.path().join("automatic-kept.sqlite3");
-    let engine = Engine::open(&path).unwrap();
-    exec(&engine, "CREATE TABLE t (id INTEGER PRIMARY KEY)");
-    exec(
-        &engine,
-        "INSERT INTO t SELECT n FROM generate_series(1, 1000) AS g(n)",
-    );
-    wait_for_rows(&engine, &path, "public.t", 1000);
-    // An analysis of 1,000 rows is due after 150 changes, and a session keeps fewer than 37 of them to itself. The first change marks the statistics stale.
-    exec(&engine, "INSERT INTO t VALUES (1001)");
-    let first = maintenance(&path, "public.t");
-    assert_eq!(first["changes"], 1);
-    for id in 1002..1038 {
-        exec(&engine, &format!("INSERT INTO t VALUES ({id})"));
+    let path = dir.path().join("automatic-changes.sqlite3");
+    {
+        let engine = Engine::open(&path).unwrap();
+        exec(
+            &engine,
+            "CREATE TABLE t(id INTEGER PRIMARY KEY, balance INTEGER);
+            INSERT INTO t SELECT n,0 FROM generate_series(1,1000) AS g(n);
+            ANALYZE t",
+        );
+        for n in 1..=4 {
+            let peer = engine.new_session().unwrap();
+            exec(
+                &peer,
+                "BEGIN;
+                UPDATE t SET balance=balance+1 WHERE id=1;
+                SAVEPOINT inner_change;
+                UPDATE t SET balance=balance+1 WHERE id=1;
+                ROLLBACK TO inner_change;
+                COMMIT",
+            );
+            drop(peer);
+            assert_eq!(maintenance(&path, "public.t")["changes"], n);
+        }
+        exec(&engine, "BEGIN; INSERT INTO t VALUES (2000,1); ROLLBACK");
+        assert_eq!(maintenance(&path, "public.t")["changes"], 4);
+        exec(&engine, "UPDATE t SET balance=balance+1 WHERE id<=146");
+        assert_eq!(maintenance(&path, "public.t")["changes"], 150);
     }
-    assert_eq!(maintenance(&path, "public.t"), first);
-    // A transaction that is rolled back leaves what the session kept as it was.
-    exec(&engine, "BEGIN; INSERT INTO t VALUES (2000); ROLLBACK");
-    assert_eq!(maintenance(&path, "public.t"), first);
-    // The change that fills the session's share is recorded with everything it kept.
-    exec(&engine, "INSERT INTO t VALUES (1038)");
-    let second = maintenance(&path, "public.t");
-    assert_eq!(second["changes"], 38);
-    exec(&engine, "INSERT INTO t VALUES (1039)");
-    assert_eq!(maintenance(&path, "public.t"), second);
-    // The changes that make the analysis due are recorded at once, with the one kept before them.
-    exec(
-        &engine,
-        "INSERT INTO t SELECT n FROM generate_series(1040, 1200) AS g(n)",
+    let reopened = Engine::open(&path).unwrap();
+    assert_eq!(maintenance(&path, "public.t")["changes"], 150);
+    assert_eq!(
+        reopened
+            .sql("SELECT balance FROM t WHERE id=1", &[])
+            .unwrap()
+            .rows[0]["balance"],
+        Value::Int(5)
     );
-    wait_for_rows(&engine, &path, "public.t", 1200);
+    exec(&reopened, "INSERT INTO t VALUES (1001,0)");
+    wait_for_rows(&reopened, &path, "public.t", 1001);
     assert_eq!(maintenance(&path, "public.t")["changes"], 0);
 }
 
@@ -247,9 +256,9 @@ fn sampled_automatic_statistics_keep_the_full_table_row_count() {
 }
 
 #[test]
-fn old_small_pending_changes_refresh_automatically_after_reopen() {
+fn old_small_pending_changes_wait_for_more_writes_after_reopen() {
     let dir = tempdir().unwrap();
-    let path = dir.path().join("automatic-dirty-age.sqlite3");
+    let path = dir.path().join("automatic-reopen.sqlite3");
     {
         let engine = Engine::open(&path).unwrap();
         exec(
@@ -260,17 +269,23 @@ fn old_small_pending_changes_refresh_automatically_after_reopen() {
         exec(&engine, "INSERT INTO t VALUES (2)");
         assert_eq!(stored_rows(&path, "public.t"), Some(1));
     }
-    // Model a restart more than 60 seconds after the committed small write.
-    // This exercises durable timer recovery without a minute-long test sleep.
+    // Open a record whose first dirty timestamp predates the current session.
     let catalog = crate::native_storage::catalog(ManagedConnection::open(&path).unwrap()).unwrap();
-    let key = "uqa.statistics.maintenance.v1:public.t";
+    let key = StatisticsMaintenance::key("public.t");
     let mut pending: serde_json::Value =
-        serde_json::from_str(&catalog.get_metadata(key).unwrap().unwrap()).unwrap();
+        serde_json::from_str(&catalog.get_metadata(&key).unwrap().unwrap()).unwrap();
     assert_eq!(pending["changes"], 1);
     pending["dirty_since_ms"] = serde_json::json!(0);
-    catalog.set_metadata(key, &pending.to_string()).unwrap();
+    catalog.set_metadata(&key, &pending.to_string()).unwrap();
     let reopened = Engine::open(&path).unwrap();
-    wait_for_rows(&reopened, &path, "public.t", 2);
+    // Observe the worker completing a new publication before checking the old table.
+    exec(&reopened, "CREATE TABLE observed AS SELECT 1 AS id");
+    wait_for_rows(&reopened, &path, "public.observed", 1);
+    assert_eq!(stored_rows(&path, "public.t"), Some(1));
+    assert_eq!(maintenance(&path, "public.t")["changes"], 1);
+    exec(&reopened, "ANALYZE t");
+    assert_eq!(stored_rows(&path, "public.t"), Some(2));
+    assert_eq!(maintenance(&path, "public.t")["changes"], 0);
 }
 
 #[test]

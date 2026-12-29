@@ -34,25 +34,25 @@ pub(in crate::schema::table_alteration) fn validate_relation_actions(
     Ok(())
 }
 
+const TABLES: &[Kind] = &[Kind::Table, Kind::PartitionedTable];
+const WITH_FOREIGN: &[Kind] = &[Kind::Table, Kind::PartitionedTable, Kind::ForeignTable];
+const WITH_COMPOSITE: &[Kind] = &[
+    Kind::Table,
+    Kind::PartitionedTable,
+    Kind::ForeignTable,
+    Kind::CompositeType,
+];
+const WITH_VIEW: &[Kind] = &[
+    Kind::Table,
+    Kind::PartitionedTable,
+    Kind::ForeignTable,
+    Kind::View,
+];
+const PERSISTENCE: &[Kind] = &[Kind::Table, Kind::Sequence];
+
 /// Command names and target kinds from `alter_table_type_to_string` and `ATSimplePermissions`.
 fn command_targets(action: &AlterTableAction) -> Option<(&'static str, &'static [Kind])> {
     use AlterTableAction as Action;
-
-    const TABLES: &[Kind] = &[Kind::Table, Kind::PartitionedTable];
-    const WITH_FOREIGN: &[Kind] = &[Kind::Table, Kind::PartitionedTable, Kind::ForeignTable];
-    const WITH_COMPOSITE: &[Kind] = &[
-        Kind::Table,
-        Kind::PartitionedTable,
-        Kind::ForeignTable,
-        Kind::CompositeType,
-    ];
-    const WITH_VIEW: &[Kind] = &[
-        Kind::Table,
-        Kind::PartitionedTable,
-        Kind::ForeignTable,
-        Kind::View,
-    ];
-    const PERSISTENCE: &[Kind] = &[Kind::Table, Kind::Sequence];
 
     Some(match action {
         Action::AddColumn { .. } => ("ADD COLUMN", WITH_COMPOSITE),
@@ -61,6 +61,27 @@ fn command_targets(action: &AlterTableAction) -> Option<(&'static str, &'static 
         Action::DropNotNull { .. } => ("ALTER COLUMN ... DROP NOT NULL", WITH_FOREIGN),
         Action::SetExpression { .. } => ("ALTER COLUMN ... SET EXPRESSION", WITH_FOREIGN),
         Action::DropExpression { .. } => ("ALTER COLUMN ... DROP EXPRESSION", WITH_FOREIGN),
+        Action::SetStatistics { .. } => (
+            "ALTER COLUMN ... SET STATISTICS",
+            &[
+                Kind::Table,
+                Kind::PartitionedTable,
+                Kind::MaterializedView,
+                Kind::Index,
+                Kind::PartitionedIndex,
+                Kind::ForeignTable,
+            ],
+        ),
+        Action::AlterStorageOptions { reset, .. } => (
+            if reset.is_empty() { "SET" } else { "RESET" },
+            &[
+                Kind::Table,
+                Kind::PartitionedTable,
+                Kind::View,
+                Kind::MaterializedView,
+                Kind::Index,
+            ],
+        ),
         Action::AlterColumnType { .. } => ("ALTER COLUMN ... SET DATA TYPE", WITH_COMPOSITE),
         Action::AddKeyConstraint { .. }
         | Action::AddCheckConstraint { .. }

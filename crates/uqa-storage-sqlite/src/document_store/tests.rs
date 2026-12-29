@@ -11,6 +11,7 @@ use uqa_core::Value;
 use uqa_storage::StorageBackendError;
 
 mod maximum;
+mod tuple_migration;
 
 fn store() -> SQLiteDocumentStore {
     let mc = ManagedConnection::open_in_memory().unwrap();

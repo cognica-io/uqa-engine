@@ -22,7 +22,7 @@ pub(crate) mod array_construction;
 pub use array_access::{
     eval_array_access_with_catalog_and_control, eval_array_access_with_control,
 };
-pub use array_construction::construct_array_with_control;
+pub use array_construction::{construct_array_with_control, finish_array_with_control};
 mod array_transform;
 pub mod bit_string;
 pub mod datums;
@@ -105,7 +105,6 @@ pub(crate) mod temporal_output;
 pub use quantified::QuantifiedTruth;
 mod scalar_array;
 mod scalar_core;
-pub(crate) use scalar_core::binds_input_collation_by_name;
 mod scalar_dispatch;
 mod scalar_geospatial;
 pub(crate) use scalar_geospatial::{
@@ -129,8 +128,8 @@ mod value_catalog;
 pub mod variadic_any;
 pub(crate) use value_catalog::{invoke_binary_support, invoke_support, ValueCompositeCatalog};
 pub use value_catalog::{
-    invoke_comparison, type_by_oid_with_control, EngineValueCatalog, SQLRecordFields,
-    SQLRecordView, SQLValueCatalog,
+    invoke_builtin_comparison, invoke_comparison, type_by_oid_with_control, EngineValueCatalog,
+    SQLRecordFields, SQLRecordView, SQLValueCatalog,
 };
 
 #[cfg(test)]
@@ -254,3 +253,12 @@ pub use json_carrier::{core_value_to_json, value_to_text, value_to_text_with_con
 
 /// A prepared LIKE pattern for a session-independent collation.
 pub type CompiledLikePattern = scalar_helpers::CompiledLikePattern<'static>;
+
+pub(crate) fn search_lowercase(
+    text: &str,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<uqa_core::memory::Produced<String>> {
+    use crate::catalog::collations::DEFAULT_COLLATION_OID;
+    scalar_helpers::casing::CaseMapping::select(DEFAULT_COLLATION_OID as u32, "text search")?
+        .lowercase(text, control)
+}

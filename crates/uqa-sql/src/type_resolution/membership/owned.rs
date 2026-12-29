@@ -83,14 +83,41 @@ pub(crate) fn rewrite_owned(
     Ok(crate::catalog::work::inline(rewrite_owned_from(
         expression,
         positions,
+        None,
         control,
         &mut (),
     ))?)
 }
 
+/// Operand casts that belong to the array comparison alone. Individual
+/// comparisons in the same IN list can select different argument types.
+pub(crate) struct ArrayComparison {
+    pub binding: Produced<FunctionBinding>,
+    pub left_cast: Option<Produced<crate::ColumnType>>,
+    pub array_cast: Option<Produced<crate::ColumnType>>,
+}
+
+async fn cast_operand<W: Work>(
+    input: OwnedScalarExpr,
+    target: Option<Produced<crate::ColumnType>>,
+    control: &ProductionControl<'_>,
+    work: &mut W,
+) -> Result<OwnedScalarExpr, W::Error>
+where
+    W::Error: From<CatalogRetentionError> + From<SQLError>,
+{
+    let Some(target) = target else {
+        return Ok(input);
+    };
+    let name = work.type_name(&target, control).await?;
+    crate::plan::retirement::retire_produced_from(target, control, work).await?;
+    Ok(OwnedScalarExpr::cast(input, name, true, control)?)
+}
+
 pub(crate) async fn rewrite_owned_from<W: Work>(
     expression: OwnedScalarExpr,
     positions: &[usize],
+    selection: Option<ArrayComparison>,
     control: &ProductionControl<'_>,
     work: &mut W,
 ) -> Result<OwnedScalarExpr, W::Error>
@@ -140,7 +167,18 @@ where
         let (operator, memory) = control.copy_text(operation.sql())?.into_parts();
         let operator =
             OwnedScalarExpr::literal(control.finish(Value::Str(operator), memory)?, control)?;
-        let binding = FunctionBinding::dispatched_with_control(dispatch, control)?;
+        let (lhs, array, binding) = match selection {
+            Some(selected) => (
+                cast_operand(lhs, selected.left_cast, control, work).await?,
+                cast_operand(array, selected.array_cast, control, work).await?,
+                selected.binding,
+            ),
+            None => (
+                lhs,
+                array,
+                FunctionBinding::dispatched_with_control(dispatch, control)?,
+            ),
+        };
         let call = OwnedScalarExpr::call_from(
             control.copy_text(dispatch.label())?,
             Some(binding),
@@ -149,8 +187,7 @@ where
             control,
             work,
         )
-        .await?
-        .set_call_order_syntax(crate::ast::FunctionOrderSyntax::default(), control)?;
+        .await?;
         push(&mut comparisons, call, control).map_err(W::Error::from)?;
     }
     let length = individual.len();

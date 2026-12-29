@@ -332,14 +332,29 @@ fn relation_columns(
             return columns.copy_with_control(control);
         }
     }
-    if let Some(columns) = context
-        .scoped_relations
-        .and_then(|relations| relations.columns(name))
-    {
-        return RelationColumns::known(
-            copy_names(columns.iter().map(String::as_str), control)?,
-            control,
-        );
+    if let Some(relations) = context.scoped_relations {
+        if let Some(columns) = relations.columns(name) {
+            return RelationColumns::known(
+                copy_names(columns.iter().map(String::as_str), control)?,
+                control,
+            );
+        }
+        if let Some(cte) = relations.deferred_reference(name) {
+            // The definition was analyzed before a later WITH item could shadow its inputs. A subquery cannot rebind it in its own namespace.
+            let Some(output) = cte
+                .body
+                .query()
+                .and_then(|query| query.analyzed_output.as_ref())
+            else {
+                return RelationColumns::declared(&cte.columns, control);
+            };
+            let mut columns = RelationColumns::known(
+                copy_names(output.columns().iter().map(String::as_str), control)?,
+                control,
+            )?;
+            columns.complete = !output.columns_are_open(None);
+            return columns.apply_positional_aliases(&cte.columns, control);
+        }
     }
     if let Some(columns) =
         context
@@ -469,11 +484,7 @@ fn query_output_in_scope(
     }
     let mut ctes = copy_ctes(parent_ctes, control)?;
     for cte in plan.ctes.iter().filter(|cte| cte.recursive) {
-        let mut columns = RelationColumns::known(
-            copy_names(cte.columns.iter().map(String::as_str), control)?,
-            control,
-        )?;
-        columns.complete = false;
+        let columns = RelationColumns::declared(&cte.columns, control)?;
         insert(
             &mut ctes,
             control.copy_text(&cte.name)?,

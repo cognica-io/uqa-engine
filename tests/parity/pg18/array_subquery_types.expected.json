@@ -1,0 +1,622 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT x FROM (VALUES (NULL::int[])) t(x))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22004",
+        "message": "cannot accumulate null arrays",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "derived"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT NULL), pg_typeof(ARRAY(SELECT 1 WHERE false))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            1009,
+            2206
+          ],
+          "rows": [
+            [
+              "{NULL}",
+              "integer[]"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "null_result"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT ARRAY[1] WHERE FALSE),array_ndims(ARRAY(SELECT ARRAY[1] WHERE FALSE)),pg_typeof(ARRAY(SELECT ARRAY[1] WHERE FALSE))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array",
+            "array_ndims",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            1007,
+            23,
+            2206
+          ],
+          "rows": [
+            [
+              "{}",
+              null,
+              "integer[]"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "empty"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT ROW(i, i*2) FROM generate_series(1,2) i)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array"
+          ],
+          "type_oids": [
+            2287
+          ],
+          "rows": [
+            [
+              "{\"(1,2)\",\"(2,4)\"}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "rows"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT '[0:1]={1,NULL}'::integer[] FROM generate_series(1,2) i)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "[1:2][0:1]={{1,NULL},{1,NULL}}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "prefix"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT ARRAY(SELECT 1 WHERE FALSE))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2202E",
+        "message": "cannot accumulate empty arrays",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "nested_empty"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT ARRAY[[[[[[1]]]]]])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "54000",
+        "message": "number of array dimensions (7) exceeds the maximum allowed (6)",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "seven"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT DISTINCT x FROM (VALUES (1),(1),(NULL),(2)) t(x) ORDER BY x NULLS FIRST)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{NULL,1,2}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "distinct"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT 2 UNION ALL SELECT NULL UNION ALL SELECT 1 ORDER BY 1)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{1,2,NULL}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "set"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT 'a'::text COLLATE \"C\"), pg_collation_for(ARRAY(SELECT 'a'::text COLLATE \"C\"))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array",
+            "pg_collation_for"
+          ],
+          "type_oids": [
+            1009,
+            25
+          ],
+          "rows": [
+            [
+              "{a}",
+              "\"C\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "select"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT n FROM generate_series(1,4) n WHERE n%x = 0 ORDER BY 1 DESC LIMIT 2 OFFSET 1) FROM generate_series(1,3) x",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{3,2}"
+            ],
+            [
+              "{2}"
+            ],
+            [
+              "{}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "combos"
+    },
+    {
+      "sql": "CREATE TYPE pair AS (x int,y int)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "type"
+    },
+    {
+      "sql": "CREATE TABLE nums(n int, a int[], p pair)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "INSERT INTO nums VALUES (1,ARRAY[1,2],ROW(1,2)),(2,ARRAY[3,4],ROW(3,4))",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT a FROM nums ORDER BY n), ARRAY(SELECT p FROM nums ORDER BY n)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array",
+            "array"
+          ],
+          "type_oids": [
+            1007,
+            22328
+          ],
+          "rows": [
+            [
+              "{{1,2},{3,4}}",
+              "{\"(1,2)\",\"(3,4)\"}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read"
+    },
+    {
+      "sql": "SELECT pg_typeof(ARRAY(SELECT p FROM nums)), pg_typeof(ARRAY(SELECT n FROM nums)), pg_typeof(ARRAY(SELECT a FROM nums))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "pg_typeof",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            2206,
+            2206,
+            2206
+          ],
+          "rows": [
+            [
+              "pair[]",
+              "integer[]",
+              "integer[]"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "typed"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT n FROM nums n ORDER BY n.n)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{1,2}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "rowtype"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT nums FROM nums ORDER BY n)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array"
+          ],
+          "type_oids": [
+            22331
+          ],
+          "rows": [
+            [
+              "{\"(1,\\\"{1,2}\\\",\\\"(1,2)\\\")\",\"(2,\\\"{3,4}\\\",\\\"(3,4)\\\")\"}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "table_row"
+    },
+    {
+      "sql": "SELECT n, ARRAY(SELECT a FROM nums i WHERE i.n<o.n ORDER BY i.n) FROM nums o ORDER BY n",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "n",
+            "array"
+          ],
+          "type_oids": [
+            23,
+            1007
+          ],
+          "rows": [
+            [
+              "1",
+              "{}"
+            ],
+            [
+              "2",
+              "{{1,2}}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "correlated"
+    },
+    {
+      "sql": "INSERT INTO nums VALUES (3, NULL, NULL)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "nullelement"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT a FROM nums ORDER BY n)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22004",
+        "message": "cannot accumulate null arrays",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "null_array"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT a FROM nums WHERE n=3)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22004",
+        "message": "cannot accumulate null arrays",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "null_sub"
+    },
+    {
+      "sql": "SELECT ARRAY(SELECT a FROM nums ORDER BY n DESC)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22004",
+        "message": "cannot accumulate null arrays",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "first"
+    },
+    {
+      "sql": "CREATE VIEW result AS SELECT ARRAY(SELECT p FROM nums ORDER BY n) AS points, ARRAY(SELECT a FROM nums WHERE n<>3 ORDER BY n) AS matrix",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "view"
+    },
+    {
+      "sql": "SELECT attname, atttypid::regtype, attndims FROM pg_attribute WHERE attrelid='result'::regclass AND attnum > 0 ORDER BY attnum",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attname",
+            "atttypid",
+            "attndims"
+          ],
+          "type_oids": [
+            19,
+            2206,
+            21
+          ],
+          "rows": [
+            [
+              "points",
+              "pair[]",
+              "0"
+            ],
+            [
+              "matrix",
+              "integer[]",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cat"
+    },
+    {
+      "sql": "SELECT * FROM result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "points",
+            "matrix"
+          ],
+          "type_oids": [
+            22328,
+            1007
+          ],
+          "rows": [
+            [
+              "{\"(1,2)\",\"(3,4)\",NULL}",
+              "{{1,2},{3,4}}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "values"
+    },
+    {
+      "sql": "SELECT * FROM result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "points",
+            "matrix"
+          ],
+          "type_oids": [
+            22328,
+            1007
+          ],
+          "rows": [
+            [
+              "{\"(1,2)\",\"(3,4)\",NULL}",
+              "{{1,2},{3,4}}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    }
+  ]
+}

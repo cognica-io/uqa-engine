@@ -166,6 +166,7 @@ table_sources! {
     security: CapturedMemoryValue<uqa_sql::catalog::security::table_binding::CapturedTableSecurity>,
     storage_generation: CapturedMemoryValue<crate::state::TableGeneration>,
     fts_fields: CapturedMemoryValue<uqa_sql::catalog::table_metadata::TableMetadata<Vec<String>>>,
+    storage_options: CapturedMemoryValue<uqa_sql::catalog::table_metadata::TableMetadata<uqa_sql::schema::relation_options::TableOptions>>,
     columns: CapturedMemoryValue<uqa_sql::catalog::table_definition::TableDefinition<Vec<uqa_sql::ast::ColumnDef>>>,
     columns_declared: CapturedMemoryValue<bool>,
     heap_retirements: CapturedMemoryValue<uqa_storage::mvcc::CapturedHeapRetirements>,

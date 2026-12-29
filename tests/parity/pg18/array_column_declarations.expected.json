@@ -1,0 +1,411 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE t (a int[][], b text[], c int) PARTITION BY RANGE (c)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create"
+    },
+    {
+      "sql": "CREATE TABLE p PARTITION OF t FOR VALUES FROM (1) TO (10)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "part"
+    },
+    {
+      "sql": "CREATE TABLE src (a int[][], b int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "tab"
+    },
+    {
+      "sql": "CREATE TABLE it (a int[][]) INHERITS (src)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "merging column \"a\" with inherited definition",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "inherit"
+    },
+    {
+      "sql": "CREATE TABLE x AS SELECT a,b FROM src",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ctas"
+    },
+    {
+      "sql": "CREATE INDEX ix ON x (a) INCLUDE (b)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "idx"
+    },
+    {
+      "sql": "INSERT INTO src VALUES (ARRAY[[2,3]],1)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "CREATE TABLE ty (a _int4, b pg_catalog._int4, c integer ARRAY)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "typed"
+    },
+    {
+      "sql": "SELECT relname, attname, attndims FROM pg_class JOIN pg_attribute ON attrelid=pg_class.oid WHERE relname IN ('p','t','src','it','ix','x','ty') AND attnum>0 ORDER BY relname, attnum",
+      "command_tags": [
+        "SELECT 17"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "attname",
+            "attndims"
+          ],
+          "type_oids": [
+            19,
+            19,
+            21
+          ],
+          "rows": [
+            [
+              "it",
+              "a",
+              "0"
+            ],
+            [
+              "it",
+              "b",
+              "0"
+            ],
+            [
+              "ix",
+              "a",
+              "0"
+            ],
+            [
+              "ix",
+              "b",
+              "0"
+            ],
+            [
+              "p",
+              "a",
+              "0"
+            ],
+            [
+              "p",
+              "b",
+              "0"
+            ],
+            [
+              "p",
+              "c",
+              "0"
+            ],
+            [
+              "src",
+              "a",
+              "2"
+            ],
+            [
+              "src",
+              "b",
+              "0"
+            ],
+            [
+              "t",
+              "a",
+              "2"
+            ],
+            [
+              "t",
+              "b",
+              "1"
+            ],
+            [
+              "t",
+              "c",
+              "0"
+            ],
+            [
+              "ty",
+              "a",
+              "0"
+            ],
+            [
+              "ty",
+              "b",
+              "0"
+            ],
+            [
+              "ty",
+              "c",
+              "1"
+            ],
+            [
+              "x",
+              "a",
+              "0"
+            ],
+            [
+              "x",
+              "b",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cat"
+    },
+    {
+      "sql": "ALTER TABLE src ADD COLUMN d text[][]",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "change"
+    },
+    {
+      "sql": "SELECT relname, attname, attndims FROM pg_class JOIN pg_attribute ON attrelid=pg_class.oid WHERE relname IN ('p','t','src','it','ix','x','ty') AND attnum>0 ORDER BY relname, attnum",
+      "command_tags": [
+        "SELECT 19"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "attname",
+            "attndims"
+          ],
+          "type_oids": [
+            19,
+            19,
+            21
+          ],
+          "rows": [
+            [
+              "it",
+              "a",
+              "0"
+            ],
+            [
+              "it",
+              "b",
+              "0"
+            ],
+            [
+              "it",
+              "d",
+              "2"
+            ],
+            [
+              "ix",
+              "a",
+              "0"
+            ],
+            [
+              "ix",
+              "b",
+              "0"
+            ],
+            [
+              "p",
+              "a",
+              "0"
+            ],
+            [
+              "p",
+              "b",
+              "0"
+            ],
+            [
+              "p",
+              "c",
+              "0"
+            ],
+            [
+              "src",
+              "a",
+              "2"
+            ],
+            [
+              "src",
+              "b",
+              "0"
+            ],
+            [
+              "src",
+              "d",
+              "2"
+            ],
+            [
+              "t",
+              "a",
+              "2"
+            ],
+            [
+              "t",
+              "b",
+              "1"
+            ],
+            [
+              "t",
+              "c",
+              "0"
+            ],
+            [
+              "ty",
+              "a",
+              "0"
+            ],
+            [
+              "ty",
+              "b",
+              "0"
+            ],
+            [
+              "ty",
+              "c",
+              "1"
+            ],
+            [
+              "x",
+              "a",
+              "0"
+            ],
+            [
+              "x",
+              "b",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    }
+  ]
+}

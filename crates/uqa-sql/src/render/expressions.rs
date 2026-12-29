@@ -268,6 +268,7 @@ pub(super) fn render_expr_in(
         }
         Expr::Cast { expr, ty, .. } => format!("CAST({} AS {ty})", render_expr(expr)?),
         Expr::ScalarSubquery(body) => format!("({})", select_sql(body)?),
+        Expr::ArraySubquery(body) => format!("ARRAY({})", select_sql(body)?),
         Expr::QuantifiedSubquery {
             expr,
             body,

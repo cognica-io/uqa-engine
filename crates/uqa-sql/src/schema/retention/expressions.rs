@@ -143,6 +143,7 @@ impl<'a> Walker<'a> {
             }
             // These shapes cannot be published by defaults::validate_default_expression, constraints::validate_check_expression or generated::prepare_generated_columns.
             Expr::ScalarSubquery(_)
+            | Expr::ArraySubquery(_)
             | Expr::QuantifiedSubquery { .. }
             | Expr::Exists {
                 body: _,

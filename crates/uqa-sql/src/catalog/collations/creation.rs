@@ -125,7 +125,7 @@ impl<'a> Options<'a> {
                 let (canonical, encoding) = match name.as_ref() {
                     "C" => ("C", -1),
                     "C.UTF-8" | "C.UTF8" => ("C.UTF-8", 6),
-                    "PG_UNICODE_FAST" => ("PG_UNICODE_FAST", 6),
+                    super::PG_UNICODE_FAST => (super::PG_UNICODE_FAST, 6),
                     _ => {
                         return Err(error(
                             "42809",

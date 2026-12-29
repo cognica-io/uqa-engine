@@ -68,6 +68,7 @@ pub(in crate::plan) fn query_arena(root: &mut RelationalPlan) -> &mut Vec<QueryP
 pub(super) fn subquery_id(expression: &mut ScalarExpr) -> Option<&mut usize> {
     match expression {
         ScalarExpr::ScalarSubquery(id)
+        | ScalarExpr::ArraySubquery(id)
         | ScalarExpr::Exists { subquery: id, .. }
         | ScalarExpr::InSubquery { subquery: id, .. }
         | ScalarExpr::QuantifiedSubquery { subquery: id, .. } => Some(id),

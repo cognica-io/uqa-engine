@@ -7,9 +7,9 @@
 //! Bound PL/pgSQL cursor execution.
 
 use super::{
-    coerce_routine_value, compile, result_row_values, CursorDirection, FetchCursorStmt, Flow,
-    Interpreter, IntoTarget, LoopSignal, PLpgSQLCursorCount, PLpgSQLCursorOpen, PLpgSQLDatum,
-    PLpgSQLRowField, PLpgSQLStmt, SQLError, SQLParam, Statement, Value,
+    coerce_routine_value, result_row_values, CursorDirection, FetchCursorStmt, Flow, Interpreter,
+    IntoTarget, LoopSignal, PLpgSQLCursorCount, PLpgSQLCursorOpen, PLpgSQLDatum, PLpgSQLRowField,
+    PLpgSQLStmt, SQLError, SQLParam, Statement, Value,
 };
 use uqa_sql::plan::UnifiedPlan;
 use uqa_sql::plpgsql::{
@@ -57,7 +57,7 @@ impl Interpreter<'_> {
             } => {
                 let (text, params) = self.eval_dynamic_sql(query, params)?;
                 (
-                    self.lower_cursor_plan(self.compile_dynamic_cursor(&text)?)?,
+                    self.compile_dynamic_cursor(&text)?,
                     params,
                     *scroll,
                     text.into(),
@@ -150,8 +150,7 @@ impl Interpreter<'_> {
         body: &[PLpgSQLStmt],
     ) -> Result<Flow, SQLError> {
         let (text, params) = self.eval_dynamic_sql(query, params)?;
-        let query = self.compile_dynamic_cursor(&text)?;
-        let plan = self.lower_cursor_plan(query)?;
+        let plan = self.compile_dynamic_cursor(&text)?;
         let portal_name = self.open_internal_for_portal(&params, &plan, &text)?;
         self.exec_pinned_for_portal(&portal_name, label, target, body, true)
     }
@@ -200,7 +199,10 @@ impl Interpreter<'_> {
         Ok(portal_name)
     }
 
-    fn compile_dynamic_cursor(&self, text: &str) -> Result<Statement, SQLError> {
+    fn compile_dynamic_cursor(
+        &self,
+        text: &str,
+    ) -> Result<uqa_sql::plan::SharedExecutablePlan, SQLError> {
         let (result, parser) =
             uqa_sql::parser::with_settings(self.services.statements.parser_settings(), || {
                 compile_cursor_statement(text)
@@ -208,7 +210,8 @@ impl Interpreter<'_> {
         for notice in parser.notices.iter() {
             self.services.runtime.push_notice(notice.clone());
         }
-        result
+        self.lower_cursor_plan(result?)
+            .map_err(|error| error.in_routine_source(text, None))
     }
 
     fn exec_pinned_for_portal(
@@ -522,7 +525,7 @@ impl Interpreter<'_> {
 }
 
 fn compile_cursor_statement(text: &str) -> Result<Statement, SQLError> {
-    let mut statements = compile(text)?;
+    let mut statements = uqa_sql::plpgsql::compile_embedded_statements(text)?;
     if statements.len() != 1 {
         return Err(SQLError::Routine {
             sqlstate: "42P11".into(),

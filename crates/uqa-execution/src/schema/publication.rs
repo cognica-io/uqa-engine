@@ -40,6 +40,10 @@ pub trait TableSchemaState {
 
     fn key_constraints(&self) -> Vec<uqa_sql::ast::TableKeyConstraint>;
     fn hierarchy(&self) -> uqa_sql::ast::TableHierarchy;
+    fn publish_storage_options(
+        &self,
+        options: uqa_sql::schema::relation_options::TableOptions,
+    ) -> StorageBackendResult<()>;
     fn publish_row_security(
         &self,
         security: uqa_sql::catalog::row_security::TableRowSecurity,
@@ -163,6 +167,21 @@ fn resolve_table_name(
 }
 fn table_not_found(name: &str) -> StorageBackendError {
     StorageBackendError::Other(format!("table `{name}` does not exist"))
+}
+
+/// Persist the complete definition and publish just the altered metadata under the relation lock. Metadata changes leave row data, indexes and modification counts intact.
+pub(super) fn publish_table_metadata(
+    context: &SchemaPublicationContext<'_>,
+    relation: &RelationIdentity,
+    state: &dyn TableSchemaState,
+    declaration: TableConstraintSet,
+    install: impl FnOnce(TableConstraintSet) -> StorageBackendResult<()>,
+) -> StorageBackendResult<()> {
+    state.persist_candidate(&state.columns(), &declaration)?;
+    install(declaration)?;
+    context.changes.prepared_relation_changed(relation);
+    context.changes.table_catalog_changed();
+    Ok(())
 }
 
 /// Catalog address reservation may replace the cached table generation while refreshing after a wait. Publish into the current generation only if it still represents the retained relation.

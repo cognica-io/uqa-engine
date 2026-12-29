@@ -43,7 +43,7 @@ macro_rules! input_fields {
                         executable_query: _,
                     } => match position {
                         1 => *name = $read!(self.plan_text(memory))?,
-                        2 => *qualifier = $read!(self.plan_text(memory))?,
+                        2 => *qualifier = $read!(self.plan_text(memory))?.into(),
                         3 => *alias = $read!(self.plan_optional_text(memory))?,
                         4 => *column_aliases = $read!(self.plan_texts(memory))?,
                         5 => *bound_columns = $read!(self.plan_optional_texts(memory))?,
@@ -166,7 +166,7 @@ macro_rules! input_fields {
                 Ok(match $read!(self.binary.array::<1>())?[0] {
                     0 => SourcePlan::Table {
                         name: String::new(),
-                        qualifier: String::new(),
+                        qualifier: String::new().into(),
                         alias: None,
                         column_aliases: Vec::new(),
                         bound_columns: None,

@@ -386,6 +386,7 @@ impl Serialize for Expression<'_, '_> {
             | ScalarExpr::QualifiedColumn { .. }
             | ScalarExpr::Param(_)
             | ScalarExpr::ScalarSubquery(_)
+            | ScalarExpr::ArraySubquery(_)
             | ScalarExpr::Exists { .. } => self.expression.serialize(serializer),
         }
     }

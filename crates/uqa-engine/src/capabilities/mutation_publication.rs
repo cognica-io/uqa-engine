@@ -220,11 +220,7 @@ impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
             let header =
                 engine.with_heap_retirement(&state, Some(retired), || Ok(retired.header))?;
             if deleted {
-                engine.session.record_heap_change(
-                    &engine.statistics.cumulative,
-                    &state,
-                    HeapChange::Delete,
-                );
+                engine.record_heap_mutation(table, &state, HeapChange::Delete)?;
             }
             Ok(header)
         })
@@ -248,9 +244,7 @@ impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
             || Ok(()),
         )?;
         let change = update.map_or(HeapChange::Insert, HeapChange::Update);
-        self.session
-            .record_heap_change(&self.statistics.cumulative, &state, change);
-        Ok(())
+        self.record_heap_mutation(table, &state, change)
     }
 
     fn index_command_row(

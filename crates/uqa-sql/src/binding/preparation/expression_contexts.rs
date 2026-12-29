@@ -14,6 +14,27 @@ use crate::catalog::collations::derivation::Derivation;
 use crate::semantics::sets::placement::SetPlacement;
 use uqa_core::Value;
 
+impl ExpressionType {
+    /// A null literal has no input conversion to carry the common type.
+    /// Its cast remains necessary after type selection updates the analysis.
+    pub(super) fn needs_common_cast(
+        &self,
+        expression: &ScalarExpr,
+        target: &ColumnType,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<bool, SQLError> {
+        if matches!(expression, ScalarExpr::Literal(Value::Null)) {
+            return Ok(true);
+        }
+        match self.ty.as_deref() {
+            Some(source) => Ok(!crate::type_resolution::common_input_keeps_type(
+                source, target, control,
+            )?),
+            None => Ok(false),
+        }
+    }
+}
+
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     pub(super) fn cast_expression_inline<W: crate::catalog::work::Work + Send>(
         &mut self,
@@ -238,12 +259,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         target: Option<&super::ownership::AnalysisType>,
     ) -> Result<(), SQLError> {
         if self.scope.preserve_syntax_shape {
-            if let (Some(source), Some(target)) = (value.ty.as_deref(), target) {
-                if !crate::type_resolution::common_input_keeps_type(
-                    source,
-                    target,
-                    &self.scope.control(),
-                )? {
+            if let Some(target) = target {
+                if value.needs_common_cast(expression, target, &self.scope.control())? {
                     self.parameters
                         .retain_input_coercion(expression, target.clone())?;
                 }

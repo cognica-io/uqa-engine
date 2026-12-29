@@ -24,6 +24,8 @@ pub(super) struct PreparedImage {
     participant: Arc<PreparedParticipant>,
     writes: Effects,
     statistics: RelationWrites,
+    #[serde(default)]
+    maintenance: Vec<crate::statistics::StatisticsDelta>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -95,6 +97,10 @@ impl PreparedImage {
             participant: Arc::clone(participant),
             writes,
             statistics: frame.relation_writes.clone(),
+            maintenance: crate::statistics::StatisticsDelta::capture(
+                engine,
+                &frame.statistics_changes,
+            ),
         };
         let encoded = serde_json::to_string(&image).map_err(|error| storage(&error.into()))?;
         if let Some(backend) = engine.storage.backend.as_ref() {
@@ -181,23 +187,32 @@ impl PreparedImage {
                 .catalog
                 .as_deref()
                 .expect("paired storage session");
-            engine.transaction(|engine| {
+            let (writes, schedule) = engine.transaction(|engine| {
                 engine.prepare_explicit_transaction_writer()?;
                 two_phase::consume(catalog, gid, |encoded| {
                     let image = Self::verify(participant, encoded)?;
                     let Effects::Persistent(records) = image.writes else {
                         return Err(inconsistent());
                     };
+                    let mut schedule = false;
                     if let (Outcome::Commit, Some(records)) = (outcome, records) {
                         backend
                             .two_phase_session()
                             .ok_or_else(inconsistent)?
                             .stage_prepared_records(&records)?;
+                        let now = crate::statistics::now_ms();
+                        for delta in image.maintenance {
+                            schedule |= delta.publish(catalog, now)?;
+                        }
                     }
-                    Ok(image.statistics)
+                    Ok((image.statistics, schedule))
                 })
                 .map_err(|error| storage(&error))
-            })?
+            })?;
+            if schedule {
+                engine.start_automatic_statistics();
+            }
+            writes
         } else {
             let journal = engine
                 .storage

@@ -193,9 +193,43 @@ fn stored_distributions_keep_original_validation_order_and_diagnostics() {
 }
 
 #[test]
+fn stored_distributions_above_the_default_target_keep_aligned_frequencies() {
+    let count = limits::HISTOGRAM_VALUES + 1;
+    let list = serde_json::to_string(&(0..count).collect::<Vec<_>>()).unwrap();
+    let probabilities = serde_json::to_string(&vec![1.0 / count as f64; count]).unwrap();
+    let input = StoredColumnStats {
+        histogram_json: &list,
+        mcv_values_json: &list,
+        mcv_frequencies_json: &probabilities,
+        ..row()
+    };
+    let token = CancellationToken::new();
+    let memory = MemoryBudget::new(1024 * 1024);
+    let ordinary = input.decode().unwrap();
+    assert_eq!(ordinary.histogram.len(), count);
+    assert_eq!(ordinary.mcv_values.len(), count);
+    let admitted = input.decode_with_control(&memory, &token, &token).unwrap();
+    equal(&admitted, &ordinary);
+    drop(admitted);
+    assert_eq!(memory.used(), 0);
+    let mismatch = StoredColumnStats {
+        mcv_frequencies_json: "[]",
+        ..input
+    };
+    assert!(mismatch.decode().is_err());
+    assert!(mismatch
+        .decode_with_control(&memory, &token, &token)
+        .is_err());
+    assert_eq!(memory.used(), 0);
+}
+
+#[test]
 fn oversized_stored_distributions_skip_bytes_but_validate_each_selected_value() {
-    let too_large = "!".repeat(limits::encoded_list_bytes(limits::HISTOGRAM_VALUES) + 1);
-    let many = format!("[{}]", vec!["1"; 102].join(","));
+    let too_large = "!".repeat(limits::encoded_list_bytes(limits::MAX_HISTOGRAM_VALUES) + 1);
+    let many = format!(
+        "[{}]",
+        vec!["1"; limits::MAX_HISTOGRAM_VALUES + 1].join(",")
+    );
     let token = CancellationToken::new();
     for list in [&too_large, &many] {
         let input = StoredColumnStats {
@@ -216,7 +250,10 @@ fn oversized_stored_distributions_skip_bytes_but_validate_each_selected_value() 
         equal(&admitted, &ordinary);
         assert_eq!(memory.used(), 0);
     }
-    let invalid_later = format!("[{},!]", vec!["1"; 102].join(","));
+    let invalid_later = format!(
+        "[{},!]",
+        vec!["1"; limits::MAX_HISTOGRAM_VALUES + 1].join(",")
+    );
     for input in [
         StoredColumnStats {
             histogram_json: &invalid_later,

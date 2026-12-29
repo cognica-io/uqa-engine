@@ -5,6 +5,7 @@
 //
 
 use super::*;
+use crate::plan::UnifiedPlan;
 
 fn plan(sql: &str) -> UnifiedPlan {
     UnifiedPlan::lower(crate::compile(sql).unwrap().remove(0))
@@ -82,4 +83,60 @@ fn scoped_traversal_borrows_names_and_restores_the_enclosing_scope() {
     let mut query = plan("WITH a AS (VALUES(1)) SELECT (SELECT * FROM (WITH b AS (VALUES(2)) SELECT * FROM b) nested),(SELECT * FROM a)");
     let observed = allocation_counter::measure(|| query.visit_scoped_mut(&mut Check).unwrap());
     assert_eq!(observed.count_total, 0);
+}
+
+#[test]
+fn expanded_ctes_inherit_names_but_stored_views_restore_their_own_scope() {
+    let mut query =
+        plan("WITH a AS (VALUES(1)) SELECT * FROM a JOIN public.a AS other ON true JOIN b ON true");
+    query.visit_sources_mut(&mut |source| {
+        if let SourcePlan::Table {
+            name,
+            executable_query,
+            ..
+        } = source
+        {
+            if matches!(name.as_str(), "a" | "public.a") {
+                let UnifiedPlan::Query(input) = plan("WITH b AS (VALUES(2)) SELECT * FROM nested")
+                else {
+                    unreachable!()
+                };
+                *executable_query = Some(input);
+            }
+        }
+    });
+    let mut tables = Tables::default();
+    query.visit_scoped_mut(&mut tables).unwrap();
+    assert_eq!(
+        tables.0,
+        [
+            ("a".into(), true, false),
+            ("nested".into(), true, true),
+            ("public.a".into(), true, false),
+            ("nested".into(), false, true),
+            ("b".into(), true, false)
+        ]
+    );
+}
+
+#[test]
+fn scoped_command_visits_source_before_scalar_inputs_and_respects_pruning() {
+    struct Prune(Vec<String>);
+    impl ScopedPlanVisitor for Prune {
+        fn source(
+            &mut self,
+            source: &mut SourcePlan,
+            visible: &dyn Fn(&str) -> bool,
+        ) -> Result<bool, SQLError> {
+            assert!(visible("a"));
+            if let SourcePlan::Table { name, .. } = source {
+                self.0.push(name.clone());
+            }
+            Ok(!matches!(source, SourcePlan::Subquery { .. }))
+        }
+    }
+    let mut visitor = Prune(Vec::new());
+    let mut command = plan("WITH a AS (VALUES (1)) UPDATE target SET n=(SELECT n FROM scalar_input) FROM first_input JOIN (SELECT * FROM pruned_input) AS r ON true");
+    command.visit_scoped_mut(&mut visitor).unwrap();
+    assert_eq!(visitor.0, ["first_input", "scalar_input"]);
 }

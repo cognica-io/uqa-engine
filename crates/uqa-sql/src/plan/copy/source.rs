@@ -28,6 +28,18 @@ impl Copying<'_> {
         })
     }
 
+    fn source_name(
+        &mut self,
+        name: &crate::ast::TableQualifier,
+    ) -> Result<crate::ast::TableQualifier> {
+        let position = if self.purpose == CopyPurpose::Stored {
+            None
+        } else {
+            name.position()
+        };
+        Ok(crate::ast::TableQualifier::from(self.text(name)?).with_position(position))
+    }
+
     pub(super) fn source(&mut self, source: &SourcePlan) -> Result<SourcePlan> {
         self.field("source", |copying| copying.source_fields(source))
     }
@@ -66,7 +78,7 @@ impl Copying<'_> {
                         .map(|query| copying.boxed(|copying| copying.query(query)))
                         .transpose()
                 })?,
-                qualifier: self.field("qualifier", |copying| copying.text(qualifier))?,
+                qualifier: self.field("qualifier", |copying| copying.source_name(qualifier))?,
                 alias: self.optional_text(alias.as_deref())?,
                 column_aliases: self.texts(column_aliases)?,
                 bound_columns: bound_columns

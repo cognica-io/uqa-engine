@@ -147,9 +147,10 @@ pub(super) fn reject_unusable_lock_leaf<S: Clone + Send + Sync + 'static>(
     control.check()?;
     match &source.kind {
         LockLeafKind::Values => Ok(()),
-        LockLeafKind::Function => Err(SQLError::Unsupported(
-            "FOR UPDATE/SHARE cannot be applied to a function".into(),
-        )),
+        LockLeafKind::Function => Err(SQLError::Unsupported(format!(
+            "{} cannot be applied to a function",
+            strength.sql_name()
+        ))),
         LockLeafKind::CTE => Err(SQLError::Unsupported(format!(
             "{} cannot be applied to a WITH query",
             strength.sql_name()
@@ -159,7 +160,7 @@ pub(super) fn reject_unusable_lock_leaf<S: Clone + Send + Sync + 'static>(
                 .format(format_args!(
                     "{} cannot be applied to foreign table \"{}\"",
                     strength.sql_name(),
-                    source.display_name
+                    source.exposed_name
                 ))?
                 .into_parts()
                 .0,
@@ -172,7 +173,7 @@ pub(super) fn reject_unusable_lock_leaf<S: Clone + Send + Sync + 'static>(
                 .format(format_args!(
                     "{} cannot be applied to relation \"{}\"",
                     strength.sql_name(),
-                    source.display_name
+                    source.exposed_name
                 ))?
                 .into_parts()
                 .0,

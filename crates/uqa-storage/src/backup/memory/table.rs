@@ -42,6 +42,7 @@ const TAG_ANALYZER: u16 = 12;
 const TAG_ROW_TYPE_ARRAY_NAME: u16 = 13;
 const TAG_LAST_TUPLE_LOCATION: u16 = 14;
 const TAG_ROW_SECURITY: u16 = 15;
+const TAG_STORAGE_OPTIONS: u16 = 16;
 
 const OID_TAG_RELATION: u16 = 1;
 const OID_TAG_ROW_TYPE: u16 = 2;
@@ -83,6 +84,7 @@ pub struct MemoryTableProperties {
 pub struct MemoryTableMetadata<'a> {
     pub properties: MemoryTableProperties,
     pub fts_fields: &'a [String],
+    pub storage_options: &'a [String],
     pub analyzer: &'a [u8],
     pub row_type_array_name: Option<&'a str>,
 }
@@ -91,6 +93,7 @@ pub struct MemoryTableMetadata<'a> {
 pub struct DecodedMemoryTableMetadata {
     pub properties: MemoryTableProperties,
     pub fts_fields: Budgeted<Vec<String>>,
+    pub storage_options: Budgeted<Vec<String>>,
     pub analyzer: Budgeted<Vec<u8>>,
     pub row_type_array_name: Budgeted<Option<String>>,
 }
@@ -114,6 +117,7 @@ pub fn memory_table_metadata_reader<'a>(
         + u64::from(properties.last_tuple_location.is_some())
         + u64::from(properties.catalog_oids.is_some())
         + u64::from(!value.fts_fields.is_empty())
+        + u64::from(!value.storage_options.is_empty())
         + u64::from(!value.analyzer.is_empty())
         + u64::from(value.row_type_array_name.is_some());
 
@@ -154,7 +158,7 @@ pub fn memory_table_metadata_reader<'a>(
             buf_offset: 0,
             payload: &[],
             payload_offset: 0,
-            stage: OutputStage::FtsHeader,
+            stage: OutputStage::Names(TextList::Fields, None),
             control,
         },
         control,
@@ -162,9 +166,14 @@ pub fn memory_table_metadata_reader<'a>(
 }
 
 #[derive(Clone, Copy)]
+enum TextList {
+    Fields,
+    Options,
+}
+
+#[derive(Clone, Copy)]
 enum OutputStage {
-    FtsHeader,
-    FtsItem(usize),
+    Names(TextList, Option<usize>),
     Analyzer,
     RowTypeArrayName,
     LastTupleLocation,
@@ -190,26 +199,31 @@ impl Output<'_> {
         self.payload_offset = 0;
         loop {
             match self.stage {
-                OutputStage::FtsHeader => {
-                    if !self.value.fts_fields.is_empty() {
-                        self.buf.put_bytes_list_header(
-                            TAG_FTS_FIELDS,
-                            true,
-                            self.value.fts_fields.len() as u64,
-                        );
-                        self.stage = OutputStage::FtsItem(0);
+                OutputStage::Names(list, index) => {
+                    let (tag, items, next) = match list {
+                        TextList::Fields => {
+                            (TAG_FTS_FIELDS, self.value.fts_fields, OutputStage::Analyzer)
+                        }
+                        TextList::Options => (
+                            TAG_STORAGE_OPTIONS,
+                            self.value.storage_options,
+                            OutputStage::Done,
+                        ),
+                    };
+                    if let Some(index) = index {
+                        if let Some(item) = items.get(index) {
+                            self.buf.put_count(item.len() as u64);
+                            self.payload = item.as_bytes();
+                            self.stage = OutputStage::Names(list, Some(index + 1));
+                            return true;
+                        }
+                    } else if !items.is_empty() {
+                        self.buf
+                            .put_bytes_list_header(tag, true, items.len() as u64);
+                        self.stage = OutputStage::Names(list, Some(0));
                         return true;
                     }
-                    self.stage = OutputStage::Analyzer;
-                }
-                OutputStage::FtsItem(index) => {
-                    if let Some(field) = self.value.fts_fields.get(index) {
-                        self.buf.put_count(field.len() as u64);
-                        self.payload = field.as_bytes();
-                        self.stage = OutputStage::FtsItem(index + 1);
-                        return true;
-                    }
-                    self.stage = OutputStage::Analyzer;
+                    self.stage = next;
                 }
                 OutputStage::Analyzer => {
                     self.stage = OutputStage::RowTypeArrayName;
@@ -239,7 +253,7 @@ impl Output<'_> {
                     }
                 }
                 OutputStage::RowSecurity => {
-                    self.stage = OutputStage::Done;
+                    self.stage = OutputStage::Names(TextList::Options, None);
                     if self.value.properties.has_row_security {
                         self.buf.put_bool(TAG_ROW_SECURITY, true, true);
                         return true;
@@ -346,6 +360,7 @@ struct PartialTableMetadata {
     last_tuple_location: Option<crate::TupleLocation>,
     has_row_security: bool,
     fts_fields: Budgeted<Vec<String>>,
+    storage_options: Budgeted<Vec<String>>,
     analyzer: Budgeted<Vec<u8>>,
     row_type_array_name: Budgeted<Option<String>>,
 }
@@ -366,6 +381,7 @@ impl PartialTableMetadata {
             last_tuple_location: None,
             has_row_security: false,
             fts_fields: Budgeted::new(Vec::new(), memory.empty_reservation()),
+            storage_options: Budgeted::new(Vec::new(), memory.empty_reservation()),
             analyzer: Budgeted::new(Vec::new(), memory.empty_reservation()),
             row_type_array_name: Budgeted::new(None, memory.empty_reservation()),
         }
@@ -415,6 +431,7 @@ impl PartialTableMetadata {
                     has_row_security: self.has_row_security,
                 },
                 fts_fields: self.fts_fields,
+                storage_options: self.storage_options,
                 analyzer: self.analyzer,
                 row_type_array_name: self.row_type_array_name,
             },
@@ -489,6 +506,9 @@ pub async fn read_memory_table_metadata_from(
             TAG_ROW_SECURITY => partial.has_row_security = read_bool(&mut input, header).await?,
             TAG_NEXT_ID => partial.next_id = Some(read_u128(&mut input, header).await?),
             TAG_FTS_FIELDS => partial.fts_fields = read_text_list(&mut input, header).await?,
+            TAG_STORAGE_OPTIONS => {
+                partial.storage_options = read_text_list(&mut input, header).await?;
+            }
             TAG_ANALYZER => partial.analyzer = read_bytes(&mut input, header).await?,
             TAG_ROW_TYPE_ARRAY_NAME => {
                 let (name, reservation) = read_text(&mut input, header).await?.into_parts();

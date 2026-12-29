@@ -16,6 +16,189 @@ fn one(sql: &str) -> UnifiedPlan {
 }
 
 #[test]
+fn source_visitation_preserves_order_and_can_prune_a_command() {
+    use super::{PlanRef, SourceTree};
+    use crate::ir::observation::Decision;
+
+    let plan = one("WITH input AS (SELECT * FROM stage), changed AS (DELETE FROM log USING history RETURNING log.id) SELECT (SELECT id FROM detail) FROM a JOIN b ON true UNION ALL SELECT id FROM last_input");
+    let mut all = Vec::new();
+    plan.visit_sources(&mut |source| {
+        if let SourcePlan::Table { name, .. } = source {
+            all.push(name.as_str());
+        }
+    });
+    assert_eq!(all, ["stage", "history", "a", "b", "detail", "last_input"]);
+
+    let mut selected = Vec::new();
+    let stopped = SourceTree::from(PlanRef::from(&plan))
+        .try_visit(&mut |entry| match entry {
+            SourceTree::Command(_) => Ok(Decision::Prune),
+            SourceTree::Source(SourcePlan::Table { name, .. }) => {
+                selected.push(name.as_str());
+                Ok(if name == "detail" {
+                    Decision::Stop
+                } else {
+                    Decision::Descend
+                })
+            }
+            _ => Ok::<_, std::convert::Infallible>(Decision::Descend),
+        })
+        .unwrap();
+    assert!(stopped);
+    assert_eq!(selected, ["stage", "a", "b", "detail"]);
+}
+
+#[test]
+fn single_source_path_visits_the_table_without_allocating() {
+    let mut plan = one("SELECT (SELECT id FROM account)");
+    let mut visited = false;
+    let allocation = allocation_counter::measure(|| {
+        plan.visit_sources(&mut |source| {
+            visited |= matches!(source, SourcePlan::Table { name, .. } if name == "account");
+        });
+    });
+    assert!(visited);
+    assert_eq!(allocation.count_total, 0);
+    visited = false;
+    let allocation = allocation_counter::measure(|| {
+        plan.visit_sources_mut(&mut |source| {
+            visited |= matches!(source, SourcePlan::Table { name, .. } if name == "account");
+        });
+    });
+    assert!(visited);
+    assert_eq!(allocation.count_total, 0);
+}
+
+#[test]
+fn row_lock_discovery_distinguishes_outer_marks_and_visits_every_executable_input() {
+    use crate::semantics::locking::{
+        query_plan_has_row_locks, query_plan_has_row_locks_with_control, try_visit_row_locks,
+    };
+    use uqa_core::memory::ProductionControl;
+
+    let cases = [
+        ("SELECT x FROM t", false, 0),
+        ("SELECT x FROM t FOR UPDATE", true, 1),
+        ("SELECT (SELECT x FROM t FOR SHARE)",false,1),
+        ("VALUES ((SELECT x FROM t FOR UPDATE))", false,1),
+        ("SELECT 1 UNION ALL SELECT 2 LIMIT (SELECT x FROM t FOR UPDATE) OFFSET (SELECT y FROM s FOR SHARE)",false,2),
+        ("SELECT * FROM (SELECT x FROM t FOR KEY SHARE) s", false,1),
+        ("WITH c AS (SELECT x FROM t FOR NO KEY UPDATE) SELECT * FROM c",false,1),
+        ("WITH c AS (DELETE FROM t WHERE x=(SELECT x FROM s FOR SHARE) RETURNING x) SELECT * FROM c",false,1),
+    ];
+    for (sql, outer, expected) in cases {
+        let UnifiedPlan::Query(query) = one(sql) else {
+            panic!("expected query")
+        };
+        assert_eq!(query_plan_has_row_locks(&query), expected != 0, "{sql}");
+        let control = ProductionControl::uncontrolled();
+        assert_eq!(
+            query_plan_has_row_locks_with_control(&query, control).unwrap(),
+            expected != 0,
+            "{sql}"
+        );
+        let mut visited = 0;
+        let mut marked_root = false;
+        try_visit_row_locks(&query, control, |block, root, _| {
+            marked_root |= root;
+            assert!(!block.locking.is_empty());
+            visited += 1;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(marked_root, outer, "{sql}");
+        assert_eq!(visited, expected, "{sql}");
+    }
+}
+
+#[test]
+fn row_lock_discovery_admits_siblings_and_checks_both_cancellation_tokens() {
+    use crate::semantics::locking::query_plan_has_row_locks_with_control;
+    use uqa_core::{
+        memory::{MemoryBudget, ProductionControl},
+        CancellationToken,
+    };
+
+    let UnifiedPlan::Query(single) = one("VALUES ((SELECT n FROM t FOR UPDATE))") else {
+        panic!("expected query")
+    };
+    let UnifiedPlan::Query(siblings) =
+        one("SELECT 1 UNION ALL SELECT 2 LIMIT (SELECT n FROM t FOR UPDATE)")
+    else {
+        panic!("expected query")
+    };
+    for invoking in [true, false] {
+        let request = CancellationToken::new();
+        let caller = CancellationToken::new();
+        let budget = MemoryBudget::new(0);
+        let control = ProductionControl::new(&budget, &request, &caller);
+        assert!(query_plan_has_row_locks_with_control(&single, control).unwrap());
+        let failure = query_plan_has_row_locks_with_control(&siblings, control).unwrap_err();
+        assert_eq!(failure.sqlstate(), Some("53200"));
+        if invoking {
+            caller.cancel();
+        } else {
+            request.cancel();
+        }
+        let cancelled = query_plan_has_row_locks_with_control(&single, control).unwrap_err();
+        assert_eq!(cancelled.sqlstate(), Some("57014"));
+        assert_eq!(budget.used(), 0);
+    }
+}
+
+#[test]
+fn mutable_visitors_follow_source_replacement_and_respect_executable_table_ownership() {
+    let mut plan = one("SELECT * FROM before_rewrite JOIN sibling ON true");
+    let UnifiedPlan::Query(mut rewritten) =
+        one("SELECT * FROM (SELECT * FROM base_table) AS rewritten")
+    else {
+        unreachable!()
+    };
+    let RelationalPlan::QueryBlock(block) = &mut rewritten.root else {
+        unreachable!()
+    };
+    let mut replacement = block.from.take();
+    let UnifiedPlan::Query(executable) = one("SELECT 1 FROM prepared_input") else {
+        unreachable!()
+    };
+    let mut executable = Some(executable);
+    let mut names = Vec::new();
+    plan.visit_sources_mut(&mut |source| {
+        if let SourcePlan::Table {
+            name,
+            executable_query,
+            ..
+        } = source
+        {
+            names.push(name.clone());
+            match name.as_str() {
+                "before_rewrite" => *source = replacement.take().unwrap(),
+                "base_table" => *executable_query = executable.take(),
+                _ => (),
+            }
+        }
+    });
+    assert_eq!(names, ["before_rewrite", "base_table", "sibling"]);
+    assert!(replacement.is_none() && executable.is_none());
+
+    let mut roots = 0;
+    plan.visit_query_roots_mut(&mut |_| roots += 1);
+    assert_eq!(roots, 1);
+    let mut visited = 0;
+    let error = plan.try_visit_queries_mut(&mut |query| {
+        visited += 1;
+        if let RelationalPlan::QueryBlock(block) = &query.root {
+            if matches!(&block.from, Some(SourcePlan::Table { name, .. }) if name == "prepared_input") {
+                return Err("reached the prepared query");
+            }
+        }
+        Ok(())
+    });
+    assert_eq!(error, Err("reached the prepared query"));
+    assert_eq!(visited, 3);
+}
+
+#[test]
 fn command_names_group_analyze_inputs_and_keep_distinct_wire_variants() {
     for (sql, label) in [
         ("ANALYZE", "Analyze"),
@@ -417,4 +600,64 @@ fn single_expression_classification_rejects_relational_and_window_queries() {
         };
         assert_eq!(block.is_single_expression(), expected, "{sql}");
     }
+}
+
+#[test]
+fn scalar_result_borrows_the_selected_input_without_crossing_relational_boundaries() {
+    let UnifiedPlan::Query(plan) = one("SELECT (SELECT (SELECT x FROM items) AS value) AS result")
+    else {
+        panic!("query")
+    };
+    let RelationalPlan::QueryBlock(top) = &plan.root else {
+        panic!("outer projection")
+    };
+    let RelationalPlan::QueryBlock(middle) = &top.subqueries[0].root else {
+        panic!("middle projection")
+    };
+    let measured = allocation_counter::measure(|| {
+        assert!(std::ptr::eq(
+            plan.scalar_result_query(),
+            middle.subqueries.first().expect("inner projection")
+        ));
+    });
+    assert_eq!(measured.count_total, 0);
+    for sql in [
+        "SELECT (SELECT 1) LIMIT 0",
+        "SELECT (SELECT 1) OFFSET 1",
+        "SELECT (SELECT 1) WHERE false",
+        "SELECT (SELECT 1) FROM items",
+        "SELECT DISTINCT (SELECT 1)",
+        "SELECT (SELECT 1) ORDER BY 1",
+        "SELECT (SELECT 1) + 1",
+        "SELECT (SELECT 1), (SELECT 2)",
+        "WITH q(x) AS (SELECT 1) SELECT (SELECT x FROM q)",
+        "SELECT 1 UNION ALL SELECT 2",
+    ] {
+        let UnifiedPlan::Query(plan) = one(sql) else {
+            panic!("query")
+        };
+        assert!(
+            std::ptr::eq(plan.scalar_result_query(), plan.as_ref()),
+            "{sql}"
+        );
+    }
+}
+
+#[test]
+fn scalar_result_respects_lexical_and_authorization_owners() {
+    let UnifiedPlan::Query(mut plan) = one("SELECT (SELECT 1)") else {
+        panic!("query")
+    };
+    plan.relations_bound = true;
+    assert!(std::ptr::eq(plan.scalar_result_query(), plan.as_ref()));
+    plan.relations_bound = false;
+    plan.relation_privilege_subject =
+        Some(crate::catalog::roles::RoleReference::Named("reader".into()));
+    assert!(std::ptr::eq(plan.scalar_result_query(), plan.as_ref()));
+    plan.relation_privilege_subject = None;
+    let RelationalPlan::QueryBlock(block) = &mut plan.root else {
+        panic!("block")
+    };
+    block.privilege_subqueries.push(0);
+    assert!(std::ptr::eq(plan.scalar_result_query(), plan.as_ref()));
 }

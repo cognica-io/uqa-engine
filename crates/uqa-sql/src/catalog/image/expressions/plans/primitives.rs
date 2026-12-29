@@ -33,6 +33,12 @@ impl<T: Node> Node for Box<T> {
     }
 }
 
+impl Node for crate::ast::TableQualifier {
+    fn part(&self, position: usize) -> Result<Option<Part<'_>>, SQLError> {
+        (**self).part(position)
+    }
+}
+
 impl Node for String {
     fn part(&self, position: usize) -> Result<Option<Part<'_>>, SQLError> {
         Ok((position == 0).then_some(Part::Text(self)))

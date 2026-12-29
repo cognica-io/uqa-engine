@@ -50,6 +50,8 @@ impl<'a> Input<'a, '_> {
                 "check_object_id",
                 "check_catalog_oid",
                 "references",
+                "array_dimensions",
+                "statistics_target",
             ],
             0b1100_0011,
             0b1100_0011,
@@ -100,10 +102,12 @@ impl<'a> Input<'a, '_> {
                     24 => column.check_is_local = boolean(token)?,
                     25 => column.check_object_id = input.optional_identity(token)?,
                     26 => column.check_catalog_oid = optional(token)?,
-                    _ => {
+                    27 => {
                         column.references =
                             parts.take(input.maybe(token, Self::foreign_key_reference)?);
                     }
+                    28 => column.array_dimensions = crate::ast::stored_input::number(token)?,
+                    _ => column.statistics_target = statistics_target(token)?,
                 }
                 Ok(())
             },
@@ -146,4 +150,12 @@ impl<'a> Input<'a, '_> {
         };
         parts.finish(value)
     }
+}
+
+fn statistics_target(token: JSONToken<'_>) -> Result<Option<i16>, InputError> {
+    let target = optional(token)?;
+    if target.is_some_and(|value| !crate::schema::statistics::valid_target(value)) {
+        return Err(crate::ast::stored_input::invalid());
+    }
+    Ok(target)
 }

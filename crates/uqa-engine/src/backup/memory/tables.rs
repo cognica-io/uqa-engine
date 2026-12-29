@@ -85,6 +85,7 @@ impl ImageOwner for Properties {
             MemoryTableMetadata {
                 properties,
                 fts_fields: table.fts_fields.get()?,
+                storage_options: table.storage_options.get()?.entries(),
                 analyzer: table.analyzer.get()?,
                 row_type_array_name: table.row_type_array_name.get()?.as_deref(),
             },

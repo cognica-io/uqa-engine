@@ -39,7 +39,7 @@ pub fn capture_view_projection(
     else {
         return Ok(None);
     };
-    if !query.ctes.is_empty() || !plain_projection(block) {
+    if !query.ctes.is_empty() || !block.is_plain_projection() {
         return Ok(None);
     }
     let Some(layer) = automatic_view_layer(services, name)? else {
@@ -111,21 +111,6 @@ pub fn capture_view_projection(
         expressions,
     };
     Ok(Some(captured.filter(query, raw, &raw_names, &rewrite)?))
-}
-
-fn plain_projection(block: &QueryBlockPlan) -> bool {
-    matches!(block.compute, crate::plan::ComputePlan::Project)
-        && block.deferred_outer_rewrites.is_empty()
-        && block.group_by.is_empty()
-        && block.grouping_sets.is_empty()
-        && block.having.is_none()
-        && !block.distinct
-        && block.distinct_on.is_empty()
-        && block.windows.is_empty()
-        && block.order_by.is_empty()
-        && block.limit.is_none()
-        && block.offset.is_none()
-        && block.locking.is_empty()
 }
 
 fn bind_outputs(

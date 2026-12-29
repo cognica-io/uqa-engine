@@ -408,6 +408,7 @@ fn eval_dispatched(
         context,
         binding.operator_oid(),
         binding.input_collation,
+        binding.array_operator(),
     ) {
         return result;
     }

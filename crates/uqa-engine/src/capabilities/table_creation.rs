@@ -83,6 +83,10 @@ impl TableCreationTransactions for Engine {
     }
 }
 impl TableAsQuerySource for Engine {
+    fn planning_control(&self) -> Result<uqa_core::memory::OwnedProductionControl, SQLError> {
+        uqa_sql::plan::ExecutablePlanOptimizer::planning_control(self)
+    }
+
     fn optimize(&self, plan: &QueryPlan) -> Result<uqa_sql::plan::OwnedQueryPlan, SQLError> {
         crate::capabilities::statement_planning::optimize_engine_query(
             self,

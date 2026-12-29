@@ -13,6 +13,19 @@ use uqa_core::RelationIdentity;
 mod collations;
 pub use collations::view_metadata_dependency_order;
 
+use crate::binding::view_dependencies::read_stored_query;
+
+pub(super) fn deserialize_query<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<QueryPlan, D::Error> {
+    use serde::Deserialize;
+    if !deserializer.is_human_readable() {
+        return QueryPlan::deserialize(deserializer);
+    }
+    let raw = Box::<serde_json::value::RawValue>::deserialize(deserializer)?;
+    read_stored_query(raw.get()).map_err(serde::de::Error::custom)
+}
+
 pub enum RestoredView {
     Current(super::StoredViewDefinition),
     Legacy(QueryPlan),
@@ -24,7 +37,7 @@ impl<'de> serde::Deserialize<'de> for RestoredView {
         if let Ok(current) = serde_json::from_str::<super::StoredViewDefinition>(raw.get()) {
             return Ok(Self::Current(current));
         }
-        serde_json::from_str::<QueryPlan>(raw.get())
+        read_stored_query(raw.get())
             .map(Self::Legacy)
             .map_err(serde::de::Error::custom)
     }

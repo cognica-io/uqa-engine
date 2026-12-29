@@ -142,54 +142,9 @@ fn execute_entry(
             return Ok(RoutineOutcome::scalar(value));
         }
         if definition.language == RoutineLanguage::Internal {
-            let result = uqa_sql::ast::UserTypeIdentity::parse(
-                uqa_sql::routines::declaration::result_type_name(definition),
-            )
-            .ok_or_else(|| {
-                SQLError::Internal("internal constructor has no catalog result identity".into())
-            })?;
-            let routine_oid = definition.catalog_oid.ok_or_else(|| {
-                SQLError::Internal("generated constructor has no catalog OID".into())
-            })?;
-            let control = context
-                .runtime
-                .planning
-                .unwrap_or_else(uqa_core::memory::ProductionControl::uncontrolled);
-            let produced = uqa_sql::expr::evaluate_declared_range_constructor(
-                result,
-                routine_oid,
-                &bound,
-                context.runtime.expressions,
-                &control,
-            )?;
-            return Ok(RoutineOutcome::scalar(produced.into_parts().0));
+            return execute_internal(context, definition, &bound);
         }
-        let body = if definition.language == RoutineLanguage::PLpgSQL {
-            let control = context
-                .runtime
-                .planning
-                .unwrap_or_else(uqa_core::memory::ProductionControl::uncontrolled);
-            if uqa_sql::routines::declaration::trigger_handler_type(&function.def, &control)?
-                .is_some()
-            {
-                return Err(SQLError::Routine {
-                    sqlstate: "0A000".into(),
-                    message: "trigger functions can only be called as triggers".into(),
-                });
-            }
-            context.session.plpgsql_body(
-                function,
-                definition,
-                super::context::PLpgSQLCall::Routine(context.input_collation),
-            )?
-        } else {
-            context.lookup.routine_body(function).map_err(|error| {
-                error.with_context(uqa_sql::routines::diagnostics::sql_context(
-                    definition,
-                    uqa_sql::routines::diagnostics::SQLRoutineStage::Startup,
-                ))
-            })?
-        };
+        let body = compiled_body(context, function, definition)?;
         execute_compiled_body(
             context,
             function,
@@ -200,6 +155,66 @@ fn execute_entry(
             descriptions,
         )
     })
+}
+
+fn execute_internal(
+    context: &RoutineInvocationContext<'_>,
+    definition: &CreateFunction,
+    bound: &[Value],
+) -> Result<RoutineOutcome, SQLError> {
+    let result = uqa_sql::ast::UserTypeIdentity::parse(
+        uqa_sql::routines::declaration::result_type_name(definition),
+    )
+    .ok_or_else(|| {
+        SQLError::Internal("internal constructor has no catalog result identity".into())
+    })?;
+    let routine_oid = definition
+        .catalog_oid
+        .ok_or_else(|| SQLError::Internal("generated constructor has no catalog OID".into()))?;
+    let control = context
+        .runtime
+        .planning
+        .unwrap_or_else(uqa_core::memory::ProductionControl::uncontrolled);
+    let produced = uqa_sql::expr::evaluate_declared_range_constructor(
+        result,
+        routine_oid,
+        bound,
+        context.runtime.expressions,
+        &control,
+    )?;
+    Ok(RoutineOutcome::scalar(produced.into_parts().0))
+}
+
+fn compiled_body(
+    context: &RoutineInvocationContext<'_>,
+    function: &SQLUserFunction,
+    definition: &CreateFunction,
+) -> Result<uqa_sql::routines::SharedRoutineBody, SQLError> {
+    if definition.language == RoutineLanguage::PLpgSQL {
+        let control = context
+            .runtime
+            .planning
+            .unwrap_or_else(uqa_core::memory::ProductionControl::uncontrolled);
+        if uqa_sql::routines::declaration::trigger_handler_type(&function.def, &control)?.is_some()
+        {
+            return Err(SQLError::Routine {
+                sqlstate: "0A000".into(),
+                message: "trigger functions can only be called as triggers".into(),
+            });
+        }
+        context.session.plpgsql_body(
+            function,
+            definition,
+            super::context::PLpgSQLCall::Routine(context.input_collation),
+        )
+    } else {
+        context.lookup.routine_body(function).map_err(|error| {
+            error.with_context(uqa_sql::routines::diagnostics::sql_context(
+                definition,
+                uqa_sql::routines::diagnostics::SQLRoutineStage::Startup,
+            ))
+        })
+    }
 }
 
 fn execute_compiled_body(

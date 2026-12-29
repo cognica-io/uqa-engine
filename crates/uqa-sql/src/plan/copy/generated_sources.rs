@@ -23,7 +23,9 @@ impl Copying<'_> {
         Ok(SourcePlan::Table {
             name: self.field("name", |copying| copying.text(name))?,
             executable_query: self.field("executable_query", |_| Ok(None))?,
-            qualifier: self.field("qualifier", |copying| copying.text(qualifier))?,
+            qualifier: self
+                .field("qualifier", |copying| copying.text(qualifier))?
+                .into(),
             alias: self.optional_text(alias)?,
             column_aliases: Vec::new(),
             bound_columns: None,

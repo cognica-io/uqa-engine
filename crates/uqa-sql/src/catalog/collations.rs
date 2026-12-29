@@ -56,6 +56,7 @@ pub fn missing_error(oid: u32) -> crate::SQLError {
 pub const DEFAULT_COLLATION_OID: i64 = 100;
 pub const C_COLLATION_OID: u32 = 950;
 
+pub(crate) const PG_UNICODE_FAST: &str = "PG_UNICODE_FAST";
 pub const BUILTIN_PROVIDER_VERSION: &str = "1";
 const ICU_ROOT_VERSION: &str = "153.128";
 
@@ -146,7 +147,7 @@ pub const BUILTIN_COLLATIONS: &[BuiltinCollation] = &{
             },
             Unicode,
         ),
-        C::new("pg_unicode_fast", 6411, Builtin("PG_UNICODE_FAST"), Bytes),
+        C::new("pg_unicode_fast", 6411, Builtin(PG_UNICODE_FAST), Bytes),
     ]
 };
 

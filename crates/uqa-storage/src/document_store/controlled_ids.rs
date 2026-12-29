@@ -26,6 +26,15 @@ pub fn read_document_ids(
         return Ok(BudgetedVec::new(control.memory()));
     }
     let page = store.next_doc_ids_controlled(after, limit, control)?;
+    validate_document_ids(page, after, limit, control)
+}
+
+pub(super) fn validate_document_ids(
+    page: BudgetedVec<DocId>,
+    after: Option<DocId>,
+    limit: usize,
+    control: &StorageReadControl,
+) -> StorageBackendResult<BudgetedVec<DocId>> {
     control.check()?;
     if !page.budget().shares_allowance(control.memory()) {
         return Err(StorageBackendError::Other(

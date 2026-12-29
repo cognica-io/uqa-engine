@@ -217,6 +217,9 @@ impl Engine {
             table.row_security.restore(&table_snapshot.row_security);
             table.foreign_keys.restore(&table_snapshot.foreign_keys);
             table
+                .storage_options
+                .restore(&table_snapshot.storage_options);
+            table
                 .key_constraints
                 .restore(&table_snapshot.key_constraints);
             table.hierarchy.restore(&table_snapshot.hierarchy);

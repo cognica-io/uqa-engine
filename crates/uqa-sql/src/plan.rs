@@ -68,6 +68,7 @@ pub use scoped_visit::ScopedPlanVisitor;
 mod source_metadata;
 mod source_visit;
 pub use source_visit::visit_mutation_sources;
+pub(crate) use source_visit::SourceTree;
 mod statement;
 pub mod subqueries;
 mod visit;

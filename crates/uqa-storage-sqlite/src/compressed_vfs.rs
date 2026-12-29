@@ -270,14 +270,14 @@ struct CompressedSQLiteFile {
 }
 
 struct FileHandle {
-    file: VfsFile,
+    file: VFSFile,
     locks: FileLocks,
     read_only: bool,
     delete_on_close: bool,
 }
 
 #[derive(Debug)]
-enum VfsFile {
+enum VFSFile {
     Compressed(Box<ContainerFile>),
     Plain(PlainFile),
 }
@@ -286,6 +286,8 @@ enum VfsFile {
 struct PlainFile {
     path: data_file::DataFilePath,
     file: ContainerDataFile,
+    /// The last explicit sync completed and no subsequent write or truncation has started.
+    synchronized: bool,
 }
 
 static REGISTRY: OnceLock<Mutex<BTreeMap<String, OpenOptionsEntry>>> = OnceLock::new();

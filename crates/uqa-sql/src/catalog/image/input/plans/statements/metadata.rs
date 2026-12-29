@@ -19,6 +19,7 @@ macro_rules! empty {
     )+ };
 }
 empty! {
+    crate::ast::TableQualifier => crate::ast::TableQualifier::default(),
     String => String::new(), bool => false, usize => 0, i32 => 0,
     Quantifier => Quantifier::Any,
     CTEMaterialization => CTEMaterialization::Default, SetOpKind => SetOpKind::Union,
@@ -65,6 +66,10 @@ macro_rules! leaf {
     };
 }
 leaf!(String, |input, memory, read| read!(input.plan_text(memory)));
+leaf!(crate::ast::TableQualifier, |input, memory, read| read!(
+    input.plan_text(memory)
+)
+.map(Into::into));
 leaf!(bool, |input, _memory, read| read!(input.flag()));
 leaf!(Quantifier, |input, _memory, read| read!(
     input.plan_quantifier()

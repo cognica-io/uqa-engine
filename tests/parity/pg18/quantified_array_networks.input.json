@@ -1,0 +1,68 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "lhs",
+      "sql": "SELECT '10.0.0.1'::inet << '10.0.0.0/8'::inet, '10.0.0.1'::inet && '10.0.0.0/8'::inet"
+    },
+    {
+      "id": "equal",
+      "sql": "SELECT '10.1.1.1/16'::inet <<= '10.1.5.4/16'::inet, '10.1.1.1/16'::inet >>= '10.1.3.3/16'::inet"
+    },
+    {
+      "id": "subq",
+      "sql": "SELECT '10.1.1.1'::inet << ANY(SELECT '10.0.0.0/8'::inet), '::1'::inet >>= ALL(SELECT '::1'::inet)"
+    },
+    {
+      "id": "procs",
+      "sql": "SELECT network_sub('10.0.0.1','10.0.0.0/8'), network_subeq('::1','::/0'), network_sup('::/0','::1'),network_supeq('::/0','::/0'), network_overlap('::/0','0.0.0.0/0')"
+    },
+    {
+      "id": "mixed",
+      "sql": "SELECT '::1'::inet << ANY(ARRAY['0.0.0.0/0'::inet]), '::1'::inet << ANY(ARRAY['::/0'::inet]),'10.0.0.1'::inet >> ALL(ARRAY['10.0.0.1'::inet])"
+    },
+    {
+      "id": "int",
+      "sql": "SELECT 10 << 2, 3 >> 1, int4range(1,4) << int4range(5,7), ARRAY[1,2] && ARRAY[2,3]"
+    },
+    {
+      "id": "comparison",
+      "sql": "SELECT '10.1.0.1/16'::inet << '10.1.1.1/16', '10.1.0.1/16'::inet <<= '10.1.1.1/16', '10.1.0.1/16'::inet >> '10.1.1.1/16','10.1.0.1/16'::inet >>= '10.1.1.1/16'"
+    },
+    {
+      "id": "unknown",
+      "sql": "SELECT '10.1.0.1/16'::inet && '10.1.1.1/16', '10.1.0.1/16' && '10.2.1.1/16'::inet"
+    },
+    {
+      "id": "invalid",
+      "sql": "SELECT '10.1.0.1/16'::inet && 1"
+    },
+    {
+      "id": "null",
+      "sql": "SELECT '10.1.0.1/16'::inet << NULL, NULL::inet && ALL(ARRAY['::/0'::inet]), '::'::inet <<= ANY(ARRAY[]::inet[])"
+    },
+    {
+      "id": "source",
+      "sql": "CREATE TABLE hosts (id int, a inet, b inet)"
+    },
+    {
+      "id": "data",
+      "sql": "INSERT INTO hosts VALUES (1,'127.0.0.1','127.0.0.0/8'),(2,'::1','::/0'),(3,'::1','0.0.0.0/0'),(4,'::',NULL),(5,'::2/127','::3/127')"
+    },
+    {
+      "id": "create",
+      "sql": "CREATE VIEW addresses AS SELECT id,a << b AS child, a <<= ANY(ARRAY[b]) AS within_net, a >> b AS parent, a >>= ALL(ARRAY[b]) AS includes, a && b AS intersects FROM hosts"
+    },
+    {
+      "id": "read",
+      "sql": "SELECT * FROM addresses ORDER BY id"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM addresses ORDER BY id"
+    }
+  ]
+}

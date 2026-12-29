@@ -93,6 +93,9 @@ impl TableContents {
             foreign_keys: TableMetadataCell::from_generation(
                 admission.generation(self.constraints.foreign_keys)?,
             ),
+            storage_options: TableMetadataCell::from_generation(
+                admission.generation(self.constraints.storage_options)?,
+            ),
             key_constraints: TableMetadataCell::from_generation(
                 admission.generation(self.constraints.key_constraints)?,
             ),

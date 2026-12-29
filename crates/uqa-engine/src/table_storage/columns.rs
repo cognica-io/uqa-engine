@@ -212,6 +212,22 @@ impl Engine {
         })
     }
 
+    pub(crate) fn update_column_statistics_binding(
+        &self,
+        table: &super::TableState,
+        name: &str,
+        renamed_to: Option<&str>,
+    ) -> StorageBackendResult<()> {
+        let retained = self
+            .query_retention_control()
+            .map_err(|error| StorageBackendError::backend("column statistics resources", error))?;
+        let mut current = table.column_stats.write();
+        *current = current
+            .with_column_binding(name, renamed_to, retained.production_control())
+            .map_err(|error| StorageBackendError::backend("column statistics binding", error))?;
+        Ok(())
+    }
+
     fn publish_renamed_column(
         &self,
         t: &super::TableState,
@@ -225,6 +241,7 @@ impl Engine {
         drop(columns);
         if from != to {
             let location = self.allocate_relation_tuple(RelationTupleKind::Attribute)?;
+            self.update_column_statistics_binding(t, from, Some(to))?;
             t.security.write().rename_attribute(from, to, location);
         }
         let mut hierarchy = t.hierarchy.read().clone();
@@ -506,7 +523,7 @@ impl Engine {
         if persist_catalog {
             if let Some(catalog) = self.storage.catalog.as_ref() {
                 catalog.rename_table_data(&from, &to)?;
-                Self::rename_table_stats_extensions(catalog.as_ref(), &from, &to)?;
+                Self::rename_table_statistics_metadata(catalog.as_ref(), &from, &to)?;
             }
         }
         let location = self.allocate_relation_tuple(RelationTupleKind::Relation)?;

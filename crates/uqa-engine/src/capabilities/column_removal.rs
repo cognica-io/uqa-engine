@@ -109,6 +109,8 @@ impl ColumnDropTable for ColumnDropBinding<'_> {
         let location = self
             .engine
             .allocate_relation_tuple(RelationTupleKind::Attribute)?;
+        self.engine
+            .update_column_statistics_binding(&self.state, column, None)?;
         self.state
             .security
             .write()

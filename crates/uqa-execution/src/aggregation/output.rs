@@ -399,6 +399,7 @@ fn references_external_row(
         | ScalarExpr::QualifiedColumn { .. }
         | ScalarExpr::Column(_)
         | ScalarExpr::ScalarSubquery(_)
+        | ScalarExpr::ArraySubquery(_)
         | ScalarExpr::Exists { .. }
         | ScalarExpr::InSubquery { .. }
         | ScalarExpr::QuantifiedSubquery { .. } => true,

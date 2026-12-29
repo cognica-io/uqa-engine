@@ -72,6 +72,7 @@ fn metadata<'a>(fields: &'a [String], analyzer: &'a [u8]) -> MemoryTableMetadata
     MemoryTableMetadata {
         properties: properties(),
         fts_fields: fields,
+        storage_options: &[],
         analyzer,
         row_type_array_name: Some(""),
     }

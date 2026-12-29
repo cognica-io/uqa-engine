@@ -6,12 +6,7 @@
 
 //! Locale-independent numeric and Boolean spellings accepted by relation options.
 
-pub(super) fn boolean(value: &str) -> bool {
-    value == value.trim()
-        && crate::expr::cast_value(&uqa_core::Value::Str(value.into()), "boolean").is_ok()
-}
-
-pub(super) fn integer(value: &str) -> Option<i32> {
+pub(crate) fn integer(value: &str) -> Option<i32> {
     let text = value.trim_matches(|c: char| c.is_ascii_whitespace());
     let (negative, body) = sign(text);
     let (radix, digits) =
@@ -50,7 +45,7 @@ pub(super) fn integer(value: &str) -> Option<i32> {
     (rounded >= f64::from(i32::MIN) && rounded <= f64::from(i32::MAX)).then_some(rounded as i32)
 }
 
-pub(super) fn real(value: &str) -> Option<f64> {
+pub(crate) fn real(value: &str) -> Option<f64> {
     let text = value.trim_matches(|c: char| c.is_ascii_whitespace());
     let (negative, body) = sign(text);
     if let Some(hex) = body.strip_prefix("0x").or_else(|| body.strip_prefix("0X")) {

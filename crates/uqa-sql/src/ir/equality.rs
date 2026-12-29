@@ -251,6 +251,7 @@ impl ScalarExpr {
                 | Self::TypedLiteral { .. }
                 | Self::Param(_)
                 | Self::ScalarSubquery(_)
+                | Self::ArraySubquery(_)
                 | Self::Exists { .. },
                 _,
             ) => self == other,

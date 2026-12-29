@@ -21,7 +21,9 @@ pub fn table_alter_lock_mode(statement: &AlterTableStmt) -> TableLockMode {
             | AlterTableAction::AddForeignKeyConstraint { .. } => {
                 mode = TableLockMode::ShareRowExclusive;
             }
-            AlterTableAction::ValidateConstraint { .. }
+            AlterTableAction::AlterStorageOptions { .. }
+            | AlterTableAction::SetStatistics { .. }
+            | AlterTableAction::ValidateConstraint { .. }
             | AlterTableAction::AttachPartition { .. }
             | AlterTableAction::DetachPartition {
                 concurrently: true, ..

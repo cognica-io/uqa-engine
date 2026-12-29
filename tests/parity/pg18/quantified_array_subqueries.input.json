@@ -1,0 +1,64 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "joint0",
+      "sql": "SELECT 'alpha' LIKE ANY(ARRAY(SELECT p FROM (VALUES ('x'),('a%'),(NULL)) patterns(p)))"
+    },
+    {
+      "id": "joint1",
+      "sql": "SELECT 'abc' ~ ALL(ARRAY(SELECT v FROM (VALUES (NULL), ('^a')) t(v)))"
+    },
+    {
+      "id": "joint2",
+      "sql": "SELECT 10 = ANY(ARRAY(SELECT 1 WHERE false)),10 <> ALL(ARRAY(SELECT NULL::int WHERE false))"
+    },
+    {
+      "id": "joint3",
+      "sql": "SELECT p, p ILIKE SOME(ARRAY(SELECT v FROM (VALUES ('A%'),(NULL), ('b')) t(v) WHERE v IS NULL OR v<>p)) FROM (VALUES ('alpha'), ('beta'), (NULL)) t(p)"
+    },
+    {
+      "id": "joint4",
+      "sql": "CREATE TABLE patterns(id int,p text)"
+    },
+    {
+      "id": "joint5",
+      "sql": "INSERT INTO patterns VALUES(3,'A%'),(2,NULL),(1,'Z%')"
+    },
+    {
+      "id": "joint6",
+      "sql": "CREATE VIEW predicate_arrays AS SELECT ARRAY(SELECT p FROM patterns ORDER BY id) AS patterns,'apple' ILIKE ANY(ARRAY(SELECT p FROM patterns ORDER BY id)) AS hit"
+    },
+    {
+      "id": "joint7",
+      "sql": "SELECT * FROM predicate_arrays"
+    },
+    {
+      "id": "joint8",
+      "sql": "SELECT pg_get_viewdef('predicate_arrays'::regclass)"
+    },
+    {
+      "id": "joint9",
+      "sql": "UPDATE patterns SET p='!%' WHERE id=3"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM predicate_arrays"
+    },
+    {
+      "id": "joint11",
+      "sql": "DELETE FROM patterns"
+    },
+    {
+      "id": "joint12",
+      "sql": "SELECT * FROM predicate_arrays"
+    },
+    {
+      "id": "joint13",
+      "sql": "SELECT pg_get_viewdef('predicate_arrays'::regclass)"
+    }
+  ]
+}

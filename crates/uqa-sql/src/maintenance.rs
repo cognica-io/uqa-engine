@@ -442,10 +442,11 @@ pub fn analyze_vacuum(statement: &VacuumStmt) -> Result<VacuumOptions, SQLError>
 
 /// Virtual generated attributes are valid column selections and have no stored values to sample.
 pub fn analyze_stored_column(column: &crate::ast::ColumnDef) -> bool {
-    !column
-        .generated
-        .as_ref()
-        .is_some_and(|generated| generated.kind == crate::ast::GeneratedColumnKind::Virtual)
+    column.statistics_target != Some(0)
+        && !column
+            .generated
+            .as_ref()
+            .is_some_and(|generated| generated.kind == crate::ast::GeneratedColumnKind::Virtual)
 }
 
 pub fn select_analyze_columns<'a>(

@@ -7,6 +7,7 @@
 //! Final named results borrow stable decoded scan fields until their selected values are owned.
 
 use super::{ScoredDocumentSource, ScoredInputCursor};
+use crate::query::shared_rows;
 use crate::{query::output::MaterializedResultSink, ExecResult};
 
 impl ScoredDocumentSource {
@@ -18,8 +19,7 @@ impl ScoredDocumentSource {
             || self.recheck_pinned
             || self.requires_materialization()
             || !self.projection_properties.identity
-            || self.appended_doc_id_attribute.is_some()
-            || self.appended_score_attribute.is_some()
+            || !self.appended_metadata.is_empty()
             || self.schema.physical_width() != sink.physical_width()
             || self.projected_fields.len() != self.schema.physical_width()
         {
@@ -101,10 +101,8 @@ impl ScoredDocumentSource {
                 return Ok(true);
             }
             if largest_row != 0 {
-                self.shared_page_rows = self
-                    .scan_batch_bytes
-                    .div_ceil(largest_row)
-                    .clamp(1, crate::DEFAULT_BATCH_SIZE);
+                self.shared_page_rows =
+                    shared_rows::page_capacity(self.scan_batch_bytes, largest_row);
             }
         }
     }

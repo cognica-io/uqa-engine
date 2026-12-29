@@ -58,6 +58,16 @@ impl ProjectedAggregatePlans {
         Self { plans, all_direct }
     }
 
+    pub(super) fn counts_rows(&self) -> bool {
+        !self.plans.is_empty()
+            && self.plans.iter().all(|plan| {
+                matches!(
+                    plan,
+                    ProjectedAggregatePlan::Direct(ProjectedAggregateInput::CountOne)
+                )
+            })
+    }
+
     pub(super) fn all_direct(&self) -> bool {
         self.all_direct
     }

@@ -6,9 +6,10 @@
 
 //! Inspect named inputs without constructing executable CTE declarations.
 
+use super::{inputs, Inputs, Step};
 use crate::query::scope::CTEScope;
 use uqa_core::{
-    memory::{ProductionControl, ProductionVec},
+    memory::{ProductionControl, ProductionMap, ProductionVec},
     RelationIdentity, RelationName,
 };
 use uqa_sql::{
@@ -26,111 +27,89 @@ pub(super) fn needed<S: Clone>(
     scope.relation_lookup_mode().ok_or_else(|| {
         SQLError::Internal("query execution scope has no statement name-resolution snapshot".into())
     })?;
-    let needed = inspect_query(query, scope, None, control)?;
+    let needed = inspect_query(query, scope, ProductionVec::new(control), control)?;
     control.check()?;
     Ok(needed)
 }
 
-struct Names<'a> {
-    local: &'a [RelationName<'a>],
-    parent: Option<&'a Names<'a>>,
+type Names<'q, 'c> = ProductionVec<'c, RelationName<'q>>;
+
+fn fork<'q, 'c>(
+    names: &Names<'q, 'c>,
+    control: ProductionControl<'c>,
+) -> Result<Names<'q, 'c>, SQLError> {
+    let mut child = ProductionVec::new(control);
+    child.extend_from_slice(names)?;
+    Ok(child)
 }
 
-impl Names<'_> {
-    fn contains(&self, name: RelationName<'_>) -> bool {
-        let mut scope = Some(self);
-        while let Some(current) = scope {
-            if current.local.binary_search(&name).is_ok() {
-                return true;
-            }
-            scope = current.parent;
-        }
-        false
-    }
-}
-
-fn inspect_query<S: Clone>(
-    query: &QueryPlan,
+fn inspect_query<'q, 'c, S: Clone>(
+    query: &'q QueryPlan,
     scope: &CTEScope<S>,
-    parent: Option<&Names<'_>>,
-    control: ProductionControl<'_>,
+    names: Names<'q, 'c>,
+    control: ProductionControl<'c>,
 ) -> Result<bool, SQLError> {
-    control.check()?;
-    let mut names = ProductionVec::new(control);
-    names.reserve(query.ctes.len())?;
-    for cte in &query.ctes {
-        names.push_copy(RelationName::decoded(&cte.name))?;
-    }
-    names.as_mut_slice().sort_unstable();
-    let local = Names {
-        local: &names,
-        parent,
-    };
-    for cte in &query.ctes {
-        if let Some(query) = cte.body.query() {
-            if inspect_query(query, scope, Some(&local), control)? {
-                return Ok(true);
-            }
-        }
-    }
-    match &query.root {
-        RelationalPlan::QueryBlock(block) => {
-            if let Some(source) = &block.from {
-                if inspect_source(source, query.relations_bound, scope, &local, control)? {
-                    return Ok(true);
+    inputs::walk(
+        query,
+        names,
+        control,
+        |query, mut names| {
+            if !query.ctes.is_empty() {
+                names.reserve(query.ctes.len())?;
+                for cte in &query.ctes {
+                    names.push_copy(RelationName::decoded(&cte.name))?;
+                }
+                names.as_mut_slice().sort_unstable();
+                for cte in &query.ctes {
+                    if let Some(body) = cte.body.query() {
+                        if inspect_query(body, scope, fork(&names, control)?, control)? {
+                            return Ok(Step::Stop);
+                        }
+                    }
                 }
             }
-            let privilege_only = block.privilege_only_subquery_slots(control)?;
-            inspect_children(
-                block
-                    .subqueries
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(slot, plan)| privilege_only.get(&slot).is_none().then_some(plan)),
-                scope,
-                &local,
-                control,
-            )
-        }
-        RelationalPlan::SetOp {
-            left,
-            right,
-            subqueries,
-            ..
-        } => {
-            if inspect_query(left, scope, Some(&local), control)?
-                || inspect_query(right, scope, Some(&local), control)?
-            {
-                return Ok(true);
-            }
-            inspect_children(subqueries, scope, &local, control)
-        }
-        RelationalPlan::Values { subqueries, .. } => {
-            inspect_children(subqueries, scope, &local, control)
-        }
-    }
+            let (branches, slots, privilege_only) = match &query.root {
+                RelationalPlan::QueryBlock(block) => {
+                    if let Some(source) = &block.from {
+                        if inspect_source(source, query.relations_bound, scope, &names, control)? {
+                            return Ok(Step::Stop);
+                        }
+                    }
+                    (
+                        None,
+                        &block.subqueries,
+                        block.privilege_only_subquery_slots(control)?,
+                    )
+                }
+                RelationalPlan::SetOp {
+                    left,
+                    right,
+                    subqueries,
+                    ..
+                } => (
+                    Some([left.as_ref(), right.as_ref()]),
+                    subqueries,
+                    ProductionMap::new(control),
+                ),
+                RelationalPlan::Values { subqueries, .. } => {
+                    (None, subqueries, ProductionMap::new(control))
+                }
+            };
+            Ok(Step::Descend(
+                Inputs::new(branches, slots.iter(), privilege_only),
+                names,
+            ))
+        },
+        |names| fork(names, control),
+    )
 }
 
-fn inspect_children<'p, S: Clone>(
-    queries: impl IntoIterator<Item = &'p QueryPlan>,
-    scope: &CTEScope<S>,
-    names: &Names<'_>,
-    control: ProductionControl<'_>,
-) -> Result<bool, SQLError> {
-    for query in queries {
-        if inspect_query(query, scope, Some(names), control)? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-fn inspect_source<S: Clone>(
-    source: &SourcePlan,
+fn inspect_source<'q, 'c, S: Clone>(
+    source: &'q SourcePlan,
     bound: bool,
     scope: &CTEScope<S>,
-    names: &Names<'_>,
-    control: ProductionControl<'_>,
+    names: &Names<'q, 'c>,
+    control: ProductionControl<'c>,
 ) -> Result<bool, SQLError> {
     control.check()?;
     Ok(match source {
@@ -141,7 +120,7 @@ fn inspect_source<S: Clone>(
         } => {
             if RelationIdentity::borrowed_reference(name)
                 .filter(|reference| reference.schema.is_none())
-                .is_some_and(|reference| names.contains(reference.name))
+                .is_some_and(|reference| names.binary_search(&reference.name).is_ok())
             {
                 true
             } else if scope.is_visible_cte(name) {
@@ -163,7 +142,9 @@ fn inspect_source<S: Clone>(
             inspect_source(left, bound, scope, names, control)?
                 || inspect_source(right, bound, scope, names, control)?
         }
-        SourcePlan::Subquery { body, .. } => inspect_query(body, scope, Some(names), control)?,
+        SourcePlan::Subquery { body, .. } => {
+            inspect_query(body, scope, fork(names, control)?, control)?
+        }
         _ => false,
     })
 }

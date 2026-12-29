@@ -13,6 +13,8 @@ use super::units::ParameterUnit;
 pub enum ParameterContext {
     /// Fixed for the server: `SET` reports `parameter "..." cannot be changed`.
     Internal,
+    /// Reloadable by the server, outside individual sessions.
+    Reload,
     /// Fixed when the database server starts.
     Postmaster,
     /// Changed only by superusers and roles granted `SET` on the parameter.
@@ -26,6 +28,7 @@ impl ParameterContext {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Internal => "internal",
+            Self::Reload => "sighup",
             Self::Postmaster => "postmaster",
             Self::Superuser => "superuser",
             Self::User => "user",
@@ -66,6 +69,11 @@ pub enum ParameterKind {
     Bool {
         boot: bool,
     },
+    Real {
+        boot: f64,
+        min: f64,
+        max: f64,
+    },
     Integer {
         boot: i32,
         min: i32,
@@ -86,6 +94,7 @@ impl ParameterKind {
     pub const fn type_name(&self) -> &'static str {
         match self {
             Self::Bool { .. } => "bool",
+            Self::Real { .. } => "real",
             Self::Integer { .. } => "integer",
             Self::Enum { .. } => "enum",
             Self::String { .. } => "string",
@@ -205,6 +214,7 @@ impl ParameterDefinition {
     ) -> Result<uqa_core::memory::Produced<String>, crate::SQLError> {
         Ok(match self.kind {
             ParameterKind::Bool { boot } => control.copy_text(if boot { "on" } else { "off" })?,
+            ParameterKind::Real { boot, .. } => control.format(format_args!("{boot}"))?,
             ParameterKind::Integer { boot, .. } => control.format(format_args!("{boot}"))?,
             ParameterKind::Enum { boot, options } => {
                 control.copy_text(super::value::enum_display(options, boot))?

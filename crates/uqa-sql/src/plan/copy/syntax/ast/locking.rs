@@ -33,7 +33,8 @@ syntax_enum!(crate::ast::LockWait {
 syntax_struct!(crate::ast::LockingClause {
     strength,
     wait,
-    relations
+    relations,
+    problem = None
 });
 
 syntax_enum!(observe crate::ast::TableLockMode {

@@ -21,6 +21,7 @@ use uqa_sql::{
 mod tests;
 
 pub struct CheckValidationContext<'a> {
+    pub generated: &'a dyn crate::query::generated::GeneratedColumnCatalog,
     pub columns: &'a dyn AssignmentColumnCatalog,
     pub reads: &'a dyn MutationRead,
     pub expressions: &'a dyn PartitionExpressions,
@@ -198,6 +199,7 @@ pub fn validate_check_rows(
             continue;
         };
         crate::query::generated::materialize_virtual_generated_columns(
+            context.generated,
             &definitions,
             &mut document,
         )?;

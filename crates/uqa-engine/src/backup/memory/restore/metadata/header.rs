@@ -19,6 +19,7 @@ use uqa_storage::{
 pub(in crate::backup::memory::restore) struct Header {
     pub properties: MemoryTableProperties,
     pub fts_fields: TableMetadata<Vec<String>>,
+    pub storage_options: TableMetadata<uqa_sql::schema::relation_options::TableOptions>,
     pub analyzer: AnalyzerDefinition,
     pub array_name: TableMetadata<Option<String>>,
 }
@@ -50,10 +51,16 @@ pub(in crate::backup::memory::restore) fn input(
                                 StorageBackendError::backend("memory table analyzer", error)
                             })?;
                     let fts_fields = metadata(header.fts_fields, &admission)?;
+                    let (options, allowance) = header.storage_options.into_parts();
+                    let resolved =
+                        uqa_sql::schema::relation_options::TableOptions::try_from(options)
+                            .map_err(sql_error)?;
+                    let storage_options = metadata(Budgeted::new(resolved, allowance), &admission)?;
                     let array_name = metadata(header.row_type_array_name, &admission)?;
                     Ok(Header {
                         properties: header.properties,
                         fts_fields,
+                        storage_options,
                         analyzer,
                         array_name,
                     })

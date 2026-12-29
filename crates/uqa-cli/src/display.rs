@@ -177,7 +177,8 @@ mod tests {
     fn schema_type_names_preserve_cli_spellings_and_sql_type_identity() {
         for (ty, name) in [
             (ColumnType::RefCursor, "refcursor"),
-            (ColumnType::TsVector, "tsvector"),
+            (ColumnType::TSVector, "tsvector"),
+            (ColumnType::TSQuery, "tsquery"),
             (ColumnType::Bpchar, "character"),
             (ColumnType::Time, "time"),
             (ColumnType::Timestamp, "timestamp"),

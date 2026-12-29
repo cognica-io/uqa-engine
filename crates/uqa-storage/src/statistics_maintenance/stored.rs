@@ -18,7 +18,7 @@ use uqa_core::{
     memory::{Budgeted, ProductionControl},
 };
 
-const FIELDS: [&str; 10] = [
+const FIELDS: [&str; 11] = [
     "object_id",
     "generation",
     "changes",
@@ -29,6 +29,7 @@ const FIELDS: [&str; 10] = [
     "analysis_generation",
     "relation_rows",
     "relation_pages",
+    "covered_changes",
 ];
 
 impl StatisticsMaintenance {
@@ -133,6 +134,7 @@ async fn read(
                     .transpose()
                     .map_err(|_| JSONReadError::InvalidJson)?;
             }
+            10 => state.covered_changes = number(value)?,
             _ => unreachable!(),
         }
     }

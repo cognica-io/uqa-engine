@@ -205,6 +205,8 @@ pub(super) fn merge_bound_table_hierarchy(
             .ok_or_else(|| SQLError::UnknownTable(parent.clone()))?;
         for column in &mut columns {
             column.attribute_number = None;
+            // A new child starts from the parent type OID without its declaration bounds.
+            column.array_dimensions = 0;
             column.not_null_identity = None;
             // The child stores its own copy of an inherited default.
             column.default_catalog_oid = None;

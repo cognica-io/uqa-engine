@@ -313,16 +313,14 @@ fn builtin_overload_is_stable(
     binding: Option<&FunctionBinding>,
     argument_count: usize,
 ) -> bool {
-    (name == "ts_token_type"
-        && binding.is_none_or(|binding| binding.argument_types.as_slice() != ["oid"]))
-        || (matches!(name, "date_part" | "extract" | "date_trunc")
-            && argument_count == 2
-            && binding.is_none_or(|binding| {
-                binding
-                    .argument_types
-                    .iter()
-                    .any(|ty| matches!(ty.as_str(), "timestamptz" | "timestamp with time zone"))
-            }))
+    matches!(name, "date_part" | "extract" | "date_trunc")
+        && argument_count == 2
+        && binding.is_none_or(|binding| {
+            binding
+                .argument_types
+                .iter()
+                .any(|ty| matches!(ty.as_str(), "timestamptz" | "timestamp with time zone"))
+        })
 }
 
 // These built-ins mutate catalog/session state or derive a fresh value on every evaluation.

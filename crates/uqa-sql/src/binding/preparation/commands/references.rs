@@ -122,6 +122,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                         return Ok(Decision::Prune);
                     }
                     if let ScalarExpr::ScalarSubquery(id)
+                    | ScalarExpr::ArraySubquery(id)
                     | ScalarExpr::Exists { subquery: id, .. }
                     | ScalarExpr::InSubquery { subquery: id, .. }
                     | ScalarExpr::QuantifiedSubquery { subquery: id, .. } = node

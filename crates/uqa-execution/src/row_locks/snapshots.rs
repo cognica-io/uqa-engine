@@ -8,9 +8,7 @@
 
 use super::activity_publication::BackendActivityPublisher;
 use super::transaction_locks::older_xid;
-use super::{
-    Arc, LockTable, Ordering, RowChangeBaseline, RowLockManager, SQLError, VirtualTransaction,
-};
+use super::{Arc, LockTable, RowChangeBaseline, RowLockManager, SQLError, VirtualTransaction};
 
 #[derive(Clone, Debug)]
 pub struct TransactionSnapshot {
@@ -306,7 +304,7 @@ impl RowLockManager {
                 .backends
                 .values()
                 .filter_map(super::transaction_locks::BackendLocks::top_level_xid)
-                .fold(self.next_transaction_xid.load(Ordering::Relaxed), older_xid)
+                .fold(self.local_transaction_ids.cursor(), older_xid)
         };
         Ok(self.with_prepared_xids(|pending| pending.fold(oldest, older_xid)))
     }

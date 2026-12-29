@@ -153,7 +153,11 @@ pub fn build_hierarchy_retrieval_operator<'a, S: Clone>(
                 columns.clone(),
                 None,
                 None,
-                ScoredSourceAttributes::shared_score(score_column, metadata),
+                ScoredSourceAttributes::for_scan(
+                    Some(score_column),
+                    metadata,
+                    context.tables.generated_catalog(),
+                ),
             )
             .with_serializable_read(context.tables.serializable_read(&retrieval.table_name)?)
             .with_table_oid(crate::catalog::projection::snapshot_table_relation_oid(

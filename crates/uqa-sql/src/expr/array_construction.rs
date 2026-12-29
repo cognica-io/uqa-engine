@@ -19,18 +19,34 @@ pub fn construct_array_with_control(
     control: &ProductionControl<'_>,
     mut evaluate: impl FnMut(usize) -> Result<Produced<Value>, SQLError>,
 ) -> Result<Produced<Value>, SQLError> {
-    let element_type = input_type.map(|ty| ty.array_element_type().unwrap_or(ty));
     let mut values = ProductionVec::new(*control);
     values.reserve(count)?;
     for index in 0..count {
         values.push_produced(evaluate(index)?)?;
     }
-    let values = values.finish()?;
-    let array = if count == 0 || input_type.is_none_or(|ty| matches!(ty, ColumnType::Array(_))) {
+    finish_array_with_control(values.finish()?, input_type, None, control)
+}
+
+/// Finish the admitted elements of a list or subquery constructor. Subqueries
+/// keep each inner lower bound when the output adds its leading dimension.
+pub fn finish_array_with_control(
+    values: Produced<Vec<Value>>,
+    input_type: Option<&ColumnType>,
+    inner_bounds: Option<&[i32]>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>, SQLError> {
+    let element_type = input_type.map(|ty| ty.array_element_type().unwrap_or(ty));
+    let array = if values.is_empty()
+        || (inner_bounds.is_none()
+            && input_type.is_none_or(|ty| matches!(ty, ColumnType::Array(_))))
+    {
         ArrayValue::try_new_with_control(values, control)?
     } else {
         let mut bounds = ProductionVec::new(*control);
         bounds.push_copy(1)?;
+        if let Some(inner) = inner_bounds {
+            bounds.extend_from_slice(inner)?;
+        }
         ArrayValue::with_lower_bounds_with_control(values, bounds.finish()?, control)?
     }
     .ok_or_else(|| {

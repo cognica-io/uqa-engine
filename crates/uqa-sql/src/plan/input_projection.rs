@@ -120,6 +120,7 @@ pub(crate) fn append_expression(
     let offset = arena.len();
     super::rewrite_scalar_expression(&mut input.scalar, &mut |node| match node {
         ScalarExpr::ScalarSubquery(id)
+        | ScalarExpr::ArraySubquery(id)
         | ScalarExpr::Exists { subquery: id, .. }
         | ScalarExpr::InSubquery { subquery: id, .. }
         | ScalarExpr::QuantifiedSubquery { subquery: id, .. } => *id += offset,

@@ -160,6 +160,7 @@ impl TableSchemaState for SchemaTableBinding<'_> {
             .write()
             .publish(constraints.checks)?;
         *self.state.foreign_keys.write() = constraints.foreign_keys;
+        *self.state.storage_options.write() = constraints.storage_options;
         *self.state.key_constraints.write() = constraints.key_constraints;
         self.state
             .hierarchy
@@ -170,6 +171,13 @@ impl TableSchemaState for SchemaTableBinding<'_> {
 
     fn key_constraints(&self) -> Vec<uqa_sql::ast::TableKeyConstraint> {
         self.state.key_constraints.read().clone()
+    }
+    fn publish_storage_options(
+        &self,
+        options: uqa_sql::schema::relation_options::TableOptions,
+    ) -> StorageBackendResult<()> {
+        *self.state.storage_options.write() = options;
+        Ok(())
     }
     fn publish_row_security(
         &self,
@@ -266,6 +274,7 @@ impl TableSchemaState for SchemaTableBinding<'_> {
             .write()
             .publish(constraints.checks)?;
         *self.state.foreign_keys.write() = constraints.foreign_keys;
+        *self.state.storage_options.write() = constraints.storage_options;
         *self.state.key_constraints.write() = constraints.key_constraints;
         Ok(())
     }

@@ -115,7 +115,7 @@ pub(super) fn expression(value: &Expr, position: usize) -> Child<'_> {
             [Some(Node::Expression(expr)), Some(Node::Select(body))],
             position,
         ),
-        Expr::ScalarSubquery(body) | Expr::Exists { body, .. } => {
+        Expr::ScalarSubquery(body) | Expr::ArraySubquery(body) | Expr::Exists { body, .. } => {
             fixed([Some(Node::Select(body))], position)
         }
         Expr::Default

@@ -10,24 +10,35 @@ use super::{corrupt, inline, word, Produced, ProductionControl, ProductionVec, S
 use crate::catalog::type_metadata::builtin_scalar_type;
 use uqa_core::ArrayValue;
 
-/// Dimensions and lower bounds read from an admitted physical array header.
+/// The same bounded shape describes physical headers and materialized arrays.
+#[derive(Default, PartialEq, Eq)]
 pub struct ArrayShape {
-    dimensions: [usize; 6],
-    bounds: [i32; 6],
+    dimensions: [usize; ArrayValue::MAX_DIMENSIONS],
+    bounds: [i32; ArrayValue::MAX_DIMENSIONS],
     count: usize,
 }
 
 impl ArrayShape {
-    pub(super) fn read(bytes: &[u8]) -> Result<Self, SQLError> {
-        let count = integer(bytes, 0)?;
-        if !(0..=6).contains(&count) {
-            return Err(corrupt("invalid array dimensions"));
-        }
-        let count = count as usize;
+    pub fn from_array(value: &ArrayValue) -> Result<Self, SQLError> {
+        let count = value.dimensions().len();
+        crate::ast::validate_array_dimensions(count)?;
         let mut shape = Self {
-            dimensions: [0; 6],
-            bounds: [0; 6],
             count,
+            ..Self::default()
+        };
+        shape.dimensions[..count].copy_from_slice(value.dimensions());
+        shape.bounds[..count].copy_from_slice(value.lower_bounds());
+        Ok(shape)
+    }
+
+    pub(super) fn read(bytes: &[u8]) -> Result<Self, SQLError> {
+        let count = usize::try_from(integer(bytes, 0)?)
+            .ok()
+            .filter(|count| *count <= ArrayValue::MAX_DIMENSIONS)
+            .ok_or_else(|| corrupt("invalid array dimensions"))?;
+        let mut shape = Self {
+            count,
+            ..Self::default()
         };
         for index in 0..count {
             shape.dimensions[index] = usize::try_from(integer(bytes, 12 + index * 4)?)

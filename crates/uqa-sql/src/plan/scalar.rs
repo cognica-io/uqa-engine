@@ -279,6 +279,9 @@ impl Lowering<'_> {
             Node::ScalarSubquery(query) => {
                 ScalarExpr::ScalarSubquery(self.query(query, aggregates, subqueries)?)
             }
+            Node::ArraySubquery(query) => {
+                ScalarExpr::ArraySubquery(self.query(query, aggregates, subqueries)?)
+            }
             Node::Exists { body, negated } => ScalarExpr::Exists {
                 subquery: self.query(body, aggregates, subqueries)?,
                 negated,

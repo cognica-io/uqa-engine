@@ -7,9 +7,9 @@
 //! Dynamic SQL, `RAISE`, and statement-result bookkeeping.
 
 use super::{
-    cast_value_from, coercion_type_name, compile, condition_sqlstate, looks_like_sqlstate,
-    result_row_count, result_row_values, strict_into_check, Flow, Interpreter, IntoTarget,
-    PLpgSQLExpression, RaiseLevel, SQLError, SQLParam, SQLResult, Statement, Value,
+    cast_value_from, coercion_type_name, condition_sqlstate, looks_like_sqlstate, result_row_count,
+    result_row_values, strict_into_check, Flow, Interpreter, IntoTarget, PLpgSQLExpression,
+    RaiseLevel, SQLError, SQLParam, SQLResult, Statement, Value,
 };
 
 impl Interpreter<'_> {
@@ -171,7 +171,7 @@ impl Interpreter<'_> {
         let (text, bound_params) = self.eval_dynamic_sql(query, params)?;
         let (statements, parser) =
             uqa_sql::parser::with_settings(self.services.statements.parser_settings(), || {
-                compile(&text)
+                uqa_sql::plpgsql::compile_embedded_statements(&text)
             });
         let has_transaction = statements.as_ref().is_ok_and(|statements| {
             statements

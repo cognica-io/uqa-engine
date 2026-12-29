@@ -10,6 +10,45 @@ use uqa_core::Value;
 #[path = "catalog/plpgsql.rs"]
 mod plpgsql;
 
+#[test]
+fn pg18_cursor_reads_current_search_mappings_for_virtual_and_direct_values() {
+    let engine = Engine::new();
+    engine
+        .sql(
+            "CREATE TEXT SEARCH CONFIGURATION curs_words (COPY = simple);
+         CREATE TABLE tscurs (
+             id int, txt text, cfg regconfig,
+             v tsvector GENERATED ALWAYS AS (to_tsvector(cfg, txt)) VIRTUAL
+         );
+         INSERT INTO tscurs VALUES (1, 'Alpha 3', 'curs_words'),
+             (2, 'Beta 4', 'curs_words'), (3, 'Delta 5', 'curs_words');
+         BEGIN;
+         DECLARE saved CURSOR FOR SELECT id, v, to_tsvector(cfg, txt) AS plain FROM tscurs",
+            &[],
+        )
+        .unwrap();
+    let check = |id, value: &str| {
+        let result = engine.sql("FETCH NEXT FROM saved", &[]).unwrap();
+        assert_eq!(result.rows.len(), 1);
+        let row = &result.rows[0];
+        assert_eq!(row["id"], Value::Int(id));
+        assert_eq!(row["v"], Value::Str(value.into()));
+        assert_eq!(row["plain"], row["v"]);
+    };
+    check(1, "'3':2 'alpha':1");
+    engine
+        .sql(
+            "SAVEPOINT changed;
+         ALTER TEXT SEARCH CONFIGURATION curs_words DROP MAPPING FOR asciiword",
+            &[],
+        )
+        .unwrap();
+    check(2, "'4':1");
+    engine.sql("ROLLBACK TO changed", &[]).unwrap();
+    check(3, "'5':2 'delta':1");
+    engine.sql("COMMIT", &[]).unwrap();
+}
+
 fn names(engine: &Engine) -> Vec<String> {
     let result = engine
         .sql("SELECT name FROM pg_cursors ORDER BY name", &[])

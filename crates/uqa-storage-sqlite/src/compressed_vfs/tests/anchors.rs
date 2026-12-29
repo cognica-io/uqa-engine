@@ -24,9 +24,9 @@ fn live_anchor_rejects_rollback_and_forks_when_opening_another_physical_file() {
     writer.flush().unwrap();
     let current = fs::read(&path).unwrap();
     let flags = ffi::SQLITE_OPEN_MAIN_DB | ffi::SQLITE_OPEN_READWRITE;
-    assert!(VfsFile::open(path.clone(), options.clone(), flags, false, OpenScope::Pool).is_ok());
+    assert!(VFSFile::open(path.clone(), options.clone(), flags, false, OpenScope::Pool).is_ok());
     // A new registration cannot adopt a commit that raced its original exact anchor.
-    assert!(VfsFile::open(
+    assert!(VFSFile::open(
         path.clone(),
         options.clone(),
         flags,
@@ -35,7 +35,7 @@ fn live_anchor_rejects_rollback_and_forks_when_opening_another_physical_file() {
     )
     .is_err());
     fs::write(&path, original).unwrap();
-    assert!(VfsFile::open(path.clone(), options.clone(), flags, false, OpenScope::Pool).is_err());
+    assert!(VFSFile::open(path.clone(), options.clone(), flags, false, OpenScope::Pool).is_err());
 
     let mut fork = ContainerFile::open(fork_path.clone(), options.clone()).unwrap();
     fork.write_at(0, b"forked state").unwrap();
@@ -43,9 +43,9 @@ fn live_anchor_rejects_rollback_and_forks_when_opening_another_physical_file() {
     assert_eq!(fork.generation, writer.generation);
     assert_ne!(fork.state_tag, writer.state_tag);
     fs::copy(&fork_path, &path).unwrap();
-    assert!(VfsFile::open(path.clone(), options.clone(), flags, false, OpenScope::Pool).is_err());
+    assert!(VFSFile::open(path.clone(), options.clone(), flags, false, OpenScope::Pool).is_err());
     fs::write(&path, current).unwrap();
-    assert!(VfsFile::open(path, options, flags, false, OpenScope::Pool).is_ok());
+    assert!(VFSFile::open(path, options, flags, false, OpenScope::Pool).is_ok());
 }
 
 #[test]

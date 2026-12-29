@@ -49,6 +49,7 @@ pub(super) struct MetadataInput {
 pub(super) struct Metadata {
     pub properties: uqa_storage::backup::MemoryTableProperties,
     pub fts_fields: TableMetadata<Vec<String>>,
+    pub storage_options: TableMetadata<uqa_sql::schema::relation_options::TableOptions>,
     pub analyzer: uqa_analysis::AnalyzerDefinition,
     pub array_name: TableMetadata<Option<String>>,
     pub security: TableMetadata<BoundTableSecurity>,
@@ -177,6 +178,7 @@ impl MetadataInput {
             let value = Metadata {
                 properties: properties.properties,
                 fts_fields: properties.fts_fields,
+                storage_options: properties.storage_options,
                 array_name: properties.array_name,
                 analyzer: properties.analyzer,
                 security,

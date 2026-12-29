@@ -25,17 +25,99 @@ use crate::{Engine, TableState};
 
 pub(crate) use uqa_storage::statistics_maintenance::StatisticsMaintenance as MaintenanceState;
 
+impl TableState {
+    pub(crate) fn analyze_policy(&self) -> uqa_storage::statistics_maintenance::AnalyzePolicy {
+        let options = self.storage_options.read();
+        uqa_storage::statistics_maintenance::AnalyzePolicy {
+            enabled: options.enabled(),
+            threshold: options.threshold(),
+            scale_factor: options.scale_factor(),
+        }
+    }
+}
+
+/// The table identity and policy at the end of a write transaction. Only the
+/// change travels with a prepared writer. Its base belongs to the transaction
+/// that will publish the rows, possibly after other writers have committed.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct StatisticsDelta {
+    name: String,
+    object_id: [u8; 16],
+    modified_rows: u64,
+    previous_rows: Option<u64>,
+    policy: uqa_storage::statistics_maintenance::AnalyzePolicy,
+}
+
+impl StatisticsDelta {
+    fn new(name: String, table: &TableState, modified_rows: u64) -> Self {
+        Self {
+            name,
+            object_id: table.object_id(),
+            modified_rows,
+            previous_rows: table
+                .column_stats
+                .read()
+                .values()
+                .next()
+                .map(|stats| stats.row_count),
+            policy: table.analyze_policy(),
+        }
+    }
+
+    pub(crate) fn capture(engine: &Engine, changes: &StatisticsChanges) -> Vec<Self> {
+        if changes.is_empty() {
+            return Vec::new();
+        }
+        engine
+            .storage
+            .tables
+            .read()
+            .iter()
+            .filter_map(|(relation, table)| {
+                let count = changes.get(&table.object_id())?.modified_rows?;
+                Some(Self::new(relation.qualified_name(), table, count))
+            })
+            .collect()
+    }
+
+    pub(crate) fn publish(
+        &self,
+        catalog: &dyn uqa_storage::CatalogFacade,
+        now: u64,
+    ) -> StorageBackendResult<bool> {
+        let mut state = MaintenanceState::load_for(catalog, &self.name, self.object_id)?;
+        let schedule =
+            self.modified_rows != 0 && !state.defers_with(self.policy, self.modified_rows);
+        state.record_changes(self.object_id, self.modified_rows, self.previous_rows, now)?;
+        state.save(catalog, &self.name)?;
+        Ok(schedule)
+    }
+}
+
 type SampledDataGenerations = Arc<[(String, Option<u64>)]>;
 
 #[derive(Clone, Default)]
 pub(crate) struct StatisticsChange {
-    object_id: [u8; 16],
-    count: u64,
+    /// A descriptor or heap rewrite invalidates the old sample with zero modified rows. No pending update leaves the published sample intact.
+    modified_rows: Option<u64>,
     reset: bool,
-    /// For changes a session keeps: a commit sequence at or after the last commit that made them, or `None` when its provider numbers no commits. An analysis that sampled at or after it has seen them.
-    through: Option<u64>,
-    /// Data generations a staged sample observed. The committing writer rechecks them after earlier publications, including writes whose counters stayed private.
+    /// Data generations observed before the sample entered its publication transaction.
     sampled_generations: Option<SampledDataGenerations>,
+}
+
+impl StatisticsChange {
+    fn record(&mut self, rows: u64) {
+        self.modified_rows = Some(self.modified_rows.unwrap_or_default().saturating_add(rows));
+    }
+
+    /// A generation change is evidence of an uncounted write only when there is no delta after the sample. The same transaction's writes change the data generation too.
+    fn sample_without_writes(&self) -> Option<&SampledDataGenerations> {
+        if self.modified_rows.is_none() {
+            self.sampled_generations.as_ref()
+        } else {
+            None
+        }
+    }
 }
 
 impl uqa_core::memory::ObserveAllocations for StatisticsChange {
@@ -47,33 +129,8 @@ impl uqa_core::memory::ObserveAllocations for StatisticsChange {
     }
 }
 
-pub(crate) type StatisticsChanges = BTreeMap<String, StatisticsChange>;
-
-/// What a commit did with the statistics changes of its transaction. The session takes it over once the commit has succeeded: a failed or undone commit leaves what the session kept as it was.
-#[derive(Clone, Default)]
-pub(crate) struct StatisticsSettlement {
-    /// Tables whose maintenance record the transaction wrote, with every change the session had kept of them.
-    recorded: Vec<String>,
-    /// Changes the session keeps to itself, including the ones it kept before.
-    kept: StatisticsChanges,
-}
-
-impl uqa_core::memory::ObserveAllocations for StatisticsSettlement {
-    fn observe_allocations<'a>(
-        &'a self,
-        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
-    ) -> Result<(), uqa_core::ValueRetentionError> {
-        observer.child(&self.recorded)?;
-        observer.child(&self.kept)
-    }
-}
-
-impl StatisticsSettlement {
-    /// Whether the transaction wrote a maintenance record, which the automatic statistics worker should see.
-    pub(crate) fn recorded(&self) -> bool {
-        !self.recorded.is_empty()
-    }
-}
+/// A relation may be renamed and its old name reused before a statement or savepoint commits.
+pub(crate) type StatisticsChanges = BTreeMap<[u8; 16], StatisticsChange>;
 
 /// Process-local health of the database's automatic statistics worker.
 /// A failed refresh retains its durable pending state and is retried.
@@ -191,9 +248,8 @@ impl Engine {
 
     pub(crate) fn record_statistics_change(
         &self,
-        name: &str,
         table: &TableState,
-        count: u64,
+        modified_rows: u64,
     ) -> StorageBackendResult<()> {
         if self.storage.catalog.is_none()
             || table.persistence == uqa_sql::ast::RelationPersistence::Temporary
@@ -206,157 +262,89 @@ impl Engine {
                 .map(|stats| stats.row_count);
             return table.statistics_maintenance.write().record_changes(
                 table.object_id(),
-                count,
+                modified_rows,
                 previous_rows,
                 now_ms(),
             );
         }
         let mut stack = self.session.transactions.lock();
         if let Some(frame) = stack.last_mut() {
-            let change = frame.statistics_changes.entry(name.to_owned()).or_default();
-            if change.object_id != table.object_id() {
-                *change = StatisticsChange {
-                    object_id: table.object_id(),
-                    count: 0,
-                    reset: false,
-                    through: None,
-                    sampled_generations: None,
-                };
-            }
-            change.count = change.count.saturating_add(count);
+            let change = frame
+                .statistics_changes
+                .entry(table.object_id())
+                .or_default();
+            change.record(modified_rows);
             return Ok(());
         }
         drop(stack);
         let changes = BTreeMap::from([(
-            name.to_owned(),
+            table.object_id(),
             StatisticsChange {
-                object_id: table.object_id(),
-                count,
-                reset: false,
-                through: None,
-                sampled_generations: None,
+                modified_rows: Some(modified_rows),
+                ..StatisticsChange::default()
             },
         )]);
-        let settlement = self.persist_statistics_changes(&changes)?;
-        self.settle_statistics_changes(settlement);
-        self.start_automatic_statistics();
+        if self.persist_statistics_changes(&changes)? {
+            self.start_automatic_statistics();
+        }
         Ok(())
     }
 
-    /// Write the maintenance records the changes of a committing transaction call for. A session keeps the changes that decide nothing ([`MaintenanceState::defers`]) to itself and records them with a later commit, where an analysis learns of every committed write from the table's data generation instead of from this record.
+    /// Each committing frame publishes one delta per table along with the rows.
+    /// Report a change in scheduling eligibility to the post-commit owner.
     pub(crate) fn persist_statistics_changes(
         &self,
         changes: &StatisticsChanges,
-    ) -> StorageBackendResult<StatisticsSettlement> {
-        let mut settlement = StatisticsSettlement::default();
+    ) -> StorageBackendResult<bool> {
+        if changes.is_empty() {
+            return Ok(false);
+        }
+        let mut schedule = false;
         let Some(catalog) = self.storage.catalog.as_deref() else {
-            return Ok(settlement);
+            return Ok(false);
         };
-        // A session keeps changes only where an analysis can do without the record: cache generations tell it of every committed write to what it sampled, and numbered commits tell the session which of its changes the analysis saw.
-        let keeps = self.epochs.storage_cache_revisions.lock().is_some()
-            && self
-                .storage
-                .backend
-                .as_ref()
-                .is_some_and(|backend| backend.transaction_model().is_versioned());
-        let kept = self.session.kept_statistics.lock().clone();
         let now = now_ms();
         let revisions = if changes
             .values()
-            .any(|change| change.sampled_generations.is_some())
+            .any(|change| change.sample_without_writes().is_some())
         {
             catalog.cache_revisions()?
         } else {
             None
         };
         let tables = self.storage.tables.read();
-        for (name, change) in changes {
-            if change.count == 0 && change.sampled_generations.is_none() {
-                continue;
-            }
-            // DROP/recreate and rename cannot attach the old relation's
-            // pending maintenance to a different durable object.
-            let Some(table) = tables.iter().find_map(|(relation, table)| {
-                (relation.qualified_name() == *name && table.object_id() == change.object_id)
-                    .then_some(table)
-            }) else {
+        // Resolve the durable key from the final catalog, after all renames, drops and savepoints.
+        for (relation, table) in tables.iter() {
+            let object_id = table.object_id();
+            let Some(change) = changes.get(&object_id) else {
                 continue;
             };
-            let mut state = MaintenanceState::load_for(catalog, name, change.object_id)?;
-            if let Some(sampled) = &change.sampled_generations {
+            let Some(modified_rows) = change.modified_rows else {
+                let Some(sampled) = &change.sampled_generations else {
+                    continue;
+                };
                 let stale_sample = revisions.as_ref().is_none_or(|current| {
                     sampled.iter().any(|(member, generation)| {
                         current.table_data.get(member).copied() != *generation
                     })
                 });
-                if stale_sample && !state.dirty() {
-                    state.record_changes(change.object_id, 1, None, now)?;
-                    state.save(catalog, name)?;
-                    *table.column_stats_dirty.write() = true;
-                    settlement.recorded.push(name.clone());
-                }
-                if change.count == 0 {
+                if !stale_sample {
                     continue;
                 }
-            }
-            // What the session kept counts unless an analysis has sampled the commits that made it.
-            let earlier = kept
-                .get(name)
-                .filter(|earlier| {
-                    earlier.object_id == change.object_id && !state.covers(earlier.through)
-                })
-                .map_or(0, |earlier| earlier.count);
-            let count = earlier.saturating_add(change.count);
-            if keeps && state.defers(count, now) {
-                settlement.kept.insert(
-                    name.clone(),
-                    StatisticsChange {
-                        object_id: change.object_id,
-                        count,
-                        reset: false,
-                        through: None,
-                        sampled_generations: None,
-                    },
-                );
-                continue;
-            }
-            state.record_changes(
-                change.object_id,
-                count,
-                table
-                    .column_stats
-                    .read()
-                    .values()
-                    .next()
-                    .map(|stats| stats.row_count),
-                now,
-            )?;
-            state.save(catalog, name)?;
-            settlement.recorded.push(name.clone());
-        }
-        Ok(settlement)
-    }
-
-    /// Take over what a successful commit did with its statistics changes. The caller has left the transaction that committed them.
-    pub(crate) fn settle_statistics_changes(&self, settlement: StatisticsSettlement) {
-        // Read after the commit, so that it lies at or after every commit of the kept changes. A session that is still inside a transaction would read that transaction's earlier view.
-        let through = (!settlement.kept.is_empty())
-            .then(|| {
-                let backend = self.storage.backend.as_ref()?;
-                if backend.in_transaction() {
-                    return None;
+                let name = &relation.qualified_name();
+                let mut state = MaintenanceState::load_for(catalog, name, object_id)?;
+                if !state.dirty() {
+                    state.record_changes(object_id, 1, None, now)?;
+                    state.save(catalog, name)?;
+                    *table.column_stats_dirty.write() = true;
+                    schedule = true;
                 }
-                backend.change_version().ok()?
-            })
-            .flatten();
-        let mut kept = self.session.kept_statistics.lock();
-        for name in settlement.recorded {
-            kept.remove(&name);
+                continue;
+            };
+            schedule |= StatisticsDelta::new(relation.qualified_name(), table, modified_rows)
+                .publish(catalog, now)?;
         }
-        kept.extend(settlement.kept.into_iter().map(|(name, mut change)| {
-            change.through = through;
-            (name, change)
-        }));
+        Ok(schedule)
     }
 
     /// The commit sequence an analysis that samples now reads at, for the record it writes. `None` where commits are not numbered, and in a transaction that reads its data at an earlier fixed snapshot than its storage view.
@@ -374,15 +362,17 @@ impl Engine {
         into: &mut StatisticsChanges,
         changes: StatisticsChanges,
     ) {
-        for (name, change) in changes {
-            let previous = into.entry(name).or_default();
-            if previous.object_id == change.object_id && !change.reset {
-                previous.count = previous.count.saturating_add(change.count);
+        for (object, change) in changes {
+            let previous = into.entry(object).or_default();
+            if change.reset {
+                *previous = change;
+            } else {
+                if let Some(rows) = change.modified_rows {
+                    previous.record(rows);
+                }
                 if change.sampled_generations.is_some() {
                     previous.sampled_generations = change.sampled_generations;
                 }
-            } else {
-                *previous = change;
             }
         }
     }
@@ -390,7 +380,6 @@ impl Engine {
     /// Keep a sample's observation in the same transaction/savepoint state as its staged statistics. Final commit rechecks it under writer preparation, rather than relying on the earlier publication decision.
     pub(crate) fn retain_statistics_sample(
         &self,
-        name: &str,
         object_id: [u8; 16],
         generations: Option<Vec<(String, Option<u64>)>>,
     ) {
@@ -401,26 +390,18 @@ impl Engine {
         let frame = stack
             .last_mut()
             .expect("statistics publication owns a transaction");
-        let change = frame.statistics_changes.entry(name.to_owned()).or_default();
-        if change.object_id != object_id {
-            *change = StatisticsChange {
-                object_id,
-                ..StatisticsChange::default()
-            };
-        }
+        let change = frame.statistics_changes.entry(object_id).or_default();
         change.sampled_generations = Some(generations.into());
     }
 
-    pub(crate) fn clear_pending_statistics_changes(&self, name: &str, object_id: [u8; 16]) {
+    pub(crate) fn clear_pending_statistics_changes(&self, object_id: [u8; 16]) {
         if let Some(frame) = self.session.transactions.lock().last_mut() {
             // A child analysis covers its parent's pending changes only if the child commits. Preserve the parent entry across a child rollback.
             frame.statistics_changes.insert(
-                name.to_owned(),
+                object_id,
                 StatisticsChange {
-                    object_id,
-                    count: 0,
+                    modified_rows: None,
                     reset: true,
-                    through: None,
                     sampled_generations: None,
                 },
             );

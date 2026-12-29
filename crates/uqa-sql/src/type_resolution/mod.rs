@@ -38,7 +38,7 @@ pub(crate) use common::runtime_value_type_from;
 pub use common::runtime_value_type_with_control;
 pub(crate) use common::value_type;
 pub(crate) use common::value_type_with_control;
-pub(crate) use common::{array_element_type, base_type, base_type_with_work};
+pub(crate) use common::{array_element_type, base_type, base_type_with_work, keeps_text_operand};
 pub(crate) use common::{
     select_common_input_type_in_with_work, select_common_input_type_with_work,
 };
@@ -598,6 +598,8 @@ pub fn catalog_input_type(ty: &ColumnType) -> bool {
         | ColumnType::Regoperator
         | ColumnType::Regclass
         | ColumnType::Regcollation
+        | ColumnType::Regconfig
+        | ColumnType::Regdictionary
         | ColumnType::Regnamespace
         | ColumnType::Regrole
         | ColumnType::Regtype

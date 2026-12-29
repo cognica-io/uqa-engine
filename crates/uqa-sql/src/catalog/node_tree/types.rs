@@ -63,7 +63,7 @@ pub(super) fn composite_type(
 fn scalar_target(node: &Node) -> Result<Option<&Node>, SQLError> {
     use super::select::{target_entries, SubLinkType};
     let (kind, query) = SubLinkType::read(node)?;
-    if kind != SubLinkType::Scalar {
+    if !matches!(kind, SubLinkType::Scalar | SubLinkType::Array) {
         return Ok(None);
     }
     let mut targets = target_entries(query)?;
@@ -83,10 +83,20 @@ pub(super) fn result_type(node: &Node) -> Result<u32, SQLError> {
         "VAR" => "vartype",
         "PARAM" => "paramtype",
         "SUBLINK" => {
-            return scalar_target(node)?.map_or(
-                Ok(crate::catalog::operators::OperandType::Bool as u32),
-                result_type,
-            );
+            let Some(target) = scalar_target(node)? else {
+                return Ok(crate::catalog::operators::OperandType::Bool as u32);
+            };
+            let oid = result_type(target)?;
+            if super::select::SubLinkType::read(node)?.0 == super::select::SubLinkType::Array {
+                let control = uqa_core::memory::ProductionControl::uncontrolled();
+                let ty = crate::expr::type_by_oid_with_control(oid, None, &control)?;
+                if matches!(&*ty, crate::ColumnType::Array(_)) {
+                    return Ok(oid);
+                }
+                return u32::try_from(crate::catalog::type_metadata::pg_type_array_oid(&ty))
+                    .map_err(|_| invalid("invalid array subquery type"));
+            }
+            return Ok(oid);
         }
         "CONST" => "consttype",
         "COERCETODOMAINVALUE" | "CASETESTEXPR" => "typeId",

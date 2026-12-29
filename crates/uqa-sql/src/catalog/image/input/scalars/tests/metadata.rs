@@ -31,6 +31,7 @@ fn executable_scalar_images_preserve_native_addresses_and_selected_collations() 
     for (tag, value) in [
         (24, ScalarExpr::Position(usize::MAX)),
         (26, ScalarExpr::ScalarSubquery(usize::MAX)),
+        (31, ScalarExpr::ArraySubquery(usize::MAX)),
     ] {
         let mut expected = image(&[tag]);
         expected.extend((usize::MAX as u64).to_le_bytes());

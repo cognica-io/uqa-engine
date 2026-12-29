@@ -189,3 +189,26 @@ impl<N: Node, const INLINE: usize> Nodes<N, INLINE> {
         Ok(None)
     }
 }
+
+/// Suspend an ordered scalar walk while the consumer enters another query's namespace.
+pub(crate) struct ScalarWalk<'a>(Nodes<&'a ScalarExpr, 2>);
+
+impl<'a> ScalarWalk<'a> {
+    pub(crate) fn new(
+        root: &'a ScalarExpr,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        Ok(Self(Nodes::new(root, Scope::Complete, control)?))
+    }
+
+    pub(crate) fn next(
+        &mut self,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<&'a ScalarExpr>, SQLError> {
+        let next = crate::catalog::work::inline(self.0.next(control, &mut ()))?;
+        if let Some(node) = next {
+            self.0.descend(node)?;
+        }
+        Ok(next)
+    }
+}

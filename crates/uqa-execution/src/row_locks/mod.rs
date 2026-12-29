@@ -61,11 +61,13 @@ pub use snapshots::{
     ActiveTransactionSnapshot, HeapRemovalHorizon, RegisteredTransactionSnapshot,
     TransactionSnapshot, TransactionSnapshotBaseline,
 };
+mod recovery;
 pub(crate) mod shared_memory;
 pub mod shared_objects;
 mod status;
 pub mod temporary_roles;
 mod transaction_locks;
+pub use recovery::RecoveredTransactionIDs;
 pub use status::{LockTarget, ObservedLock};
 mod waits;
 pub use transaction_locks::{
@@ -133,7 +135,7 @@ pub struct RowLockManager {
     baseline_owner: Weak<Self>,
     heap_snapshots: Arc<snapshots::HeapSnapshots>,
     next_session: AtomicU64,
-    next_transaction_xid: std::sync::atomic::AtomicU32,
+    local_transaction_ids: recovery::LocalTransactionIDs,
     /// The OID counter of a database whose storage does not reserve identifiers durably.
     catalog_oids: crate::catalog::identity::CatalogOidCounter,
     namespace_heap: crate::catalog::identity::tuple_heap::CatalogTupleHeap,

@@ -791,8 +791,6 @@ pub(super) struct SessionContext {
             uqa_storage::document_store::TupleLocationCursor,
         >,
     >,
-    /// Row changes of this session's commits that no maintenance record counts yet.
-    pub(crate) kept_statistics: Mutex<crate::statistics::StatisticsChanges>,
 }
 
 #[derive(Clone)]
@@ -878,7 +876,6 @@ impl SessionContext {
             routine_bodies:
                 uqa_execution::routines::invocation::bodies::SessionRoutineBodies::default(),
             displaced_tuple_blocks: Mutex::default(),
-            kept_statistics: Mutex::new(BTreeMap::new()),
         }
     }
 

@@ -128,6 +128,24 @@ pub fn parse_setting_with_context(
                 sqlstate: "22023".into(),
                 message: format!("parameter \"{}\" requires a Boolean value", definition.name),
             }),
+        ParameterKind::Real { min, max, .. } => {
+            let value = crate::schema::relation_options::real_value(raw).ok_or_else(|| {
+                SQLError::Routine {
+                    sqlstate: "22023".into(),
+                    message: invalid_value_message(definition, raw),
+                }
+            })?;
+            if !(min..=max).contains(&value) {
+                return Err(SQLError::Routine {
+                    sqlstate: "22023".into(),
+                    message: format!(
+                        "{value} is outside the valid range for parameter \"{}\" ({min} .. {max})",
+                        definition.name
+                    ),
+                });
+            }
+            Ok(value.to_string())
+        }
         ParameterKind::Integer { min, max, unit, .. } => {
             let value = parse_integer(raw, unit).map_err(|hint| SQLError::Diagnostic {
                 sqlstate: "22023".into(),

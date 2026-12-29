@@ -18,7 +18,7 @@ use uqa_core::{
     ValueRetentionError,
 };
 
-pub(crate) use stack::Stack;
+pub(crate) use stack::{OrdinaryStack, Stack};
 mod stack;
 
 type Result<T> = std::result::Result<T, ValueRetentionError>;

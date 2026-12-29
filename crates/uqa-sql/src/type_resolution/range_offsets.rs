@@ -85,6 +85,8 @@ fn ordering_class_input_name(ty: &ColumnType) -> String {
         | ColumnType::Regoperator
         | ColumnType::Regclass
         | ColumnType::Regcollation
+        | ColumnType::Regconfig
+        | ColumnType::Regdictionary
         | ColumnType::Regnamespace
         | ColumnType::Regrole
         | ColumnType::Regtype => "oid".into(),

@@ -16,6 +16,15 @@ use uqa_storage::DocumentMetadata;
 
 pub use uqa_sql::semantics::mutation_rows::MutationRowCatalog;
 
+pub trait RowImageCatalog:
+    MutationRowCatalog + crate::query::generated::GeneratedColumnCatalog
+{
+}
+impl<T: MutationRowCatalog + crate::query::generated::GeneratedColumnCatalog> RowImageCatalog
+    for T
+{
+}
+
 /// Tuple provenance from the statement's read generation and write transaction.
 pub trait MutationTupleMetadata: Sync {
     /// Read the canonically bound storage relation identity without constructing a database-wide catalog for each row image.
@@ -31,7 +40,7 @@ pub trait MutationTupleMetadata: Sync {
 #[derive(Clone, Copy)]
 pub struct MutationRowContext<'a> {
     pub catalog: CatalogContext<'a>,
-    pub relations: &'a dyn MutationRowCatalog,
+    pub relations: &'a dyn RowImageCatalog,
     pub tuples: &'a dyn MutationTupleMetadata,
 }
 

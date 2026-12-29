@@ -8,6 +8,45 @@ use crate::{optimizer::OptimizerConfig, UnifiedPlan};
 use uqa_core::{memory::MemoryBudget, memory::ProductionControl, CancellationToken};
 
 #[test]
+fn set_limit_and_offset_plan_their_scalar_queries_in_the_declaring_scope() {
+    #[derive(Default)]
+    struct Observed(std::cell::RefCell<Vec<String>>);
+
+    impl crate::SourceStatistics for Observed {
+        fn relation_statistics(&self, _: &str) -> Option<crate::RelationStats> {
+            Some(crate::RelationStats::default())
+        }
+
+        fn heap_estimate(
+            &self,
+            table: &str,
+            _: u64,
+            _: &str,
+        ) -> Result<Option<crate::cardinality::HeapEstimate>, uqa_sql::SQLError> {
+            self.0.borrow_mut().push(table.into());
+            Ok(None)
+        }
+    }
+
+    let sql = "SELECT 1 UNION ALL SELECT 2
+               LIMIT (SELECT n FROM limits WHERE n = 2)
+               OFFSET (SELECT n FROM offsets WHERE n = 1)";
+    let statistics = Observed::default();
+    let config = OptimizerConfig::new(uqa_execution::scalar::eval_constant_scalar_with_control);
+    for (prefix, expected) in [
+        ("", &["limits", "offsets"][..]),
+        ("WITH limits AS (SELECT 2 AS n) ", &["offsets"][..]),
+    ] {
+        let parsed = uqa_sql::compile(&format!("{prefix}{sql}"))
+            .unwrap()
+            .remove(0);
+        let plan = UnifiedPlan::lower(parsed);
+        crate::optimize_with_statistics(plan, &config, &statistics).unwrap();
+        assert_eq!(statistics.0.take(), expected);
+    }
+}
+
+#[test]
 fn optimizer_routes_nested_join_search_through_request_admission() {
     for sql in [
         "SELECT a.id FROM a JOIN b ON a.id = b.id",

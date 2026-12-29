@@ -8,9 +8,17 @@
 
 use super::{strict_scalar as routine, BuiltinRoutineCatalogEntry};
 
+pub(super) const STRPOS: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
+    source: "textpos",
+    ..routine(868, "strpos", &[25, 25], 23, "i", false)
+};
+
+pub(super) const SPLIT_PART: BuiltinRoutineCatalogEntry =
+    routine(2088, "split_part", &[25, 25, 23], 25, "i", false);
+
 #[rustfmt::skip]
 pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
-    BuiltinRoutineCatalogEntry { source: "textpos", ..routine(868, "strpos", &[25, 25], 23, "i", false) },
+    STRPOS,
     routine(873, "lpad", &[25, 23, 25], 25, "i", false),
     routine(874, "rpad", &[25, 23, 25], 25, "i", false),
     routine(878, "translate", &[25, 25, 25], 25, "i", false),
@@ -63,7 +71,7 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     BuiltinRoutineCatalogEntry { source: "binary_decode", ..routine(1947, "decode", &[25, 25], 17, "i", false) },
     BuiltinRoutineCatalogEntry { source: "timestamp_finite", ..routine(2048, "isfinite", &[1114], 16, "i", false) },
     BuiltinRoutineCatalogEntry { source: "timestamp_to_char", ..routine(2049, "to_char", &[1114, 25], 25, "s", false) },
-    routine(2088, "split_part", &[25, 25, 23], 25, "i", false),
+    SPLIT_PART,
     BuiltinRoutineCatalogEntry { source: "numeric_ceil", ..routine(2167, "ceiling", &[1700], 1700, "i", false) },
     BuiltinRoutineCatalogEntry { source: "dceil", ..routine(2308, "ceil", &[701], 701, "i", false) },
     BuiltinRoutineCatalogEntry { source: "dfloor", ..routine(2309, "floor", &[701], 701, "i", false) },

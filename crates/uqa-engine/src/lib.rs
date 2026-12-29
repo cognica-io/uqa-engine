@@ -478,8 +478,8 @@ struct TransactionFrame {
     fixed_identities: Option<uqa_execution::query::document_changes::ChangedIdentities>,
     statistics_changes: statistics::StatisticsChanges,
     relation_writes: uqa_execution::cumulative::relations::RelationWrites,
-    /// What this frame's commit did with its statistics changes, for the session to take over when the commit has succeeded.
-    statistics_settlement: statistics::StatisticsSettlement,
+    /// A committed maintenance transition needs the database worker.
+    schedule_statistics: bool,
     deferred_constraint_checks: Vec<DeferredConstraintCheck>,
     deferred_constraint_trigger_events:
         Vec<uqa_execution::mutation::triggers::DeferredConstraintTriggerEvent>,
@@ -777,6 +777,11 @@ struct TableDataSnapshot {
             uqa_sql::catalog::row_security::TableRowSecurity,
         >,
     >,
+    storage_options: state::CatalogSnapshot<
+        uqa_sql::catalog::table_metadata::TableMetadata<
+            uqa_sql::schema::relation_options::TableOptions,
+        >,
+    >,
     foreign_keys: state::CatalogSnapshot<
         uqa_sql::catalog::table_metadata::TableMetadata<Vec<uqa_sql::ast::ForeignKey>>,
     >,
@@ -850,6 +855,7 @@ pub(crate) struct TableState {
     row_security: state::TableDefinitionCell<uqa_sql::catalog::row_security::TableRowSecurity>,
     /// Table-level `FOREIGN KEY` constraints. Each entry binds local
     /// columns to a `(ref_table, ref_columns)` lookup target.
+    storage_options: state::TableMetadataCell<uqa_sql::schema::relation_options::TableOptions>,
     foreign_keys: state::TableMetadataCell<Vec<uqa_sql::ast::ForeignKey>>,
     /// Typed PRIMARY KEY / UNIQUE tuples, including composite keys and
     /// their SQL NULL-equality policy.

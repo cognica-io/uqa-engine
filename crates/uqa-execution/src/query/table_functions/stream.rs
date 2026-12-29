@@ -192,7 +192,6 @@ fn streaming_builtin<'a>(
     Ok(matches!(
         lower.as_str(),
         "pg_listening_channels"
-            | "ts_token_type"
             | "regexp_matches"
             | "regexp_split_to_table"
             | "string_to_table"
@@ -226,9 +225,6 @@ fn builtin_columns(
         _ => match UnnestFunction::for_call(call.name, call.binding) {
             Some(UnnestFunction::Lexemes) => Some(UnnestFunction::LEXEME_COLUMNS.len()),
             Some(_) => Some(call.args.len()),
-            None if lower == "ts_token_type" => {
-                Some(uqa_sql::catalog::text_search::TOKEN_COLUMNS.len())
-            }
             None => None,
         },
     };
@@ -473,8 +469,6 @@ fn stream_catalog_overload(
             columns.len().saturating_sub(usize::from(call.ordinality)),
             evaluated,
         )?
-    } else if name == "ts_token_type" {
-        parser_token_types(context, &evaluated, &names.control)?
     } else {
         builtin_value_rows(context, name, evaluated, collation)?
     };
@@ -571,6 +565,10 @@ fn record_function_rows(
         }
         (CatalogRecord::MCVListItems, [(_, Value::Bytes(bytes))]) => {
             mcv_items(context, bytes, control)
+        }
+        (CatalogRecord::ParserTokensByOID, [(_, Value::Int(oid))]) => parser_token_types(*oid),
+        (CatalogRecord::ParserTokensByName, [(_, Value::Str(name))]) => {
+            parser_token_types(context.session.text_search_parser_oid(name, control)?)
         }
         (CatalogRecord::MultiXactMembers, [(_, value)]) => {
             multi_xact_members(context, value, control)
@@ -702,23 +700,9 @@ fn multi_xact_members(
     )))
 }
 
-fn parser_token_types(
-    context: &TableFunctionContext<'_>,
-    args: &[Value],
-    control: &ProductionControl<'_>,
-) -> Result<crate::PhysicalProjectRows, SQLError> {
+fn parser_token_types(oid: i64) -> Result<crate::PhysicalProjectRows, SQLError> {
     use uqa_sql::catalog::text_search::{default_token_types, DEFAULT_PARSER_OID};
 
-    let oid = match args {
-        [Value::Null] => return Ok(crate::SQLRowStream::new(std::iter::empty())),
-        [Value::Int(oid)] => *oid,
-        [Value::Str(name)] => context.session.text_search_parser_oid(name, control)?,
-        _ => {
-            return Err(SQLError::TypeMismatch(
-                "ts_token_type requires a parser name or OID".into(),
-            ))
-        }
-    };
     if oid != i64::from(DEFAULT_PARSER_OID) {
         return Err(SQLError::Routine {
             sqlstate: "XX000".into(),

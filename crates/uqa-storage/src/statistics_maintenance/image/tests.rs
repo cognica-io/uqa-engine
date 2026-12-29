@@ -12,6 +12,7 @@ fn fixture() -> StatisticsMaintenance {
         object_id: Some([7; 16]),
         generation: 8,
         changes: 9,
+        covered_changes: 15,
         dirty_since_ms: 10,
         analyzed_rows: Some(11),
         statistics_format: 12,
@@ -43,7 +44,7 @@ fn encode(value: &StatisticsMaintenance, size: usize) -> Vec<u8> {
 fn native_statistics_maintenance_images_match_independent_inline_bytes() {
     let source = fixture();
     let mut expected = b"UQASMT01".to_vec();
-    expected.extend_from_slice(&8u64.to_le_bytes());
+    expected.extend_from_slice(&9u64.to_le_bytes());
     expected.extend_from_slice(&encode_field_header(1, true, WireType::Bytes));
     expected.extend_from_slice(&16u64.to_le_bytes());
     expected.extend_from_slice(&[7; 16]);
@@ -54,7 +55,7 @@ fn native_statistics_maintenance_images_match_independent_inline_bytes() {
     expected.extend_from_slice(&encode_field_header(6, true, WireType::Bytes));
     expected.extend_from_slice(&4u64.to_le_bytes());
     expected.extend_from_slice(&12u32.to_le_bytes());
-    for (tag, value) in [(7, 13u64), (8, 14)] {
+    for (tag, value) in [(7, 13u64), (8, 14), (11, 15)] {
         expected.extend_from_slice(&encode_field_header(tag, true, WireType::U64));
         expected.extend_from_slice(&value.to_le_bytes());
     }
@@ -95,6 +96,7 @@ fn native_statistics_maintenance_images_preserve_absence_and_all_counter_bits() 
             object_id: (mask & 1 != 0).then_some([0; 16]),
             generation: u64::MAX,
             changes: u64::MAX,
+            covered_changes: u64::MAX,
             dirty_since_ms: u64::MAX,
             analyzed_rows: (mask & 2 != 0).then_some(0),
             statistics_format: u32::MAX,

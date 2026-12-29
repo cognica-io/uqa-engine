@@ -271,6 +271,7 @@ impl<'a> PredicateColumns<'a> {
                 | ScalarExpr::Position(_)
                 | ScalarExpr::QualifiedStar(_) => result.infer_owner = false,
                 ScalarExpr::ScalarSubquery(_)
+                | ScalarExpr::ArraySubquery(_)
                 | ScalarExpr::Exists { .. }
                 | ScalarExpr::InSubquery { .. }
                 | ScalarExpr::QuantifiedSubquery { .. } => result.has_subquery = true,

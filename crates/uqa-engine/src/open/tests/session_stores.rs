@@ -12,12 +12,12 @@ use std::sync::{
 };
 
 use uqa_storage::{
-    DocumentStore, InvertedIndex, PersistentStorageBackend, PersistentStorageProvider,
-    PersistentStorageSession, StorageBackendResult, StorageSavepointId, VectorIndex,
-    VectorIndexOpenMode, VectorIndexSpec,
+    DocumentStore, InvertedIndex, PersistentStorageBackend, PersistentStorageSession,
+    StorageBackendResult, StorageSavepointId, VectorIndex, VectorIndexOpenMode, VectorIndexSpec,
 };
 
 use super::Engine;
+use crate::tests::providers::Provider;
 
 fn pause_statistics(engine: &Engine) {
     engine.release_automatic_statistics_client();
@@ -33,6 +33,7 @@ struct CountedStores {
     inverted: AtomicUsize,
     vectors: AtomicUsize,
     version_probes: AtomicUsize,
+    monitor_available: bool,
 }
 
 impl CountedStores {
@@ -43,11 +44,20 @@ impl CountedStores {
             inverted: AtomicUsize::new(0),
             vectors: AtomicUsize::new(0),
             version_probes: AtomicUsize::new(0),
+            monitor_available: true,
         }
     }
 }
 
 impl PersistentStorageBackend for CountedStores {
+    fn transaction_model(&self) -> uqa_storage::StorageTransactionModel {
+        self.inner.transaction_model()
+    }
+
+    fn pin_transaction_snapshot(&self) -> StorageBackendResult<()> {
+        self.inner.pin_transaction_snapshot()
+    }
+
     fn transaction_affinity(&self) -> Option<uqa_storage::StorageSessionAffinity> {
         self.inner.transaction_affinity()
     }
@@ -93,7 +103,7 @@ impl PersistentStorageBackend for CountedStores {
 
     fn change_version_monitor_is_nonblocking(&self) -> StorageBackendResult<bool> {
         self.version_probes.fetch_add(1, Ordering::Relaxed);
-        self.inner.change_version_monitor_is_nonblocking()
+        Ok(self.monitor_available && self.inner.change_version_monitor_is_nonblocking()?)
     }
 
     fn read_view_revision(
@@ -136,21 +146,118 @@ impl PersistentStorageBackend for CountedStores {
 }
 
 #[rstest::rstest]
-#[case::sqlite(0)]
-#[case::sqlite_kv(1)]
-#[case::redb(2)]
-fn shared_sessions_open_each_store_once_and_keep_current_counts(#[case] kind: usize) {
+#[case::sqlite(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn reopened_source_shares_its_catalog_until_a_committed_change(#[case] store: Provider) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("sessions.db");
+    let open = || {
+        let engine = store.open(&path);
+        pause_statistics(&engine);
+        engine
+    };
+    {
+        let engine = open();
+        // Advance the logical catalog in separate commits. A single batch can
+        // happen to have the same number as a fresh physical change monitor.
+        engine
+            .sql("CREATE TABLE items (id TEXT PRIMARY KEY)", &[])
+            .unwrap();
+        engine.sql("CREATE TABLE other (id BIGINT)", &[]).unwrap();
+        engine.sql("ANALYZE", &[]).unwrap();
+    }
+    let root = open();
+    let backend = root.storage.backend.as_ref().unwrap();
+    let restored = root.durable.schemas.snapshot();
+    let observed = || {
+        Some(
+            root.epochs
+                .seen_storage_change_version
+                .load(Ordering::Acquire),
+        )
+    };
+    assert_eq!(observed(), backend.catalog_change_version().unwrap());
+    let sibling = || {
+        let session = root.new_session().unwrap();
+        pause_statistics(&session);
+        assert!(uqa_core::memory::RetainedValue::ptr_eq(
+            &root.durable.schemas.snapshot(),
+            &session.durable.schemas.snapshot()
+        ));
+        assert_eq!(observed(), backend.catalog_change_version().unwrap());
+        session
+    };
+    for _ in 0..2 {
+        let session = sibling();
+        assert!(uqa_core::memory::RetainedValue::ptr_eq(
+            &restored,
+            &session.durable.schemas.snapshot()
+        ));
+        assert_eq!(
+            session.sql("SELECT 1", &[]).unwrap().value_at(0, 0),
+            Some(&uqa_core::Value::Int(1))
+        );
+    }
+    let writer = root.new_session().unwrap();
+    pause_statistics(&writer);
+    writer.sql("BEGIN; CREATE SCHEMA isolated", &[]).unwrap();
+    let schemas = "SELECT nspname FROM pg_namespace WHERE nspname = 'isolated'";
+    assert!(sibling().sql(schemas, &[]).unwrap().rows.is_empty());
+    writer.sql("ROLLBACK", &[]).unwrap();
+    assert!(sibling().sql(schemas, &[]).unwrap().rows.is_empty());
+    writer.sql("CREATE SCHEMA isolated", &[]).unwrap();
+    assert_eq!(sibling().sql(schemas, &[]).unwrap().rows.len(), 1);
+    assert!(!uqa_core::memory::RetainedValue::ptr_eq(
+        &restored,
+        &root.durable.schemas.snapshot()
+    ));
+}
+
+#[test]
+fn an_exact_view_records_a_generation_once_the_monitor_is_available() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("monitor.db");
+    let mut root = Engine::open(&path).unwrap();
+    pause_statistics(&root);
+    let writer = root.new_session().unwrap();
+    pause_statistics(&writer);
+    writer.sql("CREATE SCHEMA published", &[]).unwrap();
+    let backend = root.storage.backend.take().unwrap();
+    let mut pinned = CountedStores::new(Arc::clone(&backend));
+    pinned.monitor_available = false;
+    root.storage.backend = Some(Arc::new(pinned));
+    backend.begin_read_transaction().unwrap();
+    root.refresh_pinned_transaction_snapshot().unwrap();
+    backend.rollback_transaction().unwrap();
+    root.storage.backend = Some(Arc::clone(&backend));
+    let current = backend.catalog_change_version().unwrap();
+    let observed = || {
+        Some(
+            root.epochs
+                .seen_storage_change_version
+                .load(Ordering::Acquire),
+        )
+    };
+    assert_ne!(observed(), current);
+    let restored = root.durable.schemas.snapshot();
+    root.synchronize_table_catalog().unwrap();
+    assert_eq!(observed(), current);
+    assert!(uqa_core::memory::RetainedValue::ptr_eq(
+        &restored,
+        &root.durable.schemas.snapshot()
+    ));
+}
+
+#[rstest::rstest]
+#[case::sqlite(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn shared_sessions_open_each_store_once_and_keep_current_counts(#[case] store: Provider) {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("session-stores.db");
-    let provider: Arc<dyn PersistentStorageProvider> = match kind {
-        0 => Arc::new(uqa_storage_sqlite::SQLiteStorageProvider::new(
-            uqa_storage_sqlite::ManagedConnection::open(&path).unwrap(),
-        )),
-        1 => Arc::new(uqa_storage_sqlite::SQLiteKeyValueStorage::open(&path).unwrap()),
-        2 => Arc::new(uqa_storage_redb::RedbStorage::open(&path).unwrap()),
-        _ => unreachable!(),
-    };
-    let root = Engine::from_persistent_provider(Arc::clone(&provider)).unwrap();
+    let root = store.open(&path);
+    let provider = root.storage.provider.as_ref().unwrap();
     pause_statistics(&root);
     root.sql("CREATE TABLE items (id INTEGER PRIMARY KEY, body TEXT, embedding VECTOR(3)); CREATE INDEX items_body ON items USING gin(body) WITH(analyzer='keyword'); CREATE INDEX items_vector ON items USING hnsw(embedding); INSERT INTO items VALUES (1, 'ready now', ARRAY[1.0, 0.0, 0.0]); CREATE TABLE unrelated (id INTEGER)", &[]).unwrap();
     root.synchronize_table_catalog().unwrap();
@@ -164,7 +271,7 @@ fn shared_sessions_open_each_store_once_and_keep_current_counts(#[case] kind: us
     let counted = Arc::new(CountedStores::new(storage.backend));
     let storage = PersistentStorageSession::new(storage.catalog, counted.clone());
     let seeded = root
-        .session_from_shared_catalog(&storage, &provider)
+        .session_from_shared_catalog(&storage, provider)
         .unwrap()
         .expect("unchanged committed catalog must be shared");
     assert_eq!(counted.documents.load(Ordering::Relaxed), 2);

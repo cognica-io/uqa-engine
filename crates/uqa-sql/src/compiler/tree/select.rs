@@ -17,6 +17,23 @@ use crate::semantics::locking::null_rejection::{
 mod cte;
 pub(in crate::compiler) use cte::compile_with_clause;
 
+/// A VALUES root can retain CTEs on its enclosing query. Sorting, slicing and
+/// row marks belong to a query block above the rows.
+fn values_need_block(stmt: &pg_query::protobuf::SelectStmt) -> bool {
+    !stmt.locking_clause.is_empty()
+        || !stmt.sort_clause.is_empty()
+        || stmt.limit_count.is_some()
+        || stmt.limit_offset.is_some()
+}
+
+/// A standalone statement or inline INSERT input has no enclosing CTE scope.
+pub(in crate::compiler) fn bare_values(stmt: &pg_query::protobuf::SelectStmt) -> bool {
+    stmt.target_list.is_empty()
+        && !stmt.values_lists.is_empty()
+        && stmt.with_clause.is_none()
+        && !values_need_block(stmt)
+}
+
 #[expect(clippy::too_many_lines, reason = "preserves PostgreSQL lowering order")]
 pub(in crate::compiler) fn compile_select(
     stmt: &pg_query::protobuf::SelectStmt,
@@ -53,9 +70,9 @@ pub(in crate::compiler) fn compile_select(
             }
         }
     }
-    let mut from = compile_from_list(&stmt.from_clause)?;
-    let mut projections = compile_projections(&stmt.target_list)?;
-    let mut values = compile_values_lists(&stmt.values_lists)?;
+    let from = compile_from_list(&stmt.from_clause)?;
+    let projections = compile_projections(&stmt.target_list)?;
+    let values = compile_values_lists(&stmt.values_lists)?;
     let r#where = stmt
         .where_clause
         .as_ref()
@@ -78,22 +95,6 @@ pub(in crate::compiler) fn compile_select(
         Some(wc) => compile_with_clause(wc)?,
         None => Vec::new(),
     };
-    // A bare VALUES statement can use the compact Statement::Values path, but ordering or slicing turns VALUES into a complete query expression. Put its rows below a star projection so those clauses are planned instead of being discarded by the standalone VALUES executor.
-    if !values.is_empty() && (!order_by.is_empty() || limit.is_some() || offset.is_some()) {
-        from = Some(FromClause::Values {
-            lateral: false,
-            rows: std::mem::take(&mut values),
-            alias: None,
-            column_aliases: Vec::new(),
-            internal_relation: None,
-            internal_column_types: Vec::new(),
-            internal_column_collations: Vec::new(),
-        });
-        projections = vec![Projection {
-            expr: Expr::Star,
-            alias: None,
-        }];
-    }
     let mut set_op = compile_set_op(stmt)?;
 
     // For UNION / INTERSECT / EXCEPT shapes the outer SelectStmt carries:
@@ -174,8 +175,24 @@ pub(in crate::compiler) fn compile_select(
         locking,
     };
     super::resolve_named_windows_in_select(&mut compiled, &mut named_windows)?;
-    super::locking::validate_select_locking(&compiled)?;
-    super::locking::propagate_select_locking(&mut compiled)?;
+    super::locking::bind_select_locking(&mut compiled, &stmt.locking_clause)?;
+    // Classify row marks on the written VALUES query before lowering its
+    // rows. The surrounding block owns ordering, limits and deferred errors.
+    if !stmt.values_lists.is_empty() && values_need_block(stmt) {
+        compiled.from = Some(FromClause::Values {
+            lateral: false,
+            rows: std::mem::take(&mut compiled.values),
+            alias: None,
+            column_aliases: Vec::new(),
+            internal_relation: None,
+            internal_column_types: Vec::new(),
+            internal_column_collations: Vec::new(),
+        });
+        compiled.projections = vec![Projection {
+            expr: Expr::Star,
+            alias: None,
+        }];
+    }
     Ok(compiled)
 }
 
@@ -255,7 +272,7 @@ fn collect_visible_qualifiers(from: &FromClause, names: &mut std::collections::B
             if let Some(alias) = alias {
                 names.insert(alias.clone());
             } else {
-                names.insert(qualifier.clone());
+                names.insert(qualifier.to_string());
                 names.insert(name.clone());
                 if let Some((_, local)) = name.rsplit_once('.') {
                     names.insert(local.to_string());

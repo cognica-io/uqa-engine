@@ -68,7 +68,7 @@ pub(super) fn preserve_table_column_name(
             column_aliases.extend(columns.iter().skip(existing).cloned());
             column_aliases[position] = from.to_string();
             if alias.is_none() {
-                *alias = Some(qualifier.clone());
+                *alias = Some(qualifier.to_string());
             }
             Ok(true)
         }

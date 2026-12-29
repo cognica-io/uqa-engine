@@ -72,6 +72,16 @@ impl RelationColumns {
         })
     }
 
+    /// Until the body has a descriptor, only the explicitly declared prefix is known.
+    pub fn declared(names: &[String], control: &ProductionControl<'_>) -> Result<Self, SQLError> {
+        let mut columns = Self::known(
+            copy_names(names.iter().map(String::as_str), control)?,
+            control,
+        )?;
+        columns.complete = false;
+        Ok(columns)
+    }
+
     pub fn empty(complete: bool, control: &ProductionControl<'_>) -> Result<Self, SQLError> {
         Ok(Self {
             names: OwnedSet::new(),

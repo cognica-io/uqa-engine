@@ -304,3 +304,44 @@ fn retained_enum_constants_use_the_same_catalog_during_inference_and_coercion() 
         }
     }
 }
+
+#[test]
+fn explicit_text_search_configurations_require_the_catalog_during_folding() {
+    let ty = ColumnType::Regconfig;
+    for name in ["to_tsvector", "pg_catalog.to_tsquery"] {
+        let config = ScalarExpr::TypedLiteral {
+            value: Value::Int(i64::from(
+                uqa_sql::catalog::text_search::SIMPLE_CONFIGURATION_OID,
+            )),
+            ty: ty.catalog_name(),
+            bound_type: Some(ty.clone()),
+            parameter_index: None,
+            collation_oid: None,
+            composite_source: None,
+        };
+        let conversion = fixed_call(
+            name,
+            &[ty.clone(), ColumnType::Text],
+            vec![config, ScalarExpr::Literal(Value::Str("Hello".into()))],
+        );
+        let nested = ScalarExpr::IsNull {
+            expr: Box::new(conversion.clone()),
+            negated: false,
+        };
+        for expression in [conversion, nested] {
+            assert!(matches!(
+                eligibility::evaluation(
+                    &expression,
+                    None,
+                    None,
+                    &ProductionControl::uncontrolled()
+                )
+                .unwrap(),
+                Some(eligibility::ConstantEvaluation::Catalog)
+            ));
+            let preserved =
+                fold_literal_expression(expression.clone(), |_| panic!("missing catalog")).unwrap();
+            assert_eq!(preserved, expression);
+        }
+    }
+}

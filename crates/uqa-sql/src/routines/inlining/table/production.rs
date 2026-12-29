@@ -77,6 +77,7 @@ fn closed_arguments_with_control(
                     | ScalarExpr::QualifiedColumn { .. }
                     | ScalarExpr::InternalColumn(_)
                     | ScalarExpr::ScalarSubquery(_)
+                    | ScalarExpr::ArraySubquery(_)
                     | ScalarExpr::Exists { .. }
                     | ScalarExpr::InSubquery { .. }
                     | ScalarExpr::QuantifiedSubquery { .. }

@@ -204,7 +204,58 @@ fn runtime_calls_keep_placement_and_ignore_selected_builtins() {
     let raw = &mut json["root"]["QueryBlock"]["projections"][0]["expr"]["Func"]["args"][0];
     assert!(raw.is_object());
     *raw = serde_json::json!({"Literal":{"Func":{"name":"not_a_function","args":[]}}});
-    let wire = serde_json::to_vec(&json).unwrap();
+    let projected = projected_calls(&json);
+    let mut found = Vec::new();
+    visit_stored_runtime_calls(
+        (&stored).into(),
+        &ProductionControl::uncontrolled(),
+        &mut |name, site| {
+            found.push((name.to_owned(), site));
+            Ok(())
+        },
+    )
+    .unwrap();
+    found.sort_by(|left, right| left.0.cmp(&right.0));
+    assert_eq!(found, projected);
+    assert_eq!(
+        found,
+        [
+            ("outer_scalar".into(), Expression),
+            ("rows_a".into(), From),
+            ("rows_b".into(), From),
+            ("source_scalar".into(), Expression),
+            ("window_total".into(), Window),
+        ]
+    );
+}
+
+#[test]
+fn runtime_calls_follow_positional_query_block_fields() {
+    let UnifiedPlan::Query(query) = plan(
+        "SELECT (SELECT nested_call(1)) FROM source_call(2) AS r
+         WHERE predicate_call(3) GROUP BY key_call(4) HAVING group_call(5)
+         ORDER BY order_call(6) LIMIT limit_call(7) OFFSET offset_call(8)",
+    ) else {
+        unreachable!()
+    };
+    let named = serde_json::to_value(&query).unwrap();
+    let b = &named["root"]["QueryBlock"];
+    // A positional record includes the default fields omitted by the object writer.
+    let positional = serde_json::json!([false, [], {"QueryBlock": [
+        [], b["projections"], [], [], b["from"], b["where"], b["compute"],
+        b["group_by"], b["grouping_sets"], [], false, b["having"], b["order_by"],
+        b["limit"], false, b["offset"], b["distinct"], b["distinct_on"],
+        b["subqueries"], b["access"], []
+    ]}]);
+    let decoded: crate::plan::QueryPlan = serde_json::from_value(positional.clone()).unwrap();
+    assert_eq!(serde_json::to_value(decoded).unwrap(), named);
+    let expected = projected_calls(&named);
+    assert_eq!(expected.len(), 8);
+    assert_eq!(projected_calls(&positional), expected);
+}
+
+fn projected_calls(json: &serde_json::Value) -> Vec<(String, StoredFunctionSite)> {
+    let wire = serde_json::to_vec(json).unwrap();
     let memory = MemoryBudget::new(512 << 10);
     let cancel = CancellationToken::new();
     let owned = memory.clone();
@@ -249,26 +300,94 @@ fn runtime_calls_keep_placement_and_ignore_selected_builtins() {
     assert!(windows > 20);
     projected.sort_by(|left, right| left.0.cmp(&right.0));
     assert_eq!(memory.used(), 0);
-    let mut found = Vec::new();
-    visit_stored_runtime_calls(
-        (&stored).into(),
-        &ProductionControl::uncontrolled(),
-        &mut |name, site| {
-            found.push((name.to_owned(), site));
-            Ok(())
-        },
-    )
-    .unwrap();
-    found.sort_by(|left, right| left.0.cmp(&right.0));
-    assert_eq!(found, projected);
-    assert_eq!(
-        found,
-        [
-            ("outer_scalar".into(), Expression),
-            ("rows_a".into(), From),
-            ("rows_b".into(), From),
-            ("source_scalar".into(), Expression),
-            ("window_total".into(), Window),
-        ]
-    );
+    projected
+}
+
+#[test]
+fn routine_identity_inspection_borrows_scalar_inputs() {
+    use super::super::query_plan_has_legacy_routine_identity;
+    let UnifiedPlan::Query(query) = plan("SELECT (SELECT id FROM account)") else {
+        unreachable!();
+    };
+    let allocation = allocation_counter::measure(|| {
+        assert!(!query_plan_has_legacy_routine_identity(&query));
+    });
+    assert_eq!(allocation.count_total, 0);
+}
+
+#[test]
+fn stored_routine_dependencies_follow_the_selected_object_through_inputs() {
+    use super::super::{
+        query_plan_has_legacy_routine_identity, query_plan_references_function,
+        rewrite_query_plan_routine_identity,
+    };
+    use crate::ast::FunctionBinding;
+    let legacy: FunctionBinding =
+        serde_json::from_str(r#"{"name":"app.f","argument_types":["integer"]}"#).unwrap();
+    let mut selected = legacy.clone();
+    selected.object_id = Some([1; 16]);
+    let mut shadow = selected.clone();
+    shadow.object_id = Some([2; 16]);
+    let mut overload = selected.clone();
+    overload.object_id = Some([3; 16]);
+    overload.argument_types = vec!["text".into()];
+    let UnifiedPlan::Query(mut query) = plan(
+        "WITH q AS (SELECT * FROM app.f(1)) SELECT (SELECT app.f(2)) FROM q \
+         UNION ALL SELECT 1 FROM ROWS FROM (app.f(3), app.f('x'))",
+    ) else {
+        unreachable!();
+    };
+
+    query.visit_sources_mut(&mut |source| match source {
+        SourcePlan::Function { binding, .. } => *binding = Some(selected.clone()),
+        SourcePlan::FunctionGroup { functions, .. } => {
+            functions[0].binding = Some(shadow.clone());
+            functions[1].binding = Some(legacy.clone());
+        }
+        _ => {}
+    });
+    assert!(query_plan_has_legacy_routine_identity(&query));
+    assert!(query_plan_references_function(&query, &legacy));
+    assert!(query_plan_references_function(&query, &selected));
+    assert!(!query_plan_references_function(&query, &overload));
+    query.visit_sources_mut(&mut |source| {
+        if let SourcePlan::FunctionGroup { functions, .. } = source {
+            functions[1].binding = Some(overload.clone());
+        }
+    });
+    query.rewrite_scalar_expressions(&mut |expression| {
+        if let crate::ScalarExpr::Func { binding, .. } = expression {
+            *binding = Some(selected.clone());
+        }
+    });
+    assert!(!query_plan_has_legacy_routine_identity(&query));
+    assert!(!query_plan_references_function(&query, &legacy));
+    assert!(rewrite_query_plan_routine_identity(
+        &mut query, &selected, "next.f"
+    ));
+    assert!(query_plan_references_function(&query, &selected));
+    assert!(query_plan_references_function(&query, &shadow));
+    assert!(query_plan_references_function(&query, &overload));
+    let mut names = Vec::new();
+    let mut record = |name: &str, binding: &Option<FunctionBinding>| {
+        assert_eq!(name, binding.as_ref().unwrap().name.as_ref());
+        names.push(name.to_owned());
+    };
+    query.visit_scalar_expressions(&mut |root| {
+        root.visit(&mut |node| {
+            if let crate::ScalarExpr::Func { name, binding, .. } = node {
+                record(name, binding);
+            }
+        });
+    });
+    query.visit_sources(&mut |source| match source {
+        SourcePlan::Function { name, binding, .. } => record(name, binding),
+        SourcePlan::FunctionGroup { functions, .. } => {
+            for function in functions {
+                record(&function.name, &function.binding);
+            }
+        }
+        _ => {}
+    });
+    assert_eq!(names, ["next.f", "next.f", "app.f", "app.f"]);
 }

@@ -32,7 +32,9 @@ jobs:
       group: workspace-tests-${{ inputs.os }}-${{ inputs.os == 'macos-26-arm64' && 'shared-host' || github.run_id }}
       queue: max
     # Linux builds both archives on this worker. Allow 30 minutes for setup and transfers beyond the 210- and 60-minute build steps.
-    timeout-minutes: ${{ inputs.os == 'ubuntu-24.04' && 300 || 240 }}
+    # macOS also verifies the regression inventory, independent process claims
+    # and documentation on the build worker after the workspace suite.
+    timeout-minutes: 300
     outputs:
       archive-sha256: ${{ steps.archive.outputs.sha256 }}
       workspace-artifact-id: ${{ steps.workspace_artifact.outputs.artifact-id }}

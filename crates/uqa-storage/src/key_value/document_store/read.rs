@@ -81,6 +81,58 @@ impl Documents<'_> {
         Ok(maximum)
     }
 
+    pub(super) fn read_value<T>(
+        &self,
+        id: DocId,
+        supplied: Option<&StorageReadControl>,
+        mut decode: impl FnMut(&[u8]) -> StorageBackendResult<T>,
+    ) -> StorageBackendResult<Option<T>> {
+        let control = supplied.unwrap_or_else(|| self.read.control());
+        self.read.control().check()?;
+        control.check()?;
+        let mut key = document_key_prefix_controlled(self.table, control)?;
+        key.extend_from_slice(&id.to_be_bytes())?;
+        let mut result = None;
+        let mut failure = None;
+        let mut visit = |value: Option<&[u8]>| {
+            if failure.is_some() {
+                return Err(other_error("document value visitor has already failed"));
+            }
+            let decoded = (|| {
+                self.read.control().check()?;
+                control.check()?;
+                if result.is_some() {
+                    return Err(other_error(
+                        "document value visitor returned more than one row",
+                    ));
+                }
+                value.map(&mut decode).transpose()
+            })();
+            match decoded {
+                Ok(row) => {
+                    result = Some(row);
+                    Ok(())
+                }
+                Err(error) => {
+                    failure = Some(error);
+                    Err(other_error("document value visitor failed"))
+                }
+            }
+        };
+        let scanned = if supplied.is_some() {
+            self.read.visit_value_budgeted(&key, control, &mut visit)
+        } else {
+            self.read.visit_value(&key, &mut visit)
+        };
+        if let Some(error) = failure {
+            return Err(error);
+        }
+        scanned?;
+        self.read.control().check()?;
+        control.check()?;
+        result.ok_or_else(|| other_error("document value visitor did not return a row"))
+    }
+
     pub(super) fn retained_many_controlled(
         &self,
         ids: &[DocId],
@@ -90,49 +142,10 @@ impl Documents<'_> {
         control.check()?;
         let mut page = BudgetedVec::new(control.memory());
         page.reserve(ids.len())?;
-        for id in ids {
-            self.read.control().check()?;
-            control.check()?;
-            let mut key = document_key_prefix_controlled(self.table, control)?;
-            key.extend_from_slice(&id.to_be_bytes())?;
-            let mut result = None;
-            let mut failure = None;
-            let scanned = self.read.visit_value_budgeted(&key, control, &mut |value| {
-                if failure.is_some() {
-                    return Err(other_error("document value visitor has already failed"));
-                }
-                let decoded = (|| {
-                    self.read.control().check()?;
-                    control.check()?;
-                    if result.is_some() {
-                        return Err(other_error(
-                            "document value visitor returned more than one row",
-                        ));
-                    }
-                    value
-                        .map(|bytes| decode_retained_stored_document_value(bytes, control))
-                        .transpose()
-                })();
-                match decoded {
-                    Ok(row) => {
-                        result = Some(row);
-                        Ok(())
-                    }
-                    Err(error) => {
-                        failure = Some(error);
-                        Err(other_error("document value visitor failed"))
-                    }
-                }
-            });
-            if let Some(error) = failure {
-                return Err(error);
-            }
-            scanned?;
-            self.read.control().check()?;
-            control.check()?;
-            page.push(
-                result.ok_or_else(|| other_error("document value visitor did not return a row"))?,
-            )?;
+        for &id in ids {
+            page.push(self.read_value(id, Some(control), |bytes| {
+                decode_retained_stored_document_value(bytes, control)
+            })?)?;
         }
         self.read.control().check()?;
         control.check()?;
@@ -148,15 +161,9 @@ impl Documents<'_> {
         &self,
         id: DocId,
     ) -> StorageBackendResult<Option<RetainedStoredDocument>> {
-        let mut result = None;
-        self.read
-            .visit_value(&document_key(self.table, id)?, &mut |value| {
-                result = value
-                    .map(|value| decode_retained_stored_document_value(value, self.read.control()))
-                    .transpose()?;
-                Ok(())
-            })?;
-        Ok(result)
+        self.read_value(id, None, |bytes| {
+            decode_retained_stored_document_value(bytes, self.read.control())
+        })
     }
 
     pub(super) fn contains(&self, id: DocId) -> StorageBackendResult<bool> {

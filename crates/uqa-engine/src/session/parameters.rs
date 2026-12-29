@@ -104,6 +104,10 @@ impl Engine {
                 sqlstate: "55P02".into(),
                 message: format!("parameter \"{}\" cannot be changed", definition.name),
             }),
+            ParameterContext::Reload => Err(SQLError::Routine {
+                sqlstate: "55P02".into(),
+                message: format!("parameter \"{}\" cannot be changed now", definition.name),
+            }),
             ParameterContext::Postmaster => Err(SQLError::Routine {
                 sqlstate: "55P02".into(),
                 message: format!(

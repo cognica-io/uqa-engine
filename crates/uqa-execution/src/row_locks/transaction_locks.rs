@@ -20,8 +20,12 @@ pub(super) const fn following_xid(xid: u32) -> u32 {
 }
 
 /// `PostgreSQL` orders live normal transaction IDs by signed distance across wraparound.
+pub(super) const fn xid_distance(first: u32, second: u32) -> i32 {
+    first.wrapping_sub(second).cast_signed()
+}
+
 pub(super) const fn older_xid(first: u32, second: u32) -> u32 {
-    if first.wrapping_sub(second).cast_signed() < 0 {
+    if xid_distance(first, second) < 0 {
         first
     } else {
         second
@@ -307,7 +311,7 @@ impl RowLockManager {
             Some(coordinator) => coordinator
                 .assign_transaction_xid(session, ancestry.map(|sub| (sub.parent, sub.root)))
                 .map_err(SQLError::Internal)?,
-            None => self.allocate_local_transaction_xid(),
+            None => self.local_transaction_ids.allocate(),
         };
         if let Some(ancestry) = ancestry {
             backend.subtransactions.insert(xid, ancestry);

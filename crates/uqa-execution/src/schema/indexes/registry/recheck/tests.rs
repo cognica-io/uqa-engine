@@ -42,6 +42,7 @@ fn fixture() -> (RelationIdentity, CatalogReadView) {
     snapshot.tables.insert(
         relation.clone(),
         CatalogTableSnapshot {
+            storage_options: constraints.storage_options.clone().into(),
             row_security: constraints.row_security.clone().into(),
             dropped_attributes: Vec::new().into(),
             row_type_array_name: None.into(),

@@ -7,7 +7,7 @@
 //! `PostgreSQL` 18.4 built-in binary operator signatures from `pg_catalog.pg_operator`.
 
 use crate::catalog::operators::{builtin_operator, BuiltinOperator, OperatorKind, OPERATORS};
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
 
 pub(super) type Signature = (
     &'static str,
@@ -89,4 +89,18 @@ pub(super) fn binary_signatures() -> impl Iterator<Item = Signature> {
         .iter()
         .filter(|op| op.operator_kind() == OperatorKind::Binary)
         .map(signature)
+}
+
+/// Decode each bootstrap declaration once in its catalog slot. Even the first lookup of a stored operator borrows its implementation without allocating a table.
+pub(super) fn lowering(oid: u32) -> Option<crate::compiler::OperatorLowering> {
+    use crate::compiler::OperatorLowering;
+    static OPERATIONS: [OnceLock<Option<OperatorLowering>>; OPERATORS.len()] =
+        [const { OnceLock::new() }; OPERATORS.len()];
+    let index = OPERATORS.binary_search_by_key(&oid, |op| op.oid).ok()?;
+    *OPERATIONS[index].get_or_init(|| {
+        let op = &OPERATORS[index];
+        (op.operator_kind() == OperatorKind::Binary)
+            .then(|| OperatorLowering::from_syntax(op.name))
+            .flatten()
+    })
 }

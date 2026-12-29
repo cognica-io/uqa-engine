@@ -93,7 +93,9 @@ pub(super) fn composite_attribute_rows(catalog: &CatalogReadView) -> Vec<ResultR
 }
 
 fn composite_attribute_row(relid: i64, attribute: &StoredCompositeAttribute) -> ResultRow {
-    let column = attribute_column(&attribute.name, attribute.ty.clone(), false);
+    let mut column = attribute_column(&attribute.name, attribute.ty.clone(), false);
+    column.array_dimensions =
+        uqa_sql::catalog::relation_attributes::array_dimension_count(&attribute.ty);
     let mut row = pg_attribute_row(relid, i64::from(attribute.number), &column);
     row.insert(
         "attcollation".into(),

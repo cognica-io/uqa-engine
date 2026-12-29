@@ -33,9 +33,9 @@ fn each_builtin_collation_selects_its_provider() {
     for (oid, ctype) in [
         (100, BuiltinCollationCtype::UnicodeFull),
         (811, BuiltinCollationCtype::UnicodeSimple),
-        (950, BuiltinCollationCtype::Ascii),
-        (951, BuiltinCollationCtype::Ascii),
-        (962, BuiltinCollationCtype::Ascii),
+        (950, BuiltinCollationCtype::ASCII),
+        (951, BuiltinCollationCtype::ASCII),
+        (962, BuiltinCollationCtype::ASCII),
         (963, BuiltinCollationCtype::ICURoot),
         (6411, BuiltinCollationCtype::UnicodeFull),
     ] {

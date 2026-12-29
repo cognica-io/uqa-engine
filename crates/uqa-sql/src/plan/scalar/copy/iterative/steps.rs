@@ -68,6 +68,7 @@ impl<'s> Frame<'s, '_> {
             | ScalarExpr::RetainedLiteral(_)
             | ScalarExpr::Param(_)
             | ScalarExpr::ScalarSubquery(_)
+            | ScalarExpr::ArraySubquery(_)
             | ScalarExpr::Exists { .. } => Ok(None),
         }
     }

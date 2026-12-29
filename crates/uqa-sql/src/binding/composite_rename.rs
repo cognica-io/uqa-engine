@@ -35,7 +35,7 @@ impl CompositeFieldRename<'_> {
             &crate::plan::SourcePlan::Table {
                 executable_query: None,
                 name: name.to_owned(),
-                qualifier,
+                qualifier: qualifier.into(),
                 alias: None,
                 column_aliases: Vec::new(),
                 include_descendants: true,

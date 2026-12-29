@@ -203,7 +203,8 @@ pub(in crate::compiler) fn compile_from_node(node: &Node) -> Result<FromClause> 
             let (alias, column_aliases) = compile_alias(r.alias.as_ref())?;
             Ok(FromClause::Table {
                 name: range_var_name(r)?,
-                qualifier: r.relname.clone(),
+                qualifier: crate::ast::TableQualifier::from(&r.relname)
+                    .with_position(crate::compiler::source_positions::position(r.location)),
                 alias,
                 column_aliases,
                 bound_columns: None,
@@ -276,27 +277,17 @@ pub(in crate::compiler) fn compile_from_node(node: &Node) -> Result<FromClause> 
                     )));
                 }
             };
-            // Standalone VALUES land here as a SelectStmt with empty
-            // target_list and a values_lists -- promote to
-            // FromClause::Values for the engine fast path.
             let (alias, column_aliases) = compile_alias(rs.alias.as_ref())?;
-            let body_inner = body_node
-                .node
-                .as_ref()
-                .ok_or_else(|| SQLError::Internal("subquery body empty".into()))?;
-            if let NodeEnum::SelectStmt(s) = body_inner {
-                if !s.values_lists.is_empty() {
-                    let rows = super::compile_values_lists(&s.values_lists)?;
-                    return Ok(FromClause::Values {
-                        lateral: rs.lateral,
-                        rows,
-                        alias,
-                        column_aliases,
-                        internal_relation: None,
-                        internal_column_types: Vec::new(),
-                        internal_column_collations: Vec::new(),
-                    });
-                }
+            if select.set_op.is_none() && select.with.is_empty() && !select.values.is_empty() {
+                return Ok(FromClause::Values {
+                    lateral: rs.lateral,
+                    rows: select.values,
+                    alias,
+                    column_aliases,
+                    internal_relation: None,
+                    internal_column_types: Vec::new(),
+                    internal_column_collations: Vec::new(),
+                });
             }
             Ok(FromClause::Subquery {
                 lateral: rs.lateral,

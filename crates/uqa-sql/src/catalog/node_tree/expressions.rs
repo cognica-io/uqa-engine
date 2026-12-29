@@ -175,6 +175,7 @@ impl Encoder<'_> {
             Expr::Binary { op, lhs, rhs } => self.binary(*op, lhs, rhs)?,
             Expr::UnaryMinus(argument) => self.unary_minus(argument)?,
             Expr::ScalarSubquery(query) => self.sublink(SubqueryInput::Scalar, query)?,
+            Expr::ArraySubquery(query) => self.sublink(SubqueryInput::Array, query)?,
             Expr::Exists { body, negated } => self.exists_sublink(body, *negated)?,
             Expr::Array(elements) => self.array(elements, expected)?,
             Expr::Row(elements) => self.row(elements)?,

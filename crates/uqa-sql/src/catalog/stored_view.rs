@@ -34,6 +34,7 @@ pub struct StoredViewDefinition {
     /// Stable logical relation identity. Renames and replacement preserve it; a zero value marks a legacy catalog row upgraded during initial open.
     #[serde(default)]
     pub object_id: [u8; 16],
+    #[serde(deserialize_with = "restoration::deserialize_query")]
     pub query: crate::plan::QueryPlan,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_columns: Option<Vec<String>>,

@@ -47,6 +47,40 @@ impl ProjectionProperties {
         }
     }
 
+    #[inline]
+    pub(super) fn shared_row(
+        &self,
+        slots: &[ProjectedValueSlot],
+        metadata: &mut super::ProjectedMetadata,
+        doc_id: uqa_core::DocId,
+        appended: uqa_sql::plan::source_projection::RelationMetadataProjection,
+        shared: uqa_storage::document_store::SharedDocumentRow,
+    ) -> crate::ExecResult<crate::PhysicalRow> {
+        let source = crate::PhysicalRow::from_document_row(shared);
+        if self.identity && appended.is_empty() {
+            return Ok(source);
+        }
+        let extras = metadata.for_row(doc_id, 0.0)?;
+        let row = source.project_with_values(slots.iter().map(|slot| {
+            match slot {
+                ProjectedValueSlot::Field(index) => crate::RowProjectionValue::InputSlot(*index),
+                ProjectedValueSlot::Extra(index) => crate::RowProjectionValue::Owned(
+                    extras
+                        .get(*index)
+                        .and_then(Option::as_ref)
+                        .cloned()
+                        .unwrap_or(uqa_core::Value::Null),
+                ),
+                ProjectedValueSlot::Missing => {
+                    crate::RowProjectionValue::Owned(uqa_core::Value::Null)
+                }
+            }
+        }));
+        Ok(crate::query::shared_rows::append_metadata(
+            row, appended, doc_id, 0.0,
+        )?)
+    }
+
     pub(super) fn new(
         definitions: &[ColumnDef],
         fields: &[String],

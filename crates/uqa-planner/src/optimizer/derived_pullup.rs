@@ -51,7 +51,7 @@ fn rewrite_plan(
     {
         return Ok(plan);
     }
-    plan.map_queries_while(storage, &mut |query| {
+    plan.map_queries_with_workspace(storage, work, &mut |query| {
         let query = singleton_joins::rewrite(query, context, work)?;
         let query = query_block(query, context, work)?;
         Ok((predicates::push(query, context, work)?, true))
