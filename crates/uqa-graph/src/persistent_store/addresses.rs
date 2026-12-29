@@ -16,6 +16,27 @@ use super::{
 use std::collections::BTreeSet;
 use uqa_storage::catalog::graph_addresses::GraphAddresses;
 
+/// Refill only a consumed input page. Its cursor belongs to that input,
+/// so a sparse match in one index never restarts a scan in the other.
+fn candidates<T: Copy>(
+    mut after: Option<u64>,
+    size: usize,
+    mut fetch: impl FnMut(Option<u64>, usize) -> GraphStoreResult<Vec<T>>,
+    key: impl Fn(T) -> u64,
+) -> impl FnMut() -> GraphStoreResult<Option<T>> {
+    let mut rows = Vec::new().into_iter();
+    let mut exhausted = false;
+    move || {
+        if rows.len() == 0 && !exhausted {
+            let page = fetch(after, size)?;
+            exhausted = page.len() < size;
+            after = page.last().copied().map(&key);
+            rows = page.into_iter();
+        }
+        Ok(rows.next())
+    }
+}
+
 impl PersistentGraphStore {
     pub(super) fn graph_addresses(&self, kind: GraphEntityKind) -> Option<GraphAddresses<'_>> {
         let graph = self.relation.as_deref()?;
@@ -27,6 +48,7 @@ impl PersistentGraphStore {
     }
 
     pub(super) fn physical_id(&self, kind: GraphEntityKind, logical: u64) -> GraphStoreResult<u64> {
+        self.observe_address(kind, logical)?;
         Ok(match self.graph_addresses(kind) {
             Some(index) => index.physical(logical)?.unwrap_or(logical),
             None => logical,
@@ -136,40 +158,49 @@ impl PersistentGraphStore {
             return self.storage.ids(filter, after, limit);
         };
         uqa_storage::catalog::validate_graph_page(limit)?;
-        // Physical allocation can race logical reservation. Select the next
-        // public page in graphid order without retaining an entity collection.
-        let mut next = BTreeSet::new();
-        let displacement = index.maximum_displacement()?;
-        if displacement == 0 {
+        if index.displacements(None, 1)?.is_empty() {
             return self.storage.ids(filter, after, limit);
         }
-        let mut cursor = after;
+        // Direct physical IDs and forward mappings are individually sorted
+        // by public ID. A mapped physical key never denotes a direct row.
+        let size = limit.min(ID_PAGE_SIZE);
+        let mut direct = candidates(
+            after,
+            size,
+            |cursor, n| self.storage.ids(filter, cursor, n),
+            |id| id,
+        );
+        let mut mapped = candidates(
+            after,
+            size,
+            |cursor, n| Ok(index.displacements(cursor, n)?),
+            |(id, _)| id,
+        );
+        let mut physical = direct()?;
+        let mut pair = mapped()?;
+        let mut next = Vec::new();
         loop {
-            let page = self.storage.ids(filter, cursor, ID_PAGE_SIZE)?;
-            if page.is_empty() {
-                break;
-            }
-            cursor = page.last().copied();
-            let last = page.len() < ID_PAGE_SIZE;
-            for id in page {
-                let logical = index.logical(id)?;
-                if after.is_none_or(|last| logical > last) {
-                    next.insert(logical);
-                    if next.len() > limit {
-                        next.pop_last();
-                    }
+            if let Some((id, stored)) = pair.filter(|(id, _)| physical.is_none_or(|p| *id <= p)) {
+                if self.storage.matches(filter, stored)? {
+                    next.push(id);
                 }
-            }
-            if last
-                || (next.len() == limit
-                    && next.last().zip(cursor).is_some_and(|(public, physical)| {
-                        physical >= public.saturating_add(displacement)
-                    }))
-            {
+                if next.len() == limit {
+                    break;
+                }
+                pair = mapped()?;
+            } else if let Some(id) = physical {
+                if index.logical(id)? == id {
+                    next.push(id);
+                }
+                if next.len() == limit {
+                    break;
+                }
+                physical = direct()?;
+            } else {
                 break;
             }
         }
-        Ok(next.into_iter().collect())
+        Ok(next)
     }
     pub(super) fn transfer_addresses(&self, graph: &str, to: Option<&str>) -> GraphStoreResult<()> {
         if self.storage.address_catalog(graph).is_some() {

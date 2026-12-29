@@ -475,6 +475,7 @@ impl PersistentGraphStore {
                 && previous.labels == registry.labels
                 && previous.label_positions == registry.label_positions
                 && previous.kinds == registry.kinds
+                && previous.default_graphs == registry.default_graphs
                 && previous.dropped_label_ids == registry.dropped_label_ids
             {
                 return Ok(());

@@ -8,9 +8,13 @@
 //! writes two independent records. Concurrent allocations in the same label
 //! therefore share neither a mutable directory nor a commit precondition.
 
-use super::{CatalogFacade, MAX_GRAPH_ID_PAGE};
+use super::{
+    graph_identifiers::GraphIdentifierNamespace, graph_observations::GraphMembershipKey,
+    CatalogFacade, MAX_GRAPH_ID_PAGE,
+};
+use crate::mvcc::SerializableSession;
 use crate::{GraphEntityKind, StorageBackendError, StorageBackendResult};
-use std::collections::BTreeMap;
+const ADDRESS_DIGITS: usize = u64::BITS as usize / 4;
 
 #[derive(Clone, Copy)]
 enum Record {
@@ -53,6 +57,7 @@ pub struct GraphAddresses<'a> {
     catalog: &'a dyn CatalogFacade,
     graph: &'a str,
     kind: GraphEntityKind,
+    writer: Option<(&'a dyn SerializableSession, GraphIdentifierNamespace)>,
 }
 
 fn invalid() -> StorageBackendError {
@@ -65,7 +70,26 @@ impl<'a> GraphAddresses<'a> {
             catalog,
             graph,
             kind,
+            writer: None,
         }
+    }
+
+    pub fn with_serializable_writes(
+        mut self,
+        session: &'a dyn SerializableSession,
+        namespace: GraphIdentifierNamespace,
+    ) -> Self {
+        self.writer = Some((session, namespace));
+        self
+    }
+
+    fn observe_change(self, logical: u64) -> StorageBackendResult<()> {
+        if let Some((session, namespace)) = self.writer {
+            session.observe_serializable_write(
+                GraphMembershipKey::address(namespace, self.kind, logical, self.graph).predicate(),
+            )?;
+        }
+        Ok(())
     }
 
     // The byte count separates names containing the key separator.
@@ -79,7 +103,7 @@ impl<'a> GraphAddresses<'a> {
         )
     }
     fn key(self, key: AddressKey, id: u64) -> String {
-        format!("{}{id:016x}", self.prefix(key))
+        format!("{}{id:0ADDRESS_DIGITS$x}", self.prefix(key))
     }
     fn lookup(self, key: AddressKey, id: u64) -> StorageBackendResult<Option<u64>> {
         self.catalog
@@ -103,6 +127,7 @@ impl<'a> GraphAddresses<'a> {
         {
             return Err(invalid());
         }
+        self.observe_change(logical)?;
         self.catalog.set_metadata(
             &self.key(Logical(Record::Displacement), logical),
             &physical.to_string(),
@@ -129,32 +154,55 @@ impl<'a> GraphAddresses<'a> {
 
     pub fn last_version(self) -> StorageBackendResult<u64> {
         let mut latest = 0;
-        self.visit(Record::Version, |_, version| latest = latest.max(version))?;
-        Ok(latest)
+        let mut after = None;
+        loop {
+            let page = self.page(Record::Version, after, MAX_GRAPH_ID_PAGE)?;
+            for &(id, version) in &page {
+                latest = latest.max(version);
+                after = Some(id);
+            }
+            if page.len() < MAX_GRAPH_ID_PAGE {
+                return Ok(latest);
+            }
+        }
     }
 
-    fn visit(self, record: Record, mut f: impl FnMut(u64, u64)) -> StorageBackendResult<()> {
+    fn page(
+        self,
+        record: Record,
+        after: Option<u64>,
+        limit: usize,
+    ) -> StorageBackendResult<Vec<(u64, u64)>> {
+        super::validate_graph_page(limit)?;
         let address = Logical(record);
         let prefix = self.prefix(address);
-        self.catalog
-            .visit_metadata_with_prefix(&prefix, &mut |key, value| {
+        let start = after.map(|id| self.key(address, id));
+        let mut rows = Vec::new();
+        self.catalog.visit_metadata_page(
+            &prefix,
+            prefix.len() + ADDRESS_DIGITS,
+            start.as_deref(),
+            limit,
+            &mut |key, value| {
                 let logical =
                     u64::from_str_radix(key.strip_prefix(&prefix).ok_or_else(invalid)?, 16)
                         .map_err(|_| invalid())?;
-                f(logical, address.decode(logical, value)?);
+                rows.push((logical, address.decode(logical, value)?));
                 Ok(())
-            })
+            },
+        )?;
+        Ok(rows)
     }
 
-    /// A physical cursor beyond a page's last public ID plus this bound
-    /// cannot contribute another result to that page.
-    pub fn maximum_displacement(self) -> StorageBackendResult<u64> {
-        let mut maximum = 0;
-        self.visit(Record::Displacement, |logical, physical| {
-            maximum = maximum.max(physical - logical);
-        })?;
-        Ok(maximum)
+    /// Logical and physical pairs in public ID order, independent of commit order.
+    pub fn displacements(
+        self,
+        after: Option<u64>,
+        limit: usize,
+    ) -> StorageBackendResult<Vec<(u64, u64)>> {
+        self.page(Record::Displacement, after, limit)
     }
+
     /// Catalog callbacks borrow the provider. Release that borrow before any
     /// mutation, retaining at most one page of numeric keys at a time.
     fn transfer(self, to: Option<GraphAddresses<'_>>, remove: bool) -> StorageBackendResult<()> {
@@ -169,15 +217,7 @@ impl<'a> GraphAddresses<'a> {
     ) -> StorageBackendResult<()> {
         let mut after = None;
         loop {
-            let mut page = BTreeMap::new();
-            self.visit(record, |logical, physical| {
-                if after.is_none_or(|last| logical > last) {
-                    page.insert(logical, physical);
-                    if page.len() > MAX_GRAPH_ID_PAGE {
-                        page.pop_last();
-                    }
-                }
-            })?;
+            let page = self.page(record, after, MAX_GRAPH_ID_PAGE)?;
             if page.is_empty() {
                 return Ok(());
             }
@@ -192,6 +232,7 @@ impl<'a> GraphAddresses<'a> {
                             destination.insert(logical, value)?;
                         }
                         if remove {
+                            self.observe_change(logical)?;
                             self.catalog.delete_metadata(&self.key(Physical, value))?;
                         }
                     }
@@ -213,10 +254,7 @@ impl<'a> GraphAddresses<'a> {
         }
     }
     pub fn remove_or_rename(self, to: Option<&str>) -> StorageBackendResult<()> {
-        self.transfer(
-            to.map(|name| GraphAddresses::new(self.catalog, name, self.kind)),
-            true,
-        )
+        self.transfer(to.map(|graph| GraphAddresses { graph, ..self }), true)
     }
     pub fn copy_to(self, target: &dyn CatalogFacade) -> StorageBackendResult<()> {
         self.transfer(

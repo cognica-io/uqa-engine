@@ -409,6 +409,17 @@ impl CatalogFacade for Catalog {
         Catalog::visit_metadata_with_key_length(self, prefix, key_bytes, visit)
     }
 
+    fn visit_metadata_page(
+        &self,
+        prefix: &str,
+        key_bytes: usize,
+        after: Option<&str>,
+        limit: usize,
+        visit: &mut uqa_storage::catalog::MetadataReadVisitor<'_>,
+    ) -> StorageBackendResult<()> {
+        self.visit_metadata_keys(prefix, Some(key_bytes), after, limit, visit)
+    }
+
     fn save_statistics_maintenance(
         &self,
         table: &str,

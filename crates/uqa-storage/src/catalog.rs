@@ -477,6 +477,20 @@ pub trait CatalogFacade: Send + Sync {
             "fixed-length metadata reads are not supported by this catalog".into(),
         ))
     }
+    /// Visit at most `limit` fixed-length keys in byte order. Seek strictly
+    /// past the complete key `after`, even if it has since been deleted.
+    fn visit_metadata_page(
+        &self,
+        _prefix: &str,
+        _key_bytes: usize,
+        _after: Option<&str>,
+        _limit: usize,
+        _visit: &mut MetadataReadVisitor<'_>,
+    ) -> StorageBackendResult<()> {
+        Err(StorageBackendError::Other(
+            "ordered metadata pages are not supported by this catalog".into(),
+        ))
+    }
     /// Collect matching metadata records from one catalog snapshot; output allocation belongs to the caller. The prefix is literal, including NUL and wildcard characters.
     fn metadata_with_prefix(&self, prefix: &str) -> StorageBackendResult<Vec<(String, String)>> {
         let mut entries = Vec::new();

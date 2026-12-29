@@ -126,17 +126,8 @@ impl PersistentGraphStore {
         };
         read.control.check()?;
         let filter = self.physical_filter(filter)?;
-        let after = if after.is_some()
-            && self
-                .graph_addresses(filter.kind)
-                .map(uqa_storage::catalog::graph_addresses::GraphAddresses::maximum_displacement)
-                .transpose()?
-                .is_some_and(|amount| amount != 0)
-        {
-            None
-        } else {
-            after
-        };
+        // Displacement only increases an ID. Every logical result above
+        // this cursor is also above it in the physical selection.
         let mut previous = None;
         self.storage.visit_selection_namespaces(&mut |namespace| {
             let object = namespace.serializable_entity_object();
@@ -158,6 +149,25 @@ impl PersistentGraphStore {
             let key = GraphSelectionKey::new(namespace, filter, after)?;
             read.observe(namespace, key.predicate())?;
             Ok(())
+        })
+    }
+
+    /// Both a missing and an existing translation decide which physical
+    /// point (or adjacency list) a named relation reads.
+    pub(super) fn observe_address(
+        &self,
+        kind: GraphEntityKind,
+        logical: u64,
+    ) -> GraphStoreResult<()> {
+        let (Some(read), Some(graph)) = (&self.read, self.relation.as_deref()) else {
+            return Ok(());
+        };
+        read.control.check()?;
+        self.storage.visit_selection_namespaces(&mut |namespace| {
+            read.observe(
+                namespace,
+                GraphMembershipKey::address(namespace, kind, logical, graph).predicate(),
+            )
         })
     }
 

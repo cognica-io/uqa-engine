@@ -36,6 +36,26 @@ pub fn verify_catalog_metadata_visits(store: &Arc<dyn KeyValueStore>) -> Storage
             &rows,
             "fixed-width seek preserves the same metadata boundary",
         )?;
+        let mut page = BTreeMap::new();
+        let mut after = None;
+        for _ in 0..=rows.len() {
+            catalog.visit_metadata_page(
+                prefix,
+                prefix.len() + 1,
+                after.as_deref(),
+                1,
+                &mut |key, value| {
+                    page.insert(key.to_owned(), value.to_owned());
+                    Ok(())
+                },
+            )?;
+            after = page.keys().next_back().cloned();
+        }
+        expect_eq(
+            &page,
+            &rows,
+            "metadata pages preserve the same private boundary",
+        )?;
         Ok::<_, crate::StorageBackendError>(rows)
     };
     let original = read()?;

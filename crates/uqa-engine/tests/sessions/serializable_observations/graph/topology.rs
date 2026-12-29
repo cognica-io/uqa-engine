@@ -293,3 +293,48 @@ fn planner_graph_statistics_do_not_manufacture_payload_or_topology_dependencies(
         }
     }
 }
+
+#[test]
+fn missing_graphid_points_observe_displaced_inserts_only_in_their_relation() {
+    for (membership, destination) in [(false, "g"), (true, "g"), (false, "other"), (true, "other")]
+    {
+        let (_directory, sessions) = fixtures();
+        for a in sessions {
+            let mut label = None;
+            for graph in ["g", "other", "owner"] {
+                a.engine.create_graph(graph).unwrap();
+                a.engine
+                    .create_graph_label(graph, "P", uqa_graph::LabelKind::Vertex)
+                    .unwrap();
+                let current = a
+                    .engine
+                    .graph_with(graph, |store| store.graph_label_identity(graph, "P"))
+                    .unwrap()
+                    .unwrap()
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(*label.get_or_insert(current), current);
+            }
+            let id = uqa_graph::make_graphid(label.unwrap().0, 1).unwrap();
+            a.engine
+                .add_graph_vertex(Vertex::new(id, "P"), "owner")
+                .unwrap();
+            let b = a.sibling();
+            a.begin();
+            b.begin();
+            read(&a, |store| {
+                if membership {
+                    assert!(store.vertex_graphs(id)?.is_empty());
+                } else {
+                    assert!(store.get_vertex(id)?.is_none());
+                }
+                Ok(())
+            });
+            pivot(&a, &b);
+            b.engine
+                .add_graph_vertex(Vertex::new(id, "P"), destination)
+                .unwrap();
+            finish(&a, &b, destination == "g");
+        }
+    }
+}

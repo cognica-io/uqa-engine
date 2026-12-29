@@ -147,23 +147,6 @@ impl OverlayGraphStorage {
             after = visible.last().copied();
         }
     }
-    fn matches(&self, filter: GraphEntityFilter<'_>, id: u64) -> GraphStoreResult<bool> {
-        if let Some(graph) = filter.graph {
-            if !self.has_membership(filter.kind, id, graph)? {
-                return Ok(false);
-            }
-        }
-        Ok(match filter.kind {
-            GraphEntityKind::Vertex => self
-                .vertex(id)?
-                .is_some_and(|row| filter.label.is_none_or(|label| row.label == label)),
-            GraphEntityKind::Edge => self.edge(id)?.is_some_and(|row| {
-                filter.label.is_none_or(|label| row.label == label)
-                    && filter.source.is_none_or(|source| row.source_id == source)
-                    && filter.target.is_none_or(|target| row.target_id == target)
-            }),
-        })
-    }
 }
 
 struct OverlayCheckpoint {

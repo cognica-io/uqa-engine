@@ -91,19 +91,15 @@ pub trait GraphStorage: Send + Sync {
     /// The write view owns address changes until commit or savepoint rollback.
     fn update_addresses(
         &self,
-        graph: &str,
-        kind: GraphEntityKind,
-        update: &mut dyn FnMut(
+        _graph: &str,
+        _kind: GraphEntityKind,
+        _update: &mut dyn FnMut(
             uqa_storage::catalog::graph_addresses::GraphAddresses<'_>,
         ) -> uqa_storage::StorageBackendResult<()>,
     ) -> GraphStoreResult<()> {
-        let catalog = self.address_catalog(graph).ok_or_else(|| {
-            crate::GraphStoreError::Storage("graph address catalog unavailable".into())
-        })?;
-        update(uqa_storage::catalog::graph_addresses::GraphAddresses::new(
-            catalog, graph, kind,
-        ))?;
-        Ok(())
+        Err(crate::GraphStoreError::Storage(
+            "graph address catalog unavailable".into(),
+        ))
     }
 
     /// A selection can combine an original snapshot with private entities from another clear generation. Visit each physical namespace supplying that view without observing provider validation reads.
@@ -182,6 +178,31 @@ pub trait GraphStorage: Send + Sync {
     fn save_edge(&self, edge: &Edge) -> GraphStoreResult<()>;
     fn delete_vertex(&self, id: u64) -> GraphStoreResult<()>;
     fn delete_edge(&self, id: u64) -> GraphStoreResult<()>;
+    fn matches(&self, filter: GraphEntityFilter<'_>, id: u64) -> GraphStoreResult<bool> {
+        if let Some(graph) = filter.graph {
+            if !self.has_membership(filter.kind, id, graph)? {
+                return Ok(false);
+            }
+            // The graph selector is the membership index itself. No entity
+            // payload is needed unless another predicate remains.
+            if matches!(
+                filter.selector()?,
+                uqa_storage::catalog::GraphEntitySelector::Graph(_)
+            ) {
+                return Ok(true);
+            }
+        }
+        Ok(match filter.kind {
+            GraphEntityKind::Vertex => self
+                .vertex(id)?
+                .is_some_and(|row| filter.label.is_none_or(|label| row.label == label)),
+            GraphEntityKind::Edge => self.edge(id)?.is_some_and(|row| {
+                filter.label.is_none_or(|label| row.label == label)
+                    && filter.source.is_none_or(|source| row.source_id == source)
+                    && filter.target.is_none_or(|target| row.target_id == target)
+            }),
+        })
+    }
     fn ids(
         &self,
         filter: GraphEntityFilter<'_>,
