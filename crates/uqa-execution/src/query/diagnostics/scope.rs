@@ -253,12 +253,12 @@ impl QueryDiagnostics {
 
     pub(super) fn allocate_instance(&self) -> Result<u64, uqa_sql::SQLError> {
         use std::sync::atomic::Ordering::Relaxed;
-        self.identity
-            .next_instance
-            .fetch_update(Relaxed, Relaxed, |next| next.checked_add(1))
-            .map_err(|_| {
-                uqa_sql::SQLError::Internal("native execution instance identities exhausted".into())
-            })
+        uqa_core::atomic::try_update_u64(&self.identity.next_instance, Relaxed, Relaxed, |next| {
+            next.checked_add(1)
+        })
+        .map_err(|_| {
+            uqa_sql::SQLError::Internal("native execution instance identities exhausted".into())
+        })
     }
 
     /// Admit one invocation's requested I/O and optional physical execution measurements.

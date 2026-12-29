@@ -104,12 +104,13 @@ impl LocalTransactionIDs {
     }
 
     pub(super) fn allocate(&self) -> u32 {
-        let raw = self
-            .0
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
-                Some(following_xid(Self::next(value)))
-            })
-            .expect("a normal transaction ID always has a successor");
+        let raw = uqa_core::atomic::try_update_u32(
+            &self.0,
+            Ordering::Relaxed,
+            Ordering::Relaxed,
+            |value| Some(following_xid(Self::next(value))),
+        )
+        .expect("a normal transaction ID always has a successor");
         Self::next(raw)
     }
 

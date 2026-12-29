@@ -66,18 +66,16 @@ impl Engine {
             },
             |engine, source| {
                 let name = loop {
-                    let identity = engine
-                        .session
-                        .next_prepared_handle
-                        .fetch_update(
-                            std::sync::atomic::Ordering::Relaxed,
-                            std::sync::atomic::Ordering::Relaxed,
-                            |value| value.checked_add(1),
-                        )
-                        .map_err(|_| SQLError::Routine {
-                            sqlstate: "54000".into(),
-                            message: "prepared statement identity space exhausted".into(),
-                        })?;
+                    let identity = uqa_core::atomic::try_update_u64(
+                        &engine.session.next_prepared_handle,
+                        std::sync::atomic::Ordering::Relaxed,
+                        std::sync::atomic::Ordering::Relaxed,
+                        |value| value.checked_add(1),
+                    )
+                    .map_err(|_| SQLError::Routine {
+                        sqlstate: "54000".into(),
+                        message: "prepared statement identity space exhausted".into(),
+                    })?;
                     let name = format!("__uqa_prepared_{identity}");
                     if !engine.session.prepared.read().contains_key(&name) {
                         break name;

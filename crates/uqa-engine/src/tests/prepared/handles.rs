@@ -53,6 +53,25 @@ fn host_handles_keep_native_descriptors_and_custom_generic_selection() {
 }
 
 #[test]
+fn host_handle_exhaustion_preserves_the_last_definition() {
+    use std::sync::atomic::Ordering::Relaxed;
+
+    let engine = Engine::new();
+    let next = &engine.session.next_prepared_handle;
+    next.store(u64::MAX - 1, Relaxed);
+    let last = engine.prepare_statement("SELECT 1", &[]).unwrap();
+    let Err(error) = engine.prepare_statement("SELECT 2", &[]) else {
+        panic!("prepared statement identifier wrapped");
+    };
+    assert_eq!(error.sqlstate(), Some("54000"));
+    assert_eq!(next.load(Relaxed), u64::MAX);
+    assert_eq!(engine.session.prepared.read().len(), 1);
+    engine.validate_prepared_statement(&last).unwrap();
+    engine.finalize_prepared_statement(&last);
+    assert!(engine.session.prepared.read().is_empty());
+}
+
+#[test]
 fn host_handle_cannot_rebind_a_recreated_name_or_another_session() {
     let directory = tempfile::tempdir().unwrap();
     let engine = Engine::open(&directory.path().join("identities.db")).unwrap();
