@@ -9,7 +9,7 @@
 use super::{
     c_char, c_int, ffi, fill_random, fs, invalid_data, normalize_path, options_for_path, ptr,
     sync_parent_directory, AtomicOrdering, AtomicU64, CStr, CompressedSQLiteFile, Duration,
-    FileHandle, FileLocks, OpenScope, Path, PathBuf, SystemTime, VfsFile, IO_METHODS, UNIX_EPOCH,
+    FileHandle, FileLocks, OpenScope, Path, PathBuf, SystemTime, VFSFile, IO_METHODS, UNIX_EPOCH,
 };
 
 pub(super) unsafe extern "C" fn vfs_open(
@@ -74,7 +74,7 @@ unsafe fn open_file(
             normalized,
             owner.and_then(|owner| owner.requests()),
         );
-        VfsFile::open(path, options, flags, read_only, scope).map(|container| (container, locks))
+        VFSFile::open(path, options, flags, read_only, scope).map(|container| (container, locks))
     });
     let compressed = file.cast::<CompressedSQLiteFile>();
     unsafe {

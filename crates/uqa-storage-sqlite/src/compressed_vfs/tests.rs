@@ -9,6 +9,7 @@ use super::*;
 mod anchors;
 mod compatibility;
 mod initialization;
+pub(super) mod journal;
 mod memory;
 mod read_generation;
 mod refresh;
@@ -210,13 +211,13 @@ fn failed_exclusive_upgrade_preserves_the_existing_shared_lock() {
     };
     let data = || PlainFile::open(data_path.clone().into(), false, true).unwrap();
     let mut first_handle = Box::new(FileHandle {
-        file: VfsFile::Plain(data()),
+        file: VFSFile::Plain(data()),
         locks: FileLocks::open(&data_path, false).unwrap(),
         read_only: false,
         delete_on_close: false,
     });
     let mut second_handle = Box::new(FileHandle {
-        file: VfsFile::Plain(data()),
+        file: VFSFile::Plain(data()),
         locks: FileLocks::open(&data_path, false).unwrap(),
         read_only: false,
         delete_on_close: false,
@@ -611,8 +612,8 @@ fn sqlite_journal_files_are_not_compressed_containers() {
     };
     let flags =
         ffi::SQLITE_OPEN_MAIN_JOURNAL | ffi::SQLITE_OPEN_READWRITE | ffi::SQLITE_OPEN_CREATE;
-    let file = VfsFile::open(path, options, flags, false, OpenScope::Registration).unwrap();
-    assert!(matches!(file, VfsFile::Plain(_)));
+    let file = VFSFile::open(path, options, flags, false, OpenScope::Registration).unwrap();
+    assert!(matches!(file, VFSFile::Plain(_)));
 }
 
 #[test]
@@ -627,8 +628,8 @@ fn encrypted_sqlite_journal_files_stay_encrypted_containers() {
     };
     let flags =
         ffi::SQLITE_OPEN_MAIN_JOURNAL | ffi::SQLITE_OPEN_READWRITE | ffi::SQLITE_OPEN_CREATE;
-    let file = VfsFile::open(path, options, flags, false, OpenScope::Registration).unwrap();
-    assert!(matches!(file, VfsFile::Compressed(_)));
+    let file = VFSFile::open(path, options, flags, false, OpenScope::Registration).unwrap();
+    assert!(matches!(file, VFSFile::Compressed(_)));
 }
 
 #[test]

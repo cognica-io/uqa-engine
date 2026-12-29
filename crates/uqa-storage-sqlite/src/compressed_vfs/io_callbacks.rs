@@ -27,7 +27,7 @@ unsafe fn file_from_sqlite<'a>(file: *mut ffi::sqlite3_file) -> Option<&'a mut F
 pub(crate) fn auxiliary_root(
     connection: &rusqlite::Connection,
 ) -> crate::Result<cipher::zeroize::Zeroizing<[u8; 32]>> {
-    use super::{HmacSha256, Mac, VfsFile};
+    use super::{HmacSha256, Mac, VFSFile};
     let mut file: *mut ffi::sqlite3_file = std::ptr::null_mut();
     // SAFETY: this newly opened connection is still private to the pool constructor.
     // FILE_POINTER returns its borrowed main file, and the method table identifies
@@ -49,7 +49,7 @@ pub(crate) fn auxiliary_root(
         }
         file_from_sqlite(file)
     };
-    let Some(VfsFile::Compressed(container)) = handle.map(|handle| &handle.file) else {
+    let Some(VFSFile::Compressed(container)) = handle.map(|handle| &handle.file) else {
         return Err(crate::SQLiteError::CompressedContainer(
             "expected a compressed main file".into(),
         ));
@@ -103,7 +103,7 @@ unsafe extern "C" fn file_close(file: *mut ffi::sqlite3_file) -> c_int {
         (*compressed).handle = ptr::null_mut();
     }
     let mut handle = unsafe { Box::from_raw(handle) };
-    let flush = handle.file.flush();
+    let flush = handle.file.flush_pending();
     let unlock = handle.locks.unlock(SQLITE_LOCK_NONE);
     let delete_path = handle
         .delete_on_close
@@ -248,7 +248,7 @@ unsafe extern "C" fn file_unlock(file: *mut ffi::sqlite3_file, lock: c_int) -> c
     // SQLite may truncate the main database after its final xSync during VACUUM. Publish the remaining mutation before releasing the exclusive lock.
     let releasing_exclusive =
         handle.locks.level() == SQLITE_LOCK_EXCLUSIVE && lock < SQLITE_LOCK_EXCLUSIVE;
-    if (lock == SQLITE_LOCK_NONE || releasing_exclusive) && handle.file.flush().is_err() {
+    if (lock == SQLITE_LOCK_NONE || releasing_exclusive) && handle.file.flush_pending().is_err() {
         return ffi::SQLITE_IOERR_UNLOCK;
     }
     match handle.locks.unlock(lock) {
