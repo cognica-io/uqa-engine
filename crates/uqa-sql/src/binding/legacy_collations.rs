@@ -17,29 +17,26 @@ use crate::{
 /// Whether a stored call reads its input collation but records no selection.
 #[must_use]
 pub fn call_lacks_input_collation(name: &str, binding: Option<&FunctionBinding>) -> bool {
-    match binding {
-        Some(binding) => binding.input_collation.is_none() && reads_input_collation(binding),
-        // `lower` and `upper` of a range stay unbound by design, so only a name without such an overload identifies an unbound call stored by an earlier release.
-        None => matches!(
-            local_name(name),
-            "starts_with"
-                | "initcap"
-                | "casefold"
-                | "ilike"
-                | "similar_to"
-                | "regex_match_op"
-                | "regex_imatch_op"
-                | "regexp_count"
-                | "regexp_instr"
-                | "regexp_like"
-                | "regexp_match"
-                | "regexp_matches"
-                | "regexp_replace"
-                | "regexp_split_to_array"
-                | "regexp_split_to_table"
-                | "regexp_substr"
-        ),
+    if let Some(binding) = binding {
+        if binding.input_collation.is_some() {
+            return false;
+        }
+        match binding.dispatch {
+            Some(FunctionDispatch::Pattern { operator, .. }) => return reads_collation(operator),
+            Some(FunctionDispatch::RegexSubstring | FunctionDispatch::SimilarSubstring) => {
+                return true
+            }
+            Some(_) => return false,
+            None => {}
+        }
+    } else if let Some((operator, _)) = super::legacy_patterns::marker(name, false) {
+        return reads_collation(operator);
     }
+    crate::catalog::builtin_routines::stored_input_collation(name, binding)
+}
+
+fn reads_collation(operator: crate::ast::PatternOperator) -> bool {
+    operator.case_insensitive() || !operator.is_like()
 }
 
 /// Whether a stored expression has a call that [`call_lacks_input_collation`] finds.
@@ -62,41 +59,6 @@ pub fn query_lacks_input_collation(query: &QueryPlan) -> bool {
         });
     });
     lacking
-}
-
-/// Case mapping, ILIKE, the regular-expression operators and functions, and the pattern forms of `substring`, whose results depend on the input collation's provider. LIKE compares characters exactly under every built-in collation.
-fn reads_input_collation(binding: &FunctionBinding) -> bool {
-    match binding.dispatch {
-        Some(FunctionDispatch::Pattern { operator, .. }) => {
-            operator.case_insensitive() || !operator.is_like()
-        }
-        Some(FunctionDispatch::RegexSubstring | FunctionDispatch::SimilarSubstring) => true,
-        Some(_) => false,
-        None => {
-            binding.builtin
-                && matches!(
-                    local_name(&binding.name),
-                    "starts_with"
-                        | "lower"
-                        | "upper"
-                        | "initcap"
-                        | "casefold"
-                        | "regexp_count"
-                        | "regexp_instr"
-                        | "regexp_like"
-                        | "regexp_match"
-                        | "regexp_matches"
-                        | "regexp_replace"
-                        | "regexp_split_to_array"
-                        | "regexp_split_to_table"
-                        | "regexp_substr"
-                )
-        }
-    }
-}
-
-fn local_name(name: &str) -> &str {
-    name.strip_prefix("pg_catalog.").unwrap_or(name)
 }
 
 #[cfg(test)]

@@ -14,6 +14,69 @@ fn stored(json: &str) -> FunctionBinding {
 }
 
 #[test]
+fn stored_collations_follow_the_selected_overload() {
+    for name in ["lower", "upper"] {
+        for (argument, reads) in [
+            ("text", true),
+            ("anyrange", false),
+            ("anymultirange", false),
+        ] {
+            let mut binding = stored(&format!(
+                r#"{{"name":"pg_catalog.{name}","argument_types":["{argument}"],"builtin":true}}"#
+            ));
+            assert!(binding.builtin_oid.is_some(), "{name}({argument})");
+            for spelling in ["pg_catalog.lower", "public.unrelated"] {
+                binding.name = spelling.into();
+                assert_eq!(
+                    call_lacks_input_collation(spelling, Some(&binding)),
+                    reads,
+                    "{name}({argument}) displayed as {spelling}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn selected_text_search_signatures_recover_only_their_missing_collation() {
+    for json in [
+        r#"{"name":"pg_catalog.strpos","argument_types":["text","text"],"builtin":true}"#,
+        r#"{"name":"pg_catalog.replace","argument_types":["text","text","text"],"builtin":true}"#,
+        r#"{"name":"pg_catalog.split_part","argument_types":["text","text","integer"],"builtin":true}"#,
+        r#"{"name":"pg_catalog.string_to_array","argument_types":["text","text"],"builtin":true}"#,
+        r#"{"name":"pg_catalog.position","argument_types":["text","text"],"builtin":true}"#,
+    ] {
+        let mut binding = stored(json);
+        assert!(binding.builtin_oid.is_some(), "{json}");
+        assert!(
+            call_lacks_input_collation(&binding.name, Some(&binding)),
+            "{json}"
+        );
+        binding.input_collation = Some(CollationSelection::INDETERMINATE);
+        assert!(
+            !call_lacks_input_collation(&binding.name, Some(&binding)),
+            "{json}"
+        );
+    }
+    let bytes = stored(
+        r#"{"name":"pg_catalog.position","argument_types":["bytea","bytea"],"builtin":true}"#,
+    );
+    assert!(bytes.builtin_oid.is_some());
+    assert!(!call_lacks_input_collation(&bytes.name, Some(&bytes)));
+}
+
+#[test]
+fn unbound_legacy_collations_resolve_only_in_the_catalog_namespace() {
+    assert!(call_lacks_input_collation(
+        r#""pg_catalog"."initcap""#,
+        None
+    ));
+    assert!(!call_lacks_input_collation("public.initcap", None));
+    assert!(!call_lacks_input_collation(r#""pg_catalog.initcap""#, None));
+    assert!(!call_lacks_input_collation(r#""pg_catalog"."lower""#, None));
+}
+
+#[test]
 fn collation_dependent_calls_stored_without_a_selection_are_found() {
     for json in [
         r#"{"name":"pg_catalog.lower","argument_types":["text"],"builtin":true}"#,
