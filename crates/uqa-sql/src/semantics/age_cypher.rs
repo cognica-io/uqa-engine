@@ -179,12 +179,14 @@ impl ColumnCoercion {
                 ) {
                     return Err(invalid_cast(&value, "json"));
                 }
-                let json = agtype::render_json(&value);
-                Ok(if *binary {
-                    Value::JsonB(json)
-                } else {
-                    Value::Json(json)
-                })
+                let text = Value::Str(agtype::render_json(&value));
+                Ok(crate::expr::cast_json_value_with_control(
+                    &text,
+                    *binary,
+                    &uqa_core::memory::ProductionControl::uncontrolled(),
+                )?
+                .into_uncontrolled()
+                .expect("ordinary JSON conversion"))
             }
             Self::CompositeText => composite_text(&value),
             Self::Character { source, target } => {

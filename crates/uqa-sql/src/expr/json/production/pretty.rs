@@ -76,7 +76,7 @@ fn write(
             indent(depth, output)?;
             output.push('}')?;
         }
-        _ => writer::write(node, true, false, output, control)?,
+        _ => writer::write(node, writer::Style::Relaxed, output, control)?,
     }
     Ok(())
 }

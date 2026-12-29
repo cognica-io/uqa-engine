@@ -256,6 +256,51 @@ fn graph_defaults_and_matched_ids_keep_their_selected_types(#[case] provider: us
         ),
         Value::Str(r#"{"a": {"k": 7}, "n": null}"#.into())
     );
+    for key in [
+        "ARRAY[1]",
+        "ROW(1,2)",
+        r#"'{"a":1}'::json"#,
+        r#"'{"a":1}'::jsonb"#,
+    ] {
+        assert_age_error(
+            &db,
+            &format!("SELECT agtype_build_map({key},2)"),
+            "22023",
+            "key value must be scalar, not array, composite, or json",
+        );
+    }
+    for (arguments, expected) in [
+        (
+            r"'k','\x41ff'::bytea,'\x41'::bytea,1",
+            r#"{"k": "\\x41ff", "\\x41": 1}"#,
+        ),
+        (
+            "'b',B'10101001','v',B'101'::varbit",
+            r#"{"b": "10101001", "v": "101"}"#,
+        ),
+        (
+            "'b',' z '::char(5),'d',1.500::numeric,'v',true",
+            r#"{"b": " z   ", "d": 1.500::numeric, "v": true}"#,
+        ),
+        (
+            "'j','[1.50,4,2.3e2,1e-03,10000.0]'::json",
+            r#"{"j": [1.5, 4, 230.0, 0.001, 10000.0]}"#,
+        ),
+        (
+            r#"'b','{"a":1}'::jsonb,'k',ARRAY[1,2]"#,
+            r#"{"b": {"a": 1::numeric}, "k": [1, 2]}"#,
+        ),
+        (
+            "'s',ARRAY[B'10',B'01'],'t',ARRAY['NaN'::numeric,1.5::numeric]",
+            r#"{"s": ["10", "01"], "t": ["NaN", 1.5::numeric]}"#,
+        ),
+    ] {
+        assert_eq!(
+            scalar(&db, &format!("SELECT agtype_build_map({arguments})")),
+            Value::Str(expected.into()),
+            "{arguments}"
+        );
+    }
     assert_age_error(
         &db,
         "SELECT _graphid(0,1)",

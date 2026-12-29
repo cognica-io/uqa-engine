@@ -19,17 +19,18 @@ pub(crate) use production::decode_jsonpath_datum;
 #[cfg(test)]
 pub(super) use production::json_delete_with_control;
 pub(super) use production::{
-    cast_json_value_with_control, compare_jsonb_datums_with_control, contains, evaluate, exists,
-    format_core_value_as_json_with_control, format_value_as_json_with_control,
+    append_agtype_json, compare_jsonb_datums_with_control, contains, decoded_json_string, evaluate,
+    exists, format_core_value_as_json_with_control, format_value_as_json_with_control,
     json_concat_with_control, json_delete_values_with_control, json_extract_operator_with_control,
     json_path_function_with_control, quote_with_control, utf8_lossy_with_control, JSONBInput,
+};
+pub(crate) use production::{
+    cast_json_value_with_control, decode_jsonb_datum_with_control, encode_jsonb_datum,
+    encode_jsonb_datum_with_control,
 };
 pub(super) use production::{
     cast_path, encode_jsonpath_datum, hash_jsonb_with_control, inspect, path_positional,
     selected_scalar,
-};
-pub(crate) use production::{
-    decode_jsonb_datum_with_control, encode_jsonb_datum, encode_jsonb_datum_with_control,
 };
 pub use production::{json_function_rows, json_member_rows, json_source_rows};
 

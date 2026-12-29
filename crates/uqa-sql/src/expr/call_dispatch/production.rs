@@ -142,8 +142,16 @@ fn evaluate(
             age
         {
             let evaluated = MovedArguments::new(arguments, control)?;
-            let result = super::age::execute(operation, &evaluated.values, binding.output_types())?;
-            return Ok(control.retain_external_value(result)?);
+            let catalog = context.engine.map(crate::expr::EngineValueCatalog);
+            return super::age::execute(
+                operation,
+                &evaluated.values,
+                binding.output_types(),
+                catalog
+                    .as_ref()
+                    .map(|catalog| catalog as &dyn crate::expr::SQLValueCatalog),
+                control,
+            );
         }
         let session_operation = match binding.dispatch {
             Some(
