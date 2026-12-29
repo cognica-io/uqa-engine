@@ -110,13 +110,23 @@ impl Keys {
     pub(super) fn sort_rows(
         &mut self,
         control: &StorageReadControl,
+        allow_cache: bool,
     ) -> Result<SortRows<'_>, SQLError> {
         match self {
             Self::Resident { keys, .. } => Ok(SortRows::Resident(keys)),
             Self::Spilled(spill) => {
                 let len = spill.len();
-                let rows = crate::spill::IndexedPairs::new(spill, control.memory())?;
-                let slots = Positions::new(len, control)?;
+                let (rows, slots) = if allow_cache {
+                    (
+                        crate::spill::IndexedPairs::new(spill, control.memory())?,
+                        Positions::new(len, control)?,
+                    )
+                } else {
+                    (
+                        crate::spill::IndexedPairs::unbuffered(spill),
+                        Positions::file(0..len, control)?,
+                    )
+                };
                 Ok(SortRows::Spilled { rows, slots })
             }
         }
@@ -124,6 +134,20 @@ impl Keys {
 }
 
 impl SortRows<'_> {
+    /// Demote the current permutation, including all preceding partition
+    /// exchanges. Required comparison workspace takes priority over I/O savings.
+    pub(super) fn release_cache(&mut self, control: &StorageReadControl) -> Result<bool, SQLError> {
+        let Self::Spilled { rows, slots } = self else {
+            return Ok(false);
+        };
+        let released = rows.release_windows();
+        if let Positions::Resident(positions) = slots {
+            *slots = Positions::file(positions.iter().copied().map(u64::from), control)?;
+            return Ok(true);
+        }
+        Ok(released)
+    }
+
     pub(super) fn ordinal(&mut self, index: u64) -> Result<usize, SQLError> {
         let ordinal = match self {
             Self::Resident(keys) => keys[usize::try_from(index).expect("resident slot")].0,
@@ -186,8 +210,15 @@ impl Positions {
                 Err(e) => return Err(e.into()),
             }
         }
+        Self::file(0..len, control)
+    }
+
+    fn file(
+        positions: impl Iterator<Item = u64>,
+        control: &StorageReadControl,
+    ) -> Result<Self, SQLError> {
         let mut file = BlockTemporaryFile::new().map_err(io)?;
-        for index in 0..len {
+        for index in positions {
             control.cancellation().check()?;
             file.write_all(&index.to_le_bytes()).map_err(io)?;
         }

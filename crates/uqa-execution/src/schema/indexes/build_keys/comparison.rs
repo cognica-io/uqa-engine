@@ -37,7 +37,10 @@ impl IndexBuildKeys<'_> {
     ) -> Result<Option<Vec<Value>>, SQLError> {
         let len = self.pushed.cast_unsigned();
         let mut sort = Comparison {
-            rows: self.rows.sort_rows(&self.control)?,
+            rows: self.rows.sort_rows(
+                &self.control,
+                self.catalog.is_none() || self.order.uses_only_builtin_comparisons(),
+            )?,
             name: self.name,
             order: &self.order,
             catalog: self.catalog,
@@ -63,6 +66,17 @@ impl IndexBuildKeys<'_> {
 impl Comparison<'_, '_> {
     pub(super) fn compare(&mut self, a: u64, b: u64) -> Result<Ordering, Stop> {
         debug_assert_ne!(a, b);
+        // Only a pure comparison may own a cache. Releasing it is a one-way
+        // transition that preserves the partition and both operand ordinals.
+        match self.compare_pair(a, b) {
+            Err(Stop::Failure(SQLError::Memory(uqa_core::memory::MemoryError::Limit {
+                ..
+            }))) if self.rows.release_cache(self.control)? => self.compare_pair(a, b),
+            result => result,
+        }
+    }
+
+    fn compare_pair(&mut self, a: u64, b: u64) -> Result<Ordering, Stop> {
         let control = self.control.production_control();
         control.check().map_err(SQLError::from)?;
         self.rows

@@ -33,6 +33,21 @@ impl<'a> IndexedPairs<'a> {
         })
     }
 
+    pub(crate) fn unbuffered(source: &'a mut IndexedSpill) -> Self {
+        Self {
+            source,
+            left: Window::default(),
+            right: Window::default(),
+        }
+    }
+
+    pub(crate) fn release_windows(&mut self) -> bool {
+        let buffered = self.left.bytes.is_some() || self.right.bytes.is_some();
+        self.left = Window::default();
+        self.right = Window::default();
+        buffered
+    }
+
     pub(crate) fn get(&mut self, left: u64, right: u64) -> ExecResult<(PhysicalRow, PhysicalRow)> {
         Ok((
             self.source.get_with_window(left, &mut self.left)?,

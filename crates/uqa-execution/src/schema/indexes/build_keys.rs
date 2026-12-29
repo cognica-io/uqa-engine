@@ -317,6 +317,84 @@ mod tests {
         }
     }
 
+    fn spilled_unicode_keys(count: usize, budget: usize) -> IndexBuildKeys<'static> {
+        let mut keys = untyped_keys(1, budget);
+        let memory = keys.control.memory().clone();
+        let unicode = uqa_sql::catalog::collations::builtin_collation_oid("unicode").unwrap();
+        keys.order = IndexOrder::select(
+            &[],
+            [IndexKeyMetadata {
+                ty: Some(&ColumnType::Text),
+                array_dimensions: 0,
+                collation_oid: Some(u32::try_from(unicode).unwrap()),
+            }]
+            .into_iter(),
+            None,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+        .unwrap();
+
+        // The scan has other live owners. Its workspace becomes available for sorting.
+        let scan = memory.reserve(memory.limit()).unwrap();
+        let prefix = "a".repeat(48);
+        for i in (0..count).rev() {
+            keys.push(vec![Value::Str(format!("{prefix}{i:03}"))])
+                .unwrap();
+        }
+        assert!(matches!(&keys.rows, rows::Keys::Spilled(_)));
+        drop(scan);
+        keys
+    }
+
+    #[test]
+    fn spilled_unicode_comparisons_keep_their_scratch_and_current_heap_order() {
+        let count = 64;
+        let keys = spilled_unicode_keys(count, (32 << 10) + count * size_of::<u32>());
+        let memory = keys.control.memory().clone();
+        let mut order = Vec::new();
+        keys.visit_order(|ordinal| {
+            order.push(ordinal);
+            Ok(())
+        })
+        .unwrap();
+        assert!(order.into_iter().eq((0..count).rev()));
+        assert_eq!(memory.used(), 0);
+        assert!(memory.peak() <= memory.limit());
+    }
+
+    #[test]
+    fn a_comparison_that_cannot_fit_without_the_cache_still_fails() {
+        let keys = spilled_unicode_keys(2, 1);
+        let memory = keys.control.memory().clone();
+        assert!(matches!(
+            keys.first_duplicate(true, true),
+            Err(SQLError::Memory(
+                uqa_core::memory::MemoryError::Limit { .. }
+            ))
+        ));
+        assert_eq!(memory.used(), 0);
+    }
+
+    #[test]
+    fn releasing_a_permutation_preserves_exchanges_and_is_one_way() {
+        let mut keys = untyped_keys(1, 4096);
+        let control = keys.control.clone();
+        let scan = control.memory().reserve(control.memory().limit()).unwrap();
+        for i in 0..4 {
+            keys.push(vec![Value::Int(i)]).unwrap();
+        }
+        drop(scan);
+        let mut rows = keys.rows.sort_rows(&control, true).unwrap();
+        rows.swap(0, 2).unwrap();
+        rows.swap(2, 3).unwrap();
+        assert!(control.memory().used() > 0);
+        assert!(rows.release_cache(&control).unwrap());
+        assert_eq!(control.memory().used(), 0);
+        assert!(!rows.release_cache(&control).unwrap());
+        rows.swap(1, 2).unwrap();
+        assert_eq!([0, 1, 2, 3].map(|i| rows.ordinal(i).unwrap()), [2, 3, 1, 0]);
+    }
+
     #[test]
     fn wide_keys_keep_heap_order_through_the_bounded_permutation() {
         let mut keys = untyped_keys(1, 64 << 10);
