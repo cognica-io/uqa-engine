@@ -46,7 +46,7 @@ impl Comparison<'_, '_> {
 
     fn partition(&mut self, start: u64, end: u64) -> Result<u64, Stop> {
         let pivot = self.pivot(start, end)?;
-        self.keys.rows.swap(start, pivot)?;
+        self.rows.swap(start, pivot)?;
         let mut low = start + 1;
         let mut high = end - 1;
         loop {
@@ -59,11 +59,11 @@ impl Comparison<'_, '_> {
             if low > high {
                 break;
             }
-            self.keys.rows.swap(low, high)?;
+            self.rows.swap(low, high)?;
             low += 1;
             high -= 1;
         }
-        self.keys.rows.swap(start, high)?;
+        self.rows.swap(start, high)?;
         Ok(high)
     }
 
@@ -90,7 +90,7 @@ impl Comparison<'_, '_> {
         for next in start + 1..end {
             let mut cursor = next;
             while cursor > start && self.compare(cursor - 1, cursor)?.is_gt() {
-                self.keys.rows.swap(cursor - 1, cursor)?;
+                self.rows.swap(cursor - 1, cursor)?;
                 cursor -= 1;
             }
         }

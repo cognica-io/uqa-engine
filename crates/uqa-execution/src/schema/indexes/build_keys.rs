@@ -82,11 +82,7 @@ impl<'c> IndexBuildKeys<'c> {
         mut self,
         mut visit: impl FnMut(usize) -> Result<(), SQLError>,
     ) -> Result<(), SQLError> {
-        self.sort_keys(None)?;
-        for index in 0..self.pushed {
-            self.control.cancellation().check()?;
-            visit(self.rows.ordinal(index as u64)?)?;
-        }
+        self.sort_keys(None, Some(&mut visit))?;
         Ok(())
     }
 
@@ -95,7 +91,7 @@ impl<'c> IndexBuildKeys<'c> {
         unique: bool,
         nulls_not_distinct: bool,
     ) -> Result<Option<Vec<Value>>, SQLError> {
-        self.sort_keys(unique.then_some(nulls_not_distinct))
+        self.sort_keys(unique.then_some(nulls_not_distinct), None)
     }
 
     /// Feed one source relation into the sorted build, ignoring rows rejected by the index predicate.
@@ -319,5 +315,35 @@ mod tests {
             .unwrap();
             assert_eq!(positions, [2, 5, 3, 1, 4, 0, 6]);
         }
+    }
+
+    #[test]
+    fn wide_keys_keep_heap_order_through_the_bounded_permutation() {
+        let mut keys = untyped_keys(1, 64 << 10);
+        let memory = keys.control.memory().clone();
+        let mut expected = Vec::new();
+        for index in 0..97 {
+            let rank = (index * 11) % 29;
+            keys.push(vec![Value::Str(format!("{rank:04}{}", "q".repeat(1024)))])
+                .unwrap();
+            expected.push((rank, index));
+        }
+        assert!(matches!(&keys.rows, rows::Keys::Spilled(_)));
+        expected.sort_unstable();
+        let mut order = Vec::new();
+        keys.visit_order(|ordinal| {
+            order.push(ordinal);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(
+            order,
+            expected
+                .into_iter()
+                .map(|(_, index)| index)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(memory.used(), 0);
+        assert!(memory.peak() <= memory.limit());
     }
 }

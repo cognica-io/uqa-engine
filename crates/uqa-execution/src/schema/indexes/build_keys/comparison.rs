@@ -21,7 +21,11 @@ impl From<SQLError> for Stop {
 }
 
 pub(super) struct Comparison<'a, 'c> {
-    pub(super) keys: &'a mut IndexBuildKeys<'c>,
+    pub(super) rows: super::rows::SortRows<'a>,
+    name: &'c str,
+    order: &'a super::IndexOrder,
+    catalog: Option<&'c dyn super::SQLValueCatalog>,
+    control: &'a super::StorageReadControl,
     nulls_not_distinct: Option<bool>,
 }
 
@@ -29,14 +33,27 @@ impl IndexBuildKeys<'_> {
     pub(super) fn sort_keys(
         &mut self,
         nulls_not_distinct: Option<bool>,
+        mut visit: Option<&mut dyn FnMut(usize) -> Result<(), SQLError>>,
     ) -> Result<Option<Vec<Value>>, SQLError> {
         let len = self.pushed.cast_unsigned();
         let mut sort = Comparison {
-            keys: self,
+            rows: self.rows.sort_rows(&self.control)?,
+            name: self.name,
+            order: &self.order,
+            catalog: self.catalog,
+            control: &self.control,
             nulls_not_distinct,
         };
         match sort.order(0, len) {
-            Ok(()) => Ok(None),
+            Ok(()) => {
+                if let Some(visit) = visit.as_mut() {
+                    for index in 0..len {
+                        self.control.cancellation().check()?;
+                        visit(sort.rows.ordinal(index)?)?;
+                    }
+                }
+                Ok(None)
+            }
             Err(Stop::Duplicate(values)) => Ok(Some(values)),
             Err(Stop::Failure(error)) => Err(error),
         }
@@ -46,14 +63,13 @@ impl IndexBuildKeys<'_> {
 impl Comparison<'_, '_> {
     pub(super) fn compare(&mut self, a: u64, b: u64) -> Result<Ordering, Stop> {
         debug_assert_ne!(a, b);
-        let keys = &mut *self.keys;
-        let control = keys.control.production_control();
+        let control = self.control.production_control();
         control.check().map_err(SQLError::from)?;
-        keys.rows
+        self.rows
             .with_pair(a, b, |(left_slot, left), (right_slot, right)| {
-                let order = keys
+                let order = self
                     .order
-                    .compare_by(keys.name, keys.catalog, &control, |i| (&left[i], &right[i]))?;
+                    .compare_by(self.name, self.catalog, &control, |i| (&left[i], &right[i]))?;
                 if order.is_eq() {
                     if let Some(not_distinct) = self.nulls_not_distinct {
                         if not_distinct || !left.iter().any(|v| matches!(v, Value::Null)) {
