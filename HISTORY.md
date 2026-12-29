@@ -30,6 +30,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `ON CONFLICT` matches expression indexes built with `IN` or `NOT IN` to equivalent `ANY` or `ALL` comparisons. Different operand types, operators and array elements still distinguish the keys.
 - Memory backups preserve the positions of expanded row fields in stored SQL functions alongside array subqueries.
 - Array comparisons using `ANY`, `SOME` and `ALL` apply the selected Boolean operator to each element, including pattern and regular expression operators in stored functions and views.
+- Restoring a view preserves nested query inputs and follows the same function dependencies in named and positional catalog records.
 - When a stored call lacks collation metadata, the database recovers it from the selected function. This keeps text case conversion distinct from range bounds and user-defined functions named `lower` or `upper`.
 - String-form SQL and PL/pgSQL routines apply the call's input collation to collatable parameters. PL/pgSQL declarations can select a local collation with `COLLATE`.
 - `initcap` follows ICU dictionary word boundaries when a repetition mark precedes cased text, including in stored expressions.

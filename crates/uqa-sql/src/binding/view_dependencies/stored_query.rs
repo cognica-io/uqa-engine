@@ -13,6 +13,10 @@ use uqa_core::{
     memory::{BudgetedVec, Produced, ProductionControl},
 };
 
+mod fields;
+mod restore;
+pub(crate) use restore::read_stored_query;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Role {
     ExpressionPlan,
@@ -31,12 +35,18 @@ enum Role {
     FunctionGroup,
     Scalar,
     Binary,
-    Operand,
+    IsNull,
+    Collated,
+    InSubquery,
+    QuantifiedSubquery,
     Between,
     InList,
     Case,
     CompositeRow,
-    ExpressionField,
+    Projection,
+    Order,
+    ScalarOrder,
+    GroupMember,
     WindowDefinition,
     Window,
     Frame,
@@ -53,10 +63,11 @@ enum Role {
 impl Role {
     fn field(self, key: &str) -> Self {
         use Role::{
-            Between, Binary, Binding, Block, Builtin, Call, Case, CompositeRow, Cycle,
-            ExpressionField, Frame, FrameBound, FunctionGroup, Ignored, InList, Join, List, Name,
-            Operand, Query, Relational, Scalar, Selected, SetOperation, Source, Subquery, Values,
-            Window, WindowDefinition, CTE,
+            Between, Binary, Binding, Block, Builtin, Call, Case, Collated, CompositeRow, Cycle,
+            Frame, FrameBound, FunctionGroup, GroupMember, Ignored, InList, InSubquery, IsNull,
+            Join, List, Name, Order, Projection, QuantifiedSubquery, Query, Relational, Scalar,
+            ScalarOrder, Selected, SetOperation, Source, Subquery, Values, Window,
+            WindowDefinition, CTE,
         };
         match (self, key) {
             (Self::ExpressionPlan, "scalar") => Scalar,
@@ -65,18 +76,20 @@ impl Role {
             (Query, "ctes") => List(&CTE),
             (CTE, "query") => Query,
             (CTE, "cycle") => Cycle,
-            (SetOperation, "left" | "right") | (Subquery, "body") => Query,
+            (SetOperation, key) if restore::Side::parse(key).is_some() => Query,
+            (Subquery, "body") => Query,
             (Relational, "QueryBlock") => Block,
             (Relational, "SetOp") => SetOperation,
             (Relational, "Values") => Values,
             (Source, "Values") => Self::SourceValues,
-            (Block, "from") | (Join, "left" | "right") => Source,
-            (Block, "projections" | "order_by") | (SetOperation | Call(_) | Window, "order_by") => {
-                List(&ExpressionField)
-            }
+            (Block, "from") => Source,
+            (Join, key) if restore::Side::parse(key).is_some() => Source,
+            (Block, "projections") => List(&Projection),
+            (Block | SetOperation, "order_by") => List(&Order),
+            (Call(_) | Window, "order_by") => List(&ScalarOrder),
             (Block, "group_by" | "distinct_on")
             | (Window, "partition_by")
-            | (Call(_), "args")
+            | (Call(_) | GroupMember, "args")
             | (InList, "list")
             | (CompositeRow, "items") => List(&Scalar),
             (Block, "grouping_sets") | (Values | Self::SourceValues, "rows") | (Case, "when") => {
@@ -86,7 +99,18 @@ impl Role {
             | (SetOperation, "limit" | "offset")
             | (Cycle, "mark_value" | "mark_default")
             | (Join, "on")
-            | (ExpressionField | Operand | InList | Self::Cast, "expr")
+            | (
+                Projection
+                | Order
+                | ScalarOrder
+                | IsNull
+                | Collated
+                | InSubquery
+                | QuantifiedSubquery
+                | InList
+                | Self::Cast,
+                "expr",
+            )
             | (Between, "expr" | "low" | "high")
             | (Binary, "lhs" | "rhs")
             | (Case, "base" | "else_branch")
@@ -98,20 +122,23 @@ impl Role {
             (Source, "Subquery") => Subquery,
             (Source, "Function") => Call(StoredFunctionSite::From),
             (Source, "FunctionGroup") => FunctionGroup,
-            (FunctionGroup, "functions") => List(&Call(StoredFunctionSite::From)),
+            (FunctionGroup, "functions") => List(&GroupMember),
             (Scalar, "Func") => Call(StoredFunctionSite::Expression),
             (Scalar, "WindowCall") => Call(StoredFunctionSite::Window),
             (Scalar, "Array" | "Row" | "And" | "Or") => List(&Scalar),
             (Scalar, "UnaryMinus" | "Not") => Scalar,
-            (Scalar, "IsNull" | "Collated" | "InSubquery" | "QuantifiedSubquery") => Operand,
+            (Scalar, "IsNull") => IsNull,
+            (Scalar, "Collated") => Collated,
+            (Scalar, "InSubquery") => InSubquery,
+            (Scalar, "QuantifiedSubquery") => QuantifiedSubquery,
             (Scalar, "Cast") => Self::Cast,
             (Scalar, "Binary") => Binary,
             (Scalar, "Between") => Between,
             (Scalar, "InList") => InList,
             (Scalar, "Case") => Case,
             (Scalar, "CompositeRow") => CompositeRow,
-            (Call(_), "name") => Name,
-            (Call(_), "binding") => Binding,
+            (Call(_) | GroupMember, "name") => Name,
+            (Call(_) | GroupMember, "binding") => Binding,
             (Call(_) | WindowDefinition, "spec") => Window,
             (Window, "frame") => Frame,
             (Frame, "start" | "end") => FrameBound,
@@ -125,79 +152,49 @@ impl Role {
     }
 }
 
-// Serde accepts positional and named fields for native structs. Both encodings use the same field roles, and lists retain their element role.
-impl Role {
-    fn element(self, index: usize) -> Self {
-        if let Self::List(element) = self {
-            return *element;
+/// Named keys and positional fields select the same role in both readers.
+struct Container {
+    role: Role,
+    field: Role,
+    next: Option<usize>,
+    side: Option<restore::Side>,
+}
+
+impl Container {
+    fn new(role: Role, array: bool) -> Self {
+        Self {
+            role,
+            field: Role::Ignored,
+            next: array.then_some(0),
+            side: None,
         }
-        let fields: &[&str] = match self {
-            Self::ExpressionPlan => &["scalar", "subqueries"],
-            Self::Query => &["", "ctes", "root"],
-            Self::Cycle => &["", "", "mark_value", "mark_default"],
-            Self::Block => &[
-                "windows",
-                "projections",
-                "",
-                "from",
-                "where",
-                "",
-                "group_by",
-                "grouping_sets",
-                "",
-                "having",
-                "order_by",
-                "limit",
-                "",
-                "offset",
-                "",
-                "distinct_on",
-                "subqueries",
-            ],
-            Self::SetOperation => &[
-                "",
-                "",
-                "left",
-                "right",
-                "order_by",
-                "limit",
-                "",
-                "offset",
-                "subqueries",
-            ],
-            Self::Values => &["rows", "subqueries"],
-            Self::SourceValues => &["", "rows"],
-            Self::Join => &["", "left", "right", "", "on"],
-            Self::Subquery => &["", "body"],
-            Self::FunctionGroup => &["functions"],
-            Self::Binary => &["", "lhs", "rhs"],
-            Self::Operand | Self::ExpressionField => &["expr"],
-            Self::Cast => &["", "expr"],
-            Self::Between => &["expr", "low", "high"],
-            Self::InList => &["expr", "list"],
-            Self::Case => &["base", "when", "else_branch"],
-            Self::CompositeRow => &["items"],
-            Self::WindowDefinition => &["", "", "spec"],
-            Self::Window => &["", "partition_by", "order_by", "frame"],
-            Self::Frame => &["", "start", "end"],
-            Self::Call(StoredFunctionSite::Expression) => {
-                &["name", "binding", "args", "", "order_by", "", "filter"]
+    }
+
+    fn select(&mut self, key: &str) {
+        self.field = self.role.field(key);
+        if matches!(self.role, Role::Join | Role::SetOperation) {
+            self.side = restore::Side::parse(key);
+        }
+    }
+
+    fn value(&mut self) -> Role {
+        if let Some(index) = &mut self.next {
+            let position = *index;
+            *index += 1;
+            if let Role::List(element) = self.role {
+                return *element;
             }
-            Self::Call(StoredFunctionSite::Window) => &["name", "args", "spec", "filter"],
-            Self::Call(StoredFunctionSite::From) => &["name", "binding", "", "", "args"],
-            // Binding and CTE both flatten a tagged object and require named fields.
-            _ => &[],
-        };
-        fields
-            .get(index)
-            .map_or(Self::Ignored, |name| self.field(name))
+            let Some(name) = self.role.fields().get(position) else {
+                return Role::Ignored;
+            };
+            self.select(name);
+        }
+        self.field
     }
 }
 
 struct Frame {
-    role: Role,
-    field: Role,
-    index: Option<usize>,
+    input: Container,
     name: Option<Produced<String>>,
     selected: bool,
 }
@@ -205,9 +202,7 @@ struct Frame {
 impl Frame {
     fn new(role: Role, array: bool) -> Self {
         Self {
-            role,
-            field: Role::Ignored,
-            index: array.then_some(0),
+            input: Container::new(role, array),
             name: None,
             selected: false,
         }
@@ -269,14 +264,19 @@ async fn visit_json_runtime_calls<W: JSONReadWork<Error = JSONReadError>>(
                 let key = decode_json_string_with_work(key, control, work)
                     .await
                     .map_err(json_error)?;
-                frame.field = frame.role.field(&key);
+                frame.input.select(&key);
             }
             JSONToken::EndArray | JSONToken::EndObject => {
                 let frame = frames.pop().expect("JSON container");
-                if frame.role == Role::Binding && frame.selected {
+                if frame.input.role == Role::Binding && frame.selected {
                     frames.last_mut().expect("call owning binding").selected = true;
                 }
-                if let Role::Call(site) = frame.role {
+                let site = match frame.input.role {
+                    Role::Call(site) => Some(site),
+                    Role::GroupMember => Some(StoredFunctionSite::From),
+                    _ => None,
+                };
+                if let Some(site) = site {
                     if !frame.selected {
                         let name = frame
                             .name
@@ -286,16 +286,11 @@ async fn visit_json_runtime_calls<W: JSONReadWork<Error = JSONReadError>>(
                 }
             }
             token => {
-                let parent = frames.last_mut();
-                let field = parent.as_deref().map_or(root, |frame| {
-                    frame
-                        .index
-                        .map_or(frame.field, |index| frame.role.element(index))
-                });
+                let mut parent = frames.last_mut();
+                let field = parent
+                    .as_deref_mut()
+                    .map_or(root, |frame| frame.input.value());
                 if let Some(frame) = parent {
-                    if let Some(index) = &mut frame.index {
-                        *index += 1;
-                    }
                     if field == Role::Selected && !matches!(token, JSONToken::Null)
                         || field == Role::Builtin && matches!(token, JSONToken::Bool(true))
                     {
