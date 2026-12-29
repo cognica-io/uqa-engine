@@ -7,8 +7,8 @@
 use std::collections::BTreeMap;
 
 use super::super::expressions::{
-    select_routine, ExpressionContext, ExpressionRelations, ExpressionRoutines, ExpressionSchema,
-    RoutineDeclaration, RoutineIdentity, StoredRangeRelation,
+    ExpressionContext, ExpressionRelations, ExpressionRoutines, ExpressionSchema, RoutineIdentity,
+    StoredRangeRelation,
 };
 use crate::ast::{ColumnDef, CompositeTypeReference};
 use crate::catalog::dependencies::ObjectAddress;
@@ -200,12 +200,7 @@ impl ExpressionRoutines for Routines {
         if parts.len() > 1 && parts[0] != "pg_catalog" {
             return self.0.resolve(name, binding, call);
         }
-        let declarations =
-            crate::catalog::builtin_routines::bootstrap_routines_named(parts.last().unwrap())
-                .iter()
-                .map(|routine| RoutineDeclaration::builtin(routine, |_| None))
-                .collect::<Result<Vec<_>, _>>()?;
-        select_routine(name, &declarations, call)
+        super::super::Routines.resolve(name, binding, call)
     }
 }
 

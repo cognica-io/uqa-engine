@@ -24,7 +24,9 @@ use super::format::{
 mod tests;
 
 mod buffered;
+mod pair;
 pub(crate) use buffered::BufferedIndexedSpill;
+pub(crate) use pair::IndexedPairs;
 
 /// Disk-only physical-row store with constant-memory positional lookup.
 ///
@@ -202,7 +204,15 @@ impl IndexedSpill {
 
     /// Decode the row at `index` without loading any other row or index entry.
     pub fn get(&mut self, index: u64) -> ExecResult<PhysicalRow> {
-        let payload = self.read_record(index, &ProductionControl::uncontrolled())?;
+        self.get_with_window(index, &mut pair::Window::default())
+    }
+
+    fn get_with_window(
+        &mut self,
+        index: u64,
+        window: &mut pair::Window,
+    ) -> ExecResult<PhysicalRow> {
+        let payload = self.read_record(index, &ProductionControl::uncontrolled(), window)?;
         decode_physical_row_record(&payload, self.schema.physical_width())
     }
 
@@ -211,7 +221,7 @@ impl IndexedSpill {
         index: u64,
         control: &ProductionControl<'_>,
     ) -> ExecResult<Produced<uqa_core::Value>> {
-        let payload = self.read_record(index, control)?;
+        let payload = self.read_record(index, control, &mut pair::Window::default())?;
         decode_constant_record(&payload, control)
     }
 
@@ -219,6 +229,7 @@ impl IndexedSpill {
         &mut self,
         index: u64,
         control: &ProductionControl<'_>,
+        window: &mut pair::Window,
     ) -> ExecResult<Produced<Vec<u8>>> {
         control.check()?;
         if index >= self.rows {
@@ -276,14 +287,9 @@ impl IndexedSpill {
                 "indexed spill record bounds {offset}..{record_end} are outside data length {data_length}"
             )));
         }
-        self.data
-            .as_file_mut()
-            .seek(SeekFrom::Start(offset))
-            .map_err(|error| spill_error(format!("failed to seek indexed spill row: {error}")))?;
         let mut length = [0_u8; 8];
-        self.data
-            .as_file_mut()
-            .read_exact(&mut length)
+        window
+            .read_exact(&mut self.data, offset, data_length, &mut length)
             .map_err(|error| {
                 spill_error(format!("failed to read indexed spill length: {error}"))
             })?;
@@ -303,9 +309,13 @@ impl IndexedSpill {
             payload.extend_from_slice(&zeros[..zeros.len().min(length - payload.len())])?;
         }
         let mut payload = payload.finish()?;
-        self.data
-            .as_file_mut()
-            .read_exact(payload.as_mut_slice())
+        window
+            .read_exact(
+                &mut self.data,
+                payload_start,
+                data_length,
+                payload.as_mut_slice(),
+            )
             .map_err(|error| spill_error(format!("failed to read indexed spill row: {error}")))?;
         control.check()?;
         Ok(payload)

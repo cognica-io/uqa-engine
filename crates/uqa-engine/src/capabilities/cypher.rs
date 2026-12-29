@@ -40,6 +40,13 @@ impl CypherTableRuntime for Engine {
         params: &BTreeMap<String, Value>,
         cursor: Option<&mut uqa_graph::cypher::WriteCursor>,
     ) -> Result<(Vec<String>, Vec<ResultRow>), CypherError> {
-        self.run_parsed_cypher(graph, query, params, cursor)
+        self.execute_cypher(
+            graph,
+            crate::graphs::CypherRequest::Parsed {
+                query,
+                params,
+                cursor,
+            },
+        )
     }
 }

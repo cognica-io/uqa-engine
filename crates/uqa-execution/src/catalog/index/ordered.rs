@@ -110,6 +110,18 @@ impl IndexOrder {
         })
     }
 
+    /// A declared comparator or a user-defined field may invoke SQL, even
+    /// through a nested value. Its evaluation must never be replayed.
+    pub(crate) fn uses_only_builtin_comparisons(&self) -> bool {
+        self.terms.iter().all(|term| {
+            matches!(term.comparator, None | Some(BTreeComparator::Builtin(_)))
+                && term
+                    .ty
+                    .as_deref()
+                    .is_some_and(|ty| !ty.is_catalog_dependent())
+        })
+    }
+
     pub(crate) fn compare_by<'a>(
         &self,
         name: &str,

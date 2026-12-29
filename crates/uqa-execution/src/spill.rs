@@ -53,8 +53,8 @@ mod batch_writer;
 pub(crate) use batch_writer::SpillBatchWriter;
 mod batch_layout;
 pub(crate) use batch_layout::{EncodedBatchLayout, SpillBatchRows};
-pub(crate) use indexed::BufferedIndexedSpill;
 pub use indexed::IndexedSpill;
+pub(crate) use indexed::{BufferedIndexedSpill, IndexedPairs};
 
 const SPILL_MAGIC: &[u8] = b"UQA-SPILL\x02\n";
 

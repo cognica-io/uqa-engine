@@ -188,11 +188,9 @@ impl deparse::ExpressionNames for Routines {
     }
 
     fn routine(&self, oid: i64) -> Result<Vec<String>, SQLError> {
-        Ok(vec![match oid {
-            1317 => "length".into(),
-            870 => "lower".into(),
-            _ => panic!("unknown fixture routine {oid}"),
-        }])
+        crate::catalog::builtin_routines::bootstrap_routine_by_oid(oid)
+            .map(|routine| vec![routine.name.to_owned()])
+            .ok_or_else(|| SQLError::Internal(format!("unknown catalog routine OID {oid}")))
     }
 
     fn type_name(&self, oid: i64, modifier: i64) -> Result<String, SQLError> {
@@ -400,18 +398,20 @@ impl expressions::ExpressionRoutines for Routines {
         _: Option<&crate::ast::FunctionBinding>,
         call: crate::type_resolution::RoutineCallDescriptor<'_>,
     ) -> Result<expressions::RoutineIdentity, crate::SQLError> {
-        let arguments = call.argument_types;
-        assert_eq!(arguments, &[Some(crate::ColumnType::Text)]);
-        let (oid, result_type) = match name {
-            "length" => (1317, crate::ColumnType::Integer),
-            "lower" => (870, crate::ColumnType::Text),
-            _ => panic!("unknown fixture routine {name}"),
+        use expressions::{select_routine, RoutineDeclaration};
+
+        let parts = crate::parse_regobject_name(name)
+            .ok_or_else(|| super::invalid("invalid fixture routine name"))?;
+        let local = match parts.as_slice() {
+            [local] => local,
+            [schema, local] if schema == "pg_catalog" => local,
+            _ => return select_routine(name, &[], call),
         };
-        Ok(expressions::RoutineIdentity::positional(
-            oid,
-            vec![crate::ColumnType::Text],
-            result_type,
-        ))
+        let declarations = crate::catalog::builtin_routines::bootstrap_routines_named(local)
+            .iter()
+            .map(|routine| RoutineDeclaration::builtin(routine, |_| None))
+            .collect::<Result<Vec<_>, _>>()?;
+        select_routine(name, &declarations, call)
     }
 }
 
@@ -680,48 +680,6 @@ fn rejects_unknown_function_format_tags() {
 // PostgreSQL 18.4 pg_attrdef.adbin for EXTRACT(epoch FROM timestamptz '2024-01-01+00').
 const EXTRACT_EPOCH: &str = "{FUNCEXPR :funcid 6203 :funcresulttype 1700 :funcretset false :funcvariadic false :funcformat 3 :funccollid 0 :inputcollid 100 :args ({CONST :consttype 25 :consttypmod -1 :constcollid 100 :constlen -1 :constbyval false :constisnull false :location -1 :constvalue 9 [ 36 0 0 0 101 112 111 99 104 ]} {CONST :consttype 1184 :consttypmod -1 :constcollid 0 :constlen 8 :constbyval true :constisnull false :location -1 :constvalue 8 [ 0 64 233 212 213 176 2 0 ]}) :location -1}";
 
-struct ExtractRoutines;
-
-impl deparse::ExpressionNames for ExtractRoutines {
-    fn column(&self, attribute: i64) -> Result<String, SQLError> {
-        deparse::ExpressionNames::column(&Routines, attribute)
-    }
-
-    fn routine(&self, oid: i64) -> Result<Vec<String>, SQLError> {
-        assert_eq!(
-            crate::catalog::function_syntax::stored_call(oid),
-            Some(crate::ast::FunctionCallSyntax::Extract)
-        );
-        Ok(vec!["extract".into()])
-    }
-
-    fn type_name(&self, oid: i64, modifier: i64) -> Result<String, SQLError> {
-        deparse::ExpressionNames::type_name(&Routines, oid, modifier)
-    }
-}
-
-impl expressions::ExpressionRoutines for ExtractRoutines {
-    fn resolve(
-        &self,
-        name: &str,
-        _: Option<&crate::ast::FunctionBinding>,
-        call: crate::type_resolution::RoutineCallDescriptor<'_>,
-    ) -> Result<expressions::RoutineIdentity, SQLError> {
-        let arguments = call.argument_types;
-        assert!(matches!(name, "extract" | "pg_catalog.extract"));
-        assert_eq!(arguments.len(), 2);
-        assert_eq!(arguments[1], Some(crate::ColumnType::TimestampTz));
-        Ok(expressions::RoutineIdentity::positional(
-            6203,
-            vec![crate::ColumnType::Text, crate::ColumnType::TimestampTz],
-            crate::ColumnType::Numeric {
-                precision: None,
-                scale: None,
-            },
-        ))
-    }
-}
-
 #[test]
 fn extract_keyword_and_explicit_call_nodes_match_postgresql() {
     let schema = crate::RowSchema::with_types(vec![], vec![]);
@@ -729,7 +687,7 @@ fn extract_keyword_and_explicit_call_nodes_match_postgresql() {
         schema: &schema,
         domain_value: None,
         types: None,
-        routines: &ExtractRoutines,
+        routines: &Routines,
     };
     for (sql, format, output) in [
         (
@@ -766,7 +724,7 @@ fn extract_keyword_and_explicit_call_nodes_match_postgresql() {
         assert_eq!(parse(&actual.to_string()).unwrap(), *actual);
         for pretty in [false, true] {
             assert_eq!(
-                deparse::expression(actual, &ExtractRoutines, pretty).unwrap(),
+                deparse::expression(actual, &Routines, pretty).unwrap(),
                 output,
                 "{sql}"
             );
@@ -799,7 +757,7 @@ fn extract_fields_keep_postgresql_catalog_spelling() {
             format!("EXTRACT({field} FROM '2024-01-01 00:00:00+00'::timestamp with time zone)");
         for pretty in [false, true] {
             assert_eq!(
-                deparse::expression(&node, &ExtractRoutines, pretty).unwrap(),
+                deparse::expression(&node, &Routines, pretty).unwrap(),
                 output
             );
         }
@@ -807,13 +765,29 @@ fn extract_fields_keep_postgresql_catalog_spelling() {
 }
 
 #[test]
+fn sql_syntax_without_a_special_spelling_uses_the_selected_routine() {
+    let expression = domain_expression(
+        "CREATE DOMAIN d AS text CHECK(length(VALUE)>0)",
+        crate::ColumnType::Text,
+    );
+    let explicit = parse(&expression).unwrap();
+    let special = parse(&expression.replace(":funcformat 0", ":funcformat 3")).unwrap();
+    assert_ne!(special, explicit);
+    for pretty in [false, true] {
+        assert_eq!(
+            deparse::expression(&special, &Routines, pretty).unwrap(),
+            deparse::expression(&explicit, &Routines, pretty).unwrap(),
+        );
+    }
+}
+
+#[test]
 fn extract_syntax_rejects_unknown_functions_and_invalid_field_nodes() {
     let unknown = parse(&EXTRACT_EPOCH.replace(":funcid 6203", ":funcid 1")).unwrap();
-    assert_eq!(
-        deparse::expression(&unknown, &ExtractRoutines, false)
-            .unwrap_err()
-            .sqlstate(),
-        Some("0A000")
+    let error = deparse::expression(&unknown, &Routines, false).unwrap_err();
+    assert_eq!(error.sqlstate(), Some("XX000"));
+    assert!(
+        matches!(error, SQLError::Internal(message) if message == "unknown catalog routine OID 1")
     );
     for (from, to) in [
         (":consttype 25", ":consttype 23"),
@@ -823,7 +797,7 @@ fn extract_syntax_rejects_unknown_functions_and_invalid_field_nodes() {
     ] {
         let node = parse(&EXTRACT_EPOCH.replacen(from, to, 1)).unwrap();
         assert_eq!(
-            deparse::expression(&node, &ExtractRoutines, false)
+            deparse::expression(&node, &Routines, false)
                 .unwrap_err()
                 .sqlstate(),
             Some("XX000"),
