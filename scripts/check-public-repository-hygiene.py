@@ -223,7 +223,6 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
     external_names = collections.defaultdict(set)
     owned_types = set()
     references = collections.defaultdict(set)
-    documented_variants = set()
     standalone_types = set()
     wire_names = set()
     for name in files:
@@ -265,8 +264,6 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
                 index = bisect.bisect_left(line_breaks, position)
                 scopes[owner][leaf].append(1 + index)
                 references[name, spelling].update(documented_types(lines, index))
-                if owner and TITLE_COMPONENT.fullmatch(leaf) and leaf in references[name, spelling]:
-                    documented_variants.add(leaf.upper())
                 if not owner:
                     owned_types.add(leaf)
                 if not owner and DOCUMENTED_TERM.fullmatch(leaf):
@@ -290,9 +287,6 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
     unambiguous = (terms & documented) - public_words - standalone_types
     documented_words = {word.upper() for word in owned_types & mentions if TITLE_COMPONENT.fullmatch(word)}
     unambiguous.update(defined - standalone_types - documented_words)
-    # A named property in an enum's Rustdoc can also be an initialism in
-    # another API. Keep the declaring scope and exact symbol checks for both.
-    unambiguous.difference_update(documented_variants)
     checked = {}
     inconsistent_declarations = collections.defaultdict(set)
     for file, owner, leaves, local_terms, used_terms in declarations:
@@ -302,8 +296,13 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
             expected = TITLE_COMPONENT.sub(
                 lambda m: m[0].upper() if m[0].upper() in canonical else m[0], leaf
             )
-            referenced = False
-            for term in sorted(references[file, prefix + leaf] & owned_types, key=lambda t: (-len(t), t)):
+            # A property named by the variant's own Rustdoc belongs to that
+            # declaration. The same letters elsewhere can be an initialism.
+            attached = references[file, prefix + leaf]
+            referenced = bool(owner and TITLE_COMPONENT.fullmatch(leaf) and leaf in attached)
+            if referenced:
+                expected = leaf
+            for term in sorted(attached & owned_types, key=lambda t: (-len(t), t)):
                 if term.lower() in expected.lower():
                     pattern = r"(?=[A-Z])(?i:" + re.escape(term) + r")(?=[A-Z0-9_]|$)"
                     expected, matches = re.subn(pattern, term, expected)

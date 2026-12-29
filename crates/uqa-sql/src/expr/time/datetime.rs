@@ -31,7 +31,7 @@ pub(in crate::expr) fn datetime(
         Value::Null
     } else {
         match (operation, args) {
-            (Op::TransactionAge, [Value::Int(id)]) => {
+            (Op::TransactionIDDistance, [Value::Int(id)]) => {
                 let xid = u32::try_from(*id)
                     .map_err(|_| SQLError::Internal("invalid XID datum".into()))?;
                 let latest = engine
@@ -41,11 +41,11 @@ pub(in crate::expr) fn datetime(
                     .stable_latest_xid()?;
                 Value::Int(i64::from(transaction_age(latest, xid)))
             }
-            (Op::AgeBetween, [later, earlier]) => super::age_between(
+            (Op::SymbolicInterval, [later, earlier]) => super::age_between(
                 &super::coerce_temporal_with_control(later, control)?,
                 &super::coerce_temporal_with_control(earlier, control)?,
             )?,
-            (Op::AgeSinceMidnight, [earlier]) => super::age_at_midnight(
+            (Op::SymbolicIntervalAtMidnight, [earlier]) => super::age_at_midnight(
                 crate::expr::current_time::transaction_midnight(engine)?,
                 &super::coerce_temporal_with_control(earlier, control)?,
             )?,

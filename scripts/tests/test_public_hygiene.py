@@ -240,6 +240,8 @@ class PublicHygieneTest(unittest.TestCase):
             (root / "memory.rs").write_text(
                 "// Unified Query Algebra\nstruct RAMPage;\nstruct RamBuffer;\n"
             )
+            (root / "cache.rs").write_text("// Unified Query Algebra\nstruct RamCache;\n")
+            (root / "client.mjs").write_text("function readRamPage() {}\n")
             (root / "animals.rs").write_text(
                 "// Unified Query Algebra\npub(super) enum Animal {\n"
                 "    /// A `Ram` in the flock.\n    Ram,\n}\n"
@@ -247,7 +249,10 @@ class PublicHygieneTest(unittest.TestCase):
                 "fn count() { record(Animal::Ram, RamCount); }\n"
             )
             self.assertEqual(HYGIENE.check_repository(root), [
-                "README.md:2:RamPage", "memory.rs:3:struct RamBuffer;",
+                "README.md:2:RamPage", "animals.rs:7:    RamCount,",
+                "animals.rs:9:fn count() { record(Animal::Ram, RamCount); }",
+                "cache.rs:2:struct RamCache;",
+                "client.mjs:1:function readRamPage() {}", "memory.rs:3:struct RamBuffer;",
             ])
 
     def test_handwritten_serde_container_names_come_from_the_codec_arguments(self):
