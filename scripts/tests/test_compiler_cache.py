@@ -7,11 +7,13 @@
 import json
 import os
 from pathlib import Path
+import runpy
 import socket
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 
 GITHUB = Path(__file__).resolve().parents[2] / ".github"
@@ -129,6 +131,27 @@ class CompilerCacheTest(unittest.TestCase):
                         self.assertIn(language, result.stderr)
                     else:
                         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_cache_shutdown_bounds_both_commands_and_propagates_timeouts(self):
+        finish = runpy.run_path(str(GITHUB / ACTION / "finish.py"))["finish"]
+        address = str(self.root / "socket")
+        with socket.socket(socket.AF_UNIX) as server, mock.patch.dict(os.environ, SCCACHE_SERVER_UDS=address):
+            server.bind(address)
+            for stalled in ("--show-stats", "--stop-server"):
+                with self.subTest(stalled=stalled):
+                    def command(args, *, timeout=None, **kwargs):
+                        if args[1] == stalled:
+                            raise subprocess.TimeoutExpired(args, timeout)
+                        return subprocess.CompletedProcess(args, 0, stdout=b"{}")
+
+                    with mock.patch.object(subprocess, "run", side_effect=command) as run:
+                        with self.assertRaises(subprocess.TimeoutExpired) as failure:
+                            finish()
+                    self.assertEqual(failure.exception.cmd[1], stalled)
+                    self.assertEqual([call.args[0][1] for call in run.call_args_list],
+                                     ["--show-stats", "--stop-server"])
+                    for call in run.call_args_list:
+                        self.assertGreater(call.kwargs.get("timeout") or 0, 0)
 
     def test_main_jobs_restore_before_compilation_and_report_even_on_failure(self):
         for workflow, names in (("workspace-tests", {"build", "features"}),
