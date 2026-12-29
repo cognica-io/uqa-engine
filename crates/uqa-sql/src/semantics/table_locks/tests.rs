@@ -72,3 +72,26 @@ fn view_lock_targets_preserve_only_scope_and_skip_ctes_through_nested_queries() 
         "target collection must not bind the stored plan"
     );
 }
+
+#[test]
+fn view_lock_target_allocations_are_independent_of_projection_width() {
+    fn measure(sql: &str) -> u64 {
+        let statement = crate::compile(sql).unwrap().remove(0);
+        let crate::plan::UnifiedPlan::Query(query) = crate::plan::UnifiedPlan::lower(statement)
+        else {
+            panic!("expected query")
+        };
+        allocation_counter::measure(|| {
+            let targets = view_lock_targets(&query).unwrap();
+            assert_eq!(targets.len(), 1);
+            assert_eq!(targets[0].name, "public.source");
+            assert!(!targets[0].include_descendants);
+        })
+        .bytes_total
+    }
+
+    let narrow = measure("SELECT id FROM ONLY public.source");
+    let wide =
+        measure("SELECT id, id + 1 AS successor, id * id AS squared FROM ONLY public.source");
+    assert_eq!(wide, narrow);
+}

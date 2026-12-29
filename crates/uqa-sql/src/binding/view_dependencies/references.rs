@@ -32,7 +32,7 @@ pub enum RelationInput<'a> {
 }
 
 impl<'a> RelationInput<'a> {
-    fn visit_names(
+    pub(crate) fn visit_names(
         self,
         control: &ProductionControl<'_>,
         mut visit: impl FnMut(&'a str, bool) -> Result<(), SQLError>,

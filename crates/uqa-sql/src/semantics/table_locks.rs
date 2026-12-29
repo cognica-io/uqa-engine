@@ -9,6 +9,7 @@
 use crate::catalog::roles::RoleReference;
 use crate::{
     ast::{LockTableTarget, TableLockMode},
+    binding::{production::BindingNameSet, view_dependencies::visit_relation_lock_inputs},
     catalog::{
         roles::guards::RoleCatalogGuards,
         security::{
@@ -16,9 +17,10 @@ use crate::{
             BoundTableSecurity,
         },
     },
-    plan::QueryPlan,
+    plan::{PlanRef, QueryPlan},
     SQLError,
 };
+use uqa_core::memory::ProductionControl;
 
 pub fn ensure_lock_privilege(
     roles: &dyn RoleCatalogGuards,
@@ -86,15 +88,19 @@ pub fn lock_privilege_permits(privilege: TableACLPrivilege, mode: TableLockMode)
 
 pub fn view_lock_targets(query: &QueryPlan) -> Result<Vec<LockTableTarget>, SQLError> {
     let mut targets = Vec::new();
-    crate::binding::view_dependencies::bind_query_plan_relation_targets(
-        &mut query.clone(),
-        &std::collections::BTreeSet::new(),
-        &mut |name, include_descendants| {
-            targets.push(LockTableTarget {
-                name: name.into(),
-                include_descendants,
-            });
-            Ok::<_, SQLError>(name.into())
+    let control = ProductionControl::uncontrolled();
+    visit_relation_lock_inputs(
+        PlanRef::Query(query),
+        &BindingNameSet::new(),
+        &control,
+        &mut |input, _| {
+            input.visit_names(&control, |name, include_descendants| {
+                targets.push(LockTableTarget {
+                    name: name.into(),
+                    include_descendants,
+                });
+                Ok(())
+            })
         },
     )?;
     Ok(targets)
