@@ -462,12 +462,23 @@ fn model_reports_use_the_selected_catalog_snapshot(
     let dir = tempfile::tempdir().unwrap();
     let calls = Arc::new(AtomicUsize::default());
     let db = provider.open_with_startup(&dir.path().join("db"), startup("1", b"models", &calls));
+    // Opening the statistics session validates each installed model using
+    // the same callback registry. Keep that work outside the report reads.
+    db.drive_statistics_manually();
     execute(&db, INSTALL);
     let list =
         "SELECT instance_id, instance_name, format_id, model_name FROM uqa_data_model.instances()";
     let operations="SELECT i.instance_name, o.operation_name, o.kind, o.argument_count, o.path_count FROM uqa_data_model.instances() AS i JOIN uqa_data_model.operations() AS o ON i.instance_oid = o.instance_oid ORDER BY o.operation_id";
     assert!(execute(&db, list).is_empty());
     execute(&db, CREATE);
+    if db.storage.provider.is_some() {
+        let prior = calls.load(super::super::Ordering::Relaxed);
+        let maintenance = db.open_test_maintenance_session();
+        assert_eq!(
+            calls.load(super::super::Ordering::Relaxed) - prior,
+            maintenance.durable.model_instances.read().len()
+        );
+    }
     let before = calls.load(super::super::Ordering::Relaxed);
     let original = execute(&db, list);
     assert_eq!(original.len(), 1);
