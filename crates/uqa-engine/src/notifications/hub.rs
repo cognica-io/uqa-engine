@@ -52,6 +52,8 @@ impl NotificationHub {
                 registry: Mutex::new(None),
                 hub: hub.clone(),
                 coordinator: Mutex::new(None),
+                #[cfg(test)]
+                bind_failure: Mutex::new(None),
             }),
             cross_error: Mutex::new(None),
             #[cfg(test)]

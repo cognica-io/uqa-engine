@@ -261,10 +261,11 @@ impl Engine {
                     }
                     drop(notification_commit);
                     drop(change_publication);
-                    return Err(match self.rollback_transaction_frame(stack) {
-                        Ok(()) => error,
-                        Err(rollback) => Self::rollback_cleanup_error(&rollback, format!("{error}; temporary catalog preparation rollback also failed: {rollback}")),
-                    });
+                    return Err(super::error::after_rollback(
+                        error,
+                        self.rollback_transaction_frame(stack),
+                        "rollback after temporary catalog preparation",
+                    ));
                 }
             }
         } else {
@@ -301,13 +302,11 @@ impl Engine {
         let failure = Self::storage_tx_error("statistics maintenance state", error);
         // This error precedes COMMIT; the live/poisoned backend still needs
         // rollback before its transaction frame and caches can be restored.
-        match self.rollback_transaction_frame(stack) {
-            Ok(()) => failure,
-            Err(rollback) => Self::rollback_cleanup_error(
-                &rollback,
-                format!("{failure}; statistics preparation rollback also failed: {rollback}"),
-            ),
-        }
+        super::error::after_rollback(
+            failure,
+            self.rollback_transaction_frame(stack),
+            "rollback after statistics preparation",
+        )
     }
 
     fn validate_read_only_commit(
@@ -331,13 +330,11 @@ impl Engine {
                 "inspect read-only transaction before COMMIT: {error}"
             )),
         };
-        Err(match self.rollback_transaction_frame(stack) {
-            Ok(()) => violation,
-            Err(rollback_error) => Self::rollback_cleanup_error(
-                &rollback_error,
-                format!("{violation}; read-only violation rollback also failed: {rollback_error}"),
-            ),
-        })
+        Err(super::error::after_rollback(
+            violation,
+            self.rollback_transaction_frame(stack),
+            "rollback after read-only violation",
+        ))
     }
 
     fn prepare_notification_commit<'a>(
@@ -359,12 +356,11 @@ impl Engine {
                 {
                     return Err(Self::pending_completion_error(transaction, error));
                 }
-                Err(match self.rollback_transaction_frame(stack) {
-                    Ok(()) => error,
-                    Err(rollback_error) => Self::rollback_cleanup_error(&rollback_error, format!(
-                        "{error}; notification commit preparation rollback also failed: {rollback_error}"
-                    )),
-                })
+                Err(super::error::after_rollback(
+                    error,
+                    self.rollback_transaction_frame(stack),
+                    "rollback after notification commit preparation",
+                ))
             }
         }
     }
