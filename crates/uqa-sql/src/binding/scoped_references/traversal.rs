@@ -107,6 +107,16 @@ impl<'v, 'c> ControlledScopedReferences<'v, 'c> {
 
     fn query_in(&mut self, query: &QueryPlan, scopes: &Scope<'_>) -> Result<(), SQLError> {
         self.control.check()?;
+        // A forwarded scalar projection has no FROM item. Its empty namespace
+        // resolves stars and ordinals, even when the child is a VALUES plan.
+        // One such frame preserves that lookup for the entire return chain.
+        let empty;
+        let (query, scopes) = if let Some(input) = query.forwarded_scalar_input() {
+            empty = Scope::Schema(None, scopes);
+            (input.scalar_result_query(&self.control)?, &empty)
+        } else {
+            (query, scopes)
+        };
         for cte in &query.ctes {
             self.control.check()?;
             if let Some(query) = cte.body.query() {
