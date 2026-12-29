@@ -98,6 +98,7 @@ impl<'a> DefinitionImageReader<'a> {
             Expr::RetainedLiteral(value) => self.retained_literal(value)?,
             Expr::WindowCall { .. }
             | Expr::ScalarSubquery(_)
+            | Expr::ArraySubquery(_)
             | Expr::Exists { .. }
             | Expr::InSubquery { .. }
             | Expr::QuantifiedSubquery { .. } => {
@@ -166,6 +167,7 @@ fn is_query_expression(value: &Expr) -> bool {
     matches!(
         value,
         Expr::ScalarSubquery(_)
+            | Expr::ArraySubquery(_)
             | Expr::Exists { .. }
             | Expr::InSubquery { .. }
             | Expr::QuantifiedSubquery { .. }
@@ -184,7 +186,7 @@ fn tag(value: &Expr) -> Result<u8, SQLError> {
         Expr::Literal(_) => 6,
         Expr::TypedLiteral { .. } => 7,
         Expr::Param(_) => 8,
-        Expr::Position(_) => super::POSITION_TAG,
+        Expr::Position(_) => super::statement_tag::POSITION,
         Expr::Func { .. } => 9,
         Expr::Array(_) => 10,
         Expr::Row(_) => 11,
@@ -202,6 +204,7 @@ fn tag(value: &Expr) -> Result<u8, SQLError> {
         Expr::RetainedLiteral(_) => 23,
         Expr::WindowCall { .. }
         | Expr::ScalarSubquery(_)
+        | Expr::ArraySubquery(_)
         | Expr::Exists { .. }
         | Expr::InSubquery { .. }
         | Expr::QuantifiedSubquery { .. } => {

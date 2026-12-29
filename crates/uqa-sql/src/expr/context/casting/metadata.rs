@@ -24,13 +24,31 @@ impl CatalogCastScope {
 }
 
 #[derive(Debug)]
-pub(super) struct CastTypes {
-    pub(super) target: Option<Produced<ColumnType>>,
-    pub(super) source: Option<Produced<ColumnType>>,
-    pub(super) parsed_target: Option<Produced<ColumnType>>,
+pub(super) struct CastTypes<T = Produced<ColumnType>> {
+    pub(super) target: Option<T>,
+    pub(super) source: Option<T>,
+    pub(super) parsed_target: Option<T>,
+}
+
+impl<'a> CastTypes<&'a ColumnType> {
+    pub(super) fn selected(source: Option<&'a ColumnType>, target: &'a ColumnType) -> Self {
+        Self {
+            source,
+            target: Some(target),
+            parsed_target: None,
+        }
+    }
 }
 
 impl CastTypes {
+    pub(super) fn borrowed(&self) -> CastTypes<&ColumnType> {
+        CastTypes {
+            target: self.target.as_deref(),
+            source: self.source.as_deref(),
+            parsed_target: self.parsed_target.as_deref(),
+        }
+    }
+
     pub(super) fn resolve(
         source: Option<&str>,
         target: &str,
@@ -101,7 +119,7 @@ impl RetainedCatalogCast {
                 target,
                 engine,
                 control,
-                &self.types,
+                self.types.borrowed(),
                 &mut None,
             )
         })
@@ -158,7 +176,7 @@ pub fn cast_value_with_scoped_resolution(
         target,
         engine,
         control,
-        &types,
+        types.borrowed(),
         &mut resolved,
     )?;
     // A domain/input callback can change the hook's catalog. Its already evaluated result remains valid, but the earlier names must not be published under the new identity.

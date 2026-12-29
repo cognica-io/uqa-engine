@@ -1,6 +1,10 @@
 # Upgrading UQA Engine
 
-This page covers UQA Engine 0.8.5 and earlier releases. Use the guide paired with the version you install. [0.8.5 upgrade guide](https://github.com/cognica-io/uqa-engine/blob/v0.8.5/docs/manual/reference/10-upgrading.md)
+Use the guide paired with the version you install. [0.8.5 upgrade guide](https://github.com/cognica-io/uqa-engine/blob/v0.8.5/docs/manual/reference/10-upgrading.md)
+
+## Unreleased
+
+When building table sources directly in Rust, use `TableQualifier` for the table qualifier. Convert a synthetic name with `.into()`. A parsed qualifier retains the position of the relation name even when an alias changes its visible name. Source positions do not participate in name equality or serialization.
 
 ## 0.8.5
 

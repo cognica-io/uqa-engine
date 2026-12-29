@@ -133,10 +133,10 @@ pub(super) fn recursive_alter_children<S: Clone + 'static>(
             }
         )
         || matches!(action, AlterTableAction::SetNotNull { .. })
-        // `ATSimpleRecursion`: a column default is set or dropped in every inheritor too.
+        // Column defaults and statistics targets follow simple inheritance recursion.
         || matches!(
             action,
-            AlterTableAction::SetDefault { .. } | AlterTableAction::DropDefault { .. }
+            AlterTableAction::SetDefault { .. } | AlterTableAction::DropDefault { .. } | AlterTableAction::SetStatistics { .. }
         );
     if !recursive {
         return Ok(Vec::new());

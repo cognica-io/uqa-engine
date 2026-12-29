@@ -70,6 +70,83 @@ fn single_source_path_visits_the_table_without_allocating() {
 }
 
 #[test]
+fn row_lock_discovery_distinguishes_outer_marks_and_visits_every_executable_input() {
+    use crate::semantics::locking::{
+        query_plan_has_row_locks, query_plan_has_row_locks_with_control, try_visit_row_locks,
+    };
+    use uqa_core::memory::ProductionControl;
+
+    let cases = [
+        ("SELECT x FROM t", false, 0),
+        ("SELECT x FROM t FOR UPDATE", true, 1),
+        ("SELECT (SELECT x FROM t FOR SHARE)",false,1),
+        ("VALUES ((SELECT x FROM t FOR UPDATE))", false,1),
+        ("SELECT 1 UNION ALL SELECT 2 LIMIT (SELECT x FROM t FOR UPDATE) OFFSET (SELECT y FROM s FOR SHARE)",false,2),
+        ("SELECT * FROM (SELECT x FROM t FOR KEY SHARE) s", false,1),
+        ("WITH c AS (SELECT x FROM t FOR NO KEY UPDATE) SELECT * FROM c",false,1),
+        ("WITH c AS (DELETE FROM t WHERE x=(SELECT x FROM s FOR SHARE) RETURNING x) SELECT * FROM c",false,1),
+    ];
+    for (sql, outer, expected) in cases {
+        let UnifiedPlan::Query(query) = one(sql) else {
+            panic!("expected query")
+        };
+        assert_eq!(query_plan_has_row_locks(&query), expected != 0, "{sql}");
+        let control = ProductionControl::uncontrolled();
+        assert_eq!(
+            query_plan_has_row_locks_with_control(&query, control).unwrap(),
+            expected != 0,
+            "{sql}"
+        );
+        let mut visited = 0;
+        let mut marked_root = false;
+        try_visit_row_locks(&query, control, |block, root, _| {
+            marked_root |= root;
+            assert!(!block.locking.is_empty());
+            visited += 1;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(marked_root, outer, "{sql}");
+        assert_eq!(visited, expected, "{sql}");
+    }
+}
+
+#[test]
+fn row_lock_discovery_admits_siblings_and_checks_both_cancellation_tokens() {
+    use crate::semantics::locking::query_plan_has_row_locks_with_control;
+    use uqa_core::{
+        memory::{MemoryBudget, ProductionControl},
+        CancellationToken,
+    };
+
+    let UnifiedPlan::Query(single) = one("VALUES ((SELECT n FROM t FOR UPDATE))") else {
+        panic!("expected query")
+    };
+    let UnifiedPlan::Query(siblings) =
+        one("SELECT 1 UNION ALL SELECT 2 LIMIT (SELECT n FROM t FOR UPDATE)")
+    else {
+        panic!("expected query")
+    };
+    for invoking in [true, false] {
+        let request = CancellationToken::new();
+        let caller = CancellationToken::new();
+        let budget = MemoryBudget::new(0);
+        let control = ProductionControl::new(&budget, &request, &caller);
+        assert!(query_plan_has_row_locks_with_control(&single, control).unwrap());
+        let failure = query_plan_has_row_locks_with_control(&siblings, control).unwrap_err();
+        assert_eq!(failure.sqlstate(), Some("53200"));
+        if invoking {
+            caller.cancel();
+        } else {
+            request.cancel();
+        }
+        let cancelled = query_plan_has_row_locks_with_control(&single, control).unwrap_err();
+        assert_eq!(cancelled.sqlstate(), Some("57014"));
+        assert_eq!(budget.used(), 0);
+    }
+}
+
+#[test]
 fn mutable_visitors_follow_source_replacement_and_respect_executable_table_ownership() {
     let mut plan = one("SELECT * FROM before_rewrite JOIN sibling ON true");
     let UnifiedPlan::Query(mut rewritten) =
@@ -620,4 +697,81 @@ fn single_expression_classification_rejects_relational_and_window_queries() {
         };
         assert_eq!(block.is_single_expression(), expected, "{sql}");
     }
+}
+
+#[test]
+fn scalar_result_borrows_the_selected_input_without_crossing_relational_boundaries() {
+    let UnifiedPlan::Query(plan) = one("SELECT (SELECT (SELECT x FROM items) AS value) AS result")
+    else {
+        panic!("query")
+    };
+    let RelationalPlan::QueryBlock(top) = &plan.root else {
+        panic!("outer projection")
+    };
+    let RelationalPlan::QueryBlock(middle) = &top.subqueries[0].root else {
+        panic!("middle projection")
+    };
+    let measured = allocation_counter::measure(|| {
+        assert!(std::ptr::eq(
+            plan.scalar_result_query(&uqa_core::memory::ProductionControl::uncontrolled())
+                .unwrap(),
+            middle.subqueries.first().expect("inner projection")
+        ));
+    });
+    assert_eq!(measured.count_total, 0);
+    for sql in [
+        "SELECT (SELECT 1) LIMIT 0",
+        "SELECT (SELECT 1) OFFSET 1",
+        "SELECT (SELECT 1) WHERE false",
+        "SELECT (SELECT 1) FROM items",
+        "SELECT DISTINCT (SELECT 1)",
+        "SELECT (SELECT 1) ORDER BY 1",
+        "SELECT (SELECT 1) + 1",
+        "SELECT (SELECT 1), (SELECT 2)",
+        "WITH q(x) AS (SELECT 1) SELECT (SELECT x FROM q)",
+        "SELECT 1 UNION ALL SELECT 2",
+    ] {
+        let UnifiedPlan::Query(plan) = one(sql) else {
+            panic!("query")
+        };
+        assert!(
+            std::ptr::eq(
+                plan.scalar_result_query(&uqa_core::memory::ProductionControl::uncontrolled())
+                    .unwrap(),
+                plan.as_ref()
+            ),
+            "{sql}"
+        );
+    }
+}
+
+#[test]
+fn scalar_result_respects_lexical_and_authorization_owners() {
+    let UnifiedPlan::Query(mut plan) = one("SELECT (SELECT 1)") else {
+        panic!("query")
+    };
+    plan.relations_bound = true;
+    assert!(std::ptr::eq(
+        plan.scalar_result_query(&uqa_core::memory::ProductionControl::uncontrolled())
+            .unwrap(),
+        plan.as_ref()
+    ));
+    plan.relations_bound = false;
+    plan.relation_privilege_subject =
+        Some(crate::catalog::roles::RoleReference::Named("reader".into()));
+    assert!(std::ptr::eq(
+        plan.scalar_result_query(&uqa_core::memory::ProductionControl::uncontrolled())
+            .unwrap(),
+        plan.as_ref()
+    ));
+    plan.relation_privilege_subject = None;
+    let RelationalPlan::QueryBlock(block) = &mut plan.root else {
+        panic!("block")
+    };
+    block.privilege_subqueries.push(0);
+    assert!(std::ptr::eq(
+        plan.scalar_result_query(&uqa_core::memory::ProductionControl::uncontrolled())
+            .unwrap(),
+        plan.as_ref()
+    ));
 }

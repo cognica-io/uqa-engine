@@ -122,6 +122,7 @@ pub(super) fn owned(mut expression: Expr) -> Node<'static> {
             ty: Source::Owned(take(ty)),
         },
         Expr::ScalarSubquery(value) => Node::ScalarSubquery(Source::Owned(fields::query(value))),
+        Expr::ArraySubquery(value) => Node::ArraySubquery(Source::Owned(fields::query(value))),
         Expr::Exists { body, negated } => Node::Exists {
             body: Source::Owned(fields::query(body)),
             negated: *negated,

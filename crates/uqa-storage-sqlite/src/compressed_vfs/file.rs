@@ -8,10 +8,10 @@
 
 use super::{
     c_int, ffi, fs, invalid_data, usize_to_u64, ContainerFile, OpenOptions, OpenOptionsEntry,
-    OpenScope, Path, PlainFile, Read, Seek, SeekFrom, VfsFile, Write,
+    OpenScope, Path, PlainFile, Read, Seek, SeekFrom, VFSFile, Write,
 };
 
-impl VfsFile {
+impl VFSFile {
     pub(super) fn open(
         path: impl Into<super::data_file::DataFilePath>,
         options: OpenOptionsEntry,
@@ -54,6 +54,15 @@ impl VfsFile {
         match self {
             Self::Compressed(file) => &file.path,
             Self::Plain(file) => &file.path,
+        }
+    }
+
+    /// Closing or unlocking publishes outstanding changes. An explicit `SQLite` `xSync`
+    /// always reaches the file, even if this handle has made no further changes.
+    pub(super) fn flush_pending(&mut self) -> std::io::Result<()> {
+        match self {
+            Self::Plain(file) if file.synchronized => Ok(()),
+            _ => self.flush(),
         }
     }
 
@@ -118,13 +127,22 @@ impl PlainFile {
             }
         }
         let file = super::ContainerDataFile::new(options.open(&path)?, &path);
-        Ok(Self { path, file })
+        Ok(Self {
+            path,
+            file,
+            synchronized: false,
+        })
     }
 
     pub(super) fn flush(&mut self) -> std::io::Result<()> {
+        self.synchronized = false;
         let mut cursor = self.file.cursor();
         cursor.flush()?;
-        cursor.sync_all()
+        #[cfg(test)]
+        super::tests::journal::before_sync()?;
+        cursor.sync_all()?;
+        self.synchronized = true;
+        Ok(())
     }
 
     pub(super) fn read_at(&mut self, offset: usize, dest: &mut [u8]) -> std::io::Result<usize> {
@@ -147,13 +165,15 @@ impl PlainFile {
         let offset = usize_to_u64(offset, "plain-file write offset")?;
         let mut cursor = self.file.cursor();
         cursor.seek(SeekFrom::Start(offset))?;
+        // A failed write_all can still have changed a prefix.
+        self.synchronized = false;
         cursor.write_all(source)
     }
 
     pub(super) fn truncate_to(&mut self, size: usize) -> std::io::Result<()> {
-        self.file
-            .cursor()
-            .set_len(usize_to_u64(size, "plain-file truncate size")?)
+        let size = usize_to_u64(size, "plain-file truncate size")?;
+        self.synchronized = false;
+        self.file.cursor().set_len(size)
     }
 
     pub(super) fn size(&self) -> std::io::Result<usize> {

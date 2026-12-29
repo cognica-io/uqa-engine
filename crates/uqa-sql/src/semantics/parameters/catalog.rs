@@ -16,6 +16,10 @@ use super::SettingName;
 use std::sync::LazyLock;
 
 pub const MAINTENANCE_WORK_MEM_SETTING: &str = "maintenance_work_mem";
+pub const DEFAULT_STATISTICS_TARGET_SETTING: &str = "default_statistics_target";
+pub const ANALYZE_THRESHOLD_SETTING: &str = "autovacuum_analyze_threshold";
+pub const ANALYZE_SCALE_FACTOR_SETTING: &str = "autovacuum_analyze_scale_factor";
+const AUTOMATIC_VACUUMING: &str = "Vacuuming / Automatic Vacuuming";
 pub const DEFAULT_TABLESPACE_SETTING: &str = "default_tablespace";
 pub const EVENT_TRIGGERS_SETTING: &str = "event_triggers";
 pub const DEFAULT_TABLE_ACCESS_METHOD_SETTING: &str = "default_table_access_method";
@@ -228,6 +232,28 @@ const DECLARATIONS: &[ParameterDefinition] = &[
         ParameterFlags::IS_NAME.union(ParameterFlags::REPORT),
     ).with_behavior(ParameterBehavior::ApplicationName),
     define(
+        "autovacuum",
+        boolean(uqa_core::catalog_statistics::AUTOMATIC_ANALYZE_ENABLED),
+        ParameterContext::Reload,
+        AUTOMATIC_VACUUMING,
+        "Starts the autovacuum subprocess.",
+        None,ParameterFlags::NONE,
+    ),
+    define(
+        ANALYZE_SCALE_FACTOR_SETTING,
+        ParameterKind::Real{boot:uqa_core::catalog_statistics::ANALYZE_SCALE_FACTOR,min:0.0,max:uqa_core::catalog_statistics::MAX_ANALYZE_SCALE_FACTOR},
+        ParameterContext::Reload,AUTOMATIC_VACUUMING,
+        "Number of tuple inserts, updates, or deletes prior to analyze as a fraction of reltuples.",
+        None,ParameterFlags::NONE,
+    ),
+    define(
+        ANALYZE_THRESHOLD_SETTING,
+        ParameterKind::Integer{boot:uqa_core::catalog_statistics::ANALYZE_THRESHOLD,min:0,max:i32::MAX,unit:None},
+        ParameterContext::Reload,AUTOMATIC_VACUUMING,
+        "Minimum number of tuple inserts, updates, or deletes prior to analyze.",
+        None,ParameterFlags::NONE,
+    ),
+    define(
         "backslash_quote",
         enumerated(2, BACKSLASH_QUOTE_OPTIONS),
         ParameterContext::User,
@@ -290,6 +316,13 @@ const DECLARATIONS: &[ParameterDefinition] = &[
         Some("An empty string means use the database's default tablespace."),
         ParameterFlags::IS_NAME,
     ).with_behavior(ParameterBehavior::DefaultTablespace),
+    define(
+        DEFAULT_STATISTICS_TARGET_SETTING,
+        ParameterKind::Integer{boot:crate::schema::statistics::DEFAULT_TARGET as i32,min:1,max:crate::schema::statistics::MAX_TARGET as i32,unit:None},
+        ParameterContext::User,"Query Tuning / Other Planner Options",
+        "Sets the default statistics target.",
+        Some("This applies to table columns that have not had a column-specific target set via ALTER TABLE SET STATISTICS."),ParameterFlags::NONE,
+    ),
     define(
         "default_transaction_deferrable",
         boolean(false),

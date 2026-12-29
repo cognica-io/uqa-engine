@@ -166,6 +166,11 @@ mod sql_bodies;
 pub(super) use sql_bodies::sql_body;
 
 // Each row retains pg_proc's input signature, result type, volatility and leakproof flag.
+pub(super) const STARTS_WITH: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
+    source: "text_starts_with",
+    ..routine(3696, "starts_with", &[25, 25], 16, "i", true)
+};
+
 #[rustfmt::skip]
 pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(56, "boollt", &[16, 16], 16, "i", true),
@@ -1069,7 +1074,7 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(3691, "tsq_mcontains", &[3615, 3615], 16, "i", false),
     routine(3692, "tsq_mcontained", &[3615, 3615], 16, "i", false),
     routine(3695, "gtsquery_compress", &[2281], 2281, "i", false),
-    BuiltinRoutineCatalogEntry { source: "text_starts_with", ..routine(3696, "starts_with", &[25, 25], 16, "i", true) },
+    STARTS_WITH,
     routine(3697, "gtsquery_picksplit", &[2281, 2281], 2281, "i", false),
     routine(3698, "gtsquery_union", &[2281, 2281], 20, "i", false),
     routine(3699, "gtsquery_same", &[20, 20, 2281], 2281, "i", false),

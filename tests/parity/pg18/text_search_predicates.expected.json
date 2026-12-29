@@ -1,0 +1,848 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT 'one & two'::tsquery, $$'don''t' | !cat:*BA$$::tsquery, 'one <2> two'::tsquery",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "tsquery",
+            "tsquery",
+            "tsquery"
+          ],
+          "type_oids": [
+            3615,
+            3615,
+            3615
+          ],
+          "rows": [
+            [
+              "'one' & 'two'",
+              "'don''t' | !'cat':*AB",
+              "'one' <2> 'two'"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "literal"
+    },
+    {
+      "sql": "SELECT 'one two'::tsvector @@ ANY(SELECT 'two'::tsquery)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "left"
+    },
+    {
+      "sql": "SELECT 'two'::tsquery @@ ALL(SELECT 'one two'::tsvector)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "right"
+    },
+    {
+      "sql": "SELECT 'one two'::tsvector @@ 'one & two'::tsquery, 'one & !three'::tsquery @@ 'one two'::tsvector",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "direct"
+    },
+    {
+      "sql": "SELECT 'one two'::tsvector @@ ANY(SELECT NULL::tsquery), NULL::tsquery @@ ALL(SELECT 'two'::tsvector WHERE false)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              null,
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unknown"
+    },
+    {
+      "sql": "SELECT 'a b'::tsvector @@ ANY(ARRAY['c'::tsquery,'a & b']), 'b:*'::tsquery @@ ALL(ARRAY['a bb'::tsvector,NULL])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "arrays"
+    },
+    {
+      "sql": "SELECT 'a b'::tsvector @@ '(!a | b) & !c'::tsquery, 'a b'::tsvector @@ '!a & b | c'::tsquery, 'a'::tsvector @@ 'a:A'::tsquery",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "negated"
+    },
+    {
+      "sql": "SELECT 'a:2A,4 b:3'::tsvector @@ 'a:A <-> b'::tsquery, 'a:2A,4 b:3'::tsvector @@ 'a:C <-> b'::tsquery, 'a:1 b:3'::tsvector @@ 'a <2> b'::tsquery",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "phrase"
+    },
+    {
+      "sql": "SELECT ''::tsquery, ''::tsvector @@ ''::tsquery, ''::tsvector @@ '!a'::tsquery",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "tsquery",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            3615,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "",
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "text-search query doesn't contain lexemes: \"\"",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "text-search query doesn't contain lexemes: \"\"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "empty"
+    },
+    {
+      "sql": "SELECT 'one two'::tsquery",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "syntax error in tsquery: \"one two\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad"
+    },
+    {
+      "sql": "SELECT 'one &'::tsquery",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "no operand in tsquery: \"one &\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "trailing"
+    },
+    {
+      "sql": "SELECT 'one <-1> two'::tsquery",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "syntax error in tsquery: \"one <-1> two\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "negative"
+    },
+    {
+      "sql": "SELECT 'one <16385> two'::tsquery",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "distance in phrase operator must be an integer value between zero and 16384 inclusive",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "large"
+    },
+    {
+      "sql": "SELECT pg_typeof('a'::tsquery),pg_typeof(ARRAY['a'::tsquery]),'a:abdc* & b:d'::tsquery",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "pg_typeof",
+            "tsquery"
+          ],
+          "type_oids": [
+            2206,
+            2206,
+            3615
+          ],
+          "rows": [
+            [
+              "tsquery",
+              "tsquery[]",
+              "'a':*ABCD & 'b':D"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "types"
+    },
+    {
+      "sql": "SELECT oid,typname,typcategory,typispreferred,typlen,typbyval,typalign,typstorage,typarray,typinput::oid,typoutput::oid,typreceive::oid,typsend::oid FROM pg_type WHERE typname IN ('tsvector','tsquery','regconfig','regdictionary','gtsvector') ORDER BY oid",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "typname",
+            "typcategory",
+            "typispreferred",
+            "typlen",
+            "typbyval",
+            "typalign",
+            "typstorage",
+            "typarray",
+            "typinput",
+            "typoutput",
+            "typreceive",
+            "typsend"
+          ],
+          "type_oids": [
+            26,
+            19,
+            18,
+            16,
+            21,
+            16,
+            18,
+            18,
+            26,
+            26,
+            26,
+            26,
+            26
+          ],
+          "rows": [
+            [
+              "3614",
+              "tsvector",
+              "U",
+              "f",
+              "-1",
+              "f",
+              "i",
+              "x",
+              "3643",
+              "3610",
+              "3611",
+              "3639",
+              "3638"
+            ],
+            [
+              "3615",
+              "tsquery",
+              "U",
+              "f",
+              "-1",
+              "f",
+              "i",
+              "p",
+              "3645",
+              "3612",
+              "3613",
+              "3641",
+              "3640"
+            ],
+            [
+              "3642",
+              "gtsvector",
+              "U",
+              "f",
+              "-1",
+              "f",
+              "i",
+              "p",
+              "3644",
+              "3646",
+              "3647",
+              "0",
+              "0"
+            ],
+            [
+              "3734",
+              "regconfig",
+              "N",
+              "f",
+              "4",
+              "t",
+              "i",
+              "p",
+              "3735",
+              "3736",
+              "3737",
+              "3738",
+              "3739"
+            ],
+            [
+              "3769",
+              "regdictionary",
+              "N",
+              "f",
+              "4",
+              "t",
+              "i",
+              "p",
+              "3770",
+              "3771",
+              "3772",
+              "3773",
+              "3774"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "type_meta"
+    },
+    {
+      "sql": "SELECT ts_match_vq('aa:1 b:2','a:* <-> b'), pg_catalog.ts_match_qv('a:*A','a:2B'),ts_match_qv('a:*','ab')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ts_match_vq",
+            "ts_match_qv",
+            "ts_match_qv"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "functions"
+    },
+    {
+      "sql": "SELECT 'cat'::tsvector @@@ 'cat'::tsquery,'a'::tsquery @@@ 'a'::tsvector, 'a'::tsvector @@@ ANY(ARRAY['a'::tsquery])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "aliases"
+    },
+    {
+      "sql": "SELECT 'a'::tsvector OPERATOR(pg_catalog.@@) 'a'::tsquery, 'a'::tsquery OPERATOR(pg_catalog.@@) ANY (SELECT 'a'::tsvector), 'a'::tsvector @@ 'a'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "selected"
+    },
+    {
+      "sql": "SELECT 'a b'::tsvector @@ '!a <-> b'::tsquery,'a b'::tsvector @@ '!(a <-> b)'::tsquery,'a:1 b:3 c:4'::tsvector @@ 'a <2> (b <-> c)'::tsquery, 'a:1A aa b:2'::tsvector @@ 'a:*A <-> b'::tsquery",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "t",
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "positions"
+    },
+    {
+      "sql": "SELECT 1 @@ 't'::tsquery",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "operator does not exist: integer @@ tsquery",
+        "detail": null,
+        "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "misstype"
+    },
+    {
+      "sql": "SELECT NULL::tsvector @@ ALL(SELECT 'a'::tsquery WHERE false), 'a'::tsvector @@ ALL(ARRAY['a'::tsquery,NULL]),'a'::tsvector @@ SOME(ARRAY[NULL,'b'::tsquery])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "emptyset"
+    },
+    {
+      "sql": "CREATE TABLE searches(id int, q tsquery, doc tsvector)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create"
+    },
+    {
+      "sql": "INSERT INTO searches VALUES (1,'dog','cat dog'),(2,'cat:*','cats'),(3,NULL,'horse'),(4,'!cat',NULL)",
+      "command_tags": [
+        "INSERT 0 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "CREATE VIEW hits AS SELECT id, doc @@ ANY(SELECT q FROM searches q2 WHERE q2.id<=s.id) AS matched FROM searches s",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "view"
+    },
+    {
+      "sql": "CREATE FUNCTION has_hit(document tsvector) RETURNS boolean LANGUAGE sql RETURN document @@ ANY(SELECT q FROM searches)",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "func"
+    },
+    {
+      "sql": "SELECT id, q, has_hit(doc) FROM searches ORDER BY id",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "q",
+            "has_hit"
+          ],
+          "type_oids": [
+            23,
+            3615,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "'dog'",
+              "t"
+            ],
+            [
+              "2",
+              "'cat':*",
+              "t"
+            ],
+            [
+              "3",
+              null,
+              "t"
+            ],
+            [
+              "4",
+              "!'cat'",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "call"
+    },
+    {
+      "sql": "SELECT * FROM hits ORDER BY id",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "matched"
+          ],
+          "type_oids": [
+            23,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "t"
+            ],
+            [
+              "2",
+              "t"
+            ],
+            [
+              "3",
+              null
+            ],
+            [
+              "4",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read"
+    },
+    {
+      "sql": "SELECT * FROM hits ORDER BY id",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "matched"
+          ],
+          "type_oids": [
+            23,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "t"
+            ],
+            [
+              "2",
+              "t"
+            ],
+            [
+              "3",
+              null
+            ],
+            [
+              "4",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    }
+  ]
+}

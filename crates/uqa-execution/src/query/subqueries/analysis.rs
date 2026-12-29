@@ -18,7 +18,7 @@ pub(super) fn decorrelate_exists<S: Clone + 'static>(
 ) -> Result<Option<DecorrelatedExistsPlan>, SQLError> {
     let catalog = services.catalog.catalog_snapshot();
     let resolution = services.session.relation_name_resolution();
-    uqa_sql::binding::correlation::decorrelate_exists(
+    uqa_sql::binding::correlation::decorrelate_exists_with_control(
         CorrelationContext {
             routines: services.routines,
             catalog: &catalog,
@@ -26,6 +26,7 @@ pub(super) fn decorrelate_exists<S: Clone + 'static>(
             scoped_relations: Some(scope),
         },
         plan,
+        &services.production_resources()?.control(),
     )
 }
 
@@ -36,7 +37,7 @@ pub(super) fn query_depends_on_outer_row<S: Clone + 'static>(
 ) -> Result<bool, SQLError> {
     let catalog = services.catalog.catalog_snapshot();
     let resolution = services.session.relation_name_resolution();
-    uqa_sql::binding::correlation::query_depends_on_outer_row(
+    uqa_sql::binding::correlation::query_depends_on_outer_row_with_control(
         CorrelationContext {
             routines: services.routines,
             catalog: &catalog,
@@ -44,13 +45,17 @@ pub(super) fn query_depends_on_outer_row<S: Clone + 'static>(
             scoped_relations: Some(scope),
         },
         plan,
+        &services.production_resources()?.control(),
     )
 }
 
 impl<S: Clone> uqa_sql::binding::correlation::CorrelationRelations for CTEScope<S> {
     fn columns(&self, relation: &str) -> Option<&[String]> {
-        self.rows
-            .get(relation)
+        self.materialized_reference(relation)
             .map(|rows| rows.row_schema().columns())
+    }
+
+    fn deferred_reference(&self, relation: &str) -> Option<&uqa_sql::plan::CTEPlan> {
+        self.deferred_reference(relation)
     }
 }

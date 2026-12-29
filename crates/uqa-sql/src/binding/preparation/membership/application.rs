@@ -75,6 +75,7 @@ impl MembershipAnalysis {
         expression = crate::type_resolution::membership::rewrite_owned_from(
             expression,
             &self.array_items,
+            self.array_binding,
             control,
             work,
         )

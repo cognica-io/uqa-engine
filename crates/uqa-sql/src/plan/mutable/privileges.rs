@@ -81,6 +81,7 @@ impl QueryBlockPlan {
                         (Some(qualifier.as_str()), column.as_str())
                     }
                     ScalarExpr::ScalarSubquery(slot)
+                    | ScalarExpr::ArraySubquery(slot)
                     | ScalarExpr::Exists { subquery: slot, .. }
                     | ScalarExpr::InSubquery { subquery: slot, .. }
                     | ScalarExpr::QuantifiedSubquery { subquery: slot, .. } => {

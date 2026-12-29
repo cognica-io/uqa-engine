@@ -54,28 +54,29 @@ fn publish_property(
 ) -> StorageBackendResult<bool> {
     let mut changed = false;
     transactions.with_schema_write(Box::new(|context| {
-        changed = match property {
-            ColumnProperty::Default(default) => {
-                publication::set_column_default(context, table, column, default)?
-            }
-            ColumnProperty::Generated(generated) => {
-                publication::set_column_generated(context, table, column, generated)?
-            }
-            ColumnProperty::Type(ty, collation_oid) => publication::set_column_type_with_collation(
-                context,
-                table,
-                column,
-                ty,
-                collation_oid,
-            )?,
-            ColumnProperty::AutoIncrement(provenance) => {
-                publication::set_column_auto_increment(context, table, column, provenance)?
-            }
-        };
+        changed = publication::set_column_property(context, table, column, property)?;
         Ok(())
     }))?;
     Ok(changed)
 }
+pub fn set_statistics<S: Clone + 'static>(
+    context: &ColumnAlterContext<'_, S>,
+    table: &str,
+    name: &str,
+    requested: Option<i32>,
+) -> Result<Option<uqa_sql::SQLNotice>, SQLError> {
+    let (target, warning) =
+        alteration::column_statistics_target(&context.analysis, table, name, requested)?;
+    publish_property(
+        context.transactions,
+        table,
+        name,
+        ColumnProperty::StatisticsTarget(target),
+    )
+    .map_err(|error| ddl_storage_error("ALTER COLUMN SET STATISTICS", error))?;
+    Ok(warning)
+}
+
 pub fn set_default<S: Clone + 'static>(
     context: &ColumnAlterContext<'_, S>,
     table: &str,
@@ -210,6 +211,7 @@ pub fn begin_type_change<S: Clone + 'static>(
     name: &str,
     ty: &ColumnType,
     collation_oid: u32,
+    array_dimensions: i16,
 ) -> Result<Option<GeneratedColumnKind>, SQLError> {
     let target_generated_kind =
         alteration::analyze_column_type(&context.analysis, table, qualifier, name, ty)?;
@@ -238,7 +240,7 @@ pub fn begin_type_change<S: Clone + 'static>(
         context.transactions,
         table,
         name,
-        ColumnProperty::Type(ty, collation_oid),
+        ColumnProperty::Type(ty, collation_oid, array_dimensions),
     )
     .map_err(|error| ddl_storage_error("ALTER COLUMN TYPE", error))?;
     Ok(target_generated_kind)

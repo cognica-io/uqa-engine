@@ -39,12 +39,39 @@ impl StatementSource {
     }
 }
 
-thread_local! {
-    static SOURCE: RefCell<Option<Arc<StatementSource>>> = const { RefCell::new(None) };
+/// A standalone syntax consumer has no later catalog analysis to report
+/// deferred diagnostics. Store the destination with its statement source so
+/// nested compilation always restores both properties together.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Destination {
+    Standalone,
+    Binding,
 }
 
-pub(super) fn with_source<T>(source: Arc<StatementSource>, compile: impl FnOnce() -> T) -> T {
-    struct Restore(Option<Arc<StatementSource>>);
+struct Source {
+    positions: Arc<StatementSource>,
+    destination: Destination,
+}
+
+pub(super) fn binding_follows() -> bool {
+    SOURCE.with(|active| {
+        active
+            .borrow()
+            .as_ref()
+            .is_some_and(|source| source.destination == Destination::Binding)
+    })
+}
+
+thread_local! {
+    static SOURCE: RefCell<Option<Source>> = const { RefCell::new(None) };
+}
+
+pub(super) fn with_source<T>(
+    positions: Arc<StatementSource>,
+    destination: Destination,
+    compile: impl FnOnce() -> T,
+) -> T {
+    struct Restore(Option<Source>);
     impl Drop for Restore {
         fn drop(&mut self) {
             SOURCE.with(|source| {
@@ -52,7 +79,12 @@ pub(super) fn with_source<T>(source: Arc<StatementSource>, compile: impl FnOnce(
             });
         }
     }
-    let _restore = Restore(SOURCE.with(|current| current.replace(Some(source))));
+    let _restore = Restore(SOURCE.with(|current| {
+        current.replace(Some(Source {
+            positions,
+            destination,
+        }))
+    }));
     compile()
 }
 
@@ -60,7 +92,7 @@ pub(super) fn current_control() -> OwnedProductionControl {
     SOURCE.with_borrow(|source| {
         source.as_ref().map_or_else(
             || ProductionControl::uncontrolled().capture(),
-            |s| s.control.clone(),
+            |s| s.positions.control.clone(),
         )
     })
 }
@@ -70,13 +102,13 @@ pub(super) fn position(location: i32) -> Option<u32> {
         source
             .borrow()
             .as_ref()
-            .and_then(|source| source.position(location))
+            .and_then(|source| source.positions.position(location))
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{position, with_source, StatementSource};
+    use super::{binding_follows, position, with_source, Destination, StatementSource};
     use std::sync::Arc;
 
     #[test]
@@ -100,17 +132,28 @@ mod tests {
     #[test]
     fn nested_compilation_restores_the_callers_source_after_unwinding() {
         assert_eq!(position(4), None);
-        with_source(Arc::new(StatementSource::new("한 a")), || {
-            assert_eq!(position(4), Some(3));
-            let result = std::panic::catch_unwind(|| {
-                with_source(Arc::new(StatementSource::new("abcd")), || {
-                    assert_eq!(position(4), Some(5));
-                    panic!("nested compilation failure");
+        with_source(
+            Arc::new(StatementSource::new("한 a")),
+            Destination::Binding,
+            || {
+                assert!(binding_follows());
+                assert_eq!(position(4), Some(3));
+                let result = std::panic::catch_unwind(|| {
+                    with_source(
+                        Arc::new(StatementSource::new("abcd")),
+                        Destination::Standalone,
+                        || {
+                            assert!(!binding_follows());
+                            assert_eq!(position(4), Some(5));
+                            panic!("nested compilation failure");
+                        },
+                    );
                 });
-            });
-            assert!(result.is_err());
-            assert_eq!(position(4), Some(3));
-        });
+                assert!(result.is_err());
+                assert!(binding_follows());
+                assert_eq!(position(4), Some(3));
+            },
+        );
         assert_eq!(position(4), None);
     }
 }

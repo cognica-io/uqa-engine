@@ -17,20 +17,7 @@ impl QueryPlan {
         control: &ProductionControl<'_>,
     ) -> Result<Produced<Self>> {
         control.check()?;
-        let Some(mut copying) = Copying::new(*control) else {
-            return Ok(control.finish(
-                Self {
-                    analyzed_output: self.analyzed_output.clone(),
-                    analyzed_source: self.analyzed_source.clone(),
-                    analyzed_grouping: self.analyzed_grouping.clone(),
-                    relations_bound: self.relations_bound,
-                    relation_privilege_subject: self.relation_privilege_subject.clone(),
-                    ctes: Vec::new(),
-                    root: self.root.clone(),
-                },
-                None,
-            )?);
-        };
+        let mut copying = Copying::new(*control);
         let query =
             copying.query_fields_with_ctes(self, &[], |copying| copying.relational(&self.root))?;
         copying.finish(query)
@@ -56,22 +43,10 @@ impl QueryPlan {
             ));
         };
         let mut copying = Copying::new(*control);
-        let order_by = match copying.as_mut() {
-            Some(copying) => copying.map(order_by.iter(), Copying::order)?,
-            None => order_by.clone(),
-        };
-        let limit = match copying.as_mut() {
-            Some(copying) => copying.optional_scalar(limit.as_deref())?,
-            None => limit.as_deref().cloned(),
-        };
-        let offset = match copying.as_mut() {
-            Some(copying) => copying.optional_scalar(offset.as_deref())?,
-            None => offset.as_deref().cloned(),
-        };
-        let subqueries = match copying.as_mut() {
-            Some(copying) => copying.map(subqueries.iter(), Copying::query)?,
-            None => subqueries.clone(),
-        };
+        let order_by = copying.map(order_by.iter(), Copying::order)?;
+        let limit = copying.optional_scalar(limit.as_deref())?;
+        let offset = copying.optional_scalar(offset.as_deref())?;
+        let subqueries = copying.map(subqueries.iter(), Copying::query)?;
         let block = QueryBlockPlan {
             deferred_outer_rewrites: Vec::new(),
             privilege_columns: OwnedSet::new(),
@@ -96,9 +71,6 @@ impl QueryPlan {
             locking: Vec::new(),
             windows: Vec::new(),
         };
-        match copying {
-            Some(copying) => copying.finish(block),
-            None => Ok(control.finish(block, None)?),
-        }
+        copying.finish(block)
     }
 }

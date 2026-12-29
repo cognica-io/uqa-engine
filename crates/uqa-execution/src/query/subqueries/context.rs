@@ -16,6 +16,8 @@ use uqa_sql::{expr::EngineHook, semantics::volatility::VolatilityCatalog, SQLErr
 
 /// Bind native query services at the execution boundary, after cache and correlation checks.
 pub trait SubqueryQueryContexts<S: Clone + 'static> {
+    /// Correlation needs request ownership before the first outer row is available.
+    fn production_resources(&self) -> Result<uqa_core::memory::OwnedProductionControl, SQLError>;
     fn query_context(&self) -> QueryContext<'_, S>;
     fn source_context(&self) -> SourceContext<'_, S>;
 }
@@ -44,7 +46,7 @@ impl<S: Clone + 'static> SubqueryServices<'_, S> {
     pub(super) fn production_resources(
         &self,
     ) -> Result<uqa_core::memory::OwnedProductionControl, SQLError> {
-        self.queries.source_context().ctes.production_resources()
+        self.queries.production_resources()
     }
 }
 

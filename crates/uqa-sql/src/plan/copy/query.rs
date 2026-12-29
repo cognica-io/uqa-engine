@@ -87,7 +87,7 @@ impl QueryBlockPlan {
         control: &ProductionControl<'_>,
     ) -> Result<Produced<Self>> {
         control.check()?;
-        let mut copying = Copying::capture(*control, CopyPurpose::Executable);
+        let mut copying = Copying::new(*control);
         let block = QueryBlockInput::after_filter(self).copy_fields(
             &mut copying,
             BlockOverrides {
@@ -102,8 +102,7 @@ impl QueryBlockPlan {
 
     /// Copy the active grouping keys directly into the independent query block for one grouping set.
     pub(crate) fn copy_grouping_set(&self, keys: &[ScalarExpr]) -> Result<Self> {
-        let mut copying =
-            Copying::capture(ProductionControl::uncontrolled(), CopyPurpose::Executable);
+        let mut copying = Copying::new(ProductionControl::uncontrolled());
         copying.block_fields_using(
             self,
             self,
@@ -124,7 +123,7 @@ impl QueryBlockPlan {
     ) -> Result<Produced<Self>> {
         control.check()?;
         let empty = crate::plan::mutable::construction::empty_projection_block();
-        let mut copying = Copying::capture(*control, CopyPurpose::Executable);
+        let mut copying = Copying::new(*control);
         let block = copying.block_fields_using(
             self,
             &empty,
@@ -142,7 +141,7 @@ impl QueryBlockPlan {
 impl ProjectionPlan {
     /// Copy an executable target and its optional SQL label into the request allowance.
     pub fn clone_with_control(&self, control: &ProductionControl<'_>) -> Result<Produced<Self>> {
-        let mut copying = Copying::capture(*control, CopyPurpose::Executable);
+        let mut copying = Copying::new(*control);
         let projection = copying.projection(self)?;
         copying.finish(projection)
     }
@@ -479,6 +478,7 @@ impl<'c> Copying<'c> {
             locking: self.field("locking", |copying| {
                 copying.map(output.locking.iter(), |copying, clause| {
                     Ok(crate::ast::LockingClause {
+                        problem: clause.problem,
                         strength: clause.strength,
                         wait: clause.wait,
                         relations: copying.texts(&clause.relations)?,

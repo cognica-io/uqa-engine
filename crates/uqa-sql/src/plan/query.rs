@@ -21,49 +21,12 @@ pub(in crate::plan) use expressions::ExpressionOrder;
 
 mod catalog_views;
 
-impl QueryPlan {
-    /// A one-row query that returns only a scalar subquery forwards its value,
-    /// including NULL for zero rows and the child's cardinality error. The
-    /// outer scalar slot still owns correlation and statement-local caching.
-    pub fn forwarded_scalar_input(&self) -> Option<&Self> {
-        if !self.ctes.is_empty() || self.relation_privilege_subject.is_some() {
-            return None;
-        }
-        let RelationalPlan::QueryBlock(block) = &self.root else {
-            return None;
-        };
-        if !block.has_single_projection()
-            || !block.privilege_columns.is_empty()
-            || !block.privilege_subqueries.is_empty()
-            || block.subqueries.len() != 1
-        {
-            return None;
-        }
-        let ScalarExpr::ScalarSubquery(slot) = &block.projections[0].expr else {
-            return None;
-        };
-        let child = block.subqueries.get(*slot)?;
-        (self.relations_bound == child.relations_bound).then_some(child)
-    }
-}
-
 impl QueryBlockPlan {
-    /// One scalar SELECT with no relational clauses or subplans. The caller must also reject set-returning routines using its selected catalog.
-    pub fn is_single_expression(&self) -> bool {
-        self.subqueries.is_empty() && self.has_single_projection() && {
-            let mut window = false;
-            self.projections[0]
-                .expr
-                .visit(&mut |node| window |= matches!(node, ScalarExpr::WindowCall { .. }));
-            !window
-        }
-    }
-
-    fn has_single_projection(&self) -> bool {
+    /// A target list with no grouping, sort, row locking, deferred substitutions or pagination.
+    /// Its source and filter still determine which rows reach the target list.
+    pub fn is_plain_projection(&self) -> bool {
         self.deferred_outer_rewrites.is_empty()
             && matches!(self.compute, ComputePlan::Project)
-            && self.from.is_none()
-            && self.r#where.is_none()
             && self.group_by.is_empty()
             && self.grouping_sets.is_empty()
             && self.having.is_none()
@@ -74,7 +37,27 @@ impl QueryBlockPlan {
             && self.limit.is_none()
             && self.offset.is_none()
             && self.locking.is_empty()
-            && self.projections.len() == 1
+    }
+
+    fn scalar_projection(&self) -> Option<&ScalarExpr> {
+        let [projection] = self.projections.as_slice() else {
+            return None;
+        };
+        (self.from.is_none() && self.r#where.is_none() && self.is_plain_projection())
+            .then_some(&projection.expr)
+    }
+
+    /// One scalar SELECT with no relational clauses or subplans. The caller must also reject set-returning routines using its selected catalog.
+    pub fn is_single_expression(&self) -> bool {
+        let Some(expression) = self.scalar_projection() else {
+            return false;
+        };
+        if !self.subqueries.is_empty() {
+            return false;
+        }
+        let mut window = false;
+        expression.visit(&mut |node| window |= matches!(node, ScalarExpr::WindowCall { .. }));
+        !window
     }
 }
 
@@ -102,6 +85,41 @@ impl QueryPlan {
     pub fn relation_lookup_mode(&self) -> crate::catalog::resolution::RelationLookupMode {
         crate::catalog::resolution::RelationLookupMode::from_bound(self.relations_bound)
     }
+
+    /// One unfiltered projection may forward the child's scalar value. Other consumers still need the wrapper row, including on empty input.
+    pub fn forwarded_scalar_input(&self) -> Option<&Self> {
+        if !self.ctes.is_empty() || self.relation_privilege_subject.is_some() {
+            return None;
+        }
+        let RelationalPlan::QueryBlock(block) = &self.root else {
+            return None;
+        };
+        if !block.privilege_columns.is_empty()
+            || !block.privilege_subqueries.is_empty()
+            || block.subqueries.len() != 1
+        {
+            return None;
+        }
+        let ScalarExpr::ScalarSubquery(slot) = block.scalar_projection()? else {
+            return None;
+        };
+        let child = block.subqueries.get(*slot)?;
+        (self.relation_lookup_mode() == child.relation_lookup_mode()).then_some(child)
+    }
+
+    /// Resolve successive scalar projections without retaining their parent executions.
+    pub fn scalar_result_query(
+        &self,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<&Self, crate::SQLError> {
+        let mut current = self;
+        while let Some(child) = current.forwarded_scalar_input() {
+            control.check()?;
+            current = child;
+        }
+        Ok(current)
+    }
+
     /// Rewrite every physical scalar node owned by this query exactly once,
     /// including CTEs, relational sources, and scalar-subquery plans.
     pub fn rewrite_scalar_expressions(&mut self, rewrite: &mut dyn FnMut(&mut ScalarExpr)) {

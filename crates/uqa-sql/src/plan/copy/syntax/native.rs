@@ -172,6 +172,7 @@ inline_fields!(
     ast::JoinKind,
     ast::LockStrength,
     ast::LockWait,
+    ast::RowLockProblem,
     ast::FrameMode,
     ast::FrameExclusion,
     ast::OverridingKind,
@@ -360,6 +361,15 @@ impl Field for String {
         let value =
             crate::catalog::work::copy_text(&mut input.work, self, &input.copying.control).await?;
         Ok(input.copying.take(value))
+    }
+}
+impl Field for ast::TableQualifier {
+    fn fits(&self, window: &mut Window) -> bool {
+        String::fits(self, window)
+    }
+    async fn copy_from<'s>(&'s self, input: &mut Input<'s>) -> Result<Self> {
+        let text = String::copy_from(self, input).await?;
+        Ok(Self::from(text).with_position(self.position()))
     }
 }
 impl Field for ast::ReferenceName {

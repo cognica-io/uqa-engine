@@ -144,15 +144,18 @@ impl Folding for OperatorCoercions<'_> {
         selected: Option<&crate::ast::FunctionBinding>,
     ) -> bool {
         if stored.as_ref() != selected
-            && (selected
-                .and_then(|binding| binding.dispatch)
-                .is_some_and(crate::ast::FunctionDispatch::is_concatenation)
-                || matches!(
-                    selected.and_then(|binding| binding.dispatch),
-                    Some(crate::ast::FunctionDispatch::Collate { oid: Some(_) })
-                        | Some(crate::ast::FunctionDispatch::Pattern { .. })
-                        | Some(crate::ast::FunctionDispatch::PatternEscape { .. })
-                ))
+            && selected.is_some_and(|binding| {
+                binding.has_selected_operator()
+                    || binding
+                        .dispatch
+                        .is_some_and(crate::ast::FunctionDispatch::is_concatenation)
+                    || matches!(
+                        binding.dispatch,
+                        Some(crate::ast::FunctionDispatch::Collate { oid: Some(_) })
+                            | Some(crate::ast::FunctionDispatch::Pattern { .. })
+                            | Some(crate::ast::FunctionDispatch::PatternEscape { .. })
+                    )
+            })
         {
             *stored = selected.cloned();
             true

@@ -41,7 +41,7 @@ pub(super) fn complete() -> serde_json::Value {
         "name": "한글_column",
         "ty": {"Domain":{"schema":"s","name":"d","oid":40000,"array_oid":40001,"base":{"Array":"Text"}}},
         "collation_oid":100,"object_id":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
-        "attribute_number":3,"missing_value":[1,"original",null],
+        "attribute_number":3,"missing_value":[1,"original",null],"statistics_target":0,
         "primary_key":true,"not_null":true,"not_null_explicit":true,"not_null_name":"nn",
         "not_null_identity":{"object_id":[1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"oid":40002},
         "not_null_validated":false,"not_null_no_inherit":true,"not_null_is_local":false,
@@ -101,6 +101,8 @@ fn stored_columns_json_preserves_legacy_sequence_and_positional_forms() {
     }
     for text in [
         r#"[["x","Integer",null,null,null,null,false,false]]"#,
+        r#"[{"name":"x","ty":{"Array":"Integer"},"primary_key":false,"not_null":false,"array_dimensions":2}]"#,
+        r#"[{"name":"x","ty":{"Array":"Integer"},"primary_key":false,"not_null":false,"array_dimensions":-1}]"#,
         r#"[["x","Integer"]]"#,
         r#"[{"name":"x","ty":"Integer","primary_key":false,"not_null":false,"references":[null,null,null,null,null,"parent"]}]"#,
         r#"[{"name":"x","ty":"Integer","primary_key":false,"not_null":false,"generated":["Virtual",{"Literal":1}]}]"#,

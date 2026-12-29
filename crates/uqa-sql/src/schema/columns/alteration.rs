@@ -81,6 +81,17 @@ pub fn validate_default_removal(
     super::validate_default_change(table, column, false)?;
     Ok(column.default.is_some())
 }
+pub fn column_statistics_target(
+    context: &ColumnAlterAnalysisContext<'_>,
+    table: &str,
+    column: &str,
+    requested: Option<i32>,
+) -> Result<(Option<i16>, Option<crate::SQLNotice>), SQLError> {
+    let columns = described_columns(context, table, "ALTER COLUMN SET STATISTICS")?;
+    super::altered_column(table, &columns, column)?;
+    crate::schema::statistics::target(requested)
+}
+
 fn not_generated(table: &str, column: &str) -> Result<String, SQLError> {
     let relation = uqa_core::RelationIdentity::from_legacy_name(table).map_err(|error| {
         SQLError::Internal(format!("resolve ALTER TABLE target `{table}`: {error}"))

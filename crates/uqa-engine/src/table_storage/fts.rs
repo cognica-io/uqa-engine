@@ -94,7 +94,8 @@ impl Engine {
                 fts.push(field.clone());
             }
         }
-        let mut source = Self::fts_source(&t, Some(&self.runtime.cancellation))
+        let mut source = self
+            .fts_source(&t, Some(&self.runtime.cancellation))
             .map_err(|error| storage_error("read FTS rebuild source", &error))?;
         let mut scan = IndexHeapScan::begin(progress, &table_name)
             .map_err(|error| storage_error("index heap scan", &error))?;
@@ -176,7 +177,7 @@ impl Engine {
             .remove(&(table_name.clone(), field.to_owned()))
             .map_err(|error| storage_error("prepare FTS analyzer removal", &error))?;
         t.fts_fields.write().retain(|candidate| candidate != field);
-        Self::rebuild_fts_index_cancellable(&t, &self.runtime.cancellation)
+        self.rebuild_fts_index_cancellable(&t, &self.runtime.cancellation)
             .map_err(|error| storage_error("rebuild FTS index", &error))?;
         t.inverted_index
             .write()
@@ -243,7 +244,8 @@ impl Engine {
                 &self.runtime.cancellation,
             )
             .map_err(|error| storage_error("prepare FTS analyzer replacement", &error))?;
-        let mut source = Self::fts_source(&t, Some(&self.runtime.cancellation))
+        let mut source = self
+            .fts_source(&t, Some(&self.runtime.cancellation))
             .map_err(|error| storage_error("read FTS rebuild source", &error))?;
         t.inverted_index
             .write()

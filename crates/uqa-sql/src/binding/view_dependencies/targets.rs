@@ -130,7 +130,7 @@ impl<'a> Walk<'a> {
             } => {
                 let reference = RelationIdentity::parse_reference(name);
                 if qualifier.is_empty() {
-                    qualifier.clone_from(reference.as_ref().map_or(name, |(_, relation)| relation));
+                    qualifier.rename(reference.as_ref().map_or(name, |(_, relation)| relation));
                 }
                 let is_cte = reference.is_ok_and(|(schema, relation)| {
                     schema.is_none()

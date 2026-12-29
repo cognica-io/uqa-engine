@@ -28,6 +28,11 @@ fn run(engine: &Engine, sql: &str) {
     engine.sql(sql, &[]).unwrap();
 }
 
+fn sql_count(engine: &Engine, expected: i64) {
+    let result = engine.sql("SELECT count(*) FROM counted", &[]).unwrap();
+    assert_eq!(result.value_at(0, 0), Some(&uqa_core::Value::Int(expected)));
+}
+
 fn row_writes_keep_a_clean_count(engine: &Engine) {
     run(
         engine,
@@ -140,25 +145,31 @@ fn a_peer_rewrite_and_private_undo_cannot_inherit_an_old_count(
     let peer = engine.new_session().unwrap();
     run(&engine, "CREATE TABLE counted (id integer PRIMARY KEY)");
     run(&engine, "INSERT INTO counted VALUES (1), (2)");
+    sql_count(&engine, 2);
     assert_eq!(engine.table_doc_count("counted").unwrap(), 2);
     run(&peer, "TRUNCATE counted");
     run(&engine, "BEGIN");
+    sql_count(&engine, 0);
     assert_eq!(engine.table_doc_count("counted").unwrap(), 0);
     run(&engine, "INSERT INTO counted VALUES (3)");
     run(&engine, "SAVEPOINT keep_first");
     run(&engine, "INSERT INTO counted VALUES (4), (5)");
+    sql_count(&engine, 3);
     assert_eq!(engine.table_doc_count("counted").unwrap(), 3);
     run(&engine, "ROLLBACK TO keep_first");
     run(&peer, "ANALYZE counted");
     run(&engine, "SELECT 1");
+    sql_count(&engine, 1);
     assert_eq!(engine.table_doc_count("counted").unwrap(), 1);
     assert_eq!(stored(&engine, "counted"), 1);
     run(&engine, "ROLLBACK");
+    sql_count(&engine, 0);
     assert_eq!(engine.table_doc_count("counted").unwrap(), 0);
     run(&peer, "DROP TABLE counted");
     run(&peer, "CREATE TABLE counted (id integer PRIMARY KEY)");
     run(&peer, "INSERT INTO counted VALUES (6)");
     run(&engine, "SELECT 1");
+    sql_count(&engine, 1);
     assert_eq!(engine.table_doc_count("counted").unwrap(), 1);
     assert_eq!(stored(&engine, "counted"), 1);
 }

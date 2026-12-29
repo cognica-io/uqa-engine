@@ -1,0 +1,196 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "database",
+      "sql": "SELECT datlocprovider,datlocale,datcollate,datctype FROM pg_database WHERE datname=current_database()"
+    },
+    {
+      "id": "doc1",
+      "sql": "SELECT to_tsvector('simple',$$Hi, I'm an example... O\u2019Reilly's last:first & 'Thing'. a_b$$)"
+    },
+    {
+      "id": "doc3",
+      "sql": "SELECT to_tsvector('simple',$$caf\u00e9 na\u00efve \ud55c\uae00 (\u6771\u4eac) \u4e2d\u6587 \ud83d\ude0a e\u0301 a-b-c \u03b1-\u03b2 x-a12-a9$$)"
+    },
+    {
+      "id": "characters",
+      "sql": "SELECT to_tsvector('simple',$$a\u00a0b \u03b1\u2003\u03b2 \u0393\u2019\u0394 e\u0301!! f$$),to_tsquery('simple',$$'\u03b1\u2003\u03b2' & \u0393\u2019\u0394$$)"
+    },
+    {
+      "id": "types",
+      "sql": "SELECT pg_typeof('a'::tsquery), pg_typeof(ARRAY['a'::tsquery]), pg_typeof(to_tsquery('simple','a')), pg_typeof(to_tsvector('simple','a'))"
+    },
+    {
+      "id": "parse",
+      "sql": "SELECT to_tsquery('simple','ONE & Next'), to_tsvector('simple','One one NEXT!'), to_tsvector('pg_catalog.simple','One+two 123 foo-bar')"
+    },
+    {
+      "id": "match",
+      "sql": "SELECT to_tsvector('simple','one two') @@ ANY(SELECT to_tsquery('simple','two'))"
+    },
+    {
+      "id": "missing",
+      "sql": "SELECT to_tsquery('absent', 'x')"
+    },
+    {
+      "id": "convert0",
+      "sql": "SELECT to_tsvector('simple','Cat, cat e-mail foo@example.org'),to_tsquery('simple','e-mail')"
+    },
+    {
+      "id": "convert1",
+      "sql": "SELECT to_tsquery('simple',$$'A B':*AC & !Other$$),to_tsquery('simple',$$a <-> '...' <-> b$$)"
+    },
+    {
+      "id": "convert2",
+      "sql": "SELECT to_tsquery('simple','one two')"
+    },
+    {
+      "id": "convert3",
+      "sql": "SELECT to_tsquery('simple',$$'...'$$), to_tsquery('simple',''), to_tsvector('simple','')"
+    },
+    {
+      "id": "convert4",
+      "sql": "SELECT to_tsvector('simple','\u03a3\u0399\u0393\u039c\u0391\u03a3 \u03a3\u03a3 caf\u00e9'),to_tsquery('simple',$$'\ud55c\uae00 Caf\u00e9'$$)"
+    },
+    {
+      "id": "convert5",
+      "sql": "SELECT to_tsvector('simple',repeat('q',2047) || ' two')"
+    },
+    {
+      "id": "convert6",
+      "sql": "SELECT to_tsquery('simple',NULL),to_tsvector(NULL,'abc')"
+    },
+    {
+      "id": "fixed_input",
+      "sql": "SELECT ''::char(5)::tsquery, 'a'::char(5)::tsquery, ' '::bpchar::tsquery, 'red'::bpchar::tsvector, ' a b '::char(6)::tsvector"
+    },
+    {
+      "id": "empty_array_element",
+      "sql": "SELECT ''::bpchar::tsquery, '{}'::tsquery[], '{\"\",a}'::tsquery[]"
+    },
+    {
+      "id": "invalid_negative",
+      "sql": "SELECT 'a <-1> b'::tsquery"
+    },
+    {
+      "id": "direct_distance_limit",
+      "sql": "SELECT 'a <16385> b'::tsquery"
+    },
+    {
+      "id": "typed_distances",
+      "sql": "SELECT to_tsquery('simple', 'a <16384> ''_'' <16383> b') AS last_positive, to_tsquery('simple', 'a <16384> ''_'' <16384> b') AS first_negative, to_tsquery('simple', 'a <16384> ''_'' <16384> ''_'' <16384> ''_'' <16384> b') AS adjacent_overlap"
+    },
+    {
+      "id": "stored_distances",
+      "sql": "CREATE TABLE search_edges(id int, cfg regconfig, body text, q tsquery)"
+    },
+    {
+      "id": "insert_distances",
+      "sql": "INSERT INTO search_edges VALUES (1,'simple',NULL,to_tsquery('simple', 'a <16384> ''_'' <16384> b')), (2,NULL,'word',to_tsquery('simple', 'a <16384> ''_'' <16384> ''_'' <16384> ''_'' <16383> b')), (3,'simple','A',''::tsquery)"
+    },
+    {
+      "id": "nullable",
+      "sql": "SELECT id, to_tsvector(cfg, body) AS document, to_tsquery(cfg, body) AS query FROM search_edges ORDER BY id"
+    },
+    {
+      "id": "query_assignment",
+      "sql": "UPDATE search_edges SET q=q"
+    },
+    {
+      "id": "convert7",
+      "sql": "SELECT to_tsvector(0::regconfig,'one')"
+    },
+    {
+      "id": "convert8",
+      "sql": "SELECT to_tsvector('simple','one one') @@ ANY (SELECT to_tsquery('simple',term) FROM (VALUES ('!one'),('one'),(NULL)) AS t(term))"
+    },
+    {
+      "id": "convert9",
+      "sql": "SELECT to_tsquery('simple', 'word') @@ ALL (SELECT to_tsvector('simple',s) FROM (VALUES ('words'),('word'),(NULL)) v(s))"
+    },
+    {
+      "id": "convert10",
+      "sql": "SELECT to_tsvector('simple','a+b') @@ ANY(ARRAY[to_tsquery('simple','a <-> b'),NULL])"
+    },
+    {
+      "id": "convert11",
+      "sql": "CREATE TEXT SEARCH CONFIGURATION docs (COPY = simple)"
+    },
+    {
+      "id": "convert12",
+      "sql": "CREATE TABLE articles(id int, title text, q tsquery, doc tsvector)"
+    },
+    {
+      "id": "convert13",
+      "sql": "INSERT INTO articles VALUES (1,'First line',to_tsquery('docs','one'),to_tsvector('docs','ONE one')), (2,'Second',to_tsquery('docs','200'),to_tsvector('docs','200')), (3,'unchanged',NULL,NULL)"
+    },
+    {
+      "id": "convert14",
+      "sql": "CREATE VIEW readback AS SELECT id, to_tsvector('docs',title) AS tokens, doc @@ ANY(SELECT q FROM articles a2 WHERE a2.id<=a.id) AS ok FROM articles a"
+    },
+    {
+      "id": "convert15",
+      "sql": "CREATE FUNCTION matches_text(text,text) RETURNS boolean LANGUAGE SQL RETURN to_tsvector('docs',$1) @@ ALL(SELECT to_tsquery('docs',$2))"
+    },
+    {
+      "id": "convert16",
+      "sql": "SELECT * FROM readback ORDER BY id"
+    },
+    {
+      "id": "convert17",
+      "sql": "SELECT matches_text('ONE other','One'),matches_text('TWO','One')"
+    },
+    {
+      "id": "convert18",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION docs DROP MAPPING FOR asciiword"
+    },
+    {
+      "id": "convert19",
+      "sql": "SELECT * FROM readback ORDER BY id"
+    },
+    {
+      "id": "convert20",
+      "sql": "SELECT matches_text('ONE other','One')"
+    },
+    {
+      "id": "convert21",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION docs ADD MAPPING FOR asciiword WITH simple"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM readback ORDER BY id"
+    },
+    {
+      "id": "typed_match",
+      "sql": "SELECT id,q,'a:2 b:1'::tsvector @@ q AS reverse, 'a:1 b:2'::tsvector @@ q AS forward_match FROM search_edges ORDER BY id"
+    },
+    {
+      "id": "convert23",
+      "sql": "SELECT matches_text('ONE other','One')"
+    },
+    {
+      "id": "convert24",
+      "sql": "CREATE SCHEMA names"
+    },
+    {
+      "id": "convert25",
+      "sql": "CREATE FUNCTION names.to_tsvector(regconfig,text) RETURNS text LANGUAGE SQL RETURN $2"
+    },
+    {
+      "id": "convert26",
+      "sql": "SET search_path=names,pg_catalog,public"
+    },
+    {
+      "id": "convert27",
+      "sql": "SELECT to_tsvector('simple','Hi'),pg_catalog.to_tsvector('simple','Hi')"
+    },
+    {
+      "id": "convert28",
+      "sql": "SELECT pg_catalog.to_tsquery('simple','Hi') @@ ALL(SELECT pg_catalog.to_tsvector('simple','Hi'))"
+    }
+  ]
+}

@@ -128,12 +128,14 @@ fn mutation<'a, S: Schedule<'a>>(
             )?;
         }
         Some(Input::Source(value)) => {
-            push(
-                tasks,
-                Node::Source(value, field(present(source), "source")),
-                cte_command,
-            )?;
-            push(tasks, arena, cte_command)?;
+            let source = Node::Source(value, field(present(source), "source"));
+            let (first, second) = if S::SOURCE_BEFORE_SCALARS {
+                (source, arena)
+            } else {
+                (arena, source)
+            };
+            push(tasks, second, cte_command)?;
+            push(tasks, first, cte_command)?;
         }
         None => push(tasks, arena, cte_command)?,
     }

@@ -310,13 +310,31 @@ fn stored_set_inputs_decode_each_query_with_an_independent_json_scope() {
     ) else {
         panic!("set fixture");
     };
-    let RelationalPlan::SetOp { left, right, .. } = &set.root else {
+    let RelationalPlan::SetOp {
+        kind, left, right, ..
+    } = &set.root
+    else {
         panic!("set operation");
     };
     let leaf = serde_json::to_string(left).unwrap();
     let right = serde_json::to_string(right).unwrap();
-    let template = serde_json::to_string(&set).unwrap();
-    let (prefix, suffix) = template.split_once(&leaf).unwrap();
+    let positional = format!(
+        r#"[false, [], {{"SetOp":[{},true,{leaf},{right},[],null,false,null,[]]}}]"#,
+        serde_json::to_string(kind).unwrap()
+    );
+    for template in [serde_json::to_string(&set).unwrap(), positional] {
+        let decoded: crate::plan::QueryPlan = serde_json::from_str(&template).unwrap();
+        assert_eq!(
+            serde_json::to_value(decoded).unwrap(),
+            serde_json::to_value(&set).unwrap()
+        );
+        check_set_inputs(&template, &leaf, &right);
+    }
+}
+
+fn check_set_inputs(template: &str, leaf: &str, right: &str) {
+    use crate::plan::RelationalPlan;
+    let (prefix, suffix) = template.split_once(leaf).unwrap();
     let count = uqa_core::json::SERDE_RECURSION_LIMIT;
     let input = format!("{}{}{}", prefix.repeat(count), leaf, suffix.repeat(count));
     let RestoredView::Legacy(mut query) = serde_json::from_str(&input).unwrap() else {

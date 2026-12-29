@@ -41,11 +41,12 @@ fn encode(columns: &[ColumnDef], size: usize) -> Vec<u8> {
     bytes
 }
 
-fn literal() -> (ColumnDef, Vec<u8>) {
+fn literal() -> (ColumnDef, Vec<u8>, Vec<usize>) {
     let column = ColumnDef {
         collation_oid: Some(950),
         object_id: Some([11; 16]),
         attribute_number: Some(7),
+        statistics_target: Some(0),
         primary_key: true,
         not_null: true,
         not_null_explicit: true,
@@ -75,42 +76,59 @@ fn literal() -> (ColumnDef, Vec<u8>) {
         check: Some(Expr::Default),
         ..ColumnDef::nullable("v", ColumnType::Integer)
     };
-    let mut bytes = b"UQACOL01\x01\0\0\0\0\0\0\0".to_vec();
+    let mut bytes = b"UQACOL03\x01\0\0\0\0\0\0\0".to_vec();
     bytes.extend(1u64.to_le_bytes());
+    let mut tags = vec![0];
     bytes.push(b'v');
+    tags.push(bytes.len());
     bytes.push(1);
     bytes.extend(950u32.to_le_bytes());
+    tags.push(bytes.len());
     bytes.push(1);
     bytes.extend([11; 16]);
+    tags.push(bytes.len());
     bytes.push(1);
     bytes.extend(7i16.to_le_bytes());
-    bytes.extend([1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 0, 0, 0, 1, 1, 1, 0]);
+    tags.push(bytes.len());
+    bytes.push(1);
+    bytes.extend(0i16.to_le_bytes());
+    bytes.extend(0i16.to_le_bytes());
+    let flags = [1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 0, 0, 0, 1, 1, 1, 0];
+    tags.extend(bytes.len()..bytes.len() + flags.len());
+    bytes.extend(flags);
+    tags.push(bytes.len());
     bytes.push(1); // INTEGER.
+    tags.push(bytes.len());
     bytes.push(1);
     bytes.extend(2u64.to_le_bytes());
     bytes.extend(b"nn");
+    tags.push(bytes.len());
     bytes.push(1);
     bytes.extend([12; 16]);
     bytes.extend(65536i64.to_le_bytes());
+    tags.push(bytes.len());
     bytes.push(1);
     bytes.extend(2u64.to_le_bytes());
     bytes.extend(b"ck");
+    tags.push(bytes.len());
     bytes.push(1);
     bytes.extend([13; 16]);
+    tags.push(bytes.len());
     bytes.push(1);
     bytes.extend(65537i64.to_le_bytes());
+    tags.push(bytes.len());
     bytes.push(1);
     bytes.extend(65538i64.to_le_bytes());
     bytes.push(0); // STAR default.
     bytes.push(1); // STORED generated expression; no function dependencies.
     bytes.extend(0u64.to_le_bytes());
     bytes.extend([15, 0, 2]); // NOT STAR, then DEFAULT CHECK.
-    (column, bytes)
+    (column, bytes, tags)
 }
 
 #[test]
 fn native_column_images_match_independent_physical_attribute_bytes() {
-    let (column, bytes) = literal();
+    let (column, bytes, _) = literal();
     for size in [1, 13, 128, 20000] {
         assert_eq!(encode(std::slice::from_ref(&column), size), bytes);
     }
@@ -216,6 +234,7 @@ fn native_column_images_preserve_declarations_and_optional_metadata() {
             column.missing_value = None;
             column.object_id = None;
             column.attribute_number = None;
+            column.statistics_target = None;
             column.not_null_identity = None;
             column.check_object_id = None;
         }
@@ -265,7 +284,7 @@ fn native_column_images_preserve_declarations_and_optional_metadata() {
         assert_eq!(memory.used(), 0);
     }
     let zero = MemoryBudget::new(0);
-    let bytes = b"UQACOL01\0\0\0\0\0\0\0\0";
+    let bytes = b"UQACOL03\0\0\0\0\0\0\0\0";
     assert!(read_columns_image(&mut bytes.as_slice(), &zero, &token)
         .unwrap()
         .is_empty());

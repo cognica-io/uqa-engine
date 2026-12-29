@@ -873,6 +873,201 @@
       ],
       "notices": [],
       "id": "rollback_reader"
+    },
+    {
+      "sql": "SELECT p.oid, p.provolatile, p.proparallel, p.proisstrict, p.proretset, p.prorows, p.prosrc FROM pg_proc p WHERE p.proname='ts_token_type' ORDER BY p.oid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "provolatile",
+            "proparallel",
+            "proisstrict",
+            "proretset",
+            "prorows",
+            "prosrc"
+          ],
+          "type_oids": [
+            26,
+            18,
+            18,
+            16,
+            16,
+            700,
+            25
+          ],
+          "rows": [
+            [
+              "3713",
+              "i",
+              "s",
+              "t",
+              "t",
+              "16",
+              "ts_token_type_byid"
+            ],
+            [
+              "3714",
+              "s",
+              "s",
+              "t",
+              "t",
+              "16",
+              "ts_token_type_byname"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "same_catalog"
+    },
+    {
+      "sql": "CREATE SCHEMA app_tokens",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_schema"
+    },
+    {
+      "sql": "CREATE FUNCTION app_tokens.ts_token_type(text) RETURNS TABLE (item text) LANGUAGE SQL AS $$ SELECT 'app:' || $1 $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_function"
+    },
+    {
+      "sql": "SET search_path = app_tokens, pg_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_path"
+    },
+    {
+      "sql": "SELECT * FROM app_tokens.ts_token_type('custom'::text)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "item"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "app:custom"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shadow_qualified"
+    },
+    {
+      "sql": "SELECT * FROM ts_token_type('custom'::text)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "item"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "app:custom"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shadow_unqualified"
+    },
+    {
+      "sql": "SELECT alias FROM pg_catalog.ts_token_type('default'::text) WHERE tokid=1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "alias"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "asciiword"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "builtin_qualified"
+    },
+    {
+      "sql": "SELECT alias FROM ts_token_type(3722::oid) WHERE tokid=1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "alias"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "asciiword"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "builtin_overload"
     }
   ]
 }

@@ -164,6 +164,51 @@ fn ordinary_nested_query_copy_keeps_its_schema_and_separates_mutable_fields() {
 }
 
 #[test]
+fn editable_query_and_expression_keep_scalar_slots_and_cte_inputs() {
+    let UnifiedPlan::Query(source) = one(
+        "WITH src AS (SELECT 3 AS n) SELECT (SELECT n FROM src), (SELECT 4 UNION ALL SELECT 5 LIMIT 1)",
+    ) else {
+        panic!("query");
+    };
+    let control = ProductionControl::uncontrolled();
+    let expected = serde_json::to_value(&source).unwrap();
+    let borrowed = crate::plan::PlanRef::Query(&source);
+    for plan in [
+        borrowed.clone_with_control(&control).unwrap(),
+        borrowed.clone_executable_with_control(&control).unwrap(),
+    ] {
+        let UnifiedPlan::Query(query) = &*plan else {
+            panic!("query");
+        };
+        assert_eq!(serde_json::to_value(query).unwrap(), expected);
+    }
+    let query = source.copy_for_rewrite(&control).unwrap();
+    let query = query.finish(&control).unwrap();
+    assert_eq!(serde_json::to_value(&*query).unwrap(), expected);
+    let RelationalPlan::QueryBlock(block) = &query.root else {
+        panic!("outer block");
+    };
+    assert_eq!(block.subqueries.len(), 2);
+    let expression = crate::plan::MutableExpressionPlan::copy_from(
+        &block.projections[1].expr,
+        &block.subqueries,
+        &control,
+    )
+    .unwrap()
+    .prune_subqueries(&control)
+    .unwrap()
+    .finish(&control)
+    .unwrap();
+    assert!(matches!(expression.scalar, ScalarExpr::ScalarSubquery(0)));
+    assert_eq!(expression.subqueries.len(), 1);
+    assert_eq!(
+        serde_json::to_value(&expression.subqueries[0]).unwrap(),
+        serde_json::to_value(&block.subqueries[1]).unwrap()
+    );
+    assert_eq!(serde_json::to_value(&source).unwrap(), expected);
+}
+
+#[test]
 fn borrowed_query_copy_admits_one_executable_destination() {
     let query = payload_query(4 * 1024 * 1024);
     let token = CancellationToken::new();

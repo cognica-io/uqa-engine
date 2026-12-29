@@ -113,6 +113,7 @@ impl Engine {
         let mut document = self.raw_command_visible_document(table, &state, doc_id)?;
         if let Some(document) = document.as_mut() {
             crate::generated::materialize_virtual_generated_columns(
+                self,
                 &state.columns.read(),
                 document.fields_mut(),
             )?;
@@ -475,6 +476,7 @@ impl Engine {
                 if let Some(document) = document.as_mut() {
                     let state = self.require_table(canonical)?;
                     crate::generated::materialize_virtual_generated_columns(
+                        self,
                         &state.columns.read(),
                         document.fields_mut(),
                     )?;
@@ -611,6 +613,7 @@ impl Engine {
         let control = self.query_retention_control()?;
         for document in documents.values_mut() {
             crate::generated::materialize_projected_virtual_generated_columns(
+                self,
                 &columns,
                 document.fields_mut(),
                 projection,
@@ -635,8 +638,13 @@ impl Engine {
         let table_state = self.require_query_table(table)?;
         let columns = table_state.columns.snapshot();
         let changes = self.command_overlay_changes(table)?;
-        Ok(TableDocumentProjection::new(table_state, columns, changes)
-            .with_read_control(self.query_retention_control()?))
+        Ok(TableDocumentProjection::new(
+            crate::generated::GeneratedColumnCatalog::generated_catalog(self),
+            table_state,
+            columns,
+            changes,
+        )
+        .with_read_control(self.query_retention_control()?))
     }
 
     pub(crate) fn get_query_document_fields_multi(
@@ -926,7 +934,7 @@ impl Engine {
                 .map_err(|err| document_store_write_error(&err))?;
         }
         self.publish_prepared_document_text(&table_name, &t, doc_id, text_fields, false)?;
-        self.mark_row_write(&table_name, &t, super::DocumentCountChange::Unchanged)
+        self.mark_column_stats_dirty(&table_name, &t)
             .map_err(|err| SQLError::Internal(format!("invalidate column stats: {err}")))?;
         self.note_row_changed(&table_name, doc_id)?;
         self.publish_command_document(&table_name, doc_id, None)?;
@@ -1017,10 +1025,6 @@ impl Engine {
                 .delete(doc_id)
                 .map_err(|err| document_store_write_error(&err))
         })?;
-        if retirement.is_some() {
-            self.session
-                .record_heap_change(&self.statistics.cumulative, &t, HeapChange::Delete);
-        }
         self.persist_value_indexes_apply_write(&table_name, &t, doc_id, None, None)?;
         self.publish_value_index_change(&t, ordered)?;
         drop(store);
@@ -1050,8 +1054,10 @@ impl Engine {
         } else {
             super::DocumentCountChange::Unchanged
         };
-        self.mark_row_write(&table_name, &t, documents)
-            .map_err(|err| SQLError::Internal(format!("invalidate column stats: {err}")))?;
+        if retirement.is_some() {
+            self.record_heap_mutation(&table_name, &t, HeapChange::Delete)?;
+        }
+        self.publish_document_change(&t, documents);
         if existed {
             self.note_row_deleted(&table_name, doc_id)?;
         }

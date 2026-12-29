@@ -105,9 +105,10 @@ pub fn verify_table_metadata_input(source: PersistentStorageSession) -> StorageB
         &Record::Reservation(None),
         "missing reservation stays absent",
     )?;
-    source
-        .catalog
-        .set_metadata(&statistics_key, r#"{"changes":3,"analyzed_rows":8}"#)?;
+    source.catalog.set_metadata(
+        &statistics_key,
+        r#"{"changes":3,"analyzed_rows":8,"covered_changes":19}"#,
+    )?;
     source.catalog.set_metadata(&reservation_key, "00017")?;
     let committed = read(&source, true)?;
     expect_eq(

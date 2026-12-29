@@ -659,16 +659,7 @@ impl Engine {
         backend: &dyn uqa_storage::PersistentStorageBackend,
     ) -> StorageBackendResult<Option<u64>> {
         backend.begin_read_transaction()?;
-        let pinned = (|| {
-            if !backend.change_version_monitor_is_nonblocking()? {
-                backend.pin_transaction_snapshot()?;
-                return Ok(None);
-            }
-            let before = backend.catalog_change_version()?;
-            backend.pin_transaction_snapshot()?;
-            let after = backend.catalog_change_version()?;
-            Ok(before.filter(|before| after == Some(*before)))
-        })();
+        let pinned = Self::pin_catalog_version(backend);
         if pinned.is_err() {
             let _ = backend.rollback_transaction();
         }

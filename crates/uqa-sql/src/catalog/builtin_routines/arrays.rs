@@ -44,6 +44,22 @@ const fn compatible(
     }
 }
 
+pub(super) const STRING_TO_ARRAY: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
+    strict: false,
+    ..inspection(394, "string_to_array", 1009, &[25, 25], "text_to_array")
+};
+
+pub(super) const STRING_TO_ARRAY_NULL: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
+    strict: false,
+    ..inspection(
+        376,
+        "string_to_array",
+        1009,
+        &[25, 25, 25],
+        "text_to_array_null",
+    )
+};
+
 pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     compatible(3167, "array_remove", 5078, &[5078, 5077], "array_remove"),
     compatible(
@@ -69,20 +85,8 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         "array_positions",
     ),
     compatible(378, "array_append", 5078, &[5078, 5077], "array_append"),
-    BuiltinRoutineCatalogEntry {
-        strict: false,
-        ..inspection(394, "string_to_array", 1009, &[25, 25], "text_to_array")
-    },
-    BuiltinRoutineCatalogEntry {
-        strict: false,
-        ..inspection(
-            376,
-            "string_to_array",
-            1009,
-            &[25, 25, 25],
-            "text_to_array_null",
-        )
-    },
+    STRING_TO_ARRAY,
+    STRING_TO_ARRAY_NULL,
     SAMPLE,
     inspection(747, "array_dims", 25, &[2277], "array_dims"),
     inspection(748, "array_ndims", 23, &[2277], "array_ndims"),

@@ -238,6 +238,22 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
         self.assertGreater(priority(exclusive), priority(storage))
         self.assertGreater(priority(storage), 0)
 
+        # The rewrite must obtain the whole worker before the bounded queue
+        # fills up. Keep the workspace deadline and retry policy.
+        rewrite_rules = [rule for rule in rules if "vacuum_full_" in rule]
+        self.assertEqual(len(rewrite_rules), 1)
+        rewrites = rewrite_rules[0]
+        self.assertIn('platform = \'cfg(target_os = "macos")\'', rewrites)
+        self.assertIn(
+            "filter = 'binary_id(=uqa-engine::integration) & test(/^storage::transaction_lifecycle::.*vacuum_full_/)'",
+            rewrites.splitlines(),
+        )
+        self.assertIn('threads-required = "num-test-threads"', rewrites.splitlines())
+        self.assertGreater(priority(rewrites), priority(storage))
+        self.assertLess(rules.index(rewrites), rules.index(storage))
+        for setting in ("slow-timeout", "retries"):
+            self.assertNotIn(setting, rewrites)
+
         # Large transactions share the storage group and the normal deadline.
         # Only their queue position changes relative to ordinary provider tests.
         spills, = (rule for rule in rules if "test(/^storage::large_transactions::/)" in rule)
@@ -261,7 +277,7 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
         self.assertNotIn("continue-on-error", prepare)
         self.assertLess(build.index(prepare), build.index(run))
         self.assertIn('cargo nextest run --profile ci --binaries-metadata "$RUNNER_TEMP/workspace-results/binaries-metadata.json"', run)
-        self.assertIn("timeout-minutes: 180", run)
+        self.assertNotIn("timeout-minutes:", run)
         self.assertNotIn("continue-on-error", run)
         self.assertIn("workspace-results-${{ inputs.os }}", build)
         self.assertIn("target/nextest/ci/junit.xml", build)
@@ -282,6 +298,14 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
         self.assertIn("performance-checks-${{ inputs.os }}", build)
         self.assertNotIn("actions/download-artifact", build)
 
+    def test_workspace_deadline_covers_the_same_worker_regression_steps(self) -> None:
+        workspace = (ROOT / ".github/workflows/workspace-tests.yml").read_text(encoding="utf-8")
+        build = workspace.split("  build:\n", 1)[1].split("  linux-regression:\n", 1)[0]
+        job, steps = build.split("    steps:\n", 1)
+        self.assertIn("    timeout-minutes: 300\n", job)
+        self.assertLess(steps.index("name: Run every macOS workspace test"), steps.index("name: Verify macOS bounded work"))
+        self.assertLess(steps.index("name: Verify macOS bounded work"), steps.index("name: Test documentation examples"))
+
     def test_one_macos_job_owns_workspace_and_selected_regressions(self) -> None:
         workflows = ROOT / ".github/workflows"
         workspace = (workflows / "workspace-tests.yml").read_text(encoding="utf-8")
@@ -299,7 +323,6 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
         workspace = (workflows / "workspace-tests.yml").read_text(encoding="utf-8")
         build, downstream = workspace.split("  linux-regression:\n", 1)
         archive = build.split("      - name: Build regression targets and independent-process claim fixture\n", 1)[1].split("      - name:", 1)[0]
-        self.assertIn("timeout-minutes: ${{ inputs.os == 'ubuntu-24.04' && 300 || 240 }}", build)
         self.assertIn("timeout-minutes: ${{ runner.os == 'Linux' && 210 || 60 }}", build)
         self.assertIn("timeout-minutes: 60", archive)
         self.assertIn("os: ubuntu-24.04\n      check-regressions: ${{ github.event_name == 'push' }}", self.workflow)

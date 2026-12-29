@@ -308,6 +308,8 @@ pub fn pg_type_supports_scalar_histogram(mut ty: &ColumnType) -> bool {
             | ColumnType::Regnamespace
             | ColumnType::Regrole
             | ColumnType::Regcollation
+            | ColumnType::Regconfig
+            | ColumnType::Regdictionary
             | ColumnType::JSONB
     )
 }

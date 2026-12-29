@@ -357,7 +357,7 @@ pub enum SourcePlan {
         #[serde(skip)]
         executable_query: Option<Box<QueryPlan>>,
         #[serde(default)]
-        qualifier: String,
+        qualifier: crate::ast::TableQualifier,
         alias: Option<String>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         column_aliases: Vec<String>,

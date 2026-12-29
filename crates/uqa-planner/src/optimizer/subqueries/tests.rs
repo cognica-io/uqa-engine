@@ -95,8 +95,7 @@ fn live_subquery_planning_keeps_dead_case_and_coalesce_children_for_typing() {
         );
         query
             .edit_uncontrolled(|query| {
-                super::super::owned::Context::caller(&config, &|_: &str| false)
-                    .query_arena(query, &slots)
+                super::super::owned::Context::caller(&config, &|_: &str| false).query(query)
             })
             .unwrap();
         let RelationalPlan::QueryBlock(block) = &query.root else {

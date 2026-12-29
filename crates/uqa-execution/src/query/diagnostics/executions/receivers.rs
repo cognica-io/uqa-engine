@@ -28,6 +28,18 @@ impl AggregateExecutor for AggregateReceiver<'_> {
         self.inner.supports_storage_borrowed_rows()
     }
 
+    fn accepts_cardinality(&self) -> bool {
+        self.inner.accepts_cardinality()
+    }
+
+    fn consume_cardinality(&mut self, rows: usize) -> ExecResult<()> {
+        if rows != 0 {
+            self.step.ready(rows)?;
+        }
+        self.step
+            .downstream(|| self.inner.consume_cardinality(rows))
+    }
+
     fn consume_projected_row(&mut self, row: &crate::ProjectedRow<'_, '_>) -> ExecResult<()> {
         self.step.ready(1)?;
         self.step

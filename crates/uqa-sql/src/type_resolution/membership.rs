@@ -14,7 +14,7 @@ use uqa_core::{
 };
 
 mod owned;
-pub(crate) use owned::{rewrite_owned, rewrite_owned_from};
+pub(crate) use owned::{rewrite_owned, rewrite_owned_from, ArrayComparison};
 
 /// Positions combined into the scalar-array comparison. An empty list selects only individual comparisons.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -129,7 +129,7 @@ macro_rules! syntax {
                     args,
                     distinct: false,
                     order_by: Vec::new(),
-                    order_syntax: FunctionOrderSyntax::default(),
+                    order_syntax: FunctionOrderSyntax::Ordinary,
                     filter: None,
                 }
             }

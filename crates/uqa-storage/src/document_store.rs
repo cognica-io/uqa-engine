@@ -36,7 +36,7 @@ mod tuple_location;
 pub use tuple_location::TupleLocationCursor;
 pub use uqa_core::TupleLocation;
 mod tuple_migration;
-pub use tuple_migration::{TupleLocationMigration, TupleMigrationRead};
+pub use tuple_migration::{TupleLocationMigration, TupleMigrationRead, TupleMigrationRow};
 mod retained;
 pub use retained::{RetainedDocumentFields, RetainedStoredDocument};
 mod retained_store;
@@ -223,6 +223,46 @@ static SHARED_NULL_VALUE: Value = Value::Null;
 pub struct SharedDocumentRow {
     values: SharedDocumentValues,
     projection: SharedDocumentProjection,
+}
+
+/// A page visitor may inspect indexed fields before retaining their original owners.
+/// A provider with a prevalidated page transfers its existing row on selection.
+pub struct SharedRowInput<'a>(SharedRowSource<'a>);
+
+enum SharedRowSource<'a> {
+    Borrowed(&'a SharedDocumentValues, &'a SharedDocumentProjection),
+    Buffered(SharedDocumentRow, usize),
+}
+
+impl SharedRowInput<'_> {
+    /// Remaining inputs including this one when the provider validated a
+    /// complete buffer. A direct scan can continue across input pages without
+    /// opening another fallible buffer before publishing selected rows.
+    #[inline]
+    pub fn buffered_rows_remaining(&self) -> Option<usize> {
+        match &self.0 {
+            SharedRowSource::Borrowed(..) => None,
+            SharedRowSource::Buffered(_, remaining) => Some(*remaining),
+        }
+    }
+
+    #[inline]
+    pub fn indexed_values(&self) -> (&[Value], &[usize]) {
+        match &self.0 {
+            SharedRowSource::Borrowed(values, projection) => (values, projection),
+            SharedRowSource::Buffered(row, _) => row.indexed_values(),
+        }
+    }
+
+    #[inline]
+    pub fn into_owned(self) -> SharedDocumentRow {
+        match self.0 {
+            SharedRowSource::Borrowed(values, projection) => {
+                SharedDocumentRow::new(values.clone(), projection.clone())
+            }
+            SharedRowSource::Buffered(row, _) => row,
+        }
+    }
 }
 
 impl SharedDocumentRow {
@@ -439,6 +479,32 @@ pub trait DocumentStore: Send + Sync {
         self.get_stored(doc_id)
             .map(|document| document.map(|document| document.metadata()))
     }
+
+    /// Read one version's header from the selected storage view. Encoded
+    /// stores can skip user fields when reconstructing transaction IDs.
+    fn read_tuple_metadata(
+        &self,
+        id: DocId,
+        _read: TupleMigrationRead,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<DocumentMetadata>> {
+        control.check()?;
+        self.get_metadata(id)
+    }
+
+    /// Inspect one predecessor header or assign its missing address from the supplied cursor.
+    /// The caller pins the table for both passes. Return None only for a missing row.
+    /// Stores with separate payloads can preserve those records without materializing them.
+    fn migrate_tuple_location(
+        &mut self,
+        id: DocId,
+        read: TupleMigrationRead,
+        cursor: Option<&mut TupleLocationCursor>,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<TupleMigrationRow>> {
+        read.migrate_owned(self, id, cursor, control)
+    }
+
     fn contains_doc_id(&self, doc_id: DocId) -> StorageBackendResult<bool> {
         Ok(self.get(doc_id)?.is_some())
     }
@@ -740,6 +806,36 @@ pub trait DocumentStore: Send + Sync {
         _fields: &[&str],
     ) -> StorageBackendResult<Option<Vec<(DocId, SharedDocumentRow)>>> {
         Ok(None)
+    }
+
+    /// Visit stable rows in the same order as the shared page reader. The visitor
+    /// only evaluates positional inputs and constructs physical rows. It must not
+    /// reenter storage. A false return includes the current row in the visited
+    /// count and stops before the next callback. Providers with fallible reads
+    /// complete their page validation before exposing any row. The prefetch
+    /// count limits how many rows a buffered provider can acquire ahead of
+    /// the visitor. Direct visitors may consume up to the full request limit.
+    fn visit_next_shared_rows(
+        &self,
+        after: Option<DocId>,
+        limit: usize,
+        prefetch: usize,
+        fields: &[&str],
+        visitor: &mut dyn FnMut(DocId, SharedRowInput<'_>) -> bool,
+    ) -> StorageBackendResult<Option<usize>> {
+        let Some(rows) = self.next_shared_fields(after, limit.min(prefetch.max(1)), fields)? else {
+            return Ok(None);
+        };
+        let mut visited = 0;
+        let total = rows.len();
+        for (id, row) in rows {
+            let input = SharedRowInput(SharedRowSource::Buffered(row, total - visited));
+            visited += 1;
+            if !visitor(id, input) {
+                break;
+            }
+        }
+        Ok(Some(visited))
     }
 
     /// Visit the same ordered fields as `next_shared_fields` directly from stable decoded memory, without acquiring ownership for each row. This opt-in path must have no fallible provider reads, decoding, or effects that ordinary shared-page construction would perform before the visitor. The visitor must not reenter storage or invoke host callbacks; `false` stops before the next row. Support is stable for this read owner: an eligible provider returns `Some(0)` for a zero limit; `None` always declines without calling the visitor.

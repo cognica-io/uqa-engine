@@ -7,6 +7,7 @@
 //! A partition of a referenced partitioned table holds referenced rows, which `TRUNCATE` and `DROP TABLE` of the partition must not leave dangling, as `PostgreSQL`'s derived constraint on each referenced partition prevents.
 
 use super::{exec, Engine, Value};
+use crate::diagnostics::diagnostic;
 
 fn fixture(engine: &Engine) {
     for sql in [
@@ -29,24 +30,12 @@ fn count(engine: &Engine, sql: &str) -> Value {
         .clone()
 }
 
-fn diagnostic(error: uqa_sql::SQLError) -> (String, String, Option<String>, Option<String>) {
-    match error {
-        uqa_sql::SQLError::Diagnostic {
-            sqlstate,
-            message,
-            detail,
-            hint,
-        } => (sqlstate, message, detail, hint),
-        other => panic!("expected diagnostic fields: {other:?}"),
-    }
-}
-
 #[test]
 fn truncating_a_referenced_partition_is_rejected_unless_it_cascades() {
     let engine = Engine::new();
     fixture(&engine);
     assert_eq!(
-        diagnostic(engine.sql("TRUNCATE pk1", &[]).unwrap_err()),
+        diagnostic(&engine, "TRUNCATE pk1"),
         (
             "0A000".into(),
             "cannot truncate a table referenced in a foreign key constraint".into(),
@@ -114,10 +103,6 @@ fn dropping_a_partition_of_a_referenced_partition_or_of_a_self_reference_is_reje
     exec(&engine, "DROP TABLE tree");
 }
 
-fn detach_error(engine: &Engine, sql: &str) -> (String, String, Option<String>, Option<String>) {
-    diagnostic(engine.sql(sql, &[]).unwrap_err())
-}
-
 #[test]
 fn detaching_a_referenced_partition_checks_the_rows_that_reference_its_subtree() {
     let engine = Engine::new();
@@ -134,7 +119,7 @@ fn detaching_a_referenced_partition_checks_the_rows_that_reference_its_subtree()
         exec(&engine, sql);
     }
     assert_eq!(
-        detach_error(&engine, "ALTER TABLE pk DETACH PARTITION pk1"),
+        diagnostic(&engine, "ALTER TABLE pk DETACH PARTITION pk1"),
         (
             "23503".into(),
             "removing partition \"pk1\" violates foreign key constraint \"fk_a_fkey_1\"".into(),
@@ -144,7 +129,7 @@ fn detaching_a_referenced_partition_checks_the_rows_that_reference_its_subtree()
     );
     // A partitioned partition names its own derived constraint for a key its partitions hold.
     assert_eq!(
-        detach_error(&engine, "ALTER TABLE pk DETACH PARTITION pk2"),
+        diagnostic(&engine, "ALTER TABLE pk DETACH PARTITION pk2"),
         (
             "23503".into(),
             "removing partition \"pk2\" violates foreign key constraint \"fk_a_fkey_2\"".into(),
@@ -153,7 +138,7 @@ fn detaching_a_referenced_partition_checks_the_rows_that_reference_its_subtree()
         )
     );
     assert_eq!(
-        detach_error(&engine, "ALTER TABLE pk2 DETACH PARTITION pk21").1,
+        diagnostic(&engine, "ALTER TABLE pk2 DETACH PARTITION pk21").1,
         "removing partition \"pk21\" violates foreign key constraint \"fk_a_fkey_3\""
     );
     exec(&engine, "DELETE FROM fk WHERE a IS NOT NULL");
@@ -188,7 +173,7 @@ fn detaching_checks_foreign_keys_that_are_not_enforced_and_temporal_overlap() {
         exec(&engine, sql);
     }
     assert_eq!(
-        detach_error(&engine, "ALTER TABLE mpk DETACH PARTITION mpk1"),
+        diagnostic(&engine, "ALTER TABLE mpk DETACH PARTITION mpk1"),
         (
             "23503".into(),
             "removing partition \"mpk1\" violates foreign key constraint \"mfk_a_b_fkey_1\"".into(),
@@ -198,7 +183,7 @@ fn detaching_checks_foreign_keys_that_are_not_enforced_and_temporal_overlap() {
     );
     // A temporal foreign key's row is referenced when its period overlaps a referenced row's.
     assert_eq!(
-        detach_error(&engine, "ALTER TABLE tpk DETACH PARTITION tpk1"),
+        diagnostic(&engine, "ALTER TABLE tpk DETACH PARTITION tpk1"),
         (
             "23503".into(),
             "removing partition \"tpk1\" violates foreign key constraint \"tfk_id_valid_fkey_1\""

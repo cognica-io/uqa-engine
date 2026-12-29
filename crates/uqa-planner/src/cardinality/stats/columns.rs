@@ -157,12 +157,46 @@ impl ColumnStatistics {
         replacements: &Self,
         control: ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
+        self.copy_entries(
+            self.iter()
+                .filter(|(name, _)| !replacements.contains_key(name))
+                .chain(replacements.iter())
+                .map(|(name, stats)| (name.as_str(), stats)),
+            control,
+        )
+    }
+
+    /// The distribution belongs to the attribute that produced it. Rebind
+    /// its name on RENAME or retire it on DROP before the name can be reused.
+    pub fn with_column_binding(
+        &self,
+        column: &str,
+        renamed_to: Option<&str>,
+        control: ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        control.check()?;
+        if renamed_to == Some(column) || !self.contains_key(column) {
+            return Ok(self.clone());
+        }
+        self.copy_entries(
+            self.iter().filter_map(|(name, stats)| {
+                if name == column {
+                    renamed_to.map(|new_name| (new_name, stats))
+                } else {
+                    Some((name.as_str(), stats))
+                }
+            }),
+            control,
+        )
+    }
+
+    fn copy_entries<'a>(
+        &self,
+        entries: impl Iterator<Item = (&'a str, &'a ColumnStats)>,
+        control: ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
         let mut output = Builder::new(control);
-        for (name, stats) in self
-            .iter()
-            .filter(|(name, _)| !replacements.contains_key(name))
-            .chain(replacements.iter())
-        {
+        for (name, stats) in entries {
             control.check()?;
             output.insert(name, copy::column(stats, control)?)?;
         }

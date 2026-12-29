@@ -24,15 +24,22 @@ impl SchemaScope {
         let owner = self.control().capture();
         let control = owner.control();
         control.check()?;
-        if let ScalarExpr::ScalarSubquery(index) = expression {
+        if let ScalarExpr::ScalarSubquery(index) | ScalarExpr::ArraySubquery(index) = expression {
             let plan = subqueries.get(*index).ok_or_else(|| {
                 SQLError::Internal(format!("scalar subquery slot {index} is out of bounds"))
             })?;
             let output = self.bind_query(routines, plan, params, Some(schema))?;
-            return output
+            let ty = output
                 .column_type(0)
-                .map(|ty| ty.clone_with_control(&control).map_err(Into::into))
-                .transpose();
+                .map(|ty| ty.clone_with_control(&control))
+                .transpose()?;
+            if matches!(expression, ScalarExpr::ArraySubquery(_)) {
+                crate::semantics::scalar_subquery_target(output.columns())?;
+                return ty
+                    .map(|ty| ColumnType::array_with_control(ty, &control).map_err(Into::into))
+                    .transpose();
+            }
+            return Ok(ty);
         }
         let schema = self.with_stored_outer_internal_aliases(schema)?;
         let resolver =

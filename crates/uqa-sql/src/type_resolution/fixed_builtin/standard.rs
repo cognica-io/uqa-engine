@@ -29,7 +29,7 @@ declarations! { pub(super) static DECLARATIONS;
         "unnest" => &[
             Signature::new(const { &[T::AnyArray] }, T::Pseudo(crate::ast::ExpressionPseudoType::AnyElement)),
             Signature::new(const { &[T::Pseudo(crate::ast::ExpressionPseudoType::AnyMultiRange)] }, T::Pseudo(crate::ast::ExpressionPseudoType::AnyRange)),
-            Signature::named(const { &[T::TsVector] }, &["tsvector"], T::Record),
+            Signature::named(const { &[T::TSVector] }, &["tsvector"], T::Record),
         ],
         "array_dims" => &[Signature::new(const { &[T::AnyArray] }, T::Text)],
         "array_ndims" | "cardinality" => &[Signature::new(const { &[T::AnyArray] }, T::Integer)],

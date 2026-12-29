@@ -26,6 +26,7 @@ const CONSTRAINT_FIELDS: &[&str] = &[
     "catalog_oids",
     "row_type_array_name",
     "row_security",
+    "storage_options",
 ];
 
 impl TableConstraintSet {
@@ -105,6 +106,12 @@ impl<'a> Input<'a, '_> {
                 9 => {
                     constraints.row_type_array_name =
                         retain(&mut memory.row_type_array_name, input.optional_text(token)?);
+                }
+                11 => {
+                    let options = retain(&mut memory.storage_options, input.texts(token)?);
+                    constraints.storage_options =
+                        crate::schema::relation_options::TableOptions::try_from(options)
+                            .map_err(|_| crate::ast::stored_input::invalid())?;
                 }
                 _ => {
                     constraints.row_security = retain(

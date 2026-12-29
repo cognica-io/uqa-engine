@@ -8,7 +8,7 @@
 
 use uqa_core::memory::ProductionControl;
 use uqa_sql::{
-    plan::{ComputePlan, QueryBlockPlan, RelationalPlan, SourcePlan},
+    plan::{QueryBlockPlan, RelationalPlan, SourcePlan},
     routines::RoutineResolution,
     semantics::{sets::static_setness, volatility},
     SQLError, ScalarExpr,
@@ -28,21 +28,6 @@ pub(crate) fn scalar_projection(
     )
 }
 
-/// Whether the block projects its input directly, without a sort, aggregate, or other relational boundary.
-pub(crate) fn plain_projection(block: &QueryBlockPlan) -> bool {
-    matches!(block.compute, ComputePlan::Project)
-        && block.having.is_none()
-        && block.limit.is_none()
-        && block.offset.is_none()
-        && !block.distinct
-        && block.distinct_on.is_empty()
-        && block.group_by.is_empty()
-        && block.grouping_sets.is_empty()
-        && block.windows.is_empty()
-        && block.order_by.is_empty()
-        && block.locking.is_empty()
-}
-
 #[derive(Clone, Copy)]
 pub(crate) enum ResultProjection<'a> {
     Values(&'a [ScalarExpr]),
@@ -60,7 +45,7 @@ impl<'a> ResultProjection<'a> {
             SourcePlan::Subquery { body, .. } if body.ctes.is_empty() => match &body.root {
                 RelationalPlan::Values { rows, .. } => rows,
                 RelationalPlan::QueryBlock(block)
-                    if plain_projection(block)
+                    if block.is_plain_projection()
                         && block.from.is_none()
                         && !super::rejects_rows(block.r#where.as_ref()) =>
                 {

@@ -296,6 +296,10 @@ impl<'a> PlanSubqueryArena<'a> {
 }
 
 impl ScalarSubqueryRunner for PlanSubqueryArena<'_> {
+    fn output_schema(&self, subquery: SubqueryId) -> Option<&RowSchema> {
+        self.plans.get(subquery)?.analyzed_output.as_ref()
+    }
+
     fn compare_row_subquery(
         &self,
         subquery: SubqueryId,
@@ -338,15 +342,8 @@ impl ScalarSubqueryRunner for PlanSubqueryArena<'_> {
         _outer_row: Option<&dyn RowLookup>,
         params: &[SQLParam],
     ) -> Result<SubqueryResult, SQLError> {
-        let plan = self.plans.get(subquery).ok_or_else(|| {
-            SQLError::Internal(format!(
-                "physical scalar subquery slot {subquery} is out of bounds"
-            ))
-        })?;
-        self.runner
-            .ok_or_else(|| {
-                SQLError::Unsupported("physical subquery requires a plan runner".into())
-            })?
+        let plan = self.plan(subquery)?;
+        self.runner()?
             .execute_subquery(subquery, plan, PhysicalOuterRow::Absent, params)
     }
 

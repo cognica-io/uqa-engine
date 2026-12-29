@@ -131,6 +131,14 @@ stored_enum!(AlterTableAction {
         name: required,
         if_exists: required,
     },
+    AlterStorageOptions {
+        set: required,
+        reset: required,
+    },
+    SetStatistics {
+        name: required,
+        target: optional,
+    },
     SetNotNull {
         name: required,
     },
@@ -139,6 +147,7 @@ stored_enum!(AlterTableAction {
     },
     AlterColumnType {
         name: required,
+        array_dimensions: defaulted,
         ty: required,
         collation: defaulted,
         using: defaulted,

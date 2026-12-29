@@ -388,13 +388,17 @@ pub(super) fn finish_sublink(
     let body = Box::new(inner_select);
     let operator = extract_strings(&sl.oper_name)?;
     match sl.sub_link_type() {
-        SubLinkType::ExprSublink => {
+        kind @ (SubLinkType::ExprSublink | SubLinkType::ArraySublink) => {
             if sl.testexpr.is_some() || !operator.is_empty() {
                 return Err(SQLError::Internal(
                     "scalar SubLink unexpectedly has a test expression or operator".into(),
                 ));
             }
-            Ok(Expr::ScalarSubquery(body))
+            Ok(if kind == SubLinkType::ArraySublink {
+                Expr::ArraySubquery(body)
+            } else {
+                Expr::ScalarSubquery(body)
+            })
         }
         SubLinkType::ExistsSublink => {
             if sl.testexpr.is_some() || !operator.is_empty() {

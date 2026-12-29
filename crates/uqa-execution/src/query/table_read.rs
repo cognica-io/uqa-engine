@@ -39,6 +39,14 @@ pub trait TableRead: Send + Sync {
     }
     fn column_definitions(&self) -> Vec<ColumnDef>;
     fn read_documents(&self) -> RwLockReadGuard<'_, uqa_storage::StorageHandle<dyn DocumentStore>>;
+    /// Exact length of this table's selected document generation. A provider
+    /// can retain the count while its snapshot or row-write contract permits.
+    fn visible_document_count(&self) -> Result<usize, uqa_sql::SQLError> {
+        self.read_documents().len().map_err(|error| {
+            crate::storage_errors::storage_error("count visible documents", &error)
+        })
+    }
+
     /// Read the physical header of the selected version, which can change while its row values remain visible in a snapshot. An immutable source already carries its observed header.
     fn observe_tuple_header(
         &self,
@@ -64,7 +72,9 @@ pub trait TableRead: Send + Sync {
 }
 
 /// The chosen transaction snapshot supplies a table generation and the command's row overlay separately.
-pub trait QueryTableAccess: super::indexed_filter::QueryIndexRead {
+pub trait QueryTableAccess:
+    super::indexed_filter::QueryIndexRead + super::generated::GeneratedColumnCatalog
+{
     fn scan_statistics(
         &self,
         table: &dyn TableRead,

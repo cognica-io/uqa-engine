@@ -292,6 +292,7 @@ impl Normalizer<'_> {
             | ScalarExpr::Literal(_)
             | ScalarExpr::Param(_)
             | ScalarExpr::ScalarSubquery(_)
+            | ScalarExpr::ArraySubquery(_)
             | ScalarExpr::Exists { .. } => Ok(expression),
         }
     }

@@ -16,6 +16,34 @@ use super::{
 };
 
 impl AdaptiveAggregateSet {
+    pub(in crate::aggregation) fn accepts_cardinality(&self) -> bool {
+        self.is_global()
+            && self.statement_subqueries_are_empty()
+            && self.projected_aggregate_plans.counts_rows()
+    }
+
+    pub(in crate::aggregation) fn consume_cardinality(
+        &mut self,
+        rows: usize,
+    ) -> Result<(), SQLError> {
+        if rows == 0 {
+            return Ok(());
+        }
+        let rows = u64::try_from(rows).map_err(|_| super::super::transitions::count_overflow())?;
+        let Some(index) = self.ungrouped_index()? else {
+            return Ok(());
+        };
+        for state in &mut self.groups[index].state.accumulators {
+            let super::super::accumulator::Transition::Count(count) = &mut state.transition else {
+                return Err(SQLError::Internal(
+                    "row count plan lost its count transition".into(),
+                ));
+            };
+            super::super::transitions::add_count(count, rows)?;
+        }
+        self.finish_observation(index)
+    }
+
     pub(in crate::aggregation) fn consume_projected_row(
         &mut self,
         context: &dyn QueryExpressionContext,

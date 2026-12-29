@@ -63,10 +63,7 @@ impl Engine {
             } else if own_definitions {
                 self.adopt_own_catalog_commit_revisions();
             }
-            let recorded = committed.statistics_settlement.recorded();
-            self.settle_statistics_changes(committed.statistics_settlement.clone());
-            // A commit that wrote no maintenance record changed nothing the worker decides by.
-            if recorded {
+            if committed.schedule_statistics {
                 self.start_automatic_statistics();
             }
             let notification_result = notification_commit.map_or(Ok(()), |notification_commit| {

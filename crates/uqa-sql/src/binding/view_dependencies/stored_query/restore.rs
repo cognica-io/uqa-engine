@@ -8,7 +8,7 @@
 //! children through its CTEs, set inputs, derived tables and local scalar arena.
 //! Preserve field order and duplicate-field checks when decoding a single owner.
 
-use super::Role;
+use super::{Container, Role};
 use crate::plan::{retirement::empty_query, QueryChildSlot, QueryPlan, RelationalPlan, SourcePlan};
 use serde::de::Error as _;
 use serde_json::Error;
@@ -42,7 +42,12 @@ impl Destination {
     fn select(path: &[Container]) -> Result<Self, Error> {
         let invalid = || Error::custom("missing stored query owner");
         let parent = path.last().ok_or_else(invalid)?;
-        let index = |container: &Container| container.next.checked_sub(1).ok_or_else(invalid);
+        let index = |container: &Container| {
+            container
+                .next
+                .and_then(|n| n.checked_sub(1))
+                .ok_or_else(invalid)
+        };
         let slot = match parent.role {
             Role::CTE => {
                 let list = path.iter().rev().nth(1).ok_or_else(invalid)?;
@@ -91,24 +96,6 @@ impl Destination {
                 };
                 Some(body)
             }
-        }
-    }
-}
-
-struct Container {
-    role: Role,
-    field: Role,
-    next: usize,
-    side: Option<Side>,
-}
-
-impl Container {
-    fn value(&mut self) -> Role {
-        if let Role::List(element) = self.role {
-            self.next += 1;
-            *element
-        } else {
-            self.field
         }
     }
 }
@@ -170,10 +157,7 @@ pub(crate) fn read_stored_query(text: &str) -> Result<QueryPlan, Error> {
                     &ProductionControl::uncontrolled(),
                 )
                 .map_err(Error::custom)?;
-                parent.field = parent.role.field(&key);
-                if matches!(parent.role, Role::Join | Role::SetOperation) {
-                    parent.side = Side::parse(&key);
-                }
+                parent.select(&key);
             }
             JSONToken::EndObject | JSONToken::EndArray => {
                 let done = path
@@ -210,12 +194,7 @@ pub(crate) fn read_stored_query(text: &str) -> Result<QueryPlan, Error> {
                             ..Layer::default()
                         };
                     }
-                    path.push(Container {
-                        role,
-                        field: Role::Ignored,
-                        next: 0,
-                        side: None,
-                    });
+                    path.push(Container::new(role, matches!(token, JSONToken::StartArray)));
                 }
             }
         }

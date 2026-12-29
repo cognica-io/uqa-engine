@@ -324,3 +324,61 @@ fn generated_range_element_evaluation_preserves_postgresql_results() {
     assert_eq!(*generated.unwrap(), Value::Bool(true));
     assert_eq!(budget.used(), 0);
 }
+
+#[test]
+fn array_subquery_collection_admits_each_row_and_releases_on_error_or_cancellation() {
+    use crate::{OwnedPhysicalRow, PhysicalRow, RowSchema, SubqueryResult};
+    let result = |rows: Vec<Value>| {
+        let schema = RowSchema::with_types(vec!["x".into()], vec![Some(ColumnType::Text)]);
+        SubqueryResult {
+            columns: vec!["x".into()],
+            rows: Box::new(rows.into_iter().map(move |value| {
+                Ok(OwnedPhysicalRow::new(
+                    schema.clone(),
+                    PhysicalRow::from_values(vec![value]),
+                ))
+            })),
+        }
+    };
+    let budget = MemoryBudget::new(8192);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    let array = result(vec![
+        Value::Str("one".into()),
+        Value::Null,
+        Value::Str("two".into()),
+    ])
+    .into_array(None, None, &control)
+    .unwrap();
+    assert_eq!(array.reserved_bytes(), budget.used());
+    assert!(budget.used() > 0);
+    let Value::Array(items) = &*array else {
+        panic!("array value")
+    };
+    assert_eq!(
+        items.elements(),
+        &[
+            Value::Str("one".into()),
+            Value::Null,
+            Value::Str("two".into())
+        ]
+    );
+    drop(array);
+    assert_eq!(budget.used(), 0);
+    let error = result(vec![Value::Null, Value::Str("x".repeat(16384))])
+        .into_array(None, None, &control)
+        .unwrap_err();
+    assert_eq!(error.sqlstate(), Some("53200"));
+    assert_eq!(budget.used(), 0);
+    let cancellation = token.clone();
+    let mut input = result(vec![Value::Str("one".into()), Value::Null]);
+    input.rows = Box::new(input.rows.inspect(move |_| cancellation.cancel()));
+    assert_eq!(
+        input
+            .into_array(None, None, &control)
+            .unwrap_err()
+            .sqlstate(),
+        Some("57014")
+    );
+    assert_eq!(budget.used(), 0);
+}

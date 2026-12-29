@@ -342,6 +342,32 @@ impl DocumentStore for MemoryDocumentStore {
         !matches!(self.state.order, TupleOrder::Unknown)
     }
 
+    fn migrate_tuple_location(
+        &mut self,
+        id: DocId,
+        _read: super::TupleMigrationRead,
+        cursor: Option<&mut super::TupleLocationCursor>,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<super::TupleMigrationRow>> {
+        control.check()?;
+        let Some(mut metadata) = self.get_metadata(id)? else {
+            return Ok(None);
+        };
+        if let Some(cursor) = cursor.filter(|_| metadata.tuple_location().is_none()) {
+            self.admit_write()?;
+            metadata = cursor.restore_metadata(metadata)?;
+            let state = Arc::make_mut(&mut self.state);
+            state.retention.invalidate();
+            state
+                .documents
+                .get_mut(id)
+                .expect("pinned document")
+                .metadata = metadata;
+            state.order.observe(id, metadata);
+        }
+        Ok(Some(metadata.into()))
+    }
+
     fn get_metadata(&self, doc_id: DocId) -> StorageBackendResult<Option<DocumentMetadata>> {
         self.check_retained_read()?;
         Ok(self
@@ -644,11 +670,28 @@ impl DocumentStore for MemoryDocumentStore {
         limit: usize,
         fields: &[&str],
     ) -> StorageBackendResult<Option<Vec<(DocId, SharedDocumentRow)>>> {
+        let mut rows = Vec::new();
+        let visited =
+            self.visit_next_shared_rows(after, limit, limit, fields, &mut |id, input| {
+                rows.push((id, input.into_owned()));
+                true
+            })?;
+        Ok(visited.map(|_| rows))
+    }
+
+    fn visit_next_shared_rows(
+        &self,
+        after: Option<DocId>,
+        limit: usize,
+        _prefetch: usize,
+        fields: &[&str],
+        visitor: &mut dyn FnMut(DocId, super::SharedRowInput<'_>) -> bool,
+    ) -> StorageBackendResult<Option<usize>> {
         self.check_retained_read()?;
         if self.retention.is_some() {
             return Ok(None);
         }
-        Ok(Some(self.next_shared_rows(after, limit, fields)))
+        Ok(Some(self.visit_shared_rows(after, limit, fields, visitor)))
     }
 
     fn for_each_next_shared_fields_borrowed(

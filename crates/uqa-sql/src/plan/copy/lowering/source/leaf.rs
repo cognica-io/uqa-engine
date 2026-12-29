@@ -50,8 +50,12 @@ pub(in crate::plan::copy::lowering) async fn construct<'s, I: Input<'s>>(
             name: field!(copying, "name", |field| field
                 .take(input.text(name, field.control).await?)),
             executable_query: field!(copying, "executable_query", |_field| None),
-            qualifier: field!(copying, "qualifier", |field| field
-                .take(input.text(qualifier, field.control).await?)),
+            qualifier: field!(copying, "qualifier", |field| {
+                crate::ast::TableQualifier::from(
+                    field.take(input.text(qualifier, field.control).await?),
+                )
+                .with_position(qualifier.position())
+            }),
             alias: text::optional_text(alias.as_deref(), copying, input).await?,
             column_aliases: text::texts(column_aliases, copying, input).await?,
             bound_columns: match bound_columns {

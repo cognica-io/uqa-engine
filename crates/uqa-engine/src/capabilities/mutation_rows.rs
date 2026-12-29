@@ -54,10 +54,7 @@ impl MutationRowCatalog for Engine {
         self.visit_raw_table_column_names_with_control(table, control, read)
     }
     fn view_schema(&self, name: &str) -> Result<RowSchema, SQLError> {
-        let definition = self
-            .view_definition(name)?
-            .ok_or_else(|| SQLError::UnknownTable(name.to_string()))?;
-        self.stored_view_schema(&definition)
+        Engine::view_schema(self, name)?.ok_or_else(|| SQLError::UnknownTable(name.to_string()))
     }
 }
 impl MutationTupleMetadata for Engine {

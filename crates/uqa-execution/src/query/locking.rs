@@ -22,136 +22,61 @@ pub use context::RowLockContext;
 
 pub use crate::query::scope::ResolvedRowLock;
 
-pub fn query_has_row_locks(query: &QueryPlan) -> bool {
-    query_plan_has_row_locks(query)
-}
+pub use uqa_sql::semantics::locking::{
+    query_plan_has_row_locks as query_has_row_locks,
+    query_plan_has_row_locks_with_control as query_has_row_locks_with_control,
+};
 
 mod catalog;
 mod relations;
 mod targets;
 pub use relations::{lock_explained_relations, lock_query_relations};
 
-fn validate_cte_row_locks<S: Clone + Send + Sync + 'static>(
-    context: RowLockContext<'_, S>,
-    body: &uqa_sql::plan::CTEPlanBody,
-    params: &[SQLParam],
-    ctes: &CTEScope<S>,
-) -> Result<(), SQLError> {
-    match body {
-        uqa_sql::plan::CTEPlanBody::Query(query) => {
-            validate_query_plan_row_locks(context, query, params, ctes)
-        }
-        uqa_sql::plan::CTEPlanBody::Command(command) => {
-            for cte in command.ctes() {
-                validate_cte_row_locks(context, &cte.body, params, ctes)?;
-            }
-            for query in command.query_inputs() {
-                validate_query_plan_row_locks(context, query, params, ctes)?;
-            }
-            if let Some(source) = command.source_input() {
-                validate_source_row_locks(context, source, params, ctes)?;
-            }
-            Ok(())
-        }
-    }
-}
-
 /// Resolve cursor row-lock targets without opening or pulling the query. `PostgreSQL` performs these declaration-time checks even though expression evaluation and tuple locking wait until FETCH.
-pub fn validate_query_row_locks<S: Clone + Send + Sync + 'static>(
+pub fn resolve_cursor_row_locks<S: Clone + Send + Sync + 'static>(
     context: RowLockContext<'_, S>,
     query: &QueryPlan,
     params: &[SQLParam],
-) -> Result<(), SQLError> {
-    let ctes = context.scopes.current_routine_scope()?;
-    validate_query_plan_row_locks(context, query, params, &ctes)
-}
-
-fn validate_query_plan_row_locks<S: Clone + Send + Sync + 'static>(
-    context: RowLockContext<'_, S>,
-    query: &QueryPlan,
-    params: &[SQLParam],
-    ctes: &CTEScope<S>,
-) -> Result<(), SQLError> {
-    for cte in &query.ctes {
-        validate_cte_row_locks(context, &cte.body, params, ctes)?;
-    }
-    match &query.root {
-        RelationalPlan::QueryBlock(block) => {
-            for subquery in &block.subqueries {
-                validate_query_plan_row_locks(context, subquery, params, ctes)?;
+    declaration: uqa_sql::semantics::portals::PortalDeclarationContext,
+    hold: bool,
+    scroll: Option<bool>,
+) -> Result<uqa_sql::semantics::portals::CursorRowMarks, SQLError> {
+    let mut marks = uqa_sql::semantics::portals::CursorRowMarks::default();
+    let mut ctes = context.scopes.current_routine_scope()?;
+    let resources = context.scopes.production_resources()?;
+    let control = resources.control();
+    let mut forbidden = None;
+    uqa_sql::semantics::locking::try_visit_row_locks(query, control, |block, outer, scopes| {
+        if let Some(from) = &block.from {
+            let names = scopes
+                .iter()
+                .flat_map(|ctes| ctes.iter().map(|cte| cte.name.as_str()));
+            let ctes = ctes.enter_visible_ctes_with_control(names, &control)?;
+            let selected = resolution::resolve_marks(
+                context,
+                from,
+                &block.locking,
+                block.r#where.as_ref(),
+                params,
+                &ctes,
+            )?;
+            if outer {
+                marks.outer = selected.first;
             }
-            if let Some(from) = block.from.as_ref() {
-                validate_source_row_locks(context, from, params, ctes)?;
-                resolve_row_locks(
-                    context,
-                    from,
-                    &block.locking,
-                    block.r#where.as_ref(),
-                    params,
-                    ctes,
-                )?;
-            }
+            marks.locks_rows |= selected.locks_rows;
+            forbidden = forbidden.or(selected.forbidden);
         }
-        RelationalPlan::SetOp { left, right, .. } => {
-            validate_query_plan_row_locks(context, left, params, ctes)?;
-            validate_query_plan_row_locks(context, right, params, ctes)?;
-        }
-        RelationalPlan::Values { subqueries, .. } => {
-            for subquery in subqueries {
-                validate_query_plan_row_locks(context, subquery, params, ctes)?;
-            }
-        }
-    }
-    Ok(())
+        Ok(())
+    })?;
+    // SQL DECLARE rejects its options during analysis. The read-only
+    // restriction applies when the accepted portal starts execution.
+    uqa_sql::semantics::portals::validate_query_options(declaration, marks, hold, scroll)?;
+    resolution::validate_access(forbidden)?;
+    Ok(marks)
 }
-
-fn validate_source_row_locks<S: Clone + Send + Sync + 'static>(
-    context: RowLockContext<'_, S>,
-    source: &SourcePlan,
-    params: &[SQLParam],
-    ctes: &CTEScope<S>,
-) -> Result<(), SQLError> {
-    match source {
-        SourcePlan::Join { left, right, .. } => {
-            validate_source_row_locks(context, left, params, ctes)?;
-            validate_source_row_locks(context, right, params, ctes)
-        }
-        SourcePlan::Subquery { body, .. } => {
-            validate_query_plan_row_locks(context, body, params, ctes)
-        }
-        SourcePlan::RetainedRows(_)
-        | SourcePlan::Table { .. }
-        | SourcePlan::Values { .. }
-        | SourcePlan::Function { .. }
-        | SourcePlan::FunctionGroup { .. } => Ok(()),
-    }
-}
-
-use uqa_sql::semantics::locking::query_plan_has_row_locks;
 
 mod resolution;
 pub use resolution::resolve_row_locks;
-
-fn locks_non_temporary_relation<S: Clone + Send + Sync + 'static>(
-    context: RowLockContext<'_, S>,
-    locks: &[ResolvedRowLock],
-) -> Result<bool, SQLError> {
-    for lock in locks {
-        let persistence = context
-            .catalog
-            .table_persistence(&lock.storage_name)
-            .map_err(|error| {
-                SQLError::Internal(format!(
-                    "resolve row-lock target `{}`: {error}",
-                    lock.storage_name
-                ))
-            })?;
-        if persistence != Some(RelationPersistence::Temporary) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
 
 fn source_contains_join_alias(source: &SourcePlan, target: &str) -> bool {
     match source {
@@ -173,14 +98,6 @@ fn source_contains_join_alias(source: &SourcePlan, target: &str) -> bool {
 
 mod execution;
 mod null_rejection;
-
-fn merge_lock_wait(left: LockWait, right: LockWait) -> LockWait {
-    match (left, right) {
-        (LockWait::NoWait, _) | (_, LockWait::NoWait) => LockWait::NoWait,
-        (LockWait::SkipLocked, _) | (_, LockWait::SkipLocked) => LockWait::SkipLocked,
-        (LockWait::Block, LockWait::Block) => LockWait::Block,
-    }
-}
 
 pub use uqa_sql::semantics::locking::apply_propagated_view_lock;
 

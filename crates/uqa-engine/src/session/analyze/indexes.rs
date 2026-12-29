@@ -75,19 +75,23 @@ impl Engine {
                         .into_iter()
                         .map(IndexColumnStatistics::attribute_key)
                         .collect();
-                    let columns = Self::compile_analyze_observations(
-                        &observed,
-                        &keys,
-                        &types,
-                        Some(rows),
-                        control,
-                    )
-                    .map_err(|error| {
-                        uqa_sql::catalog::errors::storage_error(
-                            "ANALYZE index distributions",
-                            &error,
+                    let columns = self
+                        .compile_analyze_observations(
+                            &observed,
+                            &keys,
+                            &super::AnalyzeAttributes {
+                                types,
+                                targets: Vec::new(),
+                            },
+                            Some(rows),
+                            control,
                         )
-                    })?;
+                        .map_err(|error| {
+                            uqa_sql::catalog::errors::storage_error(
+                                "ANALYZE index distributions",
+                                &error,
+                            )
+                        })?;
                     (
                         rows,
                         columns.with_population_metadata(false, None, previous, control)?,

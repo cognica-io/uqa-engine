@@ -71,14 +71,18 @@ impl Context<'_, '_> {
             routines.map(|context| context.types),
             production,
         )?;
+        Ok(query)
+    }
+
+    pub(super) fn complete_query(
+        &self,
+        mut query: MutableQueryPlan,
+    ) -> Result<MutableQueryPlan, SQLError> {
         let RelationalPlan::QueryBlock(block) = &query.root else {
-            unreachable!()
+            return Ok(query);
         };
-        let live = super::super::subqueries::live_slots_for_block(block, *work)?;
-        query = self.query_arena(query, &live)?;
-        let RelationalPlan::QueryBlock(block) = &query.root else {
-            unreachable!()
-        };
+        let work = &self.config.production;
+        let control = &self.scalars().storage;
         // A removed aggregate value still determines whether empty input produces one implicit group.
         if !matches!(block.compute, ComputePlan::Aggregate) {
             let compute = block.compute_kind_with_control(self.aggregates, work)?;

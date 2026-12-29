@@ -36,6 +36,22 @@ impl<'a> Input<'a, '_> {
                 crate::ast::stored_input::unit(&self.unit_tag(token)?)?,
             ),
             "composite_element" => FunctionValueBinding::CompositeElement(number(token)?),
+            "array_operator" => {
+                let (mut oid, mut left, mut right) = (None, None, None);
+                self.fields(token, &["oid", "left", "right"], 7, |_, index, value| {
+                    match index {
+                        0 => oid = Some(number(value)?),
+                        1 => left = Some(number(value)?),
+                        _ => right = Some(number(value)?),
+                    }
+                    Ok(())
+                })?;
+                FunctionValueBinding::ArrayOperator(crate::ast::ArrayOperator {
+                    oid: oid.ok_or_else(invalid)?,
+                    left: left.ok_or_else(invalid)?,
+                    right: right.ok_or_else(invalid)?,
+                })
+            }
             "operator" => FunctionValueBinding::Operator(number(token)?),
             "operator_namespace" => FunctionValueBinding::OperatorNamespace(number(token)?),
             "output_types" => FunctionValueBinding::OutputTypes(

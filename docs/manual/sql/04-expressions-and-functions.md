@@ -462,6 +462,27 @@ The six dimension, bound and element-count routines expose PostgreSQL builtin id
 
 `array_position`, `array_positions`, `array_remove` and `array_replace` use the selected element equality with two NULL elements considered equal. Record equality retains live field types, nested values and operator failures, including unsupported `json` fields. A declared composite element without equality support reports `42883` for that composite type before iteration. Searches pass the needle first to equality; removal and replacement pass the array element first, preserving PostgreSQL's diagnostic operand order. `array_position` reports `22004` for a NULL start position after PostgreSQL's empty-array and absent-NULL-search exits. Searches and removal reject multidimensional arrays with `0A000`; replacement retains multidimensional shape and lower bounds.
 
+## Matching text search values
+
+Use `to_tsvector(config regconfig, document text)` to parse a document and `to_tsquery(config regconfig, query text)` to parse a query. Match the results with `document_vector @@ search_query` or `search_query @@ document_vector`. Both orders work with `ANY`, `SOME` and `ALL` over arrays and subqueries.
+
+The configuration argument is a value. For example, `'pg_catalog.simple'` names a configuration in a string literal. A bare identifier refers to a column. The `simple` configuration uses the default parser and the simple dictionary. A copy of the configuration uses its own token mappings. The document can contain ordinary prose. In the query, separate operands with operators such as `&`, `|` and `<->`. Single quotes within the query group words into a phrase.
+
+`to_tsvector` returns a `tsvector` with lexeme positions. `to_tsquery` returns a `tsquery` with normalized operands. The match operator returns `boolean`. A NULL argument produces NULL. Quantified comparisons follow the usual rules for empty sets and NULLs.
+
+The functions read the selected configuration and leave the document, query and configuration unchanged. An empty query produces a notice and an empty `tsquery`. The document parser ignores overlong words and reports a notice.
+
+Invalid query syntax such as `to_tsquery('simple', 'one two')` raises `42601`. Use `'one <-> two'` for adjacent words. A written phrase distance must be between 0 and 16384 inclusive. A larger distance raises `22023`.
+
+```sql execute
+WITH articles AS (
+    SELECT to_tsvector('simple', 'A quiet street') AS document
+)
+SELECT document @@ ANY (SELECT to_tsquery('simple', term)
+                         FROM (VALUES ('quiet <-> street'), ('garden')) AS terms(term))
+FROM articles;
+```
+
 ## JSON and JSONB functions
 
 | Group | Functions |

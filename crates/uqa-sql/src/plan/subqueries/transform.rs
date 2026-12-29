@@ -72,22 +72,26 @@ fn query_nodes(
     rewrite: Rewrite<'_>,
     complete: CompleteQuery<'_>,
 ) -> Result<(), SQLError> {
-    cte_nodes(&mut query.ctes, rewrite, complete)?;
-    match &mut query.root {
-        RelationalPlan::QueryBlock(block) => {
-            if let Some(source) = &mut block.from {
-                source_nodes(source, rewrite, complete)?;
+    query.edit_input_arenas(
+        &mut (rewrite, complete),
+        |(rewrite, complete), query| {
+            cte_nodes(&mut query.ctes, *rewrite, *complete)?;
+            if let RelationalPlan::QueryBlock(block) = &mut query.root {
+                if let Some(source) = &mut block.from {
+                    source_nodes(source, *rewrite, *complete)?;
+                }
             }
-        }
-        RelationalPlan::SetOp { left, right, .. } => {
-            query_nodes(left, rewrite, complete)?;
-            query_nodes(right, rewrite, complete)?;
-        }
-        RelationalPlan::Values { .. } => {}
-    }
-    for child in query_arena(&mut query.root).iter_mut() {
-        query_nodes(child, rewrite, complete)?;
-    }
+            Ok(())
+        },
+        |(rewrite, complete), query| finish_query(query, *rewrite, *complete),
+    )
+}
+
+fn finish_query(
+    query: &mut QueryPlan,
+    rewrite: Rewrite<'_>,
+    complete: CompleteQuery<'_>,
+) -> Result<(), SQLError> {
     let mut arena = std::mem::take(query_arena(&mut query.root));
     let mut result = Ok(());
     visit_root(&mut query.root, &mut |node| {
@@ -208,9 +212,11 @@ pub(crate) fn copy_occurrences(
             return;
         }
         if let Some(slot) = subquery_id(node) {
-            if let Some(query) = arena.get(*slot).cloned() {
-                *slot = arena.len();
-                arena.push(query);
+            if let Some(query) = arena.get(*slot) {
+                result = query.try_clone().map(|copy| {
+                    *slot = arena.len();
+                    arena.push(copy);
+                });
             } else {
                 result = Err(SQLError::Internal(
                     "copied scalar subquery is outside its owning arena".into(),

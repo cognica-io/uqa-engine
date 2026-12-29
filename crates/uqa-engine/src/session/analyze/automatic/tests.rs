@@ -129,22 +129,69 @@ fn sampling_publishes_while_concurrent_writes_remain_pending(#[values(0, 1, 2)] 
     assert_analysis_counters(&writer, 1, 1);
 }
 
+fn committed_changes(engine: &Engine, name: &str) -> Option<u64> {
+    let json = engine
+        .storage
+        .catalog
+        .as_deref()
+        .unwrap()
+        .get_metadata(&MaintenanceState::key(name))
+        .unwrap()?;
+    Some(
+        serde_json::from_str::<serde_json::Value>(&json).unwrap()["changes"]
+            .as_u64()
+            .unwrap(),
+    )
+}
+
 #[rstest::rstest]
-fn sampled_statistics_preserve_changes_a_writer_keeps_in_its_session(
+fn automatic_analysis_counts_row_writes_across_definition_changes(
     #[values(0, 1, 2)] provider: usize,
 ) {
     let (_directory, writer, worker) = sessions_for(provider);
-    let changes = |engine: &Engine| {
-        let json = engine
-            .storage
-            .catalog
-            .as_deref()
-            .unwrap()
-            .get_metadata("uqa.statistics.maintenance.v1:public.t")
-            .unwrap()
-            .unwrap();
-        serde_json::from_str::<serde_json::Value>(&json).unwrap()["changes"].clone()
-    };
+    writer
+        .sql("INSERT INTO t SELECT g FROM generate_series(2,10) g", &[])
+        .unwrap();
+    writer
+        .sql("ANALYZE t; UPDATE t SET id=-id WHERE id<=4", &[])
+        .unwrap();
+    assert_eq!(committed_changes(&writer, "public.t"), Some(4));
+    writer
+        .sql(
+            "ALTER TABLE t ALTER COLUMN id SET DEFAULT 0;
+                ALTER TABLE t ALTER COLUMN id SET STATISTICS 7;
+                ALTER TABLE t RENAME COLUMN id TO n;
+                ALTER TABLE t ADD CONSTRAINT nonzero CHECK(n<>0)",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(committed_changes(&writer, "public.t"), Some(4));
+    writer
+        .sql(
+            "BEGIN; UPDATE t SET n=11 WHERE n=5;
+                SAVEPOINT before_move; ALTER TABLE t RENAME TO discarded;
+                INSERT INTO discarded VALUES(12); ROLLBACK TO before_move;
+                ALTER TABLE t RENAME TO moved;
+                INSERT INTO moved VALUES (13); COMMIT",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(committed_changes(&writer, "public.discarded"), None);
+    assert_eq!(committed_changes(&writer, "public.t"), None);
+    assert_eq!(committed_changes(&writer, "public.moved"), Some(6));
+    assert!(!worker.run_automatic_analyze("public.moved").unwrap());
+    writer
+        .sql("CREATE TABLE t(id int); INSERT INTO t VALUES(1)", &[])
+        .unwrap();
+    assert_eq!(committed_changes(&writer, "public.t"), Some(1));
+    writer.sql("DROP TABLE moved", &[]).unwrap();
+    assert_eq!(committed_changes(&writer, "public.moved"), None);
+}
+
+#[rstest::rstest]
+fn sampled_statistics_preserve_concurrent_committed_changes(#[values(0, 1, 2)] provider: usize) {
+    let (_directory, writer, worker) = sessions_for(provider);
+    let changes = |engine: &Engine| committed_changes(engine, "public.t").unwrap();
     assert!(worker.run_automatic_analyze("public.t").unwrap());
     // Sixty changes make an analysis of one row due, and their statement records them.
     writer
@@ -162,11 +209,10 @@ fn sampled_statistics_preserve_changes_a_writer_keeps_in_its_session(
         .unwrap()
         .unwrap();
     assert_eq!(sampled.row_count, 61);
-    // Native SQLite can retain this change in its session because its data
-    // generation records the write. The K/V providers record every change.
+    // A write after sampling contributes to the next analysis.
     writer.sql("INSERT INTO t VALUES (62)", &[]).unwrap();
     backend.rollback_transaction().unwrap();
-    assert_eq!(changes(&writer), if provider == 0 { 60 } else { 61 });
+    assert_eq!(changes(&writer), 61);
     assert!(worker
         .publish_automatic_analysis("public.t", sampled)
         .unwrap());
@@ -174,19 +220,18 @@ fn sampled_statistics_preserve_changes_a_writer_keeps_in_its_session(
     assert!(!worker.run_automatic_analyze("public.t").unwrap());
     assert_eq!(worker.column_stats("t").unwrap()["id"].row_count, 62);
     assert_eq!(changes(&writer), 0);
-    // That analysis sampled the change the writer kept, so the writer's next change is recorded alone.
+    // The last analysis includes all preceding writes.
     writer.sql("INSERT INTO t VALUES (63)", &[]).unwrap();
     assert_eq!(changes(&writer), 1);
 
-    // A sample has not seen this later change. Native SQLite retains it until the writer's next change, so publication keeps a conservative dirty marker; K/V publication keeps its already recorded delta.
+    // A concurrent commit survives publication of the earlier sample.
     worker.sql("BEGIN; ANALYZE t", &[]).unwrap();
     writer.sql("INSERT INTO t VALUES (64)", &[]).unwrap();
-    assert_eq!(changes(&writer), if provider == 0 { 1 } else { 2 });
+    assert_eq!(changes(&writer), 2);
     worker.sql("COMMIT", &[]).unwrap();
     assert_eq!(changes(&writer), 1);
     writer.sql("INSERT INTO t VALUES (65)", &[]).unwrap();
-    // The marker keeps native SQLite dirty while its writer still batches the two later changes. K/V providers publish both changes immediately.
-    assert_eq!(changes(&writer), if provider == 0 { 1 } else { 2 });
+    assert_eq!(changes(&writer), 2);
     writer
         .sql(
             "INSERT INTO t SELECT n FROM generate_series(66, 120) AS g(n)",
@@ -685,7 +730,7 @@ fn legacy_wide_statistics_are_bounded_on_reopen_and_replaced_without_new_writes(
             .unwrap();
         catalog
             .set_metadata(
-                "uqa.statistics.maintenance.v1:public.items",
+                &MaintenanceState::key("public.items"),
                 r#"{"generation":1,"changes":0,"analyzed_rows":1}"#,
             )
             .unwrap();
@@ -823,4 +868,38 @@ fn assert_analysis_counters(writer: &Engine, manual: i64, automatic: i64) {
     assert_eq!(current["automatic"], Value::Int(automatic));
     assert_eq!(current["recorded"], Value::Bool(automatic != 0));
     assert_eq!(current["elapsed"], Value::Bool(automatic != 0));
+}
+
+#[rstest::rstest]
+fn automatic_analysis_uses_the_committed_relation_options(#[values(0, 1, 2)] provider: usize) {
+    let (_directory, db, worker) = sessions_for(provider);
+    db.sql(
+        "CREATE TABLE article(id int) WITH (autovacuum_enabled=false,
+            autovacuum_analyze_threshold=3, autovacuum_analyze_scale_factor=0.25);
+            INSERT INTO article SELECT i FROM generate_series(1,4) AS g(i)",
+        &[],
+    )
+    .unwrap();
+    let analyze = || worker.run_automatic_analyze("public.article").unwrap();
+    assert!(!analyze());
+    db.sql("ANALYZE article; UPDATE article SET id=id+1", &[])
+        .unwrap();
+    assert_eq!(committed_changes(&db, "public.article"), Some(4));
+    assert!(!analyze());
+    db.sql("BEGIN;ALTER TABLE article SET (autovacuum_enabled=true,autovacuum_analyze_threshold=0);ROLLBACK;
+            ALTER TABLE article ALTER COLUMN id SET STATISTICS 7;
+            ALTER TABLE article RESET (autovacuum_enabled)",&[]).unwrap();
+    assert!(!analyze());
+    db.sql("INSERT INTO article VALUES(7)", &[]).unwrap();
+    assert!(analyze());
+    assert!(!analyze());
+    db.sql("ALTER TABLE article SET (autovacuum_enabled=off,autovacuum_analyze_threshold=0,autovacuum_analyze_scale_factor=0.0);
+            INSERT INTO article VALUES(8)",&[]).unwrap();
+    assert!(!analyze());
+    db.sql("ALTER TABLE article SET(autovacuum_enabled=yes)", &[])
+        .unwrap();
+    assert!(analyze());
+    db.sql("ALTER TABLE article RESET(autovacuum_enabled,autovacuum_analyze_threshold,autovacuum_analyze_scale_factor);
+            UPDATE article SET id=id+1",&[]).unwrap();
+    assert!(!analyze());
 }

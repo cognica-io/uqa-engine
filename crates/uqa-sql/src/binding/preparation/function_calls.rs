@@ -531,6 +531,34 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         ))))
     }
 
+    fn coerce_dispatched_arguments(
+        &mut self,
+        binding: &FunctionBinding,
+        original: &[ScalarExpr],
+        arguments: &mut ObservedFunctionArguments,
+    ) -> Result<Option<FunctionResult>, SQLError> {
+        use crate::ast::FunctionDispatch;
+        match binding.dispatch {
+            Some(dispatch @ (FunctionDispatch::AnyOperator | FunctionDispatch::AllOperator))
+                if self.parameters.stored_literal_syntax =>
+            {
+                self.stored_array_comparison(binding, dispatch, original, arguments)
+            }
+            Some(dispatch @ (FunctionDispatch::IsDistinct | FunctionDispatch::ValueIsDistinct)) => {
+                self.coerce_distinct(dispatch, original, arguments)
+                    .map(Some)
+            }
+            Some(
+                dispatch @ (FunctionDispatch::Pattern { .. }
+                | FunctionDispatch::PatternEscape { .. }),
+            ) => self.coerce_pattern_arguments(dispatch, arguments).map(Some),
+            Some(dispatch) if dispatch.is_concatenation() => {
+                self.coerce_concatenation_arguments(arguments).map(Some)
+            }
+            _ => Ok(None),
+        }
+    }
+
     pub(super) fn coerce_function_arguments(
         &mut self,
         name: &str,
@@ -539,8 +567,6 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         arguments: &mut ObservedFunctionArguments,
         selection: &SelectedFunctionArguments,
     ) -> Result<FunctionResult, SQLError> {
-        use crate::ast::FunctionDispatch;
-
         if let Some(input) = crate::type_resolution::BinaryOperatorInput::call(name, binding) {
             let selection = match &mut arguments.values[..] {
                 [argument] => self.operator_selection(input, &mut [argument])?,
@@ -559,23 +585,12 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         if selection.is_runtime_callback() {
             return Ok(FunctionResult::Selected(None));
         }
-        if let Some(dispatch @ (FunctionDispatch::IsDistinct | FunctionDispatch::ValueIsDistinct)) =
-            binding.and_then(|binding| binding.dispatch)
-        {
-            return self.coerce_distinct(dispatch, original_args, arguments);
-        }
-        if let Some(
-            dispatch @ (crate::ast::FunctionDispatch::Pattern { .. }
-            | crate::ast::FunctionDispatch::PatternEscape { .. }),
-        ) = binding.and_then(|binding| binding.dispatch)
-        {
-            return self.coerce_pattern_arguments(dispatch, arguments);
-        }
-        if binding
-            .and_then(|binding| binding.dispatch)
-            .is_some_and(crate::ast::FunctionDispatch::is_concatenation)
-        {
-            return self.coerce_concatenation_arguments(arguments);
+        if let Some(binding) = binding {
+            if let Some(result) =
+                self.coerce_dispatched_arguments(binding, original_args, arguments)?
+            {
+                return Ok(result);
+            }
         }
         let types = arguments.types()?;
         if let Some(operator) = crate::type_resolution::OperatorCall::from_dispatch(
@@ -640,6 +655,64 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             return Ok(FunctionResult::Selected(Some(ty)));
         }
         Ok(FunctionResult::Unselected)
+    }
+
+    /// Stored syntax leaves the executable cast pass out. Preserve both
+    /// operand conversions and the operator selected from the original types.
+    fn stored_array_comparison(
+        &mut self,
+        binding: &FunctionBinding,
+        dispatch: crate::ast::FunctionDispatch,
+        original: &[ScalarExpr],
+        arguments: &mut ObservedFunctionArguments,
+    ) -> Result<Option<FunctionResult>, SQLError> {
+        let owner = self.scope.control().capture();
+        let control = owner.control();
+        let [left, array, _] = &mut arguments.values[..] else {
+            return Ok(None);
+        };
+        let Some((token, signature)) =
+            crate::type_resolution::BinaryOperatorInput::array_signature(
+                Some(binding),
+                original,
+                left.ty.as_deref(),
+                array.ty.as_deref(),
+                Some(self.routines),
+                &control,
+            )?
+        else {
+            return Ok(None);
+        };
+        let array_target = signature.array_target(
+            array
+                .ty
+                .as_deref()
+                .and_then(crate::type_resolution::array_element_type),
+            &control,
+        )?;
+        for ((value, target), expr) in [
+            (left, Some(&signature.types[0])),
+            (array, array_target.as_deref()),
+        ]
+        .into_iter()
+        .zip(original)
+        {
+            let Some(target) = target else { continue };
+            if crate::type_resolution::keeps_text_operand(expr, target) {
+                continue;
+            }
+            if value.needs_common_cast(expr, target, &control)? {
+                self.parameters.retain_input_coercion(
+                    expr,
+                    AnalysisType::from_produced(target.clone_with_control(&control)?, &control)?,
+                )?;
+            }
+            self.parameters.coerce_unknown(value, target)?;
+        }
+        Ok(Some(FunctionResult::Bound(
+            AnalysisType::Inline(ColumnType::Boolean),
+            signature.array_binding(token, dispatch, binding.input_collation, &control)?,
+        )))
     }
 
     fn coerce_operator_arguments(
@@ -739,7 +812,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             Some(control.finish(selected, memory)?)
         } else {
             if binding.is_none()
-                && crate::expr::binds_input_collation_by_name(name)
+                && crate::catalog::builtin_routines::binds_input_collation(name, &control)?
                 && !selection.is_runtime_callback()
             {
                 let selected =

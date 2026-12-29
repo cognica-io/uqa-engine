@@ -211,6 +211,7 @@ fn validate_expression_inner(
             Ok(())
         }
         ScalarExpr::ScalarSubquery(index)
+        | ScalarExpr::ArraySubquery(index)
         | ScalarExpr::Exists {
             subquery: index, ..
         } => resolver

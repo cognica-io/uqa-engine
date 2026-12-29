@@ -24,7 +24,6 @@ use uqa_core::{
 mod tests;
 
 const MAGIC: [u8; 8] = *b"UQASMT01";
-const BUFFER_CAPACITY: usize = 160;
 
 const TAG_OBJECT_ID: u16 = 1;
 const TAG_GENERATION: u16 = 2;
@@ -36,6 +35,15 @@ const TAG_ANALYZED_AT: u16 = 7;
 const TAG_ANALYSIS_GENERATION: u16 = 8;
 const TAG_RELATION_ROWS: u16 = 9;
 const TAG_RELATION_PAGES: u16 = 10;
+const TAG_COVERED_CHANGES: u16 = 11;
+
+// One header and one u64 per field, including the length prefix for byte
+// fields. The object identifier and two u32 fields also carry their payload.
+const BUFFER_CAPACITY: usize = MAGIC.len()
+    + size_of::<u64>()
+    + TAG_COVERED_CHANGES as usize * (size_of::<[u8; 3]>() + size_of::<u64>())
+    + size_of::<[u8; 16]>()
+    + 2 * size_of::<u32>();
 
 enum State {
     Active,
@@ -58,7 +66,7 @@ impl StatisticsMaintenance {
         cancellation: &'a CancellationToken,
     ) -> ImageIoResult<StatisticsMaintenanceImageReader<'a>> {
         cancellation.check()?;
-        let field_count = 4u64
+        let field_count = 5u64
             + u64::from(self.object_id.is_some())
             + u64::from(self.analyzed_rows.is_some())
             + u64::from(self.analyzed_at.is_some())
@@ -90,6 +98,7 @@ impl StatisticsMaintenance {
         if let Some(pages) = self.relation_pages {
             buf.put_u32(TAG_RELATION_PAGES, false, pages);
         }
+        buf.put_u64(TAG_COVERED_CHANGES, true, self.covered_changes);
         Ok(StatisticsMaintenanceImageReader {
             buf,
             offset: 0,
@@ -135,6 +144,7 @@ impl StatisticsMaintenance {
         let mut analysis_generation = None;
         let mut relation_rows = None;
         let mut relation_pages = None;
+        let mut covered_changes = 0;
         for _ in 0..field_count {
             let header = read_field_header(&mut input, previous_tag).await?;
             previous_tag = Some(header.tag);
@@ -155,6 +165,7 @@ impl StatisticsMaintenance {
                 }
                 TAG_RELATION_ROWS => relation_rows = Some(read_u64(&mut input, header).await?),
                 TAG_RELATION_PAGES => relation_pages = Some(read_u32(&mut input, header).await?),
+                TAG_COVERED_CHANGES => covered_changes = read_u64(&mut input, header).await?,
                 _ => skip_unknown_field(&mut input, header, 0).await?,
             }
         }
@@ -175,6 +186,7 @@ impl StatisticsMaintenance {
             analysis_generation,
             relation_rows,
             relation_pages,
+            covered_changes,
         })
     }
 }

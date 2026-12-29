@@ -96,7 +96,7 @@ impl RowLayout {
                         values,
                     };
                     output = Some(
-                        evaluate_generated_expression_with_control(&expression.scalar, &row, &production)
+                        evaluate_generated_expression_with_control(&self.generated, &expression.scalar, &row, &production)
                             .and_then(|value| {
                                 uqa_sql::assignment::conversion::convert_value_to_column_type_with_control(
                                     value, &column.ty, &production,

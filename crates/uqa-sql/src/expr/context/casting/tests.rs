@@ -101,9 +101,14 @@ struct Catalog<'a> {
     cancel_on_input: Option<&'a CancellationToken>,
     input_error: bool,
     type_calls: std::cell::Cell<usize>,
+    notices: std::cell::RefCell<Vec<crate::SQLNotice>>,
 }
 
 impl EngineHook for Catalog<'_> {
+    fn sql_notice(&self, notice: crate::SQLNotice) {
+        self.notices.borrow_mut().push(notice);
+    }
+
     fn nextval(&self, _: &str) -> Result<i64> {
         unreachable!("cast does not call sequence hooks")
     }
@@ -384,4 +389,43 @@ fn external_type_admission_failure_releases_partial_names_and_keeps_an_existing_
     assert_eq!(&*held, "earlier result");
     drop(held);
     assert_eq!(budget.used(), 0);
+}
+
+#[test]
+fn selected_tsquery_input_emits_one_notice_per_empty_non_null_value() {
+    let budget = MemoryBudget::new(128 * 1024);
+    let token = CancellationToken::new();
+    let session = Catalog::default();
+    for control in [
+        ProductionControl::uncontrolled(),
+        ProductionControl::new(&budget, &token, &token),
+    ] {
+        for (target, input, expected) in [
+            (ColumnType::TSQuery, None, 0),
+            (ColumnType::TSQuery, Some("word"), 0),
+            (ColumnType::TSQuery, Some(""), 1),
+            (
+                ColumnType::Array(Box::new(ColumnType::TSQuery)),
+                Some(r#"{"",NULL,a,""}"#),
+                2,
+            ),
+        ] {
+            let value =
+                read_postgres_text_with_control(input, &target, &session, &control).unwrap();
+            assert_eq!(
+                session.notices.take(),
+                vec![
+                    crate::SQLNotice::notice(r#"text-search query doesn't contain lexemes: """#);
+                    expected
+                ]
+            );
+            assert_eq!(
+                session.type_calls.get(),
+                0,
+                "selected input must retain its type"
+            );
+            drop(value);
+            assert_eq!(budget.used(), 0);
+        }
+    }
 }

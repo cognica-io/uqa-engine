@@ -25,6 +25,7 @@ impl TableState {
             row_type_array_name: self.row_type_array_name.read().clone(),
             dropped_attributes: self.dropped_attributes.read().clone(),
             row_security: self.row_security.read().clone(),
+            storage_options: self.storage_options.read().clone(),
             ..uqa_sql::ast::TableConstraintSet::default()
         }
     }
@@ -56,6 +57,7 @@ impl TableState {
         self.columns_declared.track_view_revision(revision);
         self.table_checks.track_view_revision(revision);
         self.row_security.track_view_revision(revision);
+        self.storage_options.track_view_revision(revision);
         self.foreign_keys.track_view_revision(revision);
         self.key_constraints.track_view_revision(revision);
         self.hierarchy.track_view_revision(revision);
@@ -72,6 +74,7 @@ impl TableState {
             columns_declared: *self.columns_declared.read(),
             checks: self.table_checks.snapshot(),
             row_security: self.row_security.snapshot(),
+            storage_options: self.storage_options.snapshot(),
             foreign_keys: self.foreign_keys.snapshot(),
             keys: self.key_constraints.snapshot(),
             hierarchy: self.hierarchy.snapshot(),

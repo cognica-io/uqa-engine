@@ -140,6 +140,7 @@ pub(super) enum Node<'a> {
         ty: Source<'a, String>,
     },
     ScalarSubquery(Source<'a, SelectStmt>),
+    ArraySubquery(Source<'a, SelectStmt>),
     Exists {
         body: Source<'a, SelectStmt>,
         negated: bool,
@@ -266,6 +267,7 @@ fn borrowed(expression: &Expr) -> Node<'_> {
             ty: Source::Borrowed(ty),
         },
         Expr::ScalarSubquery(value) => Node::ScalarSubquery(Source::Borrowed(value)),
+        Expr::ArraySubquery(value) => Node::ArraySubquery(Source::Borrowed(value)),
         Expr::Exists { body, negated } => Node::Exists {
             body: Source::Borrowed(body),
             negated: *negated,

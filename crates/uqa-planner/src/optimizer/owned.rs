@@ -7,7 +7,6 @@
 //! Native optimizer traversal keeps mutable constructor owners through every ordered pass.
 
 use super::{AggregateClassifier, ComputePlan, OptimizerConfig, RelationalPlan, SourcePlan};
-use uqa_core::memory::ProductionMap;
 use uqa_sql::{
     plan::{
         MutableCommandPlan, MutableExecutablePlan, MutableQueryPlan, MutableSourcePlan,
@@ -74,9 +73,10 @@ impl<'a, 'scope> Context<'a, 'scope> {
 
     fn optimize(&self, plan: MutableExecutablePlan) -> Result<MutableExecutablePlan, SQLError> {
         let storage = self.scalars().storage;
-        let plan = plan.map_queries_while(&storage, &mut |query| {
-            Ok((self.initialize_compute(query)?, true))
-        })?;
+        let plan =
+            plan.map_queries_with_workspace(&storage, &self.config.production, &mut |query| {
+                Ok((self.initialize_compute(query)?, true))
+            })?;
         let plan = super::source_demand::prune(plan, self.config, self.aggregates, storage)?;
         self.optimize_sources(plan)
     }
@@ -107,12 +107,13 @@ impl<'a, 'scope> Context<'a, 'scope> {
     ) -> Result<MutableExecutablePlan, SQLError> {
         let storage = &self.scalars().storage;
         let plan = super::derived_pullup::rewrite(plan, self.config, storage)?;
-        let plan = plan.map_queries_while(storage, &mut |query| {
-            let query = query
-                .prune_subqueries_with_workspace(storage, &self.config.production)?
-                .discard_source_analysis(storage)?;
-            Ok((query, true))
-        })?;
+        let plan =
+            plan.map_queries_with_workspace(storage, &self.config.production, &mut |query| {
+                let query = query
+                    .prune_subqueries_with_workspace(storage, &self.config.production)?
+                    .discard_source_analysis(storage)?;
+                Ok((query, true))
+            })?;
         self.plan(plan)
     }
 
@@ -166,8 +167,26 @@ impl<'a, 'scope> Context<'a, 'scope> {
 
     pub(in crate::optimizer) fn query(
         &self,
-        mut query: MutableQueryPlan,
+        query: MutableQueryPlan,
     ) -> Result<MutableQueryPlan, SQLError> {
+        let control = &self.config.production;
+        query.try_map_query_inputs(
+            &self.scalars().storage,
+            control,
+            |query, _| {
+                let query = self.prepare_query(query)?;
+                let count = query.scalar_subqueries().len();
+                let live = super::subqueries::live_slots_for_query(&query, *control)?;
+                let slots = live.into_iter().filter_map(move |(index, ())| {
+                    (index < count).then_some(QueryChildSlot::Subquery(index))
+                });
+                Ok((query, slots))
+            },
+            |query| self.complete_query(query),
+        )
+    }
+
+    fn prepare_query(&self, mut query: MutableQueryPlan) -> Result<MutableQueryPlan, SQLError> {
         let control = &self.config.production;
         let storage = &self.scalars().storage;
         control.check()?;
@@ -193,31 +212,6 @@ impl<'a, 'scope> Context<'a, 'scope> {
             }
             RelationalPlan::Values { .. } => {}
         }
-        query = self.scalars().query_inputs(query)?;
-        let live = super::subqueries::live_slots_for_query(&query, *control)?;
-        self.query_arena(query, &live)
-    }
-
-    pub(super) fn query_arena(
-        &self,
-        mut query: MutableQueryPlan,
-        live: &ProductionMap<'_, usize, ()>,
-    ) -> Result<MutableQueryPlan, SQLError> {
-        let count = match &query.root {
-            RelationalPlan::QueryBlock(block) => block.subqueries.len(),
-            RelationalPlan::SetOp { subqueries, .. }
-            | RelationalPlan::Values { subqueries, .. } => subqueries.len(),
-        };
-        for (&index, ()) in live {
-            self.config.production.check()?;
-            if index < count {
-                query = query.map_query_child(
-                    QueryChildSlot::Subquery(index),
-                    &self.scalars().storage,
-                    |query| self.query(query),
-                )?;
-            }
-        }
-        Ok(query)
+        self.scalars().query_inputs(query)
     }
 }

@@ -59,9 +59,28 @@ pub struct PhysicalAggregateExecutor<'a> {
     output_budget: usize,
     outer: Option<super::AggregateOuterRow>,
     sets: Option<Vec<AggregateSet>>,
+    cardinality_only: bool,
 }
 
 impl<'a> PhysicalAggregateExecutor<'a> {
+    fn consume_adaptive(
+        sets: &mut Option<Vec<AggregateSet>>,
+        mut consume: impl FnMut(&mut super::adaptive::AdaptiveAggregateSet) -> Result<(), SQLError>,
+    ) -> ExecResult<()> {
+        let sets = sets
+            .as_mut()
+            .ok_or_else(|| crate::ExecError::Other("aggregate executor is closed".into()))?;
+        for set in sets {
+            let AggregateSet::Adaptive(set) = set else {
+                return Err(crate::ExecError::Other(
+                    "sort aggregate requires a materialized input".into(),
+                ));
+            };
+            consume(set)?;
+        }
+        Ok(())
+    }
+
     pub fn new(
         context: std::sync::Arc<dyn QueryExpressionContext + 'a>,
         statement: &QueryBlockPlan,
@@ -150,7 +169,14 @@ impl<'a> PhysicalAggregateExecutor<'a> {
                 })
             })
             .collect::<Result<Vec<_>, SQLError>>()?;
+        // The input contract belongs to the full plan. Check all grouping
+        // sets before a source advances or any transition can change.
+        let cardinality_only = !sets.is_empty()
+            && sets
+                .iter()
+                .all(|set| matches!(set, AggregateSet::Adaptive(set) if set.accepts_cardinality()));
         Ok(Self {
+            cardinality_only,
             context: runtime,
             params,
 
@@ -240,20 +266,23 @@ impl AggregateExecutor for PhysicalAggregateExecutor<'_> {
         })
     }
 
-    fn consume_projected_row(&mut self, row: &ProjectedRow<'_, '_>) -> ExecResult<()> {
-        let sets = self
-            .sets
-            .as_mut()
-            .ok_or_else(|| crate::ExecError::Other("aggregate executor is closed".into()))?;
-        for set in sets {
-            let AggregateSet::Adaptive(set) = set else {
-                return Err(crate::ExecError::Other(
-                    "sort aggregate cannot consume a projected row".into(),
-                ));
-            };
-            set.consume_projected_row(self.context.as_ref(), row, self.params)?;
+    fn accepts_cardinality(&self) -> bool {
+        self.cardinality_only && self.sets.is_some()
+    }
+
+    fn consume_cardinality(&mut self, rows: usize) -> ExecResult<()> {
+        if !self.cardinality_only {
+            return Err(crate::ExecError::Other(
+                "aggregate executor needs individual rows".into(),
+            ));
         }
-        Ok(())
+        Self::consume_adaptive(&mut self.sets, |set| set.consume_cardinality(rows))
+    }
+
+    fn consume_projected_row(&mut self, row: &ProjectedRow<'_, '_>) -> ExecResult<()> {
+        Self::consume_adaptive(&mut self.sets, |set| {
+            set.consume_projected_row(self.context.as_ref(), row, self.params)
+        })
     }
 
     fn finish(&mut self) -> ExecResult<SpillBuffer> {

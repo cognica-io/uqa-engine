@@ -16,7 +16,7 @@ pub(crate) fn copy_specialized_function(
     control: &ProductionControl<'_>,
 ) -> Result<Produced<CreateFunction>> {
     control.check()?;
-    let mut copying = Copying::new(*control).expect("controlled concrete declaration");
+    let mut copying = Copying::new(*control);
     let parameters = copying.map(
         definition.params.iter().zip(&invocation.parameter_types),
         |copying, (parameter, type_name)| {

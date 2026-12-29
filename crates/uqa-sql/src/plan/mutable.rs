@@ -79,16 +79,11 @@ impl QueryPlan {
         control: &ProductionControl<'_>,
     ) -> Result<MutableQueryPlan, SQLError> {
         control.check()?;
-        let Some(mut copying) = Copying::for_rewrite(*control) else {
-            return Ok(MutableQueryPlan {
-                query: self.clone(),
-                memory: None.into(),
-            });
-        };
+        let mut copying = Copying::query_rewrite(*control);
         let query = copying.query_fields(self)?;
         let output = MutableQueryPlan {
             query,
-            memory: Some(copying.into_rewrite_memory()).into(),
+            memory: copying.finish_query_rewrite().into(),
         };
         control.check()?;
         Ok(output)

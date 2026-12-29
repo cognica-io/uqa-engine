@@ -35,6 +35,7 @@ pub fn substitute_outer_columns(
                     | ScalarExpr::QualifiedStar(_)
                     | ScalarExpr::Star
                     | ScalarExpr::ScalarSubquery(_)
+                    | ScalarExpr::ArraySubquery(_)
                     | ScalarExpr::Exists { .. }
                     | ScalarExpr::InSubquery { .. }
                     | ScalarExpr::QuantifiedSubquery { .. }

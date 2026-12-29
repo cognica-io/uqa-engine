@@ -49,6 +49,7 @@ pub(super) fn first(value: &mut ScalarExpr) -> Option<&mut ScalarExpr> {
             .or_else(|| windows::first(spec))
             .or(filter.as_deref_mut()),
         ScalarExpr::ScalarSubquery(_)
+        | ScalarExpr::ArraySubquery(_)
         | ScalarExpr::Exists { .. }
         | ScalarExpr::Star
         | ScalarExpr::QualifiedStar(_)

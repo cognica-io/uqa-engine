@@ -78,6 +78,7 @@ pub mod catalog_index;
 pub mod catalog_role;
 pub mod catalog_schema;
 pub mod catalog_sequence;
+pub mod catalog_statistics;
 pub mod replication_slot;
 
 pub mod retrieval;

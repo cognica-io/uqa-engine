@@ -170,6 +170,7 @@ fn collect_references<'a>(expression: &'a crate::ast::Expr, output: &mut Referen
         | Expr::RetainedLiteral(_)
         | Expr::Param(_)
         | Expr::ScalarSubquery(_)
+        | Expr::ArraySubquery(_)
         | Expr::Exists { .. } => {}
     }
 }

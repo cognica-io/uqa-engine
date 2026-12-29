@@ -586,7 +586,7 @@ pub use binding::{
     bind_expr, bind_select, bind_statement, ResolvedVariable, RewriteReference, VariableResolver,
 };
 pub use conditions::{condition_sqlstate, condition_sqlstates};
-pub use lowering_expression::compile_expression_text;
+pub use lowering_expression::{compile_embedded_statements, compile_expression_text};
 pub use options::{compile_options, CompileOptions, VariableConflict};
 pub use parameters::parameter_type_mismatch_with_control;
 pub use parsing::{

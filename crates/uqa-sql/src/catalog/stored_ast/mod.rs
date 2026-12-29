@@ -661,7 +661,7 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
                 )
                 .await?;
             }
-            Expr::ScalarSubquery(body) | Expr::Exists { body, .. } => {
+            Expr::ScalarSubquery(body) | Expr::ArraySubquery(body) | Expr::Exists { body, .. } => {
                 crate::catalog::work::nested!(
                     W::MAY_SUSPEND,
                     self.control,

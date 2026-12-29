@@ -163,6 +163,7 @@ fn collect_local_alias<'a>(
                 | ScalarExpr::InternalColumn(_)
                 | ScalarExpr::WindowCall { .. }
                 | ScalarExpr::ScalarSubquery(_)
+                | ScalarExpr::ArraySubquery(_)
                 | ScalarExpr::Exists { .. }
                 | ScalarExpr::InSubquery { .. }
                 | ScalarExpr::QuantifiedSubquery { .. } => return Err(()),

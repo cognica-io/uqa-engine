@@ -13,7 +13,6 @@ use uqa_sql::{ResultRow, SQLError};
 use crate::catalog::context::CatalogContext;
 use crate::catalog::{CatalogReadView, RelationNameResolution};
 
-use super::super::helpers::information_schema_types::array_dimension_count;
 use super::super::helpers::oids::stable_oid;
 use super::super::helpers::rows::{
     bool_value, catalog_ordinal, catalog_usize, column_ordinal, int_value, row, str_value,
@@ -199,34 +198,9 @@ pub fn build_pg_attribute(
 /// A column that has only a name, a type and its nullability, as the attributes of sequences and composite types have.
 pub(super) fn attribute_column(name: &str, ty: ColumnType, not_null: bool) -> SQLColumnDef {
     SQLColumnDef {
-        collation_oid: None,
-        name: name.into(),
-        ty,
-        object_id: None,
-        attribute_number: None,
-        missing_value: None,
-        primary_key: false,
         not_null,
         not_null_explicit: not_null,
-        not_null_name: None,
-        not_null_identity: None,
-        not_null_validated: true,
-        not_null_no_inherit: false,
-        not_null_is_local: true,
-        auto_increment: None,
-        unique: false,
-        default: None,
-        generated: None,
-        check: None,
-        check_name: None,
-        check_enforced: true,
-        check_validated: true,
-        check_no_inherit: false,
-        check_is_local: true,
-        check_object_id: None,
-        check_catalog_oid: None,
-        default_catalog_oid: None,
-        references: None,
+        ..SQLColumnDef::nullable(name, ty)
     }
 }
 
@@ -255,10 +229,14 @@ fn pg_attribute_row_with_storage(
         ("attrelid", int_value(relid)),
         ("attname", str_value(col.name.clone())),
         ("atttypid", int_value(physical.oid)),
-        ("attstattarget", Value::Null),
+        (
+            "attstattarget",
+            col.statistics_target
+                .map_or(Value::Null, |target| int_value(i64::from(target))),
+        ),
         ("attlen", int_value(physical.len)),
         ("attnum", int_value(attnum)),
-        ("attndims", int_value(array_dimension_count(&col.ty))),
+        ("attndims", int_value(i64::from(col.array_dimensions))),
         ("atttypmod", int_value(pg_type_modifier(&col.ty))),
         ("attbyval", bool_value(physical.by_value)),
         ("attalign", str_value(physical.align)),

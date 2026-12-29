@@ -425,6 +425,35 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                 index: Some(cmd.name.clone()),
             },
             AlterTableType::AtDropCluster => AlterTableAction::SetClusterIndex { index: None },
+            AlterTableType::AtSetRelOptions | AlterTableType::AtResetRelOptions => {
+                let resetting = cmd.subtype() == AlterTableType::AtResetRelOptions;
+                let mut set = Vec::new();
+                let mut reset = Vec::new();
+                for node in alter_reloption_nodes(cmd)? {
+                    let option = super::relations::option_element(node)?;
+                    if !option.defnamespace.is_empty() {
+                        return Err(SQLError::Unsupported(format!(
+                            "unsupported table storage options namespace {}",
+                            option.defnamespace
+                        )));
+                    }
+                    if resetting {
+                        if option.arg.is_some() {
+                            return Err(SQLError::Routine {
+                                sqlstate: "42601".into(),
+                                message: "RESET must not include values for parameters".into(),
+                            });
+                        }
+                        reset.push(option.defname.clone());
+                    } else {
+                        set.push((
+                            option.defname.clone(),
+                            super::relations::option_value(option)?,
+                        ));
+                    }
+                }
+                AlterTableAction::AlterStorageOptions { set, reset }
+            }
             AlterTableType::AtSetLogged => AlterTableAction::SetPersistence {
                 persistence: RelationPersistence::Permanent,
             },
@@ -744,6 +773,10 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                 if_exists: cmd.missing_ok,
                 cascade: matches!(cmd.behavior(), DropBehavior::DropCascade),
             },
+            AlterTableType::AtSetStatistics => AlterTableAction::SetStatistics {
+                name: cmd.name.clone(),
+                target: super::statistics::target_value(cmd.def.as_deref())?,
+            },
             AlterTableType::AtColumnDefault => {
                 if let Some(default) = cmd.def.as_deref() {
                     AlterTableAction::SetDefault {
@@ -781,23 +814,18 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                     .as_ref()
                     .and_then(|d| d.node.as_ref())
                     .ok_or_else(|| SQLError::Internal("ALTER COLUMN TYPE without type".into()))?;
-                let (ty, using) = match def_inner {
+                let (type_name, using) = match def_inner {
                     NodeEnum::ColumnDef(column) => (
-                        preserve_type_reference(
-                            column.type_name.as_ref().ok_or_else(|| {
-                                SQLError::Internal("ALTER COLUMN TYPE without type".into())
-                            })?,
-                            &cmd.name,
-                        )?,
+                        column.type_name.as_ref().ok_or_else(|| {
+                            SQLError::Internal("ALTER COLUMN TYPE without type".into())
+                        })?,
                         column
                             .raw_default
                             .as_deref()
                             .map(compile_expr)
                             .transpose()?,
                     ),
-                    NodeEnum::TypeName(type_name) => {
-                        (preserve_type_reference(type_name, &cmd.name)?, None)
-                    }
+                    NodeEnum::TypeName(type_name) => (type_name, None),
                     other => {
                         return Err(SQLError::Internal(format!(
                             "ALTER COLUMN TYPE expected ColumnDef/TypeName, got {other:?}"
@@ -815,7 +843,8 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                 AlterTableAction::AlterColumnType {
                     collation,
                     name: cmd.name.clone(),
-                    ty,
+                    ty: preserve_type_reference(type_name, &cmd.name)?,
+                    array_dimensions: super::types::declared_dimensions(type_name)?,
                     using,
                 }
             }

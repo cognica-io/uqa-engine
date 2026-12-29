@@ -113,6 +113,16 @@ fn controlled_correlation_preserves_cte_join_window_and_lateral_scopes() {
         scoped_relations: None,
     };
     for (sql, expected) in [
+        ("SELECT (SELECT a.x), (SELECT b.y) FROM (VALUES(1)) a(x)", true),
+        ("SELECT (WITH b(y) AS (SELECT a.x) SELECT y FROM b), (SELECT a.x) FROM (VALUES(1)) a(x)", false),
+        ("SELECT (WITH b(y) AS (SELECT a.x) SELECT y FROM b), (SELECT b.y) FROM (VALUES(1)) a(x)", true),
+        ("SELECT (VALUES (a.x) UNION ALL SELECT a.x LIMIT (SELECT a.x)) FROM (VALUES(1)) a(x)", false),
+        ("SELECT (VALUES (a.x) UNION ALL SELECT a.x OFFSET (SELECT parent.n)) FROM (VALUES(1)) a(x)", true),
+        ("SELECT * FROM (VALUES (1)) a(x) JOIN LATERAL (SELECT (SELECT a.x) AS y) b ON (SELECT b.y = a.x)", false),
+        ("SELECT * FROM (VALUES (1)) a(x) JOIN LATERAL (SELECT (SELECT a.x) AS y) b ON (SELECT b.y = parent.x)", true),
+        ("SELECT (SELECT f.n FROM generate_series(1, a.x) f(n)) FROM (VALUES(1)) a(x)", false),
+        ("SELECT bool_or(a.x = ANY(SELECT a.x)) FROM (VALUES (1)) a(x)", false),
+        ("SELECT ARRAY(SELECT a.x), EXISTS (SELECT parent.n) FROM (VALUES (1)) a(x)", true),
         ("WITH a(x) AS (VALUES(1)), b AS (SELECT * FROM a) SELECT x FROM b", false),
         ("WITH RECURSIVE a(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM a WHERE x<3) SELECT x FROM a", false),
         ("SELECT x FROM (VALUES(1)) a(x) NATURAL JOIN (VALUES(1)) b(x)", false),
@@ -128,5 +138,74 @@ fn controlled_correlation_preserves_cte_join_window_and_lateral_scopes() {
         let control = ProductionControl::new(&budget, &token, &token);
         assert_eq!(query_depends_on_outer_row_with_control(context, &plan, &control).unwrap(), expected, "{sql}");
         assert_eq!(budget.used(), 0, "{sql}");
+    }
+}
+
+#[test]
+fn correlation_resumes_the_parent_only_after_an_independent_child() {
+    let binding = crate::binding::fixture::empty_binding_context();
+    let context = CorrelationContext {
+        routines: &crate::binding::fixture::NoRoutines,
+        catalog: binding.catalog.as_ref(),
+        resolution: &binding.resolution,
+        scoped_relations: None,
+    };
+    let budget = MemoryBudget::new(128 << 10);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    for (sql, external) in [
+        ("SELECT (SELECT parent.n) + (SELECT 2)", true),
+        ("SELECT (SELECT 1) + (SELECT 2)", false),
+    ] {
+        let mut plan = query(sql);
+        let RelationalPlan::QueryBlock(block) = &mut plan.root else {
+            panic!("query block")
+        };
+        // Retain the second reference but withhold its plan to observe lookup order.
+        assert_eq!(block.subqueries.len(), 2);
+        block.subqueries.pop();
+        let mut scopes = Buffer::new(&control);
+        scopes
+            .push(QueryScope::empty(&control).unwrap(), &control)
+            .unwrap();
+        let result =
+            query_has_external_reference(Analysis { context, control }, &plan, &mut scopes);
+        if external {
+            assert!(result.unwrap());
+        } else {
+            assert!(
+                matches!(result, Err(SQLError::Internal(message)) if message.contains("missing scalar subquery"))
+            );
+        }
+        assert_eq!(scopes.len(), 1);
+        drop(scopes);
+        assert_eq!(budget.used(), 0);
+    }
+}
+
+#[test]
+fn admitting_suspended_correlation_work_releases_the_query_budget() {
+    let binding = crate::binding::fixture::empty_binding_context();
+    let context = CorrelationContext {
+        routines: &crate::binding::fixture::NoRoutines,
+        catalog: binding.catalog.as_ref(),
+        resolution: &binding.resolution,
+        scoped_relations: None,
+    };
+    let plan = query("SELECT (SELECT (SELECT a.x)), (SELECT a.x) FROM (VALUES(1)) a(x)");
+    let token = CancellationToken::new();
+    let parent = MemoryBudget::new(256 << 10);
+    let sibling = parent.reserve(37).unwrap();
+    for limit in [0, 128, 1024, 128 << 10] {
+        let budget = parent.child(limit);
+        let control = ProductionControl::new(&budget, &token, &token);
+        let result = query_depends_on_outer_row_with_control(context, &plan, &control);
+        if limit == 128 << 10 {
+            assert!(!result.unwrap());
+        } else {
+            assert_eq!(result.unwrap_err().sqlstate(), Some("53200"));
+        }
+        assert_eq!(budget.used(), 0);
+        assert_eq!(parent.used(), sibling.bytes());
     }
 }

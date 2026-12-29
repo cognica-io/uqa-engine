@@ -65,6 +65,7 @@ syntax_leaf!(
     i16,
     [u8; 16],
     String,
+    crate::ast::TableQualifier,
     crate::ast::Expr,
     crate::ast::OrderBy,
     crate::ast::WindowFrame,

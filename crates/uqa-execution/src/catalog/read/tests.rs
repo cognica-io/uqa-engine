@@ -20,6 +20,7 @@ fn catalog() -> CatalogReadView {
         snapshot.tables.insert(
             RelationIdentity::new(schema, "pg_class"),
             CatalogTableSnapshot {
+                storage_options: uqa_sql::catalog::table_metadata::SharedTableMetadata::default(),
                 row_security: SharedTableDefinition::default(),
                 dropped_attributes: Vec::new().into(),
                 row_type_array_name: None.into(),

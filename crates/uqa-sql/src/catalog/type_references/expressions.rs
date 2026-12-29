@@ -44,6 +44,7 @@ impl TypeReferences<'_> {
                     self.retained_literal_with_work(&literal.0, work).await?;
                 }
                 Expr::ScalarSubquery(_)
+                | Expr::ArraySubquery(_)
                 | Expr::Exists { .. }
                 | Expr::InSubquery { .. }
                 | Expr::QuantifiedSubquery { .. } => {

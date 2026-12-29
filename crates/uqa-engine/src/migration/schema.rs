@@ -166,10 +166,12 @@ pub(super) fn column_to_rust(col: &PythonColumnDef) -> Result<ColumnDef, PythonM
     Ok(ColumnDef {
         collation_oid: None,
         name: col.name.clone(),
+        array_dimensions: uqa_sql::catalog::relation_attributes::array_dimension_count(&ty),
         ty,
         object_id: None,
         attribute_number: None,
         missing_value: None,
+        statistics_target: None,
         primary_key: col.primary_key,
         not_null: col.not_null,
         not_null_explicit: col.not_null,
@@ -259,6 +261,8 @@ pub(super) fn rust_scalar_column_type(
         "pg_lsn" => Ok(ColumnType::LogSequenceNumber),
         "regclass" => Ok(ColumnType::Regclass),
         "regcollation" => Ok(ColumnType::Regcollation),
+        "regconfig" => Ok(ColumnType::Regconfig),
+        "regdictionary" => Ok(ColumnType::Regdictionary),
         "regnamespace" => Ok(ColumnType::Regnamespace),
         "regrole" => Ok(ColumnType::Regrole),
         "bool" | "boolean" => Ok(ColumnType::Boolean),
@@ -290,6 +294,8 @@ pub(super) fn rust_scalar_column_type(
         }
         "json" => Ok(ColumnType::JSON),
         "jsonb" => Ok(ColumnType::JSONB),
+        "tsvector" => Ok(ColumnType::TSVector),
+        "tsquery" => Ok(ColumnType::TSQuery),
         "bytea" => Ok(ColumnType::Bytea),
         "interval" => Ok(ColumnType::Interval),
         _ => Err(PythonMigrationError::Invalid(format!(

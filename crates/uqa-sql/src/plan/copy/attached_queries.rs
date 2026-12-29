@@ -32,18 +32,7 @@ impl SourcePlan {
             ));
         };
         let query = query.into_produced_box(control)?;
-        let Some(mut copying) = Copying::new(*control) else {
-            return Ok(control.finish(
-                Self::Subquery {
-                    captured_output: *captured_output,
-                    lateral: *lateral,
-                    body: query.into_uncontrolled().expect("ordinary source body"),
-                    alias: alias.clone(),
-                    column_aliases: column_aliases.clone(),
-                },
-                None,
-            )?);
-        };
+        let mut copying = Copying::new(*control);
         let source = Self::Subquery {
             captured_output: *captured_output,
             lateral: *lateral,
@@ -64,45 +53,14 @@ impl QueryPlan {
         control: &ProductionControl<'_>,
     ) -> Result<OwnedQueryPlan> {
         control.check()?;
-        let RelationalPlan::SetOp {
-            kind,
-            all,
-            order_by,
-            limit,
-            with_ties,
-            offset,
-            subqueries,
-            ..
-        } = &self.root
-        else {
+        if !matches!(&self.root, RelationalPlan::SetOp { .. }) {
             return Err(SQLError::Internal(
                 "set input attachment requires a set operation".into(),
             ));
-        };
+        }
         let left = left.into_produced_box(control)?;
         let right = right.into_produced_box(control)?;
-        let Some(mut copying) = Copying::new(*control) else {
-            let query = Self {
-                analyzed_output: self.analyzed_output.clone(),
-                analyzed_source: self.analyzed_source.clone(),
-                analyzed_grouping: self.analyzed_grouping.clone(),
-                relations_bound: self.relations_bound,
-                relation_privilege_subject: self.relation_privilege_subject.clone(),
-                ctes: self.ctes.clone(),
-                root: RelationalPlan::SetOp {
-                    kind: *kind,
-                    all: *all,
-                    left: left.into_uncontrolled().expect("ordinary left input"),
-                    right: right.into_uncontrolled().expect("ordinary right input"),
-                    order_by: order_by.clone(),
-                    limit: limit.clone(),
-                    with_ties: *with_ties,
-                    offset: offset.clone(),
-                    subqueries: subqueries.clone(),
-                },
-            };
-            return OwnedQueryPlan::from_produced(control.finish(query, None)?, control);
-        };
+        let mut copying = Copying::new(*control);
         let query = copying.query_fields_using(self, |copying| {
             copying.set_operation_using(
                 &self.root,

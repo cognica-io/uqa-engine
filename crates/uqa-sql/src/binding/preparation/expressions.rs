@@ -382,7 +382,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             return Ok(value);
         }
         let operands = match expression {
-            ScalarExpr::ScalarSubquery(index) => {
+            ScalarExpr::ScalarSubquery(index) | ScalarExpr::ArraySubquery(index) => {
                 match self.scalar_query_input(*index, input, subqueries)? {
                     ScalarQueryInput::Bound(schema) => {
                         return self.scalar_subquery_result(expression, &schema);

@@ -155,6 +155,7 @@ impl<S: Clone + Send + Sync + 'static> PhysicalSubqueryRunner for SubqueryContex
                 )),
             };
         }
+        // The cache belongs to the enclosing arena even when a child supplies the value.
         let plan = self.scalar_input(plan)?;
         if analysis::query_depends_on_outer_row(&self.services, self.ctes, plan)? {
             self.ctes

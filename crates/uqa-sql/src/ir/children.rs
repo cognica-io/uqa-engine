@@ -182,7 +182,7 @@ macro_rules! children {
                     Self::Default | Self::Star | Self::QualifiedStar(_) | Self::Column(_)
                     | Self::Position(_) | Self::InternalColumn(_) | Self::QualifiedColumn { .. }
                     | Self::Literal(_) | Self::TypedLiteral { .. } | Self::RetainedLiteral(_)
-                    | Self::Param(_) | Self::ScalarSubquery(_) | Self::Exists { .. } => $name::Fixed([None, None, None]),
+                    | Self::Param(_) | Self::ScalarSubquery(_) | Self::ArraySubquery(_) | Self::Exists { .. } => $name::Fixed([None, None, None]),
                 }
             }
         }

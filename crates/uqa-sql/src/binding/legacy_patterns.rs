@@ -73,6 +73,53 @@ macro_rules! pattern_node {
 pattern_node!(Expr);
 pattern_node!(ScalarExpr);
 
+/// Decode the marker tokens written by the original expression compiler.
+pub(super) fn marker(name: &str, negated: bool) -> Option<(PatternOperator, bool)> {
+    Some(match name {
+        "like" => (
+            if negated {
+                PatternOperator::NotLike
+            } else {
+                PatternOperator::Like
+            },
+            false,
+        ),
+        "ilike" => (
+            if negated {
+                PatternOperator::NotILike
+            } else {
+                PatternOperator::ILike
+            },
+            false,
+        ),
+        "similar_to" => (
+            if negated {
+                PatternOperator::NotRegex
+            } else {
+                PatternOperator::Regex
+            },
+            true,
+        ),
+        "regex_match_op" => (
+            if negated {
+                PatternOperator::NotRegex
+            } else {
+                PatternOperator::Regex
+            },
+            false,
+        ),
+        "regex_imatch_op" => (
+            if negated {
+                PatternOperator::NotRegexInsensitive
+            } else {
+                PatternOperator::RegexInsensitive
+            },
+            false,
+        ),
+        _ => return None,
+    })
+}
+
 fn restore_call<T: PatternNode>(
     expression: &mut T,
     negated: bool,
@@ -83,6 +130,7 @@ fn restore_call<T: PatternNode>(
     };
     if binding.as_ref().is_some_and(|binding| {
         !binding.builtin
+            || binding.builtin_oid.is_some()
             || binding.dispatch.is_some()
             || binding.object_id.is_some()
             || binding.resolution_error.is_some()
@@ -91,49 +139,12 @@ fn restore_call<T: PatternNode>(
     {
         return false;
     }
-    let (operator, similar) = match name.as_str() {
-        "like" if (2..=3).contains(&arguments.len()) => (
-            if negated {
-                PatternOperator::NotLike
-            } else {
-                PatternOperator::Like
-            },
-            false,
-        ),
-        "ilike" if (2..=3).contains(&arguments.len()) => (
-            if negated {
-                PatternOperator::NotILike
-            } else {
-                PatternOperator::ILike
-            },
-            false,
-        ),
-        "similar_to" if (2..=3).contains(&arguments.len()) => (
-            if negated {
-                PatternOperator::NotRegex
-            } else {
-                PatternOperator::Regex
-            },
-            true,
-        ),
-        "regex_match_op" if arguments.len() == 2 => (
-            if negated {
-                PatternOperator::NotRegex
-            } else {
-                PatternOperator::Regex
-            },
-            false,
-        ),
-        "regex_imatch_op" if arguments.len() == 2 => (
-            if negated {
-                PatternOperator::NotRegexInsensitive
-            } else {
-                PatternOperator::RegexInsensitive
-            },
-            false,
-        ),
-        _ => return false,
+    let Some((operator, similar)) = marker(name, negated) else {
+        return false;
     };
+    if arguments.len() != 2 && !(arguments.len() == 3 && (similar || operator.is_like())) {
+        return false;
+    }
     if similar || arguments.len() == 3 {
         let helper_arguments = arguments.split_off(1);
         arguments.push(T::native(

@@ -137,6 +137,12 @@ fn table() -> Arc<dyn TableRead> {
 }
 
 fn table_with_shared(shared: bool) -> Arc<dyn TableRead> {
+    table_with_rows(|documents| Box::new(CursorDocuments(documents, shared)))
+}
+
+fn table_with_rows(
+    provider: impl FnOnce(MemoryDocumentStore) -> Box<dyn DocumentStore>,
+) -> Arc<dyn TableRead> {
     let mut documents = MemoryDocumentStore::new();
     for id in [1, 3, 5, 7, 9] {
         documents
@@ -144,7 +150,7 @@ fn table_with_shared(shared: bool) -> Arc<dyn TableRead> {
             .unwrap();
     }
     Arc::new(Table(RwLock::new(uqa_storage::StorageHandle::new(
-        Box::new(CursorDocuments(documents, shared)),
+        provider(documents),
     ))))
 }
 
@@ -184,12 +190,124 @@ fn borrowed_scored_scan_advances_rejected_pages_and_preserves_metadata() {
 }
 
 #[test]
+fn a_filtered_cursor_observes_cancellation_before_acquiring_another_page() {
+    struct CancelOnRead(Arc<dyn TableRead>, uqa_core::CancellationToken);
+
+    impl TableRead for CancelOnRead {
+        fn column_definitions(&self) -> Vec<ColumnDef> {
+            self.0.column_definitions()
+        }
+
+        fn read_documents(
+            &self,
+        ) -> RwLockReadGuard<'_, uqa_storage::StorageHandle<dyn DocumentStore>> {
+            let documents = self.0.read_documents();
+            self.1.cancel();
+            documents
+        }
+
+        fn maps_integer_keys(&self) -> bool {
+            self.0.maps_integer_keys()
+        }
+    }
+
+    for table in [
+        table_with_rows(|rows| Box::new(rows)),
+        table_with_shared(true),
+        table_with_shared(false),
+    ] {
+        let control = uqa_storage::read_control::StorageReadControl::with_limit(usize::MAX);
+        let cancellation = control.cancellation().clone();
+        let mut source = ScoredDocumentSource::new(
+            "t",
+            Arc::new(CancelOnRead(table, cancellation.clone())),
+            ScoredInput::All,
+            vec!["key".into()],
+            None,
+            Some(predicate()),
+        )
+        .with_index_read_control(control);
+        assert!(!cancellation.is_cancelled());
+        // The first two rows do not qualify. A second read would eventually
+        // return keys 7 and 9 even though the request has been cancelled.
+        let result = source.next_physical_batch(2);
+        assert!(cancellation.is_cancelled());
+        assert!(
+            matches!(result, Err(crate::ExecError::SQL(ref error)) if error.sqlstate() == Some("57014")),
+            "expected cancellation before the next page, got {result:?}"
+        );
+    }
+}
+
+#[test]
+fn direct_shared_scans_fill_demand_across_filtered_input_pages() {
+    let mut source = ScoredDocumentSource::new(
+        "t",
+        table_with_rows(|rows| Box::new(rows)),
+        ScoredInput::All,
+        vec!["key".into()],
+        None,
+        Some(predicate()),
+    );
+    let rows = source.next_physical_batch(2).unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].value(0), Some(&Value::Int(7)));
+    assert_eq!(rows[1].value(0), Some(&Value::Int(9)));
+    assert!(source.next_physical_batch(2).unwrap().is_empty());
+}
+
+#[test]
+fn shared_physical_pages_retain_only_selected_slots_and_preserve_metadata() {
+    for table in [
+        table_with_shared(true),
+        table_with_rows(|rows| Box::new(rows)),
+    ] {
+        let mut source = ScoredDocumentSource::new(
+            "t",
+            table,
+            ScoredInput::All,
+            vec![
+                "key".into(),
+                "missing".into(),
+                "_doc_id".into(),
+                "tableoid".into(),
+            ],
+            None,
+            Some(predicate()),
+        )
+        .with_table_oid(42);
+        let mut ids = Vec::new();
+        loop {
+            let rows = source
+                .next_physical_batch(crate::DEFAULT_BATCH_SIZE)
+                .unwrap();
+            if rows.is_empty() {
+                break;
+            }
+            assert_eq!(
+                rows.capacity(),
+                rows.len(),
+                "cursor retains unused row slots"
+            );
+            for row in rows {
+                assert_eq!(row.value(1), Some(&Value::Null));
+                assert_eq!(row.value(2), row.value(0));
+                assert_eq!(row.value(3), Some(&Value::Int(42)));
+                ids.push(row.value(0).cloned().unwrap());
+            }
+        }
+        assert_eq!(ids, [Value::Int(7), Value::Int(9)]);
+    }
+}
+
+#[test]
 fn borrowed_local_scan_preserves_lock_identity_and_cancellation() {
     use crate::query::local_table::{LocalTableRowSource, LocalTableScanConfig};
     for shared in [false, true] {
         let cancellation = uqa_core::CancellationToken::new();
         let columns = vec!["key".into(), "missing".into()];
         let mut source = LocalTableRowSource::new(LocalTableScanConfig {
+            generated: crate::query::generated::GeneratedCatalog::default(),
             tuple_header_projection:
                 crate::query::document_projection::TupleHeaderProjection::ValuesOnly,
             cancellation: cancellation.clone(),
@@ -242,16 +360,22 @@ fn borrowed_scan_preserves_the_predicate_error_before_provider_cleanup_failure()
         .unwrap()
         .expect("pure arithmetic predicate")
     };
-    let mut source = ScoredDocumentSource::new(
-        "t",
+    for table in [
         table(),
-        ScoredInput::All,
-        vec!["key".into()],
-        None,
-        Some(predicate()),
-    );
-    let error = source.next_physical_batch(2).unwrap_err();
-    assert!(error.to_string().contains("division by zero"), "{error}");
+        table_with_shared(true),
+        table_with_rows(|rows| Box::new(rows)),
+    ] {
+        let mut source = ScoredDocumentSource::new(
+            "t",
+            table,
+            ScoredInput::All,
+            vec!["key".into()],
+            None,
+            Some(predicate()),
+        );
+        let error = source.next_physical_batch(2).unwrap_err();
+        assert!(error.to_string().contains("division by zero"), "{error}");
+    }
     let source = ScoredDocumentSource::new(
         "t",
         table(),
@@ -312,3 +436,63 @@ fn borrowed_scored_points_keep_duplicate_ranking_positions() {
 
 mod point_aggregate;
 mod spill;
+
+#[test]
+fn count_only_scan_consumes_snapshot_length_without_reading_ids_or_rows() {
+    use crate::aggregation::PhysicalAggregateExecutor;
+    use crate::query::relational::values::test_support::Services;
+    use crate::query::scored_input::{defer_entries, DeferredOrder};
+    use crate::{AggregateExecutor, RowSchema};
+    use uqa_sql::plan::{RelationalPlan, UnifiedPlan};
+
+    let UnifiedPlan::Query(query) = UnifiedPlan::lower(
+        uqa_sql::compile("SELECT pg_catalog.count(*) AS n FROM t")
+            .unwrap()
+            .remove(0),
+    ) else {
+        panic!("query")
+    };
+    let RelationalPlan::QueryBlock(block) = query.root else {
+        panic!("query block")
+    };
+    let mut documents = MemoryDocumentStore::new();
+    for (id, offset) in [(1, 3), (3, 2), (7, 1)] {
+        documents
+            .put_stored(
+                id,
+                StoredDocument::with_metadata(
+                    [("body".into(), Value::Str("x".repeat(24 << 10)))].into(),
+                    uqa_storage::DocumentMetadata::default()
+                        .with_tuple_location(uqa_core::TupleLocation::new(0, offset).unwrap()),
+                ),
+            )
+            .unwrap();
+    }
+    assert!(!documents.ids_follow_tuple_order());
+    // CursorDocuments rejects identity enumeration, point reads and borrowed rows.
+    let table = Arc::new(Table(RwLock::new(uqa_storage::StorageHandle::new(
+        Box::new(CursorDocuments(documents, true)),
+    ))));
+    let source = ScoredDocumentSource::new("t", table, ScoredInput::All, Vec::new(), None, None);
+    let mut scan = defer_entries(source, None, DeferredOrder::Retrieval(None), None).unwrap();
+    let mut executor = PhysicalAggregateExecutor::new(
+        Arc::new(Services),
+        &block,
+        &[],
+        RowSchema::default(),
+        RowSchema::new(vec!["n".into()]),
+        1024,
+    )
+    .unwrap();
+    assert!(executor.accepts_cardinality());
+    scan.open().unwrap();
+    assert!(scan.consume_into_aggregate(&mut executor).unwrap());
+    assert!(scan.next().unwrap().is_none());
+    let mut output = executor.finish().unwrap();
+    let mut rows = output.drain_rows().unwrap();
+    let value = rows.next().unwrap().unwrap();
+    assert_eq!(value.get("n"), Some(&Value::Int(3)));
+    assert!(rows.next().is_none());
+    executor.close().unwrap();
+    scan.close().unwrap();
+}

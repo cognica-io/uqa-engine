@@ -12,7 +12,7 @@ use super::context::{
 use crate::{
     query::{
         binding::analyze_query_plan_schema,
-        locking::{lock_query_relations, query_has_row_locks, validate_query_row_locks},
+        locking::{lock_query_relations, resolve_cursor_row_locks},
         statement::directional_support::query_plan_backward_scan_support,
     },
     statement::context::session::StatementPortals,
@@ -22,8 +22,7 @@ use uqa_sql::{
     plan::{CommandPlan, QueryPlan, UnifiedPlan},
     routines::resolution::RoutineOverloadContext,
     semantics::portals::{
-        cannot_open_command_cursor, command_scroll_returns_nulls, validate_query_options,
-        PortalDeclarationContext,
+        cannot_open_command_cursor, command_scroll_returns_nulls, PortalDeclarationContext,
     },
     SQLError, SQLParam, SQLResult,
 };
@@ -72,6 +71,10 @@ pub fn open_plpgsql_session_portal<S: Clone + Send + Sync + 'static>(
             open_plpgsql_command_portal(inputs, params, name, scroll, command)
         }
     }
+    .map_err(|error| match inputs.source_sql {
+        Some(sql) => error.in_routine_source(sql, None),
+        None => error,
+    })
 }
 
 fn open_plpgsql_command_portal<S: Clone + Send + Sync + 'static>(
@@ -182,12 +185,17 @@ fn prepare_session_portal<S: Clone + Send + Sync + 'static>(
     } else {
         inputs.state.ensure_session_portal_available(name)?;
     }
-    let has_row_locks = query_has_row_locks(query);
-    validate_query_options(context, has_row_locks, hold, scroll)?;
     lock_query_relations(inputs.queries.row_lock_context(), query)?;
     let ctes = inputs.queries.statement_scope(None)?;
     let schema = analyze_query_plan_schema(inputs.routines, query, params, &ctes, None)?;
-    validate_query_row_locks(inputs.queries.row_lock_context(), query, params)?;
+    let marks = resolve_cursor_row_locks(
+        inputs.queries.row_lock_context(),
+        query,
+        params,
+        context,
+        hold,
+        scroll,
+    )?;
     let query_context = inputs.queries.query_context();
     let retained = query_context.source.ctes.queries.read_control()?;
     let control = uqa_core::memory::ProductionControl::new(
@@ -209,7 +217,7 @@ fn prepare_session_portal<S: Clone + Send + Sync + 'static>(
                     query,
                     params,
                     &ctes,
-                    scroll,
+                    marks.scroll_option(scroll),
                     control,
                 )?,
                 created_at_micros: inputs.created_at_micros,
@@ -233,9 +241,10 @@ fn query_scrollable<S: Clone>(
     if let Some(requested) = requested {
         return Ok(requested);
     }
-    Ok(!query_has_row_locks(query)
-        && query_plan_backward_scan_support(routines, volatility, query, params, ctes, control)?
-            == BackwardScanSupport::Native)
+    Ok(
+        query_plan_backward_scan_support(routines, volatility, query, params, ctes, control)?
+            == BackwardScanSupport::Native,
+    )
 }
 
 #[cfg(test)]

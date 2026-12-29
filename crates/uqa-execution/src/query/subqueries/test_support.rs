@@ -33,6 +33,7 @@ pub(super) struct Services {
     pub events: Mutex<Vec<&'static str>>,
     pub allow_metadata: bool,
     pub fail_memory: bool,
+    pub resources: Option<uqa_core::memory::OwnedProductionControl>,
 }
 
 impl Services {
@@ -145,6 +146,14 @@ impl VolatilityCatalog for Services {
 }
 
 impl SubqueryQueryContexts<()> for Services {
+    fn production_resources(&self) -> Result<uqa_core::memory::OwnedProductionControl, SQLError> {
+        self.events.lock().push("resources");
+        Ok(self
+            .resources
+            .clone()
+            .unwrap_or_else(|| uqa_core::memory::ProductionControl::uncontrolled().capture()))
+    }
+
     fn query_context(&self) -> QueryContext<'_, ()> {
         panic!("cached execution must not construct a query context")
     }

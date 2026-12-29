@@ -208,19 +208,37 @@ impl Encoder<'_> {
     pub(super) fn scalar_array(
         &self,
         token: &str,
-        selected: Option<std::num::NonZeroU32>,
+        binding: &crate::ast::FunctionBinding,
         lhs: &Expr,
         rhs: &Expr,
         use_or: bool,
     ) -> Result<TypedNode, SQLError> {
-        let left = self.expression_type(lhs)?;
-        let right = self.expression_type(rhs)?;
-        let Some(ColumnType::Array(element)) = &right else {
-            return Err(SQLError::TypeMismatch(
-                "op ANY/ALL (array) requires array on right side".into(),
-            ));
+        let op = if let Some(selected) = binding.array_operator() {
+            let control = uqa_core::memory::ProductionControl::uncontrolled();
+            let catalog = self.context.types.and_then(|r| r.enum_labels());
+            let input = |oid| {
+                crate::expr::type_by_oid_with_control(oid, catalog, &control)
+                    .map(|ty| ty.into_uncontrolled().expect("uncontrolled array input"))
+            };
+            let row = crate::catalog::operators::builtin_operator(selected.oid.get()).ok_or_else(
+                || SQLError::Internal(format!("cache lookup failed for operator {}", selected.oid)),
+            )?;
+            ScalarArrayOperator {
+                operator: i64::from(row.oid),
+                procedure: i64::from(row.function),
+                left: input(selected.left)?,
+                element: input(selected.right)?,
+            }
+        } else {
+            let left = self.expression_type(lhs)?;
+            let right = self.expression_type(rhs)?;
+            let Some(ColumnType::Array(element)) = &right else {
+                return Err(SQLError::TypeMismatch(
+                    "op ANY/ALL (array) requires array on right side".into(),
+                ));
+            };
+            self.array_signature(token, binding.operator_oid(), left.as_ref(), element)?
         };
-        let op = self.array_signature(token, selected, left.as_ref(), element)?;
         let lhs = self.encode(lhs, Some(&op.left))?;
         let rhs = self.encode(rhs, Some(&ColumnType::Array(Box::new(op.element.clone()))))?;
         Ok(op.node(lhs, rhs, use_or))

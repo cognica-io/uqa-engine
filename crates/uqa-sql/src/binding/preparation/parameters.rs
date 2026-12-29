@@ -79,7 +79,7 @@ pub(super) struct ParameterTypes<'a, I = InputCatalogs<'a>> {
     input_constants: Option<InputConstants>,
     clause_inputs: collations::CollationInputs,
     inputs: I,
-    stored_literal_syntax: bool,
+    pub(super) stored_literal_syntax: bool,
     call_collations: Option<CallCollations>,
     /// The immediate child completed by a suspended scalar projection.
     pub(super) completed_scalar_input:
@@ -869,7 +869,7 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
             calls.record_observer(expression, selected)?;
         }
         if !selected.builtin
-            || selected.operator_oid().is_some()
+            || selected.has_selected_operator()
             || selected
                 .dispatch
                 .and_then(crate::ast::FunctionDispatch::fixed_procedure_oid)

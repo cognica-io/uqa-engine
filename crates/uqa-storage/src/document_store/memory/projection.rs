@@ -6,11 +6,11 @@
 
 //! Layout-compiled borrowed and shared field projection.
 
-use crate::document_store::SharedDocumentProjection;
+use crate::document_store::{
+    SharedDocumentProjection, SharedRowInput, SharedRowSource, MISSING_SHARED_SLOT,
+};
 
 use super::{DocId, MemoryDocumentRow, MemoryDocumentStore, SharedDocumentRow, Value};
-
-const MISSING_SLOT: usize = usize::MAX;
 
 mod cache;
 pub(super) use cache::ProjectionCache;
@@ -37,15 +37,30 @@ impl MemoryDocumentStore {
                 .range_from(lower)
                 .visit_page(limit, |id, _| visitor(id, &[]));
         }
-        let mut projection = self.projections.page(&self.state, fields);
         let null = Value::Null;
         let mut values = vec![&null; fields.len()];
-        let mut visit = |id, stored, layout: &ProjectedLayout| {
+        self.visit_layouts(after, limit, fields, |id, stored, layout| {
             layout.project(stored, &null, &mut values);
             visitor(id, &values)
-        };
+        })
+    }
+
+    fn visit_layouts<'a>(
+        &'a self,
+        after: Option<DocId>,
+        limit: usize,
+        fields: &[&str],
+        mut visit: impl FnMut(DocId, &'a MemoryDocumentRow, &ProjectedLayout) -> bool,
+    ) -> usize {
+        use std::ops::Bound::{Excluded, Unbounded};
+
+        if limit == 0 {
+            return 0;
+        }
+        let mut projection = self.projections.page(&self.state, fields);
+        let lower = after.as_ref().map_or(Unbounded, Excluded);
         let mut rows = self.state.documents.range_from(lower);
-        if self.state.layouts.is_uniform() {
+        if fields.is_empty() || self.state.layouts.is_uniform() {
             // Resolve only after the first row. Empty and exhausted pages must
             // not compile a layout. The immutable state pins it across reentry.
             let Some((&id, first)) = rows.next() else {
@@ -62,33 +77,17 @@ impl MemoryDocumentStore {
         })
     }
 
-    pub(super) fn next_shared_rows(
+    pub(super) fn visit_shared_rows(
         &self,
         after: Option<DocId>,
         limit: usize,
         fields: &[&str],
-    ) -> Vec<(DocId, SharedDocumentRow)> {
-        use std::ops::Bound::{Excluded, Unbounded};
-
-        if limit == 0 {
-            return Vec::new();
-        }
-        let mut projection = self.projections.page(&self.state, fields);
-        let lower = after.as_ref().map_or(Unbounded, Excluded);
-        self.state
-            .documents
-            .range_from(lower)
-            .take(limit)
-            .map(|(id, stored)| {
-                (
-                    *id,
-                    SharedDocumentRow::new(
-                        stored.values.clone(),
-                        projection.layout(stored.layout_id).slots.clone(),
-                    ),
-                )
-            })
-            .collect()
+        visitor: &mut dyn FnMut(DocId, SharedRowInput<'_>) -> bool,
+    ) -> usize {
+        self.visit_layouts(after, limit, fields, |id, stored, layout| {
+            let input = SharedRowInput(SharedRowSource::Borrowed(&stored.values, &layout.slots));
+            visitor(id, input)
+        })
     }
 
     pub(super) fn visit_fields_multi_ref_with_presence(
@@ -199,11 +198,11 @@ impl ProjectedLayout {
             .map(|field| {
                 layout
                     .binary_search_by(|stored| stored.as_str().cmp(field.as_str()))
-                    .unwrap_or(MISSING_SLOT)
+                    .unwrap_or(MISSING_SHARED_SLOT)
             })
             .collect();
         Self {
-            complete: slots.iter().all(|slot| *slot != MISSING_SLOT),
+            complete: slots.iter().all(|slot| *slot != MISSING_SHARED_SLOT),
             slots: SharedDocumentProjection::new(slots),
         }
     }
@@ -222,7 +221,7 @@ impl ProjectedLayout {
             }
         } else {
             for (value, &slot) in slots {
-                *value = if slot == MISSING_SLOT {
+                *value = if slot == MISSING_SHARED_SLOT {
                     null
                 } else {
                     &row[slot]

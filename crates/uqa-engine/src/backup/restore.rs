@@ -152,6 +152,7 @@ enum State<'a> {
         Option<Admission<'a>>,
     ),
     Decoded(Budgeted<Box<MemoryState>>, RestoreBindings),
+    Creators(RestoredEngine, crate::open::TupleCreators, RestoreBindings),
     Validating(RestoredEngine, CatalogValidation, RestoreBindings),
     Persistent(Budgeted<Box<persistent::Persistent<'a>>>),
     Prepared(RestoredEngine, RestoreBindings),
@@ -267,7 +268,9 @@ impl RestoreJob<'_> {
     pub fn phase(&self) -> RestorePhase {
         match self.state {
             State::Reading(..) => RestorePhase::Reading,
-            State::Decoded(..) | State::Validating(..) => RestorePhase::Validating,
+            State::Decoded(..) | State::Creators(..) | State::Validating(..) => {
+                RestorePhase::Validating
+            }
             State::Persistent(ref candidate) => candidate.phase(),
             State::Prepared(..) => RestorePhase::Prepared,
             State::Opening(_) => RestorePhase::Publishing,
@@ -321,17 +324,24 @@ impl RestoreJob<'_> {
                     &self.control,
                 )?;
                 bindings.attach(&mut engine);
-                engine
-                    .install_transaction_settings(bindings.startup.prepared_capacity)
-                    .map_err(|error| {
-                        uqa_storage::StorageBackendError::backend(
-                            "recover prepared transactions",
-                            error,
-                        )
-                    })?;
                 drop(memory);
                 let engine =
                     RestoredEngine(RetainedValue::with_budget(engine, self.control.memory())?);
+                State::Creators(engine, crate::open::TupleCreators::default(), bindings)
+            }
+            State::Creators(engine, mut creators, bindings) => {
+                let Some(ids) = creators.advance(&engine, &self.control)? else {
+                    self.state = State::Creators(engine, creators, bindings);
+                    return Ok(self.phase());
+                };
+                engine
+                    .install_recovered_transactions(bindings.startup.prepared_capacity, || Ok(ids))
+                    .map_err(|error| {
+                        uqa_storage::StorageBackendError::backend(
+                            "recover database transactions",
+                            error,
+                        )
+                    })?;
                 let checks = CatalogValidation::begin(&engine, &self.control)?;
                 State::Validating(engine, checks, bindings)
             }

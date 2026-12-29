@@ -485,7 +485,7 @@ impl Engine {
                     "GIN catalog repair references missing table `{table_name}`"
                 ))
             })?;
-            Self::rebuild_fts_index(&table)?;
+            self.rebuild_fts_index(&table)?;
         }
         Ok(())
     }

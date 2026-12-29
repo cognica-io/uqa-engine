@@ -132,7 +132,8 @@ impl ColumnType {
                 }
                 | ColumnType::JSON
                 | ColumnType::Xml
-                | ColumnType::TsVector
+                | ColumnType::TSVector
+                | ColumnType::TSQuery
                 | ColumnType::JSONB
                 | ColumnType::Bytea
                 | ColumnType::Bit(_)
@@ -144,6 +145,8 @@ impl ColumnType {
                 | ColumnType::Regoperator
                 | ColumnType::Regclass
                 | ColumnType::Regcollation
+                | ColumnType::Regconfig
+                | ColumnType::Regdictionary
                 | ColumnType::Regnamespace
                 | ColumnType::Regrole
                 | ColumnType::Regtype

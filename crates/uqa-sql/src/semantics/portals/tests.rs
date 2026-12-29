@@ -17,17 +17,68 @@ fn command(sql: &str) -> Box<CommandPlan> {
 
 fn message(error: SQLError) -> String {
     assert_eq!(error.sqlstate(), Some("0A000"));
-    let SQLError::Routine { message, .. } = error else {
-        panic!("expected SQL cursor diagnostic");
+    match error {
+        SQLError::Diagnostic { message, .. } | SQLError::Routine { message, .. } => message,
+        other => panic!("expected a cursor diagnostic, got {other:?}"),
+    }
+}
+
+const LOCKED: CursorRowMarks = CursorRowMarks {
+    outer: Some(crate::ast::LockStrength::ForUpdate),
+    locks_rows: true,
+};
+
+#[test]
+fn declared_lock_strength_and_executable_marks_are_independent() {
+    use crate::ast::LockStrength;
+    for strength in [
+        LockStrength::ForUpdate,
+        LockStrength::ForShare,
+        LockStrength::ForNoKeyUpdate,
+        LockStrength::ForKeyShare,
+    ] {
+        let marks = CursorRowMarks {
+            outer: Some(strength),
+            locks_rows: false,
+        };
+        let hold =
+            validate_query_options(PortalDeclarationContext::SQL, marks, true, None).unwrap_err();
+        assert_eq!(hold.detail(), Some("Holdable cursors must be READ ONLY."));
+        assert_eq!(
+            message(hold),
+            format!(
+                "DECLARE CURSOR WITH HOLD ... {} is not supported",
+                strength.sql_name()
+            )
+        );
+        validate_query_options(PortalDeclarationContext::PLpgSQL, marks, false, Some(true))
+            .unwrap();
+    }
+    let nested = CursorRowMarks {
+        outer: None,
+        locks_rows: true,
     };
-    message
+    validate_query_options(PortalDeclarationContext::SQL, nested, true, Some(true)).unwrap();
+    let scroll =
+        validate_query_options(PortalDeclarationContext::PLpgSQL, nested, false, Some(true))
+            .unwrap_err();
+    assert_eq!(
+        scroll.detail(),
+        Some("Scrollable cursors must be READ ONLY.")
+    );
+    assert_eq!(
+        message(scroll),
+        "DECLARE SCROLL CURSOR ... FOR UPDATE/SHARE is not supported"
+    );
+    assert_eq!(nested.scroll_option(None), Some(false));
+    assert_eq!(nested.scroll_option(Some(true)), Some(true));
 }
 
 #[test]
 fn hold_conflict_precedes_scroll_conflict_for_locked_queries() {
     assert_eq!(
         message(
-            validate_query_options(PortalDeclarationContext::SQL, true, true, Some(true))
+            validate_query_options(PortalDeclarationContext::SQL, LOCKED, true, Some(true))
                 .unwrap_err()
         ),
         "DECLARE CURSOR WITH HOLD ... FOR UPDATE is not supported"
@@ -47,13 +98,13 @@ fn scroll_diagnostics_retain_sql_and_procedural_context() {
         ),
     ] {
         assert_eq!(
-            message(validate_query_options(context, true, false, Some(true)).unwrap_err()),
+            message(validate_query_options(context, LOCKED, false, Some(true)).unwrap_err()),
             expected
         );
         for scroll in [None, Some(false)] {
-            validate_query_options(context, true, false, scroll).unwrap();
+            validate_query_options(context, LOCKED, false, scroll).unwrap();
         }
-        validate_query_options(context, false, true, Some(true)).unwrap();
+        validate_query_options(context, CursorRowMarks::default(), true, Some(true)).unwrap();
     }
 }
 

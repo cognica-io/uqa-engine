@@ -18,6 +18,7 @@ mod projection;
 pub(super) use projection::RowProjection;
 
 pub(super) struct RowLayout {
+    generated: crate::query::generated::GeneratedCatalog,
     columns: RetainedColumns,
     source: BudgetedVec<(String, Option<String>)>,
     _names: MemoryReservation,
@@ -26,6 +27,7 @@ pub(super) struct RowLayout {
 
 impl RowLayout {
     pub(super) fn new(
+        generated: crate::query::generated::GeneratedCatalog,
         source: &[ColumnDef],
         columns: RetainedColumns,
         control: &StorageReadControl,
@@ -62,6 +64,7 @@ impl RowLayout {
         control.check()?;
         Ok(Self {
             columns,
+            generated,
             source: mapped,
             _names: names,
             control: control.clone(),
@@ -118,6 +121,7 @@ impl RowLayout {
     ) -> Result<StoredDocument, SQLError> {
         let mut document = self.complete_defaults(document, memory)?;
         crate::query::generated::materialize_missing_generated_columns_with_control(
+            &self.generated,
             &self.columns,
             document.fields_mut(),
             memory,

@@ -1,0 +1,144 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "ilike",
+      "sql": "SELECT 'abc' ILIKE ANY (ARRAY['A%', 'x'])"
+    },
+    {
+      "id": "like_all",
+      "sql": "SELECT 'abc' LIKE ALL (ARRAY['a%', '%c'])"
+    },
+    {
+      "id": "some",
+      "sql": "SELECT 'abc' LIKE SOME (ARRAY['a%'])"
+    },
+    {
+      "id": "negative",
+      "sql": "SELECT 'abc' NOT LIKE ANY (ARRAY['a%', 'x'])"
+    },
+    {
+      "id": "negated_all",
+      "sql": "SELECT 'abc' NOT ILIKE ALL (ARRAY['x%', 'y%'])"
+    },
+    {
+      "id": "regex",
+      "sql": "SELECT 'abc' ~ ANY (ARRAY['^a', 'z'])"
+    },
+    {
+      "id": "iregex",
+      "sql": "SELECT 'abc' ~* ANY (ARRAY['^A'])"
+    },
+    {
+      "id": "not_regex",
+      "sql": "SELECT 'abc' !~ ALL (ARRAY['^x', '^y'])"
+    },
+    {
+      "id": "null_member",
+      "sql": "SELECT 'abc' LIKE ANY (ARRAY['x', NULL])"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT 'abc' LIKE ALL (ARRAY[]::text[])"
+    },
+    {
+      "id": "unknown_array",
+      "sql": "SELECT 'abc' LIKE ANY ('{a%,x}')"
+    },
+    {
+      "id": "collation",
+      "sql": "SELECT 'abc' LIKE ANY (ARRAY['A%', 'x'] COLLATE \"C\")"
+    },
+    {
+      "id": "where",
+      "sql": "SELECT x FROM (VALUES ('abc'), ('xyz')) v(x) WHERE x LIKE ANY (ARRAY['a%', 'q%'])"
+    },
+    {
+      "id": "starts_with",
+      "sql": "SELECT 'abc' ^@ ANY (ARRAY['a', 'x'])"
+    },
+    {
+      "id": "range_contains",
+      "sql": "SELECT int4range(1, 5) @> ANY (ARRAY[2, 9])"
+    },
+    {
+      "id": "jsonb_exists",
+      "sql": "SELECT '{\"a\": 1}'::jsonb ? ANY (ARRAY['a'])"
+    },
+    {
+      "id": "no_signature",
+      "sql": "SELECT ARRAY[1, 2] @> ANY (ARRAY[ARRAY[1], ARRAY[5]])"
+    },
+    {
+      "id": "not_boolean",
+      "sql": "SELECT 1 + ANY (ARRAY[1])"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW vw AS SELECT 'abc' LIKE ANY (ARRAY['a%']) AS m"
+    },
+    {
+      "id": "function",
+      "sql": "CREATE FUNCTION fm(t text) RETURNS boolean LANGUAGE sql AS 'SELECT t LIKE ANY (ARRAY[''a%''])'"
+    },
+    {
+      "id": "execute",
+      "sql": "SELECT fm('abc')"
+    },
+    {
+      "id": "compare",
+      "sql": "SELECT 2 > ANY (ARRAY[1, 3]), 'abc' = ANY (ARRAY['abc'])"
+    },
+    {
+      "id": "read",
+      "sql": "SELECT * FROM vw"
+    },
+    {
+      "id": "regex_any_null",
+      "sql": "SELECT 'abc' ~* SOME (ARRAY[NULL, 'B']), 'abc' ~~ ALL (ARRAY[NULL, 'x'])"
+    },
+    {
+      "id": "none",
+      "sql": "SELECT NULL LIKE ALL (ARRAY[]::text[]), NULL LIKE ANY (ARRAY[]::text[]), 'abc' LIKE ANY (NULL::text[])"
+    },
+    {
+      "id": "lazy",
+      "sql": "SELECT 'abc' ~ ANY(ARRAY['a','[']), 'abc' ~ ALL(ARRAY['z','['])"
+    },
+    {
+      "id": "reached",
+      "sql": "SELECT 'abc' ~ ANY(ARRAY['z','['])"
+    },
+    {
+      "id": "qualified",
+      "sql": "SELECT 'abc' OPERATOR(pg_catalog.~~*) ANY(ARRAY['A%'])"
+    },
+    {
+      "id": "dimension",
+      "sql": "SELECT 'abc' ILIKE ANY(ARRAY[['d%','A%'],['z%','f%']])"
+    },
+    {
+      "id": "jsonb_array",
+      "sql": "SELECT '{\"a\": 1}'::jsonb @> ANY (ARRAY['{\"a\": 1}'::jsonb,'{}'])"
+    },
+    {
+      "id": "multirange",
+      "sql": "SELECT '{[1,2),[4,8)}'::int4multirange @> ANY (ARRAY[3,6])"
+    },
+    {
+      "id": "right",
+      "sql": "SELECT 1 = ANY(5)"
+    },
+    {
+      "id": "bad_collate",
+      "sql": "SELECT 'abc' ILIKE ANY (ARRAY['A%']) COLLATE \"C\""
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT m, fm('abc'), fm('def') FROM vw"
+    }
+  ]
+}

@@ -69,3 +69,17 @@ impl Window {
         true
     }
 }
+
+#[test]
+fn table_qualifiers_share_the_stored_text_window() {
+    use crate::ast::TableQualifier;
+
+    let prefix = TableQualifier::from("表").with_position(Some(1));
+    let suffix = TableQualifier::from("a".repeat(ProductionString::CHUNK_BYTES - prefix.len()));
+    let mut window = Window::new();
+    assert!(window.field(&prefix));
+    assert!(window.field(&suffix));
+    assert!(!window.field(&prefix));
+    let oversized = TableQualifier::from("a".repeat(ProductionString::CHUNK_BYTES + 1));
+    assert!(!Window::new().field(&oversized));
+}

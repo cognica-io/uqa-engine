@@ -111,6 +111,13 @@ impl<'a> Distribution<'a> {
             mcv_values: common_limit,
             order,
         } = limits;
+        let (histogram_values, common_limit) =
+            counts
+                .target
+                .map_or((histogram_values, common_limit), |target| {
+                    let buckets = usize::from(target.get());
+                    (buckets + 1, buckets)
+                });
         let pass1_num_hist = counts.comparable.min(histogram_values as u64);
         Self {
             row_count,

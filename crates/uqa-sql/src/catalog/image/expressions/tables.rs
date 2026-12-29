@@ -57,7 +57,7 @@ pub fn columns_image_reader<'a>(
 ) -> Result<DefinitionImageReader<'a>, SQLError> {
     DefinitionImageReader::start(
         Frame::Table(Part::Columns(columns)),
-        *b"UQACOL01",
+        crate::catalog::image::COLUMN_IMAGE,
         columns.len(),
         memory,
         cancellation,
@@ -175,7 +175,9 @@ impl<'a> DefinitionImageReader<'a> {
             collation_oid,
             object_id,
             attribute_number,
+            array_dimensions,
             missing_value,
+            statistics_target,
             primary_key,
             not_null,
             not_null_explicit,
@@ -206,6 +208,11 @@ impl<'a> DefinitionImageReader<'a> {
         if let Some(number) = attribute_number {
             self.fields.scalar(number.to_le_bytes());
         }
+        self.fields.flag(statistics_target.is_some());
+        if let Some(target) = statistics_target {
+            self.fields.scalar(target.to_le_bytes());
+        }
+        self.fields.scalar(array_dimensions.to_le_bytes());
         self.fields.scalar([
             u8::from(*primary_key),
             u8::from(*not_null),

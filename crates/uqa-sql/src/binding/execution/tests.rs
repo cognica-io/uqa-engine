@@ -149,8 +149,14 @@ fn borrowed_execution_binding_keeps_live_parameters_and_outer_types() {
 #[test]
 fn borrowed_execution_binding_preserves_missing_relation_order() {
     let context = empty_binding_context();
-    let query = block("SELECT 1 FROM missing_first, missing_second");
+    let sql = "SELECT 1 FROM missing_first, missing_second";
+    let query = block(sql);
     let error =
         bind_query_block_for_execution(&Routines, &query, &[], &context, None, false).unwrap_err();
-    assert!(matches!(error, SQLError::UnknownTable(name) if name == "missing_first"));
+    assert!(
+        matches!(error.primary(), SQLError::UnknownTable(name) if name == "missing_first"),
+        "{error:?}"
+    );
+    let first = u32::try_from(sql.find("missing_first").unwrap() + 1).unwrap();
+    assert_eq!(error.position(), Some(first));
 }

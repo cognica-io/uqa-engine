@@ -220,6 +220,7 @@ pub(super) fn compile(
         | ScalarExpr::WindowCall { .. }
         | ScalarExpr::Case { .. }
         | ScalarExpr::ScalarSubquery(_)
+        | ScalarExpr::ArraySubquery(_)
         | ScalarExpr::Exists { .. }
         | ScalarExpr::InSubquery { .. }
         | ScalarExpr::QuantifiedSubquery { .. } => return Ok(None),

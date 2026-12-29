@@ -202,6 +202,7 @@ fn validate_row_checks(
     } else {
         let mut logical_document = document.clone();
         crate::query::generated::materialize_selected_virtual_generated_columns(
+            context.catalog,
             &definitions,
             &mut logical_document,
             &required_virtual_columns,

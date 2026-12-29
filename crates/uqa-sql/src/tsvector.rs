@@ -22,7 +22,21 @@ fn error(state: &str, message: String) -> SQLError {
     }
 }
 
+/// Lexeme syntax and quoting are shared by vectors and queries.
+#[derive(Clone, Copy)]
+enum Syntax {
+    Vector,
+    Query,
+}
+
+impl Syntax {
+    fn token(self, c: char) -> bool {
+        matches!(self, Self::Query) && matches!(c, '!' | '&' | '|' | '(' | ')' | '<')
+    }
+}
+
 struct Input<'a> {
+    syntax: Syntax,
     source: &'a str,
     chars: std::iter::Peekable<std::str::Chars<'a>>,
 }
@@ -30,7 +44,14 @@ impl Input<'_> {
     fn syntax(&self) -> SQLError {
         error(
             "42601",
-            format!("syntax error in tsvector: \"{}\"", self.source),
+            format!(
+                "syntax error in {}: \"{}\"",
+                match self.syntax {
+                    Syntax::Vector => "tsvector",
+                    Syntax::Query => "tsquery",
+                },
+                self.source
+            ),
         )
     }
 
@@ -39,6 +60,9 @@ impl Input<'_> {
         first: char,
         control: &ProductionControl<'_>,
     ) -> Result<Produced<String>, SQLError> {
+        if self.syntax.token(first) {
+            return Err(self.syntax());
+        }
         let mut word = ProductionString::new(*control);
         let quoted = first == '\'';
         let mut next = if quoted {
@@ -66,7 +90,12 @@ impl Input<'_> {
             } else {
                 word.push(c)?;
             }
-            if !quoted && self.chars.peek().is_none_or(|c| space(*c) || *c == ':') {
+            if !quoted
+                && self
+                    .chars
+                    .peek()
+                    .is_none_or(|c| space(*c) || *c == ':' || self.syntax.token(*c))
+            {
                 return Ok(word.finish()?);
             }
             next = self.chars.next();
@@ -87,7 +116,8 @@ impl Input<'_> {
         }
         // The backend reads a decimal C long, narrows it to int, clamps at 16383, then writes the low 14 position bits.
         let [a, b, c, d, ..] = position.to_le_bytes();
-        let position = (i32::from_le_bytes([a, b, c, d]).min(16383) & 0x3fff) as u16;
+        let position = (i32::from_le_bytes([a, b, c, d]).min(i32::from(LAST_POSITION))
+            & i32::from(LAST_POSITION)) as u16;
         if position == 0 {
             return Err(error(
                 "42601",
@@ -118,7 +148,11 @@ impl Input<'_> {
 fn space(c: char) -> bool {
     c.is_ascii_whitespace() || c == '\u{b}'
 }
+// PostgreSQL WordEntry and QueryOperand lengths and offsets occupy 11 and 20 bits.
+const WORD_LIMIT: usize = (1 << 11) - 1;
 const MAX_STRING_OFFSET: usize = (1 << 20) - 1;
+const POSITION_LIMIT: u16 = 1 << 14;
+const LAST_POSITION: u16 = POSITION_LIMIT - 1;
 
 fn check_total(bytes: usize) -> Result<(), SQLError> {
     if bytes > MAX_STRING_OFFSET {
@@ -139,6 +173,7 @@ pub fn parse(
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<Lexeme>>, SQLError> {
     let mut input = Input {
+        syntax: Syntax::Vector,
         source: text,
         chars: text.chars().peekable(),
     };
@@ -160,10 +195,14 @@ pub fn parse(
                 }
             }
         }
-        if word.len() > 2046 {
+        if word.len() >= WORD_LIMIT {
             return Err(error(
                 "54000",
-                format!("word is too long ({} bytes, max 2046 bytes)", word.len()),
+                format!(
+                    "word is too long ({} bytes, max {} bytes)",
+                    word.len(),
+                    WORD_LIMIT - 1
+                ),
             ));
         }
         check_total(raw_bytes)?;
@@ -175,6 +214,22 @@ pub fn parse(
             control.combine(text_memory, position_memory),
         )?)?;
     }
+    sort_entries(entries, VectorInput::Literal, control)
+}
+
+/// The document builder limits the count before adding another occurrence.
+/// The vector input function checks the index of the newly stored position.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum VectorInput {
+    Document,
+    Literal,
+}
+
+fn sort_entries(
+    entries: ProductionVec<'_, Lexeme>,
+    input: VectorInput,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Vec<Lexeme>>, SQLError> {
     let (mut entries, _entry_memory) = entries.finish()?.into_parts();
     crate::postgres_sort::sort_by(&mut entries, control, &|left, right| {
         Ok(left.text.cmp(&right.text))
@@ -194,9 +249,13 @@ pub fn parse(
         })?;
         let mut positions = ProductionVec::new(*control);
         for same in ordered.chunk_by(|a, b| a.0 == b.0) {
+            let full = positions.len() == usize::from(u8::MAX);
+            if input == VectorInput::Document && full {
+                break;
+            }
             let (position, mut weight) = same[0];
             // uniquePos checks the cutoff when it advances to a distinct position, before reading another weight at that position.
-            if !positions.is_empty() && (position == 16383 || positions.len() == 255) {
+            if !positions.is_empty() && (position == LAST_POSITION || full) {
                 positions.push_copy((position, weight))?;
                 break;
             }
@@ -225,20 +284,19 @@ pub(crate) fn canonical_text(
     input: &str,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<uqa_core::Value>, SQLError> {
-    let entries = parse(input, control)?;
+    render(&parse(input, control)?, control)
+}
+
+fn render(
+    entries: &[Lexeme],
+    control: &ProductionControl<'_>,
+) -> Result<Produced<uqa_core::Value>, SQLError> {
     let mut text = ProductionString::new(*control);
-    for entry in entries.iter() {
+    for entry in entries {
         if !text.is_empty() {
             text.push(' ')?;
         }
-        text.push('\'')?;
-        for c in entry.text.chars() {
-            if matches!(c, '\'' | '\\') {
-                text.push(c)?;
-            }
-            text.push(c)?;
-        }
-        text.push('\'')?;
+        quote_word(&mut text, &entry.text)?;
         for (i, &(pos, weight)) in entry.positions.iter().enumerate() {
             text.push(if i == 0 { ':' } else { ',' })?;
             text.push_str(&control.format(format_args!("{pos}"))?)?;
@@ -250,6 +308,23 @@ pub(crate) fn canonical_text(
     let (text, memory) = text.finish()?.into_parts();
     Ok(control.finish(uqa_core::Value::Str(text), memory)?)
 }
+
+fn quote_word(text: &mut ProductionString<'_>, word: &str) -> Result<(), SQLError> {
+    text.push('\'')?;
+    for c in word.chars() {
+        if matches!(c, '\'' | '\\') {
+            text.push(c)?;
+        }
+        text.push(c)?;
+    }
+    text.push('\'')?;
+    Ok(())
+}
+
+mod lexer;
+mod normalize;
+pub use normalize::Normalizer;
+pub(crate) mod query;
 
 #[cfg(test)]
 mod tests;

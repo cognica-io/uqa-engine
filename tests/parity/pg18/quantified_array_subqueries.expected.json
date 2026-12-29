@@ -1,0 +1,348 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT 'alpha' LIKE ANY(ARRAY(SELECT p FROM (VALUES ('x'),('a%'),(NULL)) patterns(p)))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "joint0"
+    },
+    {
+      "sql": "SELECT 'abc' ~ ALL(ARRAY(SELECT v FROM (VALUES (NULL), ('^a')) t(v)))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "joint1"
+    },
+    {
+      "sql": "SELECT 10 = ANY(ARRAY(SELECT 1 WHERE false)),10 <> ALL(ARRAY(SELECT NULL::int WHERE false))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "joint2"
+    },
+    {
+      "sql": "SELECT p, p ILIKE SOME(ARRAY(SELECT v FROM (VALUES ('A%'),(NULL), ('b')) t(v) WHERE v IS NULL OR v<>p)) FROM (VALUES ('alpha'), ('beta'), (NULL)) t(p)",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "p",
+            "?column?"
+          ],
+          "type_oids": [
+            25,
+            16
+          ],
+          "rows": [
+            [
+              "alpha",
+              "t"
+            ],
+            [
+              "beta",
+              null
+            ],
+            [
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "joint3"
+    },
+    {
+      "sql": "CREATE TABLE patterns(id int,p text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "joint4"
+    },
+    {
+      "sql": "INSERT INTO patterns VALUES(3,'A%'),(2,NULL),(1,'Z%')",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "joint5"
+    },
+    {
+      "sql": "CREATE VIEW predicate_arrays AS SELECT ARRAY(SELECT p FROM patterns ORDER BY id) AS patterns,'apple' ILIKE ANY(ARRAY(SELECT p FROM patterns ORDER BY id)) AS hit",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "joint6"
+    },
+    {
+      "sql": "SELECT * FROM predicate_arrays",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "patterns",
+            "hit"
+          ],
+          "type_oids": [
+            1009,
+            16
+          ],
+          "rows": [
+            [
+              "{Z%,NULL,A%}",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "joint7"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('predicate_arrays'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT ARRAY( SELECT patterns.p\n           FROM patterns\n          ORDER BY patterns.id) AS patterns,\n    ('apple'::text ~~* ANY (ARRAY( SELECT patterns.p\n           FROM patterns\n          ORDER BY patterns.id))) AS hit;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "joint8"
+    },
+    {
+      "sql": "UPDATE patterns SET p='!%' WHERE id=3",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "joint9"
+    },
+    {
+      "sql": "SELECT * FROM predicate_arrays",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "patterns",
+            "hit"
+          ],
+          "type_oids": [
+            1009,
+            16
+          ],
+          "rows": [
+            [
+              "{Z%,NULL,!%}",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "DELETE FROM patterns",
+      "command_tags": [
+        "DELETE 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "joint11"
+    },
+    {
+      "sql": "SELECT * FROM predicate_arrays",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "patterns",
+            "hit"
+          ],
+          "type_oids": [
+            1009,
+            16
+          ],
+          "rows": [
+            [
+              "{}",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "joint12"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('predicate_arrays'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT ARRAY( SELECT patterns.p\n           FROM patterns\n          ORDER BY patterns.id) AS patterns,\n    ('apple'::text ~~* ANY (ARRAY( SELECT patterns.p\n           FROM patterns\n          ORDER BY patterns.id))) AS hit;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "joint13"
+    }
+  ]
+}

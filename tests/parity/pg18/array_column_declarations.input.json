@@ -1,0 +1,52 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "create",
+      "sql": "CREATE TABLE t (a int[][], b text[], c int) PARTITION BY RANGE (c)"
+    },
+    {
+      "id": "part",
+      "sql": "CREATE TABLE p PARTITION OF t FOR VALUES FROM (1) TO (10)"
+    },
+    {
+      "id": "tab",
+      "sql": "CREATE TABLE src (a int[][], b int)"
+    },
+    {
+      "id": "inherit",
+      "sql": "CREATE TABLE it (a int[][]) INHERITS (src)"
+    },
+    {
+      "id": "ctas",
+      "sql": "CREATE TABLE x AS SELECT a,b FROM src"
+    },
+    {
+      "id": "idx",
+      "sql": "CREATE INDEX ix ON x (a) INCLUDE (b)"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO src VALUES (ARRAY[[2,3]],1)"
+    },
+    {
+      "id": "typed",
+      "sql": "CREATE TABLE ty (a _int4, b pg_catalog._int4, c integer ARRAY)"
+    },
+    {
+      "id": "cat",
+      "sql": "SELECT relname, attname, attndims FROM pg_class JOIN pg_attribute ON attrelid=pg_class.oid WHERE relname IN ('p','t','src','it','ix','x','ty') AND attnum>0 ORDER BY relname, attnum"
+    },
+    {
+      "id": "change",
+      "sql": "ALTER TABLE src ADD COLUMN d text[][]"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT relname, attname, attndims FROM pg_class JOIN pg_attribute ON attrelid=pg_class.oid WHERE relname IN ('p','t','src','it','ix','x','ty') AND attnum>0 ORDER BY relname, attnum"
+    }
+  ]
+}

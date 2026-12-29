@@ -27,6 +27,15 @@ priority = 2
 # The round retains all 138 executions; its deadline follows fixture progress instead of their sum.
 slow-timeout = "30s"
 
+# VACUUM FULL setup installs and retires physical tuple headers on disk.
+# Run these rewrites before the shared storage queue so other workspace
+# writers do not compete with the journal and database synchronization.
+[[profile.ci.overrides]]
+platform = 'cfg(target_os = "macos")'
+filter = 'binary_id(=uqa-engine::integration) & test(/^storage::transaction_lifecycle::.*vacuum_full_/)'
+threads-required = "num-test-threads"
+priority = 2
+
 # Queue large spills after ordinary tests. The storage group below still
 # bounds them while SQLite provider tests on the shared disk drain.
 [[profile.ci.overrides]]

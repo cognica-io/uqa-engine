@@ -324,7 +324,7 @@ impl<'a> Pending<'a> {
         let token = input.next()?;
         let (tag, object) = input.tag(token)?;
         let shape = match tag.as_str() {
-            "ScalarSubquery" => Shape::Node(Kind::Select),
+            "ScalarSubquery" | "ArraySubquery" => Shape::Node(Kind::Select),
             "Exists" => shapes::EXISTS,
             "InSubquery" => shapes::IN_SUBQUERY,
             "QuantifiedSubquery" => shapes::QUANTIFIED_SUBQUERY,

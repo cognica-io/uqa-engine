@@ -57,6 +57,7 @@ fn relation_name_projection_uses_immutable_metadata_without_row_readers() {
     snapshot.tables.insert(
         identity.clone(),
         CatalogTableSnapshot {
+            storage_options: uqa_sql::catalog::table_metadata::SharedTableMetadata::default(),
             row_security: SharedTableDefinition::default(),
             dropped_attributes: Vec::new().into(),
             object_id: [7; 16],
@@ -98,14 +99,8 @@ fn relation_name_projection_uses_immutable_metadata_without_row_readers() {
 #[test]
 fn legacy_vector_array_type_lookup_uses_the_array_identity() {
     let mut catalog = RegtypeOutputCatalog {
-        operators: uqa_core::memory::RetainedValue::default(),
         namespaces: BTreeMap::from([(11, "pg_catalog".into())]),
-        classes: BTreeMap::new(),
-        procs: BTreeMap::new(),
-        proc_names_by_namespace: BTreeMap::new(),
-        types: BTreeMap::new(),
-        collations: uqa_core::memory::RetainedValue::default(),
-        dependencies: crate::catalog::projection::DependencyCatalogCache::default(),
+        ..RegtypeOutputCatalog::default()
     };
     for (oid, name, array_oid, element_oid) in [
         (21, "int2", 1005, 0),
@@ -146,14 +141,8 @@ fn legacy_vector_array_type_lookup_uses_the_array_identity() {
 #[test]
 fn type_output_qualifies_shadowed_rows_and_arrays_by_first_visible_type() {
     let mut catalog = RegtypeOutputCatalog {
-        operators: uqa_core::memory::RetainedValue::default(),
         namespaces: BTreeMap::from([(20_000, "first".into()), (20_001, "second".into())]),
-        classes: BTreeMap::new(),
-        procs: BTreeMap::new(),
-        proc_names_by_namespace: BTreeMap::new(),
-        types: BTreeMap::new(),
-        collations: uqa_core::memory::RetainedValue::default(),
-        dependencies: crate::catalog::projection::DependencyCatalogCache::default(),
+        ..RegtypeOutputCatalog::default()
     };
     for (oid, namespace, name, array_oid, element_oid) in [
         (21_000, 20_000, "item", 21_001, 0),
@@ -201,14 +190,8 @@ fn type_output_qualifies_shadowed_rows_and_arrays_by_first_visible_type() {
 #[test]
 fn builtin_output_distinguishes_keyword_aliases_from_catalog_identifiers() {
     let mut catalog = RegtypeOutputCatalog {
-        operators: uqa_core::memory::RetainedValue::default(),
         namespaces: BTreeMap::from([(11, "pg_catalog".into()), (20_000, "first".into())]),
-        classes: BTreeMap::new(),
-        procs: BTreeMap::new(),
-        proc_names_by_namespace: BTreeMap::new(),
-        types: BTreeMap::new(),
-        collations: uqa_core::memory::RetainedValue::default(),
-        dependencies: crate::catalog::projection::DependencyCatalogCache::default(),
+        ..RegtypeOutputCatalog::default()
     };
     for (oid, namespace, name) in [
         (25, 11, "text"),

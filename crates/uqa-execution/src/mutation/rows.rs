@@ -124,12 +124,14 @@ pub fn target_row_for_storage_optional_with_metadata(
     let mut materialized = document.clone();
     if let Some(selected_columns) = selected_columns {
         crate::query::generated::materialize_selected_virtual_generated_columns(
+            context.relations,
             &definitions,
             &mut materialized,
             selected_columns,
         )?;
     } else {
         crate::query::generated::materialize_virtual_generated_columns(
+            context.relations,
             &definitions,
             &mut materialized,
         )?;

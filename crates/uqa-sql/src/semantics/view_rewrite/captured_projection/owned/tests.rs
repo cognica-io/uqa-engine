@@ -5,7 +5,8 @@
 //
 
 use super::*;
-use crate::{ast::FunctionBinding, ColumnType, FunctionTypeResolver};
+use crate::{ast::FunctionBinding, plan::ExpressionPlan, ColumnType, FunctionTypeResolver};
+use std::collections::BTreeMap;
 
 struct Routines;
 impl FunctionTypeResolver for Routines {
@@ -26,8 +27,9 @@ impl crate::routines::RoutineResolution for Routines {}
 fn captured_system_attributes_bind_bare_qualified_and_correlated_names() {
     let source = captured_source_schema();
     let raw = InternalRelationId::allocate();
-    let schema = input_schema(&source, raw);
-    let rewrite = metadata_rewrite(&schema, raw);
+    let control = ProductionControl::uncontrolled();
+    let schema = input_schema(&source, raw, &control).unwrap();
+    let rewrite = metadata_rewrite(&schema, raw, &control).unwrap();
     let context = crate::binding::fixture::empty_binding_context();
     for (sql, expected) in [
         ("SELECT tableoid", 1),
@@ -74,14 +76,14 @@ fn captured_system_attributes_bind_bare_qualified_and_correlated_names() {
             &schema,
         )
         .unwrap_or_else(|error| panic!("{sql}: {error}"));
-        assert_eq!(
-            serde_json::to_value(&*owned).unwrap(),
-            serde_json::to_value(&expression).unwrap(),
-            "{sql}"
-        );
-        drop(owned);
-        assert_eq!(budget.used(), 0, "{sql}");
+        check_binding(owned, &expression, &budget, sql);
+        let rewritten = rewrite
+            .bind_expression_owned(expression.copy_for_rewrite(&control).unwrap(), &control)
+            .unwrap()
+            .finish(&control)
+            .unwrap();
         rewrite.bind_expression(&mut expression);
+        check_binding(rewritten, &expression, &budget, sql);
         // Apply deferred names at the scalar query's lexical boundary without changing local columns.
         for query in &mut expression.subqueries {
             let RelationalPlan::QueryBlock(block) = &mut query.root else {
@@ -120,6 +122,21 @@ fn captured_system_attributes_bind_bare_qualified_and_correlated_names() {
         }
         assert_eq!(inputs, expected, "{sql}");
     }
+}
+
+fn check_binding(
+    owned: Produced<ExpressionPlan>,
+    expression: &ExpressionPlan,
+    budget: &uqa_core::memory::MemoryBudget,
+    sql: &str,
+) {
+    assert_eq!(
+        serde_json::to_value(&*owned).unwrap(),
+        serde_json::to_value(expression).unwrap(),
+        "{sql}"
+    );
+    drop(owned);
+    assert_eq!(budget.used(), 0, "{sql}");
 }
 
 fn captured_source_schema() -> RowSchema {

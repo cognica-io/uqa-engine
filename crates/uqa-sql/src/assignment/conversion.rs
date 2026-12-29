@@ -60,6 +60,8 @@ fn same_catalog_value_type(source: &ColumnType, target: &ColumnType) -> bool {
         (ColumnType::Composite(source), ColumnType::Composite(target)) => source.oid == target.oid,
         (ColumnType::InternalChar, ColumnType::InternalChar)
         | (ColumnType::Xml, ColumnType::Xml)
+        | (ColumnType::TSQuery, ColumnType::TSQuery)
+        | (ColumnType::TSVector, ColumnType::TSVector)
         | (ColumnType::PgNodeTree, ColumnType::PgNodeTree) => true,
         (ColumnType::Statistics(src), ColumnType::Statistics(dst)) => src == dst,
         (ColumnType::Domain { base, .. }, _) => same_catalog_value_type(base, target),
@@ -180,6 +182,8 @@ pub(crate) fn type_requires_catalog_resolution(ty: &ColumnType) -> bool {
     match ty {
         // The OID alias types read a name through the catalog, so an assigned text value becomes the object's OID, as `regclassin` and its siblings read it.
         ColumnType::Regrole
+        // An empty query emits a notice through the session input hook.
+        | ColumnType::TSQuery
         | ColumnType::Xml
         | ColumnType::Regclass
         | ColumnType::Regtype
@@ -188,6 +192,8 @@ pub(crate) fn type_requires_catalog_resolution(ty: &ColumnType) -> bool {
         | ColumnType::Regoper
         | ColumnType::Regoperator
         | ColumnType::Regcollation
+        | ColumnType::Regconfig
+        | ColumnType::Regdictionary
         | ColumnType::Regnamespace
         | ColumnType::Domain { .. }
         | ColumnType::Base(_)

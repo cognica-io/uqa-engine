@@ -100,3 +100,43 @@ fn native_routine_fold_admits_its_input_and_retains_only_the_planning_result(
     drop(engine);
     assert_eq!(memory.used(), 0);
 }
+
+#[test]
+fn strict_text_search_null_keeps_the_callers_memory_budget() {
+    use uqa_sql::{
+        ast::FunctionBinding,
+        catalog::{
+            builtin_routines::{builtin_routine_identities, CatalogScalar},
+            text_search::SIMPLE_CONFIGURATION_OID,
+        },
+        expr::EngineHook,
+    };
+
+    let engine = Engine::new();
+    let retained = engine.query_retention_control().unwrap();
+    let memory = retained.memory().child(0);
+    let original = CancellationToken::new();
+    let invoking = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &original, &invoking);
+    let setup = ProductionControl::new(retained.memory(), &original, &invoking);
+    for operation in [CatalogScalar::ToTSVector, CatalogScalar::ToTSQuery] {
+        let procedure = builtin_routine_identities()
+            .find(|routine| CatalogScalar::by_oid(i64::from(routine.oid)) == Some(operation))
+            .expect("declared text search procedure");
+        let binding = FunctionBinding::catalog_procedure(procedure, &setup).unwrap();
+        for [config, text] in [
+            [Value::Null, Value::Str("word".into())],
+            [Value::Int(i64::from(SIMPLE_CONFIGURATION_OID)), Value::Null],
+            [Value::Null, Value::Null],
+        ] {
+            let args = [(None, config), (None, text)];
+            let result = engine
+                .call_bound_builtin_function_with_control(&binding, &args, &control)
+                .unwrap()
+                .unwrap();
+            assert_eq!(*result, Value::Null, "{operation:?}");
+            assert_eq!(result.reserved_bytes(), 0);
+            assert_eq!(memory.used(), 0);
+        }
+    }
+}

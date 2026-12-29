@@ -53,14 +53,19 @@ pub fn read_columns_image_with_footprint(
     memory: &MemoryBudget,
     cancellation: &CancellationToken,
 ) -> Result<(Budgeted<Vec<ColumnDef>>, usize), SQLError> {
-    read_list_with_footprint(reader, memory, cancellation, *b"UQACOL01")
+    read_list_with_footprint(
+        reader,
+        memory,
+        cancellation,
+        crate::catalog::image::COLUMN_IMAGE,
+    )
 }
 
 /// Resume native columns on a parent input, retaining the original literal footprint.
 pub async fn read_columns_image_from(
     input: AsyncImageInput<'_>,
 ) -> Result<(Budgeted<Vec<ColumnDef>>, usize), SQLError> {
-    read_list_from(input, *b"UQACOL01").await
+    read_list_from(input, crate::catalog::image::COLUMN_IMAGE).await
 }
 
 fn read_list<T: ImageValue>(
@@ -165,6 +170,17 @@ impl Fields<'_> {
         } else {
             None
         };
+        value.statistics_target = if self.flag().await? {
+            let target = i16::from_le_bytes(self.binary.array().await?);
+            if !crate::schema::statistics::valid_target(target) {
+                return Err(invalid("column statistics target"));
+            }
+            Some(target)
+        } else {
+            None
+        };
+        value.array_dimensions = i16::try_from(u16::from_le_bytes(self.binary.array().await?))
+            .map_err(|_| invalid("column array dimension count"))?;
         value.primary_key = self.flag().await?;
         value.not_null = self.flag().await?;
         value.not_null_explicit = self.flag().await?;

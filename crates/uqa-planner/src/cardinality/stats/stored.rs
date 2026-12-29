@@ -119,9 +119,9 @@ impl StoredColumnStats<'_> {
             memory: control.empty_reservation(),
         };
         let mut histogram = ProductionVec::new(control);
-        if self.histogram_json.len() <= limits::encoded_list_bytes(limits::HISTOGRAM_VALUES) {
-            let values = decoder.values(self.histogram_json, limits::HISTOGRAM_VALUES)?;
-            if values.len() <= limits::HISTOGRAM_VALUES {
+        if self.histogram_json.len() <= limits::encoded_list_bytes(limits::MAX_HISTOGRAM_VALUES) {
+            let values = decoder.values(self.histogram_json, limits::MAX_HISTOGRAM_VALUES)?;
+            if values.len() <= limits::MAX_HISTOGRAM_VALUES {
                 for value in values {
                     if limits::accepts_with_control(&value, &control)? {
                         histogram.push_produced(value)?;
@@ -132,13 +132,13 @@ impl StoredColumnStats<'_> {
         output.value.histogram = take(histogram.finish()?, &mut output.memory, control);
         let mut common = ProductionVec::new(control);
         let mut frequencies = ProductionVec::new(control);
-        if self.mcv_values_json.len() <= limits::encoded_list_bytes(limits::MCV_VALUES)
-            && self.mcv_frequencies_json.len() <= limits::MCV_VALUES * 64
+        if self.mcv_values_json.len() <= limits::encoded_list_bytes(limits::MAX_MCV_VALUES)
+            && self.mcv_frequencies_json.len() <= limits::MAX_MCV_VALUES * 64
         {
-            let values = decoder.values(self.mcv_values_json, limits::MCV_VALUES)?;
+            let values = decoder.values(self.mcv_values_json, limits::MAX_MCV_VALUES)?;
             // Frequency syntax is validated even when an oversized value list is discarded.
             let counts = decoder.frequencies(self.mcv_frequencies_json)?;
-            if values.len() <= limits::MCV_VALUES {
+            if values.len() <= limits::MAX_MCV_VALUES {
                 if values.len() != counts.len() {
                     return Err(StoredColumnStatsError::Invalid(format!(
                         "mismatched MCV values and frequencies for column `{}`",

@@ -4,65 +4,57 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! `array_agg(anyarray)` transitions, as `PostgreSQL`'s `accumArrayResultArr`: every input is a non-NULL, non-empty array whose dimensions and lower bounds match the first input, and the result adds one leading dimension with lower bound 1.
+//! `array_agg(anyarray)` and `ARRAY(subquery)` transitions, as `PostgreSQL`'s `accumArrayResultArr`: every input is a non-NULL, non-empty array whose dimensions and lower bounds match the first input, and the result adds one leading dimension with lower bound 1.
 
 use super::{SQLError, Value};
 use uqa_core::ArrayValue;
+use uqa_sql::expr::datums::ArrayShape;
 
 /// The dimensions and lower bounds fixed by the first accumulated array.
 #[derive(Default)]
-pub(super) struct ArrayInputShape {
-    first: Option<(Vec<usize>, Vec<i32>)>,
+pub(crate) struct ArrayInputShape {
+    first: Option<ArrayShape>,
 }
 
 impl ArrayInputShape {
-    pub(super) fn retained_bytes(&self) -> usize {
-        size_of::<Self>()
-            + self.first.as_ref().map_or(0, |(dimensions, bounds)| {
-                dimensions.capacity() * size_of::<usize>() + bounds.capacity() * size_of::<i32>()
-            })
-    }
-
     /// Check one transition input in the order the transition function sees it.
-    pub(super) fn accept(&mut self, value: &Value) -> Result<(), SQLError> {
-        let physical;
-        let (dimensions, lower_bounds) = match value {
+    pub(crate) fn accept(&mut self, value: &Value) -> Result<(), SQLError> {
+        let shape = match value {
             Value::Null => {
                 return Err(SQLError::Routine {
                     sqlstate: "22004".into(),
                     message: "cannot accumulate null arrays".into(),
                 })
             }
-            Value::Array(array) => (array.dimensions(), array.lower_bounds()),
-            Value::Datum(datum) => {
-                physical = uqa_sql::expr::datums::array_shape(
-                    datum,
-                    &uqa_core::memory::ProductionControl::uncontrolled(),
-                )?;
-                (physical.dimensions(), physical.lower_bounds())
-            }
+            Value::Array(array) => ArrayShape::from_array(array)?,
+            Value::Datum(datum) => uqa_sql::expr::datums::array_shape(
+                datum,
+                &uqa_core::memory::ProductionControl::uncontrolled(),
+            )?,
             other => {
                 return Err(SQLError::Internal(format!(
-                    "array_agg over arrays received a non-array input {other:?}"
+                    "array accumulation received a non-array input {other:?}"
                 )))
             }
         };
-        let Some((first_dimensions, first_lower_bounds)) = &self.first else {
-            if dimensions.is_empty() {
+        let Some(first) = &self.first else {
+            if shape.dimensions().is_empty() {
                 return Err(array_subscript_error("cannot accumulate empty arrays"));
             }
-            uqa_sql::ast::validate_array_dimensions(dimensions.len() + 1)?;
-            self.first = Some((dimensions.to_vec(), lower_bounds.to_vec()));
+            uqa_sql::ast::validate_array_dimensions(shape.dimensions().len() + 1)?;
+            self.first = Some(shape);
             return Ok(());
         };
-        if first_dimensions.as_slice() != dimensions
-            || first_lower_bounds.as_slice() != lower_bounds
-        {
+        if *first != shape {
             return Err(array_subscript_error(
                 "cannot accumulate arrays of different dimensionality",
             ));
         }
         Ok(())
+    }
+
+    pub(crate) fn lower_bounds(&self) -> Option<&[i32]> {
+        self.first.as_ref().map(ArrayShape::lower_bounds)
     }
 
     /// Stack accepted arrays under a new leading dimension that starts at 1, keeping the inputs' lower bounds.
@@ -74,7 +66,7 @@ impl ArrayInputShape {
         for value in &values {
             shape.accept(value)?;
         }
-        let Some((_, lower_bounds)) = shape.first else {
+        let Some(lower_bounds) = shape.lower_bounds() else {
             return Ok(Value::Null);
         };
         for value in &mut values {
@@ -82,7 +74,9 @@ impl ArrayInputShape {
                 *value = super::observation::read(value, catalog)?.into_owned();
             }
         }
-        let lower_bounds = std::iter::once(1).chain(lower_bounds).collect();
+        let lower_bounds = std::iter::once(1)
+            .chain(lower_bounds.iter().copied())
+            .collect();
         ArrayValue::with_lower_bounds(values, lower_bounds)
             .map(Value::Array)
             .ok_or_else(|| {

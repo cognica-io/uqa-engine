@@ -59,6 +59,13 @@ fn retained_sql_type_parsing_preserves_scalar_modifiers_aliases_and_diagnostics(
         ("pg_catalog._pg_lsn", array(ColumnType::LogSequenceNumber)),
         ("_regnamespace", array(ColumnType::Regnamespace)),
         ("pg_catalog._regcollation", array(ColumnType::Regcollation)),
+        ("pg_catalog._regconfig", array(ColumnType::Regconfig)),
+        (
+            "pg_catalog._regdictionary",
+            array(ColumnType::Regdictionary),
+        ),
+        ("pg_catalog._tsvector", array(ColumnType::TSVector)),
+        ("pg_catalog._tsquery", array(ColumnType::TSQuery)),
         ("_char", array(ColumnType::InternalChar)),
         ("pg_catalog._bit", array(ColumnType::Bit(None))),
         (

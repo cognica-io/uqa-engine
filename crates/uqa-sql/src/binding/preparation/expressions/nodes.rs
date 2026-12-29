@@ -21,8 +21,16 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         schema: &RowSchema,
     ) -> Result<ExpressionType, SQLError> {
         let label = crate::semantics::scalar_subquery_target(schema.columns())?;
-        self.parameters.retain_subquery_label(expression, label)?;
-        self.subquery_output_expression(schema, 0)
+        let mut output = self.subquery_output_expression(schema, 0)?;
+        if matches!(expression, ScalarExpr::ArraySubquery(_)) {
+            output.ty = output
+                .ty
+                .map(|ty| ty.array(&self.scope.control()))
+                .transpose()?;
+        } else {
+            self.parameters.retain_subquery_label(expression, label)?;
+        }
+        Ok(output)
     }
 
     pub(super) fn subquery_output_expression(

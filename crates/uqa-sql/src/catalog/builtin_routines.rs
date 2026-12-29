@@ -21,6 +21,7 @@ mod projections;
 pub use projections::CatalogScalar;
 mod comments;
 mod identities;
+mod input_collation;
 pub(crate) use identities::{
     bootstrap_candidates, fixed_procedure_dispatch, lookup_catalog_name, named_routine_oid,
     named_routine_oid_with_control, operation_for_call, with_catalog_name,
@@ -28,6 +29,7 @@ pub(crate) use identities::{
 pub use identities::{
     builtin_routine_identities, builtin_routine_identity, declaration_oid, BuiltinRoutineIdentity,
 };
+pub(crate) use input_collation::{binds_input_collation, stored_input_collation};
 
 use crate::catalog::{
     access_methods::{AccessMethod, AccessMethodKind, ACCESS_METHODS},
@@ -216,10 +218,8 @@ impl BuiltinRoutineCatalogEntry {
             return Some(self.argument_types);
         }
         match self.oid {
-            text_search::TOKEN_TYPES_BY_OID => Some(&[26, 23, 25, 25]),
-            text_search::TOKEN_TYPES_BY_NAME => Some(&[25, 23, 25, 25]),
             oid if oid == UnnestFunction::Lexemes.entry().oid => Some(&[
-                super::operators::OperandType::TsVector as i64,
+                super::operators::OperandType::TSVector as i64,
                 super::operators::OperandType::Text as i64,
                 super::type_metadata::SMALL_INTEGER_ARRAY_OID,
                 super::operators::OperandType::TextArray as i64,
@@ -249,7 +249,6 @@ impl BuiltinRoutineCatalogEntry {
             });
         }
         match self.oid {
-            oid if text_search::token_types(oid) => Some(&["i", "o", "o", "o"]),
             oid if oid == UnnestFunction::Lexemes.entry().oid => Some(&["i", "o", "o", "o"]),
             3078 => Some(&["i", "o", "o", "o", "o", "o", "o", "o"]),
             6427 => Some(&["i", "o", "o"]),
@@ -269,7 +268,6 @@ impl BuiltinRoutineCatalogEntry {
             || series::support(self.oid).is_some()
             || matches!(self.oid, 3035 | 1689)
             || regular_expressions::estimated_rows(self.oid).is_some()
-            || text_search::token_types(self.oid)
     }
 
     pub const fn support_oid(self) -> i64 {
@@ -334,8 +332,6 @@ impl BuiltinRoutineCatalogEntry {
             rows
         } else if series::support(self.oid).is_some() {
             1000.0
-        } else if text_search::token_types(self.oid) {
-            16.0
         } else if matches!(
             UnnestFunction::by_oid(self.oid),
             Some(UnnestFunction::Array | UnnestFunction::Multirange)
@@ -446,7 +442,7 @@ pub(crate) use ranges::range_operation;
 mod records;
 mod regular_expressions;
 mod scalar;
-pub(crate) use scalar::POINT;
+pub(crate) use scalar::{POINT, TO_TSQUERY, TO_TSVECTOR};
 mod scalar_signatures;
 mod sequences;
 pub use sequences::SequenceFunction;

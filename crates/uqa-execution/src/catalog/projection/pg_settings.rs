@@ -30,6 +30,9 @@ fn optional(text: Option<&str>) -> Value {
 fn build_pg_setting_row(setting: &ParameterSetting) -> Result<ResultRow, SQLError> {
     let definition = setting.definition;
     let (min_val, max_val) = match definition.kind {
+        ParameterKind::Real { min, max, .. } => {
+            (str_value(min.to_string()), str_value(max.to_string()))
+        }
         ParameterKind::Integer { min, max, .. } => {
             (str_value(min.to_string()), str_value(max.to_string()))
         }
@@ -46,6 +49,7 @@ fn build_pg_setting_row(setting: &ParameterSetting) -> Result<ResultRow, SQLErro
             "runtime parameter enum values",
         )?,
         ParameterKind::Bool { .. }
+        | ParameterKind::Real { .. }
         | ParameterKind::Integer { .. }
         | ParameterKind::String { .. } => Value::Null,
     };

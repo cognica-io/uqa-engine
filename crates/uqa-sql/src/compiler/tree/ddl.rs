@@ -238,6 +238,7 @@ pub(in crate::compiler) fn compile_create_table(
     }
     Ok(CreateTable {
         name,
+        storage_options: crate::compiler::relations::collect_def_elem_options(&stmt.options)?,
         placement: crate::ast::RelationPlacement::from_names(
             &stmt.tablespacename,
             &stmt.access_method,
@@ -561,7 +562,14 @@ pub(in crate::compiler) fn compile_column_def_with_type(
         ty,
         object_id: None,
         attribute_number: None,
+        array_dimensions: col
+            .type_name
+            .as_ref()
+            .map(crate::compiler::types::declared_dimensions)
+            .transpose()?
+            .unwrap_or_default(),
         missing_value: None,
+        statistics_target: None,
         primary_key,
         not_null,
         not_null_explicit,

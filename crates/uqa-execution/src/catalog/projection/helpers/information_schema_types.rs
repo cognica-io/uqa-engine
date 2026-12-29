@@ -109,7 +109,3 @@ pub fn info_data_type(ty: &ColumnType) -> &str {
         _ => column_type_name(ty),
     }
 }
-
-pub fn array_dimension_count(ty: &ColumnType) -> i64 {
-    uqa_sql::catalog::relation_attributes::array_dimension_count(ty)
-}

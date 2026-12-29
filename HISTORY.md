@@ -6,8 +6,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Tables can suspend automatic analysis or set a change threshold and scale factor. Use `default_statistics_target` for a session or `ALTER TABLE ... ALTER COLUMN ... SET STATISTICS` for a column. Column and table settings survive full and incremental backup.
+- SQL supports `tsquery`, `regconfig` and `regdictionary` values. Text search predicates accept direct operands, arrays and quantified subqueries. The C API exposes each type for parameters and results.
+- `ARRAY(SELECT ...)` constructs an array from a single query column in result order. It accepts correlated queries, empty results and rectangular arrays.
+
 ### Fixed
 
+- Prepared writes contribute to automatic analysis when they commit. Changing analysis options on a memory table preserves the previous sample and pending change count.
+- An isolated write to a previously analyzed nonempty table no longer starts automatic statistics collection after one minute. Automatic refresh waits until recorded changes exceed the table threshold. Explicit `ANALYZE` remains available at any time.
+- Opening a copied or restored database recovers the transaction IDs of existing rows. The first UPDATE or DELETE can now modify rows imported without an insertion command ID.
+- Unfiltered `COUNT(*)` on a local table uses the visible row count when no row values are needed. This avoids reading and sorting tuple locations on persistent stores.
+- Compressed SQLite databases avoid a second disk synchronization when closing a plain rollback journal whose last write has already been synchronized. Writes and truncation after that point still require synchronization.
+- SQL sessions opened after a restart reuse the committed catalog on native SQLite databases. Previously, each new session could reload every table definition until the next schema change.
+- Row locks now match only the names visible in the `FROM` clause. When unaliased relations in different schemas share a name, `FOR UPDATE OF` selects both. `VALUES` retains its ordering and row limits in subqueries and inserts, and an invalid lock reports the requested strength after expression analysis.
+- Missing relations in queries and cursor declarations report the position of the original table name, including qualified names and aliased sources. PL/pgSQL reports the location inside the embedded statement.
+- Filtered cursors retain only matching rows from shared pages and check for cancellation before reading the next page. A cancelled scan now reports SQLSTATE `57014` even when the filter rejected every row on the previous page.
+- Cursors accept explicit `SCROLL` and `WITH HOLD` when only a nested query locks rows. Locks in `VALUES`, `LIMIT` and `OFFSET` subqueries now participate in statement locking and disable implicit backward movement.
+- Opening a database checks the routines used by each stored view without copying its query plan.
+- The optimizer charges pending scalar subqueries to the planning request. It also selects scan paths for subqueries in a set operation's `LIMIT` and `OFFSET` clauses. Subqueries in stored views can read folded CTEs even when a table has the same name.
+- PL/pgSQL reuses one prepared expression for the record layout, return type and value of a recursive call. Nested calls keep less temporary state on the native stack.
+- `ON CONFLICT` matches expression indexes built with `IN` or `NOT IN` to equivalent `ANY` or `ALL` comparisons. Different operand types, operators and array elements still distinguish the keys.
+- Memory backups preserve the positions of expanded row fields in stored SQL functions alongside array subqueries.
+- Array comparisons using `ANY`, `SOME` and `ALL` apply the selected Boolean operator to each element, including pattern and regular expression operators in stored functions and views.
+- Restoring a view preserves nested query inputs and follows the same function dependencies in named and positional catalog records.
+- When a stored call lacks collation metadata, the database recovers it from the selected function. This keeps text case conversion distinct from range bounds and user-defined functions named `lower` or `upper`.
 - String-form SQL and PL/pgSQL routines apply the call's input collation to collatable parameters. PL/pgSQL declarations can select a local collation with `COLLATE`.
 - Nested scalar queries retain outer column references when compiled from SQL, including in stored views.
 - `initcap` follows ICU dictionary word boundaries when a repetition mark precedes cased text, including in stored expressions.

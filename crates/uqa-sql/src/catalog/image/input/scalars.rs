@@ -44,6 +44,7 @@ impl References {
     fn observe(&mut self, value: &ScalarExpr) {
         match value {
             ScalarExpr::ScalarSubquery(query)
+            | ScalarExpr::ArraySubquery(query)
             | ScalarExpr::Exists {
                 subquery: query, ..
             }

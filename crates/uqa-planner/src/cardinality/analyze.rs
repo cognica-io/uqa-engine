@@ -21,13 +21,15 @@ pub mod multivariate;
 mod statistics;
 use crate::scratch::Buffer;
 use distribution::{Distribution, ResidualHistogram};
-pub use statistics::{build_sample, StatisticsInput};
+pub use statistics::{build_sample, build_sample_with_defaults, StatisticsInput};
 
 #[cfg(test)]
 mod tests;
 
 #[derive(Clone, Copy)]
 pub struct ColumnObservationCounts {
+    /// Per-attribute distribution size for a selected column. Disabled columns never enter the sample.
+    pub target: Option<std::num::NonZeroU16>,
     pub nulls: u64,
     pub omitted: u64,
     pub comparable: u64,
@@ -40,6 +42,7 @@ pub struct ColumnObservationCounts {
 impl Default for ColumnObservationCounts {
     fn default() -> Self {
         Self {
+            target: None,
             nulls: 0,
             omitted: 0,
             comparable: 0,

@@ -24,6 +24,7 @@ use uqa_core::memory::ProductionControl;
 
 mod commands;
 mod expansion;
+mod scoped;
 
 type Memory<'a> = Option<&'a mut RewriteMemory>;
 type Result<T, E = SQLError> = std::result::Result<T, E>;
@@ -117,6 +118,8 @@ impl<'a> Tasks<'a> {
 }
 
 trait Schedule<'a> {
+    /// Scoped command visitors resolve the source namespace before scalar inputs.
+    const SOURCE_BEFORE_SCALARS: bool = false;
     type Error;
     fn schedule(&mut self, task: Task<'a>, child: bool) -> Result<(), Self::Error>;
 }
@@ -135,14 +138,22 @@ impl<'a> Schedule<'a> for Tasks<'a> {
 impl<'a> Schedule<'a> for OrdinaryStack<Task<'a>, 4> {
     type Error = std::convert::Infallible;
     fn schedule(&mut self, task: Task<'a>, _: bool) -> Result<(), Self::Error> {
-        match &task.node {
-            Node::Projections(..) => (),
-            Node::Queries(items) if items.values.len() == 0 => (),
-            Node::CTEs(items) if items.values.len() == 0 => (),
-            Node::Expressions(items) if items.values.len() == 0 => (),
-            _ => self.push(task),
+        if task.visitable() {
+            self.push(task);
         }
         Ok(())
+    }
+}
+
+impl Task<'_> {
+    fn visitable(&self) -> bool {
+        match &self.node {
+            Node::Projections(..) => false,
+            Node::Queries(items) => items.values.len() != 0,
+            Node::CTEs(items) => items.values.len() != 0,
+            Node::Expressions(items) => items.values.len() != 0,
+            _ => true,
+        }
     }
 }
 
@@ -507,16 +518,23 @@ fn push_cte<'a, S: Schedule<'a>>(
 ) -> Result<(), S::Error> {
     if let Some((cte, memory)) = items.next() {
         resume(tasks, Node::CTEs(items), cte_command)?;
-        let memory = field(memory, "body");
-        let (body, nested_command) = match &mut cte.body {
-            CTEPlanBody::Query(query) => (Node::Query(query, field(memory, "query")), cte_command),
-            CTEPlanBody::Command(command) => {
-                (Node::Command(command, field(memory, "command")), true)
-            }
-        };
-        push(tasks, body, nested_command)?;
+        tasks.schedule(cte_body(&mut cte.body, memory, cte_command), true)?;
     }
     Ok(())
+}
+
+fn cte_body<'a>(body: &'a mut CTEPlanBody, memory: Memory<'a>, cte_command: bool) -> Task<'a> {
+    let memory = field(memory, "body");
+    match body {
+        CTEPlanBody::Query(query) => Task {
+            node: Node::Query(query, field(memory, "query")),
+            cte_command,
+        },
+        CTEPlanBody::Command(command) => Task {
+            node: Node::Command(command, field(memory, "command")),
+            cte_command: true,
+        },
+    }
 }
 
 fn push_root<'a, S: Schedule<'a>>(

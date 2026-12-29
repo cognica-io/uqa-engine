@@ -19,7 +19,7 @@ pub enum FromClause {
         /// Durable catalog identity, including an explicit schema when present.
         name: String,
         /// Relation name visible to SQL column binding before an alias is applied.
-        qualifier: String,
+        qualifier: crate::ast::TableQualifier,
         alias: Option<String>,
         /// Positional names exposed by the range-table alias.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]

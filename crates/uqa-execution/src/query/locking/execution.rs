@@ -8,7 +8,7 @@
 
 use super::catalog::CatalogImage;
 use super::{
-    collect_source_leaf_plans, collect_source_leaves, copy_recheck_source_row, merge_lock_wait,
+    collect_source_leaf_plans, collect_source_leaves, copy_recheck_source_row,
     recheck_storage_names_match, LockAcquire, LockRows, LockStrength, LockWait, PhysicalOperator,
     PhysicalRow, ResolvedRowLock, RowLockContext, RowSchema, SQLError,
 };
@@ -83,7 +83,7 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
                     candidate.storage_name == origin.storage_name && candidate.tuple == origin.tuple
                 }) {
                     candidate.strength = candidate.strength.max(target.strength);
-                    candidate.wait = merge_lock_wait(candidate.wait, target.wait);
+                    candidate.wait = candidate.wait.max(target.wait);
                     candidate.identity_source |= target.identity_source;
                     if !candidate.qualifiers.contains(&origin.qualifier) {
                         candidate.qualifiers.push(origin.qualifier.clone());
@@ -560,14 +560,14 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
                     candidate
                         .qualifiers
                         .iter()
-                        .any(|qualifier| qualifier.as_ref() == leaf.qualifier)
+                        .any(|qualifier| qualifier.as_ref() == leaf.scan_qualifier)
                 });
                 if is_lock_target
                     || catalog_rows.iter().any(|candidate| {
                         candidate
                             .qualifiers
                             .iter()
-                            .any(|q| q.as_ref() == leaf.qualifier)
+                            .any(|q| q.as_ref() == leaf.scan_qualifier)
                     })
                 {
                     continue;
@@ -575,19 +575,19 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
                 let (schema, source_row) = copy_recheck_source_row(
                     self.context,
                     source_plan,
-                    leaf.qualifier,
+                    leaf.scan_qualifier,
                     &self.schema,
                     row,
                     self.params,
                     &source.ctes,
                 )?;
-                pins.pin_source_row(path, leaf.qualifier.to_owned(), schema, source_row);
+                pins.pin_source_row(path, leaf.scan_qualifier.to_owned(), schema, source_row);
             }
         }
         for origin in row.tuple_origins() {
             let identity_source = source_leaves
                 .iter()
-                .find(|leaf| leaf.qualifier == origin.qualifier.as_ref())
+                .find(|leaf| leaf.scan_qualifier == origin.qualifier.as_ref())
                 .is_some_and(|leaf| leaf.kind.is_identity_source())
                 || origin.qualifier != origin.scan_qualifier;
             let original_id = match &origin.tuple {

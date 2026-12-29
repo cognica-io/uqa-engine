@@ -86,12 +86,7 @@ impl OwnedBinder<'_> {
         expression: OwnedScalarExpr,
         target: &ColumnType,
     ) -> Result<OwnedScalarExpr, SQLError> {
-        if matches!(&*expression, ScalarExpr::Literal(Value::Str(_)))
-            && matches!(
-                base_type(target),
-                ColumnType::Text | ColumnType::Varchar(None)
-            )
-        {
+        if crate::type_resolution::keeps_text_operand(&expression, target) {
             return Ok(expression);
         }
         self.common_cast(expression, target)

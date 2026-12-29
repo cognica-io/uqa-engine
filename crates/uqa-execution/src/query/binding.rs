@@ -26,10 +26,11 @@ pub(crate) fn source_depends_on_current_row<S: Clone>(
     source: &SourcePlan,
     input: &RowSchema,
     ctes: &CTEScope<S>,
+    control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
     let catalog = ctes.catalog_read_view()?;
     let resolution = ctes.relation_name_resolution()?;
-    uqa_sql::binding::correlation::source_depends_on_current_row(
+    uqa_sql::binding::correlation::source_depends_on_current_row_with_control(
         uqa_sql::binding::correlation::CorrelationContext {
             routines,
             catalog: &catalog,
@@ -39,6 +40,7 @@ pub(crate) fn source_depends_on_current_row<S: Clone>(
         source,
         ctes.scalar_subqueries(),
         input,
+        control,
     )
 }
 

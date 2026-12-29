@@ -14,7 +14,10 @@ use uqa_sql::{
     SQLError, SQLParam,
 };
 
+mod inputs;
 mod inspection;
+use inputs::{Inputs, Step};
+use uqa_core::memory::{ProductionControl, ProductionMap};
 
 pub(crate) enum PreparedQuery<'a> {
     Borrowed(&'a QueryPlan),
@@ -182,8 +185,48 @@ fn prepare_query<S: Clone + Send + Sync + 'static>(
 ) -> Result<(), SQLError> {
     let resources = context.ctes.production_resources()?;
     let control = resources.control();
-    let mut scope = parent.copy_with_control(&control)?;
-    let mut lookup = scope.enter_query_plan_scope_with_control(query, &resources.control())?;
+    let state = Namespace {
+        ctes: parent.copy_with_control(&control)?,
+        outer: outer.cloned(),
+    };
+    inputs::walk(
+        query,
+        state,
+        control,
+        |query, state| prepare_level(context, query, params, state, memory, control),
+        |state| state.fork(&control),
+    )?;
+    Ok(())
+}
+
+struct Namespace<S: Clone> {
+    ctes: CTEScope<S>,
+    outer: Option<RowSchema>,
+}
+
+impl<S: Clone> Namespace<S> {
+    fn fork(&self, control: &ProductionControl<'_>) -> Result<Self, SQLError> {
+        Ok(Self {
+            ctes: self.ctes.copy_with_control(control)?,
+            outer: self.outer.clone(),
+        })
+    }
+}
+
+type PreparedInputs<'q, 'c, S> = Step<Inputs<'c, std::slice::IterMut<'q, QueryPlan>>, Namespace<S>>;
+
+fn prepare_level<'q, 'c, S: Clone + Send + Sync + 'static>(
+    context: &SourceContext<'_, S>,
+    query: &'q mut QueryPlan,
+    params: &[SQLParam],
+    mut state: Namespace<S>,
+    memory: &mut uqa_sql::plan::ExecutableMemory,
+    control: ProductionControl<'c>,
+) -> Result<PreparedInputs<'q, 'c, S>, SQLError> {
+    let outer = state.outer.as_ref();
+    let mut lookup = state
+        .ctes
+        .enter_query_plan_scope_with_control(query, &control)?;
     let scheduled =
         crate::query::cte::strategy::schedule_plan_ctes(context.ctes, context.volatility, query)?;
     let mut folded = BindingNameSet::new();
@@ -214,87 +257,93 @@ fn prepare_query<S: Clone + Send + Sync + 'static>(
             prepare_query(context, body, params, &definition_scope, outer, memory)?;
         }
     }
-    match &mut query.root {
+    let (branches, slots, privilege_only, child_outer) = match &mut query.root {
         RelationalPlan::QueryBlock(block) => {
-            let arena_resources = context.ctes.production_resources()?;
-            scope.set_scalar_subqueries(uqa_sql::plan::RetainedQueryArena::capture(
-                &block.subqueries,
-                &arena_resources.control(),
-            )?);
-            let mut source_schema = RowSchema::default();
-            if let Some(from) = &block.from {
-                source_schema = crate::query::binding::bind_source_plan_schema(
-                    context.ctes.routines,
-                    from,
-                    params,
-                    &scope,
-                    outer,
-                    &control,
-                )?;
-                let prune =
-                    context
-                        .planning
-                        .column_prune(block, from, &scope, Some(&source_schema))?;
-                prepare_source(
-                    context,
-                    block.from.as_mut().expect("source checked"),
-                    params,
-                    &scope,
-                    prune.as_ref(),
-                    SourceScope::new(outer),
-                    memory,
-                )?;
-            }
-            let expression_schema = uqa_sql::binding::overlay_outer_schema_with_control(
-                &source_schema,
-                outer,
-                &control,
-            )?;
+            let Some(expression_schema) =
+                prepare_block(context, block, params, &mut scope, outer, memory, &control)?
+            else {
+                return Ok(Step::Complete);
+            };
             let privilege_only = block.privilege_only_subquery_slots(control)?;
-            prepare_subqueries(
-                context,
-                block
-                    .subqueries
-                    .iter_mut()
-                    .enumerate()
-                    .filter_map(|(slot, query)| {
-                        privilege_only.get(&slot).is_none().then_some(query)
-                    }),
-                params,
-                &scope,
-                Some(&expression_schema),
-                memory,
-            )?;
+            (
+                None,
+                &mut block.subqueries,
+                privilege_only,
+                Some(expression_schema),
+            )
         }
         RelationalPlan::SetOp {
             left,
             right,
             subqueries,
             ..
-        } => {
-            prepare_query(context, left, params, &scope, outer, memory)?;
-            prepare_query(context, right, params, &scope, outer, memory)?;
-            prepare_subqueries(context, subqueries, params, &scope, outer, memory)?;
+        } => (
+            Some([left.as_mut(), right.as_mut()]),
+            subqueries,
+            ProductionMap::new(control),
+            state.outer,
+        ),
+        RelationalPlan::Values { subqueries, .. } if subqueries.is_empty() => {
+            return Ok(Step::Complete)
         }
         RelationalPlan::Values { subqueries, .. } => {
-            prepare_subqueries(context, subqueries, params, &scope, outer, memory)?;
+            (None, subqueries, ProductionMap::new(control), state.outer)
         }
-    }
-    Ok(())
+    };
+    Ok(Step::Descend(
+        Inputs::new(branches, slots.iter_mut(), privilege_only),
+        Namespace {
+            ctes: scope.copy_with_control(&control)?,
+            outer: child_outer,
+        },
+    ))
 }
 
-fn prepare_subqueries<'p, S: Clone + Send + Sync + 'static>(
+fn prepare_block<S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'_, S>,
-    queries: impl IntoIterator<Item = &'p mut QueryPlan>,
+    block: &mut uqa_sql::plan::QueryBlockPlan,
     params: &[SQLParam],
-    scope: &CTEScope<S>,
+    scope: &mut CTEScope<S>,
     outer: Option<&RowSchema>,
     memory: &mut uqa_sql::plan::ExecutableMemory,
-) -> Result<(), SQLError> {
-    for query in queries {
-        prepare_query(context, query, params, scope, outer, memory)?;
+    control: &ProductionControl<'_>,
+) -> Result<Option<RowSchema>, SQLError> {
+    let source = if let Some(from) = &block.from {
+        // Only the source binds expressions against this block's arena. Its children own their own slots.
+        let scope = scope.enter_scalar_subqueries_with_control(&block.subqueries, control)?;
+        let source_schema = crate::query::binding::bind_source_plan_schema(
+            context.ctes.routines,
+            from,
+            params,
+            &scope,
+            outer,
+            control,
+        )?;
+        let prune = context
+            .planning
+            .column_prune(block, from, &scope, Some(&source_schema))?;
+        prepare_source(
+            context,
+            block.from.as_mut().expect("source checked"),
+            params,
+            &scope,
+            prune.as_ref(),
+            SourceScope::new(outer),
+            memory,
+        )?;
+
+        Some(source_schema)
+    } else {
+        None
+    };
+    if block.subqueries.is_empty() {
+        return Ok(None);
     }
-    Ok(())
+    let source = match source {
+        Some(schema) => schema,
+        None => RowSchema::empty_with_control(control)?,
+    };
+    uqa_sql::binding::overlay_outer_schema_with_control(&source, outer, control).map(Some)
 }
 
 fn prepare_source<S: Clone + Send + Sync + 'static>(

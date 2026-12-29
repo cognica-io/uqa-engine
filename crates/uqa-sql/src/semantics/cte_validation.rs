@@ -7,9 +7,8 @@
 //! `PostgreSQL` statement ownership rules for data-modifying WITH definitions.
 
 use super::rules::RuleCatalog;
-use crate::plan::{
-    CTEPlan, CTEPlanBody, CommandPlan, QueryPlan, RelationalPlan, SourcePlan, UnifiedPlan,
-};
+use crate::ir::observation::Decision;
+use crate::plan::{CTEPlan, CTEPlanBody, CommandPlan, PlanRef, SourceTree, UnifiedPlan};
 use crate::SQLError;
 
 pub struct CTEValidationContext<'a> {
@@ -18,28 +17,44 @@ pub struct CTEValidationContext<'a> {
 
 pub fn validate_plan(
     context: &CTEValidationContext<'_>,
-    plan: &UnifiedPlan,
+    mut plan: &UnifiedPlan,
 ) -> Result<(), SQLError> {
-    match plan {
-        UnifiedPlan::Query(query) => validate_query(context, query, true),
-        UnifiedPlan::Command(command) => validate_command(context, command, true),
-    }
-}
-
-fn contains_command(ctes: &[CTEPlan]) -> bool {
-    ctes.iter().any(|cte| cte.body.modifies_data())
-}
-
-fn validate_ctes(
-    context: &CTEValidationContext<'_>,
-    ctes: &[CTEPlan],
-    top_level: bool,
-) -> Result<(), SQLError> {
-    if !top_level && contains_command(ctes) {
-        return Err(SQLError::Unsupported(
-            "WITH clause containing a data-modifying statement must be at the top level".into(),
-        ));
-    }
+    // EXPLAIN and PREPARE pass statement ownership to their body. A utility
+    // that owns a query applies its own restriction after checking that query.
+    let (root, restriction) = loop {
+        match plan {
+            UnifiedPlan::Query(query) => break (PlanRef::Query(query), None),
+            UnifiedPlan::Command(command) => match command.as_ref() {
+                CommandPlan::Explain { body, .. } | CommandPlan::Prepare { body, .. } => {
+                    plan = body;
+                }
+                CommandPlan::CreateView { query, .. } => {
+                    break (
+                        PlanRef::Query(query),
+                        Some("views must not contain data-modifying statements in WITH"),
+                    )
+                }
+                CommandPlan::CreateMaterializedView { query, .. } => {
+                    break (
+                        PlanRef::Query(query),
+                        Some("materialized views must not use data-modifying statements in WITH"),
+                    )
+                }
+                CommandPlan::DeclareCursor { query, .. } => {
+                    break (
+                        PlanRef::Query(query),
+                        Some("DECLARE CURSOR must not contain data-modifying statements in WITH"),
+                    )
+                }
+                CommandPlan::CreateTableAs { query, .. } => break (PlanRef::Query(query), None),
+                _ => break (PlanRef::Command(command), None),
+            },
+        }
+    };
+    let root = SourceTree::from(root);
+    let ctes = root.ctes();
+    // Only the statement's own WITH may contain a mutation. Its body must
+    // pass the nested checks before rule lookup, in declaration order.
     for cte in ctes {
         if cte.recursive
             && cte.body.modifies_data()
@@ -53,117 +68,31 @@ fn validate_ctes(
                 ),
             });
         }
-        match &cte.body {
-            CTEPlanBody::Query(query) => validate_query(context, query, false)?,
-            CTEPlanBody::Command(command) => {
-                validate_command(context, command, false)?;
-                validate_command_rules(context, command)?;
-            }
+        SourceTree::from(PlanRef::from(&cte.body)).try_visit(&mut validate_nested)?;
+        if let CTEPlanBody::Command(command) = &cte.body {
+            validate_command_rules(context, command)?;
+        }
+    }
+    root.try_visit_body_inputs(&mut validate_nested)?;
+    if let Some(message) = restriction {
+        if contains_command(ctes) {
+            return Err(SQLError::Unsupported(message.into()));
         }
     }
     Ok(())
 }
 
-fn validate_query(
-    context: &CTEValidationContext<'_>,
-    query: &QueryPlan,
-    top_level: bool,
-) -> Result<(), SQLError> {
-    validate_ctes(context, &query.ctes, top_level)?;
-    match &query.root {
-        RelationalPlan::QueryBlock(block) => {
-            if let Some(source) = &block.from {
-                validate_source(context, source)?;
-            }
-            for query in &block.subqueries {
-                validate_query(context, query, false)?;
-            }
-        }
-        RelationalPlan::SetOp {
-            left,
-            right,
-            subqueries,
-            ..
-        } => {
-            validate_query(context, left, false)?;
-            validate_query(context, right, false)?;
-            for query in subqueries {
-                validate_query(context, query, false)?;
-            }
-        }
-        RelationalPlan::Values { subqueries, .. } => {
-            for query in subqueries {
-                validate_query(context, query, false)?;
-            }
-        }
-    }
-    Ok(())
+fn contains_command(ctes: &[CTEPlan]) -> bool {
+    ctes.iter().any(|cte| cte.body.modifies_data())
 }
 
-fn validate_source(
-    context: &CTEValidationContext<'_>,
-    source: &SourcePlan,
-) -> Result<(), SQLError> {
-    match source {
-        crate::plan::SourcePlan::RetainedRows(_) => Ok(()),
-        SourcePlan::Subquery { body, .. } => validate_query(context, body, false),
-        SourcePlan::Join { left, right, .. } => {
-            validate_source(context, left)?;
-            validate_source(context, right)
-        }
-        SourcePlan::Table { .. }
-        | SourcePlan::Values { .. }
-        | SourcePlan::Function { .. }
-        | SourcePlan::FunctionGroup { .. } => Ok(()),
+fn validate_nested(tree: SourceTree<'_>) -> Result<Decision, SQLError> {
+    if contains_command(tree.ctes()) {
+        return Err(SQLError::Unsupported(
+            "WITH clause containing a data-modifying statement must be at the top level".into(),
+        ));
     }
-}
-
-fn validate_command(
-    context: &CTEValidationContext<'_>,
-    command: &CommandPlan,
-    top_level: bool,
-) -> Result<(), SQLError> {
-    validate_ctes(context, command.ctes(), top_level)?;
-    for query in command.query_inputs() {
-        validate_query(context, query, false)?;
-    }
-    if let Some(source) = command.source_input() {
-        validate_source(context, source)?;
-    }
-    match command {
-        CommandPlan::CreateView { query, .. } => validate_query_owner(
-            context,
-            query,
-            "views must not contain data-modifying statements in WITH",
-        ),
-        CommandPlan::CreateMaterializedView { query, .. } => validate_query_owner(
-            context,
-            query,
-            "materialized views must not use data-modifying statements in WITH",
-        ),
-        CommandPlan::DeclareCursor { query, .. } => validate_query_owner(
-            context,
-            query,
-            "DECLARE CURSOR must not contain data-modifying statements in WITH",
-        ),
-        CommandPlan::CreateTableAs { query, .. } => validate_query(context, query, true),
-        CommandPlan::Explain { body, .. } | CommandPlan::Prepare { body, .. } => {
-            validate_plan(context, body)
-        }
-        _ => Ok(()),
-    }
-}
-
-fn validate_query_owner(
-    context: &CTEValidationContext<'_>,
-    query: &QueryPlan,
-    message: &str,
-) -> Result<(), SQLError> {
-    validate_query(context, query, true)?;
-    if contains_command(&query.ctes) {
-        return Err(SQLError::Unsupported(message.into()));
-    }
-    Ok(())
+    Ok(Decision::Descend)
 }
 
 fn validate_command_rules(

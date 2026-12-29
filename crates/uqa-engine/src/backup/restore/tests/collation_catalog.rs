@@ -13,6 +13,75 @@ use uqa_core::Value;
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_views_distinguish_text_and_range_bounds(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql(r#"
+                CREATE FUNCTION public.lower(word text) RETURNS text LANGUAGE sql IMMUTABLE AS 'SELECT word';
+                CREATE TABLE words(id integer PRIMARY KEY, word text COLLATE "C", span int4range, parts int4multirange);
+                INSERT INTO words VALUES (1, 'ÉA', '[2,5)', '{[1,6)}'), (2, 'aZ', '[3,7)', '{[5,9)}'), (3, 'retire', '[1,4)', '{[4,7)}');
+                CREATE VIEW bounds AS SELECT id, pg_catalog.lower(word) AS folded, pg_catalog.upper(word) AS raised,
+                    public.lower(word) AS original, pg_catalog.lower(span) AS lo, pg_catalog.upper(span) AS hi,
+                    pg_catalog.lower(parts) AS first_bound, pg_catalog.upper(parts) AS last_bound FROM words"#, &[]).unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "DELETE FROM words WHERE id=3;
+                UPDATE words SET word='ÖB', span='[6,8)', parts='{[3,5),[7,10)}' WHERE id=1;
+                INSERT INTO words VALUES (4, 'Jé', '[9,11)', '{[7,8),[9,12)}')",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql("SELECT * FROM bounds ORDER BY id", &[])
+                .unwrap()
+                .rows
+        },
+    );
+    // PostgreSQL 18.4 applies the column's C collation only to the text calls.
+    for (rows, expected) in [
+        (
+            &initial,
+            [
+                (1, "Éa", "ÉA", "ÉA", [2, 5, 1, 6]),
+                (2, "az", "AZ", "aZ", [3, 7, 5, 9]),
+                (3, "retire", "RETIRE", "retire", [1, 4, 4, 7]),
+            ],
+        ),
+        (
+            &changed,
+            [
+                (1, "Öb", "ÖB", "ÖB", [6, 8, 3, 10]),
+                (2, "az", "AZ", "aZ", [3, 7, 5, 9]),
+                (4, "jé", "Jé", "Jé", [9, 11, 7, 12]),
+            ],
+        ),
+    ] {
+        assert_eq!(rows.len(), expected.len());
+        for (row, (id, folded, raised, original, bounds)) in rows.iter().zip(expected) {
+            assert_eq!(row["id"], Value::Int(id));
+            assert_eq!(row["folded"], Value::Str(folded.into()));
+            assert_eq!(row["raised"], Value::Str(raised.into()));
+            assert_eq!(row["original"], Value::Str(original.into()));
+            for (column, bound) in ["lo", "hi", "first_bound", "last_bound"]
+                .into_iter()
+                .zip(bounds)
+            {
+                assert_eq!(row[column], Value::Int(bound));
+            }
+        }
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_routine_input_collations_follow_each_call(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,

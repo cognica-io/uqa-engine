@@ -43,7 +43,7 @@ scalar_fields!(CTESearchPlan { columns, sequence_column } skip { breadth_first }
 scalar_fields!(JoinUsing { columns, alias });
 scalar_fields!(OperatorJoinRelations { left, right });
 scalar_fields!(ReturningAliases { old, new } skip { old_explicit, new_explicit });
-scalar_fields!(LockingClause { relations } skip { strength, wait });
+scalar_fields!(LockingClause { relations } skip { strength, wait, problem });
 scalar_fields!(ViewRuleReturningPlan { returning, relation, target_qualifier, aliases } skip { subqueries });
 scalar_fields!(ViewRuleInsertPlan {
     relation,

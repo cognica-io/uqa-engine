@@ -12,10 +12,11 @@ use crate::query::CTEScope;
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 
 pub(in crate::query::locking) struct LockLeaf<'a> {
-    pub(in crate::query::locking) names: [Option<&'a str>; 3],
-    pub(in crate::query::locking) qualifier: &'a str,
+    /// Physical range slot used to follow a row through the execution plan.
+    pub(in crate::query::locking) scan_qualifier: &'a str,
     pub(in crate::query::locking) storage_name: Produced<String>,
-    pub(in crate::query::locking) display_name: &'a str,
+    /// SQL range identifier. Anonymous sources expose no identifier.
+    pub(in crate::query::locking) exposed_name: &'a str,
     pub(in crate::query::locking) kind: LockLeafKind<'a>,
     pub(in crate::query::locking) nullable: bool,
 }
@@ -88,10 +89,9 @@ impl<'a, S: Clone + Send + Sync + 'static> LeafCollector<'a, '_, S> {
     fn visit(&mut self, source: &'a SourcePlan, nullable: bool) -> Result<(), SQLError> {
         self.control.check()?;
         let mut leaf = LockLeaf {
-            names: [None; 3],
-            qualifier: "",
+            scan_qualifier: "",
             storage_name: self.control.copy_text("")?,
-            display_name: "retained rows",
+            exposed_name: "",
             kind: LockLeafKind::Values,
             nullable,
         };
@@ -106,8 +106,8 @@ impl<'a, S: Clone + Send + Sync + 'static> LeafCollector<'a, '_, S> {
             } => {
                 return self.table(
                     name,
-                    alias.as_deref().unwrap_or(qualifier),
-                    alias.is_some(),
+                    qualifier,
+                    alias.as_deref(),
                     *include_descendants,
                     nullable,
                 );
@@ -120,19 +120,12 @@ impl<'a, S: Clone + Send + Sync + 'static> LeafCollector<'a, '_, S> {
                 return self.visit(right, right_nullable);
             }
             SourcePlan::Values { alias, .. } => {
-                leaf.names[0] = alias.as_deref();
-                leaf.qualifier = alias.as_deref().unwrap_or("");
-                leaf.display_name = alias.as_deref().unwrap_or("values");
+                leaf.scan_qualifier = alias.as_deref().unwrap_or("");
             }
             SourcePlan::Function {
-                name,
-                output_name,
-                alias,
-                ..
+                output_name, alias, ..
             } => {
-                leaf.qualifier = alias.as_deref().unwrap_or(output_name);
-                leaf.names = [Some(leaf.qualifier), Some(output_name), Some(name)];
-                leaf.display_name = leaf.qualifier;
+                leaf.scan_qualifier = alias.as_deref().unwrap_or(output_name);
                 leaf.kind = LockLeafKind::Function;
             }
             SourcePlan::FunctionGroup {
@@ -141,45 +134,29 @@ impl<'a, S: Clone + Send + Sync + 'static> LeafCollector<'a, '_, S> {
                 let first = functions
                     .first()
                     .ok_or_else(|| SQLError::Internal("ROWS FROM group has no functions".into()))?;
-                leaf.qualifier = alias.as_deref().unwrap_or(&first.output_name);
-                leaf.names[0] = Some(leaf.qualifier);
-                leaf.display_name = leaf.qualifier;
+                leaf.scan_qualifier = alias.as_deref().unwrap_or(&first.output_name);
                 leaf.kind = LockLeafKind::Function;
             }
             SourcePlan::Subquery { body, alias, .. } => {
-                leaf.qualifier = alias.as_deref().unwrap_or("");
-                leaf.names[0] = (!leaf.qualifier.is_empty()).then_some(leaf.qualifier);
-                leaf.display_name = if leaf.qualifier.is_empty() {
-                    "subquery"
-                } else {
-                    leaf.qualifier
-                };
+                leaf.scan_qualifier = alias.as_deref().unwrap_or("");
                 leaf.kind = LockLeafKind::Subquery(body);
             }
         }
+        leaf.exposed_name = leaf.scan_qualifier;
         self.push(leaf)
     }
 
     fn table(
         &mut self,
         name: &'a str,
-        visible: &'a str,
-        aliased: bool,
+        qualifier: &'a str,
+        alias: Option<&'a str>,
         descendants: bool,
         nullable: bool,
     ) -> Result<(), SQLError> {
-        let names = [
-            Some(visible),
-            (!aliased && !name.is_empty()).then_some(name),
-            (!aliased)
-                .then(|| {
-                    name.rsplit_once('.')
-                        .map(|(_, local)| local)
-                        .filter(|local| !local.is_empty())
-                })
-                .flatten(),
-        ];
-        let kind = self.classify(name)?;
+        let (kind, local) = self.classify(name, qualifier)?;
+        let scan_qualifier = alias.unwrap_or(qualifier);
+        let exposed_name = alias.unwrap_or(local);
         if matches!(kind, LockLeafKind::Base) {
             let tables = self.catalog.hierarchy_scan_tables_with_control(
                 self.resolution,
@@ -189,10 +166,9 @@ impl<'a, S: Clone + Send + Sync + 'static> LeafCollector<'a, '_, S> {
             )?;
             for storage in tables.iter() {
                 self.push(LockLeaf {
-                    names,
-                    qualifier: visible,
+                    scan_qualifier,
                     storage_name: self.control.copy_text(storage)?,
-                    display_name: visible,
+                    exposed_name,
                     kind: LockLeafKind::Base,
                     nullable,
                 })?;
@@ -200,43 +176,53 @@ impl<'a, S: Clone + Send + Sync + 'static> LeafCollector<'a, '_, S> {
             return Ok(());
         }
         self.push(LockLeaf {
-            names,
-            qualifier: visible,
+            scan_qualifier,
             storage_name: self.control.copy_text(name)?,
-            display_name: visible,
+            exposed_name,
             kind,
             nullable,
         })
     }
 
-    fn classify(&self, name: &str) -> Result<LockLeafKind<'a>, SQLError> {
+    fn classify(
+        &self,
+        name: &str,
+        qualifier: &'a str,
+    ) -> Result<(LockLeafKind<'a>, &'a str), SQLError> {
         if self.ctes.is_visible_cte(name) {
-            return Ok(LockLeafKind::CTE);
+            return Ok((LockLeafKind::CTE, qualifier));
         }
-        if let Some(view) =
+        if let Some((identity, view)) =
             self.catalog
-                .view_resolved_with_control(self.resolution, name, &self.control)?
+                .view_entry_resolved_with_control(self.resolution, name, &self.control)?
         {
-            return Ok(LockLeafKind::View(&view.query));
+            return Ok((LockLeafKind::View(&view.query), &identity.name));
         }
-        if self
-            .catalog
-            .foreign_table_resolved_with_control(self.resolution, name, &self.control)?
-            .is_some()
+        if let Some((identity, _)) = self.catalog.foreign_table_entry_resolved_with_control(
+            self.resolution,
+            name,
+            &self.control,
+        )? {
+            return Ok((LockLeafKind::Foreign, &identity.name));
+        }
+        if let Some((identity, _)) =
+            self.catalog
+                .table_entry_resolved_with_control(self.resolution, name, &self.control)?
         {
-            return Ok(LockLeafKind::Foreign);
+            return Ok((LockLeafKind::Base, &identity.name));
         }
-        if self
-            .catalog
-            .table_resolved_with_control(self.resolution, name, &self.control)?
-            .is_some()
-        {
-            return Ok(LockLeafKind::Base);
-        }
-        let lockable = self
-            .catalog
-            .virtual_relation_resolved_with_control(self.resolution, name, &self.control)?
-            .is_some_and(uqa_sql::catalog::VirtualRelation::accepts_row_lock);
-        Ok(LockLeafKind::Virtual { lockable })
+        let relation = self.catalog.virtual_relation_resolved_with_control(
+            self.resolution,
+            name,
+            &self.control,
+        )?;
+        let lockable = relation.is_some_and(uqa_sql::catalog::VirtualRelation::accepts_row_lock);
+        Ok((
+            LockLeafKind::Virtual { lockable },
+            match relation {
+                Some(system) => system.name(),
+                None => qualifier,
+            },
+        ))
     }
 }
