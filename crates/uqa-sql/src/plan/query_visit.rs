@@ -6,9 +6,13 @@
 
 //! Mutable query traversal without moving the analyzed syntax nodes.
 
-use super::{
-    CTEPlan, CTEPlanBody, CommandPlan, QueryPlan, RelationalPlan, SourcePlan, UnifiedPlan,
-};
+use super::{CommandPlan, QueryPlan, UnifiedPlan};
+
+pub(super) enum PlanMut<'a> {
+    Executable(&'a mut UnifiedPlan),
+    Query(&'a mut QueryPlan),
+    Command(&'a mut CommandPlan),
+}
 
 impl UnifiedPlan {
     pub fn visit_queries_mut(&mut self, visit: &mut dyn FnMut(&mut QueryPlan)) {
@@ -40,60 +44,8 @@ impl UnifiedPlan {
         &mut self,
         visit: &mut dyn FnMut(&mut QueryPlan) -> Result<bool, E>,
     ) -> Result<(), E> {
-        match self {
-            Self::Query(query) => query.visit_queries_while_mut(visit),
-            Self::Command(command) => visit_command(command, visit),
-        }
+        PlanMut::Executable(self).queries(visit)
     }
-}
-
-fn visit_ctes<E>(
-    ctes: &mut [CTEPlan],
-    visit: &mut dyn FnMut(&mut QueryPlan) -> Result<bool, E>,
-) -> Result<(), E> {
-    for cte in ctes {
-        match &mut cte.body {
-            CTEPlanBody::Query(query) => query.visit_queries_while_mut(visit)?,
-            CTEPlanBody::Command(command) => visit_command(command, visit)?,
-        }
-    }
-    Ok(())
-}
-
-fn visit_command<E>(
-    command: &mut CommandPlan,
-    visit: &mut dyn FnMut(&mut QueryPlan) -> Result<bool, E>,
-) -> Result<(), E> {
-    match command {
-        CommandPlan::CreateView { query, .. }
-        | CommandPlan::CreateTableAs { query, .. }
-        | CommandPlan::CreateMaterializedView { query, .. }
-        | CommandPlan::DeclareCursor { query, .. } => {
-            return query.visit_queries_while_mut(visit);
-        }
-        CommandPlan::Explain { body, .. } | CommandPlan::Prepare { body, .. } => {
-            return body.visit_queries_while_mut(visit);
-        }
-        CommandPlan::Execute { params, .. } | CommandPlan::Call { args: params, .. } => {
-            for expression in params {
-                for query in &mut expression.subqueries {
-                    query.visit_queries_while_mut(visit)?;
-                }
-            }
-            return Ok(());
-        }
-        _ => {}
-    }
-    if let Some(ctes) = command.ctes_mut() {
-        visit_ctes(ctes, visit)?;
-    }
-    for query in command.query_inputs_mut() {
-        query.visit_queries_while_mut(visit)?;
-    }
-    if let Some(source) = command.source_input_mut() {
-        visit_source(source, visit)?;
-    }
-    Ok(())
 }
 
 impl QueryPlan {
@@ -117,61 +69,17 @@ impl QueryPlan {
         &mut self,
         visit: &mut dyn FnMut(&mut Self) -> Result<bool, E>,
     ) -> Result<(), E> {
-        if !visit(self)? {
-            return Ok(());
-        }
-        visit_ctes(&mut self.ctes, visit)?;
-        let subqueries = match &mut self.root {
-            RelationalPlan::QueryBlock(block) => {
-                if let Some(source) = &mut block.from {
-                    visit_source(source, visit)?;
-                }
-                &mut block.subqueries
-            }
-            RelationalPlan::SetOp {
-                left,
-                right,
-                subqueries,
-                ..
-            } => {
-                left.visit_queries_while_mut(visit)?;
-                right.visit_queries_while_mut(visit)?;
-                subqueries
-            }
-            RelationalPlan::Values { subqueries, .. } => subqueries,
-        };
-        for query in subqueries {
-            query.visit_queries_while_mut(visit)?;
-        }
-        Ok(())
+        PlanMut::Query(self).queries(visit)
     }
-}
-
-fn visit_source<E>(
-    source: &mut SourcePlan,
-    visit: &mut dyn FnMut(&mut QueryPlan) -> Result<bool, E>,
-) -> Result<(), E> {
-    match source {
-        SourcePlan::Subquery { body, .. } => body.visit_queries_while_mut(visit)?,
-        SourcePlan::Table {
-            executable_query: Some(body),
-            ..
-        } => body.visit_queries_while_mut(visit)?,
-        SourcePlan::Join { left, right, .. } => {
-            visit_source(left, visit)?;
-            visit_source(right, visit)?;
-        }
-        _ => {}
-    }
-    Ok(())
 }
 
 impl CommandPlan {
     pub fn visit_query_roots_mut(&mut self, visit: &mut dyn FnMut(&mut QueryPlan)) {
-        visit_command(self, &mut |query| {
-            visit(query);
-            Ok::<_, std::convert::Infallible>(false)
-        })
-        .unwrap_or_else(|never| match never {});
+        PlanMut::Command(self)
+            .queries(&mut |query| {
+                visit(query);
+                Ok::<_, std::convert::Infallible>(false)
+            })
+            .unwrap_or_else(|never| match never {});
     }
 }

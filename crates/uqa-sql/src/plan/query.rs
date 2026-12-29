@@ -121,7 +121,7 @@ impl QueryPlan {
 
     /// Visit every `FROM` item this query owns, including those of nested queries.
     pub fn visit_sources_mut(&mut self, visit: &mut dyn FnMut(&mut SourcePlan)) {
-        super::rewrite::visit_query_sources(self, visit);
+        super::query_visit::PlanMut::Query(self).sources(visit);
     }
 
     #[must_use]

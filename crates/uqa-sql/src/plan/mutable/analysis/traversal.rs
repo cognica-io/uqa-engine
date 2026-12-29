@@ -12,7 +12,7 @@ use super::{
 };
 use crate::{
     catalog::work::{inline, Work},
-    construction::Stack,
+    construction::{OrdinaryStack, Stack},
     plan::{
         retirement::construction::{Context, Prefix},
         CTEPlan, CTEPlanBody, CommandPlan, ExpressionPlan, ProjectionPlan, RelationalPlan,
@@ -24,9 +24,10 @@ use uqa_core::memory::ProductionControl;
 
 mod commands;
 mod expansion;
+mod scoped;
 
 type Memory<'a> = Option<&'a mut RewriteMemory>;
-type Result<T> = std::result::Result<T, SQLError>;
+type Result<T, E = SQLError> = std::result::Result<T, E>;
 
 fn field<'a>(memory: Memory<'a>, name: &str) -> Memory<'a> {
     memory.map(|memory| memory.field_mut(name).as_mut().expect("metadata field"))
@@ -116,18 +117,60 @@ impl<'a> Tasks<'a> {
     }
 }
 
-fn push<'a>(tasks: &mut Tasks<'a>, node: Node<'a>, cte_command: bool) -> Result<()> {
-    let depth = tasks
-        .depth
-        .checked_add(1)
-        .ok_or(uqa_core::memory::MemoryError::SizeOverflow)?;
-    Ok(tasks.pending.push((Task { node, cte_command }, depth))?)
+trait Schedule<'a> {
+    /// Scoped command visitors resolve the source namespace before scalar inputs.
+    const SOURCE_BEFORE_SCALARS: bool = false;
+    type Error;
+    fn schedule(&mut self, task: Task<'a>, child: bool) -> Result<(), Self::Error>;
 }
 
-fn resume<'a>(tasks: &mut Tasks<'a>, node: Node<'a>, cte_command: bool) -> Result<()> {
-    Ok(tasks
-        .pending
-        .push((Task { node, cte_command }, tasks.depth))?)
+impl<'a> Schedule<'a> for Tasks<'a> {
+    type Error = SQLError;
+    fn schedule(&mut self, task: Task<'a>, child: bool) -> Result<()> {
+        let depth = self
+            .depth
+            .checked_add(usize::from(child))
+            .ok_or(uqa_core::memory::MemoryError::SizeOverflow)?;
+        Ok(self.pending.push((task, depth))?)
+    }
+}
+
+impl<'a> Schedule<'a> for OrdinaryStack<Task<'a>, 4> {
+    type Error = std::convert::Infallible;
+    fn schedule(&mut self, task: Task<'a>, _: bool) -> Result<(), Self::Error> {
+        if task.visitable() {
+            self.push(task);
+        }
+        Ok(())
+    }
+}
+
+impl Task<'_> {
+    fn visitable(&self) -> bool {
+        match &self.node {
+            Node::Projections(..) => false,
+            Node::Queries(items) => items.values.len() != 0,
+            Node::CTEs(items) => items.values.len() != 0,
+            Node::Expressions(items) => items.values.len() != 0,
+            _ => true,
+        }
+    }
+}
+
+fn push<'a, S: Schedule<'a>>(
+    tasks: &mut S,
+    node: Node<'a>,
+    cte_command: bool,
+) -> Result<(), S::Error> {
+    tasks.schedule(Task { node, cte_command }, true)
+}
+
+fn resume<'a, S: Schedule<'a>>(
+    tasks: &mut S,
+    node: Node<'a>,
+    cte_command: bool,
+) -> Result<(), S::Error> {
+    tasks.schedule(Task { node, cte_command }, false)
 }
 
 impl Walker<'_, '_> {
@@ -223,11 +266,11 @@ impl MetadataTarget for Prefix<MutableExecutablePlan> {
     }
 }
 
-fn push_query<'a>(
-    tasks: &mut Tasks<'a>,
+fn push_query<'a, S: Schedule<'a>>(
+    tasks: &mut S,
     (query, memory): (&'a mut QueryPlan, Memory<'a>),
     cte_command: bool,
-) -> Result<()> {
+) -> Result<(), S::Error> {
     let [ctes, root] = fields(memory, ["ctes", "root"]);
     push(
         tasks,
@@ -272,21 +315,12 @@ async fn walk<W: Work + Send, O: MetadataObserver<W>>(
     work: &mut W,
 ) -> Result<()> {
     let mut tasks = start_traversal(root, observe.expands_fields(), control)?;
-    while let Some(Task { node, cte_command }) = tasks.pop() {
+    while let Some(mut task) = tasks.pop() {
         control.check()?;
         work.checkpoint().await?;
         control.check()?;
-        match node {
-            Node::Executable(plan, memory) => {
-                let child = match plan {
-                    UnifiedPlan::Query(query) => Node::Query(query, field(memory, "query")),
-                    UnifiedPlan::Command(command) => {
-                        Node::Command(command, field(memory, "command"))
-                    }
-                };
-                push(&mut tasks, child, cte_command)?;
-            }
-            Node::Query(query, mut memory) => {
+        match &mut task.node {
+            Node::Query(query, memory) => {
                 if observe.mark_relations() {
                     query.relations_bound = true;
                 }
@@ -307,10 +341,8 @@ async fn walk<W: Work + Send, O: MetadataObserver<W>>(
                 if observe.expands_fields() {
                     expansion::query(query, memory.as_deref_mut(), observe, control)?;
                 }
-                push_query(&mut tasks, (query, memory), cte_command)?;
             }
-            Node::Root(root, memory) => push_root(&mut tasks, root, memory, cte_command)?,
-            Node::Source(source, mut memory) => {
+            Node::Source(source, memory) => {
                 if let Some(replacement) = observe.source_replacement(source, control, work).await?
                 {
                     if let Some(mut discarded) = replacement.install(
@@ -334,44 +366,121 @@ async fn walk<W: Work + Send, O: MetadataObserver<W>>(
                         expansion::values(rows, memory.as_deref_mut(), observe, control)?;
                     }
                 }
-                push_source(
-                    &mut tasks,
-                    source,
-                    memory,
-                    cte_command,
-                    observe.visit_table_queries(),
-                )?;
             }
-            Node::Command(command, mut memory) => {
+            Node::Command(command, memory) => {
                 if observe.expands_fields() {
                     expansion::command(command, memory.as_deref_mut(), observe, control)?;
                 }
-                commands::push_command(
-                    &mut tasks,
-                    command,
-                    memory,
-                    cte_command,
-                    observe.mark_relations(),
-                )?;
             }
             Node::Projections(projections, memory) => {
                 if let Some(aliases) = observe.projections(projections, control, work).await? {
-                    install_aliases(projections, memory, aliases, control, work).await?;
+                    install_aliases(projections, memory.as_deref_mut(), aliases, control, work)
+                        .await?;
                 }
             }
-            Node::CTEs(items) => push_cte(&mut tasks, items, cte_command)?,
-            Node::Queries(items) => push_queries(&mut tasks, items, cte_command)?,
-            Node::Expressions(items) => push_expressions(&mut tasks, items, cte_command)?,
+            Node::Executable(..)
+            | Node::Root(..)
+            | Node::CTEs(_)
+            | Node::Queries(_)
+            | Node::Expressions(_) => (),
         }
+        task.descend(
+            &mut tasks,
+            || observe.visit_table_queries(),
+            || observe.mark_relations(),
+        )?;
     }
     control.check().map_err(Into::into)
 }
 
-fn push_expressions<'a>(
-    tasks: &mut Tasks<'a>,
+impl<'a> Task<'a> {
+    fn descend<S: Schedule<'a>>(
+        self,
+        tasks: &mut S,
+        table_queries: impl FnOnce() -> bool,
+        mark_relations: impl FnOnce() -> bool,
+    ) -> Result<(), S::Error> {
+        let Self { node, cte_command } = self;
+        match node {
+            Node::Executable(plan, memory) => {
+                let child = match plan {
+                    UnifiedPlan::Query(query) => Node::Query(query, field(memory, "query")),
+                    UnifiedPlan::Command(command) => {
+                        Node::Command(command, field(memory, "command"))
+                    }
+                };
+                push(tasks, child, cte_command)
+            }
+            Node::Query(query, memory) => push_query(tasks, (query, memory), cte_command),
+            Node::Root(root, memory) => push_root(tasks, root, memory, cte_command),
+            Node::Source(source, memory) => {
+                push_source(tasks, source, memory, cte_command, table_queries())
+            }
+            Node::Command(command, memory) => {
+                commands::push_command(tasks, command, memory, cte_command, mark_relations())
+            }
+            Node::CTEs(items) => push_cte(tasks, items, cte_command),
+            Node::Queries(items) => push_queries(tasks, items, cte_command),
+            Node::Expressions(items) => push_expressions(tasks, items, cte_command),
+            Node::Projections(..) => Ok(()),
+        }
+    }
+}
+
+impl crate::plan::query_visit::PlanMut<'_> {
+    pub(in crate::plan) fn queries<E>(
+        self,
+        visit: &mut dyn FnMut(&mut QueryPlan) -> Result<bool, E>,
+    ) -> Result<(), E> {
+        self.visit(visit, &mut |_| {}, true)
+    }
+
+    pub(in crate::plan) fn sources(self, visit: &mut dyn FnMut(&mut SourcePlan)) {
+        let Ok(()) = self.visit(
+            &mut |_| Ok::<_, std::convert::Infallible>(true),
+            visit,
+            false,
+        );
+    }
+
+    fn visit<E>(
+        self,
+        query: &mut dyn FnMut(&mut QueryPlan) -> Result<bool, E>,
+        source: &mut dyn FnMut(&mut SourcePlan),
+        table_queries: bool,
+    ) -> Result<(), E> {
+        let node = match self {
+            Self::Executable(plan) => Node::Executable(plan, None),
+            Self::Command(command) => Node::Command(command, None),
+            Self::Query(query) => Node::Query(query, None),
+        };
+        let mut pending = OrdinaryStack::<_, 4>::ordinary();
+        pending.push(Task {
+            node,
+            cte_command: false,
+        });
+        while let Some(mut task) = pending.pop() {
+            let descend = match &mut task.node {
+                Node::Query(value, _) => query(value)?,
+                Node::Source(value, _) => {
+                    source(value);
+                    true
+                }
+                _ => true,
+            };
+            if descend {
+                let Ok(()) = task.descend(&mut pending, || table_queries, || false);
+            }
+        }
+        Ok(())
+    }
+}
+
+fn push_expressions<'a, S: Schedule<'a>>(
+    tasks: &mut S,
     mut items: Elements<'a, ExpressionPlan>,
     cte_command: bool,
-) -> Result<()> {
+) -> Result<(), S::Error> {
     if let Some((expression, memory)) = items.next() {
         resume(tasks, Node::Expressions(items), cte_command)?;
         push(
@@ -386,11 +495,11 @@ fn push_expressions<'a>(
     Ok(())
 }
 
-fn push_queries<'a>(
-    tasks: &mut Tasks<'a>,
+fn push_queries<'a, S: Schedule<'a>>(
+    tasks: &mut S,
     mut items: Elements<'a, QueryPlan>,
     cte_command: bool,
-) -> Result<()> {
+) -> Result<(), S::Error> {
     if let Some((query, memory)) = items.next() {
         resume(tasks, Node::Queries(items), cte_command)?;
         push(
@@ -402,31 +511,38 @@ fn push_queries<'a>(
     Ok(())
 }
 
-fn push_cte<'a>(
-    tasks: &mut Tasks<'a>,
+fn push_cte<'a, S: Schedule<'a>>(
+    tasks: &mut S,
     mut items: Elements<'a, CTEPlan>,
     cte_command: bool,
-) -> Result<()> {
+) -> Result<(), S::Error> {
     if let Some((cte, memory)) = items.next() {
         resume(tasks, Node::CTEs(items), cte_command)?;
-        let memory = field(memory, "body");
-        let (body, nested_command) = match &mut cte.body {
-            CTEPlanBody::Query(query) => (Node::Query(query, field(memory, "query")), cte_command),
-            CTEPlanBody::Command(command) => {
-                (Node::Command(command, field(memory, "command")), true)
-            }
-        };
-        push(tasks, body, nested_command)?;
+        tasks.schedule(cte_body(&mut cte.body, memory, cte_command), true)?;
     }
     Ok(())
 }
 
-fn push_root<'a>(
-    tasks: &mut Tasks<'a>,
+fn cte_body<'a>(body: &'a mut CTEPlanBody, memory: Memory<'a>, cte_command: bool) -> Task<'a> {
+    let memory = field(memory, "body");
+    match body {
+        CTEPlanBody::Query(query) => Task {
+            node: Node::Query(query, field(memory, "query")),
+            cte_command,
+        },
+        CTEPlanBody::Command(command) => Task {
+            node: Node::Command(command, field(memory, "command")),
+            cte_command: true,
+        },
+    }
+}
+
+fn push_root<'a, S: Schedule<'a>>(
+    tasks: &mut S,
     root: &'a mut RelationalPlan,
     memory: Memory<'a>,
     cte_command: bool,
-) -> Result<()> {
+) -> Result<(), S::Error> {
     match root {
         RelationalPlan::QueryBlock(block) => {
             let memory = field(memory, "block");
@@ -485,13 +601,13 @@ fn push_root<'a>(
     Ok(())
 }
 
-fn push_source<'a>(
-    tasks: &mut Tasks<'a>,
+fn push_source<'a, S: Schedule<'a>>(
+    tasks: &mut S,
     source: &'a mut SourcePlan,
     memory: Memory<'a>,
     cte_command: bool,
     visit_table_queries: bool,
-) -> Result<()> {
+) -> Result<(), S::Error> {
     match source {
         SourcePlan::Join { left, right, .. } => {
             let [left_memory, right_memory] = fields(memory, ["left", "right"]);

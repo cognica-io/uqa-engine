@@ -147,6 +147,58 @@ fn row_lock_discovery_admits_siblings_and_checks_both_cancellation_tokens() {
 }
 
 #[test]
+fn mutable_visitors_follow_source_replacement_and_respect_executable_table_ownership() {
+    let mut plan = one("SELECT * FROM before_rewrite JOIN sibling ON true");
+    let UnifiedPlan::Query(mut rewritten) =
+        one("SELECT * FROM (SELECT * FROM base_table) AS rewritten")
+    else {
+        unreachable!()
+    };
+    let RelationalPlan::QueryBlock(block) = &mut rewritten.root else {
+        unreachable!()
+    };
+    let mut replacement = block.from.take();
+    let UnifiedPlan::Query(executable) = one("SELECT 1 FROM prepared_input") else {
+        unreachable!()
+    };
+    let mut executable = Some(executable);
+    let mut names = Vec::new();
+    plan.visit_sources_mut(&mut |source| {
+        if let SourcePlan::Table {
+            name,
+            executable_query,
+            ..
+        } = source
+        {
+            names.push(name.clone());
+            match name.as_str() {
+                "before_rewrite" => *source = replacement.take().unwrap(),
+                "base_table" => *executable_query = executable.take(),
+                _ => (),
+            }
+        }
+    });
+    assert_eq!(names, ["before_rewrite", "base_table", "sibling"]);
+    assert!(replacement.is_none() && executable.is_none());
+
+    let mut roots = 0;
+    plan.visit_query_roots_mut(&mut |_| roots += 1);
+    assert_eq!(roots, 1);
+    let mut visited = 0;
+    let error = plan.try_visit_queries_mut(&mut |query| {
+        visited += 1;
+        if let RelationalPlan::QueryBlock(block) = &query.root {
+            if matches!(&block.from, Some(SourcePlan::Table { name, .. }) if name == "prepared_input") {
+                return Err("reached the prepared query");
+            }
+        }
+        Ok(())
+    });
+    assert_eq!(error, Err("reached the prepared query"));
+    assert_eq!(visited, 3);
+}
+
+#[test]
 fn command_names_group_analyze_inputs_and_keep_distinct_wire_variants() {
     for (sql, label) in [
         ("ANALYZE", "Analyze"),
