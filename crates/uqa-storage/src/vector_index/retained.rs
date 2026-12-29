@@ -29,6 +29,7 @@ pub(crate) type VectorEntries = Vec<(DocId, u32, Vec<f32>)>;
 /// An immutable exact index whose vector buffers and read workspace share the original retention allowance.
 #[derive(Clone)]
 pub struct RetainedVectorIndex {
+    background: super::SharedUnitSum,
     entries: Arc<Budgeted<VectorEntries>>,
     dimensions: u32,
     index_kind: &'static str,
@@ -44,11 +45,15 @@ impl RetainedVectorIndex {
         control: &StorageReadControl,
     ) -> StorageBackendResult<Self> {
         control.check()?;
+        let mut background = super::SharedUnitSum::default();
         let mut digest = Sha256::new();
         digest.update(b"uqa-retained-vector-values-v1\0");
         digest.update(dimensions.to_le_bytes());
         for (document, ordinal, vector) in entries.iter() {
             control.check()?;
+            background
+                .edit(dimensions, control.memory())?
+                .insert(vector);
             digest.update(document.to_le_bytes());
             digest.update(ordinal.to_le_bytes());
             digest.update((vector.len() as u64).to_le_bytes());
@@ -60,6 +65,7 @@ impl RetainedVectorIndex {
             }
         }
         Ok(Self {
+            background,
             entries: entries.into_shared()?,
             dimensions,
             index_kind,
@@ -130,6 +136,15 @@ impl VectorIndex for RetainedVectorIndex {
     fn dimensions(&self) -> u32 {
         self.dimensions
     }
+    fn background_moments(
+        &self,
+        query: &[f32],
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<Option<crate::vector_index::VectorBackgroundMoments>> {
+        self.control.check()?;
+        self.background.moments(self.dimensions, query, control)
+    }
+
     fn index_kind(&self) -> &'static str {
         self.index_kind
     }

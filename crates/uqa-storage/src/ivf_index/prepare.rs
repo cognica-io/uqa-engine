@@ -100,6 +100,10 @@ impl IVFData {
         }
         let centroids = &self.centroids;
         let clusters = centroids.len().max(self.nlist.min(vectors.len()));
+        add_bytes(
+            &mut bytes,
+            super::Background::bytes(self.dimensions, clusters)?,
+        )?;
         let mut centroid_bytes = checked_product(centroids.capacity(), size_of::<Vec<f32>>())?;
         for centroid in centroids {
             control.check()?;
@@ -280,6 +284,10 @@ pub(super) fn workspace_bytes(
         add_bytes(&mut per_vector, size)?;
     }
     let mut bytes = checked_product(count, per_vector)?;
+    add_bytes(
+        &mut bytes,
+        checked_product(2, super::Background::bytes(dimensions, clusters)?)?,
+    )?;
     // Existing centroids, new centroids and k-means sums, including geometric clone capacity; counts and inverted-list headers/minimum capacities coexist.
     let mut per_cluster = checked_product(coordinates, 3)?;
     add_bytes(

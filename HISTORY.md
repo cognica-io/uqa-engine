@@ -11,6 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Tables can suspend automatic analysis or set a change threshold and scale factor. Use `default_statistics_target` for a session or `ALTER TABLE ... ALTER COLUMN ... SET STATISTICS` for a column. Column and table settings survive full and incremental backup.
 - SQL supports `tsquery`, `regconfig` and `regdictionary` values. Text search predicates accept direct operands, arrays and quantified subqueries. The C API exposes each type for parameters and results.
 - `ARRAY(SELECT ...)` constructs an array from a single query column in result order. It accepts correlated queries, empty results and rectangular arrays.
+- Rust clients can read published epochs, term document frequencies and field metadata. Vector reads now support raw tensor ordinals, exact cosine ranking within a document set and field-wide cosine moments on brute-force, IVF, HNSW and DiskANN indexes. Full and incremental restores retain these statistics.
 
 ### Changed
 

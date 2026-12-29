@@ -10,6 +10,7 @@ mod canonical;
 pub(crate) mod guards;
 pub(in crate::key_value) mod origin;
 mod read;
+pub(crate) mod summary;
 pub use origin::{
     DiskANNCanonicalVectorVisitor, KeyValueDiskANNCanonical, KeyValueDiskANNHandle,
     KeyValueDiskANNPopulationRecords, RetainedDiskANNCanonical,
@@ -79,17 +80,19 @@ impl KeyValueVectorIndex {
 
     pub(super) fn stage_replace(
         &self,
+        read: &dyn super::KeyValueRead,
         batch: &mut dyn KeyValueBatch,
         doc_id: DocId,
         vectors: &[Vec<f32>],
     ) -> StorageBackendResult<()> {
-        self.stage_replace_values(batch, doc_id, vectors)?;
+        self.stage_replace_values(read, batch, doc_id, vectors)?;
         batch.invalidate_diskann_origin(&origin::key(&self.table, &self.field, doc_id)?)
     }
 
     /// Keep the origin mutation with its owner so a typed canonical replacement retains its MVCC effect.
     pub(super) fn stage_replace_values(
         &self,
+        read: &dyn super::KeyValueRead,
         batch: &mut dyn KeyValueBatch,
         doc_id: DocId,
         vectors: &[Vec<f32>],
@@ -99,6 +102,7 @@ impl KeyValueVectorIndex {
         }
         validate_vector_ordinal_count(usize_to_u64(vectors.len(), "vector count")?)?;
         self.coordinate_field(batch, false)?;
+        self.stage_sum(read, batch, doc_id, vectors)?;
         batch.delete_prefix(&vector_doc_prefix(&self.table, &self.field, doc_id)?)?;
         for (ordinal, vector) in vectors.iter().enumerate() {
             let ordinal = u32::try_from(ordinal)
@@ -113,6 +117,7 @@ impl KeyValueVectorIndex {
 
     pub(super) fn stage_clear(&self, batch: &mut dyn KeyValueBatch) -> StorageBackendResult<()> {
         self.coordinate_field(batch, true)?;
+        batch.delete(&summary::key(&self.table, &self.field)?)?;
         batch.delete_prefix(&origin::prefix(&self.table, &self.field)?)?;
         batch.delete_prefix_allow_absent(&origin::journal::prefix(&self.table, &self.field)?)?;
         for prefix in origin::populations::field_prefixes(&self.table, &self.field)? {
@@ -132,6 +137,19 @@ impl KeyValueVectorIndex {
 }
 
 impl VectorIndex for KeyValueVectorIndex {
+    fn background_moments(
+        &self,
+        query: &[f32],
+        control: &crate::read_control::StorageReadControl,
+    ) -> StorageBackendResult<Option<crate::vector_index::VectorBackgroundMoments>> {
+        control.check()?;
+        let key = summary::key(&self.table, &self.field)?;
+        read_view(self.store.as_ref(), |read| {
+            summary::read_sum(read, &key, control)
+        })?
+        .moments(self.dimensions, query, control)
+    }
+
     fn contains_document(&self, doc_id: DocId) -> StorageBackendResult<bool> {
         read_view(self.store.as_ref(), |read| {
             read.control().check()?;
@@ -170,15 +188,15 @@ impl VectorIndex for KeyValueVectorIndex {
     }
 
     fn add_many(&mut self, doc_id: DocId, vectors: Vec<Vec<f32>>) -> StorageBackendResult<()> {
-        let mut batch = self.store.batch();
-        self.stage_replace(batch.as_mut(), doc_id, &vectors)?;
-        batch.commit()
+        super::index_view::evaluate_mutation(self.store.as_ref(), |read, batch| {
+            self.stage_replace(read, batch, doc_id, &vectors)
+        })
     }
 
     fn delete(&mut self, doc_id: DocId) -> StorageBackendResult<()> {
-        let mut batch = self.store.batch();
-        self.stage_replace(batch.as_mut(), doc_id, &[])?;
-        batch.commit()
+        super::index_view::evaluate_mutation(self.store.as_ref(), |read, batch| {
+            self.stage_replace(read, batch, doc_id, &[])
+        })
     }
 
     fn clear(&mut self) -> StorageBackendResult<()> {

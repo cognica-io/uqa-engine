@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::mvcc::native::NativeRecord;
-use uqa_storage::ivf_index::{IVFMetadataSnapshot, IVFState};
+use uqa_storage::ivf_index::{IVFCellMoments, IVFMetadataSnapshot, IVFState};
 
 fn owner() -> NativeRecordOwner {
     NativeRecordOwner::Object {
@@ -77,7 +77,12 @@ fn native_ivf_codec_roundtrips_existing_rows_and_checks_numeric_bounds() {
         .is_err());
     let key = rows.key(header.key(), Key::Centroid(0), &control).unwrap();
     let encoded = rows
-        .encode(&key, header.row(), Value::Centroid(&[1.0, 0.0]), &control)
+        .encode(
+            &key,
+            header.row(),
+            Value::Centroid(&[1.0, 0.0], IVFCellMoments::default()),
+            &control,
+        )
         .unwrap();
     let (id, vector) = rows.centroid(&key, &encoded, &control).unwrap();
     assert_eq!(id, 0);

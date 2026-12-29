@@ -126,7 +126,13 @@ impl IVFRecordLayout for NativeIVFRecords {
         if identity.family() != Family::IVFCentroids {
             return Err(invalid());
         }
-        Ok((size(integer(row[2])?)?, vector(row[3], control)?))
+        let (_, bytes) = uqa_storage::ivf_index::IVFCellMoments::decode(
+            row[3].as_blob().map_err(|_| invalid())?,
+        )?;
+        Ok((
+            size(integer(row[2])?)?,
+            vector(ValueRef::Blob(bytes), control)?,
+        ))
     }
     fn assignment(
         &self,
@@ -165,11 +171,12 @@ impl IVFRecordLayout for NativeIVFRecords {
                 row[9] = ValueRef::Integer(signed(snapshot.vector_count as u64)?);
                 encode_row(&row, control)
             }
-            Value::Centroid(vector) => {
+            Value::Centroid(vector, cell) => {
                 if address.identity.family() != Family::IVFCentroids || address.numbers[0] < 0 {
                     return Err(invalid());
                 }
                 let mut bytes = BudgetedVec::new(control.memory());
+                cell.write_header(&mut bytes)?;
                 for value in vector {
                     control.cancellation().check()?;
                     bytes.extend_from_slice(&value.to_le_bytes())?;

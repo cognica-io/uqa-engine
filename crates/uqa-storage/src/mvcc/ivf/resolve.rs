@@ -71,7 +71,12 @@ pub(in crate::mvcc) fn merge(
     replace(changes, current, key, &header_value, kind, control)?;
     for (centroid, vector) in snapshot.centroids.iter().enumerate() {
         let address = layout.key(key, Key::Centroid(centroid), control)?;
-        let value = layout.encode(&address, template, Value::Centroid(vector), control)?;
+        let value = layout.encode(
+            &address,
+            template,
+            Value::Centroid(vector, prepared.cells()[centroid]),
+            control,
+        )?;
         replace(changes, current, &address, &value, kind, control)?;
     }
     for entry in prepared.assignments() {

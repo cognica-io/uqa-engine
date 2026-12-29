@@ -91,6 +91,18 @@ impl SQLiteDiskANNCanonical {
                 let owner = snapshot.ensure_table_owner(&self.index.table, batch)?;
                 let field = ValueRef::Text(self.index.field.as_bytes());
                 snapshot.coordinate_vector_field(batch, owner, field, false)?;
+                super::native::NativeVectorRead::new(snapshot, &self.index)?.stage_sum(
+                    batch,
+                    owner,
+                    document,
+                    |sum| {
+                        for vector in vectors {
+                            control.check()?;
+                            sum.insert(vector);
+                        }
+                        Ok(())
+                    },
+                )?;
                 let version = DiskANNVectorVersion::new(origin.transaction(), origin.revision())?;
                 let record = DiskANNCanonicalOrigin::new(version, self.index.dimensions, count)?;
                 snapshot.delete_prefix(

@@ -92,6 +92,15 @@ impl Canonical {
 }
 
 impl VectorRead for Canonical {
+    fn unit_vector_sum(
+        &self,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<uqa_storage::vector_index::SharedUnitSum> {
+        self.check_control(control)?;
+        Ok(self
+            .snapshot
+            .vector_sum(self.owner, &self.field, self.dimensions, control)?)
+    }
     fn corpus_fingerprint(
         &self,
         control: &StorageReadControl,

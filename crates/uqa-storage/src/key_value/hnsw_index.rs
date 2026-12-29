@@ -114,7 +114,7 @@ impl KeyValueHNSWIndex {
     fn mutate_graph(
         &self,
         mutation: HNSWMutation<'_>,
-        canonical: impl FnOnce(&mut dyn KeyValueBatch) -> StorageBackendResult<()>,
+        canonical: impl FnOnce(&dyn KeyValueRead, &mut dyn KeyValueBatch) -> StorageBackendResult<()>,
     ) -> StorageBackendResult<()> {
         let metadata = hnsw_metadata_key(&self.table, &self.field)?;
         let nodes = hnsw_node_prefix(&self.table, &self.field)?;
@@ -132,7 +132,7 @@ impl KeyValueHNSWIndex {
                     batch.hnsw_mutation(&hnsw_metadata_key(&self.table, &self.field)?, mutation)?;
                 }
                 let delta = cached.value.prepare_delta(mutation, read.control())?;
-                canonical(batch)?;
+                canonical(read, batch)?;
                 let revision = next_revision(cached.revision)?;
                 self.stage_delta(batch, &delta, revision, preview)?;
                 let (delta, memory) = delta.into_parts();
@@ -224,6 +224,14 @@ impl VectorIndex for KeyValueHNSWIndex {
     fn dimensions(&self) -> u32 {
         self.dimensions
     }
+    fn background_moments(
+        &self,
+        query: &[f32],
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<Option<crate::vector_index::VectorBackgroundMoments>> {
+        self.raw.background_moments(query, control)
+    }
+
     fn index_kind(&self) -> &'static str {
         "hnsw"
     }
@@ -239,16 +247,16 @@ impl VectorIndex for KeyValueHNSWIndex {
                 document: doc_id,
                 vectors: &vectors,
             },
-            |batch| self.raw.stage_replace(batch, doc_id, &vectors),
+            |read, batch| self.raw.stage_replace(read, batch, doc_id, &vectors),
         )
     }
     fn delete(&mut self, doc_id: DocId) -> StorageBackendResult<()> {
-        self.mutate_graph(HNSWMutation::Delete(doc_id), |batch| {
-            self.raw.stage_replace(batch, doc_id, &[])
+        self.mutate_graph(HNSWMutation::Delete(doc_id), |read, batch| {
+            self.raw.stage_replace(read, batch, doc_id, &[])
         })
     }
     fn clear(&mut self) -> StorageBackendResult<()> {
-        self.mutate_graph(HNSWMutation::Clear, |batch| self.raw.stage_clear(batch))
+        self.mutate_graph(HNSWMutation::Clear, |_, batch| self.raw.stage_clear(batch))
     }
     fn search_knn(&self, query: &[f32], k: usize) -> StorageBackendResult<PostingList> {
         self.read_graph()?.value.search_knn(query, k)

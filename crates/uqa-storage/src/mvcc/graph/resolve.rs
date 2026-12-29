@@ -110,6 +110,7 @@ fn stage_initial_writes(
             RecordWriteKind::Marker
                 | RecordWriteKind::StatisticsMaintenance
                 | RecordWriteKind::ModelCounter
+                | RecordWriteKind::VectorSum
                 | RecordWriteKind::IdempotentDelete
         ) || (mode == ResolutionMode::Command
             && matches!(

@@ -54,7 +54,7 @@ pub(super) struct PrivateIndex {
     pub(super) root: Option<Arc<PrivateRecordIndexSnapshot>>,
     // A fixed snapshot needs only the delta keys, even if the transaction
     // staged millions of ordinary records or spilled them to disk.
-    counters: Option<uqa_core::memory::BudgetedSharedMap<super::key::RecordKey, ()>>,
+    delta_keys: Option<uqa_core::memory::BudgetedSharedMap<super::key::RecordKey, ()>>,
 }
 
 impl PrivateIndex {
@@ -76,14 +76,18 @@ impl PrivateIndex {
         control: &StorageReadControl,
     ) -> VersionResult<Self> {
         let mut next = self.updated_search(write, previously_live, control)?;
-        if write.kind() == super::commit::RecordWriteKind::ModelCounter {
+        if matches!(
+            write.kind(),
+            super::commit::RecordWriteKind::ModelCounter
+                | super::commit::RecordWriteKind::VectorSum
+        ) {
             let keys = next
-                .counters
+                .delta_keys
                 .get_or_insert_with(|| uqa_core::memory::BudgetedSharedMap::new(control.memory()));
             if keys.get(write.key()).is_none() {
                 keys.try_insert(write.shared_key(), ())?;
             }
-        } else if let Some(keys) = &mut next.counters {
+        } else if let Some(keys) = &mut next.delta_keys {
             if keys.get(write.key()).is_some() {
                 *keys = keys.with_remove(write.key())?;
             }
@@ -96,20 +100,30 @@ impl PrivateIndex {
         changes: &PrivateRecordChanges,
         base: &dyn CommittedRecordSnapshot,
         selected: &dyn CommittedRecordSnapshot,
-        layout: &dyn super::RecordDeltaLayout<i64>,
+        persistence: &dyn super::VersionedPersistence,
         control: &StorageReadControl,
     ) -> VersionResult<PrivateRecordSnapshot> {
-        let Some(keys) = self.counters.as_ref().filter(|keys| !keys.is_empty()) else {
+        let Some(keys) = self.delta_keys.as_ref().filter(|keys| !keys.is_empty()) else {
             return changes.snapshot();
         };
-        let counter = super::maintenance::Delta::counter(layout);
+        let counter = super::maintenance::Delta::counter(persistence.model_counter_layout());
+        let vector_sum = super::maintenance::Delta::vector_sum(persistence.vector_sum_layout());
         let projected = changes.fork();
         for (key, ()) in keys {
             control.check()?;
             let write = changes
                 .get(key.bytes(), control)?
-                .ok_or(VersionError::InvalidEncoding("missing private counter"))?;
-            if let Some(update) = counter.project(write, base, selected, control)? {
+                .ok_or(VersionError::InvalidEncoding("missing private delta"))?;
+            let update = match write.kind() {
+                super::commit::RecordWriteKind::VectorSum => {
+                    vector_sum.project(write, base, selected, control)?
+                }
+                super::commit::RecordWriteKind::ModelCounter => {
+                    counter.project(write, base, selected, control)?
+                }
+                _ => return Err(VersionError::InvalidEncoding("unexpected private delta")),
+            };
+            if let Some(update) = update {
                 projected.apply_owned(&[update], control)?;
             }
         }
@@ -152,7 +166,7 @@ impl PrivateIndex {
             Ok(Some(root)) => Ok(Self {
                 layout: self.layout,
                 root: Some(root),
-                counters: self.counters.clone(),
+                delta_keys: self.delta_keys.clone(),
             }),
             // A secondary index that cannot fit must never certify a partial population. Keep the authoritative writes and their existing fallback.
             Ok(None)
@@ -162,7 +176,7 @@ impl PrivateIndex {
                     ..
                 })),
             ) => Ok(Self {
-                counters: self.counters.clone(),
+                delta_keys: self.delta_keys.clone(),
                 ..Self::default()
             }),
             Err(error) => Err(error),
@@ -176,8 +190,8 @@ impl PrivateIndex {
         control: &StorageReadControl,
     ) -> VersionResult<Self> {
         let mut next = Self::new(self.layout);
-        // Command refresh rebases counters and cannot add new model keys.
-        next.counters.clone_from(&self.counters);
+        // Command refresh rebases existing deltas and cannot introduce new keys.
+        next.delta_keys.clone_from(&self.delta_keys);
         if next.layout.is_some() {
             let snapshot = writes.snapshot()?;
             let mut cursor = snapshot.cursor(&[], None, control)?;

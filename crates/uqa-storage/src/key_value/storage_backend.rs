@@ -253,6 +253,12 @@ impl PersistentStorageBackend for KeyValueStorageBackend {
         KeyValueInvertedIndex::migrate_legacy_storage(self.store.as_ref())
     }
 
+    fn migrate_vector_storage(&self, catalog: &dyn CatalogFacade) -> StorageBackendResult<()> {
+        crate::vector_index::migrate_field_summaries(catalog, |table, field, dimensions| {
+            KeyValueVectorIndex::new(self.store(), table, field, dimensions).migrate_summary()
+        })
+    }
+
     fn vector_index(
         &self,
         table: &str,

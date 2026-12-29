@@ -135,7 +135,7 @@ impl KeyValueIVFIndex {
     fn mutate(
         &self,
         mutation: IVFMutation<'_>,
-        canonical: impl FnOnce(&mut dyn KeyValueBatch) -> StorageBackendResult<()>,
+        canonical: impl FnOnce(&dyn KeyValueRead, &mut dyn KeyValueBatch) -> StorageBackendResult<()>,
     ) -> StorageBackendResult<()> {
         let metadata = ivf_metadata_key(&self.table, &self.field)?;
         let centroids = ivf_centroid_prefix(&self.table, &self.field)?;
@@ -160,7 +160,7 @@ impl KeyValueIVFIndex {
                     || cached.definition_candidate
                     || cached.revision.is_none()
                     || cached.value.header().centroids != after.header().centroids;
-                canonical(batch)?;
+                canonical(read, batch)?;
                 let preview = !cached.definition_candidate
                     && cached.revision.is_some()
                     && changed_doc.is_some();
@@ -168,7 +168,14 @@ impl KeyValueIVFIndex {
                     batch.ivf_mutation(&ivf_metadata_key(&self.table, &self.field)?, mutation)?;
                 }
                 let revision = next_revision(cached.revision)?;
-                self.stage_snapshot(batch, &after, revision, full_rewrite, changed_doc, preview)?;
+                self.stage_snapshot(
+                    batch,
+                    &after,
+                    revision,
+                    (!full_rewrite).then(|| cached.value.cells()),
+                    changed_doc,
+                    preview,
+                )?;
                 drop(cached);
                 Ok((IVFReadIndex::new(after)?, revision))
             },
@@ -210,7 +217,7 @@ impl KeyValueIVFIndex {
                 batch,
                 &candidate,
                 next_revision(revision)?,
-                true,
+                None,
                 None,
                 false,
             )
@@ -222,7 +229,7 @@ impl KeyValueIVFIndex {
         batch: &mut dyn KeyValueBatch,
         snapshot: &IVFPreparedMetadata,
         revision: u64,
-        full_rewrite: bool,
+        previous_cells: Option<&[crate::ivf_index::IVFCellMoments]>,
         changed_doc: Option<DocId>,
         preview: bool,
     ) -> StorageBackendResult<()> {
@@ -234,7 +241,7 @@ impl KeyValueIVFIndex {
             self.params,
             snapshot,
             revision,
-            full_rewrite,
+            previous_cells,
             changed_doc,
             preview,
         )
@@ -249,6 +256,29 @@ impl VectorIndex for KeyValueIVFIndex {
     fn dimensions(&self) -> u32 {
         self.dimensions
     }
+    fn background_moments(
+        &self,
+        query: &[f32],
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<Option<crate::vector_index::VectorBackgroundMoments>> {
+        control.check()?;
+        read_view(self.store.as_ref(), |read| {
+            let key = super::vector_index::summary::key(&self.table, &self.field)?;
+            let sum = super::vector_index::summary::read_sum(read, &key, control)?;
+            let Some(moments) = sum.moments(self.dimensions, query, control)? else {
+                return Ok(None);
+            };
+            if moments.second_moment != crate::vector_index::VectorSecondMoment::Unavailable {
+                return Ok(Some(moments));
+            }
+            let mut estimate = crate::ivf_index::IVFDirectionalEstimate::new(query);
+            ivf_persistence::visit_centroids(read, &self.table, &self.field, |id, bytes| {
+                estimate.observe_record(id, bytes, control)
+            })?;
+            Ok(Some(estimate.finish(moments)?))
+        })
+    }
+
     fn index_kind(&self) -> &'static str {
         "ivf"
     }
@@ -264,16 +294,16 @@ impl VectorIndex for KeyValueIVFIndex {
                 document: doc_id,
                 vectors: &vectors,
             },
-            |batch| self.raw.stage_replace(batch, doc_id, &vectors),
+            |read, batch| self.raw.stage_replace(read, batch, doc_id, &vectors),
         )
     }
     fn delete(&mut self, doc_id: DocId) -> StorageBackendResult<()> {
-        self.mutate(IVFMutation::Delete(doc_id), |batch| {
-            self.raw.stage_replace(batch, doc_id, &[])
+        self.mutate(IVFMutation::Delete(doc_id), |read, batch| {
+            self.raw.stage_replace(read, batch, doc_id, &[])
         })
     }
     fn clear(&mut self) -> StorageBackendResult<()> {
-        self.mutate(IVFMutation::Clear, |batch| self.raw.stage_clear(batch))
+        self.mutate(IVFMutation::Clear, |_, batch| self.raw.stage_clear(batch))
     }
     fn search_knn(&self, query: &[f32], k: usize) -> StorageBackendResult<PostingList> {
         self.snapshot()?.search_knn(query, k)

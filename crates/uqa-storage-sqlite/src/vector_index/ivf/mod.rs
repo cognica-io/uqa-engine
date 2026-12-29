@@ -10,6 +10,7 @@
 use super::SQLiteVectorIndex;
 use uqa_storage::vector_index::IVFIndexParams;
 
+mod background;
 mod lifecycle;
 mod loading;
 mod metadata;

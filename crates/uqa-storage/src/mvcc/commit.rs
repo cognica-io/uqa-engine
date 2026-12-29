@@ -71,6 +71,7 @@ pub(crate) enum RecordWriteKind {
     DiskANNOrigin,
     DiskANNPopulationPreview,
     ModelCounter,
+    VectorSum,
 }
 
 impl RecordWriteKind {
@@ -90,6 +91,7 @@ impl RecordWriteKind {
             Self::DiskANNOrigin => 10,
             Self::DiskANNPopulationPreview => 11,
             Self::ModelCounter => 12,
+            Self::VectorSum => 13,
         }
     }
 
@@ -109,6 +111,7 @@ impl RecordWriteKind {
             10 => Self::DiskANNOrigin,
             11 => Self::DiskANNPopulationPreview,
             12 => Self::ModelCounter,
+            13 => Self::VectorSum,
             _ => return Err(VersionError::InvalidEncoding("unknown record write kind")),
         })
     }

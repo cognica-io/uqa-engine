@@ -81,7 +81,29 @@ fn canonical_vectors_and_filtered_search_follow_restored_replacements(
         assert!(db
             .knn_search_filtered_by_ids("items", "v", [f32::NAN, 0.0], 2, allowed)
             .is_err());
-        (values, matches)
+        let moments = db
+            .vector_background_moments("items", "v", &query)
+            .unwrap()
+            .unwrap();
+        assert!(db
+            .vector_background_moments("items", "v", &[f32::NAN, 0.0])
+            .is_err());
+        assert!(db.vector_background_moments("items", "v", &[1.0]).is_err());
+        let perpendicular = db
+            .vector_background_moments("items", "v", &[0.0, 1.0])
+            .unwrap()
+            .unwrap();
+        assert_eq!(perpendicular.vector_count, moments.vector_count);
+        let zero = db
+            .vector_background_moments("items", "v", &[0.0, 0.0])
+            .unwrap()
+            .unwrap();
+        assert_eq!(zero.mean_cosine, 0.0);
+        assert_eq!(
+            zero.second_moment,
+            uqa_storage::VectorSecondMoment::Exact(0.0)
+        );
+        (values, matches, moments, perpendicular)
     };
     let (before, after) = compare_full_and_incremental_restores(
         provider,
@@ -107,6 +129,12 @@ fn canonical_vectors_and_filtered_search_follow_restored_replacements(
         },
         observe,
     );
+    assert_eq!(before.2.vector_count, 4);
+    assert_eq!(before.2.mean_cosine, -0.25);
+    assert_eq!(before.3.mean_cosine, 0.25);
+    assert_eq!(after.2.vector_count, 6);
+    assert_eq!(after.2.mean_cosine, 1.0 / 6.0);
+    assert_eq!(after.3.mean_cosine, 0.5);
     assert_eq!(before.0[0], [vec![4.0, 0.0]]);
     assert_eq!(before.0[1], [vec![-3.0, 0.0]]);
     assert_eq!(before.0[2], [vec![-5.0, 0.0], vec![0.0, 6.0]]);
@@ -117,4 +145,50 @@ fn canonical_vectors_and_filtered_search_follow_restored_replacements(
     assert_eq!(after.0[2], before.0[2]);
     assert_eq!(after.0[3], [vec![0.0, 7.0], vec![8.0, 0.0]]);
     assert_eq!(after.1, [(4, 1.0), (3, 0.0)]);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn trained_ivf_cells_and_cosine_moments_follow_restored_tensors(#[case] provider: Provider) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE TABLE cells(id int PRIMARY KEY,v tensor(2));
+            INSERT INTO cells VALUES (1,ARRAY[ARRAY[1.0,0.0]]),(2,ARRAY[ARRAY[0.0,1.0]]),(3,ARRAY[ARRAY[0.0,0.0]]);
+            CREATE INDEX by_cell ON cells USING ivf (v) WITH (lists=1,probes=1,train_threshold=1)",&[]).unwrap();
+        },
+        |db| {
+            db.sql(
+                "UPDATE cells SET v=ARRAY[ARRAY[-1.0,0.0],ARRAY[0.0,1.0]] WHERE id=1;
+            DELETE FROM cells WHERE id=2;
+            INSERT INTO cells VALUES (4,ARRAY[ARRAY[-1.0,0.0]])",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            [[1., 0.], [0., 1.]].map(|q| {
+                db.vector_background_moments("cells", "v", &q)
+                    .unwrap()
+                    .unwrap()
+            })
+        },
+    );
+    for (pair, count, x, y) in [(before, 3, 1. / 3., 1. / 3.), (after, 4, -0.5, 0.25)] {
+        let [along, across] = pair.map(|value| {
+            assert_eq!(value.vector_count, count);
+            let uqa_storage::VectorSecondMoment::IVFDirectional(second) = value.second_moment
+            else {
+                panic!("missing trained projection {value:?}");
+            };
+            assert!((value.mean_cosine.powi(2)..=1.0).contains(&second));
+            second
+        });
+        assert_eq!((pair[0].mean_cosine, pair[1].mean_cosine), (x, y));
+        let nonzero = count - 1;
+        assert!((along + across - nonzero as f64 / count as f64).abs() < 1e-12);
+    }
 }

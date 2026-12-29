@@ -36,6 +36,7 @@ impl HNSWIndex {
             return Ok(Budgeted::new(self.clone(), memory));
         }
         let mut candidate = Self::with_memory(self.dimensions, self.params, control.memory())?;
+        candidate.background = self.background.copy_to(self.dimensions, control)?;
         candidate.entry_point = self.entry_point;
         candidate.max_level = self.max_level;
         candidate.next_node_id = self.next_node_id;

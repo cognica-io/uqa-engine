@@ -24,6 +24,15 @@ pub type DiskANNCanonicalCorpusVisitor<'a> =
 
 /// A retained canonical source with the actual versioned change journal on that same view. The lifecycle owner must establish complete coverage before opening a query; absence from this journal alone is not proof of build membership.
 pub trait DiskANNQueryRead: DiskANNCanonicalRead {
+    fn canonical_unit_sum(
+        &self,
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<crate::vector_index::SharedUnitSum> {
+        control.check()?;
+        Err(crate::StorageBackendError::Other(
+            "this vector source does not retain a unit sum".into(),
+        ))
+    }
     /// An independently retained complete value view used when an index definition changed. Origins exposed by this source cover only tensors verified equal to its actual versioned source; the remaining tensors join the ordinary uncovered-candidate stream without fabricated mutation versions.
     fn unversioned_vectors(&self) -> Option<&crate::vector_index::VectorReadSnapshot> {
         None

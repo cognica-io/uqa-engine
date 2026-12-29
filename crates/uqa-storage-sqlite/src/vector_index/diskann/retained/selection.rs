@@ -96,6 +96,15 @@ impl RetainedSQLiteDiskANNCanonical {
 }
 
 impl DiskANNQueryRead for RetainedSQLiteDiskANNCanonical {
+    fn canonical_unit_sum(
+        &self,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<uqa_storage::vector_index::SharedUnitSum> {
+        self.check(control)?;
+        Ok(self
+            .snapshot
+            .vector_sum(self.owner, &self.field, self.dimensions, control)?)
+    }
     fn document_origin(
         &self,
         document: uqa_core::DocId,

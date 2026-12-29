@@ -80,6 +80,16 @@ impl VectorIndex for IVFIndex {
             train_threshold: index.train_threshold,
         }))
     }
+    fn background_moments(
+        &self,
+        query: &[f32],
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<Option<crate::vector_index::VectorBackgroundMoments>> {
+        let data = self.data.read_with_control(control)?;
+        data.background
+            .moments(data.dimensions, &data.centroids, query, control)
+    }
+
     fn index_kind(&self) -> &'static str {
         "ivf"
     }

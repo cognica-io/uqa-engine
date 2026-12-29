@@ -56,24 +56,30 @@ impl SQLiteIVFIndex {
 
     fn train_metadata(&self) -> StorageBackendResult<()> {
         let entries = self.persistent.load_all_with_ordinals()?;
-        let snapshot = self.metadata_for_entries(&entries)?;
-        self.save_snapshot(&snapshot)
+        let (snapshot, cells) = self.metadata_for_entries(&entries)?;
+        self.save_snapshot(&snapshot, &cells)
     }
 
     pub(super) fn metadata_for_entries(
         &self,
         entries: &[(DocId, u32, Vec<f32>)],
-    ) -> StorageBackendResult<IVFMetadataSnapshot> {
+    ) -> StorageBackendResult<(
+        IVFMetadataSnapshot,
+        Vec<uqa_storage::ivf_index::IVFCellMoments>,
+    )> {
         validate_persisted_ordinal_sequence(entries)?;
         if entries.len() < self.params.train_threshold {
-            return Ok(IVFMetadataSnapshot {
-                state: IVFState::Untrained,
-                centroids: Vec::new(),
-                assignments: Vec::new(),
-                trained_size: 0,
-                deletes_since_train: 0,
-                vector_count: entries.len(),
-            });
+            return Ok((
+                IVFMetadataSnapshot {
+                    state: IVFState::Untrained,
+                    centroids: Vec::new(),
+                    assignments: Vec::new(),
+                    trained_size: 0,
+                    deletes_since_train: 0,
+                    vector_count: entries.len(),
+                },
+                Vec::new(),
+            ));
         }
         let mut index = IVFIndex::with_params(
             self.persistent.dimensions,
@@ -96,14 +102,18 @@ impl SQLiteIVFIndex {
             )?;
         }
         index.train()?;
-        Ok(index.metadata_snapshot())
+        Ok(index.metadata_with_cells())
     }
 
-    fn save_snapshot(&self, snapshot: &IVFMetadataSnapshot) -> StorageBackendResult<()> {
+    fn save_snapshot(
+        &self,
+        snapshot: &IVFMetadataSnapshot,
+        cells: &[uqa_storage::ivf_index::IVFCellMoments],
+    ) -> StorageBackendResult<()> {
         if snapshot.state == IVFState::Untrained {
             return self.save_untrained_metadata(snapshot.vector_count);
         }
-        let metadata = encode_metadata(self.params, snapshot)?;
+        let metadata = encode_metadata(self.params, snapshot, cells)?;
         self.persistent.conn.with_mut(|conn| {
             let tx = conn.savepoint()?;
             write_metadata(&tx, &self.persistent, &metadata)?;

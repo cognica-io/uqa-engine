@@ -51,6 +51,13 @@ impl MemoryVectorIndex {
 }
 
 impl VectorRead for MemoryVectorIndex {
+    fn unit_vector_sum(
+        &self,
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<crate::vector_index::SharedUnitSum> {
+        self.check_control(control)?;
+        crate::vector_index::SharedUnitSum::copy_from(&self.state.background, control)
+    }
     fn check_control(&self, control: &StorageReadControl) -> StorageBackendResult<()> {
         control.check()
     }

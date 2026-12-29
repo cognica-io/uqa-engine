@@ -106,8 +106,8 @@ pub use spatial_index::{haversine_distance, MemorySpatialIndex, SpatialIndex};
 pub use term_key::TokenTermKey;
 pub use transaction::{InMemoryTransaction, Snapshotable, TransactionError, TxResult};
 pub use vector_index::{
-    cosine_similarity, HNSWIndexParams, IVFIndexParams, MemoryVectorIndex, VectorIndex,
-    VectorIndexOpenMode, VectorIndexSpec,
+    cosine_similarity, HNSWIndexParams, IVFIndexParams, MemoryVectorIndex, VectorBackgroundMoments,
+    VectorIndex, VectorIndexOpenMode, VectorIndexSpec, VectorSecondMoment,
 };
 
 mod fts_index_stat;

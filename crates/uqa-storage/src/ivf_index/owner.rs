@@ -92,6 +92,11 @@ impl IVFIndex {
     pub fn set_nprobe(&self, nprobe: usize) {
         self.data.write().set_nprobe(nprobe);
     }
+    /// Copy the centroids and their cell statistics from one read guard.
+    pub fn metadata_with_cells(&self) -> (IVFMetadataSnapshot, Vec<super::IVFCellMoments>) {
+        let data = self.data.read();
+        (data.metadata_snapshot(), data.background.cells.clone())
+    }
     pub fn metadata_snapshot(&self) -> IVFMetadataSnapshot {
         self.data.read().metadata_snapshot()
     }

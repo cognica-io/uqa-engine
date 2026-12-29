@@ -54,6 +54,16 @@ impl<T: VectorIndex + ?Sized + 'static> VectorIndex for ReadOnlySnapshot<T> {
         self.0.dimensions()
     }
 
+    fn background_moments(
+        &self,
+        query: &[f32],
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<Option<crate::vector_index::VectorBackgroundMoments>> {
+        control.check()?;
+        self.0
+            .background_moments(query, self.2.as_ref().unwrap_or(control))
+    }
+
     fn index_kind(&self) -> &'static str {
         self.0.index_kind()
     }
@@ -291,6 +301,13 @@ impl<T: VectorIndex + ?Sized + 'static> VectorIndex for ReadOnlySnapshot<T> {
 impl<T: crate::vector_index::VectorRead + ?Sized> crate::vector_index::VectorRead
     for ReadOnlySnapshot<T>
 {
+    fn unit_vector_sum(
+        &self,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<crate::vector_index::SharedUnitSum> {
+        self.check_control(control)?;
+        self.0.unit_vector_sum(control)
+    }
     fn corpus_fingerprint(
         &self,
         control: &StorageReadControl,

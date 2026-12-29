@@ -67,6 +67,16 @@ impl VectorIndex for HNSWIndex {
     fn physical_configuration(&self) -> Option<crate::VectorIndexSpec> {
         Some(crate::VectorIndexSpec::HNSW(self.params()))
     }
+    fn background_moments(
+        &self,
+        query: &[f32],
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<Option<crate::vector_index::VectorBackgroundMoments>> {
+        self.background
+            .snapshot(self.dimensions, control)?
+            .moments(self.dimensions, query, control)
+    }
+
     fn index_kind(&self) -> &'static str {
         "hnsw"
     }
@@ -96,6 +106,7 @@ impl VectorIndex for HNSWIndex {
 
     fn clear(&mut self) -> StorageBackendResult<()> {
         self.nodes.clear();
+        self.background = crate::vector_index::SpillableUnitSum::default();
         self.raw_vectors.clear();
         self.normalized_vectors.clear();
         self.active.clear();

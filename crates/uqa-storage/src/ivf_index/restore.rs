@@ -117,11 +117,13 @@ impl IVFData {
         }
         validate_tensor_ordinals(&seen, control)?;
         let mut inverted_lists = vec![Vec::new(); snapshot.centroids.len()];
+        let mut background = super::Background::new(snapshot.centroids.len());
         for (key, vector) in &persisted {
             super::prepare::check(control)?;
             if let Some(centroid) = vector.centroid {
                 inverted_lists[centroid].push(*key);
             }
+            background.insert(&vector.raw_vector, vector.centroid, &snapshot.centroids);
         }
         Ok(Self {
             dimensions,
@@ -129,6 +131,7 @@ impl IVFData {
             nprobe,
             train_threshold,
             state: snapshot.state,
+            background,
             vectors: persisted,
             centroids: snapshot.centroids,
             inverted_lists,

@@ -16,6 +16,10 @@ use uqa_core::{DocId, PostingList};
 
 use crate::{StorageBackendError, StorageBackendResult};
 
+mod background;
+pub(crate) use background::{inverse_norm, SelectedUnitSum, SpillableUnitSum};
+pub use background::{migrate_field_summaries, SharedUnitSum};
+pub use background::{UnitVectorSum, VectorBackgroundMoments, VectorSecondMoment};
 mod canonical;
 pub(crate) mod capture;
 pub use capture::VectorIndexCapture;
@@ -247,6 +251,19 @@ pub trait VectorIndex: Send + Sync {
         control.check()?;
         Err(StorageBackendError::Other(
             "vector image output is not supported by this backend".into(),
+        ))
+    }
+
+    /// All canonical vector ordinals in this generation contribute, even if the search probes only a subset.
+    fn background_moments(
+        &self,
+        query: &[f32],
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<Option<crate::vector_index::VectorBackgroundMoments>> {
+        control.check()?;
+        validate_vector_values_controlled(self.dimensions(), query, Some(control))?;
+        Err(StorageBackendError::Other(
+            "this vector index does not provide background moments".into(),
         ))
     }
 

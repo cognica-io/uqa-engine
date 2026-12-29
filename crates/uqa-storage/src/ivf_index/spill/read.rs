@@ -189,6 +189,14 @@ impl VectorIndex for IVFReadIndex {
     fn physical_configuration(&self) -> Option<crate::VectorIndexSpec> {
         Some(crate::VectorIndexSpec::IVF(self.candidate.params()))
     }
+    fn background_moments(
+        &self,
+        query: &[f32],
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<Option<crate::vector_index::VectorBackgroundMoments>> {
+        self.candidate.background_moments(query, control)
+    }
+
     fn index_kind(&self) -> &'static str {
         "ivf"
     }
@@ -255,6 +263,13 @@ impl VectorIndex for IVFReadIndex {
 }
 
 impl VectorRead for IVFReadIndex {
+    fn unit_vector_sum(
+        &self,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<crate::vector_index::SharedUnitSum> {
+        self.candidate.unit_vector_sum(control)
+    }
+
     fn check_control(&self, control: &StorageReadControl) -> StorageBackendResult<()> {
         control.check()
     }

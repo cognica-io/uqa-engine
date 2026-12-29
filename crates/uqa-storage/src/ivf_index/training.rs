@@ -73,8 +73,10 @@ impl IVFData {
         let vectors = &mut self.vectors;
         let mut inverted_lists = vec![Vec::new(); centroids.len()];
         let mut assignments = Vec::with_capacity(vectors.len());
+        let mut background = super::Background::new(centroids.len());
         for vector in vectors.values() {
             let centroid = nearest_centroid_controlled(&vector.vector, &centroids, control)?;
+            background.insert(&vector.raw_vector, Some(centroid), &centroids);
             assignments.push(centroid);
             inverted_lists[centroid].push(vector.key);
         }
@@ -83,6 +85,7 @@ impl IVFData {
         for (vector, centroid) in vectors.values_mut().zip(assignments) {
             vector.centroid = Some(centroid);
         }
+        self.background = background;
         self.centroids = centroids;
         self.inverted_lists = inverted_lists;
         self.trained_size = vectors.len();
@@ -102,6 +105,7 @@ impl IVFData {
         for vector in vectors.values_mut() {
             vector.centroid = None;
         }
+        self.background.untrain();
         self.centroids.clear();
         self.inverted_lists.clear();
         self.trained_size = 0;

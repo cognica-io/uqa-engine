@@ -7,6 +7,7 @@
 //! Raw vector handles retain ordered provider visibility independently of mutation origins.
 
 use super::{read_view, vector_field_prefix, KeyValueVectorIndex};
+use crate::key_value::vector_index::summary;
 use crate::{
     key_value::KeyValueRead,
     mvcc::VersionError,
@@ -47,7 +48,7 @@ pub(super) fn capture(
     let marker = super::guards::reference_key(&prefix, control)?;
     read_view(index.store.as_ref(), |read| {
         let source = Canonical {
-            read: read.retain(&[&prefix, &marker])?,
+            read: read.retain(&[&prefix, &marker, &super::summary::address(&prefix)])?,
             prefix: append(&prefix, &[], control)?,
             dimensions: index.dimensions,
             control: control.clone(),
@@ -155,6 +156,13 @@ pub(super) fn read_vector(
 }
 
 impl VectorRead for Canonical {
+    fn unit_vector_sum(
+        &self,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<crate::vector_index::SharedUnitSum> {
+        self.check_control(control)?;
+        summary::read_sum(self.read.as_ref(), &summary::address(&self.prefix), control)
+    }
     fn corpus_fingerprint(
         &self,
         control: &StorageReadControl,

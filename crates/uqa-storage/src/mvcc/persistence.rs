@@ -279,6 +279,12 @@ pub trait VersionedPersistence: Send + Sync {
         &crate::key_value::KeyValueMultiXactRecords
     }
 
+    fn vector_sum_layout(
+        &self,
+    ) -> &dyn super::RecordDeltaLayout<crate::vector_index::SharedUnitSum> {
+        &crate::key_value::vector_index::summary::VectorSums
+    }
+
     fn model_counter_layout(&self) -> &dyn super::RecordDeltaLayout<i64> {
         &crate::model_records::ModelRecordKey
     }

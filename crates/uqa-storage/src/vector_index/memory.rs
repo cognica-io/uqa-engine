@@ -190,6 +190,16 @@ impl VectorIndex for MemoryVectorIndex {
     fn physical_configuration(&self) -> Option<crate::VectorIndexSpec> {
         Some(crate::VectorIndexSpec::BruteForce)
     }
+    fn background_moments(
+        &self,
+        query: &[f32],
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<Option<crate::vector_index::VectorBackgroundMoments>> {
+        self.state
+            .background
+            .moments(self.dimensions, query, control)
+    }
+
     fn index_kind(&self) -> &'static str {
         "memory-bruteforce"
     }

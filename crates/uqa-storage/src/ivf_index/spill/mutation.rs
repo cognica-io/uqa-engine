@@ -59,10 +59,12 @@ impl IVFPreparedMetadata {
             }
             IVFMutation::Clear => {
                 self.vectors.clear();
+                self.background = super::super::Background::default();
                 self.snapshot.centroids.clear();
-                self.memory = self
-                    .memory
-                    .split(self.snapshot.centroids.capacity() * size_of::<Vec<f32>>());
+                self.memory = self.memory.split(
+                    self.snapshot.centroids.capacity() * size_of::<Vec<f32>>()
+                        + super::super::Background::bytes(self.dimensions, 0)?,
+                );
                 self.snapshot.state = IVFState::Untrained;
                 self.snapshot.trained_size = 0;
                 self.snapshot.deletes_since_train = 0;
@@ -108,6 +110,11 @@ impl IVFPreparedMetadata {
             if vector.doc_id != document {
                 break;
             }
+            self.background.remove(
+                &vector.raw_vector,
+                vector.centroid,
+                &self.snapshot.centroids,
+            );
             drop(vector);
             self.vectors.remove(key, Some(&self.control))?;
             removed += 1;

@@ -34,6 +34,9 @@ impl IVFPreparedMetadata {
                     .ok_or(MemoryError::SizeOverflow)?,
             )
             .ok_or(MemoryError::SizeOverflow)?;
+        let retained = retained
+            .checked_add(super::super::Background::bytes(self.dimensions, clusters)?)
+            .ok_or(MemoryError::SizeOverflow)?;
         let workspace = retained
             .checked_mul(2)
             .and_then(|bytes| bytes.checked_add(clusters.checked_mul(size_of::<usize>())?))
@@ -54,6 +57,7 @@ impl IVFPreparedMetadata {
                 Ok(())
             },
         )?;
+        let mut background = super::super::Background::new(centroids.len());
         let mut assigned =
             Map::<StoredVector>::new(self.control.memory(), self.control.memory().limit() / 3);
         for entry in self.vectors.iter() {
@@ -77,9 +81,11 @@ impl IVFPreparedMetadata {
                     Some(&self.control),
                 )?)
             };
+            background.insert(&value.raw_vector, value.centroid, &centroids);
             assigned.insert(key, value, Some(&self.control))?;
         }
         self.control.check()?;
+        self.background = background;
         self.snapshot.centroids = centroids;
         self.memory = memory.split(retained);
         self.vectors = assigned;

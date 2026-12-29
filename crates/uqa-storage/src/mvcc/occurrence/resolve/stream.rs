@@ -88,7 +88,8 @@ impl RecordMetadataRequests for Stream<'_, '_> {
                 | RecordWriteKind::DiskANNPopulationPreview
                 | RecordWriteKind::IdempotentDelete
                 | RecordWriteKind::StatisticsMaintenance
-                | RecordWriteKind::ModelCounter => false,
+                | RecordWriteKind::ModelCounter
+                | RecordWriteKind::VectorSum => false,
                 RecordWriteKind::Occurrence | RecordWriteKind::OccurrenceCache => {
                     let source = self.resolver.source(&write, self.lookup)?;
                     if !source.structural {

@@ -137,6 +137,36 @@ fn direct_vector_reads_observe_the_addressed_documents(
     }
 }
 
+#[rstest::rstest]
+fn vector_moments_observe_the_entire_field(
+    #[values(false, true)] populated: bool,
+    #[values(None, Some("ivf"), Some("hnsw"), Some("diskann"))] method: Option<&str>,
+) {
+    let (_directory, sessions) = fixtures();
+    for a in sessions {
+        prepare(&a, "exact", populated);
+        if let Some(method) = method {
+            a.sql(&format!(
+                "CREATE INDEX by_vector ON vectors USING {method}(embedding)"
+            ));
+        }
+        let b = a.sibling();
+        a.begin();
+        b.begin();
+        let moments = a
+            .engine
+            .vector_background_moments("vectors", "embedding", &[1.0, 0.0])
+            .unwrap();
+        assert_eq!(
+            moments.map(|m| (m.vector_count, m.mean_cosine)),
+            populated.then_some((1, 1.0))
+        );
+        pivot(&a, &b);
+        b.sql("INSERT INTO vectors VALUES (2, ARRAY[0.0, 1.0], NULL)");
+        assert_cycle(&a, &b);
+    }
+}
+
 #[test]
 fn admitted_vector_searches_retain_empty_candidate_phantoms_for_every_index_kind() {
     for kind in ["exact", "ivf", "hnsw"] {

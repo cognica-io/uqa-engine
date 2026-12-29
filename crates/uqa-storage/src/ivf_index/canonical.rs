@@ -16,6 +16,16 @@ use std::ops::Bound::{Excluded, Unbounded};
 use uqa_core::{memory::BudgetedVec, DocId};
 
 impl VectorRead for IVFIndex {
+    fn unit_vector_sum(
+        &self,
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<crate::vector_index::SharedUnitSum> {
+        self.check_control(control)?;
+        crate::vector_index::SharedUnitSum::copy_from(
+            &self.data.read_with_control(control)?.background.sum,
+            control,
+        )
+    }
     fn check_control(&self, control: &StorageReadControl) -> StorageBackendResult<()> {
         control.check()
     }

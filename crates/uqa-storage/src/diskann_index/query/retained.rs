@@ -108,6 +108,10 @@ impl<S: DiskANNQueryRead + Send + Sync + 'static> RetainedDiskANNIndex<S> {
         self.retained.reader.manifest()
     }
 
+    pub(in crate::diskann_index) fn shares_canonical(&self) -> bool {
+        Arc::strong_count(&self.retained) > 1
+    }
+
     pub(in crate::diskann_index) fn canonical(&self) -> &S {
         &self.retained.canonical
     }
@@ -157,6 +161,18 @@ impl<S: DiskANNQueryRead + Send + Sync + 'static> VectorIndex for RetainedDiskAN
     fn dimensions(&self) -> u32 {
         self.retained.canonical.dimensions()
     }
+    fn background_moments(
+        &self,
+        query: &[f32],
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<Option<crate::vector_index::VectorBackgroundMoments>> {
+        self.check()?;
+        self.retained
+            .canonical
+            .canonical_unit_sum(control)?
+            .moments(self.dimensions(), query, control)
+    }
+
     fn index_kind(&self) -> &'static str {
         crate::VectorIndexSpec::DiskANN(self.manifest().input().parameters).access_method()
     }
@@ -464,6 +480,13 @@ impl<S: DiskANNQueryRead> crate::diskann_index::DiskANNCanonicalRead for Budgete
 }
 
 impl<S: DiskANNQueryRead> DiskANNQueryRead for Budgeted<Retained<S>> {
+    fn canonical_unit_sum(
+        &self,
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<crate::vector_index::SharedUnitSum> {
+        self.control.check()?;
+        self.canonical.canonical_unit_sum(control)
+    }
     fn document_origin(
         &self,
         document: DocId,

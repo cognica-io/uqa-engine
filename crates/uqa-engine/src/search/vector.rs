@@ -67,6 +67,19 @@ impl Engine {
         })
     }
 
+    /// Query the full field population at the current snapshot. Each tensor ordinal
+    /// counts once. An empty field has no moments.
+    pub fn vector_background_moments(
+        &self,
+        table: &str,
+        field: &str,
+        query: &[f32],
+    ) -> Result<Option<uqa_storage::VectorBackgroundMoments>, SQLError> {
+        self.with_vector_read(table, field, |access, index, control| {
+            access.background_moments(index, query, control)
+        })
+    }
+
     /// Return ordinal zero in the selected document, or `None` for an empty or absent tensor.
     pub fn get_vector(
         &self,

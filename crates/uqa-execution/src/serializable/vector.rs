@@ -104,6 +104,21 @@ impl VectorAccess {
         })
     }
 
+    /// The population includes every ordinal and observes inserts even into an empty field.
+    pub fn background_moments(
+        &self,
+        index: &dyn VectorIndex,
+        query: &[f32],
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<uqa_storage::VectorBackgroundMoments>> {
+        control.check()?;
+        if let Some(read) = &self.participant {
+            validate_vector_values(index.dimensions(), query)?;
+            read.observe()?;
+        }
+        index.background_moments(query, control)
+    }
+
     /// Read ordinal zero at the selected document address, including an absent key.
     pub fn get_vector(
         &self,
@@ -274,6 +289,15 @@ impl VectorObservation {
 }
 
 impl VectorIndex for ObservedVectorIndex {
+    fn background_moments(
+        &self,
+        query: &[f32],
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<uqa_storage::VectorBackgroundMoments>> {
+        self.observation
+            .background_moments(self.index.as_ref(), query, control)
+    }
+
     fn physical_configuration(&self) -> Option<uqa_storage::VectorIndexSpec> {
         self.index.physical_configuration()
     }

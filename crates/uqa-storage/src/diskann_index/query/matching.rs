@@ -146,6 +146,13 @@ impl DiskANNCanonicalRead for MatchingCanonical {
 }
 
 impl DiskANNQueryRead for MatchingCanonical {
+    fn canonical_unit_sum(
+        &self,
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<crate::vector_index::SharedUnitSum> {
+        self.check_control(control)?;
+        self.values.unit_vector_sum(control)
+    }
     fn unversioned_vectors(&self) -> Option<&VectorReadSnapshot> {
         Some(&self.values)
     }

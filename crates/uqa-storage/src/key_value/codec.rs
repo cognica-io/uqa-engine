@@ -747,6 +747,28 @@ pub(super) fn reverse_posting_key(
     Ok(key)
 }
 
+pub(super) fn namespaced(root: &[u8], canonical: &[u8]) -> Vec<u8> {
+    let mut prefix = Vec::with_capacity(root.len() + canonical.len());
+    prefix.extend_from_slice(root);
+    prefix.extend_from_slice(canonical);
+    prefix
+}
+
+pub(super) fn vector_address_len(field: &[u8]) -> crate::mvcc::VersionResult<usize> {
+    if field.first() != Some(&TAG_VECTOR) {
+        return Err(crate::mvcc::VersionError::InvalidEncoding(
+            "vector field is not a canonical vector address",
+        ));
+    }
+    let mut offset = 1;
+    for _ in 0..2 {
+        std::str::from_utf8(read_segment(field, &mut offset)?).map_err(|_| {
+            crate::mvcc::VersionError::InvalidEncoding("invalid UTF-8 vector field")
+        })?;
+    }
+    Ok(offset)
+}
+
 pub(super) fn vector_key_prefix(table: &str) -> StorageBackendResult<Vec<u8>> {
     table_prefixed_key(TAG_VECTOR, table)
 }

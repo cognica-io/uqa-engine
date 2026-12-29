@@ -102,7 +102,11 @@ impl IVFPreparedMetadata {
                     .ok_or(MemoryError::SizeOverflow)
             },
         )?;
-        let memory = control.memory().reserve(bytes)?;
+        let mut memory = control.memory().reserve(bytes)?;
+        memory.grow(super::super::Background::bytes(
+            self.dimensions,
+            self.snapshot.centroids.len(),
+        )?)?;
         let mut snapshot = self.snapshot.clone();
         snapshot.assignments = Vec::new();
         let vectors = if self.control.memory().shares_allowance(control.memory()) {
@@ -123,6 +127,7 @@ impl IVFPreparedMetadata {
             copied
         };
         Ok(Self {
+            background: self.background.clone_for(self.snapshot.centroids.len()),
             snapshot,
             vectors,
             params: self.params,
@@ -134,6 +139,13 @@ impl IVFPreparedMetadata {
 }
 
 impl VectorRead for IVFPreparedMetadata {
+    fn unit_vector_sum(
+        &self,
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<crate::vector_index::SharedUnitSum> {
+        self.check_control(control)?;
+        crate::vector_index::SharedUnitSum::copy_from(&self.background.sum, control)
+    }
     fn check_control(&self, control: &StorageReadControl) -> StorageBackendResult<()> {
         control.check()
     }

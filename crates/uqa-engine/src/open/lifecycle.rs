@@ -713,8 +713,6 @@ impl Engine {
                 restore_catalog.initialize_storage()?;
                 let cache_revisions = restore_catalog.cache_revisions()?;
                 let read_view = restore_backend.read_view_revision()?;
-                restore_backend.migrate_inverted_index_storage()?;
-                Self::prepare_catalog_for_initial_restore(restore_catalog.as_ref())?;
                 engine.restore_initial_catalog(restore_catalog.as_ref(), &restore_backend)?;
                 uqa_execution::catalog::value_restoration::normalize_legacy_vectors(
                     restore_catalog.as_ref(),

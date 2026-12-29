@@ -57,6 +57,33 @@ pub(super) fn load_metadata(read: &NativeVectorRead<'_>) -> Result<Option<SQLite
         })
 }
 
+impl super::SQLiteVectorIndex {
+    /// The native format upgrade seeded the field sum. Restore the cell
+    /// projections from the stored assignments without training a new index.
+    pub(crate) fn migrate_cell_summaries(&self) -> uqa_storage::StorageBackendResult<()> {
+        let Some(params) = self
+            .read_native(|read| Ok(load_metadata(read)?.map(|metadata| metadata.params)))?
+            .flatten()
+        else {
+            return Ok(());
+        };
+        self.write_native(|read, batch| {
+            let metadata = load_state(read, params, false)?;
+            publication::write_centroids(
+                read,
+                batch,
+                &metadata,
+                crate::vector_index::native::publication::VectorPublication::Canonical,
+                None,
+            )
+        })?
+        .ok_or_else(|| {
+            SQLiteError::StorageBackend("missing native IVF migration transaction".into())
+        })?;
+        Ok(())
+    }
+}
+
 impl SQLiteIVFIndex {
     pub(super) fn replace_native(
         &self,
@@ -85,7 +112,7 @@ impl SQLiteIVFIndex {
                 document: doc_id,
                 vectors,
             },
-            before.header().centroids != metadata.header().centroids,
+            &before,
         )?;
         Ok(Some(metadata))
     }
@@ -105,13 +132,7 @@ impl SQLiteIVFIndex {
             return Ok(None);
         }
         read.delete(batch, doc)?;
-        publication::write_input(
-            read,
-            batch,
-            &metadata,
-            IVFMutation::Delete(doc_id),
-            before.header().centroids != metadata.header().centroids,
-        )?;
+        publication::write_input(read, batch, &metadata, IVFMutation::Delete(doc_id), &before)?;
         Ok(Some(metadata))
     }
 
@@ -187,7 +208,7 @@ fn load_centroids(read: &NativeVectorRead<'_>) -> Result<Budgeted<Vec<Vec<f32>>>
                         "invalid native IVF centroid sequence".into(),
                     ));
                 }
-                let bytes = blob(row[3])?;
+                let (_, bytes) = uqa_storage::ivf_index::IVFCellMoments::decode(blob(row[3])?)?;
                 payload.grow(bytes.len())?;
                 centroids.reserve(1)?;
                 let vector = blob_to_vector(bytes)?;

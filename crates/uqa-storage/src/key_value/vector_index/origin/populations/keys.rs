@@ -5,7 +5,8 @@
 //
 
 use crate::diskann_index::format::DiskANNGeneration;
-use crate::key_value::{codec, TAG_VECTOR};
+use crate::key_value::codec;
+pub(super) use crate::key_value::codec::vector_address_len as field_len;
 use crate::mvcc::{VersionError, VersionResult};
 use crate::read_control::StorageReadControl;
 use uqa_core::memory::BudgetedVec;
@@ -39,20 +40,6 @@ fn prefixes(field: &[u8]) -> crate::StorageBackendResult<[Vec<u8>; 2]> {
         Ok(output)
     };
     Ok([prefix(HEADER)?, prefix(WITNESS)?])
-}
-
-pub(super) fn field_len(field: &[u8]) -> VersionResult<usize> {
-    if field.first() != Some(&TAG_VECTOR) {
-        return Err(invalid(
-            "population field is not a canonical vector address",
-        ));
-    }
-    let mut offset = 1;
-    for _ in 0..2 {
-        std::str::from_utf8(codec::read_segment(field, &mut offset)?)
-            .map_err(|_| invalid("invalid UTF-8 population field"))?;
-    }
-    Ok(offset)
 }
 
 pub(super) fn origin_parts(key: &[u8]) -> VersionResult<(&[u8], u64)> {

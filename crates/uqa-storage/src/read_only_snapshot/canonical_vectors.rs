@@ -68,6 +68,12 @@ impl<T: VectorRead + 'static> ReadOnlySnapshot<T> {
 }
 
 impl<T: VectorRead + ?Sized> VectorRead for CanonicalVectors<T> {
+    fn unit_vector_sum(
+        &self,
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<crate::vector_index::SharedUnitSum> {
+        self.owner.unit_vector_sum(control)
+    }
     fn check_control(&self, control: &StorageReadControl) -> StorageBackendResult<()> {
         self.owner.check_control(control)
     }
