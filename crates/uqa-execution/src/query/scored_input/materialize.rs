@@ -6,6 +6,7 @@
 
 //! Projected document filtering, materialization, and aggregate delivery.
 
+use crate::query::shared_rows::{self, SharedPage};
 use crate::ExecResult;
 use uqa_core::Value;
 use uqa_sql::ResultRow;
@@ -45,6 +46,10 @@ impl ScoredDocumentSource {
             .iter()
             .map(String::as_str)
             .collect::<Vec<_>>();
+        self.index_read_control
+            .cancellation()
+            .check()
+            .map_err(SQLError::from)?;
         let mut page = self.statistics.page();
         let mut last = None;
         let mut aggregate_error = None;
@@ -129,8 +134,9 @@ impl ScoredDocumentSource {
         if self.lock_origin.is_some() || self.recheck_pinned || self.requires_materialization() {
             return Ok(None);
         }
-        let mut after = match &self.input {
-            super::ScoredInputCursor::All { after } => *after,
+        let mut metadata = self.projected_metadata()?;
+        let after = match &mut self.input {
+            super::ScoredInputCursor::All { after } => after,
             super::ScoredInputCursor::Entries(_)
             | super::ScoredInputCursor::Ordered(_)
             | super::ScoredInputCursor::Candidates(_)
@@ -146,91 +152,86 @@ impl ScoredDocumentSource {
             .iter()
             .map(String::as_str)
             .collect::<Vec<_>>();
+        let limit = max_rows.min(crate::DEFAULT_BATCH_SIZE);
+        let input = SharedPage {
+            table: self.table.as_ref(),
+            columns: &fields,
+            limit,
+            prefetch: self.shared_page_rows,
+        };
+        let mut rows = Vec::new();
+        let mut size = None;
+        let mut largest_row = 0;
+        let mut buffered = false;
         loop {
-            let shared_rows = self
-                .table
-                .read_documents()
-                .next_shared_fields(after, max_rows.min(self.shared_page_rows), &fields)
-                .map_err(|error| -> crate::ExecError {
+            self.index_read_control
+                .cancellation()
+                .check()
+                .map_err(SQLError::from)?;
+            let mut page = self.statistics.page();
+            let visited = input.visit(
+                *after,
+                |doc_id, input| {
+                    // Validate the batch layout only after the provider returns a row.
+                    if size.is_none() {
+                        size = Some(self.batch_layout.for_schema(&self.schema)?);
+                    }
+                    page.visit();
+                    *after = Some(doc_id);
+                    let remaining = input.buffered_rows_remaining();
+                    let Some(shared) = shared_rows::select(input, self.predicate.as_ref())? else {
+                        return Ok(true);
+                    };
+                    let row = self.projection_properties.shared_row(
+                        &self.projected_slots,
+                        &mut metadata,
+                        doc_id,
+                        self.appended_metadata,
+                        shared,
+                    )?;
+                    let size = size.as_mut().expect("nonempty shared page");
+                    let before = size.bytes();
+                    size.append(&row)?;
+                    largest_row = largest_row.max(size.bytes() - before);
+                    if rows.is_empty() {
+                        buffered = remaining.is_some();
+                        rows.reserve_exact(remaining.unwrap_or(limit).min(
+                            shared_rows::page_capacity(self.scan_batch_bytes, largest_row),
+                        ));
+                    }
+                    rows.push(row);
+                    Ok(rows.len() < limit && size.bytes() < self.scan_batch_bytes)
+                },
+                |error| {
                     SQLError::Internal(format!(
                         "scan `{}` shared projected documents: {error}",
                         self.table_name
                     ))
-                    .into()
-                })?;
-            let Some(shared_rows) = shared_rows else {
-                return Ok(None);
-            };
-            if shared_rows.is_empty() {
-                return Ok(Some(Vec::new().into()));
-            }
-            let mut rows = Vec::with_capacity(shared_rows.len());
-            let mut size = self.batch_layout.for_schema(&self.schema)?;
-            let mut largest_row = 0;
-            let mut page = self.statistics.page();
-            for (doc_id, shared) in shared_rows {
-                page.visit();
-                after = Some(doc_id);
-                let super::ScoredInputCursor::All { after: cursor } = &mut self.input else {
-                    unreachable!("shared scan input changed variants")
-                };
-                *cursor = after;
-                let (values, projection) = shared.indexed_values();
-                let keep = self.predicate.as_ref().map_or(Ok(true), |predicate| {
-                    predicate.keep_indexed(values, projection)
-                })?;
-                if keep {
-                    let row = self.physical_row_from_shared(doc_id, 0.0, shared)?;
-                    let before = size.bytes();
-                    size.append(&row)?;
-                    largest_row = largest_row.max(size.bytes() - before);
-                    rows.push(row);
-                    if size.bytes() >= self.scan_batch_bytes {
-                        break;
-                    }
+                },
+            )?;
+            if rows.is_empty() {
+                match visited {
+                    None => return Ok(None),
+                    Some(0) => return Ok(Some(Vec::new().into())),
+                    Some(_) => continue,
                 }
             }
-            if !rows.is_empty() {
-                self.shared_page_rows = self
-                    .scan_batch_bytes
-                    .div_ceil(largest_row.max(1))
-                    .clamp(1, crate::DEFAULT_BATCH_SIZE);
-                return Ok(Some(size.finish_rows(rows)));
+            // A selective direct scan fills one output batch across input
+            // pages. Do not cross a provider's validation boundary.
+            let measured = size.as_ref().expect("nonempty shared page");
+            if buffered
+                || visited != Some(limit)
+                || rows.len() == limit
+                || measured.bytes() >= self.scan_batch_bytes
+            {
+                break;
             }
         }
-    }
-
-    fn physical_row_from_shared(
-        &self,
-        doc_id: DocId,
-        score: f64,
-        shared: uqa_storage::document_store::SharedDocumentRow,
-    ) -> ExecResult<crate::PhysicalRow> {
-        let source = crate::PhysicalRow::from_document_row(shared);
-        if self.appended_doc_id_attribute.is_none()
-            && self.appended_score_attribute.is_none()
-            && self.projection_properties.identity
-        {
-            return Ok(source);
-        }
-        let metadata = self.row_metadata(doc_id, score);
-        let extras = [metadata.doc_id()?, metadata.score(), metadata.table_oid()];
-        let row = source.project_with_values(self.projected_slots.iter().map(|slot| {
-            match slot {
-                crate::ProjectedValueSlot::Field(index) => {
-                    crate::RowProjectionValue::InputSlot(*index)
-                }
-                crate::ProjectedValueSlot::Extra(index) => crate::RowProjectionValue::Owned(
-                    extras
-                        .get(*index)
-                        .and_then(Option::as_ref)
-                        .cloned()
-                        .unwrap_or(Value::Null),
-                ),
-                crate::ProjectedValueSlot::Missing => crate::RowProjectionValue::Owned(Value::Null),
-            }
-        }));
-        Ok(self.append_metadata_attributes(row, doc_id, score)?)
+        self.shared_page_rows = shared_rows::page_capacity(self.scan_batch_bytes, largest_row);
+        // A spill may retain many batches. Keep only the selected slots on
+        // short pages because only those records count toward the byte limit.
+        let rows = rows.into_boxed_slice().into_vec();
+        Ok(Some(size.expect("nonempty shared page").finish_rows(rows)))
     }
 
     pub(super) fn materialize_entries(

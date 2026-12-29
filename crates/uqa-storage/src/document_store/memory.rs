@@ -670,11 +670,28 @@ impl DocumentStore for MemoryDocumentStore {
         limit: usize,
         fields: &[&str],
     ) -> StorageBackendResult<Option<Vec<(DocId, SharedDocumentRow)>>> {
+        let mut rows = Vec::new();
+        let visited =
+            self.visit_next_shared_rows(after, limit, limit, fields, &mut |id, input| {
+                rows.push((id, input.into_owned()));
+                true
+            })?;
+        Ok(visited.map(|_| rows))
+    }
+
+    fn visit_next_shared_rows(
+        &self,
+        after: Option<DocId>,
+        limit: usize,
+        _prefetch: usize,
+        fields: &[&str],
+        visitor: &mut dyn FnMut(DocId, super::SharedRowInput<'_>) -> bool,
+    ) -> StorageBackendResult<Option<usize>> {
         self.check_retained_read()?;
         if self.retention.is_some() {
             return Ok(None);
         }
-        Ok(Some(self.next_shared_rows(after, limit, fields)))
+        Ok(Some(self.visit_shared_rows(after, limit, fields, visitor)))
     }
 
     fn for_each_next_shared_fields_borrowed(

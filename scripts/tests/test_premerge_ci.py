@@ -238,6 +238,22 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
         self.assertGreater(priority(exclusive), priority(storage))
         self.assertGreater(priority(storage), 0)
 
+        # The rewrite must obtain the whole worker before the bounded queue
+        # fills up. Keep the workspace deadline and retry policy.
+        rewrite_rules = [rule for rule in rules if "vacuum_full_" in rule]
+        self.assertEqual(len(rewrite_rules), 1)
+        rewrites = rewrite_rules[0]
+        self.assertIn('platform = \'cfg(target_os = "macos")\'', rewrites)
+        self.assertIn(
+            "filter = 'binary_id(=uqa-engine::integration) & test(/^storage::transaction_lifecycle::.*vacuum_full_/)'",
+            rewrites.splitlines(),
+        )
+        self.assertIn('threads-required = "num-test-threads"', rewrites.splitlines())
+        self.assertGreater(priority(rewrites), priority(storage))
+        self.assertLess(rules.index(rewrites), rules.index(storage))
+        for setting in ("slow-timeout", "retries"):
+            self.assertNotIn(setting, rewrites)
+
         # Large transactions share the storage group and the normal deadline.
         # Only their queue position changes relative to ordinary provider tests.
         spills, = (rule for rule in rules if "test(/^storage::large_transactions::/)" in rule)

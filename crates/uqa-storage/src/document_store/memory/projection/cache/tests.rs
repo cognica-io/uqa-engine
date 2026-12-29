@@ -275,3 +275,94 @@ fn borrowed_pages_select_one_uniform_layout_and_respect_stop_positions() {
     assert_eq!(visited, Some(3));
     assert_eq!(ids, [38, 39, 40]);
 }
+
+#[test]
+fn shared_pages_select_each_uniform_layout_once() {
+    let mut store = MemoryDocumentStore::new();
+    for id in 1..=40 {
+        store
+            .put(id, Document::from([("a".into(), Value::Int(id as i64))]))
+            .unwrap();
+    }
+    let fields = ["a", "missing", "a"];
+    for (after, limit) in [(0, 0), (1, 17), (29, 20), (40, 20)] {
+        SELECTIONS.set(0);
+        let rows = store
+            .next_shared_fields(Some(after), limit, &fields)
+            .unwrap()
+            .unwrap();
+        assert_eq!(rows.len(), limit.min(40 - after as usize));
+        for (index, (id, row)) in rows.iter().enumerate() {
+            assert_eq!(*id, after + index as u64 + 1);
+            row.with_projected(|values| {
+                assert_eq!(
+                    values,
+                    [
+                        &Value::Int(*id as i64),
+                        &Value::Null,
+                        &Value::Int(*id as i64)
+                    ]
+                );
+            });
+        }
+        assert_eq!(SELECTIONS.get(), usize::from(!rows.is_empty()));
+    }
+}
+
+#[test]
+fn shared_visitors_only_retain_selected_rows_and_leave_the_tail_unread() {
+    let mut store = MemoryDocumentStore::new();
+    for id in 1..=6 {
+        store
+            .put(id, Document::from([("a".into(), Value::Int(id as i64))]))
+            .unwrap();
+    }
+    let fields = ["a", "missing", "a"];
+    let handles = store
+        .next_shared_fields(None, 6, &fields)
+        .unwrap()
+        .unwrap()
+        .into_iter()
+        .map(|(_, row)| row.into_parts().0)
+        .collect::<Vec<_>>();
+    let original = handles.iter().map(Arc::strong_count).collect::<Vec<_>>();
+    let mut kept = None;
+    let mut ids = Vec::new();
+    SELECTIONS.set(0);
+    let visited = store
+        .visit_next_shared_rows(Some(1), 5, 1, &fields, &mut |id, row| {
+            let index = id as usize - 1;
+            assert_eq!(row.buffered_rows_remaining(), None);
+            ids.push(id);
+            assert_eq!(Arc::strong_count(&handles[index]), original[index]);
+            let (values, slots) = row.indexed_values();
+            assert_eq!(values[slots[0]], Value::Int(id as i64));
+            assert_eq!(slots[0], slots[2]);
+            assert_eq!(slots[1], crate::document_store::MISSING_SHARED_SLOT);
+            if id == 3 {
+                kept = Some(row.into_owned());
+            }
+            id != 4
+        })
+        .unwrap();
+    assert_eq!(visited, Some(3));
+    assert_eq!(ids, [2, 3, 4]);
+    assert_eq!(SELECTIONS.get(), 1);
+    let (values, _) = kept.unwrap().into_parts();
+    assert!(Arc::ptr_eq(&values, &handles[2]));
+    for (index, row) in handles.iter().enumerate() {
+        assert_eq!(
+            Arc::strong_count(row),
+            original[index] + usize::from(index == 2)
+        );
+    }
+    let mut tail = Vec::new();
+    store
+        .visit_next_shared_rows(ids.last().copied(), 5, 1, &[], &mut |id, row| {
+            assert!(row.indexed_values().1.is_empty());
+            tail.push(id);
+            true
+        })
+        .unwrap();
+    assert_eq!(tail, [5, 6]);
+}

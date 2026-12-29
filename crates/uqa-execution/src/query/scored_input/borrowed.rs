@@ -34,6 +34,10 @@ impl ScoredDocumentSource {
         let mut rows = Vec::with_capacity(max_rows);
         let mut size = self.batch_layout.for_schema(&self.schema)?;
         while rows.len() < max_rows {
+            self.index_read_control
+                .cancellation()
+                .check()
+                .map_err(SQLError::from)?;
             let remaining = max_rows - rows.len();
             let mut page = self.statistics.page();
             let mut last = None;

@@ -21,6 +21,8 @@ struct Counts {
     documents: AtomicUsize,
     shared: AtomicUsize,
     borrowed: AtomicUsize,
+    projected: AtomicUsize,
+    page_reads: AtomicUsize,
 }
 
 struct Observed<T> {
@@ -96,6 +98,24 @@ impl<T: std::ops::Deref<Target = dyn DocumentStore> + Send + Sync> DocumentStore
             .fetch_add(rows.as_ref().map_or(0, Vec::len), Ordering::Relaxed);
         Ok(rows)
     }
+    fn visit_next_shared_rows(
+        &self,
+        after: Option<DocId>,
+        limit: usize,
+        prefetch: usize,
+        fields: &[&str],
+        visitor: &mut dyn FnMut(DocId, uqa_storage::document_store::SharedRowInput<'_>) -> bool,
+    ) -> StorageBackendResult<Option<usize>> {
+        let count = self
+            .inner
+            .visit_next_shared_rows(after, limit, prefetch, fields, visitor)?;
+        if let Some(visited) = count {
+            self.counts.page_reads.fetch_add(1, Ordering::Relaxed);
+            self.counts.projected.fetch_add(visited, Ordering::Relaxed);
+        }
+        Ok(count)
+    }
+
     fn for_each_next_shared_fields_borrowed(
         &self,
         after: Option<DocId>,
@@ -126,6 +146,45 @@ fn observe(engine: &crate::Engine, name: &str) -> Arc<Counts> {
         }));
     }
     counts
+}
+
+#[test]
+fn public_cursor_filters_before_retaining_rows_and_resumes_at_the_next_id() {
+    let engine = crate::Engine::new();
+    let rows = uqa_execution::DEFAULT_BATCH_SIZE * 2 + 3;
+    engine
+        .sql(
+            &format!(
+                "CREATE TABLE readings (id BIGINT PRIMARY KEY, quantity BIGINT);
+                  INSERT INTO readings SELECT n, n FROM generate_series(1, {rows}) AS g(n)"
+            ),
+            &[],
+        )
+        .unwrap();
+    let counts = observe(&engine, "readings");
+    let sql = format!(
+        "SELECT id AS n, quantity AS n FROM readings WHERE quantity > {} ORDER BY id",
+        rows - 2
+    );
+    let cursor = engine.sql_cursor(&sql, &[]).unwrap();
+    assert_eq!(cursor.columns(), ["n", "n"]);
+    assert_eq!(cursor.row_count(), 2);
+    let mut ids = Vec::new();
+    for batch in cursor {
+        let batch = batch.unwrap();
+        let columns = batch.columns();
+        assert_eq!(columns[0].values, columns[1].values);
+        ids.extend_from_slice(&columns[0].values);
+    }
+    let last = i64::try_from(rows).unwrap();
+    assert_eq!(ids, [Value::Int(last - 1), Value::Int(last)]);
+    assert_eq!(counts.projected.load(Ordering::Relaxed), rows);
+    assert_eq!(counts.shared.load(Ordering::Relaxed), 0);
+    assert!(
+        counts.page_reads.load(Ordering::Relaxed)
+            <= rows.div_ceil(uqa_execution::DEFAULT_BATCH_SIZE) + 1,
+        "{counts:?}"
+    );
 }
 
 #[test]

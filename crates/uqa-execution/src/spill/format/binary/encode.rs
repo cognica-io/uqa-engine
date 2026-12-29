@@ -83,7 +83,18 @@ pub(crate) fn encoded_physical_row_record_size(
     row: &PhysicalRow,
     physical_width: usize,
 ) -> ExecResult<usize> {
-    let mut values = row.values();
+    if let Some(values) = row.single_fragment_values() {
+        physical_record_size(row, physical_width, values)
+    } else {
+        physical_record_size(row, physical_width, row.values())
+    }
+}
+
+fn physical_record_size<'a>(
+    row: &PhysicalRow,
+    physical_width: usize,
+    mut values: impl Iterator<Item = Option<&'a Value>>,
+) -> ExecResult<usize> {
     let mut bytes = encoded_row_value_size(&mut values, physical_width)?;
     if !row.tuple_origins().is_empty() {
         add_lock_origins_size(&mut bytes, row)?;

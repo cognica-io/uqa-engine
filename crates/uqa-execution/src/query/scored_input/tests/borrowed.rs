@@ -137,6 +137,12 @@ fn table() -> Arc<dyn TableRead> {
 }
 
 fn table_with_shared(shared: bool) -> Arc<dyn TableRead> {
+    table_with_rows(|documents| Box::new(CursorDocuments(documents, shared)))
+}
+
+fn table_with_rows(
+    provider: impl FnOnce(MemoryDocumentStore) -> Box<dyn DocumentStore>,
+) -> Arc<dyn TableRead> {
     let mut documents = MemoryDocumentStore::new();
     for id in [1, 3, 5, 7, 9] {
         documents
@@ -144,7 +150,7 @@ fn table_with_shared(shared: bool) -> Arc<dyn TableRead> {
             .unwrap();
     }
     Arc::new(Table(RwLock::new(uqa_storage::StorageHandle::new(
-        Box::new(CursorDocuments(documents, shared)),
+        provider(documents),
     ))))
 }
 
@@ -181,6 +187,117 @@ fn borrowed_scored_scan_advances_rejected_pages_and_preserves_metadata() {
         assert_eq!(row.value(2), Some(&Value::Int(id)));
     }
     assert_eq!(source.next_physical_batch(2).unwrap().len(), 0);
+}
+
+#[test]
+fn a_filtered_cursor_observes_cancellation_before_acquiring_another_page() {
+    struct CancelOnRead(Arc<dyn TableRead>, uqa_core::CancellationToken);
+
+    impl TableRead for CancelOnRead {
+        fn column_definitions(&self) -> Vec<ColumnDef> {
+            self.0.column_definitions()
+        }
+
+        fn read_documents(
+            &self,
+        ) -> RwLockReadGuard<'_, uqa_storage::StorageHandle<dyn DocumentStore>> {
+            let documents = self.0.read_documents();
+            self.1.cancel();
+            documents
+        }
+
+        fn maps_integer_keys(&self) -> bool {
+            self.0.maps_integer_keys()
+        }
+    }
+
+    for table in [
+        table_with_rows(|rows| Box::new(rows)),
+        table_with_shared(true),
+        table_with_shared(false),
+    ] {
+        let control = uqa_storage::read_control::StorageReadControl::with_limit(usize::MAX);
+        let cancellation = control.cancellation().clone();
+        let mut source = ScoredDocumentSource::new(
+            "t",
+            Arc::new(CancelOnRead(table, cancellation.clone())),
+            ScoredInput::All,
+            vec!["key".into()],
+            None,
+            Some(predicate()),
+        )
+        .with_index_read_control(control);
+        assert!(!cancellation.is_cancelled());
+        // The first two rows do not qualify. A second read would eventually
+        // return keys 7 and 9 even though the request has been cancelled.
+        let result = source.next_physical_batch(2);
+        assert!(cancellation.is_cancelled());
+        assert!(
+            matches!(result, Err(crate::ExecError::SQL(ref error)) if error.sqlstate() == Some("57014")),
+            "expected cancellation before the next page, got {result:?}"
+        );
+    }
+}
+
+#[test]
+fn direct_shared_scans_fill_demand_across_filtered_input_pages() {
+    let mut source = ScoredDocumentSource::new(
+        "t",
+        table_with_rows(|rows| Box::new(rows)),
+        ScoredInput::All,
+        vec!["key".into()],
+        None,
+        Some(predicate()),
+    );
+    let rows = source.next_physical_batch(2).unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].value(0), Some(&Value::Int(7)));
+    assert_eq!(rows[1].value(0), Some(&Value::Int(9)));
+    assert!(source.next_physical_batch(2).unwrap().is_empty());
+}
+
+#[test]
+fn shared_physical_pages_retain_only_selected_slots_and_preserve_metadata() {
+    for table in [
+        table_with_shared(true),
+        table_with_rows(|rows| Box::new(rows)),
+    ] {
+        let mut source = ScoredDocumentSource::new(
+            "t",
+            table,
+            ScoredInput::All,
+            vec![
+                "key".into(),
+                "missing".into(),
+                "_doc_id".into(),
+                "tableoid".into(),
+            ],
+            None,
+            Some(predicate()),
+        )
+        .with_table_oid(42);
+        let mut ids = Vec::new();
+        loop {
+            let rows = source
+                .next_physical_batch(crate::DEFAULT_BATCH_SIZE)
+                .unwrap();
+            if rows.is_empty() {
+                break;
+            }
+            assert_eq!(
+                rows.capacity(),
+                rows.len(),
+                "cursor retains unused row slots"
+            );
+            for row in rows {
+                assert_eq!(row.value(1), Some(&Value::Null));
+                assert_eq!(row.value(2), row.value(0));
+                assert_eq!(row.value(3), Some(&Value::Int(42)));
+                ids.push(row.value(0).cloned().unwrap());
+            }
+        }
+        assert_eq!(ids, [Value::Int(7), Value::Int(9)]);
+    }
 }
 
 #[test]
@@ -243,16 +360,22 @@ fn borrowed_scan_preserves_the_predicate_error_before_provider_cleanup_failure()
         .unwrap()
         .expect("pure arithmetic predicate")
     };
-    let mut source = ScoredDocumentSource::new(
-        "t",
+    for table in [
         table(),
-        ScoredInput::All,
-        vec!["key".into()],
-        None,
-        Some(predicate()),
-    );
-    let error = source.next_physical_batch(2).unwrap_err();
-    assert!(error.to_string().contains("division by zero"), "{error}");
+        table_with_shared(true),
+        table_with_rows(|rows| Box::new(rows)),
+    ] {
+        let mut source = ScoredDocumentSource::new(
+            "t",
+            table,
+            ScoredInput::All,
+            vec!["key".into()],
+            None,
+            Some(predicate()),
+        );
+        let error = source.next_physical_batch(2).unwrap_err();
+        assert!(error.to_string().contains("division by zero"), "{error}");
+    }
     let source = ScoredDocumentSource::new(
         "t",
         table(),
