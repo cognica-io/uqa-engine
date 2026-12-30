@@ -368,25 +368,58 @@ fn native_vector_failures_preserve_prior_writes_and_retained_snapshots_are_read_
 
 #[test]
 fn native_ivf_reads_stored_assignments_and_only_selected_vector_payloads() {
+    use rusqlite::types::ValueRef::{Blob, Integer, Text};
+    use uqa_storage::{mvcc::VersionedKeyValueStore, KeyValueStore};
+    use uqa_storage_sqlite::mvcc::native::{NativeRecord, NativeRecordFamily, NativeRecordOwner};
+
     let connection = ManagedConnection::open_in_memory().unwrap();
-    Catalog::open(connection.clone()).unwrap();
-    let mut raw = SQLiteVectorIndex::new(connection.clone(), "docs", "embedding", 2);
+    let catalog = Catalog::open(connection.clone()).unwrap();
+    let mut table = schema("docs", 1, 1);
+    table.vector_fields[0].dimensions = 2;
+    catalog.save_table(&table).unwrap();
+    let name = table.relation.qualified_name();
+    let mut raw = SQLiteVectorIndex::new(connection.clone(), &name, "embedding", 2);
     raw.add(1, vec![0.0, 1.0]).unwrap();
     raw.add(2, vec![1.0, 0.0]).unwrap();
     connection.with(|sqlite| {
-        sqlite.execute_batch("INSERT INTO _ivf_indexes VALUES ('docs','embedding',2,2,1,2,'trained',2,0,2);
-            INSERT INTO _ivf_centroids VALUES ('docs','embedding',0,x'0000803f00000000'), ('docs','embedding',1,x'000000000000803f');
-            INSERT INTO _ivf_assignments VALUES ('docs','embedding',1,0,0), ('docs','embedding',2,0,1)")?;
-        sqlite.execute("UPDATE _vectors SET vector=?1 WHERE doc_id=2", [vec![0_u8; 1 << 20]])?;
+        sqlite.execute("INSERT INTO _ivf_indexes VALUES (?1,'embedding',2,2,1,2,'trained',2,0,2)", [&name])?;
+        sqlite.execute("INSERT INTO _ivf_centroids VALUES (?1,'embedding',0,x'0000803f00000000'), (?1,'embedding',1,x'000000000000803f')", [&name])?;
+        sqlite.execute("INSERT INTO _ivf_assignments VALUES (?1,'embedding',1,0,0), (?1,'embedding',2,0,1)", [&name])?;
         Ok(())
     }).unwrap();
-    SQLiteRecordStore::for_native(&connection, &StorageReadControl::with_limit(16 << 20)).unwrap();
+    // Import a valid population before damaging the unselected payload in its own committed generation.
+    let control = StorageReadControl::with_limit(16 << 20);
+    let records = SQLiteRecordStore::for_native(&connection, &control).unwrap();
+    let store = VersionedKeyValueStore::new(
+        std::sync::Arc::new(records),
+        None,
+        VersionedSessionOptions::default(),
+    );
+    let record = NativeRecord::encode(
+        NativeRecordFamily::Vectors,
+        NativeRecordOwner::Object {
+            identity: table.object_id,
+            generation: table.storage_generation,
+        },
+        &[
+            Text(name.as_bytes()),
+            Text(b"embedding"),
+            Integer(2),
+            Integer(0),
+            Blob(&vec![0_u8; 1 << 20]),
+        ],
+        &control,
+    )
+    .unwrap();
+    let mut batch = store.batch();
+    batch.put(record.key(), record.row()).unwrap();
+    batch.commit().unwrap();
     connection
         .bind_native_records(VersionedSessionOptions {
             retained_bytes: 64 << 10,
         })
         .unwrap();
-    let ivf = SQLiteIVFIndex::open_existing(connection.clone(), "docs", "embedding", 2, 2, 1, 2);
+    let ivf = SQLiteIVFIndex::open_existing(connection.clone(), &name, "embedding", 2, 2, 1, 2);
     assert_eq!(nearest(&ivf, &[1.0, 0.0]), vec![1]);
     assert_eq!(ivf.count().unwrap(), 2);
     assert_eq!(raw.count().unwrap(), 2);
@@ -394,7 +427,7 @@ fn native_ivf_reads_stored_assignments_and_only_selected_vector_payloads() {
     assert!(ivf.search_knn(&[0.0, 1.0], 1).is_err());
     assert_eq!(nearest(&ivf, &[1.0, 0.0]), vec![1]);
     let retained = ivf.snapshot().unwrap();
-    SQLiteIVFIndex::drop_metadata(&connection, "docs", "embedding").unwrap();
+    SQLiteIVFIndex::drop_metadata(&connection, &name, "embedding").unwrap();
     assert!(ivf.search_knn(&[1.0, 0.0], 1).is_err());
     assert_eq!(nearest(&*retained, &[1.0, 0.0]), vec![1]);
 }
