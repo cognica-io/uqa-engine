@@ -146,6 +146,7 @@ impl KeyValueVectorIndex {
             let data = sum
                 .encode(control)
                 .map_err(VersionError::into_storage_error)?;
+            drop(sum);
             batch.replace_vector_sum(&key, &data)?;
         }
         Ok(())
