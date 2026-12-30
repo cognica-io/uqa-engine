@@ -67,15 +67,18 @@ impl QueryOptimizer {
     // Reorder membership-only intersections by estimated cost.
     // ---------------------------------------------------------------
 
+    /// Cost comparisons must preserve score accumulation and field precedence.
+    pub(crate) fn can_reorder_intersection(terms: &[OperatorTree]) -> bool {
+        terms.len() > 1 && terms.iter().all(OperatorTree::is_membership_only)
+    }
+
     pub(super) fn reorder_intersect(&self, op: OperatorTree) -> OperatorTree {
         if let OperatorTree::Intersect(operands) = op {
             let mut children: Vec<OperatorTree> = operands
                 .into_iter()
                 .map(|c| self.recurse_children(c))
                 .collect();
-            // Decorated postings retain their operand order: changing floating-point
-            // accumulation or right-biased field precedence can change the complete result.
-            if children.iter().all(OperatorTree::is_membership_only) {
+            if Self::can_reorder_intersection(&children) {
                 children.sort_by(|a, b| {
                     let ca = self.cost_model.estimate(a, &self.index_stats);
                     let cb = self.cost_model.estimate(b, &self.index_stats);
