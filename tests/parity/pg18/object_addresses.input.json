@@ -1,0 +1,324 @@
+{
+  "cases": [
+    {
+      "id": "pgproc",
+      "sql": "SELECT oid,proname,prolang,procost,prorows,provariadic,prokind,prosecdef,proleakproof,proisstrict,proretset,provolatile,proparallel,pronargs,prorettype,proargtypes::text,proallargtypes::text,proargmodes::text,proargnames::text,prosrc FROM pg_proc WHERE proname in ('pg_identify_object','pg_identify_object_as_address','pg_get_object_address','pg_describe_object') ORDER BY oid"
+    },
+    {
+      "id": "operator",
+      "sql": "SELECT * FROM pg_identify_object('pg_operator'::regclass,551,0)"
+    },
+    {
+      "id": "addr",
+      "sql": "SELECT * FROM pg_get_object_address('operator',ARRAY['pg_catalog','+'],ARRAY['integer','integer'])"
+    },
+    {
+      "id": "ident",
+      "sql": "SELECT pg_identify_object('pg_operator'::regclass,551,0), pg_identify_object_as_address('pg_operator'::regclass,551,0), pg_get_object_address('operator',ARRAY['pg_catalog','+'],ARRAY['int4','int4'])"
+    },
+    {
+      "id": "i0_0",
+      "sql": "SELECT * FROM pg_identify_object(0,0,0)"
+    },
+    {
+      "id": "i0_1",
+      "sql": "SELECT * FROM pg_identify_object_as_address(0,0,0)"
+    },
+    {
+      "id": "i1_0",
+      "sql": "SELECT * FROM pg_identify_object(0,1,0)"
+    },
+    {
+      "id": "i1_1",
+      "sql": "SELECT * FROM pg_identify_object_as_address(0,1,0)"
+    },
+    {
+      "id": "i2_0",
+      "sql": "SELECT * FROM pg_identify_object(0,0,5)"
+    },
+    {
+      "id": "i2_1",
+      "sql": "SELECT * FROM pg_identify_object_as_address(0,0,5)"
+    },
+    {
+      "id": "i3_0",
+      "sql": "SELECT * FROM pg_identify_object(99999,12345,1)"
+    },
+    {
+      "id": "i3_1",
+      "sql": "SELECT * FROM pg_identify_object_as_address(99999,12345,1)"
+    },
+    {
+      "id": "i4_0",
+      "sql": "SELECT * FROM pg_identify_object(2617,0,0)"
+    },
+    {
+      "id": "i4_1",
+      "sql": "SELECT * FROM pg_identify_object_as_address(2617,0,0)"
+    },
+    {
+      "id": "i5_0",
+      "sql": "SELECT * FROM pg_identify_object(2617,33,0)"
+    },
+    {
+      "id": "i5_1",
+      "sql": "SELECT * FROM pg_identify_object_as_address(2617,33,0)"
+    },
+    {
+      "id": "i6_0",
+      "sql": "SELECT * FROM pg_identify_object(2617,551,1)"
+    },
+    {
+      "id": "i6_1",
+      "sql": "SELECT * FROM pg_identify_object_as_address(2617,551,1)"
+    },
+    {
+      "id": "i7_0",
+      "sql": "SELECT * FROM pg_identify_object(2617,551,-1)"
+    },
+    {
+      "id": "i7_1",
+      "sql": "SELECT * FROM pg_identify_object_as_address(2617,551,-1)"
+    },
+    {
+      "id": "i8_0",
+      "sql": "SELECT * FROM pg_identify_object(1259,1259,0)"
+    },
+    {
+      "id": "i8_1",
+      "sql": "SELECT * FROM pg_identify_object_as_address(1259,1259,0)"
+    },
+    {
+      "id": "i9_0",
+      "sql": "SELECT * FROM pg_identify_object(1259,1259,1)"
+    },
+    {
+      "id": "i9_1",
+      "sql": "SELECT * FROM pg_identify_object_as_address(1259,1259,1)"
+    },
+    {
+      "id": "i10_0",
+      "sql": "SELECT * FROM pg_identify_object(1247,23,0)"
+    },
+    {
+      "id": "i10_1",
+      "sql": "SELECT * FROM pg_identify_object_as_address(1247,23,0)"
+    },
+    {
+      "id": "i11_0",
+      "sql": "SELECT * FROM pg_identify_object(1255,65,0)"
+    },
+    {
+      "id": "i11_1",
+      "sql": "SELECT * FROM pg_identify_object_as_address(1255,65,0)"
+    },
+    {
+      "id": "i12_0",
+      "sql": "SELECT * FROM pg_identify_object(2617,NULL,0)"
+    },
+    {
+      "id": "i12_1",
+      "sql": "SELECT * FROM pg_identify_object_as_address(2617,NULL,0)"
+    },
+    {
+      "id": "i13_0",
+      "sql": "SELECT * FROM pg_identify_object(NULL,551,0)"
+    },
+    {
+      "id": "i13_1",
+      "sql": "SELECT * FROM pg_identify_object_as_address(NULL,551,0)"
+    },
+    {
+      "id": "g0",
+      "sql": "SELECT * FROM pg_get_object_address('operator', ARRAY['+'],ARRAY['integer','integer'])"
+    },
+    {
+      "id": "g1",
+      "sql": "SELECT * FROM pg_get_object_address('operator', ARRAY['!'],ARRAY['integer'])"
+    },
+    {
+      "id": "g4",
+      "sql": "SELECT * FROM pg_get_object_address('operator', ARRAY['-'],ARRAY[NULL,'integer'])"
+    },
+    {
+      "id": "g6",
+      "sql": "SELECT * FROM pg_get_object_address('operator', ARRAY['+'],ARRAY['boolean','integer'])"
+    },
+    {
+      "id": "g7",
+      "sql": "SELECT * FROM pg_get_object_address('operator', ARRAY['fn','+'],ARRAY['integer','integer'])"
+    },
+    {
+      "id": "g8",
+      "sql": "SELECT * FROM pg_get_object_address('operator', ARRAY['+'],ARRAY['fake','integer'])"
+    },
+    {
+      "id": "g10",
+      "sql": "SELECT * FROM pg_get_object_address('operator', ARRAY['+'],'{}')"
+    },
+    {
+      "id": "g11",
+      "sql": "SELECT * FROM pg_get_object_address('operator', '{}','{}')"
+    },
+    {
+      "id": "g13",
+      "sql": "SELECT * FROM pg_get_object_address('operator', ARRAY[null,'+'],ARRAY['integer','integer'])"
+    },
+    {
+      "id": "g16",
+      "sql": "SELECT * FROM pg_get_object_address('OPERATOR', ARRAY['+'],ARRAY['integer','integer'])"
+    },
+    {
+      "id": "g17",
+      "sql": "SELECT * FROM pg_get_object_address('unknown', ARRAY['+'],ARRAY['integer','integer'])"
+    },
+    {
+      "id": "g21",
+      "sql": "SELECT * FROM pg_get_object_address('operator', ARRAY['pg_catalog.+'],ARRAY['integer','integer'])"
+    },
+    {
+      "id": "g23",
+      "sql": "SELECT * FROM pg_get_object_address('operator',NULL,NULL)"
+    },
+    {
+      "id": "unary",
+      "sql": "SELECT * FROM pg_identify_object_as_address('pg_operator'::regclass,473,0)"
+    },
+    {
+      "id": "op_arg",
+      "sql": "SELECT identity FROM pg_identify_object('pg_operator'::regclass,'=(text,text)'::regoperator,0)"
+    },
+    {
+      "id": "round",
+      "sql": "SELECT DISTINCT b.objid = o.oid AS matched FROM pg_operator o CROSS JOIN LATERAL pg_identify_object_as_address('pg_operator'::regclass,o.oid,0) a CROSS JOIN LATERAL pg_get_object_address(a.type,a.object_names,a.object_args) b WHERE o.oid IN (551,96,98)"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA \"Own Er\""
+    },
+    {
+      "id": "path",
+      "sql": "SET search_path=\"Own Er\",pg_catalog,public"
+    },
+    {
+      "id": "t",
+      "sql": "CREATE TYPE \"Foo\" AS ENUM('v')"
+    },
+    {
+      "id": "func",
+      "sql": "CREATE FUNCTION \"Eq\"(\"Foo\",\"Foo\") RETURNS boolean AS 'SELECT $1 = $2' LANGUAGE SQL IMMUTABLE"
+    },
+    {
+      "id": "op",
+      "sql": "CREATE OPERATOR === (LEFTARG = \"Foo\", RIGHTARG = \"Foo\", FUNCTION = \"Eq\")"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE \"My Table\" (\"Id\" int, \"ID2\" \"Foo\"[], CONSTRAINT p1 PRIMARY KEY (\"Id\"))"
+    },
+    {
+      "id": "own_i0",
+      "sql": "SELECT i.*,a.object_names,a.object_args FROM pg_identify_object('pg_operator'::regclass,'===(\"Foo\",\"Foo\")'::regoperator,0) i,pg_identify_object_as_address('pg_operator'::regclass,'===(\"Foo\",\"Foo\")'::regoperator,0) a"
+    },
+    {
+      "id": "own_i1",
+      "sql": "SELECT i.*,a.object_names,a.object_args FROM pg_identify_object('pg_type'::regclass,'\"Foo\"'::regtype,0) i,pg_identify_object_as_address('pg_type'::regclass,'\"Foo\"'::regtype,0) a"
+    },
+    {
+      "id": "own_i2",
+      "sql": "SELECT i.*,a.object_names,a.object_args FROM pg_identify_object('pg_type'::regclass,'\"Foo\"[]'::regtype,0) i,pg_identify_object_as_address('pg_type'::regclass,'\"Foo\"[]'::regtype,0) a"
+    },
+    {
+      "id": "own_i3",
+      "sql": "SELECT i.*,a.object_names,a.object_args FROM pg_identify_object('pg_proc'::regclass,'\"Eq\"(\"Foo\",\"Foo\")'::regprocedure,0) i,pg_identify_object_as_address('pg_proc'::regclass,'\"Eq\"(\"Foo\",\"Foo\")'::regprocedure,0) a"
+    },
+    {
+      "id": "own_i4",
+      "sql": "SELECT i.*,a.object_names,a.object_args FROM pg_identify_object('pg_class'::regclass,'\"My Table\"'::regclass,0) i,pg_identify_object_as_address('pg_class'::regclass,'\"My Table\"'::regclass,0) a"
+    },
+    {
+      "id": "own_i5",
+      "sql": "SELECT i.*,a.object_names,a.object_args FROM pg_identify_object('pg_class'::regclass,'\"My Table\"'::regclass,1) i,pg_identify_object_as_address('pg_class'::regclass,'\"My Table\"'::regclass,1) a"
+    },
+    {
+      "id": "own_i6",
+      "sql": "SELECT i.*,a.object_names,a.object_args FROM pg_identify_object('pg_class'::regclass,'\"My Table\"'::regclass,3) i,pg_identify_object_as_address('pg_class'::regclass,'\"My Table\"'::regclass,3) a"
+    },
+    {
+      "id": "own_i7",
+      "sql": "SELECT i.*,a.object_names,a.object_args FROM pg_identify_object('pg_class'::regclass,0,1) i,pg_identify_object_as_address('pg_class'::regclass,0,1) a"
+    },
+    {
+      "id": "own_i8",
+      "sql": "SELECT i.*,a.object_names,a.object_args FROM pg_identify_object('pg_namespace'::regclass,'\"Own Er\"'::regnamespace,0) i,pg_identify_object_as_address('pg_namespace'::regclass,'\"Own Er\"'::regnamespace,0) a"
+    },
+    {
+      "id": "own_i9",
+      "sql": "SELECT i.*,a.object_names,a.object_args FROM pg_identify_object('pg_operator'::regclass,473,0) i,pg_identify_object_as_address('pg_operator'::regclass,473,0) a"
+    },
+    {
+      "id": "reopen",
+      "sql": "SET search_path=\"Own Er\",pg_catalog,public"
+    },
+    {
+      "id": "read",
+      "sql": "SELECT * FROM pg_identify_object('pg_operator'::regclass,'===(\"Foo\",\"Foo\")'::regoperator,0)"
+    },
+    {
+      "id": "lookup",
+      "sql": "SELECT classid='pg_operator'::regclass AND objid='===(\"Foo\",\"Foo\")'::regoperator AND objsubid=0 AS matches FROM pg_get_object_address('operator',ARRAY['Own Er','==='],ARRAY['\"Foo\"','\"Foo\"'])"
+    },
+    {
+      "id": "read_fn",
+      "sql": "SELECT * FROM pg_identify_object_as_address('pg_proc'::regclass,'\"Eq\"(\"Foo\",\"Foo\")'::regprocedure,0)"
+    },
+    {
+      "id": "missing_type",
+      "sql": "SELECT * FROM pg_get_object_address('operator',ARRAY['==='],ARRAY['\"Foo\"','text'])"
+    },
+    {
+      "id": "rel",
+      "sql": "SELECT * FROM pg_identify_object('pg_class'::regclass,'\"My Table\"'::regclass,1)"
+    },
+    {
+      "id": "empty_type",
+      "sql": "SELECT ''::regtype AS test"
+    },
+    {
+      "id": "soft_empty_type",
+      "sql": "SELECT to_regtype('') AS test"
+    },
+    {
+      "id": "missing_regclass",
+      "sql": "SELECT 'somerel.xyz'::regclass AS test"
+    },
+    {
+      "id": "missing_table_schema",
+      "sql": "SELECT * FROM pg_get_object_address('table',ARRAY['somerel','xyz'],'{}')"
+    },
+    {
+      "id": "missing_routine_schema",
+      "sql": "SELECT * FROM pg_get_object_address('function',ARRAY['somerel','xyz'],'{}')"
+    },
+    {
+      "id": "unallocated_temp",
+      "sql": "SELECT * FROM pg_get_object_address('type',ARRAY['pg_temp.test'],'{}')"
+    },
+    {
+      "id": "missing_array",
+      "sql": "SELECT * FROM pg_get_object_address('type',ARRAY['AbSenT[][]'],'{}')"
+    },
+    {
+      "id": "bad_type_modifier",
+      "sql": "SELECT to_regtype('int8(1)')"
+    },
+    {
+      "id": "bad_type_syntax",
+      "sql": "SELECT to_regtype('public.X Z')"
+    },
+    {
+      "id": "missing_quoted_type",
+      "sql": "SELECT * FROM pg_get_object_address('type',ARRAY['\"Ab.Se.nt\"'],'{}')"
+    }
+  ]
+}

@@ -190,7 +190,10 @@ syntax_enum!(crate::catalog::record_function::CatalogRecord {
     WALReceiver,
     PreparedTransactions,
     ParserTokensByName,
-    ParserTokensByOID
+    ParserTokensByOID,
+    IdentifyObject,
+    IdentifyObjectAsAddress,
+    GetObjectAddress
 });
 
 macro_rules! backend_operations {

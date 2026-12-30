@@ -190,12 +190,6 @@ fn operator_description(
     let Some(row) = view.operator_by_oid(object.object_id) else {
         return Ok(None);
     };
-    let operand = |oid: u32| -> Result<String, SQLError> {
-        if oid == 0 {
-            return Ok("NONE".into());
-        }
-        Ok(type_name(context, objects, oid)?.unwrap_or_else(|| oid.to_string()))
-    };
     let Some(namespace) = u32::try_from(row.namespace)
         .ok()
         .and_then(|oid| objects.namespace_name(oid))
@@ -203,11 +197,10 @@ fn operator_description(
         return Ok(None);
     };
     let name = context.display_operator(&view, row, namespace)?;
-    Ok(Some(format!(
-        "operator {name}({},{})",
-        operand(row.left)?,
-        operand(row.right)?
-    )))
+    let signature = super::identity::operator_signature(&name, row, |oid| {
+        Ok(type_name(context, objects, oid)?.unwrap_or_else(|| oid.to_string()))
+    })?;
+    Ok(Some(format!("operator {}", signature.0)))
 }
 
 fn cast_description(
@@ -366,7 +359,18 @@ fn relation_description(
 }
 
 /// The name of a relation's attribute; `None` for a column number the relation does not have.
-fn column_name(objects: &CatalogObjects, relation: u32, column: i32) -> Option<String> {
+pub(super) fn column_name(objects: &CatalogObjects, relation: u32, column: i32) -> Option<String> {
+    if column < 0 {
+        let kind = objects
+            .relation(relation)
+            .map(|relation| relation.kind)
+            .or_else(|| {
+                system_relation(relation).map(uqa_sql::catalog::SystemRelation::relation_kind)
+            })?;
+        return uqa_sql::schema::columns::system_attribute_name(i64::from(column))
+            .filter(|_| kind.has_system_columns())
+            .map(str::to_owned);
+    }
     let index = usize::try_from(column).ok()?.checked_sub(1)?;
     match objects.relation(relation) {
         Some(relation) => relation
@@ -392,12 +396,12 @@ fn column_name(objects: &CatalogObjects, relation: u32, column: i32) -> Option<S
     }
 }
 
-fn system_relation(oid: u32) -> Option<uqa_sql::catalog::SystemRelation> {
+pub(super) fn system_relation(oid: u32) -> Option<uqa_sql::catalog::SystemRelation> {
     uqa_sql::catalog::SystemRelation::all().find(|relation| relation.oid() == i64::from(oid))
 }
 
 /// `format_type_be`: a relation's row type prints as its relation, and the row type's array type with brackets.
-fn type_name(
+pub(super) fn type_name(
     context: &CatalogContext<'_>,
     objects: &CatalogObjects,
     oid: u32,

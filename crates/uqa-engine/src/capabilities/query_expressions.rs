@@ -282,12 +282,7 @@ impl uqa_sql::expr::EngineHook for ScopedEngineHook<'_> {
     }
 
     fn resolve_regtype_input(&self, name: &str) -> Result<Option<i64>, SQLError> {
-        uqa_execution::catalog::projection::resolve_regtype_oid(&self.catalog_context(), name)?
-            .map(Some)
-            .ok_or_else(|| SQLError::Routine {
-                sqlstate: "42704".into(),
-                message: format!("type \"{name}\" does not exist"),
-            })
+        uqa_execution::catalog::projection::resolve_regtype_oid(&self.catalog_context(), name)
     }
     fn cast_domain(
         &self,

@@ -441,12 +441,14 @@ fn stream_catalog_overload(
         );
         return Ok(TableFunctionRows::new(columns, rows));
     }
-    if let Some(uqa_sql::ast::FunctionDispatch::CatalogRecord(operation)) =
-        binding.and_then(|binding| binding.dispatch)
+    if let Some(
+        selected @ uqa_sql::ast::FunctionBinding {
+            dispatch: Some(uqa_sql::ast::FunctionDispatch::CatalogRecord(operation)),
+            ..
+        },
+    ) = binding
     {
-        let invocation = binding.and_then(|b| b.invocation.as_deref());
-        let rows =
-            record_function_rows(context, operation, invocation, &call_args, &names.control)?;
+        let rows = record_function_rows(context, *operation, selected, &call_args, &names.control)?;
         return Ok(TableFunctionRows::new(columns, rows));
     }
     let unnest = UnnestFunction::for_call(call.name, binding);
@@ -478,19 +480,50 @@ fn stream_catalog_overload(
 fn record_function_rows(
     context: &TableFunctionContext<'_>,
     operation: CatalogRecord,
+    binding: &uqa_sql::ast::FunctionBinding,
+    arguments: &[(Option<String>, Value)],
+    control: &ProductionControl<'_>,
+) -> Result<crate::PhysicalProjectRows, SQLError> {
+    if operation.object_address() {
+        let result = context
+            .eval_hook
+            .call_bound_builtin_function_with_control(binding, arguments, control)
+            .ok_or_else(|| SQLError::Internal("missing catalog record evaluator".into()))??;
+        let row = super::records::record_row(result, operation.output_names().len(), control)?;
+        return Ok(crate::SQLRowStream::new(std::iter::once(Ok(row))));
+    }
+    let invocation = binding.invocation.as_deref();
+    // Strictness applies to the declared array. A NULL supplied by an expanded
+    // call is one element of a non-NULL array.
+    let expanded_element = |index: usize| {
+        invocation.is_some_and(|call| {
+            matches!(
+                call.variadic_mode,
+                uqa_sql::ast::RoutineVariadicMode::Expanded { parameter_index }
+                    if call.argument_positions.get(index) == Some(&parameter_index)
+            )
+        })
+    };
+    if operation.returns_set()
+        && operation.entry().strict
+        && arguments
+            .iter()
+            .enumerate()
+            .any(|(index, (_, value))| matches!(value, Value::Null) && !expanded_element(index))
+    {
+        return Ok(crate::SQLRowStream::new(std::iter::empty()));
+    }
+    session_record_rows(context, operation, invocation, arguments, control)
+}
+
+fn session_record_rows(
+    context: &TableFunctionContext<'_>,
+    operation: CatalogRecord,
     invocation: Option<&uqa_sql::ast::RoutineInvocationBinding>,
     arguments: &[(Option<String>, Value)],
     control: &ProductionControl<'_>,
 ) -> Result<crate::PhysicalProjectRows, SQLError> {
     use uqa_sql::catalog::server_configuration::ConfigurationView;
-    // Strictness applies to the declared array. A NULL supplied by an expanded
-    // call is one element of a non-NULL array.
-    if operation.returns_set()&&operation.entry().strict&&arguments.iter().enumerate().any(|(i,(_,value))|{
-        matches!(value,Value::Null)&&!invocation.is_some_and(|call|matches!(call.variadic_mode,
-            uqa_sql::ast::RoutineVariadicMode::Expanded{parameter_index} if call.argument_positions.get(i)==Some(&parameter_index)))
-    }){
-        return Ok(crate::SQLRowStream::new(std::iter::empty()));
-    }
     if matches!(
         operation,
         CatalogRecord::WALSenders | CatalogRecord::WALReceiver

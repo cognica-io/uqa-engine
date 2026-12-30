@@ -1934,6 +1934,23 @@ DROP SEQUENCE routine_drop_sequence_moved CASCADE;
 
 ## Catalog dependencies
 
+A catalog address has three parts. `classid` identifies the catalog, `objid` selects its row and `objsubid` selects a column or is zero for the whole object. `pg_identify_object` returns the object type, schema, name and SQL identity. `pg_identify_object_as_address` returns the type and two text arrays that `pg_get_object_address` can resolve in a database with the same definitions. The numeric OIDs can differ between databases.
+
+For an operator the name array contains its schema and symbol. The argument array identifies the operand types in order. For example, the following query resolves integer addition and checks the resulting OID against the local operator catalog.
+
+```sql execute
+SELECT a.type, a.object_names, a.object_args,
+       r.objid = '+(integer,integer)'::regoperator::oid AS same_operator
+FROM pg_identify_object_as_address(
+    'pg_operator'::regclass, '+(integer,integer)'::regoperator, 0
+) AS a
+CROSS JOIN LATERAL pg_get_object_address(
+    a.type, a.object_names, a.object_args
+) AS r;
+```
+
+A type name can include a schema, quotes and array brackets. `to_regtype` returns NULL for an empty name or an unknown type. An explicit `regtype` cast rejects an empty name with `42601` and reports an unknown type with `42704`. Both forms report a disallowed modifier on an existing type.
+
 `pg_depend` records what each user object depends on, as PostgreSQL records it when the object is created: its schema, the types of its columns, arguments and results, its row type and array type, inheritance parents and partitioned parents, a sequence's owning column, and for constraints, column defaults, generation expressions, index keys and predicates, triggers, rules, views and SQL-standard routine bodies, the columns, types, routines and relations their expressions use. The dependency type tells what a drop does: an object that another references normally (`n`) is removed only by `CASCADE`; one that goes with it automatically (`a`), is part of it (`i`), or belongs to a partitioned parent (`P`, `S`) is removed with it. Dependencies on built-in objects, which cannot be dropped, are not recorded. `pg_shdepend` records the roles each object depends on: its owner (`o`) and every role its privileges name as a grantee or grantor (`a`), including the columns of a relation, and a role membership's grantor. `pg_describe_object(classid, objid, objsubid)` names an object as the dependency reports do, and returns `NULL` for an object that does not exist.
 
 A rule that reads a table's system column records the column's negative attribute number in `pg_depend.refobjsubid`. For example, selecting `s.tableoid` from a table aliased as `s` records the attribute number of `tableoid`. If the query instead gives a declared field the alias `tableoid`, the rule depends on that field's positive attribute number. Renaming the field preserves that number. Reopening the database and restoring either a full or an incremental backup preserve both kinds of references.

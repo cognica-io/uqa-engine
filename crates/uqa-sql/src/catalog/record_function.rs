@@ -68,6 +68,9 @@ pub enum CatalogRecord {
     PreparedTransactions,
     ParserTokensByName,
     ParserTokensByOID,
+    IdentifyObject,
+    IdentifyObjectAsAddress,
+    GetObjectAddress,
 }
 
 const TOKEN_TYPE_NAME: &str = "ts_token_type";
@@ -157,7 +160,7 @@ impl CatalogRecord {
         }
     }
 
-    pub const ALL: [Self; Self::ParserTokensByOID as usize + 1] = [
+    pub const ALL: [Self; Self::GetObjectAddress as usize + 1] = [
         Self::Locks,
         Self::WaitEvents,
         Self::MultiXactMembers,
@@ -201,6 +204,9 @@ impl CatalogRecord {
         Self::PreparedTransactions,
         Self::ParserTokensByName,
         Self::ParserTokensByOID,
+        Self::IdentifyObject,
+        Self::IdentifyObjectAsAddress,
+        Self::GetObjectAddress,
     ];
 
     pub const fn identity(self) -> BuiltinRoutineIdentity {
@@ -217,6 +223,9 @@ impl CatalogRecord {
             Self::WALSenders => super::wal_activity::SENDERS.routine,
             Self::WALReceiver => super::wal_activity::RECEIVER.routine,
             Self::PreparedTransactions => super::prepared_transactions::TRANSACTIONS.routine,
+            Self::IdentifyObject => fields::IDENTIFY_OBJECT.routine,
+            Self::IdentifyObjectAsAddress => fields::IDENTIFY_ADDRESS.routine,
+            Self::GetObjectAddress => fields::GET_ADDRESS.routine,
             Self::ReplicationSlots => slots::SLOTS.routine,
             Self::ReplicationSlotStats => slots::COUNTERS.routine,
             Self::CreatePhysicalSlot => slots::CREATE_PHYSICAL.routine,
@@ -288,6 +297,9 @@ impl CatalogRecord {
             Self::WALSenders => super::wal_activity::SENDERS.names,
             Self::WALReceiver => super::wal_activity::RECEIVER.names,
             Self::PreparedTransactions => super::prepared_transactions::TRANSACTIONS.names,
+            Self::IdentifyObject => fields::IDENTIFY_OBJECT.names,
+            Self::IdentifyObjectAsAddress => fields::IDENTIFY_ADDRESS.names,
+            Self::GetObjectAddress => fields::GET_ADDRESS.names,
             Self::ReplicationSlots => slots::SLOTS.names,
             Self::ReplicationSlotStats => slots::COUNTERS.names,
             Self::CreatePhysicalSlot => slots::CREATE_PHYSICAL.names,
@@ -343,6 +355,9 @@ impl CatalogRecord {
             Self::WALSenders => super::wal_activity::SENDERS.oids,
             Self::WALReceiver => super::wal_activity::RECEIVER.oids,
             Self::PreparedTransactions => super::prepared_transactions::TRANSACTIONS.oids,
+            Self::IdentifyObject => fields::IDENTIFY_OBJECT.oids,
+            Self::IdentifyObjectAsAddress => fields::IDENTIFY_ADDRESS.oids,
+            Self::GetObjectAddress => fields::GET_ADDRESS.oids,
             Self::ReplicationSlots => slots::SLOTS.oids,
             Self::ReplicationSlotStats => slots::COUNTERS.oids,
             Self::CreatePhysicalSlot => slots::CREATE_PHYSICAL.oids,
@@ -391,6 +406,9 @@ impl CatalogRecord {
             Self::WALSenders => super::wal_activity::SENDERS.modes,
             Self::WALReceiver => super::wal_activity::RECEIVER.modes,
             Self::PreparedTransactions => super::prepared_transactions::TRANSACTIONS.modes,
+            Self::IdentifyObject => fields::IDENTIFY_OBJECT.modes,
+            Self::IdentifyObjectAsAddress => fields::IDENTIFY_ADDRESS.modes,
+            Self::GetObjectAddress => fields::GET_ADDRESS.modes,
             Self::ReplicationSlots => slots::SLOTS.modes,
             Self::ReplicationSlotStats => slots::COUNTERS.modes,
             Self::CreatePhysicalSlot => slots::CREATE_PHYSICAL.modes,
@@ -444,6 +462,9 @@ impl CatalogRecord {
             Self::WALSenders => super::wal_activity::SENDERS.types,
             Self::WALReceiver => super::wal_activity::RECEIVER.types,
             Self::PreparedTransactions => super::prepared_transactions::TRANSACTIONS.types,
+            Self::IdentifyObject => (fields::IDENTIFY_OBJECT.types)(),
+            Self::IdentifyObjectAsAddress => (fields::IDENTIFY_ADDRESS.types)(),
+            Self::GetObjectAddress => (fields::GET_ADDRESS.types)(),
             Self::ReplicationSlots => slots::SLOTS.types,
             Self::ReplicationSlotStats => slots::COUNTERS.types,
             Self::CreatePhysicalSlot => slots::CREATE_PHYSICAL.types,
@@ -544,6 +565,9 @@ impl CatalogRecord {
                     | Self::AvailableExtensions
                     | Self::AvailableExtensionVersions
                     | Self::ExtensionUpdatePaths
+                    | Self::IdentifyObject
+                    | Self::IdentifyObjectAsAddress
+                    | Self::GetObjectAddress
                     | Self::PublicationTables
                     | Self::Archiver
                     | Self::WAL
@@ -615,6 +639,13 @@ impl CatalogRecord {
         )
     }
 
+    pub const fn object_address(self) -> bool {
+        matches!(
+            self,
+            Self::IdentifyObject | Self::IdentifyObjectAsAddress | Self::GetObjectAddress
+        )
+    }
+
     pub const fn returns_set(self) -> bool {
         !matches!(
             self,
@@ -623,6 +654,9 @@ impl CatalogRecord {
                 | Self::BackendWAL
                 | Self::SubscriptionStats
                 | Self::ReplicationSlotStats
+                | Self::IdentifyObject
+                | Self::IdentifyObjectAsAddress
+                | Self::GetObjectAddress
                 | Self::WALReceiver
         ) && !self.slot_administration()
     }
@@ -655,6 +689,9 @@ impl CatalogRecord {
             | Self::CopyLogicalSlot
             | Self::CopyLogicalSlotTemporary
             | Self::CopyLogicalSlotPlugin
+            | Self::IdentifyObject
+            | Self::IdentifyObjectAsAddress
+            | Self::GetObjectAddress
             | Self::WALReceiver => 0.0,
             Self::SubscriptionWorkers | Self::ReplicationSlots | Self::WALSenders => 10.0,
             Self::Config => super::server_configuration::BUILD_ROWS,
@@ -697,6 +734,9 @@ impl CatalogRecord {
             | Self::CopyPhysicalSlotTemporary
             | Self::CopyLogicalSlot
             | Self::CopyLogicalSlotTemporary
+            | Self::IdentifyObject
+            | Self::IdentifyObjectAsAddress
+            | Self::GetObjectAddress
             | Self::CopyLogicalSlotPlugin => 1.0,
             Self::Activity
             | Self::Progress

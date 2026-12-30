@@ -15,6 +15,9 @@ pub(in crate::catalog::projection) mod relations;
 pub use relations::resolved_relation_dependency_with_control;
 pub(in crate::catalog::projection) mod namespaced;
 mod operators;
+pub(in crate::catalog::projection) use operators::select as select_operator;
+pub(super) use types::lookup as lookup_type;
+pub(in crate::catalog::projection) use types::resolve as resolve_type;
 mod routines;
 mod types;
 
@@ -33,7 +36,7 @@ pub fn resolve_oid_alias_input_with_control(
     }
     match ty {
         ColumnType::Regclass => relations::resolve(context, name, control).map(Some),
-        ColumnType::Regtype => types::resolve(context, name, control),
+        ColumnType::Regtype => types::resolve(context, name, control).map(Some),
         ColumnType::Regoper | ColumnType::Regoperator => {
             operators::resolve(context, name, ty, control).map(Some)
         }
@@ -112,7 +115,7 @@ fn numeric(
 }
 
 fn namespace_exists(catalog: &CatalogReadView, name: &str) -> bool {
-    matches!(name, "pg_catalog" | "information_schema" | "ag_catalog")
+    uqa_sql::catalog::is_virtual_system_schema(name)
         || catalog.snapshot().definitions.schemas.contains_key(name)
         || catalog.contains_graph(name)
         || catalog
@@ -145,7 +148,7 @@ fn schemas(
     )
 }
 
-fn object_name<'a>(
+pub(in crate::catalog::projection) fn object_name<'a>(
     names: &'a [String],
     control: &ProductionControl<'_>,
 ) -> Result<(Option<&'a str>, &'a str), SQLError> {
@@ -174,7 +177,7 @@ fn object_name<'a>(
     }
 }
 
-fn routine(
+pub(super) fn routine(
     code: &str,
     message: std::fmt::Arguments<'_>,
     control: &ProductionControl<'_>,
@@ -196,7 +199,7 @@ fn formatted(
     }
 }
 
-struct QualifiedNames<'a>(&'a [String]);
+pub(super) struct QualifiedNames<'a>(pub(super) &'a [String]);
 impl std::fmt::Display for QualifiedNames<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         for (index, name) in self.0.iter().enumerate() {
@@ -223,3 +226,26 @@ impl std::fmt::Display for EscapedName<'_> {
 
 #[cfg(test)]
 mod tests;
+
+pub(super) fn invalid_type_name(input: &str, control: &ProductionControl<'_>) -> SQLError {
+    routine(
+        "42601",
+        format_args!("invalid type name \"{input}\""),
+        control,
+    )
+}
+
+pub(super) fn missing_type(
+    name: &uqa_sql::ParsedRegtypeName,
+    control: &ProductionControl<'_>,
+) -> SQLError {
+    routine(
+        "42704",
+        format_args!(
+            "type \"{}{}\" does not exist",
+            QualifiedNames(&name.names),
+            if name.array_dimensions > 0 { "[]" } else { "" },
+        ),
+        control,
+    )
+}

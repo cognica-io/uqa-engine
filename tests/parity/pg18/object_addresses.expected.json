@@ -1,0 +1,2036 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT oid,proname,prolang,procost,prorows,provariadic,prokind,prosecdef,proleakproof,proisstrict,proretset,provolatile,proparallel,pronargs,prorettype,proargtypes::text,proallargtypes::text,proargmodes::text,proargnames::text,prosrc FROM pg_proc WHERE proname in ('pg_identify_object','pg_identify_object_as_address','pg_get_object_address','pg_describe_object') ORDER BY oid",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "prolang",
+            "procost",
+            "prorows",
+            "provariadic",
+            "prokind",
+            "prosecdef",
+            "proleakproof",
+            "proisstrict",
+            "proretset",
+            "provolatile",
+            "proparallel",
+            "pronargs",
+            "prorettype",
+            "proargtypes",
+            "proallargtypes",
+            "proargmodes",
+            "proargnames",
+            "prosrc"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            700,
+            700,
+            26,
+            18,
+            16,
+            16,
+            16,
+            16,
+            18,
+            18,
+            21,
+            26,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "3382",
+              "pg_identify_object_as_address",
+              "12",
+              "1",
+              "0",
+              "0",
+              "f",
+              "f",
+              "f",
+              "t",
+              "f",
+              "s",
+              "s",
+              "3",
+              "2249",
+              "26 26 23",
+              "{26,26,23,25,1009,1009}",
+              "{i,i,i,o,o,o}",
+              "{classid,objid,objsubid,type,object_names,object_args}",
+              "pg_identify_object_as_address"
+            ],
+            [
+              "3537",
+              "pg_describe_object",
+              "12",
+              "1",
+              "0",
+              "0",
+              "f",
+              "f",
+              "f",
+              "t",
+              "f",
+              "s",
+              "s",
+              "3",
+              "25",
+              "26 26 23",
+              null,
+              null,
+              null,
+              "pg_describe_object"
+            ],
+            [
+              "3839",
+              "pg_identify_object",
+              "12",
+              "1",
+              "0",
+              "0",
+              "f",
+              "f",
+              "f",
+              "t",
+              "f",
+              "s",
+              "s",
+              "3",
+              "2249",
+              "26 26 23",
+              "{26,26,23,25,25,25,25}",
+              "{i,i,i,o,o,o,o}",
+              "{classid,objid,objsubid,type,schema,name,identity}",
+              "pg_identify_object"
+            ],
+            [
+              "3954",
+              "pg_get_object_address",
+              "12",
+              "1",
+              "0",
+              "0",
+              "f",
+              "f",
+              "f",
+              "t",
+              "f",
+              "s",
+              "s",
+              "3",
+              "2249",
+              "25 1009 1009",
+              "{25,1009,1009,26,26,23}",
+              "{i,i,i,o,o,o}",
+              "{type,object_names,object_args,classid,objid,objsubid}",
+              "pg_get_object_address"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pgproc"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object('pg_operator'::regclass,551,0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "schema",
+            "name",
+            "identity"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "operator",
+              "pg_catalog",
+              null,
+              "pg_catalog.+(integer,integer)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "operator"
+    },
+    {
+      "sql": "SELECT * FROM pg_get_object_address('operator',ARRAY['pg_catalog','+'],ARRAY['integer','integer'])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "classid",
+            "objid",
+            "objsubid"
+          ],
+          "type_oids": [
+            26,
+            26,
+            23
+          ],
+          "rows": [
+            [
+              "2617",
+              "551",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "addr"
+    },
+    {
+      "sql": "SELECT pg_identify_object('pg_operator'::regclass,551,0), pg_identify_object_as_address('pg_operator'::regclass,551,0), pg_get_object_address('operator',ARRAY['pg_catalog','+'],ARRAY['int4','int4'])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_identify_object",
+            "pg_identify_object_as_address",
+            "pg_get_object_address"
+          ],
+          "type_oids": [
+            2249,
+            2249,
+            2249
+          ],
+          "rows": [
+            [
+              "(operator,pg_catalog,,\"pg_catalog.+(integer,integer)\")",
+              "(operator,\"{pg_catalog,+}\",\"{integer,integer}\")",
+              "(2617,551,0)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ident"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object(0,0,0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "XX000",
+        "message": "unsupported object class: 0",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i0_0"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object_as_address(0,0,0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "XX000",
+        "message": "unsupported object class: 0",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i0_1"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object(0,1,0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "XX000",
+        "message": "unsupported object class: 0",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1_0"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object_as_address(0,1,0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "XX000",
+        "message": "unsupported object class: 0",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1_1"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object(0,0,5)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "XX000",
+        "message": "unsupported object class: 0",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i2_0"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object_as_address(0,0,5)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "XX000",
+        "message": "unsupported object class: 0",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i2_1"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object(99999,12345,1)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "XX000",
+        "message": "unsupported object class: 99999",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i3_0"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object_as_address(99999,12345,1)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "XX000",
+        "message": "unsupported object class: 99999",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i3_1"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object(2617,0,0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "schema",
+            "name",
+            "identity"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "operator",
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i4_0"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object_as_address(2617,0,0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "object_names",
+            "object_args"
+          ],
+          "type_oids": [
+            25,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              "operator",
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i4_1"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object(2617,33,0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "schema",
+            "name",
+            "identity"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "operator",
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i5_0"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object_as_address(2617,33,0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "object_names",
+            "object_args"
+          ],
+          "type_oids": [
+            25,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              "operator",
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i5_1"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object(2617,551,1)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "schema",
+            "name",
+            "identity"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "operator",
+              "pg_catalog",
+              null,
+              "pg_catalog.+(integer,integer)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i6_0"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object_as_address(2617,551,1)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "object_names",
+            "object_args"
+          ],
+          "type_oids": [
+            25,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              "operator",
+              "{pg_catalog,+}",
+              "{integer,integer}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i6_1"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object(2617,551,-1)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "schema",
+            "name",
+            "identity"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "operator",
+              "pg_catalog",
+              null,
+              "pg_catalog.+(integer,integer)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i7_0"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object_as_address(2617,551,-1)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "object_names",
+            "object_args"
+          ],
+          "type_oids": [
+            25,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              "operator",
+              "{pg_catalog,+}",
+              "{integer,integer}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i7_1"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object(1259,1259,0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "schema",
+            "name",
+            "identity"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "table",
+              "pg_catalog",
+              "pg_class",
+              "pg_catalog.pg_class"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i8_0"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object_as_address(1259,1259,0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "object_names",
+            "object_args"
+          ],
+          "type_oids": [
+            25,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              "table",
+              "{pg_catalog,pg_class}",
+              "{}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i8_1"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object(1259,1259,1)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "schema",
+            "name",
+            "identity"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "table column",
+              "pg_catalog",
+              "pg_class",
+              "pg_catalog.pg_class.oid"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i9_0"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object_as_address(1259,1259,1)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "object_names",
+            "object_args"
+          ],
+          "type_oids": [
+            25,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              "table column",
+              "{pg_catalog,pg_class,oid}",
+              "{}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i9_1"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object(1247,23,0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "schema",
+            "name",
+            "identity"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "type",
+              "pg_catalog",
+              "int4",
+              "integer"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i10_0"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object_as_address(1247,23,0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "object_names",
+            "object_args"
+          ],
+          "type_oids": [
+            25,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              "type",
+              "{integer}",
+              "{}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i10_1"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object(1255,65,0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "schema",
+            "name",
+            "identity"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "function",
+              "pg_catalog",
+              null,
+              "pg_catalog.int4eq(integer,integer)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i11_0"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object_as_address(1255,65,0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "object_names",
+            "object_args"
+          ],
+          "type_oids": [
+            25,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              "function",
+              "{pg_catalog,int4eq}",
+              "{integer,integer}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i11_1"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object(2617,NULL,0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "schema",
+            "name",
+            "identity"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i12_0"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object_as_address(2617,NULL,0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "object_names",
+            "object_args"
+          ],
+          "type_oids": [
+            25,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i12_1"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object(NULL,551,0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "schema",
+            "name",
+            "identity"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i13_0"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object_as_address(NULL,551,0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "object_names",
+            "object_args"
+          ],
+          "type_oids": [
+            25,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i13_1"
+    },
+    {
+      "sql": "SELECT * FROM pg_get_object_address('operator', ARRAY['+'],ARRAY['integer','integer'])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "classid",
+            "objid",
+            "objsubid"
+          ],
+          "type_oids": [
+            26,
+            26,
+            23
+          ],
+          "rows": [
+            [
+              "2617",
+              "551",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "g0"
+    },
+    {
+      "sql": "SELECT * FROM pg_get_object_address('operator', ARRAY['!'],ARRAY['integer'])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "argument list length must be exactly 2",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "g1"
+    },
+    {
+      "sql": "SELECT * FROM pg_get_object_address('operator', ARRAY['-'],ARRAY[NULL,'integer'])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "name or argument lists may not contain nulls",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "g4"
+    },
+    {
+      "sql": "SELECT * FROM pg_get_object_address('operator', ARRAY['+'],ARRAY['boolean','integer'])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "operator does not exist: boolean + integer",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "g6"
+    },
+    {
+      "sql": "SELECT * FROM pg_get_object_address('operator', ARRAY['fn','+'],ARRAY['integer','integer'])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "operator does not exist: integer fn.+ integer",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "g7"
+    },
+    {
+      "sql": "SELECT * FROM pg_get_object_address('operator', ARRAY['+'],ARRAY['fake','integer'])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "type \"fake\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "g8"
+    },
+    {
+      "sql": "SELECT * FROM pg_get_object_address('operator', ARRAY['+'],'{}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "argument list length must be exactly 2",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "g10"
+    },
+    {
+      "sql": "SELECT * FROM pg_get_object_address('operator', '{}','{}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "name list length must be at least 1",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "g11"
+    },
+    {
+      "sql": "SELECT * FROM pg_get_object_address('operator', ARRAY[null,'+'],ARRAY['integer','integer'])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "name or argument lists may not contain nulls",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "g13"
+    },
+    {
+      "sql": "SELECT * FROM pg_get_object_address('OPERATOR', ARRAY['+'],ARRAY['integer','integer'])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "unrecognized object type \"OPERATOR\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "g16"
+    },
+    {
+      "sql": "SELECT * FROM pg_get_object_address('unknown', ARRAY['+'],ARRAY['integer','integer'])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "unrecognized object type \"unknown\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "g17"
+    },
+    {
+      "sql": "SELECT * FROM pg_get_object_address('operator', ARRAY['pg_catalog.+'],ARRAY['integer','integer'])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "operator does not exist: integer pg_catalog.+ integer",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "g21"
+    },
+    {
+      "sql": "SELECT * FROM pg_get_object_address('operator',NULL,NULL)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "classid",
+            "objid",
+            "objsubid"
+          ],
+          "type_oids": [
+            26,
+            26,
+            23
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "g23"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object_as_address('pg_operator'::regclass,473,0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "object_names",
+            "object_args"
+          ],
+          "type_oids": [
+            25,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              "operator",
+              "{pg_catalog,@}",
+              "{bigint}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unary"
+    },
+    {
+      "sql": "SELECT identity FROM pg_identify_object('pg_operator'::regclass,'=(text,text)'::regoperator,0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "identity"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "pg_catalog.=(pg_catalog.text,pg_catalog.text)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "op_arg"
+    },
+    {
+      "sql": "SELECT DISTINCT b.objid = o.oid AS matched FROM pg_operator o CROSS JOIN LATERAL pg_identify_object_as_address('pg_operator'::regclass,o.oid,0) a CROSS JOIN LATERAL pg_get_object_address(a.type,a.object_names,a.object_args) b WHERE o.oid IN (551,96,98)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "matched"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "round"
+    },
+    {
+      "sql": "CREATE SCHEMA \"Own Er\"",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "schema"
+    },
+    {
+      "sql": "SET search_path=\"Own Er\",pg_catalog,public",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "path"
+    },
+    {
+      "sql": "CREATE TYPE \"Foo\" AS ENUM('v')",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "t"
+    },
+    {
+      "sql": "CREATE FUNCTION \"Eq\"(\"Foo\",\"Foo\") RETURNS boolean AS 'SELECT $1 = $2' LANGUAGE SQL IMMUTABLE",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "func"
+    },
+    {
+      "sql": "CREATE OPERATOR === (LEFTARG = \"Foo\", RIGHTARG = \"Foo\", FUNCTION = \"Eq\")",
+      "command_tags": [
+        "CREATE OPERATOR"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "op"
+    },
+    {
+      "sql": "CREATE TABLE \"My Table\" (\"Id\" int, \"ID2\" \"Foo\"[], CONSTRAINT p1 PRIMARY KEY (\"Id\"))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "SELECT i.*,a.object_names,a.object_args FROM pg_identify_object('pg_operator'::regclass,'===(\"Foo\",\"Foo\")'::regoperator,0) i,pg_identify_object_as_address('pg_operator'::regclass,'===(\"Foo\",\"Foo\")'::regoperator,0) a",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "schema",
+            "name",
+            "identity",
+            "object_names",
+            "object_args"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              "operator",
+              "\"Own Er\"",
+              null,
+              "\"Own Er\".===(\"Own Er\".\"Foo\",\"Own Er\".\"Foo\")",
+              "{\"Own Er\",===}",
+              "{\"\\\"Own Er\\\".\\\"Foo\\\"\",\"\\\"Own Er\\\".\\\"Foo\\\"\"}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "own_i0"
+    },
+    {
+      "sql": "SELECT i.*,a.object_names,a.object_args FROM pg_identify_object('pg_type'::regclass,'\"Foo\"'::regtype,0) i,pg_identify_object_as_address('pg_type'::regclass,'\"Foo\"'::regtype,0) a",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "schema",
+            "name",
+            "identity",
+            "object_names",
+            "object_args"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              "type",
+              "\"Own Er\"",
+              "\"Foo\"",
+              "\"Own Er\".\"Foo\"",
+              "{\"\\\"Own Er\\\".\\\"Foo\\\"\"}",
+              "{}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "own_i1"
+    },
+    {
+      "sql": "SELECT i.*,a.object_names,a.object_args FROM pg_identify_object('pg_type'::regclass,'\"Foo\"[]'::regtype,0) i,pg_identify_object_as_address('pg_type'::regclass,'\"Foo\"[]'::regtype,0) a",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "schema",
+            "name",
+            "identity",
+            "object_names",
+            "object_args"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              "type",
+              "\"Own Er\"",
+              "\"_Foo\"",
+              "\"Own Er\".\"Foo\"[]",
+              "{\"\\\"Own Er\\\".\\\"Foo\\\"[]\"}",
+              "{}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "own_i2"
+    },
+    {
+      "sql": "SELECT i.*,a.object_names,a.object_args FROM pg_identify_object('pg_proc'::regclass,'\"Eq\"(\"Foo\",\"Foo\")'::regprocedure,0) i,pg_identify_object_as_address('pg_proc'::regclass,'\"Eq\"(\"Foo\",\"Foo\")'::regprocedure,0) a",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "schema",
+            "name",
+            "identity",
+            "object_names",
+            "object_args"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              "function",
+              "\"Own Er\"",
+              null,
+              "\"Own Er\".\"Eq\"(\"Own Er\".\"Foo\",\"Own Er\".\"Foo\")",
+              "{\"Own Er\",Eq}",
+              "{\"\\\"Own Er\\\".\\\"Foo\\\"\",\"\\\"Own Er\\\".\\\"Foo\\\"\"}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "own_i3"
+    },
+    {
+      "sql": "SELECT i.*,a.object_names,a.object_args FROM pg_identify_object('pg_class'::regclass,'\"My Table\"'::regclass,0) i,pg_identify_object_as_address('pg_class'::regclass,'\"My Table\"'::regclass,0) a",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "schema",
+            "name",
+            "identity",
+            "object_names",
+            "object_args"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              "table",
+              "\"Own Er\"",
+              "\"My Table\"",
+              "\"Own Er\".\"My Table\"",
+              "{\"Own Er\",\"My Table\"}",
+              "{}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "own_i4"
+    },
+    {
+      "sql": "SELECT i.*,a.object_names,a.object_args FROM pg_identify_object('pg_class'::regclass,'\"My Table\"'::regclass,1) i,pg_identify_object_as_address('pg_class'::regclass,'\"My Table\"'::regclass,1) a",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "schema",
+            "name",
+            "identity",
+            "object_names",
+            "object_args"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              "table column",
+              "\"Own Er\"",
+              "\"My Table\"",
+              "\"Own Er\".\"My Table\".\"Id\"",
+              "{\"Own Er\",\"My Table\",Id}",
+              "{}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "own_i5"
+    },
+    {
+      "sql": "SELECT i.*,a.object_names,a.object_args FROM pg_identify_object('pg_class'::regclass,'\"My Table\"'::regclass,3) i,pg_identify_object_as_address('pg_class'::regclass,'\"My Table\"'::regclass,3) a",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "schema",
+            "name",
+            "identity",
+            "object_names",
+            "object_args"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              "table column",
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "own_i6"
+    },
+    {
+      "sql": "SELECT i.*,a.object_names,a.object_args FROM pg_identify_object('pg_class'::regclass,0,1) i,pg_identify_object_as_address('pg_class'::regclass,0,1) a",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "schema",
+            "name",
+            "identity",
+            "object_names",
+            "object_args"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              "relation",
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "own_i7"
+    },
+    {
+      "sql": "SELECT i.*,a.object_names,a.object_args FROM pg_identify_object('pg_namespace'::regclass,'\"Own Er\"'::regnamespace,0) i,pg_identify_object_as_address('pg_namespace'::regclass,'\"Own Er\"'::regnamespace,0) a",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "schema",
+            "name",
+            "identity",
+            "object_names",
+            "object_args"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              "schema",
+              null,
+              "\"Own Er\"",
+              "\"Own Er\"",
+              "{\"Own Er\"}",
+              "{}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "own_i8"
+    },
+    {
+      "sql": "SELECT i.*,a.object_names,a.object_args FROM pg_identify_object('pg_operator'::regclass,473,0) i,pg_identify_object_as_address('pg_operator'::regclass,473,0) a",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "schema",
+            "name",
+            "identity",
+            "object_names",
+            "object_args"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              "operator",
+              "pg_catalog",
+              null,
+              "pg_catalog.@(NONE,bigint)",
+              "{pg_catalog,@}",
+              "{bigint}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "own_i9"
+    },
+    {
+      "sql": "SET search_path=\"Own Er\",pg_catalog,public",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object('pg_operator'::regclass,'===(\"Foo\",\"Foo\")'::regoperator,0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "schema",
+            "name",
+            "identity"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "operator",
+              "\"Own Er\"",
+              null,
+              "\"Own Er\".===(\"Own Er\".\"Foo\",\"Own Er\".\"Foo\")"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read"
+    },
+    {
+      "sql": "SELECT classid='pg_operator'::regclass AND objid='===(\"Foo\",\"Foo\")'::regoperator AND objsubid=0 AS matches FROM pg_get_object_address('operator',ARRAY['Own Er','==='],ARRAY['\"Foo\"','\"Foo\"'])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "matches"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lookup"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object_as_address('pg_proc'::regclass,'\"Eq\"(\"Foo\",\"Foo\")'::regprocedure,0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "object_names",
+            "object_args"
+          ],
+          "type_oids": [
+            25,
+            1009,
+            1009
+          ],
+          "rows": [
+            [
+              "function",
+              "{\"Own Er\",Eq}",
+              "{\"\\\"Own Er\\\".\\\"Foo\\\"\",\"\\\"Own Er\\\".\\\"Foo\\\"\"}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read_fn"
+    },
+    {
+      "sql": "SELECT * FROM pg_get_object_address('operator',ARRAY['==='],ARRAY['\"Foo\"','text'])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "operator does not exist: \"Foo\" === text",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_type"
+    },
+    {
+      "sql": "SELECT * FROM pg_identify_object('pg_class'::regclass,'\"My Table\"'::regclass,1)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "schema",
+            "name",
+            "identity"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "table column",
+              "\"Own Er\"",
+              "\"My Table\"",
+              "\"Own Er\".\"My Table\".\"Id\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "rel"
+    },
+    {
+      "sql": "SELECT ''::regtype AS test",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "invalid type name \"\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "empty_type"
+    },
+    {
+      "sql": "SELECT to_regtype('') AS test",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "test"
+          ],
+          "type_oids": [
+            2206
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "soft_empty_type"
+    },
+    {
+      "sql": "SELECT 'somerel.xyz'::regclass AS test",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "relation \"somerel.xyz\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_regclass"
+    },
+    {
+      "sql": "SELECT * FROM pg_get_object_address('table',ARRAY['somerel','xyz'],'{}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "3F000",
+        "message": "schema \"somerel\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_table_schema"
+    },
+    {
+      "sql": "SELECT * FROM pg_get_object_address('function',ARRAY['somerel','xyz'],'{}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "3F000",
+        "message": "schema \"somerel\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_routine_schema"
+    },
+    {
+      "sql": "SELECT * FROM pg_get_object_address('type',ARRAY['pg_temp.test'],'{}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "3F000",
+        "message": "schema \"pg_temp\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "unallocated_temp"
+    },
+    {
+      "sql": "SELECT * FROM pg_get_object_address('type',ARRAY['AbSenT[][]'],'{}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "type \"absent[]\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_array"
+    },
+    {
+      "sql": "SELECT to_regtype('int8(1)')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "type modifier is not allowed for type \"int8\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_type_modifier"
+    },
+    {
+      "sql": "SELECT to_regtype('public.X Z')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "syntax error at or near \"Z\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_type_syntax"
+    },
+    {
+      "sql": "SELECT * FROM pg_get_object_address('type',ARRAY['\"Ab.Se.nt\"'],'{}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "type \"Ab.Se.nt\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_quoted_type"
+    }
+  ]
+}

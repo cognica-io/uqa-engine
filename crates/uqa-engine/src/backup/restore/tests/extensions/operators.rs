@@ -155,12 +155,29 @@ enum Change {
     Rollback,
 }
 
-fn observe(db: &Engine) -> (Vec<ResultRow>, Vec<ResultRow>) {
+fn observe(db: &Engine) -> (Vec<ResultRow>, Vec<ResultRow>, Vec<ResultRow>) {
     let definitions = rows(db);
+    let identities = execute(
+        db,
+        "SELECT s.signature::text AS selected, i.identity, \
+         a.object_names::text AS names, a.object_args::text AS arguments, \
+         o.classid='pg_operator'::regclass \
+         AND o.objid=s.signature::oid AND o.objsubid=0 AS matches \
+         FROM arithmetic.operator_ids s \
+         CROSS JOIN LATERAL pg_identify_object('pg_operator'::regclass,s.signature,0) i \
+         CROSS JOIN LATERAL pg_identify_object_as_address('pg_operator'::regclass,s.signature,0) a \
+         CROSS JOIN LATERAL pg_get_object_address(a.type,a.object_names,a.object_args) o",
+    );
+    for identity in &identities {
+        assert_eq!(identity["matches"], Value::Bool(true));
+        assert_eq!(identity["selected"], identity["identity"]);
+    }
+
     let aliases = execute(
         db,
         "SELECT short::text AS short, signature::text AS signature FROM arithmetic.operator_ids",
     );
+    assert_eq!(identities.len(), aliases.len());
     if let Some(alias) = aliases.first() {
         let symbol = if definitions.iter().any(|row| {
             row["oprname"] == Value::Str("#+".into()) && row["oprresult"] != Value::Int(0)
@@ -181,14 +198,14 @@ fn observe(db: &Engine) -> (Vec<ResultRow>, Vec<ResultRow>) {
     {
         fails(db, READ, "42883");
         assert!(aliases.is_empty());
-        return (definitions, Vec::new());
+        return (definitions, Vec::new(), identities);
     }
     value(db, READ, 42);
     assert_eq!(aliases.len(), 1);
     let read = execute(db, "SELECT k FROM arithmetic.numbers ORDER BY k");
     assert_eq!(read[0]["k"], Value::Int(42));
     assert_eq!(read[1]["k"], Value::Int(90));
-    (definitions, read)
+    (definitions, read, identities)
 }
 
 #[rstest::rstest]

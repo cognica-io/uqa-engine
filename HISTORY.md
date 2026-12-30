@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- SQL `pg_identify_object`, `pg_identify_object_as_address` and `pg_get_object_address` expose catalog identities and resolve operator signatures, including overloaded operators in user schemas.
 - Tables can suspend automatic analysis or set a change threshold and scale factor. Use `default_statistics_target` for a session or `ALTER TABLE ... ALTER COLUMN ... SET STATISTICS` for a column. Column and table settings survive full and incremental backup.
 - Rust applications can fit query scores to an expected count and a relevance ceiling, use upper-tail cosine calibration and combine dependent evidence. Count calibration applies to the entire candidate set before ranking.
 - SQL supports `tsquery`, `regconfig` and `regdictionary` values. Text search predicates accept direct operands, arrays and quantified subqueries. The C API exposes each type for parameters and results.

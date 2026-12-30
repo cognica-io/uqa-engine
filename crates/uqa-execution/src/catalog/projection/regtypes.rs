@@ -9,6 +9,7 @@
 mod alias_constants;
 mod collations;
 mod format_type;
+pub(super) use format_type::identity_type;
 pub(super) mod input;
 pub(crate) use alias_constants::AliasConstantOutput;
 pub(super) use collations::collation_name_for_address;
@@ -483,7 +484,17 @@ pub fn resolve_regobject_oid(
         ColumnType::Regnamespace => lookup_regnamespace_oid(context, name),
         ColumnType::Regcollation => collations::lookup_regcollation_oid(context, name),
         ColumnType::Regrole => lookup_regrole_oid(context, name),
-        ColumnType::Regtype => match resolve_regtype_oid(context, name) {
+        ColumnType::Regtype => match parse_dash_or_oid(name).and_then(|oid| {
+            if oid.is_some() {
+                Ok(oid)
+            } else {
+                input::lookup_type(
+                    context,
+                    name,
+                    &uqa_core::memory::ProductionControl::uncontrolled(),
+                )
+            }
+        }) {
             Err(SQLError::Routine { sqlstate, .. })
                 if matches!(sqlstate.as_str(), "3F000" | "22P02" | "22003" | "42704") =>
             {
@@ -881,6 +892,7 @@ fn format_regclass(
         &view,
         &resolution,
         crate::catalog::RelationLookupMode::Dynamic,
+        true,
         None,
         local,
         &uqa_core::memory::ProductionControl::uncontrolled(),
@@ -1010,6 +1022,47 @@ fn format_type_spelling(
     } else {
         format!("{}.{}", uqa_sql::expr::quote_ident(schema), local)
     })
+}
+
+pub(super) fn type_identity(
+    context: &CatalogContext<'_>,
+    oid: u32,
+) -> Result<Option<(String, String, String)>, SQLError> {
+    let catalog = regtype_output_catalog(context)?;
+    let Some(entry) = catalog.types.get(&i64::from(oid)) else {
+        return Ok(None);
+    };
+    let Some(schema) = namespace_name(&catalog, entry.namespace_oid) else {
+        return Ok(None);
+    };
+    Ok(Some((
+        schema.to_owned(),
+        entry.name.clone(),
+        identity_type(context, oid)?,
+    )))
+}
+
+pub(super) fn routine_identity(
+    context: &CatalogContext<'_>,
+    oid: u32,
+) -> Result<Option<(String, String, Vec<String>)>, SQLError> {
+    let catalog = regtype_output_catalog(context)?;
+    let Some(entry) = catalog.procs.get(&i64::from(oid)) else {
+        return Ok(None);
+    };
+    let Some(schema) = namespace_name(&catalog, entry.namespace_oid) else {
+        return Ok(None);
+    };
+    let arguments = entry
+        .argument_types
+        .iter()
+        .map(|oid| {
+            let operand = u32::try_from(*oid)
+                .map_err(|_| SQLError::Internal("invalid routine argument type".into()))?;
+            identity_type(context, operand)
+        })
+        .collect::<Result<_, SQLError>>()?;
+    Ok(Some((schema.to_owned(), entry.name.clone(), arguments)))
 }
 
 fn format_regrole(context: &CatalogContext<'_>, oid: i64) -> Option<String> {

@@ -186,36 +186,13 @@ impl NamespacedObject {
             .session
             .relation_name_resolution_with_control(control)?;
         let catalog = context.catalog.refreshed_catalog_snapshot()?;
-        if let Some(requested) = qualified {
-            let temporary = &resolution.temporary_schema;
-            let schema = if requested
-                == uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS
-                && resolution.temporary_namespace_allocated
-            {
-                temporary.as_str()
-            } else {
-                requested
-            };
-            let allocated = schema != temporary || resolution.temporary_namespace_allocated;
-            if allocated && namespaces::namespace_schema_exists(&catalog, temporary, schema) {
-                namespaces::require_schema_privilege_with_control(
-                    &catalog,
-                    temporary,
-                    schema,
-                    &resolution.current_user,
-                    SchemaACLPrivilege::Usage,
-                    control,
-                )?;
-                return self.in_schema(&catalog, schema, local, control);
-            }
-            if missing_schema_ok {
+        if qualified.is_some() {
+            let Some(schema) =
+                explicit_schema(&catalog, &resolution, qualified, missing_schema_ok, control)?
+            else {
                 return Ok(None);
-            }
-            return Err(routine(
-                "3F000",
-                format_args!("schema \"{requested}\" does not exist"),
-                control,
-            ));
+            };
+            return self.in_schema(&catalog, schema, local, control);
         }
         first_visible_oid(&catalog, &resolution, control, |schema| {
             self.in_schema(&catalog, schema, local, control)
@@ -285,4 +262,48 @@ pub(in crate::catalog::projection) fn resolve(
     let names = uqa_sql::parse_regobject_name_with_control(input, control)?
         .ok_or_else(|| routine("42602", format_args!("invalid name syntax"), control))?;
     object.require(context, &names, missing_schema_ok, control)
+}
+
+/// A required namespace reports the missing schema before looking up its object.
+/// Regclass and other soft namespace lookups report absence to their caller instead.
+pub(in crate::catalog::projection) fn explicit_schema<'a>(
+    catalog: &CatalogReadView,
+    resolution: &'a RelationNameResolution,
+    qualified: Option<&'a str>,
+    missing_schema_ok: bool,
+    control: &ProductionControl<'_>,
+) -> Result<Option<&'a str>, SQLError> {
+    let Some(requested) = qualified else {
+        return Ok(None);
+    };
+    let temporary = &resolution.temporary_schema;
+    let schema = if requested == uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS {
+        temporary.as_str()
+    } else {
+        requested
+    };
+    let exists = if schema == temporary {
+        resolution.temporary_namespace_allocated
+    } else {
+        catalog.read_namespace_exists(temporary, schema)?
+    };
+    if exists {
+        namespaces::require_schema_privilege_with_control(
+            catalog,
+            temporary,
+            schema,
+            &resolution.current_user,
+            SchemaACLPrivilege::Usage,
+            control,
+        )?;
+        return Ok(Some(schema));
+    }
+    if missing_schema_ok {
+        return Ok(None);
+    }
+    Err(routine(
+        "3F000",
+        format_args!("schema \"{requested}\" does not exist"),
+        control,
+    ))
 }

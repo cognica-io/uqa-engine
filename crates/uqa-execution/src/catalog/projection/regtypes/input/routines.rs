@@ -8,9 +8,8 @@
 
 use super::{
     namespace_exists, object_name, routine, schemas, CatalogContext, CatalogReadView,
-    ProductionControl, QualifiedNames, SQLError,
+    ProductionControl, SQLError,
 };
-use crate::catalog::{namespaces, security::schema::SchemaACLPrivilege};
 use std::cmp::Ordering;
 use uqa_core::{
     memory::{OwnedMap, Produced, ProductionVec},
@@ -235,19 +234,7 @@ pub(super) fn argument_oid(
     argument: &uqa_sql::RegprocedureArgument<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<i64, SQLError> {
-    let oid = super::types::parsed_oid(context, &argument.name, argument.source, control)?
-        .ok_or_else(|| {
-            routine(
-                "42704",
-                format_args!(
-                    "type \"{}\" does not exist",
-                    QualifiedNames(&argument.name.names)
-                ),
-                control,
-            )
-        })?;
-
-    Ok(oid)
+    super::types::parsed_oid(context, &argument.name, argument.source, control)
 }
 
 pub(super) fn namespace_access(
@@ -256,21 +243,11 @@ pub(super) fn namespace_access(
     schema: Option<&str>,
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
-    if let Some(schema) = schema {
+    if schema.is_some() {
         let resolution = context
             .session
             .relation_name_resolution_with_control(control)?;
-        if namespaces::namespace_schema_exists(catalog, &resolution.temporary_schema, schema) {
-            namespaces::require_schema_privilege_with_control(
-                catalog,
-                &resolution.temporary_schema,
-                schema,
-                &resolution.current_user,
-                SchemaACLPrivilege::Usage,
-                control,
-            )?;
-        }
+        super::namespaced::explicit_schema(catalog, &resolution, schema, true, control)?;
     }
-
     Ok(())
 }

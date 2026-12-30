@@ -160,12 +160,7 @@ impl uqa_sql::expr::EngineHook for Engine {
     }
 
     fn resolve_regtype_input(&self, name: &str) -> Result<Option<i64>, SQLError> {
-        uqa_execution::catalog::projection::resolve_regtype_oid(&self.catalog_execution(), name)?
-            .map(Some)
-            .ok_or_else(|| SQLError::Routine {
-                sqlstate: "42704".into(),
-                message: format!("type \"{name}\" does not exist"),
-            })
+        uqa_execution::catalog::projection::resolve_regtype_oid(&self.catalog_execution(), name)
     }
     fn cast_domain(
         &self,
