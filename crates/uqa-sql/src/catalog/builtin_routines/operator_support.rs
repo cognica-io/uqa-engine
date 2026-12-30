@@ -8,7 +8,66 @@
 
 use super::{strict_scalar as routine, BuiltinRoutineCatalogEntry};
 
-use crate::catalog::operators::OperandType;
+use crate::catalog::{index::operator_classes::BuiltinBTreeComparison, operators::OperandType};
+
+pub(crate) struct ComparisonProcedure {
+    pub(crate) routine: BuiltinRoutineCatalogEntry,
+    kind: BuiltinBTreeComparison,
+}
+
+pub(crate) const TEXT_PATTERN_COMPARE: ComparisonProcedure = ComparisonProcedure {
+    routine: routine(
+        2166,
+        "bttext_pattern_cmp",
+        &[OperandType::Text as i64; 2],
+        OperandType::Int4 as i64,
+        "i",
+        true,
+    ),
+    kind: BuiltinBTreeComparison::Pattern,
+};
+
+pub(crate) const BPCHAR_PATTERN_COMPARE: ComparisonProcedure = ComparisonProcedure {
+    routine: routine(
+        2180,
+        "btbpchar_pattern_cmp",
+        &[OperandType::BpChar as i64; 2],
+        OperandType::Int4 as i64,
+        "i",
+        true,
+    ),
+    kind: BuiltinBTreeComparison::Pattern,
+};
+
+pub(crate) const RECORD_IMAGE_COMPARE: ComparisonProcedure = ComparisonProcedure {
+    routine: routine(
+        3187,
+        "btrecordimagecmp",
+        &[OperandType::Record as i64; 2],
+        OperandType::Int4 as i64,
+        "i",
+        false,
+    ),
+    kind: BuiltinBTreeComparison::RecordImage,
+};
+
+impl BuiltinBTreeComparison {
+    pub(crate) const fn for_procedure(oid: u32) -> Self {
+        let specialized = [
+            TEXT_PATTERN_COMPARE,
+            BPCHAR_PATTERN_COMPARE,
+            RECORD_IMAGE_COMPARE,
+        ];
+        let mut i = 0;
+        while i < specialized.len() {
+            if specialized[i].routine.oid == oid as i64 {
+                return specialized[i].kind;
+            }
+            i += 1;
+        }
+        Self::Native
+    }
+}
 
 pub(super) const JSONB_DELETE_ARRAY: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
     source: "jsonb_delete_array",
@@ -899,13 +958,13 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(2161, "text_pattern_le", &[25, 25], 16, "i", true),
     routine(2163, "text_pattern_ge", &[25, 25], 16, "i", true),
     routine(2164, "text_pattern_gt", &[25, 25], 16, "i", true),
-    routine(2166, "bttext_pattern_cmp", &[25, 25], 23, "i", true),
+    TEXT_PATTERN_COMPARE.routine,
     routine(2174, "bpchar_pattern_lt", &[1042, 1042], 16, "i", true),
     routine(2175, "bpchar_pattern_le", &[1042, 1042], 16, "i", true),
     routine(2177, "bpchar_pattern_ge", &[1042, 1042], 16, "i", true),
     routine(2178, "bpchar_pattern_gt", &[1042, 1042], 16, "i", true),
     routine(2179, "gist_point_consistent", &[2281, 600, 21, 26, 2281], 16, "i", false),
-    routine(2180, "btbpchar_pattern_cmp", &[1042, 1042], 23, "i", true),
+    BPCHAR_PATTERN_COMPARE.routine,
     routine(2188, "btint48cmp", &[23, 20], 23, "i", true),
     routine(2189, "btint84cmp", &[20, 23], 23, "i", true),
     routine(2190, "btint24cmp", &[21, 23], 23, "i", true),
@@ -1042,7 +1101,7 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(3184, "record_image_gt", &[2249, 2249], 16, "i", false),
     routine(3185, "record_image_le", &[2249, 2249], 16, "i", false),
     routine(3186, "record_image_ge", &[2249, 2249], 16, "i", false),
-    routine(3187, "btrecordimagecmp", &[2249, 2249], 23, "i", false),
+    RECORD_IMAGE_COMPARE.routine,
     BuiltinRoutineCatalogEntry { argument_names: &["from_json", "field_name"], ..routine(3214, "jsonb_object_field_text", &[3802, 25], 25, "i", false) },
     BuiltinRoutineCatalogEntry { argument_names: &["from_json", "element_index"], ..routine(3215, "jsonb_array_element", &[3802, 23], 3802, "i", false) },
     BuiltinRoutineCatalogEntry { argument_names: &["from_json", "element_index"], ..routine(3216, "jsonb_array_element_text", &[3802, 23], 25, "i", false) },

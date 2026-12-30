@@ -25,6 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A syntax error in a direct Cypher query aborts the active transaction or savepoint. Rolling back to the savepoint restores the previous state.
 - Prepared writes contribute to automatic analysis when they commit. Changing analysis options on a memory table preserves the previous sample and pending change count.
 - Apache AGE graph and label functions resolve through `ag_catalog`, accept named arguments and expose their signatures and defaults in the PostgreSQL catalogs. Unqualified calls require `ag_catalog` on the search path.
+- Index declarations now report missing or incompatible operator classes before selecting a physical index builder.
 - The AGE catalog exposes operator families, classes and support routines for `graphid` and `agtype`. Unique B-tree indexes on `agtype` reject equal numeric values such as `2` and `2.0`.
 - SQL preserves graph types when casting graph IDs, vertices, edges and paths and when selecting fields from graph rows. Graph operators use the selected SQL argument types, including the precision of mixed numeric inputs.
 - Each Apache AGE label allocates graph IDs independently. Graphs can store different vertices and edges under the same ID. Reusing a label number starts a new sequence and preserves existing edge endpoints through full and incremental restores.

@@ -7,11 +7,13 @@
 //! Resolve a written or inherited index key class once per key.
 //! The access method and input are part of the lookup, including on rebuild.
 
-use super::{btree::binding, default_btree_operator_class, require_default_key_class};
+use super::{
+    btree::binding, default_btree_operator_class, missing_operator_class, uses_native_ordering,
+};
 use crate::{
     ast::CastContext,
     catalog::{
-        access_methods::{AccessMethod, BTREE, HASH},
+        access_methods::{AccessMethod, BTREE, GIN},
         casts::{CastConversion, CastKey, Casts},
         index::operator_families::{declared::IndexSupport, rows::ClassRow},
         type_metadata::pg_type_oid,
@@ -136,13 +138,14 @@ impl IndexSupport {
         ty: &ColumnType,
         casts: &Casts,
     ) -> Result<Option<u32>, SQLError> {
-        if method != BTREE && method != HASH {
+        // Vector fields and inverted text fields bind their keys in their own handlers.
+        if method.indexes_vector_fields() || method == GIN {
             return Ok(None);
         }
         let selected =
             self.find_default_class(method, ty, casts, &ProductionControl::uncontrolled())?;
-        if selected.is_none() {
-            require_default_key_class(ty, method)?;
+        if selected.is_none() && !(method == BTREE && uses_native_ordering(ty)) {
+            return Err(missing_operator_class(&ty.display_name(), method.name));
         }
         Ok(selected)
     }
@@ -171,7 +174,9 @@ impl IndexSupport {
         let builtin = (method == BTREE)
             .then(|| default_btree_operator_class(source))
             .flatten();
-        if self.is_empty() && casts.is_empty() {
+        // Only B-tree has a complete builtin selector. The other methods
+        // must still match polymorphic inputs and binary casts from pg_cast.
+        if method == BTREE && self.is_empty() && casts.is_empty() {
             return Ok(builtin.map(|class| class.oid));
         }
         let mut matches = Choices::default();
@@ -197,10 +202,7 @@ impl IndexSupport {
         match (preferred, matches) {
             (Choices::One(oid), _) | (Choices::None, Choices::One(oid)) => Ok(Some(oid)),
             (_, Choices::None) => Ok(None),
-            _ => Err(super::missing_operator_class(
-                &ty.display_name(),
-                method.name,
-            )),
+            _ => Err(missing_operator_class(&ty.display_name(), method.name)),
         }
     }
 }

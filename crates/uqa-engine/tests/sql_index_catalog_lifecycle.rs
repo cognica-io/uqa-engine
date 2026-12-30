@@ -477,17 +477,23 @@ fn unsupported_access_methods_have_no_current_or_reopen_side_effects() {
             .sql("INSERT INTO docs (id, body) VALUES (1, 'alpha')", &[])
             .unwrap();
 
-        for sql in [
-            "CREATE INDEX docs_body_hash ON docs USING hash (body)",
-            "CREATE INDEX ON docs USING gist (body)",
-        ] {
-            let error = engine.sql(sql, &[]).unwrap_err();
-            assert!(
-                error.to_string().contains("access method")
-                    && error.to_string().contains("not supported"),
-                "unexpected CREATE INDEX error: {error}"
-            );
-        }
+        let missing_class = engine
+            .sql("CREATE INDEX ON docs USING gist (body)", &[])
+            .unwrap_err();
+        assert_eq!(missing_class.sqlstate(), Some("42704"));
+        assert_eq!(
+            missing_class.to_string(),
+            r#"data type text has no default operator class for access method "gist""#
+        );
+
+        let unavailable_builder = engine
+            .sql("CREATE INDEX docs_body_hash ON docs USING hash (body)", &[])
+            .unwrap_err();
+        assert_eq!(unavailable_builder.sqlstate(), Some("0A000"));
+        assert_eq!(
+            unavailable_builder.to_string(),
+            "CREATE INDEX access method `hash` is not supported"
+        );
 
         assert_eq!(index_identities(&engine), vec!["public.docs_pkey"]);
         assert_eq!(

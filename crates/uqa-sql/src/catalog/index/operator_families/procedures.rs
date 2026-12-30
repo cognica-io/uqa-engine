@@ -6,6 +6,10 @@
 
 //! Support procedures of the `PostgreSQL` 18.4 index operator families.
 
+use crate::catalog::builtin_routines::{
+    BPCHAR_PATTERN_COMPARE, RECORD_IMAGE_COMPARE, TEXT_PATTERN_COMPARE,
+};
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SupportProcedure {
     pub oid: u32,
@@ -14,6 +18,23 @@ pub struct SupportProcedure {
     pub right_type: u32,
     pub number: i16,
     pub function: u32,
+}
+
+const fn comparison(
+    oid: u32,
+    family: u32,
+    entry: crate::catalog::builtin_routines::BuiltinRoutineCatalogEntry,
+) -> SupportProcedure {
+    let [left, right] = entry.argument_types else {
+        panic!("comparison requires two operands")
+    };
+    procedure(
+        oid,
+        family,
+        [*left as u32, *right as u32],
+        super::slots::COMPARISON,
+        entry.oid as u32,
+    )
 }
 
 const fn procedure(
@@ -154,10 +175,10 @@ pub const SUPPORT_PROCEDURES: &[SupportProcedure] = &[
     procedure(10099, 2000, [1266, 1186], 3, 4138),
     procedure(10100, 2002, [1562, 1562], 1, 1672),
     procedure(10101, 2002, [1562, 1562], 4, 5051),
-    procedure(10102, 2095, [25, 25], 1, 2166),
+comparison(10102, 2095, TEXT_PATTERN_COMPARE.routine),
     procedure(10103, 2095, [25, 25], 2, 3332),
     procedure(10104, 2095, [25, 25], 4, 5051),
-    procedure(10105, 2097, [1042, 1042], 1, 2180),
+comparison(10105, 2097, BPCHAR_PATTERN_COMPARE.routine),
     procedure(10106, 2097, [1042, 1042], 2, 3333),
     procedure(10107, 2097, [1042, 1042], 4, 5051),
     procedure(10108, 2099, [790, 790], 1, 377),
@@ -169,7 +190,7 @@ pub const SUPPORT_PROCEDURES: &[SupportProcedure] = &[
     procedure(10114, 2968, [2950, 2950], 4, 5051),
     procedure(10115, 2968, [2950, 2950], 6, 6410),
     procedure(10116, 2994, [2249, 2249], 1, 2987),
-    procedure(10117, 3194, [2249, 2249], 1, 3187),
+comparison(10117, 3194, RECORD_IMAGE_COMPARE.routine),
     procedure(10118, 3253, [3220, 3220], 1, 3251),
     procedure(10119, 3253, [3220, 3220], 4, 5051),
     procedure(10120, 3371, [774, 774], 1, 4119),
