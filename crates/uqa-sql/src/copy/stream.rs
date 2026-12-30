@@ -143,3 +143,83 @@ fn ensure_stdio_endpoint(copy: &CopyStatement) -> Result<(), SQLError> {
         )),
     }
 }
+
+/// A condition bound in the target namespace, before the stream is opened.
+pub struct CopyCondition {
+    pub schema: crate::RowSchema,
+    pub expression: crate::ScalarExpr,
+}
+
+pub fn bind_condition(
+    context: &crate::schema::SchemaBindingContext<'_, '_>,
+    table: &str,
+    qualifier: &str,
+    condition: &super::CopyFilter,
+) -> Result<CopyCondition, SQLError> {
+    use crate::{schema::expressions, ScalarExpr};
+    let columns = context
+        .catalog
+        .schema_expression_columns(table)?
+        .ok_or_else(|| SQLError::UnknownTable(table.to_owned()))?;
+    let schema = crate::semantics::mutation_clause_schema(
+        &expressions::row_schema(&columns),
+        qualifier,
+        None,
+    );
+    let mut analyzed = expressions::analyze_stored_expression(
+        context,
+        &condition.expression,
+        &schema,
+        Some(crate::binding::SchemaExpressionKind::CopyWhere),
+    )
+    .map_err(|error| error.at_position(condition.position))?;
+    crate::schema::constraints::require_boolean(
+        context.catalog,
+        &mut analyzed.expression,
+        analyzed.ty.as_ref(),
+        "WHERE",
+    )
+    .map_err(|error| error.at_position(condition.position))?;
+    // Generated attributes do not exist until after the filter. A whole-row
+    // reference depends on all attributes, including virtual ones.
+    let mut first = None;
+    analyzed.scalar.visit(&mut |node| {
+        let index = if crate::type_resolution::field_selection::whole_row_qualifier(node, &schema)
+            .is_some()
+        {
+            columns.iter().position(|column| column.generated.is_some())
+        } else {
+            match node {
+                ScalarExpr::Column(name) => schema.column_slot(name),
+                ScalarExpr::QualifiedColumn { qualifier, column } => {
+                    schema.qualified_slot(qualifier, column)
+                }
+                _ => None,
+            }
+        };
+        if let Some(i) = index.filter(|&i| {
+            columns
+                .get(i)
+                .is_some_and(|column| column.generated.is_some())
+        }) {
+            first = Some(first.map_or(i, |previous: usize| previous.min(i)));
+        }
+    });
+    if let Some(i) = first {
+        return Err(SQLError::Diagnostic {
+            sqlstate: "42P10".into(),
+            message: "generated columns are not supported in COPY FROM WHERE conditions".into(),
+            detail: Some(format!(
+                "Column \"{}\" is a generated column.",
+                columns[i].name
+            )),
+            hint: None,
+        });
+    }
+    let expression = if analyzed.ty.is_some() {
+        analyzed.scalar
+    } else {
+        crate::plan::ExpressionPlan::lower(analyzed.expression).scalar
+    };
+    Ok(CopyCondition { schema, expression })
+}

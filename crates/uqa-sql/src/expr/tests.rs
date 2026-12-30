@@ -181,7 +181,7 @@ fn variadic_argument_helpers_preserve_names_and_evaluate_marker_values() {
     let binding = FunctionBinding::dispatched(FunctionDispatch::NamedArgument);
     let named = Expr::Func {
         order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
-        name: binding.name.to_string(),
+        name: binding.name.to_string().into(),
         binding: Some(binding),
         args: vec![
             Expr::Literal(Value::Str("items".into())),

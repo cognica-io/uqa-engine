@@ -25,7 +25,10 @@ pub enum SetPlacement {
     Having,
     Filter,
     /// A window frame offset.
-    WindowFrame,
+    WindowFrame(crate::ast::FrameMode),
+    WindowDefinition,
+    /// A single INSERT row may expand sets, while aggregate and window placement follow VALUES.
+    SingleRow,
     /// An UPDATE source or target, including `ON CONFLICT DO UPDATE SET` and a MERGE UPDATE action.
     Update,
     Limit,
@@ -47,7 +50,11 @@ impl SetPlacement {
     /// Admit a set-returning call in this kind of expression; `nested` reports whether the call's own arguments contain one.
     pub fn admit(self, nested: bool) -> Result<(), SQLError> {
         match self {
-            Self::Expanding | Self::GroupBy | Self::FromSubquery => return Ok(()),
+            Self::Expanding
+            | Self::GroupBy
+            | Self::FromSubquery
+            | Self::SingleRow
+            | Self::WindowDefinition => return Ok(()),
             Self::FromFunction if nested => return Err(top_level_from()),
             Self::FromFunction => return Ok(()),
             _ => {}
@@ -60,12 +67,31 @@ impl SetPlacement {
 
     /// Check the clause of the query that supplies the aggregate's arguments.
     pub(crate) fn admit_aggregate(self) -> Result<(), SQLError> {
-        if matches!(self, Self::Expanding | Self::Having) {
+        if matches!(
+            self,
+            Self::Expanding | Self::Having | Self::WindowDefinition
+        ) {
             return Ok(());
         }
         Err(SQLError::Routine {
             sqlstate: "42803".into(),
-            message: format!("aggregate functions are not allowed in {}", self.clause()),
+            message: match self {
+                Self::WindowFrame(mode) => format!(
+                    "aggregate functions are not allowed in window {}",
+                    mode.keyword()
+                ),
+                _ => format!("aggregate functions are not allowed in {}", self.clause()),
+            },
+        })
+    }
+
+    pub(crate) fn admit_window(self) -> Result<(), SQLError> {
+        if self == Self::Expanding {
+            return Ok(());
+        }
+        Err(SQLError::Routine {
+            sqlstate: "42P20".into(),
+            message: format!("window functions are not allowed in {}", self.clause()),
         })
     }
 
@@ -79,12 +105,12 @@ impl SetPlacement {
             Self::Where => "WHERE",
             Self::Having => "HAVING",
             Self::Filter => "FILTER",
-            Self::WindowFrame => "window definitions",
+            Self::WindowDefinition | Self::WindowFrame(_) => "window definitions",
             Self::Update => "UPDATE",
             Self::Limit => "LIMIT",
             Self::Offset => "OFFSET",
             Self::Returning => "RETURNING",
-            Self::Values => "VALUES",
+            Self::Values | Self::SingleRow => "VALUES",
             Self::MergeWhen => "MERGE WHEN conditions",
             Self::IndexExpression => "index expressions",
             Self::IndexPredicate => "index predicates",

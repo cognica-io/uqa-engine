@@ -358,7 +358,7 @@ fn bind_rule_function_expression(
     };
     Ok(Expr::Func {
         order_syntax: *order_syntax,
-        name: production.copy(name)?,
+        name: crate::ast::CallName::from(production.text(name)?).with_position(name.position()),
         binding: production.copy(binding)?,
         args: bind_exprs(args, resolver, scope, context, production)?,
         distinct: *distinct,
@@ -421,7 +421,7 @@ fn bind_rule_window_expression(
     };
     Ok(Expr::WindowCall {
         modifiers: *modifiers,
-        name: production.copy(name)?,
+        name: crate::ast::CallName::from(production.text(name)?).with_position(name.position()),
         args: bind_exprs(args, resolver, scope, context, production)?,
         filter: filter
             .as_deref()

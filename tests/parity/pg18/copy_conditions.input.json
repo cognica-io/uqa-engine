@@ -1,0 +1,76 @@
+{
+  "cases": [
+    {
+      "id": "quiet",
+      "sql": "SET client_min_messages=warning"
+    },
+    {
+      "id": "tab",
+      "sql": "CREATE TABLE ctx (x integer, y integer)"
+    },
+    {
+      "id": "g",
+      "sql": "ALTER TABLE ctx ADD COLUMN g int GENERATED ALWAYS AS (x+y) STORED"
+    },
+    {
+      "id": "copy_sub",
+      "sql": "COPY ctx FROM STDIN WHERE (SELECT true)"
+    },
+    {
+      "id": "copy_generated",
+      "sql": "COPY ctx FROM STDIN WHERE g>0"
+    },
+    {
+      "id": "copy_qualified",
+      "sql": "COPY ctx FROM STDIN WHERE ctx.g>1"
+    },
+    {
+      "id": "copy_whole",
+      "sql": "COPY ctx FROM STDIN WHERE ctx IS NULL"
+    },
+    {
+      "id": "copy_literal",
+      "sql": "COPY ctx FROM STDIN WHERE 77"
+    },
+    {
+      "id": "copy_bool",
+      "sql": "COPY ctx FROM STDIN WHERE 1+2"
+    },
+    {
+      "id": "copy_unknown",
+      "sql": "COPY ctx FROM STDIN WHERE a>0"
+    },
+    {
+      "id": "copy_func",
+      "sql": "COPY ctx FROM STDIN WHERE badfn(12)"
+    },
+    {
+      "id": "copy_missing",
+      "sql": "COPY ctx FROM STDIN WHERE xx.y>1"
+    },
+    {
+      "id": "copy_param",
+      "sql": "COPY ctx FROM STDIN WHERE $1>2"
+    },
+    {
+      "id": "copy_set",
+      "sql": "COPY ctx FROM STDIN WHERE generate_series(1,2)>0"
+    },
+    {
+      "id": "copy_agg",
+      "sql": "COPY ctx FROM STDIN WHERE max(x)>1"
+    },
+    {
+      "id": "copy_win",
+      "sql": "COPY ctx FROM STDIN WHERE row_number() OVER ()>1"
+    },
+    {
+      "id": "copy_prefix",
+      "sql": "COPY ctx FROM STDIN WHERE '한글'='' OR count(*)>0"
+    },
+    {
+      "id": "copy_sys",
+      "sql": "COPY ctx FROM STDIN WHERE ctid IS NULL AND count(*)>0"
+    }
+  ]
+}

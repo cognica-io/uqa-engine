@@ -143,6 +143,15 @@ pub fn analyze_schema_expression(
     expression: &Expr,
     schema: &RowSchema,
 ) -> Result<AnalyzedSchemaExpression, SQLError> {
+    analyze_stored_expression(context, expression, schema, None)
+}
+
+pub(crate) fn analyze_stored_expression(
+    context: &SchemaBindingContext<'_, '_>,
+    expression: &Expr,
+    schema: &RowSchema,
+    kind: Option<crate::binding::SchemaExpressionKind>,
+) -> Result<AnalyzedSchemaExpression, SQLError> {
     let mut expression = expression.clone();
     let original = ExpressionPlan::lower(expression.clone());
     let mut analyzed = original.clone();
@@ -151,6 +160,7 @@ pub fn analyze_schema_expression(
         &mut analyzed,
         context.binding,
         schema,
+        kind,
     )?;
     crate::binding::bind_expression_plan_routines_for_storage(
         context.catalog,

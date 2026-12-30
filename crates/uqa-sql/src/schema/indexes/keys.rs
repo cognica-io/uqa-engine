@@ -58,7 +58,7 @@ fn expression_name(expression: &Expr) -> Option<(String, bool)> {
         Expr::Func { name, .. } => Some((
             crate::parse_regobject_name(name)
                 .and_then(|mut names| names.pop())
-                .unwrap_or_else(|| name.clone()),
+                .unwrap_or_else(|| name.to_string()),
             true,
         )),
         Expr::Cast { expr, ty, .. } => {

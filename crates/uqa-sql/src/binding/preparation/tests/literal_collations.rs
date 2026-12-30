@@ -107,7 +107,7 @@ fn literal_lowering_and_legacy_codecs_preserve_selected_or_default_collations() 
                 &mut SchemaScope::for_analysis(&crate::binding::fixture::empty_binding_context())
                     .unwrap(),
             parameters: ParameterTypes::new(&[]),
-            schema_expression: None,
+            schema_expression: crate::binding::preparation::SchemaAnalysis::default(),
         };
         let observed = preparation
             .expression(&plan.scalar, &RowSchema::default(), &[])
@@ -126,9 +126,9 @@ fn literal_analysis_rejects_collations_on_noncollatable_types() {
     let mut preparation = Preparation {
         bound_condition_queries: None,
         routines: &NoRoutines,
+        schema_expression: crate::binding::preparation::SchemaAnalysis::new(None, &scope.control()),
         scope: &mut scope,
         parameters: ParameterTypes::new(&[]),
-        schema_expression: None,
     };
     let expression = ScalarExpr::TypedLiteral {
         value: Value::Int(1),

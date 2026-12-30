@@ -453,7 +453,7 @@ impl UnifiedPlan {
             }
             Statement::GrantType(value) => Self::Command(Box::new(CommandPlan::GrantType(value))),
             Statement::CreateDomain(value) => {
-                Self::Command(Box::new(CommandPlan::CreateDomain(value)))
+                Self::Command(Box::new(CommandPlan::CreateDomain(Box::new(value))))
             }
             Statement::AlterDomain(value) => {
                 Self::Command(Box::new(CommandPlan::AlterDomain(value)))

@@ -9,8 +9,8 @@
 use crate::scalar::plan::eval_physical;
 use uqa_core::Value;
 use uqa_sql::prepared::arguments::{
-    contains_domain, immutable_argument, parameter_base_type, reject_set_argument,
-    validate_argument, validate_assignment_type,
+    contains_domain, immutable_argument, parameter_base_type, reject_argument_subquery,
+    reject_set_argument, validate_assignment_type,
 };
 use uqa_sql::{plan::ExpressionPlan, ColumnType, SQLError, SQLParam, ScalarExpr};
 mod context;
@@ -101,7 +101,7 @@ fn bind_arguments(
         .zip(types)
         .enumerate()
         .map(|(index, (argument, target))| {
-            validate_argument(context.validation.aggregates, argument)?;
+            reject_argument_subquery(argument)?;
             reject_set_argument(&context.validation, argument)?;
             let host_type = host_types.and_then(|types| types[index].as_ref());
             let bound = if host_types.is_some()

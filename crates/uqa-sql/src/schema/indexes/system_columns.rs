@@ -9,15 +9,16 @@
 use crate::ast::{ColumnDef, ColumnType, CreateIndex, Expr, IndexKey, PartitionSpec};
 use crate::catalog::access_methods::resolve_index_method;
 use crate::catalog::index::operator_classes::require_default_key_class;
-use crate::schema::columns::{SystemAttribute, POSTGRES_SYSTEM_COLUMNS};
+use crate::schema::columns::SystemAttribute;
 use crate::schema::keys::definition::{
     is_system_column, require_system_key_class, system_column_index,
 };
 use crate::SQLError;
 
 fn reads_system_column(expression: &Expr) -> bool {
-    POSTGRES_SYSTEM_COLUMNS.iter().any(|column| {
-        crate::schema::dependencies::schema_expr_references_column(expression, column)
+    expression.any_node(&|node| match node {
+        Expr::Column(column) | Expr::QualifiedColumn { column, .. } => is_system_column(column),
+        _ => false,
     })
 }
 

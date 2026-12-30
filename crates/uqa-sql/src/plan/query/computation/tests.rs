@@ -78,6 +78,27 @@ fn native_computation_preserves_aggregate_precedence_and_query_window_boundaries
     for (sql, expected) in [
         ("SELECT 1", ComputePlan::Project),
         ("SELECT row_number() OVER ()", ComputePlan::Window),
+        ("SELECT 1 FROM t ORDER BY count(*)", ComputePlan::Aggregate),
+        (
+            "SELECT DISTINCT ON (count(*)) 1 FROM t",
+            ComputePlan::Aggregate,
+        ),
+        (
+            "SELECT sum(count(*)) OVER () FROM t",
+            ComputePlan::Aggregate,
+        ),
+        (
+            "SELECT 1 FROM t ORDER BY row_number() OVER ()",
+            ComputePlan::Window,
+        ),
+        (
+            "SELECT DISTINCT ON (rank() OVER (ORDER BY x)) 1 FROM t",
+            ComputePlan::Window,
+        ),
+        (
+            "SELECT 1 FROM t ORDER BY sum(count(*)) OVER ()",
+            ComputePlan::Aggregate,
+        ),
         (
             "SELECT sum(x), row_number() OVER () FROM t",
             ComputePlan::Aggregate,

@@ -291,7 +291,7 @@ owned_copy!(crate::ColumnType => clone_with_control,
     crate::ast::RoutineBodyOrigin => clone_with_control,
     crate::expr::composites::CompositeTypeDescriptor => clone_with_control);
 
-impl SyntaxCopy for crate::ast::TableQualifier {
+impl SyntaxCopy for crate::ast::CallName {
     fn copy_syntax(&self, copying: &mut Copying<'_>) -> Result<Self> {
         Ok(Self::from(copying.text(self.as_str())?).with_position(self.position()))
     }
@@ -299,9 +299,12 @@ impl SyntaxCopy for crate::ast::TableQualifier {
 
 impl SyntaxCopy for crate::ast::ReferenceName {
     fn copy_syntax(&self, copying: &mut Copying<'_>) -> Result<Self> {
-        Ok(Self::from(copying.text(self.as_str())?)
-            .with_position(self.position())
-            .with_namespace(self.namespace().map(|s| copying.text(s)).transpose()?))
+        Ok(self.copied(
+            copying.text(self.as_str())?,
+            self.qualification_text()
+                .map(|s| copying.text(s))
+                .transpose()?,
+        ))
     }
 }
 

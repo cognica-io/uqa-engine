@@ -142,7 +142,7 @@ fn anonymous_fields_distinguish_parameter_assignment_from_casts() {
             routines: &Types,
             scope: &mut SchemaScope::for_analysis(&binding).unwrap(),
             parameters: ParameterTypes::new(&[declared]),
-            schema_expression: None,
+            schema_expression: crate::binding::preparation::SchemaAnalysis::default(),
         };
         let output = preparation.query(&query, None).unwrap();
         assert_eq!(output.column_collation(0), Some(collation), "{expression}");

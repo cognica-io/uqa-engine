@@ -318,7 +318,7 @@ impl Fields<'_> {
             None
         };
         *value = ScalarExpr::Func {
-            name,
+            name: name.into(),
             binding,
             distinct,
             order_syntax,

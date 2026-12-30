@@ -26,7 +26,7 @@ fn call(name: &str, values: &[Value], control: &ProductionControl<'_>) -> Produc
     control
         .finish(
             BindingCall {
-                name,
+                name: name.into(),
                 binding: None,
                 arguments,
                 distinct: false,
@@ -235,7 +235,7 @@ fn named(name: &str, value: &Value, control: &ProductionControl<'_>) -> Produced
         .finish(
             ScalarExpr::Func {
                 order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
-                name: String::new(),
+                name: String::new().into(),
                 binding: Some(binding),
                 args,
                 distinct: false,

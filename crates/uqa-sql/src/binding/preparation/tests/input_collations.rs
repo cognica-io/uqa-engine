@@ -45,7 +45,7 @@ fn input_collations(sql: &str) -> Vec<(String, Option<u32>)> {
                 return;
             }
             calls.push((
-                name.clone(),
+                name.to_string(),
                 binding
                     .input_collation
                     .map(crate::catalog::collations::CollationSelection::oid),

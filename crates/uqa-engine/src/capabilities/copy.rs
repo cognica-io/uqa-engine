@@ -69,6 +69,24 @@ impl CopyPrivileges for Engine {
     }
 }
 impl CopyStatements for Engine {
+    fn bind_condition(
+        &self,
+        table: &str,
+        qualifier: &str,
+        condition: &uqa_sql::copy::CopyFilter,
+    ) -> Result<uqa_sql::copy::stream::CopyCondition, SQLError> {
+        let scope = super::query_scope::new_for_catalog_binding(self)?;
+        let binding = uqa_execution::query::binding::binding_context(&scope)?;
+        uqa_sql::copy::stream::bind_condition(
+            &uqa_sql::schema::SchemaBindingContext {
+                catalog: self,
+                binding: &binding,
+            },
+            table,
+            qualifier,
+            condition,
+        )
+    }
     fn begin_copy(
         &self,
         direction: uqa_sql::copy::CopyDirection,

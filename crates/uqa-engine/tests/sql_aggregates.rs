@@ -15,6 +15,8 @@ use uqa_engine::Engine;
 
 #[path = "sql_aggregates/grouping.rs"]
 mod grouping;
+#[path = "sql_aggregates/placement.rs"]
+mod placement;
 
 fn engine() -> Engine {
     Engine::new()

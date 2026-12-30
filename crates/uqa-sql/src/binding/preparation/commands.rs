@@ -328,7 +328,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let placement = if insert.rows.len() > 1 {
             SetPlacement::Values
         } else {
-            SetPlacement::Expanding
+            SetPlacement::SingleRow
         };
         for row in &insert.rows {
             self.insert_row(
@@ -548,7 +548,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                     validate_target_columns(&merge.target, columns.iter(), target)?;
                     self.insert_row(
                         values,
-                        SetPlacement::Expanding,
+                        SetPlacement::SingleRow,
                         columns,
                         target,
                         input,

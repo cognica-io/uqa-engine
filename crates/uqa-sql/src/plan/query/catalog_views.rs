@@ -256,7 +256,7 @@ fn index_build_phase_expression(alias: &str) -> ScalarExpr {
 
     fn call(binding: FunctionBinding, args: Vec<ScalarExpr>) -> ScalarExpr {
         ScalarExpr::Func {
-            name: binding.name.to_string(),
+            name: binding.name.to_string().into(),
             binding: Some(binding),
             args,
             distinct: false,

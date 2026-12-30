@@ -120,7 +120,7 @@ pub(crate) fn sequence_next_value_with_control(
     )))?;
     let expression = crate::ast::Expr::Func {
         order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
-        name: output.text(routine.name)?,
+        name: output.text(routine.name)?.into(),
         binding: Some(binding),
         args: args.finish()?,
         distinct: false,

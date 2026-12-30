@@ -1,0 +1,100 @@
+{
+  "cases": [
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA generated_ns"
+    },
+    {
+      "id": "tbl",
+      "sql": "CREATE TABLE generated_ns.invalid_qualifier (source INTEGER, derived INTEGER GENERATED ALWAYS AS (\"other.table\".source + 1) STORED)"
+    },
+    {
+      "id": "src",
+      "sql": "CREATE TABLE ctx (i int)"
+    },
+    {
+      "id": "seed",
+      "sql": "insert into ctx values (2),(1),(2),(3),(3),(3)"
+    },
+    {
+      "id": "combo0",
+      "sql": "SELECT 1 FROM ctx ORDER BY count(*)"
+    },
+    {
+      "id": "combo1",
+      "sql": "SELECT DISTINCT ON (count(*)) 1 FROM ctx"
+    },
+    {
+      "id": "combo2",
+      "sql": "SELECT i FROM ctx ORDER BY row_number() OVER (ORDER BY i DESC)"
+    },
+    {
+      "id": "combo3",
+      "sql": "SELECT DISTINCT ON (row_number() OVER (ORDER BY i)) i FROM ctx order by 1"
+    },
+    {
+      "id": "combo4",
+      "sql": "SELECT sum(count(*)) OVER () FROM ctx"
+    },
+    {
+      "id": "combo5",
+      "sql": "SELECT count(count(*)) OVER () FROM ctx"
+    },
+    {
+      "id": "combo6",
+      "sql": "SELECT i, sum(count(*)) OVER (ORDER BY i) FROM ctx GROUP BY i ORDER BY i"
+    },
+    {
+      "id": "combo7",
+      "sql": "SELECT i, count(*) FROM ctx GROUP BY i ORDER BY rank() OVER (ORDER BY count(*) DESC)"
+    },
+    {
+      "id": "combo8",
+      "sql": "SELECT i,count(*) FROM ctx GROUP BY i ORDER BY sum(count(*)) OVER (ORDER BY i) DESC"
+    },
+    {
+      "id": "combo9",
+      "sql": "SELECT count(*) FROM ctx HAVING sum(i)>0 ORDER BY rank() OVER (ORDER BY count(*))"
+    },
+    {
+      "id": "combo10",
+      "sql": "SELECT i FROM ctx ORDER BY count(*)"
+    },
+    {
+      "id": "combo11",
+      "sql": "SELECT i, count(*) OVER (PARTITION BY i) FROM ctx GROUP BY i ORDER BY i"
+    },
+    {
+      "id": "combo12",
+      "sql": "SELECT i, count(*) OVER (ORDER BY count(*)) FROM ctx GROUP BY i ORDER BY i"
+    },
+    {
+      "id": "combo13",
+      "sql": "SELECT i, sum(count(*)) FILTER (WHERE count(*) > 1) OVER () FROM ctx GROUP BY i ORDER BY i"
+    },
+    {
+      "id": "combo14",
+      "sql": "SELECT i, row_number() OVER w FROM ctx GROUP BY i WINDOW w AS (ORDER BY count(*) DESC) ORDER BY i"
+    },
+    {
+      "id": "combo15",
+      "sql": "SELECT DISTINCT ON (row_number() OVER (ORDER BY i)) i FROM ctx"
+    },
+    {
+      "id": "combo16",
+      "sql": "SELECT i FROM ctx ORDER BY (row_number() OVER (ORDER BY i)) DESC"
+    },
+    {
+      "id": "combo17",
+      "sql": "SELECT 1 FROM ctx ORDER BY sum(count(*)) OVER ()"
+    },
+    {
+      "id": "combo18",
+      "sql": "SELECT 1 FROM ctx ORDER BY rank() OVER (ORDER BY count(*))"
+    },
+    {
+      "id": "combo19",
+      "sql": "SELECT DISTINCT ON (rank() OVER (ORDER BY i)) i FROM ctx ORDER BY rank() OVER (ORDER BY i)"
+    }
+  ]
+}

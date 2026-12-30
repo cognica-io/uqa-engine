@@ -18,7 +18,7 @@ fn marked(name: String) -> CreateFunction {
     else {
         unreachable!()
     };
-    *target = name;
+    *target = name.into();
     *binding = None;
     function.params[0].default = Some(expression);
     function

@@ -110,11 +110,7 @@ pub fn frame_clause_sql(
     between: bool,
     exclusion: crate::ast::FrameExclusion,
 ) -> String {
-    let mode = match mode {
-        FrameMode::Rows => "ROWS",
-        FrameMode::Range => "RANGE",
-        FrameMode::Groups => "GROUPS",
-    };
+    let mode = mode.keyword();
     let mut clause = if between {
         format!("{mode} BETWEEN {start} AND {end}")
     } else {

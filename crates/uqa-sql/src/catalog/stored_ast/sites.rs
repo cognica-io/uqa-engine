@@ -529,7 +529,7 @@ pub(crate) async fn fold_assigned_stored_literal_from<'a, W: crate::catalog::wor
 
 fn operator_call(name: String, args: Vec<Expr>) -> Expr {
     Expr::Func {
-        name,
+        name: name.into(),
         args,
         binding: None,
         order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,

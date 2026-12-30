@@ -180,6 +180,7 @@ pub struct BatchExecutionContext<'a, S: Clone + 'static> {
     pub planning: &'a dyn ExecutablePlanOptimizer,
     pub transactions: &'a dyn BatchTransactions,
     pub row_locks: &'a dyn BatchRowLocks,
+    pub copy: Option<crate::copy::CopyExecutionContext<'a>>,
 }
 
 impl<S: Clone + 'static> BatchExecutionContext<'_, S> {

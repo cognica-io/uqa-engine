@@ -91,20 +91,27 @@ pub fn validate_argument(
     aggregates: &dyn crate::plan::AggregateClassifier,
     argument: &ExpressionPlan,
 ) -> Result<(), SQLError> {
+    reject_argument_subquery(argument)?;
+    use crate::semantics::sets::placement::SetPlacement;
+    let placement = SetPlacement::ExecuteParameter;
+    argument.scalar.try_visit_post(&mut |node| match node {
+        ScalarExpr::WindowCall { name, .. } => placement
+            .admit_window()
+            .map_err(|error| error.at_position(name.position())),
+        ScalarExpr::Func { name, .. }
+            if crate::semantics::aggregates::is_aggregate(aggregates, node) =>
+        {
+            placement
+                .admit_aggregate()
+                .map_err(|error| error.at_position(name.position()))
+        }
+        _ => Ok(()),
+    })
+}
+
+pub fn reject_argument_subquery(argument: &ExpressionPlan) -> Result<(), SQLError> {
     if !argument.subqueries.is_empty() {
         return Err(error("0A000", "cannot use subquery in EXECUTE parameter"));
-    }
-    if argument.scalar.contains_window() {
-        return Err(error(
-            "42P20",
-            "window functions are not allowed in EXECUTE parameters",
-        ));
-    }
-    if crate::semantics::aggregates::contains_aggregate(aggregates, &argument.scalar) {
-        return Err(error(
-            "42803",
-            "aggregate functions are not allowed in EXECUTE parameters",
-        ));
     }
     Ok(())
 }

@@ -62,6 +62,7 @@ pub fn read_prepared_inputs_owned(
     let mut analysis = Preparation {
         bound_condition_queries: None,
         routines,
+        schema_expression: crate::binding::preparation::SchemaAnalysis::new(None, &scope.control()),
         scope: &mut scope,
         parameters: ParameterTypes::with_input_constants_with_control(
             declared,
@@ -71,7 +72,6 @@ pub fn read_prepared_inputs_owned(
             control,
         )?
         .retain_result_metadata(),
-        schema_expression: None,
     };
     analysis.observe_owned_plan(&plan, None)?;
     let constants = analysis.parameters.take_input_constants();
@@ -109,9 +109,9 @@ pub fn prepare_routine_body_inputs_owned(
     let mut analysis = Preparation {
         bound_condition_queries: None,
         routines,
+        schema_expression: crate::binding::preparation::SchemaAnalysis::new(None, &scope.control()),
         scope: &mut scope,
         parameters: ParameterTypes::routine_inputs(&declared, aliases, routines, control)?,
-        schema_expression: None,
     };
     let result =
         analysis.observe_owned_plan(&plan, parameters.map(RoutineParameterScope::schema))?;
@@ -219,6 +219,7 @@ pub fn read_procedure_inputs_owned(
     let mut analysis = Preparation {
         bound_condition_queries: None,
         routines: context.routines,
+        schema_expression: crate::binding::preparation::SchemaAnalysis::new(None, &scope.control()),
         scope: &mut scope,
         parameters: ParameterTypes::with_input_constants_with_control(
             declared,
@@ -227,7 +228,6 @@ pub fn read_procedure_inputs_owned(
             context.routines.catalog_input_functions(),
             control,
         )?,
-        schema_expression: None,
     };
     analysis.scope.set_placement = crate::semantics::sets::placement::SetPlacement::CallArgument;
     let call = crate::routines::call::OwnedProcedureCallAnalysis::new(args, control)?;

@@ -134,7 +134,7 @@ fn shared_query_outputs_preserve_named_composite_field_descriptors() {
             routines: &catalog,
             scope: &mut SchemaScope::for_analysis(&binding).unwrap(),
             parameters: ParameterTypes::new(&[]),
-            schema_expression: None,
+            schema_expression: crate::binding::preparation::SchemaAnalysis::default(),
         };
         for output in [
             preparation.query(&query, None),
@@ -188,12 +188,17 @@ fn aggregate_distinct_requires_ordering_after_equality_with_its_own_detail() {
     let catalog = Types::pair(ColumnType::Xid);
     analyze("SELECT DISTINCT NULL::pair WHERE false", &catalog).unwrap();
     let error = analyze("SELECT count(DISTINCT NULL::pair) WHERE false", &catalog).unwrap_err();
-    assert!(
-        matches!(error, SQLError::Diagnostic { ref sqlstate, ref message, ref detail, hint: None }
-        if sqlstate == "42883" && message == "could not identify an ordering operator for type hidden.pair"
-        && detail.as_deref() == Some("Aggregates with DISTINCT must be able to sort their inputs.")),
-        "{error:?}"
+    assert_eq!(error.sqlstate(), Some("42883"));
+    assert_eq!(
+        error.to_string(),
+        "could not identify an ordering operator for type hidden.pair"
     );
+    assert_eq!(
+        error.detail(),
+        Some("Aggregates with DISTINCT must be able to sort their inputs.")
+    );
+    assert_eq!(error.hint(), None);
+    assert_eq!(error.position(), Some(8));
 }
 
 #[test]

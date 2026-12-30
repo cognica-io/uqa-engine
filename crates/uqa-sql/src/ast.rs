@@ -115,7 +115,7 @@ pub use publications::{
     PublicationStmt, PublishedActions,
 };
 pub use ranges::*;
-pub use reference_name::{ReferenceName, TableQualifier};
+pub use reference_name::{CallName, ColumnQualification, ReferenceName, TableQualifier};
 pub use referenced_partition::ReferencedPartitionConstraint;
 pub use relation_hierarchy::*;
 pub use relation_lifecycle::*;

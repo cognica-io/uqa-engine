@@ -90,9 +90,13 @@ impl<T> ClientStatement<T> {
     pub fn into_sql(self) -> Result<T, SQLError> {
         match self {
             Self::SQL(statement) => Ok(statement),
-            Self::Copy(_) => Err(SQLError::Unsupported("COPY requires a stream".into())),
+            Self::Copy(_) => Err(stream_required()),
         }
     }
+}
+
+pub fn stream_required() -> SQLError {
+    SQLError::Unsupported("COPY requires a stream".into())
 }
 
 /// Metadata and row boundaries for clients with a framed COPY transport.
@@ -111,12 +115,20 @@ pub trait CopyStream: std::io::Read + std::io::Write {
 }
 
 /// Fully validated COPY statement envelope.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CopyStatement {
     pub direction: CopyDirection,
     pub target: CopyTarget,
     pub endpoint: CopyEndpoint,
     pub options: CopyOptions,
+    /// Evaluated on the converted input tuple before partition routing and triggers.
+    pub condition: Option<CopyFilter>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CopyFilter {
+    pub expression: crate::ast::Expr,
+    pub position: Option<u32>,
 }
 
 /// One decoded COPY field. `None` is SQL NULL; strings remain in `PostgreSQL`'s
@@ -126,25 +138,20 @@ pub type CopyInputField = Option<String>;
 
 /// Parse exactly one `PostgreSQL` COPY statement.
 pub fn compile_copy(sql: &str) -> Result<CopyStatement, SQLError> {
-    let parsed = crate::parser::parse(sql)?;
-    if parsed.protobuf.stmts.len() != 1 {
+    let statements = crate::compiler::parse_statements(sql)?;
+    let [statement] = statements.as_slice() else {
         return Err(SQLError::Routine {
             sqlstate: "42601".into(),
             message: "COPY stream API accepts exactly one COPY statement".into(),
         });
-    }
-    let node = parsed.protobuf.stmts[0]
-        .stmt
-        .as_deref()
-        .and_then(|node| node.node.as_ref())
-        .ok_or_else(|| SQLError::Internal("parser returned an empty COPY statement".into()))?;
-    let NodeEnum::CopyStmt(statement) = node else {
-        return Err(SQLError::Routine {
+    };
+    statement
+        .copy_statement()?
+        .map(|statement| *statement)
+        .ok_or_else(|| SQLError::Routine {
             sqlstate: "42601".into(),
             message: "COPY stream API requires a COPY statement".into(),
-        });
-    };
-    compile_statement(statement)
+        })
 }
 
 pub(crate) fn compile_statement(
@@ -155,11 +162,16 @@ pub(crate) fn compile_statement(
     } else {
         CopyDirection::To
     };
-    if statement.where_clause.is_some() {
-        return Err(SQLError::Unsupported(
-            "COPY FROM WHERE is not implemented".into(),
-        ));
-    }
+    let condition = statement
+        .where_clause
+        .as_deref()
+        .map(|node| -> Result<_, SQLError> {
+            Ok(CopyFilter {
+                expression: crate::compiler::compile_pg_expression(node)?,
+                position: crate::compiler::expression_position(node),
+            })
+        })
+        .transpose()?;
     let target = match (&statement.relation, &statement.query) {
         (Some(relation), None) => {
             if !relation.catalogname.is_empty() {
@@ -222,6 +234,7 @@ pub(crate) fn compile_statement(
         target,
         endpoint,
         options,
+        condition,
     })
 }
 

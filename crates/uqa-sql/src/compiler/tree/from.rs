@@ -115,7 +115,7 @@ fn compile_table_function(call: &Node, column_definitions: &[Node]) -> Result<Ta
         .ok_or_else(|| SQLError::Internal("RangeFunction has an empty name".into()))?;
     let mut expr = compile_expr(call)?;
     let (name, mut args) = match &mut expr {
-        Expr::Func { name, args, .. } => (std::mem::take(name), std::mem::take(args)),
+        Expr::Func { name, args, .. } => (String::from(std::mem::take(name)), std::mem::take(args)),
         other => {
             return Err(SQLError::Unsupported(format!(
                 "RangeFunction body must be a function call, got {other:?}"

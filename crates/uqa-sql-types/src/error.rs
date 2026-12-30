@@ -122,6 +122,20 @@ pub enum SQLError {
 }
 
 impl SQLError {
+    pub fn cross_database(reference: impl std::fmt::Display) -> Self {
+        Self::Routine {
+            sqlstate: "0A000".into(),
+            message: format!("cross-database references are not implemented: {reference}"),
+        }
+    }
+
+    pub fn improper_qualification(reference: impl std::fmt::Display) -> Self {
+        Self::Routine {
+            sqlstate: "42601".into(),
+            message: format!("improper qualified name (too many dotted names): {reference}"),
+        }
+    }
+
     pub fn duplicate_alias(alias: &str) -> Self {
         Self::Routine {
             sqlstate: "42712".into(),

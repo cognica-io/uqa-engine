@@ -14,21 +14,7 @@ fn copy_to_string(engine: &Engine, statement: &str) -> String {
     String::from_utf8(output).unwrap()
 }
 
-fn copy_engine(provider: usize, path: &std::path::Path) -> Engine {
-    match provider {
-        0 => Engine::new(),
-        1 => Engine::open(path).unwrap(),
-        2 => Engine::from_persistent_provider(std::sync::Arc::new(
-            uqa_storage_sqlite::SQLiteKeyValueStorage::open(path).unwrap(),
-        ))
-        .unwrap(),
-        3 => Engine::from_persistent_provider(std::sync::Arc::new(
-            uqa_storage_redb::RedbStorage::open(path).unwrap(),
-        ))
-        .unwrap(),
-        _ => unreachable!(),
-    }
-}
+use crate::open_test_provider as copy_engine;
 
 #[path = "copy_io/candidates.rs"]
 mod candidates;
@@ -51,6 +37,8 @@ mod rules;
 #[path = "copy_io/vector_input.rs"]
 mod vector_input;
 
+#[path = "copy_io/conditions.rs"]
+mod conditions;
 #[path = "copy_io/streaming.rs"]
 mod streaming;
 

@@ -84,11 +84,7 @@ impl SchemaScope {
         if frame.mode == FrameMode::Groups && spec.order_by.is_empty() {
             return Err(windowing_error("GROUPS mode requires an ORDER BY clause"));
         }
-        let construct = match frame.mode {
-            FrameMode::Rows => "ROWS",
-            FrameMode::Range => "RANGE",
-            FrameMode::Groups => "GROUPS",
-        };
+        let construct = frame.mode.keyword();
         for offset in offsets {
             let offset_type = self.known_type(offset, scope)?;
             if frame.mode == FrameMode::Range {

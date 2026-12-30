@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - SQL `pg_identify_object`, `pg_identify_object_as_address` and `pg_get_object_address` expose catalog identities and resolve operator signatures, including overloaded operators in user schemas.
+- `COPY FROM STDIN` accepts a `WHERE` condition on converted input values and defaults. A filtered row still consumes any sequence value allocated for its default.
 - Tables can suspend automatic analysis or set a change threshold and scale factor. Use `default_statistics_target` for a session or `ALTER TABLE ... ALTER COLUMN ... SET STATISTICS` for a column. Column and table settings survive full and incremental backup.
 - Rust applications can fit query scores to an expected count and a relevance ceiling, use upper-tail cosine calibration and combine dependent evidence. Count calibration applies to the entire candidate set before ranking.
 - SQL supports `tsquery`, `regconfig` and `regdictionary` values. Text search predicates accept direct operands, arrays and quantified subqueries. The C API exposes each type for parameters and results.
@@ -41,6 +42,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - If a notification listener cannot bind and transaction rollback also fails, the SQL error retains the original listener diagnostic. The rollback error is available separately in the diagnostic detail.
 - SQL sessions opened after a restart reuse the committed catalog on native SQLite databases. Previously, each new session could reload every table definition until the next schema change.
 - Row locks now match only the names visible in the `FROM` clause. When unaliased relations in different schemas share a name, `FOR UPDATE OF` selects both. `VALUES` retains its ordering and row limits in subqueries and inserts, and an invalid lock reports the requested strength after expression analysis.
+- Aggregate and window calls are checked in the query level and clause that owns them. Diagnostics identify the offending call. Aggregates used only by sorting, duplicate elimination or a window now determine the grouping of the query.
 - Missing relations in queries and cursor declarations report the position of the original table name, including qualified names and aliased sources. PL/pgSQL reports the location inside the embedded statement.
 - Filtered cursors retain only matching rows from shared pages and check for cancellation before reading the next page. A cancelled scan now reports SQLSTATE `57014` even when the filter rejected every row on the previous page.
 - Cursors accept explicit `SCROLL` and `WITH HOLD` when only a nested query locks rows. Locks in `VALUES`, `LIMIT` and `OFFSET` subqueries now participate in statement locking and disable implicit backward movement.

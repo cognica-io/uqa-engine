@@ -39,7 +39,7 @@ use partition::PartitionRows;
 #[derive(Clone)]
 struct WindowSlot {
     column: uqa_sql::ast::InternalColumnRef,
-    name: String,
+    name: uqa_sql::ast::CallName,
     args: Vec<ScalarExpr>,
     spec: ScalarWindowSpec,
     /// An aggregate's `FILTER (WHERE ...)` condition.
@@ -246,14 +246,28 @@ pub fn prepare_window_plan(projections: &[ProjectionPlan]) -> PreparedWindowPlan
     let mut slots = Vec::new();
     let mut rewritten = Vec::with_capacity(projections.len());
     for (idx, projection) in projections.iter().enumerate() {
-        let (expr, changed) = rewrite_window_expr(&projection.expr, &mut slots);
         let mut projection = projection.clone();
-        projection.expr = expr;
-        if changed && projection.alias.is_none() {
+        if rewrite_window_expr(&mut projection.expr, &mut slots) && projection.alias.is_none() {
             projection.alias = Some(labels[idx].clone());
         }
         rewritten.push(projection);
     }
+    window_plan(slots, rewritten)
+}
+
+/// The physical targets already own their output labels and include the
+/// sort and distinct keys. Grouped targets also read aggregate result slots.
+pub(crate) fn extract_windows(
+    projections: &mut [crate::query::PhysicalProjection],
+) -> Option<PreparedWindowPlan> {
+    let mut slots = Vec::new();
+    for (_, expression) in projections {
+        rewrite_window_expr(expression, &mut slots);
+    }
+    (!slots.is_empty()).then(|| window_plan(slots, Vec::new()))
+}
+
+fn window_plan(slots: Vec<WindowSlot>, projections: Vec<ProjectionPlan>) -> PreparedWindowPlan {
     let mut passes: Vec<WindowPass> = Vec::new();
     for slot in slots {
         match passes.iter_mut().find(|pass| {
@@ -269,7 +283,7 @@ pub fn prepare_window_plan(projections: &[ProjectionPlan]) -> PreparedWindowPlan
     }
     PreparedWindowPlan {
         passes,
-        projections: rewritten,
+        projections,
     }
 }
 
@@ -520,7 +534,7 @@ fn window_function(
         Some(Builtin::LastValue) => WindowFunction::LastValue(required(0)?),
         Some(Builtin::NthValue) => WindowFunction::NthValue {
             target: required(0)?,
-            position: required(1)?,
+            position: Box::new(required(1)?),
         },
         None => {
             let call = ScalarExpr::Func {

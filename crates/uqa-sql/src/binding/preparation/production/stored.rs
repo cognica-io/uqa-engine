@@ -16,6 +16,7 @@ use crate::plan::{copy::stored_plan::OriginalWorkspace, RetainedExecutablePlan};
 
 #[derive(Clone, Copy)]
 enum ExpressionDestination<'a> {
+    ExecuteParameter,
     Executable,
     StoredSyntax(Option<&'a OriginalWorkspace>),
 }
@@ -26,7 +27,7 @@ pub struct BoundExpression {
     pub ty: Option<uqa_core::memory::Produced<crate::ColumnType>>,
 }
 
-/// Bind a standalone argument in its evaluation namespace. The returned plan carries the routines and input collations selected while deriving its type.
+/// Bind a SQL EXECUTE argument in its evaluation namespace. The returned plan carries the routines and input collations selected while deriving its type.
 pub fn bind_executable_expression(
     routines: &dyn RoutineResolution,
     expression: MutableExpressionPlan,
@@ -37,7 +38,7 @@ pub fn bind_executable_expression(
 ) -> Result<BoundExpression, SQLError> {
     let (plan, ty) = crate::catalog::work::inline(bind_expression_owned(
         routines,
-        (expression, ExpressionDestination::Executable),
+        (expression, ExpressionDestination::ExecuteParameter),
         params,
         binding,
         input,
@@ -123,13 +124,18 @@ async fn bind_expression_owned<W: crate::catalog::work::Work + Send>(
     scope.preserve_syntax_shape = true;
     scope.stored_expression_outer = Some(input.clone());
     let stored_syntax = matches!(destination, ExpressionDestination::StoredSyntax(_));
+    if matches!(destination, ExpressionDestination::ExecuteParameter) {
+        scope.set_placement = crate::semantics::sets::placement::SetPlacement::ExecuteParameter;
+    }
     let mut analysis = Preparation {
         bound_condition_queries: None,
         routines,
         scope: &mut scope,
         parameters: ParameterTypes::fixed_with_inputs(params, routines, control)?
             .with_stored_inputs(stored_syntax),
-        schema_expression: (),
+        schema_expression: Box::new(super::super::aggregate_levels::AggregateLevels::new(
+            control,
+        )),
     };
     let PlanRef::Query(query) = plan.as_plan_ref() else {
         unreachable!()
@@ -160,7 +166,7 @@ async fn bind_expression_owned<W: crate::catalog::work::Work + Send>(
         ExpressionDestination::StoredSyntax(None) => {
             constants.apply_stored_inline(&mut plan, routines, params, control)?;
         }
-        ExpressionDestination::Executable => {
+        ExpressionDestination::ExecuteParameter | ExpressionDestination::Executable => {
             constants.apply_owned(&mut plan, routines, params, control)?;
         }
     }

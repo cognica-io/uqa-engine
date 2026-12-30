@@ -71,6 +71,22 @@ pub(super) fn with_source<T>(
     destination: Destination,
     compile: impl FnOnce() -> T,
 ) -> T {
+    in_source(
+        Some(Source {
+            positions,
+            destination,
+        }),
+        compile,
+    )
+}
+
+/// ALTER TABLE transforms stored column defaults and constraints without
+/// the original parse state. A nested parse must still retain its own source.
+pub(super) fn without_source<T>(compile: impl FnOnce() -> T) -> T {
+    in_source(None, compile)
+}
+
+fn in_source<T>(source: Option<Source>, compile: impl FnOnce() -> T) -> T {
     struct Restore(Option<Source>);
     impl Drop for Restore {
         fn drop(&mut self) {
@@ -79,12 +95,7 @@ pub(super) fn with_source<T>(
             });
         }
     }
-    let _restore = Restore(SOURCE.with(|current| {
-        current.replace(Some(Source {
-            positions,
-            destination,
-        }))
-    }));
+    let _restore = Restore(SOURCE.with(|current| current.replace(source)));
     compile()
 }
 
@@ -104,6 +115,50 @@ pub(super) fn position(location: i32) -> Option<u32> {
             .as_ref()
             .and_then(|source| source.positions.position(location))
     })
+}
+
+/// The first token of a raw expression follows `PostgreSQL`'s `exprLocation`.
+/// Walk the left operand chain because an operator can occur before or
+/// after its input. The returned offset is in the original SQL message.
+pub(crate) fn expression_position(node: &pg_query::Node) -> Option<u32> {
+    use pg_query::NodeEnum as N;
+    let mut current = Some(node);
+    let mut first = None;
+    while let Some(node) = current.and_then(|node| node.node.as_ref()) {
+        let (location, next) = match node {
+            N::ColumnRef(expr) => (expr.location, None),
+            N::ParamRef(expr) => (expr.location, None),
+            N::AConst(expr) => (expr.location, None),
+            N::AExpr(expr) => (expr.location, expr.lexpr.as_deref()),
+            N::BoolExpr(expr) => (expr.location, expr.args.first()),
+            N::SubLink(expr) => (expr.location, expr.testexpr.as_deref()),
+            N::FuncCall(expr) => (expr.location, expr.args.first()),
+            N::NamedArgExpr(expr) => (expr.location, expr.arg.as_deref()),
+            N::NullTest(expr) => (expr.location, expr.arg.as_deref()),
+            N::BooleanTest(expr) => (expr.location, expr.arg.as_deref()),
+            N::CollateClause(expr) => (expr.location, expr.arg.as_deref()),
+            N::AIndirection(expr) => {
+                current = expr.arg.as_deref();
+                continue;
+            }
+            N::TypeCast(expr) => (expr.location, expr.arg.as_deref()),
+            N::AArrayExpr(expr) => (expr.location, None),
+            N::CaseExpr(expr) => (expr.location, None),
+            N::CoalesceExpr(expr) => (expr.location, None),
+            N::MinMaxExpr(expr) => (expr.location, None),
+            N::GroupingFunc(expr) => (expr.location, None),
+            N::RowExpr(expr) => (expr.location, None),
+            N::SqlvalueFunction(expr) => (expr.location, None),
+            N::XmlExpr(expr) => (expr.location, None),
+            N::XmlSerialize(expr) => (expr.location, None),
+            _ => break,
+        };
+        if location >= 0 {
+            first = Some(first.map_or(location, |old: i32| old.min(location)));
+        }
+        current = next;
+    }
+    first.and_then(position)
 }
 
 #[cfg(test)]

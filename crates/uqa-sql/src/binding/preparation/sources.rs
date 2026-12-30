@@ -60,19 +60,13 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 rows,
                 alias,
                 column_aliases,
-                internal_relation,
+                internal_relation: None,
                 ..
             } => {
-                if internal_relation.is_some() {
-                    return self.scope.bind_source(
-                        self.routines,
-                        source,
-                        subqueries,
-                        &self.parameters.values()?,
-                        outer,
-                    );
-                }
-                let output = self.values_with_work(rows, subqueries, outer, work).await?;
+                let saved = self.enter_query(None, outer)?;
+                let output = self.values_with_work(rows, subqueries, outer, work).await;
+                self.leave_query(saved);
+                let output = output?;
                 return crate::binding::projection::rename_schema_with_control(
                     &output.schema(&self.scope.control())?,
                     column_aliases,
@@ -136,6 +130,10 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             SourcePlan::FunctionGroup { functions, .. } => {
                 self.source_functions(functions, subqueries, outer)?;
             }
+            SourcePlan::Values {
+                internal_relation: Some(_),
+                ..
+            } => {}
             SourcePlan::Join { .. } => unreachable!("joins retain their preceding namespace"),
         }
         self.scope.bind_source(

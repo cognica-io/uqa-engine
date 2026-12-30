@@ -137,7 +137,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         preserve_unknown: bool,
         work: &mut W,
     ) -> Result<QueryOutput, SQLError> {
-        let saved = self.enter_query(plan, outer)?;
+        let saved = self.enter_query(Some(plan), outer)?;
         let result = self
             .query_level_output(plan, outer, preserve_unknown, work)
             .await;
@@ -145,9 +145,11 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         result
     }
 
-    fn enter_query(
+    // Inline VALUES in FROM is a query level even when lowering elided the
+    // QueryPlan wrapper. Its local and correlated inputs have different owners.
+    pub(super) fn enter_query(
         &mut self,
-        plan: &QueryPlan,
+        plan: Option<&QueryPlan>,
         outer: Option<&RowSchema>,
     ) -> Result<(SetPlacement, usize, bool), SQLError> {
         if let Some(levels) = self.schema_expression.aggregate_levels() {
@@ -156,7 +158,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         Ok(self.enter_query_level())
     }
 
-    fn leave_query(&mut self, saved: (SetPlacement, usize, bool)) {
+    pub(super) fn leave_query(&mut self, saved: (SetPlacement, usize, bool)) {
         self.restore_query_level(saved);
         if let Some(levels) = self.schema_expression.aggregate_levels() {
             levels.leave_query();

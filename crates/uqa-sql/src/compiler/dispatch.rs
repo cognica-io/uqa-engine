@@ -70,9 +70,15 @@ impl<'sql> ParsedStatement<'sql> {
         match self.node.node.as_ref() {
             Some(NodeEnum::CopyStmt(statement)) => {
                 crate::parser::with_settings(self.settings, || {
-                    crate::copy::compile_statement(statement)
-                        .map(Box::new)
-                        .map(Some)
+                    super::source::with_source(
+                        std::sync::Arc::clone(&self.positions),
+                        super::source::Destination::Standalone,
+                        || {
+                            crate::copy::compile_statement(statement)
+                                .map(Box::new)
+                                .map(Some)
+                        },
+                    )
                 })
                 .0
             }

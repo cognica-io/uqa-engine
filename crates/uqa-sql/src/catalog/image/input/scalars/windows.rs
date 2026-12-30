@@ -81,7 +81,7 @@ impl Fields<'_> {
             None
         };
         *output = ScalarExpr::WindowCall {
-            name,
+            name: name.into(),
             args: self.native_scalar_slots(args, memory).await?,
             spec: ScalarWindowSpec {
                 definition,

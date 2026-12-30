@@ -124,7 +124,7 @@ macro_rules! syntax {
             }
             fn quantified(name: String, binding: FunctionBinding, args: Vec<Self>) -> Self {
                 Self::Func {
-                    name,
+                    name: name.into(),
                     binding: Some(binding),
                     args,
                     distinct: false,

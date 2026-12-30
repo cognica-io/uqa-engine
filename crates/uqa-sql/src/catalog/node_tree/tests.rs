@@ -474,7 +474,7 @@ fn quoted_nullif_keeps_the_catalog_routine_identity() {
             });
         }
         let routines = Routine {
-            name: name.clone(),
+            name: name.to_string(),
             retained,
         };
         let schema = crate::RowSchema::with_types(

@@ -1,0 +1,293 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SET client_min_messages=warning",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "quiet"
+    },
+    {
+      "sql": "CREATE TABLE ctx (x integer, y integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "tab"
+    },
+    {
+      "sql": "ALTER TABLE ctx ADD COLUMN g int GENERATED ALWAYS AS (x+y) STORED",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "g"
+    },
+    {
+      "sql": "COPY ctx FROM STDIN WHERE (SELECT true)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot use subquery in COPY FROM WHERE condition",
+        "detail": null,
+        "hint": null,
+        "position": 27,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "copy_sub"
+    },
+    {
+      "sql": "COPY ctx FROM STDIN WHERE g>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P10",
+        "message": "generated columns are not supported in COPY FROM WHERE conditions",
+        "detail": "Column \"g\" is a generated column.",
+        "hint": null,
+        "position": null,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "copy_generated"
+    },
+    {
+      "sql": "COPY ctx FROM STDIN WHERE ctx.g>1",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P10",
+        "message": "generated columns are not supported in COPY FROM WHERE conditions",
+        "detail": "Column \"g\" is a generated column.",
+        "hint": null,
+        "position": null,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "copy_qualified"
+    },
+    {
+      "sql": "COPY ctx FROM STDIN WHERE ctx IS NULL",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P10",
+        "message": "generated columns are not supported in COPY FROM WHERE conditions",
+        "detail": "Column \"g\" is a generated column.",
+        "hint": null,
+        "position": null,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "copy_whole"
+    },
+    {
+      "sql": "COPY ctx FROM STDIN WHERE 77",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "argument of WHERE must be type boolean, not type integer",
+        "detail": null,
+        "hint": null,
+        "position": 27,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "copy_literal"
+    },
+    {
+      "sql": "COPY ctx FROM STDIN WHERE 1+2",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "argument of WHERE must be type boolean, not type integer",
+        "detail": null,
+        "hint": null,
+        "position": 27,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "copy_bool"
+    },
+    {
+      "sql": "COPY ctx FROM STDIN WHERE a>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"a\" does not exist",
+        "detail": null,
+        "hint": null,
+        "position": 27,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "copy_unknown"
+    },
+    {
+      "sql": "COPY ctx FROM STDIN WHERE badfn(12)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function badfn(integer) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts.",
+        "position": 27,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "copy_func"
+    },
+    {
+      "sql": "COPY ctx FROM STDIN WHERE xx.y>1",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"xx\"",
+        "detail": null,
+        "hint": null,
+        "position": 27,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "copy_missing"
+    },
+    {
+      "sql": "COPY ctx FROM STDIN WHERE $1>2",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P02",
+        "message": "there is no parameter $1",
+        "detail": null,
+        "hint": null,
+        "position": 27,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "copy_param"
+    },
+    {
+      "sql": "COPY ctx FROM STDIN WHERE generate_series(1,2)>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "set-returning functions are not allowed in COPY FROM WHERE conditions",
+        "detail": null,
+        "hint": null,
+        "position": 27,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "copy_set"
+    },
+    {
+      "sql": "COPY ctx FROM STDIN WHERE max(x)>1",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in COPY FROM WHERE conditions",
+        "detail": null,
+        "hint": null,
+        "position": 27,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "copy_agg"
+    },
+    {
+      "sql": "COPY ctx FROM STDIN WHERE row_number() OVER ()>1",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in COPY FROM WHERE conditions",
+        "detail": null,
+        "hint": null,
+        "position": 27,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "copy_win"
+    },
+    {
+      "sql": "COPY ctx FROM STDIN WHERE '한글'='' OR count(*)>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in COPY FROM WHERE conditions",
+        "detail": null,
+        "hint": null,
+        "position": 38,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "copy_prefix"
+    },
+    {
+      "sql": "COPY ctx FROM STDIN WHERE ctid IS NULL AND count(*)>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in COPY FROM WHERE conditions",
+        "detail": null,
+        "hint": null,
+        "position": 44,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "copy_sys"
+    }
+  ]
+}

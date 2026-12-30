@@ -265,6 +265,12 @@ impl CommandProgress {
         *count = count.wrapping_add((bytes as u64).cast_signed());
     }
 
+    pub fn excluded_copy_row(&mut self) {
+        use uqa_sql::catalog::backend_progress::copy::Parameter;
+        let count = &mut self.parameters[Parameter::TuplesExcluded as usize];
+        *count = count.wrapping_add(1);
+    }
+
     pub fn inserted_copy_rows(&mut self, tuples: u64) {
         use uqa_sql::catalog::backend_progress::copy::Parameter;
         self.parameters[Parameter::TuplesProcessed as usize] = tuples.cast_signed();

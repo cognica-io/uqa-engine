@@ -76,7 +76,7 @@ macro_rules! syntax {
                 .map(|(left, right)| {
                     let binding = FunctionBinding::dispatched(FunctionDispatch::ValueIsDistinct);
                     $ty::Func {
-                        name: binding.name.to_string(),
+                        name: binding.name.to_string().into(),
                         binding: Some(binding),
                         args: vec![left, right],
                         distinct: false,
@@ -92,7 +92,7 @@ macro_rules! syntax {
                 _ => {
                     let binding = FunctionBinding::dispatched(FunctionDispatch::RowDistinct);
                     $ty::Func {
-                        name: binding.name.to_string(),
+                        name: binding.name.to_string().into(),
                         binding: Some(binding),
                         args: comparisons,
                         distinct: false,

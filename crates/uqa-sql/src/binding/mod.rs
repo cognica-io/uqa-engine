@@ -73,9 +73,10 @@ pub(crate) use preparation::{
     prepare_routine_body_inputs, read_procedure_inputs,
 };
 pub(crate) use preparation::{
-    analyze_domain_check, analyze_row_policy, analyze_stored_expression_inputs,
-    analyze_table_check, assign_stored_input_collations, inference_result_collation,
-    read_prepared_inputs, retain_prepared_input_metadata,
+    analyze_domain_check, analyze_row_policy, analyze_schema_expression,
+    analyze_stored_expression_inputs, analyze_table_check, assign_stored_input_collations,
+    inference_result_collation, read_prepared_inputs, retain_prepared_input_metadata,
+    SchemaExpressionKind,
 };
 pub(crate) use preparation::{bind_definition_parameters, record_definition_parameters};
 pub use preparation::{

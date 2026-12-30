@@ -20,7 +20,7 @@ pub use owned::OwnedBindingCall;
 /// Every moved Func field keeps its incoming reservation until its replacement is returned or destroyed, including decorations whose payloads may share that lease.
 #[derive(Debug)]
 pub(super) struct BindingCall {
-    pub(super) name: String,
+    pub(super) name: crate::ast::CallName,
     pub(super) binding: Option<FunctionBinding>,
     pub(super) arguments: Vec<ScalarExpr>,
     pub(super) distinct: bool,

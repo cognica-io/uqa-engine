@@ -57,7 +57,8 @@ impl OwnedScalarExpr {
             .strip_prefix(crate::catalog::PG_CATALOG_SCHEMA)
             .and_then(|tail| tail.strip_prefix('.'))
         {
-            name.drain(..name.len() - local.len());
+            let prefix_len = name.len() - local.len();
+            name.drain(..prefix_len);
         }
         control.check()?;
         Ok(self)
@@ -226,6 +227,7 @@ impl OwnedScalarExpr {
             .map_or(original_argument_count, Self::child_count);
         let mut lowering = owned_lowering(control);
         let mut output = call_fields(&mut lowering, name, binding);
+        output.set_reference_position(self.expression.reference_position());
         let arguments = children_from(
             &mut lowering,
             (0..argument_count).map(|index| match &mut replacement {

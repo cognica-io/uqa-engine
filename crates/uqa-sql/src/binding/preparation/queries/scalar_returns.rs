@@ -51,7 +51,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 let source =
                     analysis::with_query_source_columns_with_control(&empty, block, &control)?;
                 let input = self.block_input(&source, outer.as_ref())?;
-                let level = self.enter_query(query, outer.as_ref())?;
+                let level = self.enter_query(Some(query), outer.as_ref())?;
                 let lookup = self
                     .scope
                     .resolution

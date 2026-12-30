@@ -116,7 +116,7 @@ fn generated_distinct_expressions_keep_postgresql_boolean_syntax() {
         ScalarExpr::Func {
             name: binding.as_ref().map_or_else(
                 || "IS DISTINCT FROM".into(),
-                |binding| binding.name.to_string(),
+                |binding| binding.name.to_string().into(),
             ),
             binding,
             args,

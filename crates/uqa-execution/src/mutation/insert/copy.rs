@@ -76,7 +76,14 @@ pub(super) fn run<S: Clone + 'static>(
         .try_table_hierarchy(table)
         .map_err(|error| SQLError::Internal(format!("read COPY target hierarchy: {error}")))?;
     let partitioned = hierarchy.partition_spec.is_some();
-    let method = if requires_row_insert(triggers, table)?
+    let volatile_condition = rows.condition.as_ref().is_some_and(|filter| {
+        uqa_sql::semantics::volatility::expr_contains_volatile_function(
+            context.query.source.volatility,
+            &filter.expression,
+        )
+    });
+    let method = if volatile_condition
+        || requires_row_insert(triggers, table)?
         || (partitioned && triggers.catalog.insert_declares_transition_table(table)?)
         || insert_defaults_need_visible_rows(
             services
@@ -101,7 +108,16 @@ pub(super) fn run<S: Clone + 'static>(
     );
     let mut last_partition = None::<(String, bool)>;
     while let Some((row, bytes)) = rows.read()? {
-        let routed = state.route(services, row, control)?;
+        let tuple = state.form_input(services, row)?;
+        if let Some(filter) = &rows.condition {
+            if !qualifies(referential.assignment, state, filter, &tuple)? {
+                if let Some(progress) = rows.progress {
+                    progress.excluded();
+                }
+                continue;
+            }
+        }
+        let routed = state.route(services, tuple, control)?;
         let buffer = match method {
             InsertMethod::Single => false,
             InsertMethod::Multiple => true,
@@ -227,4 +243,32 @@ impl CopyBatch {
         }
         Ok(())
     }
+}
+
+/// COPY tests the logical input tuple before choosing a partition. No generated
+/// value or stored tuple version is available at this point.
+fn qualifies<S: Clone + 'static>(
+    assignment: crate::mutation::assignment::MutationAssignmentContext<'_, S>,
+    state: &InsertSelectConsumerState<S>,
+    filter: &uqa_sql::copy::stream::CopyCondition,
+    tuple: &super::source::InsertTuple,
+) -> Result<bool, SQLError> {
+    let mut row = crate::mutation::rows::target_row_for_storage_optional(
+        assignment.rows,
+        &state.stmt.table,
+        None,
+        &state.stmt.target_qualifier,
+        None,
+        &tuple.document,
+        Some(&std::collections::BTreeSet::new()),
+    )?;
+    row.schema = filter.schema.clone();
+    let value = crate::mutation::expressions::eval_mutation_expr(
+        assignment.expressions,
+        &state.snapshot_scope,
+        &filter.expression,
+        Some(&row),
+        &state.params,
+    )?;
+    uqa_sql::expr::truthy(&value)
 }

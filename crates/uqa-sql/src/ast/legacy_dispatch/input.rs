@@ -133,7 +133,7 @@ impl Expr {
         use crate::binding::view_dependencies::StoredFunctionSite as Site;
         let mut nodes = BorrowedNodes::new(Node::Expression(self), input, original).await?;
         while let Some(node) = nodes.next(original, input).await? {
-            let (name, site, binding) = match node {
+            let (name, site, binding): (&str, _, _) = match node {
                 Node::Expression(Self::Func { name, binding, .. }) => {
                     (name, Site::Expression, binding.as_ref())
                 }

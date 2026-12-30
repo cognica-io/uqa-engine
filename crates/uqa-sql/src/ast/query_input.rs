@@ -132,7 +132,7 @@ macro_rules! stored_name {
     };
 }
 stored_name!(crate::catalog::languages::RoutineLanguage);
-stored_name!(crate::ast::TableQualifier);
+stored_name!(crate::ast::CallName);
 impl Stored for String {
     fn read<'a>(
         input: &mut Input<'a, '_>,

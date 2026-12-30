@@ -91,39 +91,13 @@ pub(super) fn bind_key_expression(
     expression: &mut Expr,
     site: ExpressionSite<'_>,
 ) -> Result<Option<ColumnType>, SQLError> {
-    let context = match site {
-        ExpressionSite::IndexKey => "index expression",
-        ExpressionSite::IndexPredicate => "index predicate",
-        ExpressionSite::Statistics(_) => "statistics expression",
-        ExpressionSite::Publication(_) => "WHERE",
+    use crate::binding::SchemaExpressionKind;
+    let kind = match site {
+        ExpressionSite::IndexKey => SchemaExpressionKind::IndexKey,
+        ExpressionSite::IndexPredicate => SchemaExpressionKind::IndexPredicate,
+        ExpressionSite::Statistics(_) => SchemaExpressionKind::Statistics,
+        ExpressionSite::Publication(_) => SchemaExpressionKind::Publication,
     };
-    let mut plan = ExpressionPlan::lower(expression.clone());
-    if !plan.subqueries.is_empty() {
-        if matches!(site, ExpressionSite::Publication(_)) {
-            return Err(super::publications::unsupported_filter());
-        }
-        return Err(expression_error(
-            "0A000",
-            format!("cannot use subquery in {context}"),
-        ));
-    }
-    let plural = if matches!(site, ExpressionSite::Publication(_)) {
-        ""
-    } else {
-        "s"
-    };
-    if crate::semantics::aggregates::contains_aggregate(engine, &plan.scalar) {
-        return Err(expression_error(
-            "42803",
-            format!("aggregate functions are not allowed in {context}{plural}"),
-        ));
-    }
-    if crate::semantics::windows::expr_has_window(&plan.scalar) {
-        return Err(expression_error(
-            "42P20",
-            format!("window functions are not allowed in {context}{plural}"),
-        ));
-    }
     let columns = match site {
         ExpressionSite::Statistics(columns) | ExpressionSite::Publication(columns) => {
             std::borrow::Cow::Borrowed(columns)
@@ -145,7 +119,11 @@ pub(super) fn bind_key_expression(
     )?;
     bind_schema_column_references(expression, &relation.name);
     bind_schema_column_references(expression, table);
-    plan.scalar = ExpressionPlan::lower(expression.clone()).scalar;
+    let lowered = ExpressionPlan::lower(expression.clone());
+    if matches!(site, ExpressionSite::Publication(_)) && !lowered.subqueries.is_empty() {
+        return Err(super::publications::unsupported_filter());
+    }
+    let mut plan = lowered.clone();
     let row_type = crate::FunctionTypeResolver::resolve_type_name(engine, table)?;
     let schema = match site {
         ExpressionSite::Statistics(_) | ExpressionSite::Publication(_) => {
@@ -160,26 +138,7 @@ pub(super) fn bind_key_expression(
             row_schema(table, &columns, row_type.as_ref())?
         }
     };
-    if crate::semantics::sets::validation::expression_may_return_set(
-        engine,
-        engine,
-        &plan.scalar,
-        &schema,
-        &[],
-    )? {
-        return Err(expression_error(
-            "0A000",
-            format!("set-returning functions are not allowed in {context}{plural}"),
-        ));
-    }
-    let lowered = plan.clone();
-    let ty = crate::binding::bind_expression_plan_routines_for_storage(
-        engine,
-        &mut plan,
-        &[],
-        binding,
-        &schema,
-    )?;
+    let ty = crate::binding::analyze_schema_expression(engine, &mut plan, &schema, binding, kind)?;
     let sites = crate::binding::syntax_sites::expression_syntax_sites(&lowered, &plan)?;
     crate::catalog::stored_ast::bind_stored_expression_sites(expression, &sites)?;
     // Bare literals retain their source type until the key selects an

@@ -51,13 +51,14 @@ pub(in crate::compiler) fn check_database_reference(
     database: &str,
     reference: impl std::fmt::Display,
 ) -> Result<()> {
-    if !database.is_empty() && database != crate::catalog::DATABASE_NAME {
-        return Err(SQLError::Routine {
-            sqlstate: "0A000".into(),
-            message: format!("cross-database references are not implemented: {reference}"),
-        });
+    if external_database(database) {
+        return Err(SQLError::cross_database(reference));
     }
     Ok(())
+}
+
+pub(in crate::compiler) fn external_database(database: &str) -> bool {
+    !database.is_empty() && database != crate::catalog::DATABASE_NAME
 }
 
 /// A relation whose database is represented separately by the caller.

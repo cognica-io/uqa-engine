@@ -30,6 +30,7 @@ pub fn read_generic_explain_inputs_owned(
     let mut analysis = Preparation {
         bound_condition_queries: None,
         routines,
+        schema_expression: crate::binding::preparation::SchemaAnalysis::new(None, &scope.control()),
         scope: &mut scope,
         parameters: ParameterTypes::with_input_constants_with_control(
             &declared,
@@ -39,7 +40,6 @@ pub fn read_generic_explain_inputs_owned(
             control,
         )?
         .retain_result_metadata(),
-        schema_expression: None,
     };
     analysis.observe_owned_plan(&plan, None)?;
     let constants = analysis.parameters.take_input_constants();

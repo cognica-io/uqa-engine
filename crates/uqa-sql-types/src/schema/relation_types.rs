@@ -176,7 +176,7 @@ impl RowSchema {
         &self,
         qualifier: &crate::ast::ReferenceName,
     ) -> Result<(), SQLError> {
-        if let Some(owner) = qualifier.namespace() {
+        if let Some(owner) = qualifier.namespace()? {
             if !self.names_relation_in_schema(owner, qualifier) {
                 return Err(self.unknown_range(Some(owner), qualifier, None));
             }

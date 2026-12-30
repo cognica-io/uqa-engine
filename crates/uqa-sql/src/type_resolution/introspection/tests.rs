@@ -413,7 +413,7 @@ fn nested_collated_call_binding_fits_an_ordinary_thread_stack() {
             for _ in 0..32 {
                 expression = ScalarExpr::Collated {
                     expr: Box::new(ScalarExpr::Func {
-                        name: binding.name.to_string(),
+                        name: binding.name.to_string().into(),
                         binding: Some(binding.clone()),
                         args: vec![expression, ScalarExpr::Literal(Value::Str("a".into()))],
                         order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,

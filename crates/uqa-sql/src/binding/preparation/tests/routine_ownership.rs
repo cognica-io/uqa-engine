@@ -325,14 +325,15 @@ fn prepared_input_owners_preserve_original_sites_across_task_transfer() {
         let mut analysis = Preparation {
             bound_condition_queries: None,
             routines: &NoRoutines,
-            scope: &mut scope,
+            schema_expression: crate::binding::preparation::SchemaAnalysis::new(None,&scope.control()),
+        scope: &mut scope,
             parameters: ParameterTypes::with_input_constants_with_control(&declared, None, None, None, &control).unwrap().retain_result_metadata(),
-            schema_expression: None,
         };
         let PlanRef::Query(query) = actual.as_plan_ref() else { panic!("query") };
         analysis.query(query, None).unwrap();
         let constants = analysis.parameters.take_input_constants();
         let parameters = analysis.parameters.finish_produced().unwrap();
+        drop(analysis.schema_expression);
         assert_eq!(&*parameters, &reference.parameter_types, "{sql}");
         let params = crate::prepared::analysis_parameters_with_control(&parameters, &control).unwrap();
         std::thread::scope(|tasks| {

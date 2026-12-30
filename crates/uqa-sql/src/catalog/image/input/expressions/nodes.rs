@@ -254,7 +254,7 @@ impl Fields<'_> {
             None
         };
         *value = Expr::Func {
-            name,
+            name: name.into(),
             binding,
             distinct,
             order_syntax,

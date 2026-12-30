@@ -260,3 +260,110 @@ fn from_functions_coerce_unknown_inputs_before_fetching() {
         assert_eq!(error.sqlstate(), Some("22P02"), "{sql}: {error}");
     }
 }
+
+#[test]
+fn aggregate_and_window_diagnostics_point_at_the_call_in_the_owning_clause() {
+    for (sql, name, state, message) in [
+        (
+            "SELECT '한글' WHERE count(*) > 0",
+            "count",
+            "42803",
+            "aggregate functions are not allowed in WHERE",
+        ),
+        (
+            "SELECT 1 WHERE pg_catalog.row_number() OVER () > 0",
+            "pg_catalog",
+            "42P20",
+            "window functions are not allowed in WHERE",
+        ),
+        (
+            "SELECT 1 WINDOW w AS (ORDER BY row_number() OVER missing)",
+            "row_number",
+            "42P20",
+            "window functions are not allowed in window definitions",
+        ),
+        (
+            "SELECT 1 WHERE row_number() OVER missing = 1",
+            "row_number",
+            "42P20",
+            "window functions are not allowed in WHERE",
+        ),
+        (
+            "SELECT 1 WINDOW w AS (ORDER BY row_number() OVER w)",
+            "row_number",
+            "42P20",
+            "window functions are not allowed in window definitions",
+        ),
+        (
+            "SELECT row_number() OVER (PARTITION BY row_number() OVER ())",
+            "row_number() OVER ()",
+            "42P20",
+            "window functions are not allowed in window definitions",
+        ),
+        (
+            "SELECT sum(min(1))",
+            "min",
+            "42803",
+            "aggregate function calls cannot be nested",
+        ),
+        (
+            "SELECT sum(row_number() OVER ())",
+            "row_number",
+            "42803",
+            "aggregate function calls cannot contain window function calls",
+        ),
+        (
+            "SELECT sum(rank() OVER ()) OVER ()",
+            "rank",
+            "42P20",
+            "window function calls cannot be nested",
+        ),
+        (
+            "SELECT count(*) FILTER (WHERE max(1) > 0)",
+            "max",
+            "42803",
+            "aggregate functions are not allowed in FILTER",
+        ),
+        (
+            "SELECT count(*) OVER (ORDER BY rank() OVER ())",
+            "rank",
+            "42P20",
+            "window functions are not allowed in window definitions",
+        ),
+        (
+            "SELECT 1 FROM assignment_target o WHERE EXISTS (SELECT sum(o.id))",
+            "sum",
+            "42803",
+            "aggregate functions are not allowed in WHERE",
+        ),
+        (
+            "SELECT 1 FROM assignment_target o, LATERAL (SELECT sum(o.id)) s",
+            "sum",
+            "42803",
+            "aggregate functions are not allowed in FROM clause of their own query level",
+        ),
+    ] {
+        let error = analyze(sql).expect_err(sql);
+        assert_eq!(error.sqlstate(), Some(state), "{sql} returned {error:?}");
+        assert_eq!(error.to_string(), message, "{sql}");
+        let prefix = sql.split_once(name).unwrap().0;
+        assert_eq!(
+            error.position(),
+            Some(u32::try_from(prefix.chars().count() + 1).unwrap()),
+            "{sql}"
+        );
+    }
+}
+
+#[test]
+fn aggregate_ownership_follows_variables_and_window_boundaries() {
+    for sql in [
+        "SELECT 1 FROM assignment_target o WHERE EXISTS (SELECT sum(i.id) FROM assignment_target i)",
+        "SELECT 1 FROM assignment_target o WHERE EXISTS (SELECT sum(o.id+i.id) FROM assignment_target i)",
+        "SELECT 1 WHERE (SELECT count(*))>0",
+        "SELECT sum((SELECT row_number() OVER ()))",
+        "SELECT sum(count(*)) OVER () FROM assignment_target",
+    ]{
+        analyze(sql).unwrap_or_else(|error|panic!("{sql} returned {error:?}"));
+    }
+}

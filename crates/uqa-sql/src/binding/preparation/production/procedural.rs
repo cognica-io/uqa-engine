@@ -136,6 +136,7 @@ fn read_inputs_owned(
     let mut analysis = Preparation {
         bound_condition_queries: None,
         routines,
+        schema_expression: crate::binding::preparation::SchemaAnalysis::new(None, &scope.control()),
         scope: &mut scope,
         parameters: ParameterTypes::with_input_constants_with_control(
             declared,
@@ -145,7 +146,6 @@ fn read_inputs_owned(
             control,
         )?
         .retain_result_metadata(),
-        schema_expression: None,
     };
     let (result, finish_parameters) = analysis.executable_result(plan.as_plan_ref())?;
     let constants = analysis.parameters.take_input_constants();
@@ -401,7 +401,7 @@ pub(crate) fn record_definition_parameters(
     crate::binding::syntax_sites::visit_definition(plan, &mut |expression| {
         let (qualifier, column) = match expression {
             ScalarExpr::Column(column) => (None, column),
-            ScalarExpr::QualifiedStar(name) => (name.namespace(), name),
+            ScalarExpr::QualifiedStar(name) => (name.namespace()?, name),
             ScalarExpr::QualifiedColumn { qualifier, column } => (Some(qualifier.as_str()), column),
             _ => return Ok(()),
         };
@@ -416,7 +416,7 @@ pub(crate) fn record_definition_parameters(
     })?;
     let index = Cell::new(0);
     let selection = |expr: &Expr| -> Result<Option<_>, SQLError> {
-        let Some((qualifier, column)) = parameters.definition_candidate(expr) else {
+        let Some((qualifier, column)) = parameters.definition_candidate(expr)? else {
             return Ok(None);
         };
         let Some((owner, name, selected)) = names.get(index.get()) else {

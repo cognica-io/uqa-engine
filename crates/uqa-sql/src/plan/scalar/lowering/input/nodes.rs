@@ -178,7 +178,7 @@ impl Lowering<'_> {
                 order_syntax,
                 filter,
             } => ScalarExpr::Func {
-                name: self.text_from(name, work).await?,
+                name: self.call_name_from(name, work).await?,
                 binding: match binding {
                     Some(binding) => Some(self.binding_from(binding, None, work).await?),
                     None => None,
@@ -197,7 +197,7 @@ impl Lowering<'_> {
                 modifiers,
             } => ScalarExpr::WindowCall {
                 modifiers: *modifiers,
-                name: self.text_from(name, work).await?,
+                name: self.call_name_from(name, work).await?,
                 args: self.scalar_slots(args.len(), work).await?,
                 spec: self.window_slots(spec, work).await?,
                 filter: self.optional_slot(filter.is_some(), work).await?,

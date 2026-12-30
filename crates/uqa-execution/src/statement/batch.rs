@@ -95,12 +95,13 @@ impl ClientQueryReceiver for &mut dyn FnMut(&SQLResult) -> Result<(), SQLError> 
         self(result)
     }
     fn copy(&mut self, _: &uqa_sql::copy::CopyStatement) -> Result<u64, SQLError> {
-        Err(SQLError::Unsupported("COPY requires a stream".into()))
+        Err(uqa_sql::copy::stream_required())
     }
 }
 
 enum ResultConsumer<'a> {
     Completed(&'a mut dyn ClientQueryReceiver),
+    Rows(&'a mut dyn FnMut(&SQLResult) -> Result<(), SQLError>),
     WithinStatement(&'a mut dyn FnMut(StatementOutput) -> Result<(), SQLError>),
 }
 
@@ -162,9 +163,15 @@ pub fn execute_simple_query<S: Clone + Send + Sync + 'static>(
     sql: &str,
     params: &[SQLParam],
     nested_statement: bool,
-    mut consume: &mut dyn FnMut(&SQLResult) -> Result<(), SQLError>,
+    consume: &mut dyn FnMut(&SQLResult) -> Result<(), SQLError>,
 ) -> Result<(), SQLError> {
-    execute_client_query(context, sql, params, nested_statement, &mut consume)
+    execute_message(
+        context,
+        sql,
+        params,
+        nested_statement,
+        ResultConsumer::Rows(consume),
+    )
 }
 
 pub fn execute_client_query<S: Clone + Send + Sync + 'static>(
@@ -174,7 +181,23 @@ pub fn execute_client_query<S: Clone + Send + Sync + 'static>(
     nested_statement: bool,
     consume: &mut dyn ClientQueryReceiver,
 ) -> Result<(), SQLError> {
-    let mut consumer = Some(ResultConsumer::Completed(consume));
+    execute_message(
+        context,
+        sql,
+        params,
+        nested_statement,
+        ResultConsumer::Completed(consume),
+    )
+}
+
+fn execute_message<S: Clone + Send + Sync + 'static>(
+    context: &BatchExecutionContext<'_, S>,
+    sql: &str,
+    params: &[SQLParam],
+    nested_statement: bool,
+    receiver: ResultConsumer<'_>,
+) -> Result<(), SQLError> {
+    let mut consumer = Some(receiver);
     let result = execute_with_context(context, sql, params, nested_statement, &mut consumer)?;
     consume_result(context, &result, &mut consumer)
 }
@@ -184,15 +207,16 @@ fn consume_result<S: Clone + Send + Sync + 'static>(
     result: &SQLResult,
     consumer: &mut Option<ResultConsumer<'_>>,
 ) -> Result<(), SQLError> {
-    if let Some(ResultConsumer::Completed(consume)) = consumer {
-        let _statement_thread = super::context::statement_thread_scope(
-            context.statements,
-            context.runtime.cancellation,
-        );
-        consume
-            .result(result)
-            .map_err(|error| abort_explicit_statement_error(context.transactions, error))?;
-    }
+    let consume: &mut dyn ClientQueryReceiver = match consumer {
+        Some(ResultConsumer::Completed(client)) => *client,
+        Some(ResultConsumer::Rows(rows)) => rows,
+        _ => return Ok(()),
+    };
+    let _statement_thread =
+        super::context::statement_thread_scope(context.statements, context.runtime.cancellation);
+    consume
+        .result(result)
+        .map_err(|error| abort_explicit_statement_error(context.transactions, error))?;
     Ok(())
 }
 
@@ -400,21 +424,23 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
             let (parsed_statement, batch_statement) = match statement {
                 StatementInput::Cached(statement) => (Some(statement), None),
                 StatementInput::Parsed(statement) => {
-                    if let Some(ResultConsumer::Completed(client)) = consumer {
-                        if let Some(copy) = statement.copy_statement().map_err(|error| {
-                            abort_explicit_statement_error(context.transactions, error)
-                        })? {
-                            begin_segment(&mut implicit_segment_open)?;
-                            let rows = client.copy(&copy).map_err(|error| {
-                                abort_explicit_statement_error(context.transactions, error)
-                            })?;
-                            last = SQLResult::empty();
-                            last.command_tag = Some(format!("COPY {rows}"));
-                            if statement_index != final_statement_index {
-                                consume_result(context, &last, consumer)?;
-                            }
-                            continue;
+                    if let Some(copy) = statement.copy_statement().map_err(|error| {
+                        abort_explicit_statement_error(context.transactions, error)
+                    })? {
+                        begin_segment(&mut implicit_segment_open)?;
+                        let rows = match consumer {
+                            Some(ResultConsumer::Completed(client)) => client.copy(&copy),
+                            _ => crate::copy::without_stream(context.copy.as_ref(), &copy),
                         }
+                        .map_err(|error| {
+                            abort_explicit_statement_error(context.transactions, error)
+                        })?;
+                        last = SQLResult::empty();
+                        last.command_tag = Some(format!("COPY {rows}"));
+                        if statement_index != final_statement_index {
+                            consume_result(context, &last, consumer)?;
+                        }
+                        continue;
                     }
                     let statement = statement.compile_for_binding().map_err(|error| {
                         abort_explicit_statement_error(context.transactions, error)

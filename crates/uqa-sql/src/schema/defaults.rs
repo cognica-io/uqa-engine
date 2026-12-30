@@ -19,43 +19,21 @@ pub fn validate_default_expression(
     target: &ColumnType,
     column: &str,
 ) -> Result<bool, SQLError> {
-    let plan = crate::plan::ExpressionPlan::lower(expression.clone());
-    if !plan.subqueries.is_empty() {
-        return Err(default_error(
-            "0A000",
-            "cannot use subquery in DEFAULT expression",
-        ));
-    }
-    if crate::semantics::windows::expr_has_window(&plan.scalar) {
-        return Err(default_error(
-            "42P20",
-            "window functions are not allowed in DEFAULT expressions",
-        ));
-    }
-    if crate::semantics::aggregates::contains_aggregate(context.catalog, &plan.scalar) {
-        return Err(default_error(
-            "42803",
-            "aggregate functions are not allowed in DEFAULT expressions",
-        ));
-    }
-    if crate::semantics::aggregates::expr_references_columns(&plan.scalar) {
-        return Err(default_error(
-            "0A000",
-            "cannot use column reference in DEFAULT expression",
-        ));
-    }
-    if crate::semantics::sets::validation::expression_may_return_set(
-        context.catalog,
-        context.catalog,
-        &plan.scalar,
-        &RowSchema::default(),
-        &[],
-    )? {
-        return Err(default_error(
-            "0A000",
-            "set-returning functions are not allowed in DEFAULT expressions",
-        ));
-    }
+    validate_default_in(
+        context,
+        expression,
+        target,
+        column,
+        crate::binding::SchemaExpressionKind::Default,
+    )
+}
+pub(super) fn validate_default_in(
+    context: &SchemaBindingContext<'_, '_>,
+    expression: &mut Expr,
+    target: &ColumnType,
+    column: &str,
+    kind: crate::binding::SchemaExpressionKind,
+) -> Result<bool, SQLError> {
     crate::catalog::regrole_dependencies::reject_stored_regrole_constants(
         context.catalog,
         expression,
@@ -70,12 +48,12 @@ pub fn validate_default_expression(
         context.catalog.has_registered_aggregate_function(name)
     });
     let mut bound = original.clone();
-    let source = crate::binding::analyze_default_inputs(
-        context.catalog,
-        context.catalog,
+    let source = crate::binding::analyze_schema_expression(
         context.catalog,
         &mut bound,
+        &RowSchema::default(),
         context.binding,
+        kind,
     )?;
     if let Some(source) = source {
         check_assignable(&source, target, column, "default expression")?;
@@ -232,6 +210,7 @@ impl crate::binding::stored_routines::StoredCallOrigin {
             &mut plan,
             context.binding,
             schema,
+            None,
         )?;
         crate::binding::bind_expression_plan_routines_for_storage(
             context.catalog,
@@ -246,12 +225,5 @@ impl crate::binding::stored_routines::StoredCallOrigin {
         // Read those inputs before publication so refresh never repairs a new schema.
         let inputs_changed = scope.read_aliases(context.catalog, expression)?;
         Ok(changed || inputs_changed)
-    }
-}
-
-fn default_error(sqlstate: &str, message: &str) -> SQLError {
-    SQLError::Routine {
-        sqlstate: sqlstate.into(),
-        message: message.into(),
     }
 }

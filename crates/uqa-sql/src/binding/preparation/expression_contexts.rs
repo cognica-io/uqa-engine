@@ -367,7 +367,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     ) -> Result<(usize, Option<super::ownership::AnalysisType>), SQLError> {
         let mut order_type = None;
         for item in &spec.order_by {
-            let mut value = self.expression(&item.expr, input, subqueries)?;
+            let mut value = self.in_placement(SetPlacement::WindowDefinition, |analysis| {
+                analysis.expression(&item.expr, input, subqueries)
+            })?;
             self.parameters
                 .coerce_unknown(&mut value, &ColumnType::Text)?;
             if let Some(ty) = &value.ty {
@@ -382,7 +384,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             }
         }
         for item in &spec.partition_by {
-            let mut value = self.expression(item, input, subqueries)?;
+            let mut value = self.in_placement(SetPlacement::WindowDefinition, |analysis| {
+                analysis.expression(item, input, subqueries)
+            })?;
             self.parameters
                 .coerce_unknown(&mut value, &ColumnType::Text)?;
             if let Some(ty) = &value.ty {
@@ -413,9 +417,10 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                             Some(ColumnType::BigInteger)
                         }
                     };
-                    let mut value = self.in_placement(SetPlacement::WindowFrame, |analysis| {
-                        analysis.expression(value, input, subqueries)
-                    })?;
+                    let mut value = self
+                        .in_placement(SetPlacement::WindowFrame(frame.mode), |analysis| {
+                            analysis.expression(value, input, subqueries)
+                        })?;
                     if let Some(target) = &target {
                         self.parameters.coerce_unknown(&mut value, target)?;
                     }

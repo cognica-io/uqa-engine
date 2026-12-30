@@ -18,7 +18,7 @@ fn dispatched(dispatch: FunctionDispatch, args: Vec<ScalarExpr>) -> ScalarExpr {
     let binding = FunctionBinding::dispatched(dispatch);
     ScalarExpr::Func {
         order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
-        name: binding.name.to_string(),
+        name: binding.name.to_string().into(),
         binding: Some(binding),
         args,
         distinct: false,

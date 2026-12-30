@@ -9,7 +9,6 @@
 use super::InheritanceContext;
 use crate::ast::{ColumnDef, CreateTable, Expr, PartitionStrategy};
 use crate::catalog::{work::ReferenceWork, CatalogWork};
-use crate::ir::ScalarExpr;
 use crate::schema::columns::POSTGRES_SYSTEM_COLUMNS;
 use crate::schema::dependencies::{observe_schema_expression, SchemaObserver};
 use crate::semantics::partition::{partition_key_type, validate_partition_key_type};
@@ -21,6 +20,7 @@ pub(crate) const PARTITION_MAX_KEYS: usize = 32;
 
 pub(super) fn validate_partition_keys(
     context: &InheritanceContext<'_>,
+    bindings: &dyn crate::semantics::conflict::InferenceBindingScope,
     table: &mut CreateTable,
 ) -> Result<(), SQLError> {
     let Some(spec) = table.hierarchy.partition_spec.as_mut() else {
@@ -42,10 +42,24 @@ pub(super) fn validate_partition_keys(
     let mut regroles = crate::catalog::regrole_dependencies::StoredRegroleConstants::default();
     let declarations = std::mem::take(&mut table.partition_key_collations);
     let mut expressions = Vec::with_capacity(spec.keys.len());
+    let mut analysis = None;
     for key in &mut spec.keys {
         if !matches!(key, Expr::Column(_)) {
-            let plan = crate::plan::ExpressionPlan::lower(key.clone());
-            analyze_key_expression(context, &plan.scalar, &table.columns)?;
+            let (scope, schema) = match &mut analysis {
+                Some(input) => input,
+                entry @ None => entry.insert((
+                    bindings.binding_scope()?,
+                    crate::schema::expressions::row_schema(&table.columns),
+                )),
+            };
+            let mut plan = crate::plan::ExpressionPlan::lower(key.clone());
+            crate::binding::analyze_schema_expression(
+                context.partitions.schema,
+                &mut plan,
+                schema,
+                &scope.context(),
+                crate::binding::SchemaExpressionKind::PartitionKey,
+            )?;
             regroles.collect_scalar_expression(&plan.scalar);
         }
         expressions.push(crate::catalog::collations::expression::take_key_collation(
@@ -93,71 +107,6 @@ pub(super) fn validate_partition_keys(
     }
     spec.collations = collations;
     regroles.reject(context.roles)
-}
-
-/// `EXPR_KIND_PARTITION_EXPRESSION` analysis: unknown columns, then aggregates, window functions and set-returning functions, with a call's arguments analyzed before the call.
-fn analyze_key_expression(
-    context: &InheritanceContext<'_>,
-    expression: &ScalarExpr,
-    columns: &[ColumnDef],
-) -> Result<(), SQLError> {
-    match expression {
-        ScalarExpr::Column(name) | ScalarExpr::QualifiedColumn { column: name, .. }
-            if !columns.iter().any(|column| column.name == *name)
-                && !POSTGRES_SYSTEM_COLUMNS.contains(&name.as_str()) =>
-        {
-            return Err(SQLError::UnknownColumn(name.to_string()));
-        }
-        ScalarExpr::ScalarSubquery(_)
-        | ScalarExpr::ArraySubquery(_)
-        | ScalarExpr::Exists { .. }
-        | ScalarExpr::InSubquery { .. }
-        | ScalarExpr::QuantifiedSubquery { .. } => {
-            return Err(error(
-                "0A000",
-                "cannot use subquery in partition key expression",
-            ));
-        }
-        _ => {}
-    }
-    let mut root = true;
-    expression.try_visit(&mut |node| {
-        if std::mem::take(&mut root) {
-            return Ok(true);
-        }
-        analyze_key_expression(context, node, columns)?;
-        Ok::<_, SQLError>(false)
-    })?;
-    let catalog = context.partitions.schema;
-    match expression {
-        ScalarExpr::WindowCall { .. } => Err(error(
-            "42P20",
-            "window functions are not allowed in partition key expressions",
-        )),
-        ScalarExpr::Func { .. }
-            if crate::semantics::aggregates::is_aggregate(catalog, expression) =>
-        {
-            Err(error(
-                "42803",
-                "aggregate functions are not allowed in partition key expressions",
-            ))
-        }
-        ScalarExpr::Func { .. }
-            if crate::semantics::sets::validation::expression_may_return_set(
-                catalog,
-                catalog,
-                expression,
-                &row_schema(columns),
-                &[],
-            )? =>
-        {
-            Err(error(
-                "0A000",
-                "set-returning functions are not allowed in partition key expressions",
-            ))
-        }
-        _ => Ok(()),
-    }
 }
 
 fn check_column_key<'a>(columns: &'a [ColumnDef], name: &str) -> Result<&'a ColumnDef, SQLError> {
@@ -298,16 +247,6 @@ fn generated_column_key(name: &str) -> SQLError {
         detail: Some(format!("Column \"{name}\" is a generated column.")),
         hint: None,
     }
-}
-
-fn row_schema(columns: &[ColumnDef]) -> crate::RowSchema {
-    crate::RowSchema::with_types(
-        columns.iter().map(|column| column.name.clone()).collect(),
-        columns
-            .iter()
-            .map(|column| Some(column.ty.clone()))
-            .collect(),
-    )
 }
 
 fn error(sqlstate: &str, message: &str) -> SQLError {

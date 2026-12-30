@@ -26,12 +26,12 @@ pub(super) struct AggregateOutputPlan {
 }
 
 struct AggregateFinalizer {
-    name: String,
+    name: uqa_sql::ast::CallName,
     args: Vec<ScalarExpr>,
 }
 
 enum AggregateProjectionPlan {
-    Evaluate(AggregateExpressionPlan),
+    Evaluate(Box<AggregateExpressionPlan>),
     GroupValue(usize),
     Null,
     Invalid(usize),
@@ -114,10 +114,12 @@ impl AggregateOutputPlan {
                     || outer::uses_finalized_inputs(&expression, input_schema, outer, slot_relation)
                 {
                     let uses_group_row = references_external_row(&expression, slot_relation);
-                    return Ok(AggregateProjectionPlan::Evaluate(AggregateExpressionPlan {
-                        expression: crate::scalar::PreparedExpressions::scalar(expression),
-                        uses_group_row,
-                    }));
+                    return Ok(AggregateProjectionPlan::Evaluate(Box::new(
+                        AggregateExpressionPlan {
+                            expression: crate::scalar::PreparedExpressions::scalar(expression),
+                            uses_group_row,
+                        },
+                    )));
                 }
                 if let Some(index) = statement
                     .group_by

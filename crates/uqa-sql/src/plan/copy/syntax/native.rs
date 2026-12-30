@@ -363,7 +363,7 @@ impl Field for String {
         Ok(input.copying.take(value))
     }
 }
-impl Field for ast::TableQualifier {
+impl Field for ast::CallName {
     fn fits(&self, window: &mut Window) -> bool {
         String::fits(self, window)
     }
@@ -374,13 +374,13 @@ impl Field for ast::TableQualifier {
 }
 impl Field for ast::ReferenceName {
     fn fits(&self, window: &mut Window) -> bool {
-        window.text(self.as_str()) && self.namespace().is_none_or(|s| window.text(s))
+        window.text(self.as_str()) && self.qualification_text().is_none_or(|s| window.text(s))
     }
     async fn copy_from<'s>(&'s self, input: &mut Input<'s>) -> Result<Self> {
         let text =
             crate::catalog::work::copy_text(&mut input.work, self.as_str(), &input.copying.control)
                 .await?;
-        let namespace = if let Some(namespace) = self.namespace() {
+        let namespace = if let Some(namespace) = self.qualification_text() {
             let name =
                 crate::catalog::work::copy_text(&mut input.work, namespace, &input.copying.control)
                     .await?;
@@ -388,9 +388,7 @@ impl Field for ast::ReferenceName {
         } else {
             None
         };
-        Ok(Self::from(input.copying.take(text))
-            .with_position(self.position())
-            .with_namespace(namespace))
+        Ok(self.copied(input.copying.take(text), namespace))
     }
 }
 impl Field for Box<crate::ir::BoundSubqueryTest> {

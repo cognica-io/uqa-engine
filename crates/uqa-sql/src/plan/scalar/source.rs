@@ -85,7 +85,7 @@ pub(super) enum Node<'a> {
     },
     Param(usize),
     Func {
-        name: Source<'a, String>,
+        name: Source<'a, crate::ast::CallName>,
         binding: Option<Source<'a, FunctionBinding>>,
         args: Items<'a, Expr>,
         distinct: bool,
@@ -123,7 +123,7 @@ pub(super) enum Node<'a> {
         negated: bool,
     },
     WindowCall {
-        name: Source<'a, String>,
+        name: Source<'a, crate::ast::CallName>,
         args: Items<'a, Expr>,
         spec: Source<'a, WindowSpec>,
         filter: Option<Source<'a, Expr>>,

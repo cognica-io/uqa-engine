@@ -420,9 +420,9 @@ fn merge_action_scope_is_restored_after_returning_analysis() {
     let mut analysis = Preparation {
         bound_condition_queries: None,
         routines: &NoRoutines,
+        schema_expression: crate::binding::preparation::SchemaAnalysis::new(None, &scope.control()),
         scope: &mut scope,
         parameters: ParameterTypes::new(&[]),
-        schema_expression: None,
     };
     for (returning, valid) in [
         ("merge_action()", true),

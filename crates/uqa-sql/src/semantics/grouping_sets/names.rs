@@ -130,21 +130,30 @@ pub(super) fn resolve_grouping_reference<'a>(
         }
         resolved = first.unwrap_or(expression);
     }
-    if crate::semantics::aggregates::contains_aggregate_with_control(
-        &crate::routines::AggregateLookup(routines),
-        resolved,
-        control,
-    )? {
-        return Err(SQLError::Routine {
-            sqlstate: "42803".into(),
-            message: "aggregate functions are not allowed in GROUP BY".into(),
-        });
-    }
-    if crate::catalog::work::inline(resolved.contains_window_with_work(control, &mut ()))? {
-        return Err(SQLError::Routine {
-            sqlstate: "42P20".into(),
-            message: "window functions are not allowed in GROUP BY".into(),
-        });
+    // The input expression goes through ordinary call resolution in its
+    // GROUP BY context. An output alias already denotes a selected target.
+    if target.is_some() {
+        use crate::semantics::sets::placement::SetPlacement;
+        let group = SetPlacement::GroupBy;
+        crate::semantics::aggregates::visit_aggregate_exprs_with_control(
+            &crate::routines::AggregateLookup(routines),
+            resolved,
+            control,
+            &mut |call| {
+                group
+                    .admit_aggregate()
+                    .map_err(|error| error.at_position(call.reference_position()))
+            },
+        )?;
+        resolved.try_visit(&mut |node| {
+            control.check()?;
+            if let ScalarExpr::WindowCall { name, .. } = node {
+                group
+                    .admit_window()
+                    .map_err(|error| error.at_position(name.position()))?;
+            }
+            Ok::<_, SQLError>(true)
+        })?;
     }
     Ok((resolved, target))
 }

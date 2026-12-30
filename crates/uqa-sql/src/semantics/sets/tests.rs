@@ -67,7 +67,10 @@ fn placements_report_postgresql_expression_kinds() {
         (SetPlacement::Where, "WHERE"),
         (SetPlacement::Having, "HAVING"),
         (SetPlacement::Filter, "FILTER"),
-        (SetPlacement::WindowFrame, "window definitions"),
+        (
+            SetPlacement::WindowFrame(crate::ast::FrameMode::Rows),
+            "window definitions",
+        ),
         (SetPlacement::Update, "UPDATE"),
         (SetPlacement::Limit, "LIMIT"),
         (SetPlacement::Offset, "OFFSET"),

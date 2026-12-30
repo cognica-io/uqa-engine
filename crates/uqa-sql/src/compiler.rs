@@ -52,6 +52,7 @@ mod schema_moves;
 mod security_labels;
 mod sequences;
 mod source;
+pub(crate) use source::expression_position;
 mod statistics;
 mod subscriptions;
 mod text_search;

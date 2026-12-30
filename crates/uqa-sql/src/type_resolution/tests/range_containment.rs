@@ -106,7 +106,7 @@ fn retained_range_only_binding_is_corrected_from_declared_element_type() {
         subtype: crate::ast::RangeSubtype::Integer,
         multirange: false,
     });
-    *name = old.name.to_string();
+    *name = old.name.to_string().into();
     *binding = Some(old);
     let restored: ScalarExpr =
         serde_json::from_str(&serde_json::to_string(&legacy).unwrap()).unwrap();

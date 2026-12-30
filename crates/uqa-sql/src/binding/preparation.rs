@@ -72,9 +72,8 @@ use crate::ScalarExpr;
 use crate::{ColumnType, SQLError};
 pub(super) use ownership::{AnalysisIdentity, AnalysisMap};
 use parameters::{error, ExpressionType, InputCatalogs, LiteralInput, ParameterTypes};
-use schema_expressions::{
-    SchemaAnalysis, SchemaContext, SchemaExpressionContext, SchemaExpressionKind,
-};
+pub(crate) use schema_expressions::SchemaExpressionKind;
+use schema_expressions::{SchemaAnalysis, SchemaContext, SchemaExpressionContext};
 
 #[derive(Debug)]
 pub(crate) struct PreparedInputAnalysis {
@@ -102,6 +101,7 @@ pub(crate) fn read_prepared_inputs(
     let mut analysis = Preparation {
         bound_condition_queries: None,
         routines,
+        schema_expression: crate::binding::preparation::SchemaAnalysis::new(None, &scope.control()),
         scope: &mut scope,
         parameters: ParameterTypes::with_input_constants(
             declared,
@@ -110,7 +110,6 @@ pub(crate) fn read_prepared_inputs(
             routines.catalog_input_functions(),
         )
         .retain_result_metadata(),
-        schema_expression: None,
     };
     analysis.plan(plan)?;
     let constants = analysis.parameters.take_input_constants();
@@ -203,6 +202,7 @@ fn read_executable_inputs_inner(
     let mut analysis = Preparation {
         bound_condition_queries: None,
         routines,
+        schema_expression: crate::binding::preparation::SchemaAnalysis::new(None, &scope.control()),
         scope: &mut scope,
         parameters: ParameterTypes::with_input_constants(
             &declared,
@@ -211,7 +211,6 @@ fn read_executable_inputs_inner(
             routines.catalog_input_functions(),
         )
         .retain_result_metadata(),
-        schema_expression: None,
     };
     let (result, finish_parameters) =
         analysis.executable_result(crate::plan::PlanRef::from(&*plan))?;
@@ -252,7 +251,7 @@ pub fn infer_prepared_parameter_types(
         routines,
         scope: &mut SchemaScope::for_analysis(ctes)?,
         parameters: ParameterTypes::new(declared),
-        schema_expression: None,
+        schema_expression: crate::binding::preparation::SchemaAnalysis::default(),
     };
     analysis.plan(plan)?;
     analysis.parameters.finish()
@@ -348,35 +347,35 @@ pub(crate) fn analyze_event_predicate(
     .map(|(ty, _)| ty)
 }
 
-fn analyze_schema_expression(
+pub(crate) fn analyze_schema_expression(
     catalog: &dyn crate::schema::SchemaExpressionCatalog,
     expression: &mut crate::plan::ExpressionPlan,
     input: &RowSchema,
     binding: &BindingContext<'_>,
     kind: SchemaExpressionKind,
 ) -> Result<Option<ColumnType>, SQLError> {
+    analyze_stored_expression_inputs(catalog, expression, binding, input, Some(kind))
+        .map(|(ty, _)| ty)
+}
+
+pub(crate) fn analyze_stored_expression_inputs(
+    catalog: &dyn crate::schema::SchemaExpressionCatalog,
+    expression: &mut crate::plan::ExpressionPlan,
+    binding: &BindingContext<'_>,
+    input: &RowSchema,
+    kind: Option<SchemaExpressionKind>,
+) -> Result<(Option<ColumnType>, u32), SQLError> {
     analyze_expression_inputs(
         catalog,
         catalog,
         expression,
         input,
         binding,
-        Some(SchemaExpressionContext {
+        kind.map(|kind| SchemaExpressionContext {
             aggregates: catalog,
             kind,
         }),
     )
-    .map(|(ty, _)| ty)
-}
-
-/// Retain input literals in typed stored syntax before routine binding and publication.
-pub(crate) fn analyze_stored_expression_inputs(
-    catalog: &dyn crate::schema::SchemaExpressionCatalog,
-    expression: &mut crate::plan::ExpressionPlan,
-    binding: &BindingContext<'_>,
-    input: &RowSchema,
-) -> Result<(Option<ColumnType>, u32), SQLError> {
-    analyze_expression_inputs(catalog, catalog, expression, input, binding, None)
 }
 
 /// Analyze and freeze input literals in a DEFAULT with no parameter or row namespace. Expression restrictions apply in `PostgreSQL`'s traversal order.
@@ -395,7 +394,7 @@ pub(crate) fn analyze_default_inputs(
         binding,
         Some(SchemaExpressionContext {
             aggregates,
-            kind: SchemaExpressionKind::Default,
+            kind: SchemaExpressionKind::RoutineDefault,
         }),
     )
     .map(|(ty, _)| ty)
@@ -410,8 +409,7 @@ fn analyze_expression_inputs<'a>(
     schema_expression: Option<SchemaExpressionContext<'a>>,
 ) -> Result<(Option<ColumnType>, u32), SQLError> {
     let mut scope = SchemaScope::for_analysis(binding)?;
-    let schema_expression =
-        schema_expression.map(|context| SchemaAnalysis::new(context, &scope.control()));
+    let schema_expression = SchemaAnalysis::new(schema_expression, &scope.control());
     let mut analysis = Preparation {
         bound_condition_queries: None,
         routines,
@@ -454,7 +452,7 @@ fn retain_compute_kinds(routines: &dyn RoutineResolution, plan: &mut UnifiedPlan
     });
 }
 
-struct Preparation<'a, I = InputCatalogs<'a>, C = Option<SchemaAnalysis<'a>>> {
+struct Preparation<'a, I = InputCatalogs<'a>, C = SchemaAnalysis<'a>> {
     routines: &'a dyn RoutineResolution,
     scope: &'a mut SchemaScope,
     parameters: ParameterTypes<'a, I>,

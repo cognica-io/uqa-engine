@@ -1,0 +1,1024 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SET client_min_messages=warning",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "quiet"
+    },
+    {
+      "sql": "CREATE TABLE ctx (x integer, y integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "tab"
+    },
+    {
+      "sql": "INSERT INTO ctx VALUES(1,3),(2,4)",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "seed"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX ctx_uq ON ctx(x)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "idx"
+    },
+    {
+      "sql": "CREATE FUNCTION trigfn() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "trigfn"
+    },
+    {
+      "sql": "CREATE PROCEDURE proci(bigint) LANGUAGE SQL AS $$ SELECT 1 $$",
+      "command_tags": [
+        "CREATE PROCEDURE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "p"
+    },
+    {
+      "sql": "PREPARE q(bigint) AS SELECT $1",
+      "command_tags": [
+        "PREPARE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q"
+    },
+    {
+      "sql": "CREATE TABLE part (x bigint) PARTITION BY RANGE(x)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "range"
+    },
+    {
+      "sql": "CREATE STATISTICS sx ON (count(*)) FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in statistics expressions",
+        "detail": null,
+        "hint": null,
+        "position": 26,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_stats"
+    },
+    {
+      "sql": "CREATE STATISTICS sx ON (row_number() OVER ()) FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in statistics expressions",
+        "detail": null,
+        "hint": null,
+        "position": 26,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_stats"
+    },
+    {
+      "sql": "CREATE PUBLICATION pub FOR TABLE ctx WHERE (count(*) > 0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null,
+        "position": 45,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_pub"
+    },
+    {
+      "sql": "CREATE PUBLICATION pub FOR TABLE ctx WHERE (row_number() OVER () > 0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null,
+        "position": 45,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_pub"
+    },
+    {
+      "sql": "ALTER TABLE ctx ALTER COLUMN y TYPE bigint USING count(*)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in transform expressions",
+        "detail": null,
+        "hint": null,
+        "position": 50,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_alter"
+    },
+    {
+      "sql": "ALTER TABLE ctx ALTER COLUMN y TYPE bigint USING row_number() OVER ()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in transform expressions",
+        "detail": null,
+        "hint": null,
+        "position": 50,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_alter"
+    },
+    {
+      "sql": "CREATE TABLE part1 PARTITION OF part FOR VALUES FROM (count(*)) TO (10)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in partition bound",
+        "detail": null,
+        "hint": null,
+        "position": 55,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_partbound"
+    },
+    {
+      "sql": "CREATE TABLE part1 PARTITION OF part FOR VALUES FROM (row_number() OVER ()) TO (10)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in partition bound",
+        "detail": null,
+        "hint": null,
+        "position": 55,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_partbound"
+    },
+    {
+      "sql": "CREATE TABLE child (x int) PARTITION BY LIST ((count(*)))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in partition key expressions",
+        "detail": null,
+        "hint": null,
+        "position": null,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_partkey"
+    },
+    {
+      "sql": "CREATE TABLE child (x int) PARTITION BY LIST ((row_number() OVER ()))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in partition key expressions",
+        "detail": null,
+        "hint": null,
+        "position": null,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_partkey"
+    },
+    {
+      "sql": "CREATE DOMAIN positive AS int CHECK (count(*) > 0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in check constraints",
+        "detail": null,
+        "hint": null,
+        "position": null,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_domain"
+    },
+    {
+      "sql": "CREATE DOMAIN positive AS int CHECK (row_number() OVER () > 0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in check constraints",
+        "detail": null,
+        "hint": null,
+        "position": null,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_domain"
+    },
+    {
+      "sql": "CREATE DOMAIN identifier AS int DEFAULT count(*)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in DEFAULT expressions",
+        "detail": null,
+        "hint": null,
+        "position": 41,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_ddefault"
+    },
+    {
+      "sql": "CREATE DOMAIN identifier AS int DEFAULT row_number() OVER ()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in DEFAULT expressions",
+        "detail": null,
+        "hint": null,
+        "position": 41,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_ddefault"
+    },
+    {
+      "sql": "CREATE TRIGGER tr AFTER INSERT ON ctx FOR EACH ROW WHEN (count(*) > 0) EXECUTE FUNCTION trigfn()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in trigger WHEN conditions",
+        "detail": null,
+        "hint": null,
+        "position": 58,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_trigger"
+    },
+    {
+      "sql": "CREATE TRIGGER tr AFTER INSERT ON ctx FOR EACH ROW WHEN (row_number() OVER () > 0) EXECUTE FUNCTION trigfn()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in trigger WHEN conditions",
+        "detail": null,
+        "hint": null,
+        "position": 58,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_trigger"
+    },
+    {
+      "sql": "CALL proci(count(*))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in CALL arguments",
+        "detail": null,
+        "hint": null,
+        "position": 12,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_call"
+    },
+    {
+      "sql": "CALL proci(row_number() OVER ())",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in CALL arguments",
+        "detail": null,
+        "hint": null,
+        "position": 12,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_call"
+    },
+    {
+      "sql": "EXECUTE q(count(*))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in EXECUTE parameters",
+        "detail": null,
+        "hint": null,
+        "position": 11,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_execute"
+    },
+    {
+      "sql": "EXECUTE q(row_number() OVER ())",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in EXECUTE parameters",
+        "detail": null,
+        "hint": null,
+        "position": 11,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_execute"
+    },
+    {
+      "sql": "INSERT INTO ctx VALUES (1,2) ON CONFLICT ((count(*))) DO NOTHING",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in index expressions",
+        "detail": null,
+        "hint": null,
+        "position": 44,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_conflict"
+    },
+    {
+      "sql": "INSERT INTO ctx VALUES (1,2) ON CONFLICT ((row_number() OVER ())) DO NOTHING",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in index expressions",
+        "detail": null,
+        "hint": null,
+        "position": 44,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_conflict"
+    },
+    {
+      "sql": "INSERT INTO ctx VALUES(1,2) ON CONFLICT (x) WHERE count(*) > 0 DO NOTHING",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in index predicates",
+        "detail": null,
+        "hint": null,
+        "position": 51,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_conflictwhere"
+    },
+    {
+      "sql": "INSERT INTO ctx VALUES(1,2) ON CONFLICT (x) WHERE row_number() OVER () > 0 DO NOTHING",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in index predicates",
+        "detail": null,
+        "hint": null,
+        "position": 51,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_conflictwhere"
+    },
+    {
+      "sql": "INSERT INTO ctx VALUES(1,2) ON CONFLICT (x) DO UPDATE SET y=count(*)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in UPDATE",
+        "detail": null,
+        "hint": null,
+        "position": 61,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_conflictset"
+    },
+    {
+      "sql": "INSERT INTO ctx VALUES(1,2) ON CONFLICT (x) DO UPDATE SET y=row_number() OVER ()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in UPDATE",
+        "detail": null,
+        "hint": null,
+        "position": 61,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_conflictset"
+    },
+    {
+      "sql": "INSERT INTO ctx VALUES(1,2) ON CONFLICT (x) DO UPDATE SET y=2 WHERE count(*) > 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null,
+        "position": 69,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_updatewhere"
+    },
+    {
+      "sql": "INSERT INTO ctx VALUES(1,2) ON CONFLICT (x) DO UPDATE SET y=2 WHERE row_number() OVER () > 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null,
+        "position": 69,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_updatewhere"
+    },
+    {
+      "sql": "MERGE INTO ctx t USING ctx s ON count(*) >0 WHEN MATCHED THEN DO NOTHING",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in JOIN conditions",
+        "detail": null,
+        "hint": null,
+        "position": 33,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_mergejoin"
+    },
+    {
+      "sql": "MERGE INTO ctx t USING ctx s ON row_number() OVER () >0 WHEN MATCHED THEN DO NOTHING",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in JOIN conditions",
+        "detail": null,
+        "hint": null,
+        "position": 33,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_mergejoin"
+    },
+    {
+      "sql": "MERGE INTO ctx t USING ctx s ON t.x=s.x WHEN MATCHED AND count(*) > 0 THEN DO NOTHING",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in MERGE WHEN conditions",
+        "detail": null,
+        "hint": null,
+        "position": 58,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_mergewhen"
+    },
+    {
+      "sql": "MERGE INTO ctx t USING ctx s ON t.x=s.x WHEN MATCHED AND row_number() OVER () > 0 THEN DO NOTHING",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in MERGE WHEN conditions",
+        "detail": null,
+        "hint": null,
+        "position": 58,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_mergewhen"
+    },
+    {
+      "sql": "MERGE INTO ctx t USING ctx s ON t.x=s.x WHEN NOT MATCHED THEN INSERT VALUES (count(*),0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in VALUES",
+        "detail": null,
+        "hint": null,
+        "position": 78,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_mergeinsert"
+    },
+    {
+      "sql": "MERGE INTO ctx t USING ctx s ON t.x=s.x WHEN NOT MATCHED THEN INSERT VALUES (row_number() OVER (),0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in VALUES",
+        "detail": null,
+        "hint": null,
+        "position": 78,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_mergeinsert"
+    },
+    {
+      "sql": "MERGE INTO ctx t USING ctx s ON t.x=s.x WHEN MATCHED THEN UPDATE SET y=count(*)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in UPDATE",
+        "detail": null,
+        "hint": null,
+        "position": 72,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_mergeupdate"
+    },
+    {
+      "sql": "MERGE INTO ctx t USING ctx s ON t.x=s.x WHEN MATCHED THEN UPDATE SET y=row_number() OVER ()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in UPDATE",
+        "detail": null,
+        "hint": null,
+        "position": 72,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_mergeupdate"
+    },
+    {
+      "sql": "SELECT sum(x) OVER (ORDER BY x RANGE count(*) PRECEDING) FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in window RANGE",
+        "detail": null,
+        "hint": null,
+        "position": 38,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_range"
+    },
+    {
+      "sql": "SELECT sum(x) OVER (ORDER BY x RANGE row_number() OVER () PRECEDING) FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in window definitions",
+        "detail": null,
+        "hint": null,
+        "position": 38,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_range"
+    },
+    {
+      "sql": "SELECT sum(x) OVER (ORDER BY x GROUPS count(*) PRECEDING) FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in window GROUPS",
+        "detail": null,
+        "hint": null,
+        "position": 39,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_groups"
+    },
+    {
+      "sql": "SELECT sum(x) OVER (ORDER BY x GROUPS row_number() OVER () PRECEDING) FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in window definitions",
+        "detail": null,
+        "hint": null,
+        "position": 39,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_groups"
+    },
+    {
+      "sql": "SELECT x FROM ctx FETCH FIRST (count(*)) ROWS ONLY",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in LIMIT",
+        "detail": null,
+        "hint": null,
+        "position": 32,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_fetch"
+    },
+    {
+      "sql": "SELECT x FROM ctx FETCH FIRST (row_number() OVER ()) ROWS ONLY",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in LIMIT",
+        "detail": null,
+        "hint": null,
+        "position": 32,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_fetch"
+    },
+    {
+      "sql": "SELECT rank() OVER w FROM ctx WINDOW w AS (ORDER BY count(*))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "rank"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "a_win_clause"
+    },
+    {
+      "sql": "SELECT rank() OVER w FROM ctx WINDOW w AS (ORDER BY row_number() OVER ())",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in window definitions",
+        "detail": null,
+        "hint": null,
+        "position": 53,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_win_clause"
+    },
+    {
+      "sql": "SELECT * FROM ctx WHERE count(*) IN (SELECT x FROM ctx)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null,
+        "position": 25,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_sublink"
+    },
+    {
+      "sql": "SELECT * FROM ctx WHERE row_number() OVER () IN (SELECT x FROM ctx)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null,
+        "position": 25,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_sublink"
+    },
+    {
+      "sql": "SELECT 1 FROM ctx GROUP BY GROUPING SETS ((count(*)), ())",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in GROUP BY",
+        "detail": null,
+        "hint": null,
+        "position": 44,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_grouping"
+    },
+    {
+      "sql": "SELECT 1 FROM ctx GROUP BY GROUPING SETS ((row_number() OVER ()), ())",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in GROUP BY",
+        "detail": null,
+        "hint": null,
+        "position": 44,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_grouping"
+    },
+    {
+      "sql": "SELECT DISTINCT ON (count(*)) 1 FROM ctx",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "a_distincton"
+    },
+    {
+      "sql": "SELECT DISTINCT ON (row_number() OVER ()) 1 FROM ctx",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ],
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "w_distincton"
+    },
+    {
+      "sql": "SELECT sum(x) FILTER (WHERE count(*) > 0) OVER () FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in FILTER",
+        "detail": null,
+        "hint": null,
+        "position": 29,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_aggfilter"
+    },
+    {
+      "sql": "SELECT sum(x) FILTER (WHERE row_number() OVER () > 0) OVER () FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in FILTER",
+        "detail": null,
+        "hint": null,
+        "position": 29,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_aggfilter"
+    },
+    {
+      "sql": "INSERT INTO ctx SELECT 10, count(*) FROM ctx WHERE x < 0",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "a_ins_sel"
+    },
+    {
+      "sql": "INSERT INTO ctx SELECT 10, row_number() OVER () FROM ctx WHERE x < 0",
+      "command_tags": [
+        "INSERT 0 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "w_ins_sel"
+    }
+  ]
+}

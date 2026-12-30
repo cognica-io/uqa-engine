@@ -308,7 +308,7 @@ pub(super) fn bind_call(
     let call = control
         .finish(
             BindingCall {
-                name,
+                name: name.into(),
                 binding: binding.take(),
                 arguments: std::mem::take(args),
                 distinct: false,
@@ -325,7 +325,7 @@ pub(super) fn bind_call(
         .expect("ordinary array binding");
     *binding = call.binding;
     *args = call.arguments;
-    call.name
+    call.name.into()
 }
 
 pub(super) fn bind_call_with_control(
