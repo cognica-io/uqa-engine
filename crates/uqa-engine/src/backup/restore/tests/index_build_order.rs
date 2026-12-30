@@ -60,8 +60,10 @@ fn heap_positions_follow_replaced_and_surviving_rows(#[case] provider: Provider)
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,
         |db| {
+            // Compare the three scan paths on the same unanalyzed heap.
             db.sql(
-                "CREATE TABLE heap_keys(id integer PRIMARY KEY, qty integer);
+                "CREATE TABLE heap_keys(id integer PRIMARY KEY, qty integer)
+                 WITH (autovacuum_enabled=false);
                  INSERT INTO heap_keys VALUES (3,30),(1,10),(8,80),(7,70),(9,90);",
                 &[],
             )

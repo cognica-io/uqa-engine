@@ -104,9 +104,11 @@ fn restored_index_views_follow_the_snapshot_and_count_new_scans(#[case] provider
             source
                 .set(std::sync::Arc::downgrade(&db.statistics))
                 .unwrap();
+            // Keep the heap unmeasured until the later index build.
             db.sql(
                 "CREATE SCHEMA usage;
-                 CREATE TABLE usage.events(id integer PRIMARY KEY, v integer, k integer);
+                 CREATE TABLE usage.events(id integer PRIMARY KEY, v integer, k integer)
+                 WITH (autovacuum_enabled=false);
                  CREATE INDEX earlier ON usage.events(v);
                  CREATE INDEX retained ON usage.events(k);
                  CREATE VIEW usage.activity AS
