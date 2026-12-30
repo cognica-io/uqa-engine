@@ -15,8 +15,13 @@ impl VectorRead for RetainedVectorIndex {
         &self,
         control: &crate::read_control::StorageReadControl,
     ) -> crate::StorageBackendResult<crate::vector_index::SharedUnitSum> {
+        use crate::vector_index::{SharedUnitSum, UnitVectorSum};
         self.check_control(control)?;
-        Ok(self.background.clone())
+        if UnitVectorSum::materialized(self.entries.len() as u128) {
+            Ok(self.background.clone())
+        } else {
+            SharedUnitSum::from_terms(self.operands(), self.dimensions, control)
+        }
     }
     fn corpus_fingerprint(
         &self,

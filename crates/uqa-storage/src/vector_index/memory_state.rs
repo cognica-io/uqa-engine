@@ -43,6 +43,10 @@ async fn tensor_bytes_from<E>(
 }
 
 impl MemoryVectorState {
+    pub(super) fn operands(&self) -> impl Iterator<Item = &[f32]> {
+        self.vectors.values().flatten().map(Vec::as_slice)
+    }
+
     pub(super) fn retained_bytes(&self) -> u128 {
         size_of::<Self>() as u128
             + self.vectors.allocated_bytes() as u128
@@ -71,13 +75,26 @@ impl MemoryVectorState {
             None => 0,
         };
         self.fingerprint.take();
-        if let Some(previous) = self.vectors.get(&document) {
-            for vector in previous {
-                self.background.remove(vector);
+        let previous = self.vectors.get(&document);
+        let remaining = self.vector_count - previous.map_or(0, |v| v.len() as u128);
+        let population = remaining + vectors.len() as u128;
+        if super::UnitVectorSum::materialized(population) {
+            if super::UnitVectorSum::materialized(self.vector_count) {
+                for vector in previous.into_iter().flatten() {
+                    self.background.remove(vector);
+                }
+            } else {
+                for (_, tensor) in self.vectors.iter().filter(|(id, _)| **id != document) {
+                    for vector in tensor {
+                        self.background.insert(vector);
+                    }
+                }
             }
-        }
-        for vector in &vectors {
-            self.background.insert(vector);
+            for vector in &vectors {
+                self.background.insert(vector);
+            }
+        } else {
+            self.background = super::UnitVectorSum::default();
         }
         let previous = if vectors.is_empty() {
             self.vectors.remove(&document)

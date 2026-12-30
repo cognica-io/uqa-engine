@@ -82,7 +82,42 @@ pub fn migrate_field_summaries(
     catalog.set_metadata(FORMAT_KEY, FORMAT)
 }
 
+// An exact index already owns its canonical f32 coordinates. While those
+// take no more space than a single f64 sum, they are the bounded operands
+// of the summary. Projecting them still takes O(dimensions) and no heap.
+const DIRECT_TERMS: usize = size_of::<f64>() / size_of::<f32>();
+
 impl UnitVectorSum {
+    pub(super) fn materialized(population: u128) -> bool {
+        population > DIRECT_TERMS as u128
+    }
+
+    pub(super) fn exact_moments<'a>(
+        &self,
+        vectors: impl Iterator<Item = &'a [f32]>,
+        dimensions: u32,
+        query: &[f32],
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<VectorBackgroundMoments>> {
+        if self.count != 0 {
+            return self.moments(dimensions, query, control);
+        }
+        control.check()?;
+        let mut terms = [(&[][..], 0.0); DIRECT_TERMS];
+        let mut count = 0;
+        for vector in vectors {
+            terms[count] = (vector, inverse_norm(vector));
+            count += 1;
+        }
+        let coordinates = (0..dimensions as usize).map(|i| {
+            terms[..count]
+                .iter()
+                .map(|(v, scale)| f64::from(v[i]) * scale)
+                .sum()
+        });
+        Self::project(count as u64, coordinates, dimensions, query, control)
+    }
+
     pub(crate) fn bytes(&self) -> usize {
         self.coordinates.capacity() * size_of::<f64>()
     }
@@ -131,26 +166,42 @@ impl UnitVectorSum {
         query: &[f32],
         control: &StorageReadControl,
     ) -> StorageBackendResult<Option<VectorBackgroundMoments>> {
+        Self::project(
+            self.count,
+            self.coordinates.iter().copied(),
+            dimensions,
+            query,
+            control,
+        )
+    }
+
+    fn project(
+        count: u64,
+        coordinates: impl Iterator<Item = f64>,
+        dimensions: u32,
+        query: &[f32],
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<VectorBackgroundMoments>> {
         control.check()?;
         validate_vector_values_controlled(dimensions, query, Some(control))?;
-        if self.count == 0 {
+        if count == 0 {
             return Ok(None);
         }
         let scale = inverse_norm(query);
         let dot: f64 = query
             .iter()
-            .zip(&self.coordinates)
+            .zip(coordinates)
             .map(|(&q, sum)| f64::from(q) * sum)
             .sum();
-        let mean_cosine = (dot * scale / self.count as f64).clamp(-1.0, 1.0);
-        let second_moment = if self.count == 1 || scale == 0.0 {
+        let mean_cosine = (dot * scale / count as f64).clamp(-1.0, 1.0);
+        let second_moment = if count == 1 || scale == 0.0 {
             VectorSecondMoment::Exact(mean_cosine * mean_cosine)
         } else {
             VectorSecondMoment::Unavailable
         };
         control.check()?;
         Ok(Some(VectorBackgroundMoments {
-            vector_count: self.count,
+            vector_count: count,
             mean_cosine,
             second_moment,
         }))
@@ -169,6 +220,19 @@ struct OwnedSum {
 }
 
 impl SharedUnitSum {
+    pub(super) fn from_terms<'a>(
+        vectors: impl Iterator<Item = &'a [f32]>,
+        dimensions: u32,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        let mut result = Self::default();
+        for vector in vectors {
+            control.check()?;
+            result.edit(dimensions, control.memory())?.insert(vector);
+        }
+        Ok(result)
+    }
+
     pub(crate) fn copy_from(
         sum: &UnitVectorSum,
         control: &StorageReadControl,
