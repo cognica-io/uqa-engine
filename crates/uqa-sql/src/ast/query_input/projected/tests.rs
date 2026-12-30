@@ -35,8 +35,8 @@ fn cte_codecs_preserve_stored_names_in_diagnostics() {
     );
 }
 
-fn protocol() -> JsonScalarProtocol {
-    JsonScalarProtocol::from_values(
+fn protocol() -> JSONScalarProtocol {
+    JSONScalarProtocol::from_values(
         &serde_json::Number::from(1u8),
         serde_json::value::RawValue::NULL,
     )
@@ -429,7 +429,7 @@ impl JSONReadWork for Yielding {
     async fn checkpoint(&mut self) -> std::result::Result<(), Self::Error> {
         self.steps += 1;
         if self.fail_at == Some(self.steps) {
-            return Err(JSONReadError::InvalidJson);
+            return Err(JSONReadError::InvalidJSON);
         }
         let mut suspended = false;
         std::future::poll_fn(|context| {

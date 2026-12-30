@@ -6,7 +6,7 @@
 
 //! Routine resolution borrows native catalog generations and produces independent candidate snapshots.
 
-use super::{search_path_precedes_pg_catalog, RoutineCallKind};
+use super::{search_path_positions, RoutineCallKind};
 use crate::{
     ast::FunctionBinding, catalog::domain::StoredDomain, routines::declaration::RoutineTypeCatalog,
     SQLError,
@@ -20,17 +20,28 @@ pub trait RoutineOverloadCatalog: RoutineTypeCatalog + Send + Sync {
     fn routine_type_snapshot(&self) -> RoutineTypeSnapshot;
     fn routine_search_path(&self) -> Vec<String>;
     /// Observe namespace precedence without copying session state in native catalogs.
+    fn routine_schema_positions(
+        &self,
+        schema: uqa_core::RelationName<'_>,
+        builtin: &str,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<(Option<usize>, Option<usize>), SQLError> {
+        control.check()?;
+        search_path_positions(
+            self.routine_search_path().iter().map(String::as_str),
+            schema,
+            builtin,
+            control,
+        )
+    }
     fn routine_schema_precedes_pg_catalog(
         &self,
         schema: uqa_core::RelationName<'_>,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<bool, SQLError> {
-        control.check()?;
-        search_path_precedes_pg_catalog(
-            self.routine_search_path().iter().map(String::as_str),
-            schema,
-            control,
-        )
+        let (user, builtin) =
+            self.routine_schema_positions(schema, crate::catalog::PG_CATALOG_SCHEMA, control)?;
+        Ok(user.zip(builtin).is_some_and(|(lhs, rhs)| lhs < rhs))
     }
     fn has_registered_scalar_function(&self, name: &str) -> bool;
     fn has_registered_scalar_function_with_control(

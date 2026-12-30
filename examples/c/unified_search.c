@@ -64,7 +64,7 @@ static void load(uqa_engine engine) {
         "(103, 'Storage engines retrospective', 'VLDB', ARRAY[0.08, 0.96, 0.08]),"
         "(104, 'Graph querying retrospective', 'ICDE', ARRAY[0.04, 0.12, 0.94]);"
         "CREATE INDEX archived_papers_embedding_hnsw ON archived_papers USING hnsw (archived_embedding);"
-        "SELECT create_graph('citations')");
+        "SELECT ag_catalog.create_graph('citations')");
     const char *venues[] = {"SIGIR", "SIGIR", "NeurIPS", "VLDB", "VLDB", "ICDE"};
     char sql[512];
     for (int i = 0; i < 6; ++i) {

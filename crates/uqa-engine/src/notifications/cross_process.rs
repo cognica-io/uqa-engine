@@ -241,8 +241,9 @@ impl CrossProcessCoordinator {
     pub(super) fn open(
         database_path: &Path,
         registry: NotificationRegistry,
+        bind: impl FnOnce(SocketAddrV4) -> std::io::Result<TcpListener>,
     ) -> Result<(Self, TcpListener), String> {
-        let listener = TcpListener::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0))
+        let listener = bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0))
             .map_err(|error| format!("bind asynchronous notification wake listener: {error}"))?;
         let wake_port = listener
             .local_addr()

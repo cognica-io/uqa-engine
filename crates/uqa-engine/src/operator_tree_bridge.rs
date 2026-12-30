@@ -17,7 +17,7 @@ use uqa_execution::parallel::ParallelExecutor;
 use uqa_execution::ScalarExpr;
 use uqa_operators::OperatorTree;
 use uqa_planner::retrieval_planning::{
-    estimate_cross_relation_operator_join, estimate_operator_tree_access, query_optimizer,
+    estimate_cross_relation_operator_join, estimate_operator_tree_access, optimize_operator_tree,
 };
 use uqa_sql::ast::OperatorJoinRelations;
 use uqa_sql::SQLParam;
@@ -81,7 +81,7 @@ pub fn optimised_tree_for(
             let Some(tree) = lower_relation_where(engine, table, where_expr, params)? else {
                 return Ok(None);
             };
-            Ok(Some(query_optimizer(engine, table, &tree)?.optimize(tree)))
+            optimize_operator_tree(engine, table, tree).map(Some)
         },
         std::convert::identity,
     )
@@ -99,6 +99,20 @@ pub(crate) fn estimate_local_access(
         return Ok(None);
     };
     if let Some(probe) = engine.selected_equality(table, where_expr, &tree)? {
+        use uqa_execution::catalog::index::physical::EqualityKey;
+        if let Some((key, physical)) = &probe.physical {
+            if !probe.unique {
+                let EqualityKey::Stored(predicate) = physical else {
+                    return Ok(None);
+                };
+                let Some(rows) = engine.value_index_key_cardinality(table, key, predicate)? else {
+                    return Ok(None);
+                };
+                return uqa_planner::retrieval_planning::estimate_equality_candidates(
+                    engine, table, rows,
+                );
+            }
+        }
         return uqa_planner::retrieval_planning::estimate_equality_access(
             engine,
             table,

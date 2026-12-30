@@ -8,7 +8,7 @@ use super::{Input, InputError};
 use uqa_core::{
     json::JSONToken,
     memory::{MemoryBudget, Produced, ProductionControl},
-    CancellationToken, JsonValueDecoder, Value,
+    CancellationToken, JSONValueDecoder, Value,
 };
 
 pub(crate) struct Values<'c> {
@@ -28,7 +28,7 @@ impl Values<'_> {
         token: JSONToken<'a>,
     ) -> Result<Produced<Value>, InputError> {
         let (text, depth) = input.encoded(token)?;
-        Ok(JsonValueDecoder::new(self.memory, self.original)
+        Ok(JSONValueDecoder::new(self.memory, self.original)
             .with_invoking_cancellation(self.invoking)
             .with_depth_limit(depth - 1)
             .value(text)?

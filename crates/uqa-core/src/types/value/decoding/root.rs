@@ -6,7 +6,7 @@
 
 //! Root visitors borrow ordinary field names and retain only escape scratch.
 
-use super::{Budgeted, JSONReadError, JsonValueDecoder};
+use super::{Budgeted, JSONReadError, JSONValueDecoder};
 
 pub(super) enum FieldName<'a> {
     Borrowed(&'a str),
@@ -19,7 +19,7 @@ mod tests;
 impl<'a> FieldName<'a> {
     pub(super) fn read(
         token: &'a [u8],
-        decoder: &JsonValueDecoder<'_>,
+        decoder: &JSONValueDecoder<'_>,
     ) -> Result<Self, JSONReadError> {
         if token.contains(&b'\\') {
             Ok(Self::Decoded(decoder.text(token)?))

@@ -645,13 +645,11 @@ impl Engine {
         // SQL read-only validation precedes this auxiliary writer reservation. No user statement is rerun, and the original session's detached SQL snapshot remains retained until completion.
         self.restart_unwritten_backend_reader(stack)?;
         if let Err(error) = self.acquire_backend_writer_lock(0) {
-            return Err(match self.rollback_transaction_frame(stack) {
-                Ok(()) => error,
-                Err(rollback) => Self::rollback_cleanup_error(
-                    &rollback,
-                    format!("{error}; notification writer rollback also failed: {rollback}"),
-                ),
-            });
+            return Err(super::error::after_rollback(
+                error,
+                self.rollback_transaction_frame(stack),
+                "rollback after notification writer reservation",
+            ));
         }
         self.replace_unwritten_backend_transaction(stack, false, "reserve notification publication")
     }

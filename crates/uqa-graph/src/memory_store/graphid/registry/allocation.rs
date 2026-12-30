@@ -31,6 +31,9 @@ pub(super) fn insert(
         };
     let id = label_sequence_value(position);
     registry.set_next_label(position.checked_add(1).ok_or_else(overflow)?);
+    if position != u64::from(id) {
+        registry.put_position(id, position).map_err(Into::into)?;
+    }
     registry.put_label(label, id).map_err(Into::into)?;
     registry.put_kind(label, kind).map_err(Into::into)?;
     Ok(id)

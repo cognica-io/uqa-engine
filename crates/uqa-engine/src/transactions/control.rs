@@ -154,7 +154,7 @@ impl Engine {
                 if let Err(error) = self.refresh_explicit_statement_snapshot() {
                     return Err(self.rollback_transaction_completion_failure(
                         error,
-                        "commit snapshot refresh",
+                        "rollback after commit snapshot refresh",
                     ));
                 }
             }
@@ -169,7 +169,7 @@ impl Engine {
                     Err(error) => {
                         return Err(self.rollback_transaction_completion_failure(
                             error,
-                            "holdable cursor materialization",
+                            "rollback after holdable cursor materialization",
                         ));
                     }
                 };
@@ -181,22 +181,22 @@ impl Engine {
                 return Ok(true);
             }
             if let Err(error) = self.apply_temporary_on_commit_actions() {
-                return Err(self
-                    .rollback_transaction_completion_failure(error, "temporary ON COMMIT action"));
+                return Err(self.rollback_transaction_completion_failure(
+                    error,
+                    "rollback after temporary ON COMMIT action",
+                ));
             }
         }
         Ok(apply_on_commit)
     }
 
-    fn rollback_transaction_completion_failure(&self, error: SQLError, context: &str) -> SQLError {
+    fn rollback_transaction_completion_failure(
+        &self,
+        error: SQLError,
+        context: &'static str,
+    ) -> SQLError {
         let mut stack = self.session.transactions.lock();
-        match self.rollback_transaction_frame(&mut stack) {
-            Ok(()) => error,
-            Err(rollback_error) => Self::rollback_cleanup_error(
-                &rollback_error,
-                format!("{error}; {context} rollback also failed: {rollback_error}"),
-            ),
-        }
+        super::error::after_rollback(error, self.rollback_transaction_frame(&mut stack), context)
     }
 
     fn dispatch_transaction_statement(

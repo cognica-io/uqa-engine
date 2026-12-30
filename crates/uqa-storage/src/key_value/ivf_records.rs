@@ -130,7 +130,8 @@ impl IVFRecordLayout for KeyValueIVFRecords {
         control: &StorageReadControl,
     ) -> VersionResult<(usize, BudgetedVec<f32>)> {
         let (_, [centroid, _]) = tail(key, TAG_IVF_CENTROID, 1)?;
-        Ok((usize_value(centroid)?, vector_bytes(value, control)?))
+        let (_, coordinates) = crate::ivf_index::IVFCellMoments::decode(value)?;
+        Ok((usize_value(centroid)?, vector_bytes(coordinates, control)?))
     }
     fn assignment(
         &self,
@@ -168,7 +169,8 @@ impl IVFRecordLayout for KeyValueIVFRecords {
                 )?;
                 return super::record_json::encode(&meta, control);
             }
-            IVFRecordValue::Centroid(vector) => {
+            IVFRecordValue::Centroid(vector, cell) => {
+                cell.write_header(&mut output)?;
                 tail(key, TAG_IVF_CENTROID, 1)?;
                 for value in vector {
                     control.cancellation().check()?;

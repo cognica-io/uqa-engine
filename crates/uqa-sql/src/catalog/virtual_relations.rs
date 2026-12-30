@@ -9,7 +9,7 @@
 use super::{dependencies, resolution::RelationKind};
 
 macro_rules! virtual_relations {
-    ($($variant:ident => ($schema:literal, $name:literal, $kind:ident, $oid:expr, $row:literal, $attributes:literal $(; $row_type:literal, $array_type:literal, $required:expr)?)),* $(,)?) => {
+    ($($variant:ident => ($schema:literal, $name:literal, $kind:ident, $oid:expr, $row:literal, $attributes:literal $(; $row_type:expr, $array_type:expr, $required:expr)?)),* $(,)?) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum VirtualRelation { $($variant),* }
 
@@ -20,7 +20,8 @@ macro_rules! virtual_relations {
                 match self { $(Self::$variant => ($row, $attributes)),* }
             }
 
-            pub(super) const fn row_descriptor(self) -> Option<&'static SystemCatalogDescriptor> {
+            /// The declared relation, composite and array identities of a catalog with a row type.
+            pub const fn row_descriptor(self) -> Option<&'static SystemCatalogDescriptor> {
                 match self {
                     $($(Self::$variant => {
                         static DESCRIPTOR: SystemCatalogDescriptor = SystemCatalogDescriptor {
@@ -152,8 +153,8 @@ virtual_relations! {
     PgCollation => ("pg_catalog", "pg_collation", Table, i64::from(dependencies::COLLATION_CLASS), 81, 1769; 10_095, 10_094, 0x7F),
     PgSequence => ("pg_catalog", "pg_sequence", Table, 2224, 82, 1793; 10_105, 10_104, 0xFF),
     PgSequences => ("pg_catalog", "pg_sequences", View, 12048, 83, 1809; 12_050, 12_049, 0x0),
-    AgGraph => ("ag_catalog", "ag_graph", Table, super::oids::relation_oid("relation", "ag_catalog", "ag_graph"), 84, 1833),
-    AgLabel => ("ag_catalog", "ag_label", Table, super::oids::relation_oid("relation", "ag_catalog", "ag_label"), 85, 1857),
+    AGGraph => ("ag_catalog", "ag_graph", Table, super::oids::relation_oid("relation", VirtualRelation::AGGraph.namespace(), VirtualRelation::AGGraph.name()), 84, 1833; super::ag_catalog_type_oid(VirtualRelation::AGGraph.name()), super::age_array_type_oid(VirtualRelation::AGGraph.name()), 0b111),
+    AGLabel => ("ag_catalog", "ag_label", Table, super::oids::relation_oid("relation", VirtualRelation::AGLabel.namespace(), VirtualRelation::AGLabel.name()), 85, 1857; super::ag_catalog_type_oid(VirtualRelation::AGLabel.name()), super::age_array_type_oid(VirtualRelation::AGLabel.name()), 0b11_0011),
     PgEventTrigger => ("pg_catalog", "pg_event_trigger", Table, i64::from(dependencies::EVENT_TRIGGER_CLASS), 86, 1881; 10_039, 10_038, 0x3F),
     PgLargeObjectMetadata => ("pg_catalog", "pg_largeobject_metadata", Table, 2995, 87, 1897; 10_023, 10_022, 0x3),
     PgTsConfig => ("pg_catalog", "pg_ts_config", Table, i64::from(dependencies::TEXT_SEARCH_CONFIG_CLASS), 102, 2161; 10_064, 10_063, 0x1F),
@@ -426,8 +427,8 @@ impl VirtualRelation {
                 "refobjid",
                 "deptype",
             ]),
-            Self::AgGraph => Some(&["graphid"]),
-            Self::AgLabel => Some(&["graph", "id"]),
+            Self::AGGraph => Some(&["graphid"]),
+            Self::AGLabel => Some(&["graph", "id"]),
             _ => None,
         }
     }

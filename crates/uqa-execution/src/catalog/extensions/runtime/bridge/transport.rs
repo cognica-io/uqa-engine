@@ -50,7 +50,7 @@ impl From<JSONReadError> for Error {
         match error {
             JSONReadError::Memory(error) => error.into(),
             JSONReadError::Cancelled(error) => Self::Resource(error.into()),
-            JSONReadError::InvalidJson | JSONReadError::Malformed { .. } => Self::Protocol,
+            JSONReadError::InvalidJSON | JSONReadError::Malformed { .. } => Self::Protocol,
         }
     }
 }

@@ -16,7 +16,7 @@ fn graphid_allocation_survives_engine_reopen() {
     let path = dir.path().join("age_graphid.db");
     {
         let eng = Engine::open(&path).unwrap();
-        exec(&eng, "SELECT create_graph('persist')");
+        exec(&eng, "SELECT ag_catalog.create_graph('persist')");
         exec(
             &eng,
             "SELECT * FROM cypher('persist', $$

@@ -12,6 +12,9 @@ use uqa_graph::{GraphLabelInfo, LabelKind};
 use uqa_storage::StorageBackendResult;
 
 impl GraphLifecycle for Engine {
+    fn graph_notice(&self, notice: uqa_sql::SQLNotice) {
+        self.push_sql_notice(notice);
+    }
     fn has_graph(&self, name: &str) -> StorageBackendResult<bool> {
         self.has_graph_in_execution(name)
     }

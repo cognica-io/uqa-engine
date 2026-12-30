@@ -23,7 +23,6 @@ use crate::query::{
 use crate::scalar::plan::PlanSubqueryArena;
 use crate::{eval_scalar, PhysicalOperator, RowSchema, RowSchemaExecution, ScalarEvalContext};
 pub use context::SourceContext;
-use uqa_core::Value;
 use uqa_sql::{
     ast::JoinKind,
     plan::{

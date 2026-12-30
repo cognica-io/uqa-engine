@@ -5,7 +5,7 @@
   "catalogs": [
     {
       "relation": "pg_cast",
-      "sql": "SELECT oid, castsource, casttarget, castfunc, castcontext, castmethod FROM pg_catalog.pg_cast ORDER BY oid",
+      "sql": "SELECT oid, castsource, casttarget, castfunc, castcontext, castmethod FROM pg_catalog.pg_cast WHERE castsource IN (SELECT oid FROM pg_catalog.pg_type WHERE typnamespace = 'pg_catalog'::regnamespace) AND casttarget IN (SELECT oid FROM pg_catalog.pg_type WHERE typnamespace = 'pg_catalog'::regnamespace) ORDER BY oid",
       "rows": 235,
       "sha256": "b8f96614f9deefdaf2ae42daa91da7890886eadb592284594d18ce0886f6c526"
     },

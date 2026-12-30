@@ -54,7 +54,7 @@ impl From<uqa_core::json::JSONReadError> for InputError {
         match error {
             JSONReadError::Memory(error) => error.into(),
             JSONReadError::Cancelled(error) => error.into(),
-            JSONReadError::InvalidJson | JSONReadError::Malformed { .. } => Self::Invalid,
+            JSONReadError::InvalidJSON | JSONReadError::Malformed { .. } => Self::Invalid,
         }
     }
 }

@@ -758,7 +758,7 @@ fn apache_age_cypher_compatibility_matrix() {
 
 fn apache_age_setup_graph(eng: &Engine) {
     // AGE represents a successful graph creation with one non-null void value.
-    let created = query(eng, "SELECT create_graph('compat_age') AS ok");
+    let created = query(eng, "SELECT ag_catalog.create_graph('compat_age') AS ok");
     assert_eq!(created.rows[0].get("ok"), Some(&Value::Void));
 
     exec(
@@ -968,7 +968,10 @@ fn apache_age_mutation_parameter_and_drop_matrix(eng: &Engine) {
          $$) AS (value agtype)",
     );
 
-    let dropped = query(eng, "SELECT drop_graph('compat_age', true) AS ok");
+    let dropped = query(
+        eng,
+        "SELECT ag_catalog.drop_graph('compat_age', true) AS ok",
+    );
     assert_eq!(dropped.rows[0].get("ok"), Some(&Value::Void));
     assert!(!eng.has_graph("compat_age").unwrap());
 }

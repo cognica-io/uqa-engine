@@ -18,16 +18,19 @@ pub struct CastCatalogRow {
 }
 
 pub fn builtin_casts() -> impl Iterator<Item = CastCatalogRow> {
-    CASTS.iter().map(
-        |&(_, (oid, source, target), (context, method, function, _))| CastCatalogRow {
-            oid,
-            source,
-            target,
-            function,
-            context,
-            method,
-        },
-    )
+    CASTS
+        .iter()
+        .map(
+            |&(_, (oid, source, target), (context, method, function, _))| CastCatalogRow {
+                oid,
+                source,
+                target,
+                function,
+                context,
+                method,
+            },
+        )
+        .chain(crate::catalog::builtin_routines::AGECast::rows())
 }
 
 pub(super) fn entry(source: &str, target: &str) -> Option<(u8, u8, i64, usize)> {

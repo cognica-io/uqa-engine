@@ -16,12 +16,16 @@ use crate::{VectorIndexOpenMode, VectorIndexSpec};
 use uqa_execution::schema::indexes::constraint_names::KeyConstraintNames;
 
 impl Engine {
-    /// Restore and complete relation array metadata inside the caller's initial catalog transaction.
+    /// Upgrade stored indexes and declarations in the initial catalog transaction.
+    /// Canonical vector keys use the migrated relation namespace.
     pub(super) fn restore_initial_catalog(
         &mut self,
         catalog: &dyn CatalogFacade,
         backend: &Arc<dyn PersistentStorageBackend>,
     ) -> StorageBackendResult<()> {
+        backend.migrate_inverted_index_storage()?;
+        Self::prepare_catalog_for_initial_restore(catalog)?;
+        backend.migrate_vector_storage(catalog)?;
         self.restore_from_catalog(
             catalog,
             backend,
@@ -159,7 +163,7 @@ impl Engine {
     /// Perform catalog mutations that are permitted only while opening a new
     /// engine session. Every later snapshot/reload path is deliberately
     /// load-only so a read transaction or rollback cannot commit a repair.
-    pub(super) fn prepare_catalog_for_initial_restore(
+    fn prepare_catalog_for_initial_restore(
         catalog: &dyn CatalogFacade,
     ) -> StorageBackendResult<()> {
         catalog.migrate_relation_namespace()?;

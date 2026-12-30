@@ -25,7 +25,7 @@ impl GraphStore for PersistentGraphStore {
         self.require_graph(graph)?;
         let filter = GraphEntityFilter::new(GraphEntityKind::Vertex, Some(graph));
         self.observe_selection(filter, after)?;
-        self.storage.ids(filter, after, limit)
+        self.selected_ids(filter, after, limit)
     }
     fn edge_id_page(
         &self,
@@ -36,7 +36,7 @@ impl GraphStore for PersistentGraphStore {
         self.require_graph(graph)?;
         let filter = GraphEntityFilter::new(GraphEntityKind::Edge, Some(graph));
         self.observe_selection(filter, after)?;
-        self.storage.ids(filter, after, limit)
+        self.selected_ids(filter, after, limit)
     }
     fn transaction<T>(
         &mut self,
@@ -72,6 +72,7 @@ impl GraphStore for PersistentGraphStore {
                     store.detach_entity(kind, id, name)
                 })?;
             }
+            store.transfer_addresses(name, None)?;
             store.storage.delete_graph(name)
         })
     }
@@ -106,6 +107,9 @@ impl GraphStore for PersistentGraphStore {
         self.transaction(|store| {
             store.require_graph(graph)?;
             store.storage.guard_definition(Some(graph))?;
+            let mut vertex = vertex;
+            let logical = vertex.vertex_id;
+            vertex.vertex_id = store.write_address(graph, GraphEntityKind::Vertex, logical)?;
             store.reserve_id(GraphEntityKind::Vertex, vertex.vertex_id)?;
             store.storage.save_vertex(&vertex)?;
             store
@@ -117,9 +121,10 @@ impl GraphStore for PersistentGraphStore {
             {
                 store.storage.guard_definition(Some(&owner))?;
                 let mut registry = store.restored_registry(&owner)?;
-                if registry.observe(&vertex.label, vertex.vertex_id, LabelKind::Vertex) {
+                if registry.observe(&vertex.label, logical, LabelKind::Vertex) {
                     store.save_registry(&owner, &registry)?;
                 }
+                store.append_version(&owner, &registry, GraphEntityKind::Vertex, logical)?;
             }
             Ok(())
         })
@@ -127,6 +132,22 @@ impl GraphStore for PersistentGraphStore {
     fn add_edge(&mut self, edge: Edge, graph: &str) -> GraphStoreResult<()> {
         self.transaction(|store| {
             store.require_graph(graph)?;
+            let mut edge = edge;
+            let logical = edge.edge_id;
+            edge.edge_id = store.write_address(graph, GraphEntityKind::Edge, logical)?;
+            let (source, target) = (edge.source_id, edge.target_id);
+            let missing = |owner: &str| {
+                GraphStoreError::InvalidMutation(format!(
+                "edge {logical} references endpoint outside graph {owner:?}: {source} -> {target}"
+            ))
+            };
+            let endpoint = |id| {
+                store
+                    .relation_address(GraphEntityKind::Vertex, id)?
+                    .ok_or_else(|| missing(graph))
+            };
+            edge.source_id = endpoint(source)?;
+            edge.target_id = endpoint(target)?;
             let mut owners = store
                 .storage
                 .memberships(GraphEntityKind::Edge, edge.edge_id)?;
@@ -140,12 +161,13 @@ impl GraphStore for PersistentGraphStore {
                         .storage
                         .has_membership(GraphEntityKind::Vertex, id, owner)?
                     {
-                        return Err(GraphStoreError::InvalidMutation(format!(
-                            "edge {} references endpoint outside graph {owner:?}: {} -> {}",
-                            edge.edge_id, edge.source_id, edge.target_id
+                        return Err(missing(owner));
+                    }
+                    if store.storage.vertex(id)?.is_none() {
+                        return Err(GraphStoreError::CorruptGraph(format!(
+                            "graph membership references missing vertex {id}"
                         )));
                     }
-                    store.require_vertex(id)?;
                 }
             }
             store.reserve_id(GraphEntityKind::Edge, edge.edge_id)?;
@@ -155,9 +177,10 @@ impl GraphStore for PersistentGraphStore {
                 .attach(GraphEntityKind::Edge, edge.edge_id, graph)?;
             for owner in owners {
                 let mut registry = store.restored_registry(&owner)?;
-                if registry.observe(&edge.label, edge.edge_id, LabelKind::Edge) {
+                if registry.observe(&edge.label, logical, LabelKind::Edge) {
                     store.save_registry(&owner, &registry)?;
                 }
+                store.append_version(&owner, &registry, GraphEntityKind::Edge, logical)?;
             }
             Ok(())
         })
@@ -165,9 +188,9 @@ impl GraphStore for PersistentGraphStore {
     fn remove_vertex(&mut self, vertex_id: u64, graph: &str) -> GraphStoreResult<()> {
         self.transaction(|store| {
             store.require_graph(graph)?;
-            if !store
-                .storage
-                .has_membership(GraphEntityKind::Vertex, vertex_id, graph)?
+            if store
+                .member_address(GraphEntityKind::Vertex, vertex_id, graph)?
+                .is_none()
             {
                 return Ok(());
             }
@@ -242,6 +265,14 @@ impl GraphStore for PersistentGraphStore {
         })?;
         Ok(result)
     }
+    fn row_version(&self, graph: &str, kind: LabelKind, id: u64) -> GraphStoreResult<u64> {
+        if self.relation.as_deref() == Some(graph) {
+            if let Some(index) = self.graph_addresses(super::identifiers::entity_kind(kind)) {
+                return Ok(index.version(id)?.unwrap_or_default());
+            }
+        }
+        Ok(0)
+    }
     fn vertex_ids_by_label(&self, label: &str, graph: &str) -> GraphStoreResult<Vec<u64>> {
         self.require_graph(graph)?;
         let mut filter = GraphEntityFilter::new(GraphEntityKind::Vertex, Some(graph));
@@ -275,12 +306,7 @@ impl GraphStore for PersistentGraphStore {
         Ok(result)
     }
     fn vertex_graphs(&self, id: u64) -> GraphStoreResult<BTreeSet<String>> {
-        self.observe_membership(GraphEntityKind::Vertex, id, None)?;
-        Ok(self
-            .storage
-            .memberships(GraphEntityKind::Vertex, id)?
-            .into_iter()
-            .collect())
+        self.selected_memberships(GraphEntityKind::Vertex, id)
     }
     fn edges_by_label(&self, label: &str, graph: &str) -> GraphStoreResult<Vec<Edge>> {
         self.require_graph(graph)?;
@@ -296,12 +322,7 @@ impl GraphStore for PersistentGraphStore {
     }
 
     fn edge_graphs(&self, id: u64) -> GraphStoreResult<BTreeSet<String>> {
-        self.observe_membership(GraphEntityKind::Edge, id, None)?;
-        Ok(self
-            .storage
-            .memberships(GraphEntityKind::Edge, id)?
-            .into_iter()
-            .collect())
+        self.selected_memberships(GraphEntityKind::Edge, id)
     }
     fn out_edge_ids(&self, id: u64, graph: &str) -> GraphStoreResult<BTreeSet<u64>> {
         self.require_vertex_in_graph(id, graph)?;
@@ -340,9 +361,9 @@ impl GraphStore for PersistentGraphStore {
     fn require_vertex_in_graph(&self, id: u64, graph: &str) -> GraphStoreResult<()> {
         self.require_graph(graph)?;
         self.observe_membership(GraphEntityKind::Vertex, id, Some(graph))?;
-        if !self
-            .storage
-            .has_membership(GraphEntityKind::Vertex, id, graph)?
+        if self
+            .member_address(GraphEntityKind::Vertex, id, graph)?
+            .is_none()
         {
             return Err(GraphStoreError::InvalidQuery(format!(
                 "vertex {id} is not a member of graph {graph:?}"
@@ -361,7 +382,7 @@ impl GraphStore for PersistentGraphStore {
                 let mut filter = GraphEntityFilter::new(GraphEntityKind::Edge, Some(graph));
                 filter.source = Some(id);
                 self.observe_selection(filter, None)?;
-                result.insert(id, self.storage.count(filter)?);
+                result.insert(id, self.storage.count(self.physical_filter(filter)?)?);
                 Ok(())
             },
         )?;
@@ -403,7 +424,7 @@ impl GraphStore for PersistentGraphStore {
     }
     fn get_vertex(&self, id: u64) -> GraphStoreResult<Option<Vertex>> {
         self.observe_entity(GraphEntityKind::Vertex, id)?;
-        self.storage.vertex(id)
+        self.selected_vertex(id)
     }
     fn for_each_vertex_borrowed(
         &self,
@@ -412,14 +433,14 @@ impl GraphStore for PersistentGraphStore {
     ) -> GraphStoreResult<Option<usize>> {
         // Observation namespaces can themselves require storage reads. Keep
         // those per-entity admissions outside a borrowed physical read window.
-        if self.read.is_some() {
+        if self.read.is_some() || self.relation.is_some() {
             return Ok(None);
         }
         self.storage.for_each_vertex_borrowed(ids, visit)
     }
     fn get_edge(&self, id: u64) -> GraphStoreResult<Option<Edge>> {
         self.observe_entity(GraphEntityKind::Edge, id)?;
-        self.storage.edge(id)
+        self.selected_edge(id)
     }
     fn next_vertex_id(&mut self) -> GraphStoreResult<u64> {
         self.allocate_counter(GraphEntityKind::Vertex)
@@ -428,13 +449,25 @@ impl GraphStore for PersistentGraphStore {
         self.allocate_counter(GraphEntityKind::Edge)
     }
     fn allocate_vertex_id(&mut self, label: &str, graph: &str) -> GraphStoreResult<u64> {
-        self.allocate_label_id(label, graph, LabelKind::Vertex)
+        self.allocate_label_entry(label, graph, LabelKind::Vertex, Ok)
     }
     fn allocate_edge_id(&mut self, label: &str, graph: &str) -> GraphStoreResult<u64> {
-        self.allocate_label_id(label, graph, LabelKind::Edge)
+        self.allocate_label_entry(label, graph, LabelKind::Edge, Ok)
+    }
+    fn allocate_label_entry<E: From<crate::GraphStoreError> + std::fmt::Display>(
+        &mut self,
+        label: &str,
+        graph: &str,
+        kind: crate::LabelKind,
+        resolve: impl FnOnce(u64) -> Result<u64, E>,
+    ) -> Result<u64, E> {
+        self.allocate_label_id(label, graph, kind, resolve)
     }
     fn clear(&mut self) -> GraphStoreResult<()> {
         self.transaction(|store| {
+            if let Some(name) = store.relation.clone() {
+                return store.drop_graph(&name);
+            }
             for graph in store.graph_names()? {
                 store.drop_graph(&graph)?;
             }
@@ -470,8 +503,7 @@ impl GraphStore for PersistentGraphStore {
         self.for_each_selected_id(GraphEntityFilter::new(GraphEntityKind::Edge, None), |id| {
             self.observe_entity(GraphEntityKind::Edge, id)?;
             let edge = self
-                .storage
-                .edge(id)?
+                .selected_edge(id)?
                 .ok_or_else(|| GraphStoreError::CorruptGraph(format!("missing edge {id}")))?;
             result.insert(id, edge);
             Ok(())

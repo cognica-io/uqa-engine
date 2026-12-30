@@ -14,7 +14,9 @@ use uqa_core::{catalog_role::RoleIdentity, RelationIdentity};
 use crate::ast::{ColumnType, CompositeTypeReference, ObjectACLEntry};
 use crate::expr::composites::{CompositeAttribute, CompositeTypeDescriptor};
 
+mod age;
 mod production;
+pub use age::{age_composite, age_composites};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

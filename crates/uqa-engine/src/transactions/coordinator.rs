@@ -406,11 +406,12 @@ impl Engine {
     > {
         self.begin_notification_transaction()?;
         self.begin_outer_transaction_snapshot(read_only, defer_write_lock, kind)
-            .map_err(|error| match self.rollback_notification_state() {
-                Ok(()) => error,
-                Err(notification_error) => SQLError::Internal(format!(
-                    "{error}; asynchronous notification begin rollback failed: {notification_error}"
-                )),
+            .map_err(|error| {
+                super::error::after_rollback(
+                    error,
+                    self.rollback_notification_state(),
+                    "rollback of asynchronous notification state",
+                )
             })
     }
 

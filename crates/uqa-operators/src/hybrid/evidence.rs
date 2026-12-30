@@ -113,6 +113,10 @@ pub(crate) fn visit_sparse_scores<E>(
 pub enum EvidenceInput {
     Probability,
     Lexical(uqa_scoring::BayesianBM25Params),
+    /// Signed prior-free log likelihood ratio. An omitted value is neutral.
+    Logit,
+    /// Raw lexical scores, with the fitted evidence at zero for a missing row.
+    Calibrated(uqa_scoring::query_calibration::QueryCalibrationFit),
 }
 
 impl EvidenceInput {
@@ -122,6 +126,10 @@ impl EvidenceInput {
                 Some(p) => EvidenceLogit::from_prior_free_probability(p),
                 None => Ok(EvidenceLogit::neutral()),
             },
+            Self::Logit => EvidenceLogit::new(score.unwrap_or(0.0)),
+            Self::Calibrated(model) => {
+                EvidenceLogit::new(score.map_or(model.e_null, |s| model.evidence(s)))
+            }
             Self::Lexical(model) => {
                 EvidenceLogit::new(model.alpha * (score.unwrap_or(0.0) - model.beta))
             }
@@ -154,7 +162,31 @@ pub fn visit_exact_inputs<I, E>(
     fusion: &BayesianEvidenceFusion,
     signal_count: usize,
     domain: impl Fn(usize) -> EvidenceInput,
+    replay: impl FnMut(usize) -> Result<I, E>,
+    visit: impl FnMut(ScoredEntry) -> Result<(), E>,
+) -> Result<(), EvidenceVisitError<E>>
+where
+    I: Iterator<Item = Result<ScoredEntry, E>>,
+{
+    visit_bound_inputs(
+        signal_count,
+        domain,
+        replay,
+        |evidence| {
+            fusion
+                .fuse(evidence)
+                .map(uqa_scoring::PosteriorProbability::value)
+                .map_err(|error| StorageBackendError::Other(error.to_string()))
+        },
+        visit,
+    )
+}
+
+pub(super) fn visit_bound_inputs<I, E>(
+    signal_count: usize,
+    domain: impl Fn(usize) -> EvidenceInput,
     mut replay: impl FnMut(usize) -> Result<I, E>,
+    fuse: impl Fn(&[EvidenceLogit]) -> Result<f64, StorageBackendError>,
     mut visit: impl FnMut(ScoredEntry) -> Result<(), E>,
 ) -> Result<(), EvidenceVisitError<E>>
 where
@@ -182,14 +214,8 @@ where
                         .map_err(EvidenceVisitError::Fusion)?,
                 );
             }
-            let posterior = fusion.fuse(&evidence).map_err(|error| {
-                EvidenceVisitError::Fusion(StorageBackendError::Other(error.to_string()))
-            })?;
-            visit(ScoredEntry {
-                doc_id,
-                score: posterior.value(),
-            })
-            .map_err(EvidenceVisitError::Output)
+            let score = fuse(&evidence).map_err(EvidenceVisitError::Fusion)?;
+            visit(ScoredEntry { doc_id, score }).map_err(EvidenceVisitError::Output)
         },
     )
 }

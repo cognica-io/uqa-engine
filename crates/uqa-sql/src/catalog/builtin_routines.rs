@@ -116,7 +116,25 @@ impl BuiltinRoutineCatalogEntry {
         }
     }
 
+    const fn age_implementation(self) -> Option<age::Implementation> {
+        match AGEFunction::by_oid(self.oid) {
+            Some(function) => Some(function.implementation()),
+            None => match AGECallback::by_oid(self.oid) {
+                Some(callback) => Some(age::Implementation::C(callback.name())),
+                None => None,
+            },
+        }
+    }
+
     pub const fn library(self) -> Option<&'static str> {
+        match self.age_implementation() {
+            Some(age::Implementation::C(_)) => Some("$libdir/age"),
+            Some(age::Implementation::SQL(_)) => None,
+            None => self.bootstrap_library(),
+        }
+    }
+
+    const fn bootstrap_library(self) -> Option<&'static str> {
         match self.oid {
             13_232 | 13_233 => Some("$libdir/dict_snowball"),
             oid => conversions::library(oid),
@@ -124,8 +142,11 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn language(self) -> i64 {
-        if self.library().is_some() {
-            return C_LANGUAGE as i64;
+        match self.age_implementation() {
+            Some(age::Implementation::C(_)) => return C_LANGUAGE as i64,
+            Some(age::Implementation::SQL(_)) => return SQL_LANGUAGE as i64,
+            None if self.bootstrap_library().is_some() => return C_LANGUAGE as i64,
+            None => {}
         }
         if matches!(ValueOutput::by_oid(self.oid), Some(ValueOutput::Quote(_)))
             && matches!(self.argument_types, [oid] if *oid == crate::ast::ExpressionPseudoType::AnyElement as i64)
@@ -177,7 +198,8 @@ impl BuiltinRoutineCatalogEntry {
 
     pub(crate) const fn has_variadic_any(self) -> bool {
         matches!(self.argument_types.last(), Some(&oid) if oid == crate::ast::ExpressionPseudoType::Any as i64)
-            && (NullCount::by_oid(self.oid).is_some()
+            && (self.oid == AGEFunction::Map.oid()
+                || NullCount::by_oid(self.oid).is_some()
                 || TextOutputFunction::by_oid(self.oid).is_some()
                 || matches!(ValueOutput::by_oid(self.oid), Some(ValueOutput::JSON(_))))
     }
@@ -298,6 +320,12 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn cost(self) -> f64 {
+        use crate::catalog::languages::RoutineLanguage;
+        match self.age_implementation() {
+            Some(age::Implementation::C(_)) => return RoutineLanguage::C.default_cost() as f64,
+            Some(age::Implementation::SQL(_)) => return RoutineLanguage::SQL.default_cost() as f64,
+            None => {}
+        }
         use CatalogScalar as Op;
         if let Some(observation) = CatalogRecord::by_oid(self.oid) {
             return observation.cost();
@@ -443,7 +471,10 @@ mod records;
 mod regular_expressions;
 mod scalar;
 pub(crate) use scalar::{POINT, TO_TSQUERY, TO_TSVECTOR};
+mod age;
 mod scalar_signatures;
+pub(crate) use age::{AGECallback, AGEIndexFamily};
+pub use age::{AGECast, AGEFunction, AGEIndexFunction, AGELifecycleCommand, AGEOperator};
 mod sequences;
 pub use sequences::SequenceFunction;
 pub(crate) use sequences::NEXTVAL;
@@ -469,9 +500,13 @@ mod text_search;
 mod type_io;
 mod unary;
 pub(crate) use operator_support::{
-    CID_EQUAL, JSONB_EXISTS, JSONB_EXISTS_ALL, JSONB_EXISTS_ANY, JSONB_HASH, JSONB_HASH_EXTENDED,
-    NUMERIC_HASH, NUMERIC_HASH_EXTENDED, TID_COMPARE, TID_EQUAL, TID_GREATER, TID_GREATER_EQUAL,
-    TID_HASH, TID_HASH_EXTENDED, TID_LARGER, TID_LESS, TID_LESS_EQUAL, TID_NOT_EQUAL, TID_SMALLER,
+    BPCHAR_HASH, BPCHAR_HASH_EXTENDED, BPCHAR_PATTERN_COMPARE, BYTEA_HASH, BYTEA_HASH_EXTENDED,
+    CID_EQUAL, INT2_HASH, INT2_HASH_EXTENDED, INT4_HASH, INT4_HASH_EXTENDED, INT8_HASH,
+    INT8_HASH_EXTENDED, JSONB_EXISTS, JSONB_EXISTS_ALL, JSONB_EXISTS_ANY, JSONB_HASH,
+    JSONB_HASH_EXTENDED, NUMERIC_HASH, NUMERIC_HASH_EXTENDED, RECORD_IMAGE_COMPARE, TEXT_HASH,
+    TEXT_HASH_EXTENDED, TEXT_PATTERN_COMPARE, TID_COMPARE, TID_EQUAL, TID_GREATER,
+    TID_GREATER_EQUAL, TID_HASH, TID_HASH_EXTENDED, TID_LARGER, TID_LESS, TID_LESS_EQUAL,
+    TID_NOT_EQUAL, TID_SMALLER,
 };
 pub(crate) use type_io::{
     BYTEA_SEND, CID_INPUT, CID_OUTPUT, CID_SEND, INT4_SEND, TID_INPUT, TID_OUTPUT, TID_SEND,
@@ -703,6 +738,12 @@ pub fn bootstrap_routines_named(name: &str) -> &'static [&'static BuiltinRoutine
     let start = ROUTINES.partition_point(|row| row.name < name);
     let matches = ROUTINES[start..].partition_point(|row| row.name == name);
     &ROUTINES[start..start + matches]
+}
+
+/// Resolve a selected declaration in any built-in namespace. Only
+/// unqualified lookup needs the session's search path.
+pub fn selected_routine_by_oid(oid: i64) -> Option<&'static BuiltinRoutineCatalogEntry> {
+    bootstrap_routine_by_oid(oid).or_else(|| AGEFunction::entry_by_oid(oid))
 }
 
 /// Read a bootstrap routine by its catalog OID.

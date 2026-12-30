@@ -160,12 +160,7 @@ impl uqa_sql::expr::EngineHook for Engine {
     }
 
     fn resolve_regtype_input(&self, name: &str) -> Result<Option<i64>, SQLError> {
-        uqa_execution::catalog::projection::resolve_regtype_oid(&self.catalog_execution(), name)?
-            .map(Some)
-            .ok_or_else(|| SQLError::Routine {
-                sqlstate: "42704".into(),
-                message: format!("type \"{name}\" does not exist"),
-            })
+        uqa_execution::catalog::projection::resolve_regtype_oid(&self.catalog_execution(), name)
     }
     fn cast_domain(
         &self,
@@ -340,19 +335,6 @@ impl uqa_sql::expr::EngineHook for Engine {
         args: &[Value],
     ) -> Option<std::result::Result<Value, SQLError>> {
         self.call_registered_scalar_function(name, args)
-    }
-
-    fn call_age_lifecycle(
-        &self,
-        command: uqa_sql::semantics::graph_commands::AgeLifecycleCommand,
-        args: &[Value],
-    ) -> Result<Value, SQLError> {
-        uqa_execution::query::graph_lifecycle::run_age_lifecycle(
-            self,
-            command,
-            args,
-            &mut |value| Ok(value.clone()),
-        )
     }
 
     fn call_bound_builtin_function(

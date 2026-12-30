@@ -11,6 +11,18 @@ use crate::{read_control::StorageReadControl, vector_index::VectorRead, StorageB
 use uqa_core::{memory::BudgetedVec, DocId};
 
 impl VectorRead for RetainedVectorIndex {
+    fn unit_vector_sum(
+        &self,
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<crate::vector_index::SharedUnitSum> {
+        use crate::vector_index::{SharedUnitSum, UnitVectorSum};
+        self.check_control(control)?;
+        if UnitVectorSum::materialized(self.entries.len() as u128) {
+            Ok(self.background.clone())
+        } else {
+            SharedUnitSum::from_terms(self.operands(), self.dimensions, control)
+        }
+    }
     fn corpus_fingerprint(
         &self,
         control: &StorageReadControl,

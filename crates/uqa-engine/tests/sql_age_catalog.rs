@@ -17,8 +17,12 @@ use uqa_sql::SQLResult;
 
 #[path = "sql_age_catalog/default_label_drop.rs"]
 mod age_default_label_drop;
+#[path = "sql_age_catalog/casts.rs"]
+mod casts;
 #[path = "sql_age_catalog/catalog_oids.rs"]
 mod catalog_oids;
+#[path = "sql_age_catalog/indexes.rs"]
+mod indexes;
 #[path = "sql_age_catalog/persistence.rs"]
 mod persistence;
 
@@ -253,7 +257,7 @@ fn assert_person_graphids_carry_label_id_three(engine: &Engine) {
     // The AGE label id is the high 16 bits of every graphid under the label.
     let ids = exec(
         engine,
-        "SELECT * FROM cypher('catalog_shape', $$ MATCH (n:Person) RETURN id(n) $$) AS (id bigint)",
+        "SELECT * FROM cypher('catalog_shape', $$ MATCH (n:Person) RETURN id(n) $$) AS (id graphid)",
     );
     for row in &ids.rows {
         let Some(Value::Int(id)) = row.get("id") else {
@@ -307,14 +311,22 @@ fn age_types_and_domains_are_visible_in_pg_type() {
     assert_eq!(
         shaped,
         vec![
+            ("_ag_graph".into(), "b".into(), -1, false, "A".into()),
+            ("_ag_label".into(), "b".into(), -1, false, "A".into()),
             ("_agtype".into(), "b".into(), -1, false, "A".into()),
+            ("_edge".into(), "b".into(), -1, false, "A".into()),
             ("_graphid".into(), "b".into(), -1, false, "A".into()),
             ("_label_id".into(), "b".into(), -1, false, "A".into()),
             ("_label_kind".into(), "b".into(), -1, false, "A".into()),
+            ("_vertex".into(), "b".into(), -1, false, "A".into()),
+            ("ag_graph".into(), "c".into(), -1, false, "C".into()),
+            ("ag_label".into(), "c".into(), -1, false, "C".into()),
             ("agtype".into(), "b".into(), -1, false, "U".into()),
+            ("edge".into(), "c".into(), -1, false, "C".into()),
             ("graphid".into(), "b".into(), 8, true, "U".into()),
             ("label_id".into(), "d".into(), 4, true, "N".into()),
             ("label_kind".into(), "d".into(), 1, true, "Z".into()),
+            ("vertex".into(), "c".into(), -1, false, "C".into()),
         ]
     );
     assert_eq!(
@@ -345,75 +357,75 @@ fn create_graph_and_drop_graph_raise_age_errors() {
     let engine = Engine::new();
     assert_age_error(
         &engine,
-        "SELECT create_graph(NULL)",
+        "SELECT ag_catalog.create_graph(NULL)",
         "22023",
         "graph name can not be NULL",
     );
     assert_age_error(
         &engine,
-        "SELECT create_graph('g1')",
+        "SELECT ag_catalog.create_graph('g1')",
         "22023",
         "graph name is invalid",
     );
     assert_age_error(
         &engine,
-        "SELECT create_graph('1abc')",
+        "SELECT ag_catalog.create_graph('1abc')",
         "22023",
         "graph name is invalid",
     );
     assert_age_error(
         &engine,
-        "SELECT create_graph('abc.')",
+        "SELECT ag_catalog.create_graph('abc.')",
         "22023",
         "graph name is invalid",
     );
     assert_age_error(
         &engine,
-        "SELECT create_graph('public')",
+        "SELECT ag_catalog.create_graph('public')",
         "42P06",
         "schema \"public\" already exists",
     );
     exec(&engine, "CREATE SCHEMA taken");
     assert_age_error(
         &engine,
-        "SELECT create_graph('taken')",
+        "SELECT ag_catalog.create_graph('taken')",
         "42P06",
         "schema \"taken\" already exists",
     );
-    exec(&engine, "SELECT create_graph('my.graph-2')");
-    exec(&engine, "SELECT create_graph('lifecycle')");
+    exec(&engine, "SELECT ag_catalog.create_graph('my.graph-2')");
+    exec(&engine, "SELECT ag_catalog.create_graph('lifecycle')");
     assert_age_error(
         &engine,
-        "SELECT create_graph('lifecycle')",
+        "SELECT ag_catalog.create_graph('lifecycle')",
         "3F000",
         "graph \"lifecycle\" already exists",
     );
     assert_age_error(
         &engine,
-        "SELECT drop_graph('lifecycle')",
+        "SELECT ag_catalog.drop_graph('lifecycle')",
         "2BP01",
         "cannot drop schema lifecycle because other objects depend on it",
     );
     assert_age_error(
         &engine,
-        "SELECT drop_graph('lifecycle', false)",
+        "SELECT ag_catalog.drop_graph('lifecycle', false)",
         "2BP01",
         "cannot drop schema lifecycle because other objects depend on it",
     );
     assert_age_error(
         &engine,
-        "SELECT drop_graph('missing', true)",
+        "SELECT ag_catalog.drop_graph('missing', true)",
         "3F000",
         "graph \"missing\" does not exist",
     );
     assert_age_error(
         &engine,
-        "SELECT drop_graph(NULL, true)",
+        "SELECT ag_catalog.drop_graph(NULL, true)",
         "22023",
         "graph name can not be NULL",
     );
     assert_eq!(
-        scalar(&engine, "SELECT drop_graph('lifecycle', true)"),
+        scalar(&engine, "SELECT ag_catalog.drop_graph('lifecycle', true)"),
         Value::Void
     );
     assert_eq!(
@@ -426,9 +438,9 @@ fn create_graph_and_drop_graph_raise_age_errors() {
 #[test]
 fn graph_exists_returns_agtype_booleans() {
     let engine = Engine::new();
-    exec(&engine, "SELECT create_graph('probe')");
+    exec(&engine, "SELECT ag_catalog.create_graph('probe')");
     assert_eq!(
-        scalar(&engine, "SELECT graph_exists('probe')"),
+        scalar(&engine, "SELECT ag_catalog.graph_exists('probe')"),
         Value::Str("true".into())
     );
     assert_eq!(
@@ -437,7 +449,7 @@ fn graph_exists_returns_agtype_booleans() {
     );
     assert_age_error(
         &engine,
-        "SELECT graph_exists(NULL)",
+        "SELECT ag_catalog.graph_exists(NULL)",
         "22023",
         "graph name can not be NULL",
     );
@@ -446,7 +458,7 @@ fn graph_exists_returns_agtype_booleans() {
 #[test]
 fn label_functions_follow_age_semantics_and_errors() {
     let engine = Engine::new();
-    exec(&engine, "SELECT create_graph('labels')");
+    exec(&engine, "SELECT ag_catalog.create_graph('labels')");
 
     create_label_errors_follow_age(&engine);
     created_labels_keep_ids_and_kinds(&engine);
@@ -460,7 +472,7 @@ fn label_functions_follow_age_semantics_and_errors() {
 
 fn create_label_errors_follow_age(engine: &Engine) {
     // create_vlabel / create_elabel
-    for function in ["create_vlabel", "create_elabel"] {
+    for function in ["ag_catalog.create_vlabel", "ag_catalog.create_elabel"] {
         assert_age_error(
             engine,
             &format!("SELECT {function}(NULL, 'x')"),
@@ -499,7 +511,10 @@ fn create_label_errors_follow_age(engine: &Engine) {
         );
     }
     assert_eq!(
-        scalar(engine, "SELECT create_vlabel('labels', 'Person')"),
+        scalar(
+            engine,
+            "SELECT ag_catalog.create_vlabel('labels', 'Person')"
+        ),
         Value::Void
     );
     assert_eq!(
@@ -508,19 +523,19 @@ fn create_label_errors_follow_age(engine: &Engine) {
     );
     assert_age_error(
         engine,
-        "SELECT create_vlabel('labels', 'Person')",
+        "SELECT ag_catalog.create_vlabel('labels', 'Person')",
         "3F000",
         "label \"Person\" already exists",
     );
     assert_age_error(
         engine,
-        "SELECT create_elabel('labels', 'Person')",
+        "SELECT ag_catalog.create_elabel('labels', 'Person')",
         "3F000",
         "label \"Person\" already exists",
     );
     assert_age_error(
         engine,
-        "SELECT create_vlabel('labels', '_ag_label_vertex')",
+        "SELECT ag_catalog.create_vlabel('labels', '_ag_label_vertex')",
         "3F000",
         "label \"_ag_label_vertex\" already exists",
     );
@@ -537,7 +552,7 @@ fn created_labels_keep_ids_and_kinds(engine: &Engine) {
     );
     let person_ids = exec(
         engine,
-        "SELECT * FROM cypher('labels', $$ MATCH (n:Person) RETURN id(n) $$) AS (id bigint)",
+        "SELECT * FROM cypher('labels', $$ MATCH (n:Person) RETURN id(n) $$) AS (id graphid)",
     );
     assert_eq!(person_ids.rows.len(), 2);
     for row in &person_ids.rows {
@@ -582,7 +597,7 @@ fn created_labels_keep_ids_and_kinds(engine: &Engine) {
     );
     let default_ids = exec(
         engine,
-        "SELECT * FROM cypher('labels', $$ MATCH (n:_ag_label_vertex) RETURN id(n) $$) AS (id bigint)",
+        "SELECT * FROM cypher('labels', $$ MATCH (n:_ag_label_vertex) RETURN id(n) $$) AS (id graphid)",
     );
     assert_eq!(default_ids.rows.len(), 1);
     assert_eq!(int(default_ids.rows[0].get("id")) >> 48, 1);
@@ -640,37 +655,37 @@ fn drop_label_follows_age(engine: &Engine) {
     );
     assert_age_error(
         engine,
-        "SELECT drop_label(NULL, 'Person')",
+        "SELECT ag_catalog.drop_label(NULL, 'Person')",
         "22023",
         "graph name must not be NULL",
     );
     assert_age_error(
         engine,
-        "SELECT drop_label('labels', NULL)",
+        "SELECT ag_catalog.drop_label('labels', NULL)",
         "22023",
         "label name must not be NULL",
     );
     assert_age_error(
         engine,
-        "SELECT drop_label('missing', 'Person')",
+        "SELECT ag_catalog.drop_label('missing', 'Person')",
         "3F000",
         "graph \"missing\" does not exist",
     );
     assert_age_error(
         engine,
-        "SELECT drop_label('labels', 'Nope')",
+        "SELECT ag_catalog.drop_label('labels', 'Nope')",
         "42P01",
         "label \"Nope\" does not exist",
     );
     assert_age_error(
         engine,
-        "SELECT drop_label('labels', 'Person', true)",
+        "SELECT ag_catalog.drop_label('labels', 'Person', true)",
         "0A000",
         "force option is not supported yet",
     );
     assert_age_error(
         engine,
-        "SELECT drop_label('labels', '_ag_label_edge')",
+        "SELECT ag_catalog.drop_label('labels', '_ag_label_edge')",
         "2BP01",
         "cannot drop table labels._ag_label_edge because other objects depend on it",
     );
@@ -679,7 +694,7 @@ fn drop_label_follows_age(engine: &Engine) {
         "SELECT * FROM cypher('labels', $$ CREATE (:City {name: 'Seoul'}) $$) AS (ignored agtype)",
     );
     assert_eq!(
-        scalar(engine, "SELECT drop_label('labels', 'City')"),
+        scalar(engine, "SELECT ag_catalog.drop_label('labels', 'City')"),
         Value::Void
     );
     // ada, bob, and the unlabeled default-label vertex remain.
@@ -696,61 +711,64 @@ fn alter_graph_follows_age(engine: &Engine) {
     // alter_graph
     assert_age_error(
         engine,
-        "SELECT alter_graph(NULL, 'RENAME', 'x')",
+        "SELECT ag_catalog.alter_graph(NULL, 'RENAME', 'x')",
         "22023",
         "graph_name must not be NULL",
     );
     assert_age_error(
         engine,
-        "SELECT alter_graph('labels', NULL, 'x')",
+        "SELECT ag_catalog.alter_graph('labels', NULL, 'x')",
         "22023",
         "operation must not be NULL",
     );
     assert_age_error(
         engine,
-        "SELECT alter_graph('labels', 'RENAME', NULL)",
+        "SELECT ag_catalog.alter_graph('labels', 'RENAME', NULL)",
         "22023",
         "new_value must not be NULL",
     );
     assert_age_error(
         engine,
-        "SELECT alter_graph('labels', 'DROP', 'x')",
+        "SELECT ag_catalog.alter_graph('labels', 'DROP', 'x')",
         "22023",
         "invalid operation \"DROP\"",
     );
     assert_age_error(
         engine,
-        "SELECT alter_graph('labels', 'rename', 'g1')",
+        "SELECT ag_catalog.alter_graph('labels', 'rename', 'g1')",
         "22023",
         "new graph name is invalid",
     );
     assert_age_error(
         engine,
-        "SELECT alter_graph('missing', 'RENAME', 'renamed')",
+        "SELECT ag_catalog.alter_graph('missing', 'RENAME', 'renamed')",
         "3F000",
         "graph \"missing\" does not exist",
     );
-    exec(engine, "SELECT create_graph('other')");
+    exec(engine, "SELECT ag_catalog.create_graph('other')");
     assert_age_error(
         engine,
-        "SELECT alter_graph('labels', 'RENAME', 'other')",
+        "SELECT ag_catalog.alter_graph('labels', 'RENAME', 'other')",
         "42P06",
         "schema \"other\" already exists",
     );
     assert_age_error(
         engine,
-        "SELECT alter_graph('labels', 'RENAME', 'public')",
+        "SELECT ag_catalog.alter_graph('labels', 'RENAME', 'public')",
         "42P06",
         "schema \"public\" already exists",
     );
     assert_age_error(
         engine,
-        "SELECT alter_graph('labels', 'RENAME', 'labels')",
+        "SELECT ag_catalog.alter_graph('labels', 'RENAME', 'labels')",
         "42P06",
         "schema \"labels\" already exists",
     );
     assert_eq!(
-        scalar(engine, "SELECT alter_graph('labels', 'rename', 'renamed')"),
+        scalar(
+            engine,
+            "SELECT ag_catalog.alter_graph('labels', 'rename', 'renamed')"
+        ),
         Value::Void
     );
     assert!(!engine.has_graph("labels").unwrap());
@@ -776,14 +794,17 @@ fn alter_graph_follows_age(engine: &Engine) {
 #[test]
 fn postgres_catalogs_mirror_graph_namespaces_labels_and_sequences() {
     let engine = Engine::new();
-    exec(&engine, "SELECT create_graph('mirror')");
+    exec(&engine, "SELECT ag_catalog.create_graph('mirror')");
     exec(
         &engine,
         "SELECT * FROM cypher('mirror', $$
              CREATE (:Person {name: 'ada'})-[:KNOWS]->(:Person {name: 'bob'}), (:Person {name: 'cid'}), ()
          $$) AS (ignored agtype)",
     );
-    exec(&engine, "SELECT create_elabel('mirror', 'WORKS_AT')");
+    exec(
+        &engine,
+        "SELECT ag_catalog.create_elabel('mirror', 'WORKS_AT')",
+    );
 
     assert_namespaces_mirror_graphs(&engine);
     assert_pg_class_mirrors_label_relations(&engine);
@@ -878,7 +899,7 @@ fn assert_pg_attribute_mirrors_label_columns(engine: &Engine) {
             ("id".into(), "graphid".into(), true),
             ("start_id".into(), "graphid".into(), true),
             ("end_id".into(), "graphid".into(), true),
-            ("properties".into(), "agtype".into(), false),
+            ("properties".into(), "agtype".into(), true),
         ]
     );
 }

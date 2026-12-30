@@ -207,6 +207,21 @@ fn diskann_memory_forks_and_replacements_share_unchanged_tensor_allocations() {
         control.memory().used() - used < 8192,
         "one changed tensor and tree paths, not the 128 KiB corpus"
     );
+    let query = vec![1.0; 1024];
+    let mean = |index: &DiskANNMemoryIndex| {
+        index
+            .background_moments(&query, &control)
+            .unwrap()
+            .unwrap()
+            .mean_cosine
+    };
+    assert_eq!(mean(&live), 1.0);
+    assert_eq!(mean(&branch), 31.0 / 32.0);
+    let mut next = branch.fork().unwrap();
+    next.delete(2).unwrap();
+    assert_eq!(mean(&next), 30.0 / 31.0);
+    assert_eq!(mean(&branch), 31.0 / 32.0);
+    drop(next);
     drop(branch);
     assert_eq!(control.memory().used(), used);
 }
@@ -324,4 +339,26 @@ fn diskann_memory_snapshots_and_writes_keep_original_controls() {
     assert!(nested.count().is_err());
     drop((index, nested));
     assert_eq!(control.memory().used(), 0);
+}
+
+#[test]
+fn background_tracks_live_ordinals_and_the_retained_sealed_generation() {
+    let control = StorageReadControl::with_limit(1 << 24);
+    let mut index = new(&control);
+    let read = |index: &dyn VectorIndex| index.background_moments(&[1.0, 0.0], &control).unwrap();
+    index
+        .add_many(1, vec![vec![1.0, 0.0], vec![0.0, 2.0]])
+        .unwrap();
+    index.add(2, vec![-1.0, 0.0]).unwrap();
+    index.initialize().unwrap();
+    let retained = index.snapshot_with_control(&control).unwrap();
+    index.delete(2).unwrap();
+    assert_eq!(read(&index).unwrap().mean_cosine, 0.5);
+    index.add(1, vec![-1.0, 0.0]).unwrap();
+    assert_eq!(read(&index).unwrap().mean_cosine, -1.0);
+    index.clear().unwrap();
+    assert_eq!(read(&index), None);
+    let before = read(retained.as_ref()).unwrap();
+    assert_eq!(before.vector_count, 3);
+    assert_eq!(before.mean_cosine, 0.0);
 }

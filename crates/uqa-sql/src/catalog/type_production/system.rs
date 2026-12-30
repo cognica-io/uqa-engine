@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Fixed catalog domains borrow declaration literals and project only the requested identity.
+//! Include domain and composite metadata in catalog type lookups.
 
 use crate::ColumnType;
 use uqa_core::{
@@ -12,63 +12,21 @@ use uqa_core::{
     ValueRetentionError,
 };
 
-struct Domain {
-    schema: &'static str,
-    name: &'static str,
-    oid: u32,
-    array: Option<u32>,
-    base: ColumnType,
-}
-
-fn domains() -> impl Iterator<Item = Domain> {
-    [
-        (13_307, "cardinal_number", ColumnType::Integer),
-        (13_310, "character_data", ColumnType::Varchar(None)),
-        (13_312, "sql_identifier", ColumnType::Name),
-        (13_318, "time_stamp", ColumnType::TimestampTz),
-        (13_320, "yes_or_no", ColumnType::Varchar(Some(3))),
-    ]
-    .into_iter()
-    .map(|(oid, name, base)| Domain {
-        schema: "information_schema",
-        name,
-        oid,
-        array: Some(oid - 1),
-        base,
-    })
-    .chain(
-        [
-            ("label_id", "ag_catalog.label_id", ColumnType::Integer),
-            (
-                "label_kind",
-                "ag_catalog.label_kind",
-                ColumnType::InternalChar,
-            ),
-            ("graphid", "ag_catalog.graphid", ColumnType::BigInteger),
-            ("agtype", "ag_catalog.agtype", ColumnType::JSONB),
-        ]
-        .into_iter()
-        .map(|(name, qualified, base)| Domain {
-            schema: super::super::AG_CATALOG_SCHEMA,
-            name,
-            oid: u32::try_from(crate::catalog::oids::stable_oid("type", qualified))
-                .expect("catalog OID"),
-            array: None,
-            base,
-        }),
-    )
-}
+use uqa_sql_types::catalog::system::system_domains;
 
 pub(crate) fn is_system_catalog_type_oid(oid: u32) -> bool {
-    domains().any(|domain| {
-        domain.oid == oid
-            || super::super::type_metadata::pg_domain_array_oid(domain.oid, domain.array)
-                == i64::from(oid)
-    })
+    super::super::composite_type::age_composites().any(|ty| ty.oid == oid || ty.array_oid == oid)
+        || system_domains().any(|domain| {
+            domain.oid == oid
+                || super::super::type_metadata::pg_domain_array_oid(domain.oid, domain.array)
+                    == i64::from(oid)
+        })
 }
 
 pub(crate) fn is_system_catalog_type_name(schema: &str, name: &str) -> bool {
-    domains().any(|domain| {
+    super::super::composite_type::age_composites().any(|ty| {
+        ty.identity.schema == schema && (ty.identity.name == name || ty.array_name == name)
+    }) || system_domains().any(|domain| {
         domain.schema == schema
             && (domain.name == name
                 || super::super::array_type_names::default_array_type_name_matches(
@@ -78,24 +36,33 @@ pub(crate) fn is_system_catalog_type_name(schema: &str, name: &str) -> bool {
     })
 }
 
-pub fn system_catalog_domain_with_control(
+/// A bootstrap signature may reference either the scalar or its array OID.
+pub(crate) fn system_routine_type_with_control(
     oid: u32,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ColumnType>>, ValueRetentionError> {
-    control.check()?;
-    for domain in domains() {
+    for domain in system_domains() {
         control.check()?;
-        if domain.oid == oid {
-            return ColumnType::domain_with_control(
-                domain.schema,
-                domain.name,
-                oid,
-                domain.array,
-                None,
-                &domain.base,
-                control,
-            )
-            .map(Some);
+        let array = super::super::type_metadata::pg_domain_array_oid(domain.oid, domain.array)
+            == i64::from(oid);
+        if domain.oid == oid || array {
+            let ty = domain.column_type(control)?;
+            return Ok(Some(if array {
+                ColumnType::array_with_control(ty, control)?
+            } else {
+                ty
+            }));
+        }
+    }
+    for composite in super::super::composite_type::age_composites() {
+        control.check()?;
+        if composite.oid == oid || composite.array_oid == oid {
+            let ty = composite.column_type_with_control(control)?;
+            return Ok(Some(if composite.array_oid == oid {
+                ColumnType::array_with_control(ty, control)?
+            } else {
+                ty
+            }));
         }
     }
     Ok(None)

@@ -202,16 +202,14 @@ pub(in crate::type_resolution) fn match_signature_in_catalog<
             continue;
         };
         let accepts_declared_cast = || {
-            catalog.is_some_and(|catalog| {
-                parameters.declared_type(index).is_some_and(|target| {
-                    crate::type_resolution::declared_cast(
-                        actual_type,
-                        target,
-                        Some(catalog),
-                        crate::ast::CastContext::Implicit,
-                    )
-                    .is_some()
-                })
+            parameters.declared_type(index).is_some_and(|target| {
+                crate::type_resolution::declared_cast(
+                    actual_type,
+                    target,
+                    catalog,
+                    crate::ast::CastContext::Implicit,
+                )
+                .is_some()
             })
         };
         // Builtin scalar spellings are fixed, so they are compared without producing text for every candidate.

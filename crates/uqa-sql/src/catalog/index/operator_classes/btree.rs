@@ -6,7 +6,7 @@
 
 //! Built-in B-tree class identities and default selection for resolved SQL types.
 
-use crate::ColumnType;
+use crate::{catalog::builtin_routines::AGEIndexFamily, ColumnType};
 
 pub(super) mod binding;
 pub use binding::BoundBTreeOperatorClass;
@@ -15,11 +15,13 @@ pub use binding::BoundBTreeOperatorClass;
 pub struct BuiltinBTreeOperatorClass {
     pub oid: u32,
     pub name: &'static str,
+    pub schema: &'static str,
     pub default: bool,
     pub family_oid: u32,
     pub input_type_oid: u32,
     pub comparison_oid: u32,
     key_type_oid: Option<u32>,
+    comparison: BuiltinBTreeComparison,
 }
 
 /// Interpretation of the selected built-in support procedure, independently of the declared subtype.
@@ -65,17 +67,13 @@ impl BuiltinBTreeOperatorClass {
     }
 
     pub fn comparison_kind(&self) -> BuiltinBTreeComparison {
-        match self.comparison_oid {
-            2166 | 2180 => BuiltinBTreeComparison::Pattern,
-            3187 => BuiltinBTreeComparison::RecordImage,
-            _ => BuiltinBTreeComparison::Native,
-        }
+        self.comparison
     }
 }
 
 /// Built-in catalog metadata, not an assertion that an arbitrary class has an executable UQA comparator or exact-key implementation.
 pub fn builtin_btree_operator_classes() -> &'static [BuiltinBTreeOperatorClass] {
-    &CLASSES
+    CLASSES
 }
 
 pub fn builtin_btree_operator_class(oid: u32) -> Option<&'static BuiltinBTreeOperatorClass> {
@@ -129,21 +127,38 @@ const fn class(
     family_oid: u32,
     input_type_oid: u32,
 ) -> BuiltinBTreeOperatorClass {
+    let comparison_oid =
+        super::super::operator_families::btree_comparison_oid(family_oid, input_type_oid);
     BuiltinBTreeOperatorClass {
         oid,
         name,
+        schema: crate::catalog::PG_CATALOG_SCHEMA,
         default,
         family_oid,
         input_type_oid,
         key_type_oid: None,
-        comparison_oid: super::super::operator_families::btree_comparison_oid(
-            family_oid,
-            input_type_oid,
-        ),
+        comparison_oid,
+        comparison: BuiltinBTreeComparison::for_procedure(comparison_oid),
     }
 }
 
-const CLASSES: [BuiltinBTreeOperatorClass; 44] = [
+const fn age_class(family: AGEIndexFamily) -> BuiltinBTreeOperatorClass {
+    BuiltinBTreeOperatorClass {
+        oid: family.class_oid(),
+        name: family.name,
+        schema: crate::catalog::AG_CATALOG_SCHEMA,
+        default: true,
+        family_oid: family.family_oid(),
+        input_type_oid: family.input.oid(),
+        key_type_oid: None,
+        comparison_oid: family.primary_oid(),
+        comparison: BuiltinBTreeComparison::Native,
+    }
+}
+
+const CLASSES: &[BuiltinBTreeOperatorClass] = &[
+    age_class(AGEIndexFamily::GRAPH_ID),
+    age_class(AGEIndexFamily::VALUE),
     class(1978, "int4_ops", true, 1976, 23),
     class(1979, "int2_ops", true, 1976, 21),
     class(1981, "oid_ops", true, 1989, 26),

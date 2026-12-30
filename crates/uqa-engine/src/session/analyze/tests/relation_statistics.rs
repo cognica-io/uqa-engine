@@ -241,7 +241,7 @@ fn graph_label_tables_share_the_class_inventory(#[case] provider: Provider) {
     let db = provider.open(&dir.path().join("labels"));
     db.drive_statistics_manually();
     db.sql(
-        "SELECT create_graph('vertices'); SELECT create_vlabel('vertices','Account')",
+        "SELECT ag_catalog.create_graph('vertices'); SELECT ag_catalog.create_vlabel('vertices','Account')",
         &[],
     )
     .unwrap();

@@ -44,7 +44,7 @@ pub enum IVFRecordValue<'a> {
         snapshot: &'a IVFMetadataSnapshot,
         revision: Option<u64>,
     },
-    Centroid(&'a [f32]),
+    Centroid(&'a [f32], crate::ivf_index::IVFCellMoments),
     Assignment(usize),
 }
 

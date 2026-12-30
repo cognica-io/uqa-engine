@@ -55,8 +55,10 @@ pub fn builtin_function_dispatch_name(name: &str) -> Cow<'_, str> {
 /// Select the dispatch spelling from an already ASCII-folded routine identity.
 pub(crate) fn normalized_builtin_dispatch_name(identity: &str) -> &str {
     match identity.split_once('.') {
-        Some(("ag_catalog", local)) if is_age_catalog_function(local) => local,
-        Some(("pg_catalog", local)) if is_pg_catalog_function_name(local) => local,
+        Some((crate::catalog::AG_CATALOG_SCHEMA, local)) if is_age_catalog_function(local) => local,
+        Some((crate::catalog::PG_CATALOG_SCHEMA, local)) if is_pg_catalog_function_name(local) => {
+            local
+        }
         _ => identity,
     }
 }
@@ -100,19 +102,16 @@ impl NativeFunctionEffect {
                 _ => None,
             };
         }
+        use crate::catalog::builtin_routines::{AGEFunction, AGELifecycleCommand};
+        if let Some(command) = AGEFunction::lifecycle(local, binding) {
+            return (command != AGELifecycleCommand::GraphExists).then_some(Self::Write);
+        }
         if let Some(operation) = super::large_objects::LargeObjectFunction::named(local) {
             return Some(Self::LargeObject(operation));
         }
         if matches!(
             crate::registry::lookup(local),
-            Some(
-                FunctionKind::GraphCreate
-                    | FunctionKind::GraphDrop
-                    | FunctionKind::GraphLabelCreate
-                    | FunctionKind::GraphLabelDrop
-                    | FunctionKind::GraphAlter
-                    | FunctionKind::DeepLearn
-            )
+            Some(FunctionKind::GraphCreate | FunctionKind::GraphDrop | FunctionKind::DeepLearn)
         ) {
             return Some(Self::Write);
         }
@@ -135,11 +134,8 @@ pub(crate) fn lowercase_function_name(name: &str) -> Cow<'_, str> {
 
 /// The functions of the `ag_catalog` schema that a qualified call names.
 fn is_age_catalog_function(local: &str) -> bool {
-    matches!(local, "cypher" | "graph_exists") || is_age_lifecycle_function(local)
-}
-
-pub(crate) fn is_age_lifecycle_function(name: &str) -> bool {
-    super::graph_commands::AgeLifecycleCommand::named(name).is_some()
+    local == "cypher"
+        || crate::catalog::builtin_routines::AGEFunction::lifecycle(local, None).is_some()
 }
 
 /// The built-in functions outside the scalar registry that a `pg_catalog`-qualified call names.
@@ -300,10 +296,6 @@ pub fn is_semantic_field_argument(
         | FunctionKind::RPQ
         | FunctionKind::GraphCreate
         | FunctionKind::GraphDrop
-        | FunctionKind::GraphExists
-        | FunctionKind::GraphLabelCreate
-        | FunctionKind::GraphLabelDrop
-        | FunctionKind::GraphAlter
         | FunctionKind::GraphEdges
         | FunctionKind::AttentionFusion
         | FunctionKind::LearnedFusion

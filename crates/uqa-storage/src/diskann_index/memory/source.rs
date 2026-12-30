@@ -32,6 +32,10 @@ pub(super) struct Tensor {
 
 #[derive(Clone)]
 pub(super) struct Canonical {
+    background: crate::vector_index::SharedUnitSum,
+    // A fork keeps the old tensor through the persistent map. The current
+    // tensor is already in documents. Never retain a chain of differences.
+    difference: Option<(DocId, BudgetedSharedMap<DocId, Tensor>)>,
     documents: BudgetedSharedMap<DocId, Tensor>,
     changes: BudgetedSharedMap<DocId, DiskANNVectorVersion>,
     counts: DiskANNCanonicalCounts,
@@ -44,6 +48,8 @@ pub(super) struct Canonical {
 impl Canonical {
     pub(super) fn empty(dimensions: u32, control: &StorageReadControl) -> Self {
         Self {
+            background: crate::vector_index::SharedUnitSum::default(),
+            difference: None,
             documents: BudgetedSharedMap::new(control.memory()),
             changes: BudgetedSharedMap::new(control.memory()),
             counts: DiskANNCanonicalCounts::default(),
@@ -54,12 +60,34 @@ impl Canonical {
         }
     }
 
+    fn update_sum(
+        &self,
+        background: &mut crate::vector_index::SharedUnitSum,
+        previous: Option<&Tensor>,
+        values: &[Vec<f32>],
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        let sum = background.edit(self.dimensions, control.memory())?;
+        if let Some(old) = previous {
+            for vector in old.values.iter() {
+                control.check()?;
+                sum.remove(vector);
+            }
+        }
+        for vector in values {
+            control.check()?;
+            sum.insert(vector);
+        }
+        Ok(())
+    }
+
     pub(super) fn replaced(
         &self,
         document: DocId,
         values: Vec<Vec<f32>>,
         version: DiskANNVectorVersion,
         mut memory: MemoryReservation,
+        shared: bool,
     ) -> StorageBackendResult<Self> {
         self.control.check()?;
         let count = u64::try_from(values.len()).map_err(|_| MemoryError::SizeOverflow)?;
@@ -87,6 +115,18 @@ impl Canonical {
                 .ok_or(MemoryError::SizeOverflow)?;
         }
         memory.grow(bytes.saturating_sub(memory.bytes()))?;
+        let mut background = self.canonical_unit_sum(&self.control)?;
+        let previous = self.documents.get(&document);
+        // Avoid a second dense buffer when branching. At most one old and
+        // one new ordinal can be pending, so queries stay O(dimensions)
+        // regardless of the number or width of document tensors.
+        let difference =
+            if shared && values.len() <= 1 && previous.is_none_or(|old| old.values.len() <= 1) {
+                Some((document, self.documents.clone()))
+            } else {
+                self.update_sum(&mut background, previous, &values, &self.control)?;
+                None
+            };
         let tensor = Tensor {
             origin,
             values: Budgeted::new(values, memory),
@@ -95,6 +135,8 @@ impl Canonical {
         let changes = self.changes.with_insert(document, version)?;
         self.control.check()?;
         Ok(Self {
+            background,
+            difference,
             documents,
             changes,
             counts,
@@ -211,6 +253,22 @@ impl DiskANNCanonicalRead for Canonical {
 }
 
 impl DiskANNQueryRead for Canonical {
+    fn canonical_unit_sum(
+        &self,
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<crate::vector_index::SharedUnitSum> {
+        self.check_control(control)?;
+        let mut sum = self.background.clone();
+        if let Some((document, previous)) = &self.difference {
+            let current = self.documents.get(document).ok_or_else(|| {
+                crate::StorageBackendError::Other(
+                    "missing replacement in DiskANN memory root".into(),
+                )
+            })?;
+            self.update_sum(&mut sum, previous.get(document), &current.values, control)?;
+        }
+        Ok(sum)
+    }
     fn document_origin(
         &self,
         document: DocId,

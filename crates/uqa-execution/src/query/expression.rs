@@ -279,6 +279,8 @@ fn intercepted_call<'expression>(
         Some(binding)
             if binding.builtin
                 && binding.dispatch.is_none()
+                && uqa_sql::catalog::builtin_routines::AGEFunction::bound(binding.builtin_oid)
+                    .is_none()
                 && binding.resolution_error.is_none() =>
         {
             Some((&binding.name, args))

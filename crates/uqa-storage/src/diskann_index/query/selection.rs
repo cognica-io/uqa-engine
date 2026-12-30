@@ -94,9 +94,22 @@ pub(super) struct SelectedCanonical {
     changes: DiskANNReadChanges,
     generation: DiskANNGeneration,
     counts: Option<DiskANNCanonicalCounts>,
+    sum: crate::vector_index::SelectedUnitSum,
 }
 
 impl SelectedCanonical {
+    fn selected(
+        &self,
+    ) -> impl Iterator<Item = (DocId, Option<&dyn crate::vector_index::VectorRead>)> {
+        self.changes.sources.iter().map(|(document, source)| {
+            (
+                *document,
+                source
+                    .as_ref()
+                    .map(|source| source as &dyn crate::vector_index::VectorRead),
+            )
+        })
+    }
     pub(super) fn new(
         base: DiskANNReadSnapshot,
         changes: &DiskANNReadChanges,
@@ -121,6 +134,7 @@ impl SelectedCanonical {
         Ok(Self {
             base,
             changes: changes.clone(),
+            sum: crate::vector_index::SelectedUnitSum::default(),
             generation: built.manifest().input().generation,
             counts,
         })
@@ -162,14 +176,7 @@ impl DiskANNCanonicalRead for SelectedCanonical {
         crate::vector_index::selected_fingerprint(
             self.dimensions(),
             (!self.changes.complete).then_some(&self.base as &dyn crate::vector_index::VectorRead),
-            self.changes.sources.iter().map(|(document, source)| {
-                (
-                    *document,
-                    source
-                        .as_ref()
-                        .map(|source| source as &dyn crate::vector_index::VectorRead),
-                )
-            }),
+            self.selected(),
             control,
         )
     }
@@ -250,6 +257,19 @@ impl DiskANNCanonicalRead for SelectedCanonical {
 }
 
 impl DiskANNQueryRead for SelectedCanonical {
+    fn canonical_unit_sum(
+        &self,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<crate::vector_index::SharedUnitSum> {
+        self.check_control(control)?;
+        self.sum.read(
+            self.dimensions(),
+            (!self.changes.complete).then_some(&self.base as &dyn crate::vector_index::VectorRead),
+            self.selected(),
+            control,
+        )
+    }
+
     fn document_origin(
         &self,
         document: DocId,

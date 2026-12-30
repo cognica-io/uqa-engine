@@ -22,6 +22,15 @@ use uqa_sql::{
 };
 
 impl CatalogReadView {
+    /// Unqualified lookup needs to inspect declared overloads only when
+    /// the database or a namespace on the path contributes signatures.
+    pub fn has_operator_candidates(&self, path: &[String]) -> bool {
+        !self.snapshot().definitions.operators.is_empty()
+            || path
+                .iter()
+                .any(|schema| schema == uqa_sql::catalog::AG_CATALOG_SCHEMA)
+    }
+
     pub fn operator_candidates(
         &self,
         input: OperatorSearch<'_>,
@@ -42,7 +51,7 @@ impl CatalogReadView {
         let qualified = input
             .schema
             .map(|schema| projection::schema_object_oid(self, schema));
-        for row in self.snapshot().definitions.operators.values() {
+        for row in self.operator_catalog().declarations() {
             control.check()?;
             if !input.matches(row) {
                 continue;

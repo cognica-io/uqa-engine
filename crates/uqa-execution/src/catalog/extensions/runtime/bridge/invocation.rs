@@ -113,7 +113,7 @@ impl Serialize for Records<'_> {
 
 fn next_token() -> ModelResult<u64> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
-    NEXT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |token| {
+    uqa_core::atomic::try_update_u64(&NEXT, Ordering::Relaxed, Ordering::Relaxed, |token| {
         token.checked_add(1)
     })
     .map_err(|_| ModelError::Limit("host invocation identities"))

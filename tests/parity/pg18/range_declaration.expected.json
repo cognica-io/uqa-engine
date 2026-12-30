@@ -48,7 +48,7 @@
     {"sql":"DROP ROLE cast_reader","command_tags":["DROP ROLE"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}],"notices":[]},
     {"sql":"DROP DOMAIN vocabulary","command_tags":["DROP DOMAIN"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}],"notices":[]},
     {"sql":"DROP TABLE cast_assignment","command_tags":["DROP TABLE"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}],"notices":[]},
-    {"sql":"SELECT count(*) AS classes,count(*) FILTER(WHERE opcmethod=403) AS btree FROM pg_opclass","command_tags":["SELECT 1"],"error":null,"results":[{"columns":["classes","btree"],"type_oids":[20,20],"rows":[["177","44"]]}],"notices":[]},
+    {"sql":"SELECT count(*) AS classes,count(*) FILTER(WHERE opcmethod=403) AS btree FROM pg_opclass WHERE opcnamespace='pg_catalog'::regnamespace","command_tags":["SELECT 1"],"error":null,"results":[{"columns":["classes","btree"],"type_oids":[20,20],"rows":[["177","44"]]}],"notices":[]},
     {"sql":"SELECT opcname::text,opcmethod,opcfamily,opcintype,opcdefault,opckeytype FROM pg_opclass WHERE oid IN (1978,10028) ORDER BY oid","command_tags":["SELECT 2"],"error":null,"results":[{"columns":["opcname","opcmethod","opcfamily","opcintype","opcdefault","opckeytype"],"type_oids":[25,26,26,26,16,26],"rows":[["int4_ops","403","1976","23","t","0"],["name_ops","403","1994","19","t","2275"]]}],"notices":[]},
     {"sql":"CREATE SCHEMA routine_moves","command_tags":["CREATE SCHEMA"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}],"notices":[]},
     {"sql":"CREATE FUNCTION original_name(integer) RETURNS integer LANGUAGE sql AS 'SELECT $1'","command_tags":["CREATE FUNCTION"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}],"notices":[]},

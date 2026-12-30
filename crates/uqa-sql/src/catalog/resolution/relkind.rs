@@ -29,6 +29,10 @@ macro_rules! relation_kinds {
                 match self { $(Self::$kind => $singular),+ }
             }
 
+            pub const fn column_description(self) -> &'static str {
+                match self { $(Self::$kind => concat!($singular, " column")),+ }
+            }
+
             pub const fn plural(self) -> &'static str {
                 match self { $(Self::$kind => $plural),+ }
             }

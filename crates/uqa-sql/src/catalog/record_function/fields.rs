@@ -33,15 +33,26 @@ pub(in crate::catalog) fn column_types<const N: usize>(oids: [i64; N]) -> [Colum
 }
 
 macro_rules! record {
-    (from_oids $oid:literal, $function:literal; $($name:literal => $operand:ident),+ $(,)?) => {{
+    (from_oids $oid:literal, $function:literal $(, in ($($arg:literal => $input:ident),+))?; $($name:literal => $operand:ident),+ $(,)?) => {{
         use $crate::catalog::{builtin_routines::BuiltinRoutineIdentity, operators::OperandType, record_function::fields};
-        const NAMES: &[&str] = &[$($name),+];
-        const OIDS: [i64;NAMES.len()] = [$(OperandType::$operand as i64),+];
-        static TYPES: std::sync::LazyLock<[$crate::ColumnType;NAMES.len()]> =
-            std::sync::LazyLock::new(|| fields::column_types(OIDS));
+        const NAMES: &[&str] = &[$($($arg,)+)? $($name),+];
+        const OIDS: &[i64] = &[$($(OperandType::$input as i64,)+)? $(OperandType::$operand as i64),+];
+        const OUTPUT: &[i64] = &[$(OperandType::$operand as i64),+];
+        const INPUTS: usize = NAMES.len() - OUTPUT.len();
+        const MODES: [&str; NAMES.len()] = {
+            let mut modes = ["o"; NAMES.len()];
+            let mut i = 0;
+            while i < INPUTS {
+                modes[i] = "i";
+                i += 1;
+            }
+            modes
+        };
+        static TYPES: std::sync::LazyLock<[$crate::ColumnType;OUTPUT.len()]> =
+            std::sync::LazyLock::new(|| fields::column_types([$(OperandType::$operand as i64),+]));
         fields::Fields {
-            routine: BuiltinRoutineIdentity { oid:$oid, name:$function, kind:'f',argument_types:&[] },
-            names:NAMES, oids:&OIDS, modes:&["o";NAMES.len()], types: || &*TYPES,
+            routine: BuiltinRoutineIdentity { oid:$oid, name:$function, kind:'f', argument_types:OIDS.split_at(INPUTS).0 },
+            names:NAMES, oids:OIDS, modes:&MODES, types: || &*TYPES,
         }
     }};
     ($oid:literal, $function:literal; $($name:literal => $ty:ident($operand:ident)),+ $(,)?) => {{
@@ -174,3 +185,16 @@ pub(super) const AVAILABLE_VERSIONS: Fields<fn() -> &'static [ColumnType]> = {
 
 report!(@fields UPDATE_PATHS,3084,"pg_extension_update_paths",["name"=>Name],
     [Source=>"source":Text(Text),Target=>"target":Text(Text),Path=>"path":Text(Text)]);
+
+pub(super) const IDENTIFY_OBJECT: Fields<fn() -> &'static [ColumnType]> = record!(
+    from_oids 3839, "pg_identify_object", in ("classid" => Oid, "objid" => Oid, "objsubid" => Int4);
+    "type" => Text, "schema" => Text, "name" => Text, "identity" => Text,
+);
+pub(super) const IDENTIFY_ADDRESS: Fields<fn() -> &'static [ColumnType]> = record!(
+    from_oids 3382, "pg_identify_object_as_address", in ("classid" => Oid, "objid" => Oid, "objsubid" => Int4);
+    "type" => Text, "object_names" => TextArray, "object_args" => TextArray,
+);
+pub(super) const GET_ADDRESS: Fields<fn() -> &'static [ColumnType]> = record!(
+    from_oids 3954, "pg_get_object_address", in ("type" => Text, "object_names" => TextArray, "object_args" => TextArray);
+    "classid" => Oid, "objid" => Oid, "objsubid" => Int4,
+);

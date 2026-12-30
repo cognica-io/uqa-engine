@@ -73,7 +73,7 @@ impl GraphIdentifierScope<'_> {
     ) -> GraphStoreResult<()> {
         work.checkpoint().await?;
         control.check().map_err(resource)?;
-        if let Some(value) = self.watermark(&self.sequence_key(registry.allocation_id(), id))? {
+        if let Some(value) = self.watermark(self.sequence_key(registry, id).as_ref())? {
             let value = registry.sequence(id).unwrap_or(0).max(value);
             registry.put_sequence(id, value).map_err(Into::into)?;
         }

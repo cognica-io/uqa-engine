@@ -28,6 +28,7 @@ mod publication;
 mod store;
 mod trait_impl;
 
+pub(crate) use graphid::LABEL_IDS;
 pub use graphid::{
     graphid_label_id, graphid_sequence, label_sequence_value, make_graphid, GraphLabelInfo,
     GraphLabelRegistry, LabelKind, EDGE_DEFAULT_LABEL_ID, FIRST_USER_LABEL_ID, GRAPHID_LABEL_SHIFT,

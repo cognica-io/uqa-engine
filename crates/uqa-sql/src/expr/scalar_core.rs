@@ -36,11 +36,10 @@ pub(super) fn eval_collated_functions_with_control<'a>(
     {
         return Some(standard(call, args, None, collation.oid, control));
     }
-    if matches!(
-        name,
-        "hashtext" | "hashtextextended" | "hashbpchar" | "hashbpcharextended"
-    ) {
-        return Some(super::hashing::text_hash(name, args, collation, control));
+    if let Some((operation, ty)) = crate::type_resolution::unbound_hash(name, args.len()) {
+        return Some(super::builtin::type_support::evaluate(
+            operation, ty, args, collation, control,
+        ));
     }
     if matches!(
         name,

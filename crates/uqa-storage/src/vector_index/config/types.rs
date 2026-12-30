@@ -17,6 +17,12 @@ pub enum VectorIndexSpec {
 }
 
 impl VectorIndexSpec {
+    /// Whether ordinary KNN guarantees exact selection for every corpus and query.
+    #[must_use]
+    pub const fn is_exact(self) -> bool {
+        matches!(self, Self::BruteForce)
+    }
+
     pub fn access_method(self) -> &'static str {
         match self {
             Self::BruteForce => "bruteforce",

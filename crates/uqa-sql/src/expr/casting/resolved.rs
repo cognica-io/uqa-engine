@@ -70,7 +70,8 @@ impl Target {
 impl ResolvedCast {
     /// Select builtin scalar kernels whose identities do not depend on a live catalog or session setting. Temporal conversions still consult live settings on every row.
     pub fn select(source: &ColumnType, target: &ColumnType) -> Option<Self> {
-        let source = scalar_source(source)?;
+        let source_type = source;
+        let source = scalar_source(source_type)?;
         let target = match target {
             ColumnType::Text => Target::Text,
             ColumnType::Varchar(length) => Target::Varchar(*length),
@@ -85,9 +86,10 @@ impl ResolvedCast {
             ColumnType::JSONB => Target::JSON { binary: true },
             _ => match TemporalCast::select(target) {
                 Some(cast) => Target::Temporal(cast),
-                None if !matches!(source, Source::Temporal) => {
-                    Target::Numeric(NumericCast::select(target, target)?)
-                }
+                None if !matches!(source, Source::Temporal) => Target::Numeric(
+                    NumericCast::select(source_type, target)
+                        .or_else(|| NumericCast::select(target, target))?,
+                ),
                 None => return None,
             },
         };

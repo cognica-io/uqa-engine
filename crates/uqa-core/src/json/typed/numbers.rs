@@ -108,7 +108,7 @@ fn observe(input: &[u8], width: Width) -> Result<(Result<Number, Syntax>, usize)
                 bytes: [0; 128],
                 length: 0,
             };
-            write!(message, "{error}").map_err(|_| JSONReadError::InvalidJson)?;
+            write!(message, "{error}").map_err(|_| JSONReadError::InvalidJSON)?;
             let message = &message.bytes[..message.length];
             let kind = if error.is_eof() {
                 JsonSyntaxKind::EndOfValue
@@ -117,7 +117,7 @@ fn observe(input: &[u8], width: Width) -> Result<(Result<Number, Syntax>, usize)
             } else if message.starts_with(JsonSyntaxKind::NumberOutOfRange.message().as_bytes()) {
                 JsonSyntaxKind::NumberOutOfRange
             } else {
-                return Err(JSONReadError::InvalidJson);
+                return Err(JSONReadError::InvalidJSON);
             };
             Err(Syntax {
                 kind,
@@ -237,7 +237,7 @@ impl JSONReader<'_, '_> {
         W::Error: From<JsonDiagnostic>,
     {
         if !matches!(self.next_step(work, false).await?, ReadStep::Value) {
-            return Err(JSONReadError::InvalidJson.into());
+            return Err(JSONReadError::InvalidJSON.into());
         }
         let expected = width.expected();
         if !matches!(self.peek(), Some(b'-' | b'0'..=b'9')) {

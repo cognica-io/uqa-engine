@@ -78,15 +78,8 @@ impl<'a> ValueSerialization<'a> {
     }
 
     fn hex<E: serde::ser::Error>(&self, bytes: &[u8]) -> Result<Produced<String>, E> {
-        const DIGITS: &[u8; 16] = b"0123456789abcdef";
         let mut output = ProductionString::new(self.control);
-        for chunk in bytes.chunks(2048) {
-            self.result(output.reserve(chunk.len() * 2))?;
-            for byte in chunk {
-                self.result(output.push(char::from(DIGITS[usize::from(byte >> 4)])))?;
-                self.result(output.push(char::from(DIGITS[usize::from(byte & 15)])))?;
-            }
-        }
+        self.result(output.push_hex(bytes))?;
         self.result(output.finish())
     }
 }

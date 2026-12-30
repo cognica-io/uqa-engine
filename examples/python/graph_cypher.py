@@ -80,7 +80,7 @@ def main() -> None:
 
 
 def load(engine: object) -> None:
-    engine.sql("SELECT create_graph('social') AS ok")
+    engine.sql("SELECT ag_catalog.create_graph('social') AS ok")
     engine.sql("CREATE TABLE members (member_id INTEGER PRIMARY KEY, name TEXT, city TEXT)")
     for member_id, name, age, city in MEMBERS:
         engine.sql(

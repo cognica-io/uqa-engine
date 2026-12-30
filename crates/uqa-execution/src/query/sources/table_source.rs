@@ -9,7 +9,7 @@ use super::{
     attach_qualifier_filter, execute_view_plan_output_with_parent_cache,
     qualify_source_operator_with_columns, query_cte_names_with_control, query_output_shared,
     try_build_streaming_subquery_operator, CTEScope, ColumnPrune, PhysicalOperator,
-    QualifierFilters, SQLError, SQLParam, SourceContext, SourcePlan, Value,
+    QualifierFilters, SQLError, SQLParam, SourceContext, SourcePlan,
 };
 use uqa_sql::semantics::sets::placement_scope::SetPlacementScope;
 
@@ -275,16 +275,13 @@ pub(super) fn build_table_source_operator<'a, S: Clone + Send + Sync + 'static>(
                     if let Some(activity) = observation {
                         activity.shared_position();
                     }
-                    let values = [
-                        Value::Int(sequence.state.current),
-                        Value::Int(sequence.state.log_count),
-                        Value::Bool(sequence.state.called),
-                    ];
-                    Ok(fields
-                        .into_iter()
-                        .map(|(name, _)| name.to_owned())
-                        .zip(values)
-                        .collect())
+                    Ok(crate::catalog::sequence::position_row(
+                        uqa_storage::SequenceValuePosition {
+                            current: sequence.state.current,
+                            log_count: sequence.state.log_count,
+                            called: sequence.state.called,
+                        },
+                    ))
                 });
                 let scan: Box<dyn PhysicalOperator + 'a> = Box::new(
                     crate::RowIteratorScan::with_types(columns.clone(), types, Box::new(rows)),

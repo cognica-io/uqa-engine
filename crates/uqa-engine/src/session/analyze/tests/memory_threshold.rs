@@ -5,6 +5,42 @@
 //
 
 use super::{Engine, StatisticsRefresh};
+use crate::SQLParam;
+use uqa_core::Value;
+
+#[test]
+fn unbound_range_costs_do_not_collect_column_distributions() {
+    let engine = Engine::new();
+    engine.sql(
+        "CREATE TABLE parcels(code text, part int, payload text, PRIMARY KEY(code,part));
+         INSERT INTO parcels SELECT 'i'||g, g, repeat('x',1000) FROM generate_series(1,128) AS s(g)",
+        &[],
+    ).unwrap();
+    let table = engine.try_table("public.parcels").unwrap().unwrap();
+    assert!(table.column_stats.read().is_empty());
+    let params = [SQLParam::Scalar(Value::Str("i66".into()))];
+    for predicate in [
+        "code > $1",
+        "$1 >= code",
+        "code > $1 ORDER BY code,part",
+        "$1 >= code ORDER BY code,part",
+    ] {
+        for prefix in ["EXPLAIN", "EXPLAIN (ANALYZE, TIMING OFF)"] {
+            let query = format!("{prefix} SELECT code,part FROM parcels WHERE {predicate} LIMIT 7");
+            let plan = engine.sql(&query, &params).unwrap();
+            assert!(
+                plan.rows.iter().any(|row| matches!(&row["QUERY PLAN"],
+                Value::Str(text) if text.contains("Index Only Scan using parcels_pkey"))),
+                "{query}"
+            );
+            assert!(table.column_stats.read().is_empty(), "{query}");
+        }
+    }
+    engine
+        .sql("EXPLAIN SELECT code FROM parcels WHERE code > 'i66'", &[])
+        .unwrap();
+    assert!(!table.column_stats.read().is_empty());
+}
 
 fn analyzed_rows(engine: &Engine) -> Option<u64> {
     engine

@@ -13,6 +13,44 @@ use crate::{
 
 pub mod input;
 
+/// Index parameters are a JSON object on disk. Preserve declaration order
+/// for reloptions and index definitions, including through a rebuild.
+pub fn encode_parameters(options: &[(String, String)]) -> Result<String, serde_json::Error> {
+    struct Parameters<'a>(&'a [(String, String)]);
+    impl serde::Serialize for Parameters<'_> {
+        fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            serializer.collect_map(self.0.iter().map(|(key, value)| (key, value)))
+        }
+    }
+    serde_json::to_string(&Parameters(options))
+}
+
+pub fn parameters(text: &str) -> Result<Vec<(String, String)>, crate::SQLError> {
+    use serde::Deserializer;
+    struct Parameters;
+    impl<'de> serde::de::Visitor<'de> for Parameters {
+        type Value = Vec<(String, String)>;
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("stored index parameters")
+        }
+        fn visit_map<A: serde::de::MapAccess<'de>>(
+            self,
+            mut entries: A,
+        ) -> Result<Self::Value, A::Error> {
+            let mut params = Vec::new();
+            while let Some(pair) = entries.next_entry()? {
+                params.push(pair);
+            }
+            Ok(params)
+        }
+    }
+    let mut reader = serde_json::Deserializer::from_str(text);
+    reader
+        .deserialize_map(Parameters)
+        .and_then(|options| reader.end().map(|()| options))
+        .map_err(|error| crate::SQLError::Internal(format!("stored index parameters: {error}")))
+}
+
 /// Restore the complete SQL declaration for validation or a physical rebuild without changing its durable catalog identity.
 pub fn declaration(
     row: &uqa_core::catalog_index::CatalogIndexRow,
@@ -28,9 +66,6 @@ pub fn declaration_from_parts(
     definition: &mut IndexDefinition,
     columns: Vec<IndexKey>,
 ) -> Result<CreateIndex, crate::SQLError> {
-    let options: std::collections::BTreeMap<String, String> =
-        serde_json::from_str(&row.parameters_json)
-            .map_err(|error| crate::SQLError::Internal(error.to_string()))?;
     Ok(CreateIndex {
         mode: crate::ast::IndexBuildMode::Ordinary,
         key_collations: Vec::new(),
@@ -46,7 +81,7 @@ pub fn declaration_from_parts(
         unique: definition.unique,
         nulls_not_distinct: definition.nulls_not_distinct,
         if_not_exists: false,
-        options: options.into_iter().collect(),
+        options: parameters(&row.parameters_json)?,
         option_namespaces: Vec::new(),
     })
 }

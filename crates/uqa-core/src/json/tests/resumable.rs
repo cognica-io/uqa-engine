@@ -132,7 +132,7 @@ fn borrowed_string_continuation_preserves_unicode_capacity_and_failure_retiremen
             match mode {
                 "cancel" => assert!(matches!(error, JSONReadError::Cancelled(_))),
                 "memory" => assert!(matches!(error, JSONReadError::Memory(_))),
-                _ => assert!(matches!(error, JSONReadError::InvalidJson)),
+                _ => assert!(matches!(error, JSONReadError::InvalidJSON)),
             }
             assert!(input.advance(&mut NoRead, WINDOW).is_err());
             drop((input, full));

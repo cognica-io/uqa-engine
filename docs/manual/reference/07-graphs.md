@@ -7,7 +7,7 @@ UQA Engine stores named property graphs and composes graph results with relation
 From SQL:
 
 ```sql
-SELECT create_graph('social') AS created;
+SELECT ag_catalog.create_graph('social') AS created;
 ```
 
 From Rust:

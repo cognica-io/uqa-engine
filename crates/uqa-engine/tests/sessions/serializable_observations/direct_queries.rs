@@ -343,6 +343,11 @@ fn direct_query_validation_and_execution_errors_abort_the_active_savepoint() {
                 .run_cypher("g", query, BTreeMap::new())
                 .unwrap_err();
             assert!(a.engine.transaction_failed(), "{query}");
+            assert_eq!(
+                a.engine.sql("SELECT 1", &[]).unwrap_err().sqlstate(),
+                Some("25P02"),
+                "{query}"
+            );
             a.sql("ROLLBACK TO before_query");
             assert_eq!(a.sql("SELECT v FROM right_t").rows[0]["v"], Value::Int(2));
             Query::Cypher.run(&a.engine, provider, "docs").unwrap();
@@ -417,10 +422,22 @@ fn cancelled_direct_query_admission_releases_its_frame_and_keeps_typed_diagnosti
 fn a_failed_cypher_read_rolls_back_its_implicitly_created_graph() {
     let (_directory, sessions) = fixtures();
     for engine in std::iter::once(Engine::new()).chain(sessions.into_iter().map(|s| s.engine)) {
+        for query in ["BROKEN CYPHER", "RETURN unknown_function(1)"] {
+            engine
+                .run_cypher("new_graph", query, BTreeMap::new())
+                .unwrap_err();
+            assert_eq!(engine.transaction_depth(), 0, "{query}");
+            assert!(!engine.has_graph("new_graph").unwrap(), "{query}");
+        }
+        engine.sql("BEGIN; SAVEPOINT before_parse", &[]).unwrap();
         engine
-            .run_cypher("new_graph", "RETURN unknown_function(1)", BTreeMap::new())
+            .run_cypher("new_graph", "BROKEN CYPHER", BTreeMap::new())
             .unwrap_err();
-        assert_eq!(engine.transaction_depth(), 0);
+        assert_eq!(
+            engine.sql("SELECT 1", &[]).unwrap_err().sqlstate(),
+            Some("25P02")
+        );
+        engine.sql("ROLLBACK TO before_parse; COMMIT", &[]).unwrap();
         assert!(!engine.has_graph("new_graph").unwrap());
     }
 }

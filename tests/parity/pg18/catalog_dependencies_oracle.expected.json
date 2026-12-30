@@ -318,7 +318,7 @@
       ]
     },
     {
-      "sql": "SELECT classid::regclass AS catalog, pg_describe_object(classid, objid, objsubid) AS object, refclassid::regclass AS referenced_catalog, pg_describe_object(refclassid, refobjid, refobjsubid) AS referenced, deptype FROM pg_depend WHERE objid >= 16384 AND (refobjid >= 16384 OR refclassid = 'pg_namespace'::regclass) AND pg_describe_object(classid, objid, objsubid) NOT LIKE '%pg_toast%' AND pg_describe_object(classid, objid, objsubid) NOT LIKE 'trigger RI\\_ConstraintTrigger%' ORDER BY pg_describe_object(classid, objid, objsubid)::bytea, pg_describe_object(refclassid, refobjid, refobjsubid)::bytea, deptype",
+      "sql": "SELECT classid::regclass AS catalog, pg_describe_object(classid, objid, objsubid) AS object, refclassid::regclass AS referenced_catalog, pg_describe_object(refclassid, refobjid, refobjsubid) AS referenced, deptype FROM pg_depend WHERE objid >= 16384 AND (classid <> 'pg_type'::regclass OR objid IN (SELECT oid FROM pg_type WHERE typnamespace IN ('public'::regnamespace,'other'::regnamespace))) AND (refobjid >= 16384 OR refclassid = 'pg_namespace'::regclass) AND pg_describe_object(classid, objid, objsubid) NOT LIKE '%pg_toast%' AND pg_describe_object(classid, objid, objsubid) NOT LIKE 'trigger RI\\_ConstraintTrigger%' ORDER BY pg_describe_object(classid, objid, objsubid)::bytea, pg_describe_object(refclassid, refobjid, refobjsubid)::bytea, deptype",
       "command_tags": [
         "SELECT 77"
       ],
@@ -1254,7 +1254,7 @@
       ]
     },
     {
-      "sql": "SELECT classid::regclass AS catalog, pg_describe_object(classid, objid, objsubid) AS object, refclassid::regclass AS referenced_catalog, pg_describe_object(refclassid, refobjid, refobjsubid) AS referenced, deptype FROM pg_depend WHERE objid >= 16384 AND (refobjid >= 16384 OR refclassid = 'pg_namespace'::regclass) AND pg_describe_object(classid, objid, objsubid) NOT LIKE '%pg_toast%' AND pg_describe_object(classid, objid, objsubid) NOT LIKE 'trigger RI\\_ConstraintTrigger%' ORDER BY pg_describe_object(classid, objid, objsubid)::bytea, pg_describe_object(refclassid, refobjid, refobjsubid)::bytea, deptype",
+      "sql": "SELECT classid::regclass AS catalog, pg_describe_object(classid, objid, objsubid) AS object, refclassid::regclass AS referenced_catalog, pg_describe_object(refclassid, refobjid, refobjsubid) AS referenced, deptype FROM pg_depend WHERE objid >= 16384 AND (classid <> 'pg_type'::regclass OR objid IN (SELECT oid FROM pg_type WHERE typnamespace IN ('public'::regnamespace,'other'::regnamespace))) AND (refobjid >= 16384 OR refclassid = 'pg_namespace'::regclass) AND pg_describe_object(classid, objid, objsubid) NOT LIKE '%pg_toast%' AND pg_describe_object(classid, objid, objsubid) NOT LIKE 'trigger RI\\_ConstraintTrigger%' ORDER BY pg_describe_object(classid, objid, objsubid)::bytea, pg_describe_object(refclassid, refobjid, refobjsubid)::bytea, deptype",
       "command_tags": [
         "SELECT 153"
       ],
@@ -2525,7 +2525,7 @@
       ]
     },
     {
-      "sql": "SELECT classid::regclass AS catalog, pg_describe_object(classid, objid, objsubid) AS object, refclassid::regclass AS referenced_catalog, pg_describe_object(refclassid, refobjid, refobjsubid) AS referenced, deptype FROM pg_depend WHERE objid >= 16384 AND (refobjid >= 16384 OR refclassid = 'pg_namespace'::regclass) AND pg_describe_object(classid, objid, objsubid) NOT LIKE '%pg_toast%' AND pg_describe_object(classid, objid, objsubid) NOT LIKE 'trigger RI\\_ConstraintTrigger%' ORDER BY pg_describe_object(classid, objid, objsubid)::bytea, pg_describe_object(refclassid, refobjid, refobjsubid)::bytea, deptype",
+      "sql": "SELECT classid::regclass AS catalog, pg_describe_object(classid, objid, objsubid) AS object, refclassid::regclass AS referenced_catalog, pg_describe_object(refclassid, refobjid, refobjsubid) AS referenced, deptype FROM pg_depend WHERE objid >= 16384 AND (classid <> 'pg_type'::regclass OR objid IN (SELECT oid FROM pg_type WHERE typnamespace IN ('public'::regnamespace,'other'::regnamespace))) AND (refobjid >= 16384 OR refclassid = 'pg_namespace'::regclass) AND pg_describe_object(classid, objid, objsubid) NOT LIKE '%pg_toast%' AND pg_describe_object(classid, objid, objsubid) NOT LIKE 'trigger RI\\_ConstraintTrigger%' ORDER BY pg_describe_object(classid, objid, objsubid)::bytea, pg_describe_object(refclassid, refobjid, refobjsubid)::bytea, deptype",
       "command_tags": [
         "SELECT 137"
       ],
@@ -3660,7 +3660,7 @@
       ]
     },
     {
-      "sql": "SELECT classid::regclass AS catalog, pg_describe_object(classid, objid, objsubid) AS object, refclassid::regclass AS referenced_catalog, pg_describe_object(refclassid, refobjid, refobjsubid) AS referenced, deptype FROM pg_depend WHERE objid >= 16384 AND (refobjid >= 16384 OR refclassid = 'pg_namespace'::regclass) AND pg_describe_object(classid, objid, objsubid) NOT LIKE '%pg_toast%' AND pg_describe_object(classid, objid, objsubid) NOT LIKE 'trigger RI\\_ConstraintTrigger%' ORDER BY pg_describe_object(classid, objid, objsubid)::bytea, pg_describe_object(refclassid, refobjid, refobjsubid)::bytea, deptype",
+      "sql": "SELECT classid::regclass AS catalog, pg_describe_object(classid, objid, objsubid) AS object, refclassid::regclass AS referenced_catalog, pg_describe_object(refclassid, refobjid, refobjsubid) AS referenced, deptype FROM pg_depend WHERE objid >= 16384 AND (classid <> 'pg_type'::regclass OR objid IN (SELECT oid FROM pg_type WHERE typnamespace IN ('public'::regnamespace,'other'::regnamespace))) AND (refobjid >= 16384 OR refclassid = 'pg_namespace'::regclass) AND pg_describe_object(classid, objid, objsubid) NOT LIKE '%pg_toast%' AND pg_describe_object(classid, objid, objsubid) NOT LIKE 'trigger RI\\_ConstraintTrigger%' ORDER BY pg_describe_object(classid, objid, objsubid)::bytea, pg_describe_object(refclassid, refobjid, refobjsubid)::bytea, deptype",
       "command_tags": [
         "SELECT 54"
       ],

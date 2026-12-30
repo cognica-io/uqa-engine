@@ -12,21 +12,30 @@ use super::{
     object_name, routine, schemas, CatalogContext, CatalogReadView, ProductionControl,
     QualifiedNames, SQLError,
 };
-use crate::catalog::{namespaces, security::schema::SchemaACLPrivilege};
 use uqa_sql::{
     catalog::type_metadata::{pg_type_array_oid, pg_type_oid},
     ParsedRegtypeName,
 };
 
-pub(super) fn resolve(
+pub(in crate::catalog::projection) fn resolve(
+    context: &CatalogContext<'_>,
+    input: &str,
+    control: &ProductionControl<'_>,
+) -> Result<i64, SQLError> {
+    lookup(context, input, control)?.ok_or_else(|| super::invalid_type_name(input, control))
+}
+
+pub(in crate::catalog::projection::regtypes) fn lookup(
     context: &CatalogContext<'_>,
     input: &str,
     control: &ProductionControl<'_>,
 ) -> Result<Option<i64>, SQLError> {
-    let Some(parsed) = uqa_sql::parse_regtype_name_with_control(input, control)? else {
-        return Ok(None);
-    };
-    parsed_oid(context, &parsed, input, control)
+    // A missing type-name node is a soft input failure. Syntax and typmod
+    // errors from the parser and the selected type still propagate.
+    uqa_sql::parse_regtype_name_with_control(input, control)?
+        .as_deref()
+        .map(|parsed| parsed_oid(context, parsed, input, control))
+        .transpose()
 }
 
 pub(super) fn parsed_oid(
@@ -34,36 +43,14 @@ pub(super) fn parsed_oid(
     parsed: &ParsedRegtypeName,
     input: &str,
     control: &ProductionControl<'_>,
-) -> Result<Option<i64>, SQLError> {
+) -> Result<i64, SQLError> {
     let (qualified, local) = object_name(&parsed.names, control)?;
     let resolution = context
         .session
         .relation_name_resolution_with_control(control)?;
-    let qualified = qualified.map(|schema| {
-        if schema == uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS {
-            resolution.temporary_schema.as_str()
-        } else {
-            schema
-        }
-    });
     let catalog = context.catalog_read_view();
-    if let Some(schema) = qualified {
-        if !namespaces::namespace_schema_exists(&catalog, &resolution.temporary_schema, schema) {
-            return Err(routine(
-                "3F000",
-                format_args!("schema \"{schema}\" does not exist"),
-                control,
-            ));
-        }
-        namespaces::require_schema_privilege_with_control(
-            &catalog,
-            &resolution.temporary_schema,
-            schema,
-            &resolution.current_user,
-            SchemaACLPrivilege::Usage,
-            control,
-        )?;
-    }
+    let qualified =
+        super::namespaced::explicit_schema(&catalog, &resolution, qualified, false, control)?;
     for schema in schemas(context, qualified, control)?.iter() {
         control.check()?;
         let Some((oid, array, defined)) = identity(&catalog, schema, local, control)? else {
@@ -75,7 +62,7 @@ pub(super) fn parsed_oid(
             array
         };
         if selected == 0 {
-            return Ok(None);
+            break;
         }
         if !defined {
             return Err(routine(
@@ -108,9 +95,9 @@ pub(super) fn parsed_oid(
             }
             uqa_sql::ColumnType::from_expression_type_name_with_control(input, control)?;
         }
-        return Ok(Some(selected));
+        return Ok(selected);
     }
-    Ok(None)
+    Err(super::missing_type(parsed, control))
 }
 
 fn identity(
@@ -119,12 +106,12 @@ fn identity(
     name: &str,
     control: &ProductionControl<'_>,
 ) -> Result<Option<(i64, i64, bool)>, SQLError> {
-    if schema == uqa_sql::catalog::PG_CATALOG_SCHEMA {
-        if let Some((oid, array)) =
-            crate::catalog::projection::pg_catalog::builtin_type_identity_by_name(name, control)?
-        {
-            return Ok(Some((oid, array, true)));
-        }
+    if let Some((oid, array)) =
+        crate::catalog::projection::pg_catalog::builtin_type_identity_by_name(
+            schema, name, control,
+        )?
+    {
+        return Ok(Some((oid, array, true)));
     }
     for shell in catalog.shells() {
         control.check()?;

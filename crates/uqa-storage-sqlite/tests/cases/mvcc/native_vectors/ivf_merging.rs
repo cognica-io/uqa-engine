@@ -50,7 +50,7 @@ fn independent_native_ivf_writers_merge_shared_training_generations() {
             train_stale(&mut serial);
             serial.add_many(11, vec![X.to_vec(), Y.to_vec()]).unwrap();
             train_stale(&mut serial);
-            ivf::matches_metadata(&connection, &serial.metadata_snapshot());
+            ivf::matches_metadata(&connection, &serial);
             assert_eq!(left.count().unwrap(), seed as usize + 3);
             assert_eq!(right.count().unwrap(), seed as usize + 3);
             assert_eq!(baseline.count().unwrap(), seed as usize);
@@ -58,7 +58,7 @@ fn independent_native_ivf_writers_merge_shared_training_generations() {
             drop((left, right, private, baseline, other, connection));
             let reopened = open(mode, &path);
             bind(&reopened);
-            ivf::matches_metadata(&reopened, &serial.metadata_snapshot());
+            ivf::matches_metadata(&reopened, &serial);
             assert_eq!(
                 index(&reopened, IndexKind::IVF, "docs")
                     .search_knn(&X, 100)
@@ -131,7 +131,7 @@ fn native_ivf_savepoints_and_publication_retry_preserve_intervening_writes() {
             serial.add_many(11, vectors).unwrap();
             train_stale(&mut serial);
         }
-        ivf::matches_metadata(&a, &serial.metadata_snapshot());
+        ivf::matches_metadata(&a, &serial);
         assert_eq!(discarded.count().unwrap(), 9);
         assert_eq!(private.count().unwrap(), 9);
         assert_eq!(left.count().unwrap(), 11);

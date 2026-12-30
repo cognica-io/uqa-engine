@@ -128,6 +128,16 @@ impl VectorIndex for ExclusiveVectorCapture {
     fn dimensions(&self) -> u32 {
         self.index.read().dimensions()
     }
+    fn background_moments(
+        &self,
+        query: &[f32],
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<Option<crate::vector_index::VectorBackgroundMoments>> {
+        self.index
+            .read_with_control(control)?
+            .background_moments(query, control)
+    }
+
     fn index_kind(&self) -> &'static str {
         self.index.read().index_kind()
     }
@@ -241,6 +251,12 @@ impl VectorIndex for ExclusiveVectorCapture {
         self.index
             .read_with_control(control)?
             .diskann_read_snapshot(control)
+    }
+    fn vector_reader(
+        &self,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<super::VectorReader<'_>> {
+        super::VectorReader::captured(self.index.read_with_control(control)?, control)
     }
     fn vector_read_snapshot(
         &self,

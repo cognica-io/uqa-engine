@@ -178,7 +178,16 @@ fn normalized_builtin_volatility(
     {
         return operation.volatility();
     }
-    use crate::catalog::builtin_routines::{JSONFunction, SessionFunction, SessionValue};
+    use crate::catalog::builtin_routines::{
+        AGEFunction, JSONFunction, SessionFunction, SessionValue,
+    };
+    if let Some(function) = binding
+        .filter(|b| b.builtin)
+        .and_then(|b| AGEFunction::bound(b.builtin_oid))
+    {
+        return FunctionVolatility::from_catalog_code(function.entry().volatility)
+            .expect("AGE procedure volatility");
+    }
     if let Some(function) = JSONFunction::for_call(identity, binding) {
         return FunctionVolatility::from_catalog_code(function.entry.volatility)
             .expect("bootstrap JSON procedure volatility");
@@ -316,7 +325,8 @@ fn builtin_overload_is_stable(
 
 // These built-ins mutate catalog/session state or derive a fresh value on every evaluation.
 fn builtin_is_volatile(name: &str, binding: Option<&FunctionBinding>) -> bool {
-    super::functions::NativeFunctionEffect::resolve(name, binding).is_some()
+    crate::catalog::builtin_routines::AGEFunction::lifecycle(name, binding).is_some()
+        || super::functions::NativeFunctionEffect::resolve(name, binding).is_some()
         || matches!(
             crate::catalog::builtin_routines::ArrayResult::for_call(name, binding),
             Some(crate::catalog::builtin_routines::ArrayResult::Sample)
@@ -332,7 +342,6 @@ fn builtin_is_volatile(name: &str, binding: Option<&FunctionBinding>) -> bool {
             | "gen_random_uuid"
             | "uuidv4"
             | "uuidv7"
-            | "graph_exists"
             // Retrieval calibration learns and persists parameters on a
             // cache miss; it therefore is not a read-only scalar operation.
             | "bayesian_match"

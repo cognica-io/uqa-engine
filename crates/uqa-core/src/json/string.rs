@@ -63,12 +63,12 @@ async fn decode<W: Work>(
     let event = reader
         .next_event_with_work(work)
         .await?
-        .ok_or(JSONReadError::InvalidJson)?;
+        .ok_or(JSONReadError::InvalidJSON)?;
     let JSONToken::String(token) = event.token else {
-        return Err(JSONReadError::InvalidJson.into());
+        return Err(JSONReadError::InvalidJSON.into());
     };
     if reader.next_event_with_work(work).await?.is_some() {
-        return Err(JSONReadError::InvalidJson.into());
+        return Err(JSONReadError::InvalidJSON.into());
     }
     let mut output = ProductionString::new(control);
     let mut position = 1;
@@ -143,7 +143,7 @@ async fn copy_literal<W: Work>(
             Err(error) if error.error_len().is_none() && length < bytes.len() => {
                 std::str::from_utf8(&bytes[..error.valid_up_to()]).expect("validated UTF-8 prefix")
             }
-            Err(_) => return Err(JSONReadError::InvalidJson.into()),
+            Err(_) => return Err(JSONReadError::InvalidJSON.into()),
         };
         output.push_str(text).map_err(JSONReadError::from)?;
         bytes = &bytes[text.len()..];

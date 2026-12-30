@@ -37,16 +37,21 @@ use uqa_storage::{
 /// interpretation of the actual key, for example integer ordered as OID.
 pub(crate) fn comparison_order(order: &[IndexColumnOrder], types: &[ColumnType]) -> bool {
     order.iter().enumerate().any(|(position, key)| {
-        // The outer range class is polymorphic. Only the retained subtype class can order bounds.
+        // The physical key cannot represent a range subtype's comparator or
+        // agtype's numeric and entity equality, even under their default class.
         let mut ty = types.get(position);
-        while let Some(ColumnType::Domain { base, .. } | ColumnType::Array(base)) = ty {
-            ty = Some(base);
-        }
-        if matches!(
-            ty,
-            Some(ColumnType::DeclaredRange(_) | ColumnType::DeclaredMultirange(_))
-        ) {
-            return true;
+        while let Some(column) = ty {
+            use uqa_sql::catalog::AGEBaseType;
+            match column {
+                ColumnType::DeclaredRange(_) | ColumnType::DeclaredMultirange(_) => return true,
+                ColumnType::Domain { base, .. } => match AGEBaseType::from_column(column) {
+                    Some(AGEBaseType::Value) => return true,
+                    Some(AGEBaseType::GraphID) => break,
+                    None => ty = Some(base),
+                },
+                ColumnType::Array(element) => ty = Some(element),
+                _ => break,
+            }
         }
         key.operator_class_oid.is_some_and(|id| {
             types
@@ -107,6 +112,18 @@ impl IndexOrder {
         }
         Ok(Self {
             terms: terms.finish()?,
+        })
+    }
+
+    /// A declared comparator or a user-defined field may invoke SQL, even
+    /// through a nested value. Its evaluation must never be replayed.
+    pub(crate) fn uses_only_builtin_comparisons(&self) -> bool {
+        self.terms.iter().all(|term| {
+            matches!(term.comparator, None | Some(BTreeComparator::Builtin(_)))
+                && term
+                    .ty
+                    .as_deref()
+                    .is_some_and(|ty| !ty.is_catalog_dependent())
         })
     }
 

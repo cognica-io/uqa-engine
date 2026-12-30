@@ -11,6 +11,15 @@ use super::{
     Parser, PropertyAccess, TokenKind, UnaryOp, Value,
 };
 
+use crate::cypher::{BinaryOperator as Op, UnaryOperator};
+
+enum Infix {
+    Is,
+    In,
+    Binary(Op),
+}
+use Infix::{Binary, In, Is};
+
 impl Parser {
     pub(super) fn parse_expression(&mut self) -> Result<CypherExpr, ParseError> {
         let expression = self.with_expression_recursion(|parser| parser.parse_precedence(1))?;
@@ -23,13 +32,13 @@ impl Parser {
         let mut left = if minimum <= 4 && self.match_keyword("NOT") {
             let operand = self.with_expression_recursion(|parser| parser.parse_precedence(4))?;
             CypherExpr::UnaryOp(UnaryOp {
-                op: "NOT".into(),
+                op: UnaryOperator::Not,
                 operand: Box::new(operand),
             })
         } else if self.match_kind(TokenKind::Minus).is_some() {
             let operand = self.with_expression_recursion(|parser| parser.parse_precedence(9))?;
             CypherExpr::UnaryOp(UnaryOp {
-                op: "-".into(),
+                op: UnaryOperator::Negate,
                 operand: Box::new(operand),
             })
         } else {
@@ -44,7 +53,7 @@ impl Parser {
                 break;
             }
             self.advance();
-            if operator == "IS" {
+            if matches!(operator, Is) {
                 left = if self.match_keyword("NOT") {
                     self.expect_keyword("NULL")?;
                     CypherExpr::IsNotNull(IsNotNull {
@@ -58,55 +67,55 @@ impl Parser {
                 };
                 continue;
             }
-            if matches!(operator, "STARTS WITH" | "ENDS WITH") {
+            if matches!(operator, Binary(Op::StartsWith | Op::EndsWith)) {
                 self.expect_keyword("WITH")?;
             }
             let right = self.parse_precedence(precedence + 1)?;
-            left = if operator == "IN" {
-                CypherExpr::InList(InList {
+            left = match operator {
+                In => CypherExpr::InList(InList {
                     expr: Box::new(left),
                     list_expr: Box::new(right),
-                })
-            } else {
-                CypherExpr::BinaryOp(BinaryOp {
-                    op: operator.into(),
+                }),
+                Binary(op) => CypherExpr::BinaryOp(BinaryOp {
+                    op,
                     left: Box::new(left),
                     right: Box::new(right),
-                })
+                }),
+                Is => unreachable!("IS consumed a null test"),
             };
         }
         Ok(left)
     }
 
-    fn binary_operator(&self) -> Option<(u8, &'static str)> {
+    fn binary_operator(&self) -> Option<(u8, Infix)> {
         for (keyword, precedence, operator) in [
-            ("OR", 1, "OR"),
-            ("XOR", 2, "XOR"),
-            ("AND", 3, "AND"),
-            ("IS", 5, "IS"),
-            ("IN", 5, "IN"),
-            ("STARTS", 5, "STARTS WITH"),
-            ("ENDS", 5, "ENDS WITH"),
-            ("CONTAINS", 5, "CONTAINS"),
+            ("OR", 1, Binary(Op::Or)),
+            ("XOR", 2, Binary(Op::Xor)),
+            ("AND", 3, Binary(Op::And)),
+            ("IS", 5, Is),
+            ("IN", 5, In),
+            ("STARTS", 5, Binary(Op::StartsWith)),
+            ("ENDS", 5, Binary(Op::EndsWith)),
+            ("CONTAINS", 5, Binary(Op::Contains)),
         ] {
             if self.at_keyword(keyword) {
                 return Some((precedence, operator));
             }
         }
         match self.peek().kind {
-            TokenKind::Eq => Some((5, "=")),
-            TokenKind::Neq => Some((5, "<>")),
-            TokenKind::Lt => Some((5, "<")),
-            TokenKind::Gt => Some((5, ">")),
-            TokenKind::Lte => Some((5, "<=")),
-            TokenKind::Gte => Some((5, ">=")),
-            TokenKind::RegexMatch => Some((5, "=~")),
-            TokenKind::Plus => Some((6, "+")),
-            TokenKind::Minus => Some((6, "-")),
-            TokenKind::Star => Some((7, "*")),
-            TokenKind::Slash => Some((7, "/")),
-            TokenKind::Percent => Some((7, "%")),
-            TokenKind::Caret => Some((8, "^")),
+            TokenKind::Eq => Some((5, Binary(Op::Equal))),
+            TokenKind::Neq => Some((5, Binary(Op::NotEqual))),
+            TokenKind::Lt => Some((5, Binary(Op::Less))),
+            TokenKind::Gt => Some((5, Binary(Op::Greater))),
+            TokenKind::Lte => Some((5, Binary(Op::LessEqual))),
+            TokenKind::Gte => Some((5, Binary(Op::GreaterEqual))),
+            TokenKind::RegexMatch => Some((5, Binary(Op::Regex))),
+            TokenKind::Plus => Some((6, Binary(Op::Add))),
+            TokenKind::Minus => Some((6, Binary(Op::Subtract))),
+            TokenKind::Star => Some((7, Binary(Op::Multiply))),
+            TokenKind::Slash => Some((7, Binary(Op::Divide))),
+            TokenKind::Percent => Some((7, Binary(Op::Remainder))),
+            TokenKind::Caret => Some((8, Binary(Op::Power))),
             _ => None,
         }
     }
@@ -115,7 +124,30 @@ impl Parser {
         let mut expr = self.parse_atom()?;
         loop {
             self.check_expression_depth(&expr)?;
-            if self.peek().kind == TokenKind::Dot {
+            if self.peek().kind == TokenKind::Colon
+                && self
+                    .tokens
+                    .get(self.pos + 1)
+                    .is_some_and(|token| token.kind == TokenKind::Colon)
+            {
+                self.advance();
+                self.advance();
+                let name = self.expect(TokenKind::Identifier, "type name")?.value;
+                let ty = uqa_core::agtype::Typecast::parse(&name).ok_or_else(|| {
+                    ParseError::Diagnostic(crate::cypher::CypherDiagnostic {
+                        sqlstate: "42704",
+                        message: format!("type \"{name}\" does not exist"),
+                        detail: None,
+                        hint: None,
+                    })
+                })?;
+                expr = CypherExpr::FunctionCall(crate::cypher::FunctionCall {
+                    operation: crate::cypher::CypherFunction::Cast(ty),
+                    name,
+                    args: vec![expr],
+                    distinct: false,
+                });
+            } else if self.peek().kind == TokenKind::Dot {
                 self.advance();
                 let key = self.expect(TokenKind::Identifier, "property name")?.value;
                 expr = match expr {

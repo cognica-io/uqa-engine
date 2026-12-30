@@ -85,12 +85,14 @@ fn lookup_signature(
         }
         find_in_schema(schema)
     } else {
-        context
-            .current_schema_names(true)?
-            .iter()
+        super::callable_schemas(&context.current_schema_names(true)?, false)
             .find_map(|schema| find_in_schema(schema))
     };
     Ok(oid)
+}
+
+fn routine_path(visibility: &OutputVisibility) -> impl Iterator<Item = &String> {
+    super::callable_schemas(&visibility.schemas, false)
 }
 
 pub(super) fn format_regproc(
@@ -100,7 +102,7 @@ pub(super) fn format_regproc(
 ) -> Option<String> {
     let entry = catalog.procs.get(&oid)?;
     let schema = namespace_name(catalog, entry.namespace_oid)?;
-    let visible_schema = visibility.schemas.iter().find(|candidate_schema| {
+    let visible_schema = routine_path(visibility).find(|candidate_schema| {
         catalog
             .namespace_oid(candidate_schema)
             .and_then(|candidate_oid| catalog.proc_names_by_namespace.get(&candidate_oid))
@@ -122,10 +124,15 @@ pub fn routine_name_parts(
 ) -> Result<Option<Vec<String>>, SQLError> {
     let catalog = regtype_output_catalog(context)?;
     let visibility = OutputVisibility::from_context(context)?;
-    Ok(catalog
-        .procs
-        .get(&oid)
-        .and_then(|entry| entry_name_parts(&visibility, &catalog, entry)))
+    Ok(selected_name_parts(&visibility, &catalog, oid))
+}
+
+pub(super) fn selected_name_parts(
+    visibility: &OutputVisibility,
+    catalog: &RegtypeOutputCatalog,
+    oid: i64,
+) -> Option<Vec<String>> {
+    entry_name_parts(visibility, catalog, catalog.procs.get(&oid)?)
 }
 
 pub(super) fn signature_name_parts(
@@ -150,7 +157,7 @@ fn entry_name_parts(
     entry: &RegtypeCatalogEntry,
 ) -> Option<Vec<String>> {
     let schema = namespace_name(catalog, entry.namespace_oid)?;
-    let visible_schema = visibility.schemas.iter().find(|candidate_schema| {
+    let visible_schema = routine_path(visibility).find(|candidate_schema| {
         catalog
             .namespace_oid(candidate_schema)
             .is_some_and(|namespace_oid| {

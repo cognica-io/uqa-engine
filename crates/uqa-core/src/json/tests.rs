@@ -20,7 +20,7 @@ fn valid(input: &str, depth: Option<usize>) -> bool {
             match reader.next_event() {
                 Ok(Some(_)) => {}
                 Ok(None) => break true,
-                Err(JSONReadError::InvalidJson) => break false,
+                Err(JSONReadError::InvalidJSON) => break false,
                 Err(error) => panic!("unexpected control failure: {error}"),
             }
         }
@@ -233,7 +233,7 @@ fn string_quota_precedes_decoding_and_final_lease_charges_owned_capacity() {
     let memory = MemoryBudget::new(4096);
     assert!(matches!(
         decode_json_string(r#""\uD800""#, &memory, &cancellation),
-        Err(JSONReadError::InvalidJson)
+        Err(JSONReadError::InvalidJSON)
     ));
     assert_eq!(memory.used(), 0);
 }
@@ -259,7 +259,7 @@ fn ignored_escape_scanning_matches_serde_without_weakening_owned_strings() {
                 match reader.next_event() {
                     Ok(Some(_)) => {}
                     Ok(None) => break true,
-                    Err(JSONReadError::InvalidJson) => break false,
+                    Err(JSONReadError::InvalidJSON) => break false,
                     Err(error) => panic!("unexpected control failure: {error}"),
                 }
             }
@@ -274,7 +274,7 @@ fn ignored_escape_scanning_matches_serde_without_weakening_owned_strings() {
     assert!(!valid(r#""\uD800""#, None));
     assert!(matches!(
         decode_json_string(r#""\uD800""#, &MemoryBudget::new(4096), &cancellation),
-        Err(JSONReadError::InvalidJson)
+        Err(JSONReadError::InvalidJSON)
     ));
 }
 
@@ -304,7 +304,7 @@ fn borrowed_byte_tokens_preserve_ignored_input_without_lossy_utf8_conversion() {
                         }
                     }
                     Ok(None) => break true,
-                    Err(JSONReadError::InvalidJson) => break false,
+                    Err(JSONReadError::InvalidJSON) => break false,
                     Err(error) => panic!("unexpected control failure: {error}"),
                 }
             }
@@ -320,11 +320,11 @@ fn borrowed_byte_tokens_preserve_ignored_input_without_lossy_utf8_conversion() {
     let mut strict = JSONReader::from_slice(b"\"\xff\"", &memory, &cancellation);
     assert!(matches!(
         strict.next_event(),
-        Err(JSONReadError::InvalidJson)
+        Err(JSONReadError::InvalidJSON)
     ));
     assert!(matches!(
         decode_json_string(b"\"\xff\"", &memory, &cancellation),
-        Err(JSONReadError::InvalidJson)
+        Err(JSONReadError::InvalidJSON)
     ));
     assert_eq!(memory.used(), 0);
 }

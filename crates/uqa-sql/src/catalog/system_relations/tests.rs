@@ -285,8 +285,8 @@ fn system_security_preserves_public_settings_updates_and_private_role_catalogs()
                                 | VirtualRelation::PgShmemAllocations
                                 | VirtualRelation::PgShmemAllocationsNUMA
                                 | VirtualRelation::PgAIOs
-                                | VirtualRelation::AgGraph
-                                | VirtualRelation::AgLabel
+                                | VirtualRelation::AGGraph
+                                | VirtualRelation::AGLabel
                         )
                 ))
                 || (privilege == TableACLPrivilege::Update
@@ -318,6 +318,20 @@ fn projected_row_descriptors_match_postgresql() {
         })
         .collect();
     for descriptor in crate::catalog::catalog_descriptors() {
+        // Apache AGE allocates its row and array OIDs during installation.
+        // Compare their references in the extension catalog test.
+        if descriptor.relation.namespace() == crate::catalog::AG_CATALOG_SCHEMA {
+            let name = descriptor.relation.name();
+            assert_eq!(
+                descriptor.row_type,
+                crate::catalog::ag_catalog_type_oid(name)
+            );
+            assert_eq!(
+                descriptor.array_type,
+                crate::catalog::ag_catalog_type_oid(&format!("_{name}"))
+            );
+            continue;
+        }
         let name = descriptor.relation.name();
         let [_, relation, row, array, required] = expected[name];
         assert_eq!(

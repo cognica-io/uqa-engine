@@ -65,6 +65,26 @@ pub(super) fn format_catalog_type(
     oid: i64,
     modifier: Option<i64>,
 ) -> Result<String, SQLError> {
+    spell_type(catalog, Some(visibility), oid, modifier)
+}
+
+/// Object identities use SQL type spellings where the grammar fixes the
+/// namespace. Every other name includes the owning namespace.
+pub(in crate::catalog::projection) fn identity_type(
+    context: &CatalogContext<'_>,
+    oid: u32,
+) -> Result<String, SQLError> {
+    let catalog = regtype_output_catalog(context)?;
+    spell_type(&catalog, None, i64::from(oid), None)
+}
+
+fn spell_type(
+    catalog: &RegtypeOutputCatalog,
+    visibility: Option<&OutputVisibility>,
+    oid: i64,
+    modifier: Option<i64>,
+) -> Result<String, SQLError> {
+    use ColumnType as T;
     let Some(entry) = catalog.types.get(&oid) else {
         return Ok("???".into());
     };
@@ -73,27 +93,44 @@ pub(super) fn format_catalog_type(
         .get(&entry.element_oid)
         .is_some_and(|element| element.array_oid == oid);
     let oid = if array { entry.element_oid } else { oid };
-    let default = || format_regtype(visibility, catalog, oid).unwrap_or_else(|| "???".into());
+    let default = |identifier: bool| {
+        match visibility {
+            Some(path) if identifier => format_catalog_identifier(path, catalog, oid),
+            Some(path) => format_regtype(path, catalog, oid),
+            None => catalog.types.get(&oid).and_then(|base| {
+                let schema = super::namespace_name(catalog, base.namespace_oid)?;
+                Some(super::qualified_name(schema, &base.name))
+            }),
+        }
+        .unwrap_or_else(|| "???".into())
+    };
     let with_modifier = modifier.filter(|modifier| *modifier >= 0);
-    let mut name = match oid {
-        16 => "boolean".into(),
-        20 => "bigint".into(),
-        21 => "smallint".into(),
-        23 => "integer".into(),
-        700 => "real".into(),
-        701 => "double precision".into(),
-        1560 => match modifier {
+    let scalar = u32::try_from(oid)
+        .ok()
+        .and_then(uqa_sql::catalog::type_metadata::builtin_scalar_type);
+    let mut name = match scalar {
+        Some(
+            ty @ (T::Boolean
+            | T::BigInteger
+            | T::SmallInteger
+            | T::Integer
+            | T::Real
+            | T::DoublePrecision
+            | T::JSON),
+        ) => ty.regtype_name(),
+        Some(T::Bit(_)) => match modifier {
             Some(modifier) if modifier >= 0 => format!("bit({modifier})"),
-            Some(_) => {
-                format_catalog_identifier(visibility, catalog, oid).unwrap_or_else(|| "???".into())
-            }
+            Some(_) => default(true),
             None => "bit".into(),
         },
-        1042 | 1043 => {
-            let name = if oid == 1043 {
+        Some(T::VarBit(_)) => {
+            with_modifier.map_or_else(|| "bit varying".into(), |m| format!("bit varying({m})"))
+        }
+        Some(ty @ (T::Varchar(_) | T::Character(_) | T::Bpchar)) => {
+            let name = if matches!(ty, T::Varchar(_)) {
                 "character varying".into()
             } else if modifier.is_some() && with_modifier.is_none() {
-                format_catalog_identifier(visibility, catalog, oid).unwrap_or_else(|| "???".into())
+                default(true)
             } else {
                 "character".into()
             };
@@ -102,7 +139,7 @@ pub(super) fn format_catalog_type(
                 None => name,
             }
         }
-        1700 => match with_modifier.filter(|modifier| *modifier >= 4) {
+        Some(T::Numeric { .. }) => match with_modifier.filter(|modifier| *modifier >= 4) {
             Some(modifier) => {
                 let encoded = modifier - 4;
                 let precision = (encoded >> 16) & 65535;
@@ -111,13 +148,13 @@ pub(super) fn format_catalog_type(
             }
             None => "numeric".into(),
         },
-        1083 | 1266 | 1114 | 1184 => {
-            let base = if matches!(oid, 1083 | 1266) {
+        Some(ty @ (T::Time | T::TimeTz | T::Timestamp | T::TimestampTz)) => {
+            let base = if matches!(ty, T::Time | T::TimeTz) {
                 "time"
             } else {
                 "timestamp"
             };
-            let zone = if matches!(oid, 1266 | 1184) {
+            let zone = if matches!(ty, T::TimeTz | T::TimestampTz) {
                 "with"
             } else {
                 "without"
@@ -126,10 +163,10 @@ pub(super) fn format_catalog_type(
                 with_modifier.map_or_else(String::new, |modifier| format!("({modifier})"));
             format!("{base}{precision} {zone} time zone")
         }
-        1186 => interval_name(with_modifier)?,
+        Some(T::Interval) => interval_name(with_modifier)?,
         _ => match with_modifier {
-            Some(modifier) => format!("{}({modifier})", default()),
-            None => default(),
+            Some(modifier) => format!("{}({modifier})", default(false)),
+            None => default(false),
         },
     };
     if array {

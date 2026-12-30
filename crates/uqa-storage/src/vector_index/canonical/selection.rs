@@ -15,6 +15,7 @@ use uqa_core::{
 
 pub struct SelectedVectorRead {
     base: Option<VectorReadSnapshot>,
+    sum: crate::vector_index::SelectedUnitSum,
     selected: BudgetedVec<(DocId, Option<VectorReadSnapshot>)>,
     dimensions: u32,
     control: StorageReadControl,
@@ -61,6 +62,7 @@ impl SelectedVectorRead {
         let source = Self {
             base,
             selected: sources,
+            sum: crate::vector_index::SelectedUnitSum::default(),
             dimensions,
             control: control.clone(),
         };
@@ -79,6 +81,21 @@ impl SelectedVectorRead {
 }
 
 impl VectorRead for SelectedVectorRead {
+    fn unit_vector_sum(
+        &self,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<crate::vector_index::SharedUnitSum> {
+        self.check_control(control)?;
+        self.sum.read(
+            self.dimensions,
+            self.base.as_deref(),
+            self.selected
+                .iter()
+                .map(|(document, source)| (*document, source.as_deref())),
+            control,
+        )
+    }
+
     fn corpus_fingerprint(
         &self,
         control: &StorageReadControl,

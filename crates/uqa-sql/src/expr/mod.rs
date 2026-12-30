@@ -43,9 +43,9 @@ mod random;
 mod range;
 pub(crate) use range::datum as range_datum;
 mod regex;
-pub(crate) use regex::validate_authentication_pattern;
 pub use regex::{check_constant_similar_translation, RegexMatches, RegexSplit};
 pub use regex::{current_regex_cache, RegexCache, RegexCacheScope};
+pub(crate) use regex::{matches_anywhere, validate_authentication_pattern};
 mod series;
 mod time;
 mod uuid;
@@ -54,7 +54,10 @@ pub use array_transform::{
     argument_positions as array_transform_argument_positions,
     argument_positions_with_control as array_transform_argument_positions_with_control,
 };
-pub(crate) use json::{decode_jsonb_datum_with_control, decode_jsonpath_datum, encode_jsonb_datum};
+pub(crate) use json::{
+    cast_json_value_with_control, decode_jsonb_datum_with_control, decode_jsonpath_datum,
+    encode_jsonb_datum,
+};
 pub use json::{
     quote_json_string_with_control, validate_json_object_key_type,
     validate_json_object_key_type_with_catalog, value_to_json_text,
@@ -94,7 +97,7 @@ mod current_time;
 pub mod enums;
 pub(crate) mod hashing;
 pub mod initialization;
-pub use hashing::hash_bytes;
+pub use hashing::{hash_bytes, hash_index_bytes, hash_index_value};
 pub(crate) mod internal_char;
 pub use internal_char::{
     carrier_with_control as internal_char_value_with_control, value_byte as internal_char_byte,
@@ -126,11 +129,11 @@ mod temporal_input;
 mod text_output;
 mod value_catalog;
 pub mod variadic_any;
-pub(crate) use value_catalog::{invoke_binary_support, invoke_support, ValueCompositeCatalog};
 pub use value_catalog::{
     invoke_builtin_comparison, invoke_comparison, type_by_oid_with_control, EngineValueCatalog,
     SQLRecordFields, SQLRecordView, SQLValueCatalog,
 };
+pub(crate) use value_catalog::{invoke_support, invoke_value_support, ValueCompositeCatalog};
 
 #[cfg(test)]
 use binary::eval_comparison_op;

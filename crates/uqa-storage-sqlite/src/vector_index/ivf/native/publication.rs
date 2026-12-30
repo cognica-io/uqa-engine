@@ -21,7 +21,7 @@ pub(super) fn write_input(
     batch: &mut dyn KeyValueBatch,
     metadata: &IVFPreparedMetadata,
     mutation: IVFMutation<'_>,
-    full_rewrite: bool,
+    before: &IVFPreparedMetadata,
 ) -> Result<()> {
     let preview = super::load_metadata(read)?.is_some();
     if preview {
@@ -31,9 +31,16 @@ pub(super) fn write_input(
             &read.snapshot.control,
         )?;
         batch.ivf_mutation(&key, mutation)?;
-        if !full_rewrite {
+        if before.header().centroids == metadata.header().centroids {
             if let IVFMutation::Replace { document, .. } | IVFMutation::Delete(document) = mutation
             {
+                write_centroids(
+                    read,
+                    batch,
+                    metadata,
+                    VectorPublication::IVFPreview,
+                    Some(before.cells()),
+                )?;
                 return write_document(read, batch, metadata, document);
             }
         }
@@ -48,23 +55,39 @@ pub(in crate::vector_index::ivf) fn write_prepared(
     preview: bool,
 ) -> Result<()> {
     let encoded = encode_header(metadata)?;
-    let header = metadata.header();
     write_metadata(read, batch, &encoded, preview)?;
     let publication = if preview {
         VectorPublication::IVFPreview
     } else {
         VectorPublication::Canonical
     };
+    write_centroids(read, batch, metadata, publication, None)?;
+    for entry in metadata.assignments() {
+        let (doc, ordinal, centroid) = entry?;
+        put_assignment(read, batch, publication, doc, ordinal, centroid)?;
+    }
+    Ok(())
+}
+
+pub(super) fn write_centroids(
+    read: &NativeVectorRead<'_>,
+    batch: &mut dyn KeyValueBatch,
+    metadata: &IVFPreparedMetadata,
+    publication: VectorPublication,
+    previous: Option<&[uqa_storage::ivf_index::IVFCellMoments]>,
+) -> Result<()> {
+    let header = metadata.header();
     let table = ValueRef::Text(read.index.table.as_bytes());
     for (id, vector) in header.centroids.iter().enumerate() {
         read.snapshot.control.check()?;
+        let cell = metadata.cells()[id];
+        if previous.and_then(|cells| cells.get(id)) == Some(&cell) {
+            continue;
+        }
         let _memory = read.snapshot.control.memory().reserve(
-            vector
-                .len()
-                .checked_mul(4)
-                .ok_or(uqa_core::memory::MemoryError::SizeOverflow)?,
+            uqa_storage::ivf_index::IVFCellMoments::record_bytes(vector)?,
         )?;
-        let bytes = crate::vector_index::vector_to_blob(vector)?;
+        let bytes = cell.encode(crate::vector_index::vector_to_blob(vector)?);
         publication.put_row(
             read,
             batch,
@@ -76,10 +99,6 @@ pub(in crate::vector_index::ivf) fn write_prepared(
                 ValueRef::Blob(&bytes),
             ],
         )?;
-    }
-    for entry in metadata.assignments() {
-        let (doc, ordinal, centroid) = entry?;
-        put_assignment(read, batch, publication, doc, ordinal, centroid)?;
     }
     Ok(())
 }

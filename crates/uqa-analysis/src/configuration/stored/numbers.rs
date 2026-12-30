@@ -15,7 +15,7 @@ use serde::de::{
     DeserializeOwned,
 };
 use uqa_core::{
-    json::{copy_json_number_with_work, IntegerToken, JsonScalarProtocol},
+    json::{copy_json_number_with_work, IntegerToken, JSONScalarProtocol},
     memory::ProductionControl,
 };
 
@@ -64,7 +64,7 @@ pub(super) async fn atom<T: DeserializeOwned>(
 /// Observe the generic number's map key through the public visitor protocol, without naming dependency-private fields.
 pub(super) async fn key(work: &mut AsyncImageInput<'_>) -> Result<Budgeted<String>> {
     Ok(work
-        .copy_text(JsonScalarProtocol::installed().number)
+        .copy_text(JSONScalarProtocol::installed().number)
         .await?)
 }
 

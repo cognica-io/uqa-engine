@@ -369,13 +369,7 @@ fn top_k_selectivity(k: usize, row_count: u64) -> Selectivity {
     Selectivity(rows as f64 / row_count as f64).clamp()
 }
 
-pub(crate) fn scalar_column(expression: &ScalarExpr) -> Option<&str> {
-    match expression {
-        ScalarExpr::Column(column) => Some(column),
-        ScalarExpr::QualifiedColumn { column, .. } => Some(column),
-        _ => None,
-    }
-}
+pub(crate) use uqa_sql::semantics::mutation_inputs::top_level_column as scalar_column;
 
 enum Literal<'a> {
     Borrowed(&'a Value),

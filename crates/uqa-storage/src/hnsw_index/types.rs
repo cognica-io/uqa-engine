@@ -63,6 +63,7 @@ pub struct HNSWPersistenceDelta {
 
 #[derive(Debug, Clone)]
 pub struct HNSWIndex {
+    pub(super) background: crate::vector_index::SpillableUnitSum,
     pub(super) dimensions: u32,
     pub(super) params: HNSWIndexParams,
     pub(super) nodes: Map<HNSWNode>,
@@ -102,6 +103,7 @@ impl HNSWIndex {
         Ok(Self {
             dimensions,
             params,
+            background: crate::vector_index::SpillableUnitSum::default(),
             nodes: Map::new(memory, memory.limit() / 16),
             raw_vectors: Map::new(memory, memory.limit() / 32),
             normalized_vectors: Map::new(memory, memory.limit() / 32),

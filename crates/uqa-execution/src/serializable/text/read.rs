@@ -299,6 +299,16 @@ impl<I: Deref<Target = dyn InvertedIndex> + Send + Sync> InvertedIndex for Obser
         self.observe(|o| o.term(field, term, None))?;
         self.index.doc_freq_key(field, term)
     }
+    fn doc_freq_key_budgeted(
+        &self,
+        field: &str,
+        term: &TokenTermKey,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<u64> {
+        control.check()?;
+        self.observe(|o| o.term(field, term, None))?;
+        self.index.doc_freq_key_budgeted(field, term, control)
+    }
     fn get_term_freq(&self, doc: DocId, field: &str, term: &str) -> StorageBackendResult<u64> {
         self.observe(|o| o.scalar_term(field, term, Some(doc)))?;
         self.index.get_term_freq(doc, field, term)

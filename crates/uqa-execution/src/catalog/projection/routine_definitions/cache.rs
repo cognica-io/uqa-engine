@@ -8,7 +8,7 @@
 
 use super::{BuiltinRoutineCatalogEntry, CatalogReadView, SQLError};
 use crate::catalog::cache::OrderedOidLookup;
-use std::{collections::BTreeMap, sync::OnceLock};
+use std::sync::OnceLock;
 
 #[derive(Default)]
 pub(in crate::catalog) struct RoutineDefinitions {
@@ -76,22 +76,10 @@ pub(super) fn user_routine_by_oid(
 }
 
 pub(crate) fn builtin_routine_by_oid(oid: i64) -> Option<BuiltinRoutineCatalogEntry> {
-    static BUILTINS: OnceLock<BTreeMap<i64, BuiltinRoutineCatalogEntry>> = OnceLock::new();
-    BUILTINS
-        .get_or_init(|| {
-            let mut by_oid = BTreeMap::new();
-            for entry in super::super::builtin_routines::PG18_BUILTIN_ROUTINE_GROUPS
-                .iter()
-                .flat_map(|group| group.iter())
-                .copied()
-                .chain(super::super::builtin_routines::native_foreign_handlers())
-            {
-                by_oid.entry(entry.oid).or_insert(entry);
-            }
-            by_oid
-        })
-        .get(&oid)
+    use uqa_sql::catalog::builtin_routines::{native_foreign_handlers, selected_routine_by_oid};
+    selected_routine_by_oid(oid)
         .copied()
+        .or_else(|| native_foreign_handlers().find(|entry| entry.oid == oid))
 }
 
 #[cfg(test)]

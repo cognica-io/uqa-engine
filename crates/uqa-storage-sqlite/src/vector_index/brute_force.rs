@@ -32,6 +32,14 @@ pub struct SQLiteVectorIndex {
     pub(super) dimensions: u32,
     pub(super) retained: Option<Arc<crate::mvcc::native::NativeSnapshot>>,
     cached_vectors: RetainedValue<RwLock<Option<cache::CachedVectors>>>,
+    legacy_summary: RetainedValue<
+        RwLock<
+            Option<(
+                crate::connection::SnapshotIdentity,
+                uqa_storage::vector_index::SharedUnitSum,
+            )>,
+        >,
+    >,
 }
 
 impl SQLiteVectorIndex {
@@ -48,6 +56,7 @@ impl SQLiteVectorIndex {
             dimensions,
             retained: None,
             cached_vectors: RetainedValue::default(),
+            legacy_summary: RetainedValue::default(),
         }
     }
 
@@ -65,6 +74,7 @@ impl SQLiteVectorIndex {
             dimensions,
             retained: None,
             cached_vectors: RetainedValue::with_budget(RwLock::new(None), control.memory())?,
+            legacy_summary: RetainedValue::with_budget(RwLock::new(None), control.memory())?,
         })
     }
 
@@ -266,9 +276,57 @@ impl SQLiteVectorIndex {
     }
 }
 
+impl SQLiteVectorIndex {
+    pub(super) fn physical_sum(
+        &self,
+        connection: &rusqlite::Connection,
+        identity: &crate::connection::SnapshotIdentity,
+        control: &uqa_storage::read_control::StorageReadControl,
+    ) -> SQLiteResult<uqa_storage::vector_index::SharedUnitSum> {
+        if let Some((_, sum)) = self
+            .legacy_summary
+            .read()
+            .as_ref()
+            .filter(|(view, _)| view.same_view(identity))
+        {
+            return Ok(sum.clone());
+        }
+        let mut sum = uqa_storage::vector_index::SharedUnitSum::default();
+        let value = sum.edit(self.dimensions, control.memory())?;
+        self.visit_ordered_vectors_from(connection, control, |_, _, vector| {
+            value.insert(vector);
+            Ok(())
+        })?;
+        *self.legacy_summary.write() = Some((identity.clone(), sum.clone()));
+        Ok(sum)
+    }
+}
+
 impl VectorIndex for SQLiteVectorIndex {
+    fn background_moments(
+        &self,
+        query: &[f32],
+        control: &uqa_storage::read_control::StorageReadControl,
+    ) -> StorageBackendResult<Option<uqa_storage::vector_index::VectorBackgroundMoments>> {
+        control.check()?;
+        if let Some(sum) = self.read_native(|read| {
+            read.snapshot
+                .vector_sum(read.owner, self.field.as_bytes(), self.dimensions, control)
+        })? {
+            return sum.moments(self.dimensions, query, control);
+        }
+        // A standalone catalog has no record history. Bind the cached
+        // population to the physical read, including its rollback branch.
+        let (sum, _) = self.conn.with_snapshot(|connection, identity| {
+            self.physical_sum(connection, identity, control)
+        })?;
+        sum.moments(self.dimensions, query, control)
+    }
+
     fn contains_document(&self, doc_id: DocId) -> StorageBackendResult<bool> {
-        let doc_id = encode_doc_id(doc_id)?;
+        let Some(doc_id) = super::lookup_doc_id(doc_id) else {
+            return Ok(false);
+        };
         if let Some(found) = self.read_native(|read| read.contains_document(doc_id))? {
             return Ok(found);
         }
@@ -285,6 +343,9 @@ impl VectorIndex for SQLiteVectorIndex {
         self.dimensions
     }
 
+    fn physical_configuration(&self) -> Option<uqa_storage::VectorIndexSpec> {
+        Some(uqa_storage::VectorIndexSpec::BruteForce)
+    }
     fn index_kind(&self) -> &'static str {
         "sqlite-bruteforce"
     }

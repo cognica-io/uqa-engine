@@ -71,6 +71,7 @@ pub(super) fn is_property_character(ch: char) -> bool {
 pub(super) enum PropertyValue {
     Name,
     Number,
+    /// The Unicode `Age` property records the version that assigned the code point.
     Age,
     CombiningClass(&'static [[u8; 4]]),
 }

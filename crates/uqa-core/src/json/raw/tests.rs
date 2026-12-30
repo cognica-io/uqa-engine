@@ -28,7 +28,7 @@ fn compare(text: &str) {
             assert_eq!(expected.get().as_bytes(), actual);
             assert_eq!(actual.as_ptr(), text.trim_start().as_ptr());
         }
-        (Err(expected), Err(JSONReadError::InvalidJson)) => {
+        (Err(expected), Err(JSONReadError::InvalidJSON)) => {
             let actual = reader.syntax_error().expect("retained raw syntax cause");
             assert_eq!(actual.to_string(), expected.to_string(), "{text:?}");
             assert_eq!(actual.kind.is_eof(), expected.is_eof());
@@ -97,7 +97,7 @@ fn raw_json_completion_restores_enclosing_typed_string_and_depth_rules() {
         let mut reader = JSONReader::new(text, &memory, &token);
         assert!(matches!(
             inline(reader.read_value_span_with_work(&mut ())),
-            Err(JSONReadError::InvalidJson)
+            Err(JSONReadError::InvalidJSON)
         ));
         assert_eq!(
             reader.syntax_error().unwrap().to_string(),
@@ -121,7 +121,7 @@ fn raw_json_completion_restores_enclosing_typed_string_and_depth_rules() {
         );
         assert!(matches!(
             reader.next_event(),
-            Err(JSONReadError::InvalidJson)
+            Err(JSONReadError::InvalidJSON)
         ));
         assert_eq!(
             reader.syntax_error().unwrap().to_string(),
@@ -140,7 +140,7 @@ fn raw_json_completion_restores_enclosing_typed_string_and_depth_rules() {
     );
     assert!(matches!(
         reader.next_event(),
-        Err(JSONReadError::InvalidJson)
+        Err(JSONReadError::InvalidJSON)
     ));
     assert_eq!(
         reader.syntax_error().unwrap().kind,

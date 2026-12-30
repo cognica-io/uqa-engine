@@ -13,7 +13,7 @@ fn json_value_input_preserves_original_and_invoking_cancellation() {
         let original = CancellationToken::new();
         let invoking = CancellationToken::new();
         let decoder =
-            JsonValueDecoder::new(&memory, &original).with_invoking_cancellation(&invoking);
+            JSONValueDecoder::new(&memory, &original).with_invoking_cancellation(&invoking);
         let prior = decoder.value(r#""completed value""#).unwrap();
         let retained = memory.used();
         if original_cancelled {
@@ -45,7 +45,7 @@ fn json_value_visitors_cancel_before_the_next_original_field() {
         let original = CancellationToken::new();
         let invoking = CancellationToken::new();
         let decoder =
-            JsonValueDecoder::new(&memory, &original).with_invoking_cancellation(&invoking);
+            JSONValueDecoder::new(&memory, &original).with_invoking_cancellation(&invoking);
         let mut prior = None;
         let result = decoder.visit_fields(&text, &mut |name, value| {
             assert_eq!(name, "first");

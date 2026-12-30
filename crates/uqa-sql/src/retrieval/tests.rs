@@ -515,3 +515,50 @@ fn a_bound_that_cannot_be_an_end_leaves_the_next_one_to_form_the_range() {
     );
     assert_eq!(*left, &parts[1]);
 }
+
+#[test]
+fn null_comparison_endpoints_have_no_true_rows() {
+    for sql in [
+        "c = NULL",
+        "c <> NULL",
+        "c > NULL",
+        "NULL < c",
+        "c <= NULL",
+        "NULL >= c",
+        "c BETWEEN NULL AND 10",
+        "c BETWEEN 1 AND NULL",
+        "1 < c AND c <= NULL",
+        "NULL <= c AND c < 10",
+    ] {
+        assert!(matches!(lower(sql), Some(RetrievalExpr::Empty)), "{sql}");
+    }
+    assert!(matches!(
+        lower("c IS NULL"),
+        Some(RetrievalExpr::Filter {
+            predicate: Predicate::IsNull,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn parameterized_ranges_select_the_bound_column_in_either_operand_order() {
+    for sql in [
+        "c > $1", "$1 < c", "c <= $1", "$1 >= c", "c < $2", "$1 <= c",
+    ] {
+        let predicate = bound(sql);
+        assert!(
+            matches!(parameterized_range_column(&predicate), Some(ScalarExpr::Column(name)) if name == "c"),
+            "{sql}"
+        );
+    }
+    for sql in [
+        "c = $1",
+        "c > 3",
+        "c > c + $1",
+        "c + 1 > $1",
+        "c > $1 OR c < 1",
+    ] {
+        assert!(parameterized_range_column(&bound(sql)).is_none(), "{sql}");
+    }
+}

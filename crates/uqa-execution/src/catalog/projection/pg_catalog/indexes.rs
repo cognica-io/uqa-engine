@@ -36,10 +36,20 @@ pub struct CatalogIndexRelation {
     pub is_partition: bool,
     pub has_children: bool,
     pub parent_index_oid: Option<i64>,
-    pub btree_fill: Option<uqa_sql::schema::indexes::options::BTreeFillFactor>,
+    pub options: Vec<(String, String)>,
 }
 
 impl CatalogIndexRelation {
+    pub(in crate::catalog::projection) fn btree_fill(
+        &self,
+    ) -> Result<Option<uqa_sql::schema::indexes::options::BTreeFillFactor>, SQLError> {
+        use uqa_sql::catalog::access_methods::{stored_index_method, BTREE};
+        if stored_index_method(&self.index_type) != Some(&BTREE) {
+            return Ok(None);
+        }
+        uqa_sql::schema::indexes::options::BTreeFillFactor::from_options(&self.options).map(Some)
+    }
+
     pub(in crate::catalog::projection) fn key_operator_class(
         &self,
         position: usize,
@@ -89,6 +99,9 @@ impl CatalogIndexRelation {
         table_columns: &[uqa_sql::ast::ColumnDef],
         columns_declared: bool,
     ) -> Result<Vec<uqa_sql::ast::ColumnDef>, SQLError> {
+        // The hash handler stores an int4 code and keeps the input collation.
+        use uqa_sql::catalog::access_methods::{stored_index_method, HASH};
+        let hash = stored_index_method(&self.index_type) == Some(&HASH);
         let names = self.definition.attribute_names(&self.columns);
         let mut columns = Vec::with_capacity(names.len());
         for (position, key) in self.columns.iter().enumerate() {
@@ -106,9 +119,18 @@ impl CatalogIndexRelation {
                 .ok_or_else(|| {
                     SQLError::Internal("missing expression index attribute type".into())
                 })?;
-            let mut attribute = uqa_sql::ast::ColumnDef::nullable(&names[position], ty);
+            let mut attribute = uqa_sql::ast::ColumnDef::nullable(
+                &names[position],
+                if hash {
+                    uqa_sql::ColumnType::Integer
+                } else {
+                    ty
+                },
+            );
             attribute.collation_oid = metadata.collation_oid;
-            attribute.array_dimensions = metadata.array_dimensions;
+            if !hash {
+                attribute.array_dimensions = metadata.array_dimensions;
+            }
             columns.push(attribute);
         }
         for (position, name) in self.definition.included_columns.iter().enumerate() {
@@ -142,20 +164,6 @@ pub fn catalog_index_relations<'a>(
     _resolution: &RelationNameResolution,
 ) -> Result<&'a [CatalogIndexRelation], SQLError> {
     cache::catalog_index_relations(catalog)
-}
-
-fn btree_fill(
-    row: &uqa_storage::CatalogIndexRow,
-) -> Result<Option<uqa_sql::schema::indexes::options::BTreeFillFactor>, SQLError> {
-    use uqa_sql::catalog::access_methods::{stored_index_method, BTREE};
-    stored_index_method(&row.index_type)
-        .filter(|method| method.oid == BTREE.oid)
-        .map(|_| {
-            uqa_sql::schema::indexes::options::BTreeFillFactor::from_parameters(
-                &row.parameters_json,
-            )
-        })
-        .transpose()
 }
 
 fn build_index_relations(catalog: &CatalogReadView) -> Result<Vec<CatalogIndexRelation>, SQLError> {
@@ -223,7 +231,7 @@ fn build_index_relations(catalog: &CatalogReadView) -> Result<Vec<CatalogIndexRe
                 is_partition: parent_index_oid.is_some(),
                 has_children: parents.contains(&identity.identity.object_id),
                 parent_index_oid,
-                btree_fill: btree_fill(row)?,
+                options: uqa_sql::catalog::index::stored::parameters(&row.parameters_json)?,
                 definition,
             })
         })
@@ -415,6 +423,7 @@ pub fn build_pg_indexes(
     output: Option<&dyn uqa_sql::expr::EngineHook>,
     catalog: &CatalogReadView,
     resolution: &RelationNameResolution,
+    control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<Vec<ResultRow>, SQLError> {
     let mut rows = Vec::new();
     for index in catalog_index_relations(catalog, resolution)?
@@ -450,6 +459,7 @@ pub fn build_pg_indexes(
                     index,
                     &index_target,
                     false,
+                    control,
                 )?),
             ),
         ]));

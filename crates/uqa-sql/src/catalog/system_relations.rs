@@ -120,7 +120,7 @@ impl SystemRelation {
     pub const fn tracks_serializable_reads(self) -> bool {
         matches!(
             self,
-            Self::Projected(VirtualRelation::AgGraph | VirtualRelation::AgLabel)
+            Self::Projected(VirtualRelation::AGGraph | VirtualRelation::AGLabel)
         )
     }
 
@@ -193,7 +193,7 @@ impl SystemRelation {
                 )
                 | Self::Projected(VirtualRelation::PgLargeObject)
                 | Self::Projected(
-                    VirtualRelation::PgAuthid | VirtualRelation::AgGraph | VirtualRelation::AgLabel
+                    VirtualRelation::PgAuthid | VirtualRelation::AGGraph | VirtualRelation::AGLabel
                 )
         ) {
             1

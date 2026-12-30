@@ -6,7 +6,7 @@
 
 //! Observe the scalar representations enabled by the catalog's public JSON dependency.
 
-pub(crate) use uqa_core::json::JsonScalarProtocol as Keys;
+pub(crate) use uqa_core::json::JSONScalarProtocol as Keys;
 use uqa_core::memory::ProductionControl;
 use uqa_storage::StorageBackendResult;
 

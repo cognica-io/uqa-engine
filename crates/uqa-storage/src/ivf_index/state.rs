@@ -45,6 +45,7 @@ pub(super) struct StoredVector {
 }
 
 pub(super) struct IVFData {
+    pub(super) background: super::Background,
     pub(super) dimensions: u32,
     pub(super) nlist: usize,
     pub(super) nprobe: usize,
@@ -80,6 +81,7 @@ impl IVFData {
             nprobe: nprobe.max(1),
             train_threshold: train_threshold.max(1),
             state: IVFState::Untrained,
+            background: super::Background::default(),
             vectors: BTreeMap::new(),
             centroids: Vec::new(),
             inverted_lists: Vec::new(),

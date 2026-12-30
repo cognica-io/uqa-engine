@@ -21,10 +21,64 @@
 //! edges, and paths survive `WITH` projections, `collect(...)`, and
 //! map/list nesting without a dedicated enum variant in `uqa_core`.
 
+pub mod arithmetic;
+mod casts;
+pub mod graphid;
+pub use casts::{decode_text, decode_with_control, AGEConversionError, Typecast};
+
+/// Read a bound SQL agtype value in either its stored or projected representation.
+pub fn rendered(value: &Value) -> Option<&str> {
+    match value {
+        Value::Str(text) | Value::JsonB(text) => Some(text),
+        _ => None,
+    }
+}
+
+/// SQL representation produced by a Cypher expression before conversion
+/// to a column in the caller's record definition.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CypherResultType {
+    AGType,
+    GraphID,
+    Vertex,
+    Edge,
+    Boolean,
+    Int2,
+    Int4,
+    Int8,
+    Float8,
+    Text,
+    JSON,
+    JSONB,
+}
+
+impl CypherResultType {
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::AGType => "agtype",
+            Self::GraphID => "graphid",
+            Self::Vertex => KIND_VERTEX,
+            Self::Edge => KIND_EDGE,
+            Self::Boolean => "boolean",
+            Self::Int2 => "smallint",
+            Self::Int4 => "integer",
+            Self::Int8 => "bigint",
+            Self::Float8 => "double precision",
+            Self::Text => "text",
+            Self::JSON => "json",
+            Self::JSONB => "jsonb",
+        }
+    }
+}
+
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use crate::{Edge, Value, Vertex};
+use crate::{
+    memory::{ProductionControl, ProductionString, ProductionVec},
+    Edge, Value, ValueRetentionError, Vertex,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AgtypeConversionError {
@@ -54,6 +108,28 @@ pub const AGTYPE_KIND_KEY: &str = "@agtype";
 const KIND_VERTEX: &str = "vertex";
 const KIND_EDGE: &str = "edge";
 const KIND_PATH: &str = "path";
+const ID: &str = "id";
+const LABEL: &str = "label";
+const PROPERTIES: &str = "properties";
+const END_ID: &str = "end_id";
+const START_ID: &str = "start_id";
+const ELEMENTS: &str = "elements";
+pub(crate) const NUMERIC: &str = "numeric";
+
+/// SQL values retain the AGE text representation across intermediate rows and spill files. Recover the typed operands for the same order used by Cypher.
+pub fn compare_sql(
+    left: &Value,
+    right: &Value,
+    control: &crate::memory::ProductionControl<'_>,
+) -> Result<Ordering, crate::json::JSONReadError> {
+    control.with_value_decoder(|decoder| {
+        let a = rendered(left).map(|s| decoder.agtype(s)).transpose()?;
+        let b = rendered(right).map(|s| decoder.agtype(s)).transpose()?;
+        let order = cmp(a.as_deref().unwrap_or(left), b.as_deref().unwrap_or(right));
+        control.check_cancellation()?;
+        Ok(order)
+    })
+}
 
 /// Entity kind carried by an agtype envelope map.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,9 +143,9 @@ pub enum EntityKind {
 pub fn vertex_to_value(vertex: &Vertex) -> Result<Value, AgtypeConversionError> {
     let mut map = BTreeMap::new();
     map.insert(AGTYPE_KIND_KEY.into(), Value::Str(KIND_VERTEX.into()));
-    map.insert("id".into(), Value::Int(graph_id(vertex.vertex_id)?));
-    map.insert("label".into(), Value::Str(vertex.label.clone()));
-    map.insert("properties".into(), Value::Map(vertex.properties.clone()));
+    map.insert(ID.into(), Value::Int(graph_id(vertex.vertex_id)?));
+    map.insert(LABEL.into(), Value::Str(vertex.label.clone()));
+    map.insert(PROPERTIES.into(), Value::Map(vertex.properties.clone()));
     Ok(Value::Map(map))
 }
 
@@ -78,11 +154,11 @@ pub fn edge_to_value(edge: &Edge) -> Result<Value, AgtypeConversionError> {
     let [id, start, end] = edge_ids(edge)?;
     let mut map = BTreeMap::new();
     map.insert(AGTYPE_KIND_KEY.into(), Value::Str(KIND_EDGE.into()));
-    map.insert("id".into(), Value::Int(id));
-    map.insert("label".into(), Value::Str(edge.label.clone()));
-    map.insert("start_id".into(), Value::Int(start));
-    map.insert("end_id".into(), Value::Int(end));
-    map.insert("properties".into(), Value::Map(edge.properties.clone()));
+    map.insert(ID.into(), Value::Int(id));
+    map.insert(LABEL.into(), Value::Str(edge.label.clone()));
+    map.insert(START_ID.into(), Value::Int(start));
+    map.insert(END_ID.into(), Value::Int(end));
+    map.insert(PROPERTIES.into(), Value::Map(edge.properties.clone()));
     Ok(Value::Map(map))
 }
 
@@ -91,7 +167,7 @@ pub fn edge_to_value(edge: &Edge) -> Result<Value, AgtypeConversionError> {
 pub fn path_to_value(elements: Vec<Value>) -> Value {
     let mut map = BTreeMap::new();
     map.insert(AGTYPE_KIND_KEY.into(), Value::Str(KIND_PATH.into()));
-    map.insert("elements".into(), Value::List(elements));
+    map.insert(EntityField::Elements.name().into(), Value::List(elements));
     Value::Map(map)
 }
 
@@ -111,7 +187,7 @@ pub fn entity_kind(value: &Value) -> Option<EntityKind> {
 /// Graph id of a vertex / edge envelope.
 pub fn entity_id(value: &Value) -> Option<i64> {
     match (entity_kind(value)?, value) {
-        (EntityKind::Vertex | EntityKind::Edge, Value::Map(map)) => match map.get("id") {
+        (EntityKind::Vertex | EntityKind::Edge, Value::Map(map)) => match map.get(ID) {
             Some(Value::Int(id)) => Some(*id),
             _ => None,
         },
@@ -122,7 +198,7 @@ pub fn entity_id(value: &Value) -> Option<i64> {
 /// Label of a vertex / edge envelope.
 pub fn entity_label(value: &Value) -> Option<&str> {
     match (entity_kind(value)?, value) {
-        (EntityKind::Vertex | EntityKind::Edge, Value::Map(map)) => match map.get("label") {
+        (EntityKind::Vertex | EntityKind::Edge, Value::Map(map)) => match map.get(LABEL) {
             Some(Value::Str(label)) => Some(label),
             _ => None,
         },
@@ -133,7 +209,7 @@ pub fn entity_label(value: &Value) -> Option<&str> {
 /// Property map of a vertex / edge envelope.
 pub fn entity_properties(value: &Value) -> Option<&BTreeMap<String, Value>> {
     match (entity_kind(value)?, value) {
-        (EntityKind::Vertex | EntityKind::Edge, Value::Map(map)) => match map.get("properties") {
+        (EntityKind::Vertex | EntityKind::Edge, Value::Map(map)) => match map.get(PROPERTIES) {
             Some(Value::Map(props)) => Some(props),
             _ => None,
         },
@@ -144,7 +220,7 @@ pub fn entity_properties(value: &Value) -> Option<&BTreeMap<String, Value>> {
 /// `start_id` of an edge envelope.
 pub fn edge_start_id(value: &Value) -> Option<i64> {
     match (entity_kind(value)?, value) {
-        (EntityKind::Edge, Value::Map(map)) => match map.get("start_id") {
+        (EntityKind::Edge, Value::Map(map)) => match map.get(START_ID) {
             Some(Value::Int(id)) => Some(*id),
             _ => None,
         },
@@ -155,7 +231,7 @@ pub fn edge_start_id(value: &Value) -> Option<i64> {
 /// `end_id` of an edge envelope.
 pub fn edge_end_id(value: &Value) -> Option<i64> {
     match (entity_kind(value)?, value) {
-        (EntityKind::Edge, Value::Map(map)) => match map.get("end_id") {
+        (EntityKind::Edge, Value::Map(map)) => match map.get(END_ID) {
             Some(Value::Int(id)) => Some(*id),
             _ => None,
         },
@@ -166,7 +242,7 @@ pub fn edge_end_id(value: &Value) -> Option<i64> {
 /// Ordered elements of a path envelope.
 pub fn path_elements(value: &Value) -> Option<&[Value]> {
     match (entity_kind(value)?, value) {
-        (EntityKind::Path, Value::Map(map)) => match map.get("elements") {
+        (EntityKind::Path, Value::Map(map)) => match map.get(EntityField::Elements.name()) {
             Some(Value::List(elements)) => Some(elements),
             _ => None,
         },
@@ -204,9 +280,7 @@ pub fn agtype_type_ordinal(value: &Value) -> u8 {
 /// (`cannot cast agtype integer to type boolean`).
 pub fn agtype_type_name(value: &Value) -> &'static str {
     match entity_kind(value) {
-        Some(EntityKind::Vertex) => "vertex",
-        Some(EntityKind::Edge) => "edge",
-        Some(EntityKind::Path) => "path",
+        Some(kind) => kind.name(),
         None => match value {
             Value::Null => "null",
             Value::Void
@@ -217,7 +291,7 @@ pub fn agtype_type_name(value: &Value) -> &'static str {
             Value::Bool(_) => "boolean",
             Value::Int(_) => "integer",
             Value::Float(_) => "float",
-            Value::Decimal(_) => "numeric",
+            Value::Decimal(_) => NUMERIC,
             Value::Array(_) | Value::LegacyVector(_) | Value::List(_) | Value::Row(_) => "list",
             Value::Record(_) | Value::Map(_) | Value::Extension(_) | Value::Enum(_) => "map",
             Value::Json(text) | Value::JsonB(text) => json_type_name(text),
@@ -255,168 +329,311 @@ pub fn format_float_agtype(f: f64) -> String {
 /// the caller's concern; a bare `Value::Null` renders as `null` (the
 /// in-container spelling).
 pub fn render(value: &Value) -> String {
-    let mut out = String::new();
-    render_into(value, &mut out);
-    out
+    Format::AGType.render(value)
 }
 
-fn render_into(value: &Value, out: &mut String) {
-    match entity_kind(value) {
-        Some(EntityKind::Vertex) => {
-            render_entity_body(value, &["id", "label", "properties"], out);
-            out.push_str("::vertex");
-        }
-        Some(EntityKind::Edge) => {
-            render_entity_body(
-                value,
-                &["id", "label", "end_id", "start_id", "properties"],
-                out,
-            );
-            out.push_str("::edge");
-        }
-        Some(EntityKind::Path) => {
-            render_sequence(path_elements(value).unwrap_or_default(), out);
-            out.push_str("::path");
-        }
-        None => render_plain_into(value, out),
+/// Sort borrowed fields in AGE order. A later field replaces an earlier field
+/// with the same key. The sort uses only the admitted slot array.
+pub fn render_object_into<'k, T: Copy, E: From<ValueRetentionError>>(
+    fields: impl ExactSizeIterator<Item = (&'k str, T)>,
+    out: &mut ProductionString<'_>,
+    mut field: impl FnMut(T, &mut ProductionString<'_>) -> Result<(), E>,
+) -> Result<(), E> {
+    let mut entries = ProductionVec::new(out.control());
+    entries.reserve(fields.len())?;
+    for (i, (key, value)) in fields.enumerate() {
+        entries.push_copy((key, i, value))?;
     }
-}
-
-/// Render a value that is not a graph entity envelope.
-fn hex_text(bytes: &[u8]) -> Value {
-    let mut hex = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        use std::fmt::Write;
-        write!(hex, "{byte:02x}").expect("writing to String cannot fail");
-    }
-    Value::Str(hex)
-}
-
-fn render_plain_into(value: &Value, out: &mut String) {
-    match value {
-        Value::Null => out.push_str("null"),
-        Value::Void => render_json_string("", out),
-        Value::Bool(true) => out.push_str("true"),
-        Value::Bool(false) => out.push_str("false"),
-        Value::Int(n) => out.push_str(&n.to_string()),
-        Value::Float(f) => out.push_str(&format_float_agtype(*f)),
-        Value::Decimal(d) => {
-            out.push_str(&d.to_sql_string());
-            out.push_str("::numeric");
-        }
-        Value::Str(s) => render_json_string(s, out),
-        Value::FixedChar(s) => render_json_string(s.trim_end_matches(' '), out),
-        Value::Bytes(b) => render_json_string(&String::from_utf8_lossy(b), out),
-        Value::TupleIdentifier(value) => render_json_string(&value.to_string(), out),
-        Value::LogSequenceNumber(value) => render_json_string(&value.to_string(), out),
-        Value::BitString(_) => out.push_str(
-            &serde_json::to_string(value).expect("canonical bit values serialize as tagged JSON"),
-        ),
-        Value::Temporal(t) => render_json_string(&t.to_sql_string(), out),
-        Value::Extension(value) => {
-            let identity = value.identity();
-            render_plain_into(
-                &Value::Map(BTreeMap::from([
-                    ("$uqa_type".into(), Value::Str("extension".into())),
-                    (
-                        "database".into(),
-                        hex_text(&identity.ty.database().as_bytes()),
-                    ),
-                    ("object".into(), hex_text(&identity.ty.object())),
-                    (
-                        "format".into(),
-                        Value::Int(i64::from(identity.format.get())),
-                    ),
-                    ("hex".into(), hex_text(value.payload())),
-                ])),
-                out,
-            );
-        }
-        Value::Datum(datum) => {
-            render_plain_into(
-                &Value::Map(BTreeMap::from([
-                    ("$uqa_type".into(), Value::Str("datum".into())),
-                    ("type_oid".into(), Value::Int(i64::from(datum.type_oid()))),
-                    ("offset".into(), Value::Int(i64::from(datum.offset()))),
-                    ("hex".into(), hex_text(datum.bytes())),
-                ])),
-                out,
-            );
-        }
-        Value::Json(text) | Value::JsonB(text) => out.push_str(text),
-        Value::Array(array) => render_sequence(array.elements(), out),
-        Value::LegacyVector(vector) => render_sequence(vector.elements(), out),
-        Value::List(items) => render_sequence(items, out),
-        Value::Row(items) => render_sequence(items.values(), out),
-        Value::Record(fields) => {
-            out.push('{');
-            for (index, (name, value)) in fields.iter().enumerate() {
-                if index > 0 {
-                    out.push_str(", ");
+    let control = out.control();
+    crate::ordering::sort_by_with_control(
+        entries.as_mut_slice(),
+        &mut || control.check(),
+        |a, b, _| {
+            let order = match a.0.len().cmp(&b.0.len()) {
+                Ordering::Equal => {
+                    crate::compare_bytes_with_control(a.0.as_bytes(), b.0.as_bytes(), &control)?
                 }
-                render_json_string(name, out);
-                out.push_str(": ");
-                render_into(value, out);
-            }
-            out.push('}');
+                order => order,
+            };
+            Ok(order.then_with(|| a.1.cmp(&b.1)))
+        },
+    )?;
+    out.push('{')?;
+    let mut fields = entries.iter().peekable();
+    while let Some(&(key, _, value)) = fields.next() {
+        if fields.peek().is_some_and(|next| next.0 == key) {
+            continue;
         }
-        Value::Map(map) => {
-            out.push('{');
-            let mut keys: Vec<&String> = map.keys().collect();
-            keys.sort_by(|a, b| jsonb_key_cmp(a, b));
-            for (i, key) in keys.iter().enumerate() {
-                if i > 0 {
-                    out.push_str(", ");
+        render_json_string(key, out)?;
+        out.push_str(": ")?;
+        field(value, out)?;
+        if fields.peek().is_some() {
+            out.push_str(", ")?;
+        }
+    }
+    out.push('}')?;
+    Ok(())
+}
+
+/// Append one agtype value to an admitted statement buffer.
+pub fn render_into(
+    value: &Value,
+    out: &mut ProductionString<'_>,
+) -> Result<(), ValueRetentionError> {
+    Format::AGType.append(value, out)
+}
+
+/// Text for the SQL JSON input routine, without agtype annotations.
+#[must_use]
+pub fn render_json(value: &Value) -> String {
+    Format::JSON.render(value)
+}
+
+/// Physical fields shared by AGE records and graph values.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EntityField {
+    ID,
+    Label,
+    EndID,
+    StartID,
+    Properties,
+    Elements,
+}
+impl EntityField {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::ID => ID,
+            Self::Label => LABEL,
+            Self::EndID => END_ID,
+            Self::StartID => START_ID,
+            Self::Properties => PROPERTIES,
+            Self::Elements => ELEMENTS,
+        }
+    }
+    pub const fn graph_id(self) -> bool {
+        matches!(self, Self::ID | Self::StartID | Self::EndID)
+    }
+}
+
+impl EntityKind {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Vertex => KIND_VERTEX,
+            Self::Edge => KIND_EDGE,
+            Self::Path => KIND_PATH,
+        }
+    }
+    /// Composite column order shared by the AGE converters.
+    pub const fn fields(self) -> &'static [EntityField] {
+        use EntityField as Field;
+        match self {
+            Self::Vertex => &[Field::ID, Field::Label, Field::Properties],
+            Self::Edge => &[
+                Field::ID,
+                Field::Label,
+                Field::EndID,
+                Field::StartID,
+                Field::Properties,
+            ],
+            Self::Path => &[Field::Elements],
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Format {
+    AGType,
+    JSON,
+}
+
+impl Format {
+    fn render(self, value: &Value) -> String {
+        let mut out = ProductionString::new(ProductionControl::uncontrolled());
+        self.append(value, &mut out)
+            .expect("uncontrolled agtype rendering");
+        out.finish()
+            .expect("complete output")
+            .into_uncontrolled()
+            .expect("ordinary output")
+    }
+
+    fn append(
+        self,
+        value: &Value,
+        out: &mut ProductionString<'_>,
+    ) -> Result<(), ValueRetentionError> {
+        let Some(kind) = entity_kind(value) else {
+            return self.plain(value, out);
+        };
+        match kind {
+            EntityKind::Vertex | EntityKind::Edge => self.entity_body(value, kind.fields(), out),
+            EntityKind::Path => self.sequence(path_elements(value).unwrap_or_default(), out),
+        }?;
+        if self == Self::AGType {
+            out.push_str("::")?;
+            out.push_str(agtype_type_name(value))?;
+        }
+        Ok(())
+    }
+}
+
+/// Opaque carriers borrow their payload until each field reaches the output.
+#[derive(Clone, Copy)]
+enum Field<'a> {
+    Text(&'a str),
+    Hex(&'a [u8]),
+    Number(u32),
+}
+
+fn tagged<const N: usize>(
+    fields: [(&'static str, Field<'_>); N],
+    out: &mut ProductionString<'_>,
+) -> Result<(), ValueRetentionError> {
+    render_object_into(fields.into_iter(), out, |field, out| match field {
+        Field::Hex(bytes) => {
+            out.push('"')?;
+            out.push_hex(bytes)?;
+            out.push('"')
+        }
+        Field::Text(text) => render_json_string(text, out),
+        Field::Number(number) => out.push_str(&number.to_string()),
+    })
+}
+
+impl Format {
+    fn plain(
+        self,
+        value: &Value,
+        out: &mut ProductionString<'_>,
+    ) -> Result<(), ValueRetentionError> {
+        match value {
+            Value::Null => out.push_str("null"),
+            Value::Void => render_json_string("", out),
+            Value::Bool(true) => out.push_str("true"),
+            Value::Bool(false) => out.push_str("false"),
+            Value::Int(n) => out.push_str(&n.to_string()),
+            Value::Float(f) => out.push_str(&format_float_agtype(*f)),
+            Value::Decimal(d) => {
+                let text = d.to_sql_string_with_control(&out.control())?;
+                if d.is_nan() || d.is_infinite() {
+                    return render_json_string(&text, out);
                 }
-                render_json_string(key, out);
-                out.push_str(": ");
-                render_into(&map[*key], out);
+                out.push_str(&text)?;
+                if self == Self::AGType {
+                    out.push_str("::")?;
+                    out.push_str(NUMERIC)?;
+                }
+                Ok(())
             }
-            out.push('}');
-        }
-        // Label text belongs to the SQL catalog, so a raw carrier renders as its serialized tagged object rather than an invented label.
-        Value::Enum(value) => {
-            let fields = BTreeMap::from([
-                ("$uqa_type".to_owned(), Value::Str("enum".into())),
-                ("key".to_owned(), Value::Str(value.key().to_hex())),
-                (
-                    "type_oid".to_owned(),
-                    Value::Int(i64::from(value.type_oid())),
-                ),
-            ]);
-            render_into(&Value::Map(fields), out);
+            Value::Str(s) | Value::FixedChar(s) => render_json_string(s, out),
+            Value::Bytes(b) => {
+                out.push_str("\"\\\\x")?;
+                out.push_hex(b)?;
+                out.push('"')
+            }
+            Value::TupleIdentifier(value) => render_json_string(&value.to_string(), out),
+            Value::LogSequenceNumber(value) => render_json_string(&value.to_string(), out),
+            Value::BitString(bits) => {
+                render_json_string(&bits.to_sql_string_with_control(&out.control())?, out)
+            }
+            Value::Temporal(t) => render_json_string(
+                &t.to_json_string_at_offset_with_control(0, &out.control())?,
+                out,
+            ),
+            Value::Extension(value) => {
+                let identity = value.identity();
+                tagged(
+                    [
+                        ("$uqa_type", Field::Text("extension")),
+                        ("database", Field::Hex(&identity.ty.database().as_bytes())),
+                        ("object", Field::Hex(&identity.ty.object())),
+                        ("format", Field::Number(identity.format.get())),
+                        ("hex", Field::Hex(value.payload())),
+                    ],
+                    out,
+                )
+            }
+            Value::Datum(datum) => tagged(
+                [
+                    ("$uqa_type", Field::Text("datum")),
+                    ("type_oid", Field::Number(datum.type_oid())),
+                    ("offset", Field::Number(datum.offset())),
+                    ("hex", Field::Hex(datum.bytes())),
+                ],
+                out,
+            ),
+            Value::Json(text) | Value::JsonB(text) => out.push_str(text),
+            Value::Array(array) => self.sequence(array.elements(), out),
+            Value::LegacyVector(vector) => self.sequence(vector.elements(), out),
+            Value::List(items) => self.sequence(items, out),
+            Value::Row(items) => self.sequence(items.values(), out),
+            Value::Record(fields) => {
+                out.push('{')?;
+                for (index, (name, value)) in fields.iter().enumerate() {
+                    if index > 0 {
+                        out.push_str(", ")?;
+                    }
+                    render_json_string(name, out)?;
+                    out.push_str(": ")?;
+                    self.append(value, out)?;
+                }
+                out.push('}')
+            }
+            Value::Map(map) => {
+                render_object_into(map.iter().map(|(key, v)| (key.as_str(), v)), out, |v, o| {
+                    self.append(v, o)
+                })
+            }
+            // Label text belongs to the SQL catalog, so a raw carrier renders as its serialized tagged object rather than an invented label.
+            Value::Enum(value) => tagged(
+                [
+                    ("$uqa_type", Field::Text("enum")),
+                    ("key", Field::Hex(value.key().as_bytes())),
+                    ("type_oid", Field::Number(value.type_oid())),
+                ],
+                out,
+            ),
         }
     }
-}
 
-/// Render list-shaped values as `[a, b, ...]`.
-fn render_sequence(items: &[Value], out: &mut String) {
-    out.push('[');
-    for (index, item) in items.iter().enumerate() {
-        if index > 0 {
-            out.push_str(", ");
+    /// Render list-shaped values as `[a, b, ...]`.
+    fn sequence(
+        self,
+        items: &[Value],
+        out: &mut ProductionString<'_>,
+    ) -> Result<(), ValueRetentionError> {
+        out.push('[')?;
+        for (index, item) in items.iter().enumerate() {
+            if index > 0 {
+                out.push_str(", ")?;
+            }
+            self.append(item, out)?;
         }
-        render_into(item, out);
+        out.push(']')
     }
-    out.push(']');
-}
 
-/// Render vertex / edge envelope bodies with AGE's fixed field order
-/// (which coincides with JSONB key ordering for these field names).
-fn render_entity_body(value: &Value, fields: &[&str], out: &mut String) {
-    let Value::Map(map) = value else {
-        return;
-    };
-    out.push('{');
-    for (i, field) in fields.iter().enumerate() {
-        if i > 0 {
-            out.push_str(", ");
+    /// Render vertex / edge envelope bodies with AGE's fixed field order
+    /// (which coincides with JSONB key ordering for these field names).
+    fn entity_body(
+        self,
+        value: &Value,
+        fields: &[EntityField],
+        out: &mut ProductionString<'_>,
+    ) -> Result<(), ValueRetentionError> {
+        let Value::Map(map) = value else {
+            return Ok(());
+        };
+        out.push('{')?;
+        for (i, field) in fields.iter().enumerate() {
+            if i > 0 {
+                out.push_str(", ")?;
+            }
+            render_json_string(field.name(), out)?;
+            out.push_str(": ")?;
+            self.append(map.get(field.name()).unwrap_or(&Value::Null), out)?;
         }
-        render_json_string(field, out);
-        out.push_str(": ");
-        render_into(map.get(*field).unwrap_or(&Value::Null), out);
+        out.push('}')
     }
-    out.push('}');
 }
 
 /// JSONB object-key ordering: shorter keys first, ties bytewise.
@@ -426,9 +643,8 @@ pub fn jsonb_key_cmp(a: &str, b: &str) -> Ordering {
         .then_with(|| a.as_bytes().cmp(b.as_bytes()))
 }
 
-fn render_json_string(s: &str, out: &mut String) {
-    use std::fmt::Write as _;
-    out.push('"');
+fn render_json_string(s: &str, out: &mut ProductionString<'_>) -> Result<(), ValueRetentionError> {
+    out.push('"')?;
     for ch in s.chars() {
         match ch {
             '"' => out.push_str("\\\""),
@@ -438,13 +654,11 @@ fn render_json_string(s: &str, out: &mut String) {
             '\t' => out.push_str("\\t"),
             '\u{08}' => out.push_str("\\b"),
             '\u{0c}' => out.push_str("\\f"),
-            c if (c as u32) < 0x20 => {
-                let _ = write!(out, "\\u{:04x}", c as u32);
-            }
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
             c => out.push(c),
-        }
+        }?;
     }
-    out.push('"');
+    out.push('"')
 }
 
 // ---------------------------------------------------------------------
@@ -602,6 +816,84 @@ mod tests {
             v.properties.insert((*k).into(), val.clone());
         }
         v
+    }
+
+    #[test]
+    fn sql_graph_keys_use_the_cypher_order_and_release_both_operands() {
+        use crate::{
+            memory::{MemoryBudget, ProductionControl},
+            CancellationToken, JSONValueDecoder,
+        };
+        let owner = CancellationToken::new();
+        let reader = CancellationToken::new();
+        let memory = MemoryBudget::new(1 << 20);
+        let control = ProductionControl::new(&memory, &owner, &reader);
+        let v =
+            vertex_to_value(&vertex(2, "A", &[("text", Value::Str("a::path".into()))])).unwrap();
+        let w = vertex_to_value(&vertex(10, "B", &[])).unwrap();
+        let edge = edge_to_value(&Edge::new(1, 2, 10, "R")).unwrap();
+        let path = path_to_value(vec![v.clone(), edge.clone(), w.clone()]);
+        let values = [
+            Value::Int(2),
+            Value::Int(10),
+            Value::Float(f64::NEG_INFINITY),
+            Value::Float(f64::INFINITY),
+            Value::Float(f64::NAN),
+            Value::Str("::vertex".into()),
+            v,
+            w,
+            edge,
+            path,
+        ];
+        for left in &values {
+            for right in &values {
+                assert_eq!(
+                    compare_sql(
+                        &Value::Str(render(left)),
+                        &Value::Str(render(right)),
+                        &control
+                    )
+                    .unwrap(),
+                    cmp(left, right)
+                );
+                assert_eq!(memory.used(), 0);
+            }
+        }
+        let decimal = "2.25::numeric";
+        assert_eq!(
+            compare_sql(
+                &Value::Str(decimal.into()),
+                &Value::Str("10".into()),
+                &control
+            )
+            .unwrap(),
+            Ordering::Less
+        );
+        for text in [
+            decimal,
+            "NaN",
+            "Infinity",
+            "-Infinity",
+            "[]::path",
+            "{}::edge",
+        ] {
+            assert!(
+                JSONValueDecoder::new(&memory, &owner).value(text).is_err(),
+                "{text}"
+            );
+        }
+        assert!(compare_sql(
+            &Value::Str("[]::invalid".into()),
+            &Value::Str("2".into()),
+            &control
+        )
+        .is_err());
+        reader.cancel();
+        assert!(matches!(
+            compare_sql(&Value::Str("2".into()), &Value::Str("10".into()), &control),
+            Err(crate::json::JSONReadError::Cancelled(_))
+        ));
+        assert_eq!(memory.used(), 0);
     }
 
     #[test]

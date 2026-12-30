@@ -116,7 +116,7 @@ impl GraphCatalog {
         let payload = key
             .capacity()
             .checked_add(if non_memory(&graph) {
-                0
+                name.len()
             } else {
                 graph.image_retained_bytes()?
             })
@@ -124,6 +124,11 @@ impl GraphCatalog {
         let non_memory = self.non_memory - usize::from(self.get(name).is_some_and(non_memory))
             + usize::from(non_memory(&graph));
         let mut graphs = self.graphs.clone();
+        let graph = if matches!(graph.as_ref(), GraphStoreHandle::Persistent(_)) {
+            Arc::new(Arc::unwrap_or_clone(graph).in_graph(name))
+        } else {
+            graph
+        };
         graphs.insert(key, graph, payload)?;
         self.publish(Self { graphs, non_memory });
         Ok(())

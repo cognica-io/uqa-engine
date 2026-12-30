@@ -10,6 +10,7 @@ use crate::ast::ColumnType;
 mod schema_production;
 pub(crate) mod work;
 use schema_production::CatalogColumnType::{self, Array, Domain, Inline};
+use uqa_sql_types::catalog::system::information_schema as info;
 pub use work::{CatalogSteps, CatalogValidation, Work as CatalogWork};
 
 pub mod access_methods;
@@ -61,15 +62,14 @@ mod type_production;
 pub mod type_references;
 pub mod wait_events;
 pub(crate) use type_production::is_system_catalog_type_oid;
-pub use type_production::system_catalog_domain_with_control;
+pub use type_production::{system_catalog_domain_with_control, AGEBaseType};
 
 /// Namespace of the `PostgreSQL` system catalogs and bootstrap types.
 pub use uqa_sql_types::catalog::PG_CATALOG_SCHEMA;
 /// First existing explicit namespace in a fresh database.
 pub const PUBLIC_SCHEMA: &str = "public";
 
-/// Namespace of the Apache AGE catalog relations, types, and functions.
-pub const AG_CATALOG_SCHEMA: &str = "ag_catalog";
+pub use uqa_sql_types::catalog::system::AG_CATALOG_SCHEMA;
 
 mod virtual_relations;
 
@@ -154,170 +154,170 @@ impl VirtualRelation {
                 metadata_relations::visit_columns(self, visit);
             }
             Self::InformationSchemaCatalogName => columns![
-                "catalog_name" => Domain(13312),
+                "catalog_name" => Domain(info::SQL_IDENTIFIER.oid),
             ],
             Self::InformationSchemata => columns![
-                "catalog_name" => Domain(13312),
-                "schema_name" => Domain(13312),
-                "schema_owner" => Domain(13312),
-                "default_character_set_catalog" => Domain(13312),
-                "default_character_set_schema" => Domain(13312),
-                "default_character_set_name" => Domain(13312),
-                "sql_path" => Domain(13310),
+                "catalog_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "schema_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "schema_owner" => Domain(info::SQL_IDENTIFIER.oid),
+                "default_character_set_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+                "default_character_set_schema" => Domain(info::SQL_IDENTIFIER.oid),
+                "default_character_set_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "sql_path" => Domain(info::CHARACTER_DATA.oid),
             ],
             Self::InformationTables => columns![
-                "table_catalog" => Domain(13312),
-                "table_schema" => Domain(13312),
-                "table_name" => Domain(13312),
-                "table_type" => Domain(13310),
-                "self_referencing_column_name" => Domain(13312),
-                "reference_generation" => Domain(13310),
-                "user_defined_type_catalog" => Domain(13312),
-                "user_defined_type_schema" => Domain(13312),
-                "user_defined_type_name" => Domain(13312),
-                "is_insertable_into" => Domain(13320),
-                "is_typed" => Domain(13320),
-                "commit_action" => Domain(13310),
+                "table_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+                "table_schema" => Domain(info::SQL_IDENTIFIER.oid),
+                "table_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "table_type" => Domain(info::CHARACTER_DATA.oid),
+                "self_referencing_column_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "reference_generation" => Domain(info::CHARACTER_DATA.oid),
+                "user_defined_type_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+                "user_defined_type_schema" => Domain(info::SQL_IDENTIFIER.oid),
+                "user_defined_type_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "is_insertable_into" => Domain(info::YES_OR_NO.oid),
+                "is_typed" => Domain(info::YES_OR_NO.oid),
+                "commit_action" => Domain(info::CHARACTER_DATA.oid),
             ],
             Self::InformationColumns => columns![
-                "table_catalog" => Domain(13312),
-                "table_schema" => Domain(13312),
-                "table_name" => Domain(13312),
-                "column_name" => Domain(13312),
-                "ordinal_position" => Domain(13307),
-                "column_default" => Domain(13310),
-                "is_nullable" => Domain(13320),
-                "data_type" => Domain(13310),
-                "character_maximum_length" => Domain(13307),
-                "character_octet_length" => Domain(13307),
-                "numeric_precision" => Domain(13307),
-                "numeric_precision_radix" => Domain(13307),
-                "numeric_scale" => Domain(13307),
-                "datetime_precision" => Domain(13307),
-                "interval_type" => Domain(13310),
-                "interval_precision" => Domain(13307),
-                "character_set_catalog" => Domain(13312),
-                "character_set_schema" => Domain(13312),
-                "character_set_name" => Domain(13312),
-                "collation_catalog" => Domain(13312),
-                "collation_schema" => Domain(13312),
-                "collation_name" => Domain(13312),
-                "domain_catalog" => Domain(13312),
-                "domain_schema" => Domain(13312),
-                "domain_name" => Domain(13312),
-                "udt_catalog" => Domain(13312),
-                "udt_schema" => Domain(13312),
-                "udt_name" => Domain(13312),
-                "scope_catalog" => Domain(13312),
-                "scope_schema" => Domain(13312),
-                "scope_name" => Domain(13312),
-                "maximum_cardinality" => Domain(13307),
-                "dtd_identifier" => Domain(13312),
-                "is_self_referencing" => Domain(13320),
-                "is_identity" => Domain(13320),
-                "identity_generation" => Domain(13310),
-                "identity_start" => Domain(13310),
-                "identity_increment" => Domain(13310),
-                "identity_maximum" => Domain(13310),
-                "identity_minimum" => Domain(13310),
-                "identity_cycle" => Domain(13320),
-                "is_generated" => Domain(13310),
-                "generation_expression" => Domain(13310),
-                "is_updatable" => Domain(13320),
+                "table_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+                "table_schema" => Domain(info::SQL_IDENTIFIER.oid),
+                "table_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "column_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "ordinal_position" => Domain(info::CARDINAL_NUMBER.oid),
+                "column_default" => Domain(info::CHARACTER_DATA.oid),
+                "is_nullable" => Domain(info::YES_OR_NO.oid),
+                "data_type" => Domain(info::CHARACTER_DATA.oid),
+                "character_maximum_length" => Domain(info::CARDINAL_NUMBER.oid),
+                "character_octet_length" => Domain(info::CARDINAL_NUMBER.oid),
+                "numeric_precision" => Domain(info::CARDINAL_NUMBER.oid),
+                "numeric_precision_radix" => Domain(info::CARDINAL_NUMBER.oid),
+                "numeric_scale" => Domain(info::CARDINAL_NUMBER.oid),
+                "datetime_precision" => Domain(info::CARDINAL_NUMBER.oid),
+                "interval_type" => Domain(info::CHARACTER_DATA.oid),
+                "interval_precision" => Domain(info::CARDINAL_NUMBER.oid),
+                "character_set_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+                "character_set_schema" => Domain(info::SQL_IDENTIFIER.oid),
+                "character_set_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "collation_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+                "collation_schema" => Domain(info::SQL_IDENTIFIER.oid),
+                "collation_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "domain_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+                "domain_schema" => Domain(info::SQL_IDENTIFIER.oid),
+                "domain_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "udt_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+                "udt_schema" => Domain(info::SQL_IDENTIFIER.oid),
+                "udt_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "scope_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+                "scope_schema" => Domain(info::SQL_IDENTIFIER.oid),
+                "scope_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "maximum_cardinality" => Domain(info::CARDINAL_NUMBER.oid),
+                "dtd_identifier" => Domain(info::SQL_IDENTIFIER.oid),
+                "is_self_referencing" => Domain(info::YES_OR_NO.oid),
+                "is_identity" => Domain(info::YES_OR_NO.oid),
+                "identity_generation" => Domain(info::CHARACTER_DATA.oid),
+                "identity_start" => Domain(info::CHARACTER_DATA.oid),
+                "identity_increment" => Domain(info::CHARACTER_DATA.oid),
+                "identity_maximum" => Domain(info::CHARACTER_DATA.oid),
+                "identity_minimum" => Domain(info::CHARACTER_DATA.oid),
+                "identity_cycle" => Domain(info::YES_OR_NO.oid),
+                "is_generated" => Domain(info::CHARACTER_DATA.oid),
+                "generation_expression" => Domain(info::CHARACTER_DATA.oid),
+                "is_updatable" => Domain(info::YES_OR_NO.oid),
             ],
             Self::InformationColumnPrivileges | Self::InformationRoleColumnGrants => columns![
-                "grantor" => Domain(13312),
-                "grantee" => Domain(13312),
-                "table_catalog" => Domain(13312),
-                "table_schema" => Domain(13312),
-                "table_name" => Domain(13312),
-                "column_name" => Domain(13312),
-                "privilege_type" => Domain(13310),
-                "is_grantable" => Domain(13320),
+                "grantor" => Domain(info::SQL_IDENTIFIER.oid),
+                "grantee" => Domain(info::SQL_IDENTIFIER.oid),
+                "table_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+                "table_schema" => Domain(info::SQL_IDENTIFIER.oid),
+                "table_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "column_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "privilege_type" => Domain(info::CHARACTER_DATA.oid),
+                "is_grantable" => Domain(info::YES_OR_NO.oid),
             ],
             Self::InformationViews => columns![
-                "table_catalog" => Domain(13312),
-                "table_schema" => Domain(13312),
-                "table_name" => Domain(13312),
-                "view_definition" => Domain(13310),
-                "check_option" => Domain(13310),
-                "is_updatable" => Domain(13320),
-                "is_insertable_into" => Domain(13320),
-                "is_trigger_updatable" => Domain(13320),
-                "is_trigger_deletable" => Domain(13320),
-                "is_trigger_insertable_into" => Domain(13320),
+                "table_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+                "table_schema" => Domain(info::SQL_IDENTIFIER.oid),
+                "table_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "view_definition" => Domain(info::CHARACTER_DATA.oid),
+                "check_option" => Domain(info::CHARACTER_DATA.oid),
+                "is_updatable" => Domain(info::YES_OR_NO.oid),
+                "is_insertable_into" => Domain(info::YES_OR_NO.oid),
+                "is_trigger_updatable" => Domain(info::YES_OR_NO.oid),
+                "is_trigger_deletable" => Domain(info::YES_OR_NO.oid),
+                "is_trigger_insertable_into" => Domain(info::YES_OR_NO.oid),
             ],
             Self::InformationRoutines => information_routines_columns(visit),
             Self::InformationSequences => columns![
-                "sequence_catalog" => Domain(13312),
-                "sequence_schema" => Domain(13312),
-                "sequence_name" => Domain(13312),
-                "data_type" => Domain(13310),
-                "numeric_precision" => Domain(13307),
-                "numeric_precision_radix" => Domain(13307),
-                "numeric_scale" => Domain(13307),
-                "start_value" => Domain(13310),
-                "minimum_value" => Domain(13310),
-                "maximum_value" => Domain(13310),
-                "increment" => Domain(13310),
-                "cycle_option" => Domain(13320),
+                "sequence_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+                "sequence_schema" => Domain(info::SQL_IDENTIFIER.oid),
+                "sequence_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "data_type" => Domain(info::CHARACTER_DATA.oid),
+                "numeric_precision" => Domain(info::CARDINAL_NUMBER.oid),
+                "numeric_precision_radix" => Domain(info::CARDINAL_NUMBER.oid),
+                "numeric_scale" => Domain(info::CARDINAL_NUMBER.oid),
+                "start_value" => Domain(info::CHARACTER_DATA.oid),
+                "minimum_value" => Domain(info::CHARACTER_DATA.oid),
+                "maximum_value" => Domain(info::CHARACTER_DATA.oid),
+                "increment" => Domain(info::CHARACTER_DATA.oid),
+                "cycle_option" => Domain(info::YES_OR_NO.oid),
             ],
             Self::InformationTableConstraints => columns![
-                "constraint_catalog" => Domain(13312),
-                "constraint_schema" => Domain(13312),
-                "constraint_name" => Domain(13312),
-                "table_catalog" => Domain(13312),
-                "table_schema" => Domain(13312),
-                "table_name" => Domain(13312),
-                "constraint_type" => Domain(13310),
-                "is_deferrable" => Domain(13320),
-                "initially_deferred" => Domain(13320),
-                "enforced" => Domain(13320),
-                "nulls_distinct" => Domain(13320),
+                "constraint_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+                "constraint_schema" => Domain(info::SQL_IDENTIFIER.oid),
+                "constraint_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "table_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+                "table_schema" => Domain(info::SQL_IDENTIFIER.oid),
+                "table_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "constraint_type" => Domain(info::CHARACTER_DATA.oid),
+                "is_deferrable" => Domain(info::YES_OR_NO.oid),
+                "initially_deferred" => Domain(info::YES_OR_NO.oid),
+                "enforced" => Domain(info::YES_OR_NO.oid),
+                "nulls_distinct" => Domain(info::YES_OR_NO.oid),
             ],
             Self::InformationCheckConstraints => columns![
-                "constraint_catalog" => Domain(13312),
-                "constraint_schema" => Domain(13312),
-                "constraint_name" => Domain(13312),
-                "check_clause" => Domain(13310),
+                "constraint_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+                "constraint_schema" => Domain(info::SQL_IDENTIFIER.oid),
+                "constraint_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "check_clause" => Domain(info::CHARACTER_DATA.oid),
             ],
             Self::InformationDomainConstraints => columns![
-                "constraint_catalog" => Domain(13312),
-                "constraint_schema" => Domain(13312),
-                "constraint_name" => Domain(13312),
-                "domain_catalog" => Domain(13312),
-                "domain_schema" => Domain(13312),
-                "domain_name" => Domain(13312),
-                "is_deferrable" => Domain(13320),
-                "initially_deferred" => Domain(13320),
+                "constraint_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+                "constraint_schema" => Domain(info::SQL_IDENTIFIER.oid),
+                "constraint_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "domain_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+                "domain_schema" => Domain(info::SQL_IDENTIFIER.oid),
+                "domain_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "is_deferrable" => Domain(info::YES_OR_NO.oid),
+                "initially_deferred" => Domain(info::YES_OR_NO.oid),
             ],
             Self::InformationKeyColumnUsage => columns![
-                "constraint_catalog" => Domain(13312),
-                "constraint_schema" => Domain(13312),
-                "constraint_name" => Domain(13312),
-                "table_catalog" => Domain(13312),
-                "table_schema" => Domain(13312),
-                "table_name" => Domain(13312),
-                "column_name" => Domain(13312),
-                "ordinal_position" => Domain(13307),
-                "position_in_unique_constraint" => Domain(13307),
+                "constraint_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+                "constraint_schema" => Domain(info::SQL_IDENTIFIER.oid),
+                "constraint_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "table_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+                "table_schema" => Domain(info::SQL_IDENTIFIER.oid),
+                "table_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "column_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "ordinal_position" => Domain(info::CARDINAL_NUMBER.oid),
+                "position_in_unique_constraint" => Domain(info::CARDINAL_NUMBER.oid),
             ],
             Self::InformationConstraintColumnUsage => columns![
-                "table_catalog" => Domain(13312),
-                "table_schema" => Domain(13312),
-                "table_name" => Domain(13312),
-                "column_name" => Domain(13312),
-                "constraint_catalog" => Domain(13312),
-                "constraint_schema" => Domain(13312),
-                "constraint_name" => Domain(13312),
+                "table_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+                "table_schema" => Domain(info::SQL_IDENTIFIER.oid),
+                "table_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "column_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "constraint_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+                "constraint_schema" => Domain(info::SQL_IDENTIFIER.oid),
+                "constraint_name" => Domain(info::SQL_IDENTIFIER.oid),
             ],
             Self::InformationConstraintTableUsage => columns![
-                "table_catalog" => Domain(13312),
-                "table_schema" => Domain(13312),
-                "table_name" => Domain(13312),
-                "constraint_catalog" => Domain(13312),
-                "constraint_schema" => Domain(13312),
-                "constraint_name" => Domain(13312),
+                "table_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+                "table_schema" => Domain(info::SQL_IDENTIFIER.oid),
+                "table_name" => Domain(info::SQL_IDENTIFIER.oid),
+                "constraint_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+                "constraint_schema" => Domain(info::SQL_IDENTIFIER.oid),
+                "constraint_name" => Domain(info::SQL_IDENTIFIER.oid),
             ],
             Self::PgNamespace => columns![
                 "oid" => Inline(ColumnType::Oid),
@@ -1292,16 +1292,16 @@ impl VirtualRelation {
                 "cache_size" => Inline(ColumnType::BigInteger),
                 "last_value" => Inline(ColumnType::BigInteger),
             ],
-            Self::AgGraph => columns![
+            Self::AGGraph => columns![
                 "graphid" => Inline(ColumnType::Oid),
                 "name" => Inline(ColumnType::Name),
                 "namespace" => Inline(ColumnType::Regnamespace),
             ],
-            Self::AgLabel => columns![
+            Self::AGLabel => columns![
                 "name" => Inline(ColumnType::Name),
                 "graph" => Inline(ColumnType::Oid),
-                "id" => Domain(u32::try_from(oids::stable_oid("type", "ag_catalog.label_id")).expect("AGE type OID")),
-                "kind" => Domain(u32::try_from(oids::stable_oid("type", "ag_catalog.label_kind")).expect("AGE type OID")),
+                "id" => Domain(ag_catalog_type_oid(LABEL_ID)),
+                "kind" => Domain(ag_catalog_type_oid(LABEL_KIND)),
                 "relation" => Inline(ColumnType::Regclass),
                 "seq_name" => Inline(ColumnType::Name),
             ],
@@ -1313,76 +1313,40 @@ fn ag_catalog_domain(name: &str) -> ColumnType {
     system_catalog_domain(ag_catalog_type_oid(name)).expect("AGE catalog type declaration")
 }
 
-/// Stable OID of an `ag_catalog` type; the extension assigns these from
-/// the OID counter, so any collision-free assignment is faithful.
-pub fn ag_catalog_type_oid(name: &str) -> u32 {
-    let oid = oids::stable_oid("type", &format!("{AG_CATALOG_SCHEMA}.{name}"));
-    u32::try_from(oid).unwrap_or(0)
-}
+pub use uqa_sql_types::catalog::system::ag_catalog_type_oid;
+use uqa_sql_types::catalog::system::{age_array_type_oid, LABEL_ID, LABEL_KIND};
 
 /// AGE `label_id`: `int NOT NULL CHECK (VALUE > 0 AND VALUE <= 65535)`.
 pub fn ag_label_id() -> ColumnType {
-    ag_catalog_domain("label_id")
+    ag_catalog_domain(LABEL_ID)
 }
 
 /// AGE `label_kind`: `"char" NOT NULL CHECK (VALUE = 'v' OR VALUE = 'e')`.
 pub fn ag_label_kind() -> ColumnType {
-    ag_catalog_domain("label_kind")
+    ag_catalog_domain(LABEL_KIND)
 }
 
 /// Internal type carrier for AGE's fixed-width `graphid` base type.
 pub fn age_graphid() -> ColumnType {
-    ag_catalog_domain("graphid")
+    AGEBaseType::GraphID.column_type()
 }
 
-/// Internal type carrier for AGE's JSONB-shaped `agtype` base type.
+/// Internal type carrier for AGE's annotated `agtype` base type.
 pub fn age_agtype() -> ColumnType {
-    ag_catalog_domain("agtype")
+    AGEBaseType::Value.column_type()
 }
 
 pub fn ag_catalog_domains() -> Vec<ColumnType> {
     vec![ag_label_id(), ag_label_kind()]
 }
 
-/// The fixed system catalog domain with this OID: the `information_schema` domains and the AGE catalog types.
-#[must_use]
-pub fn system_catalog_domain(oid: u32) -> Option<ColumnType> {
-    system_catalog_domain_with_control(oid, &uqa_core::memory::ProductionControl::uncontrolled())
-        .expect("ordinary system domain projection cannot be cancelled or limited")
-        .map(|ty| {
-            ty.into_uncontrolled()
-                .expect("ordinary system domain projection")
-        })
-}
-
-fn cardinal_number() -> ColumnType {
-    system_catalog_domain(13_307).expect("cardinal_number catalog declaration")
-}
-
-fn character_data() -> ColumnType {
-    system_catalog_domain(13_310).expect("character_data catalog declaration")
-}
-
-fn sql_identifier() -> ColumnType {
-    system_catalog_domain(13_312).expect("sql_identifier catalog declaration")
-}
-
-fn time_stamp() -> ColumnType {
-    system_catalog_domain(13_318).expect("time_stamp catalog declaration")
-}
-
-fn yes_or_no() -> ColumnType {
-    system_catalog_domain(13_320).expect("yes_or_no catalog declaration")
-}
+pub use uqa_sql_types::catalog::system::system_catalog_domain;
 
 pub fn information_schema_domains() -> Vec<ColumnType> {
-    vec![
-        cardinal_number(),
-        character_data(),
-        sql_identifier(),
-        time_stamp(),
-        yes_or_no(),
-    ]
+    info::ALL
+        .into_iter()
+        .map(uqa_sql_types::catalog::system::SystemDomain::project)
+        .collect()
 }
 
 fn information_routines_columns(visit: &mut dyn FnMut(&'static str, CatalogColumnType)) {
@@ -1393,88 +1357,88 @@ fn information_routines_columns(visit: &mut dyn FnMut(&'static str, CatalogColum
     }
 
     columns![
-        "specific_catalog" => Domain(13312),
-        "specific_schema" => Domain(13312),
-        "specific_name" => Domain(13312),
-        "routine_catalog" => Domain(13312),
-        "routine_schema" => Domain(13312),
-        "routine_name" => Domain(13312),
-        "routine_type" => Domain(13310),
-        "module_catalog" => Domain(13312),
-        "module_schema" => Domain(13312),
-        "module_name" => Domain(13312),
-        "udt_catalog" => Domain(13312),
-        "udt_schema" => Domain(13312),
-        "udt_name" => Domain(13312),
-        "data_type" => Domain(13310),
-        "character_maximum_length" => Domain(13307),
-        "character_octet_length" => Domain(13307),
-        "character_set_catalog" => Domain(13312),
-        "character_set_schema" => Domain(13312),
-        "character_set_name" => Domain(13312),
-        "collation_catalog" => Domain(13312),
-        "collation_schema" => Domain(13312),
-        "collation_name" => Domain(13312),
-        "numeric_precision" => Domain(13307),
-        "numeric_precision_radix" => Domain(13307),
-        "numeric_scale" => Domain(13307),
-        "datetime_precision" => Domain(13307),
-        "interval_type" => Domain(13310),
-        "interval_precision" => Domain(13307),
-        "type_udt_catalog" => Domain(13312),
-        "type_udt_schema" => Domain(13312),
-        "type_udt_name" => Domain(13312),
-        "scope_catalog" => Domain(13312),
-        "scope_schema" => Domain(13312),
-        "scope_name" => Domain(13312),
-        "maximum_cardinality" => Domain(13307),
-        "dtd_identifier" => Domain(13312),
-        "routine_body" => Domain(13310),
-        "routine_definition" => Domain(13310),
-        "external_name" => Domain(13310),
-        "external_language" => Domain(13310),
-        "parameter_style" => Domain(13310),
-        "is_deterministic" => Domain(13320),
-        "sql_data_access" => Domain(13310),
-        "is_null_call" => Domain(13320),
-        "sql_path" => Domain(13310),
-        "schema_level_routine" => Domain(13320),
-        "max_dynamic_result_sets" => Domain(13307),
-        "is_user_defined_cast" => Domain(13320),
-        "is_implicitly_invocable" => Domain(13320),
-        "security_type" => Domain(13310),
-        "to_sql_specific_catalog" => Domain(13312),
-        "to_sql_specific_schema" => Domain(13312),
-        "to_sql_specific_name" => Domain(13312),
-        "as_locator" => Domain(13320),
-        "created" => Domain(13318),
-        "last_altered" => Domain(13318),
-        "new_savepoint_level" => Domain(13320),
-        "is_udt_dependent" => Domain(13320),
-        "result_cast_from_data_type" => Domain(13310),
-        "result_cast_as_locator" => Domain(13320),
-        "result_cast_char_max_length" => Domain(13307),
-        "result_cast_char_octet_length" => Domain(13307),
-        "result_cast_char_set_catalog" => Domain(13312),
-        "result_cast_char_set_schema" => Domain(13312),
-        "result_cast_char_set_name" => Domain(13312),
-        "result_cast_collation_catalog" => Domain(13312),
-        "result_cast_collation_schema" => Domain(13312),
-        "result_cast_collation_name" => Domain(13312),
-        "result_cast_numeric_precision" => Domain(13307),
-        "result_cast_numeric_precision_radix" => Domain(13307),
-        "result_cast_numeric_scale" => Domain(13307),
-        "result_cast_datetime_precision" => Domain(13307),
-        "result_cast_interval_type" => Domain(13310),
-        "result_cast_interval_precision" => Domain(13307),
-        "result_cast_type_udt_catalog" => Domain(13312),
-        "result_cast_type_udt_schema" => Domain(13312),
-        "result_cast_type_udt_name" => Domain(13312),
-        "result_cast_scope_catalog" => Domain(13312),
-        "result_cast_scope_schema" => Domain(13312),
-        "result_cast_scope_name" => Domain(13312),
-        "result_cast_maximum_cardinality" => Domain(13307),
-        "result_cast_dtd_identifier" => Domain(13312),
+        "specific_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+        "specific_schema" => Domain(info::SQL_IDENTIFIER.oid),
+        "specific_name" => Domain(info::SQL_IDENTIFIER.oid),
+        "routine_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+        "routine_schema" => Domain(info::SQL_IDENTIFIER.oid),
+        "routine_name" => Domain(info::SQL_IDENTIFIER.oid),
+        "routine_type" => Domain(info::CHARACTER_DATA.oid),
+        "module_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+        "module_schema" => Domain(info::SQL_IDENTIFIER.oid),
+        "module_name" => Domain(info::SQL_IDENTIFIER.oid),
+        "udt_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+        "udt_schema" => Domain(info::SQL_IDENTIFIER.oid),
+        "udt_name" => Domain(info::SQL_IDENTIFIER.oid),
+        "data_type" => Domain(info::CHARACTER_DATA.oid),
+        "character_maximum_length" => Domain(info::CARDINAL_NUMBER.oid),
+        "character_octet_length" => Domain(info::CARDINAL_NUMBER.oid),
+        "character_set_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+        "character_set_schema" => Domain(info::SQL_IDENTIFIER.oid),
+        "character_set_name" => Domain(info::SQL_IDENTIFIER.oid),
+        "collation_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+        "collation_schema" => Domain(info::SQL_IDENTIFIER.oid),
+        "collation_name" => Domain(info::SQL_IDENTIFIER.oid),
+        "numeric_precision" => Domain(info::CARDINAL_NUMBER.oid),
+        "numeric_precision_radix" => Domain(info::CARDINAL_NUMBER.oid),
+        "numeric_scale" => Domain(info::CARDINAL_NUMBER.oid),
+        "datetime_precision" => Domain(info::CARDINAL_NUMBER.oid),
+        "interval_type" => Domain(info::CHARACTER_DATA.oid),
+        "interval_precision" => Domain(info::CARDINAL_NUMBER.oid),
+        "type_udt_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+        "type_udt_schema" => Domain(info::SQL_IDENTIFIER.oid),
+        "type_udt_name" => Domain(info::SQL_IDENTIFIER.oid),
+        "scope_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+        "scope_schema" => Domain(info::SQL_IDENTIFIER.oid),
+        "scope_name" => Domain(info::SQL_IDENTIFIER.oid),
+        "maximum_cardinality" => Domain(info::CARDINAL_NUMBER.oid),
+        "dtd_identifier" => Domain(info::SQL_IDENTIFIER.oid),
+        "routine_body" => Domain(info::CHARACTER_DATA.oid),
+        "routine_definition" => Domain(info::CHARACTER_DATA.oid),
+        "external_name" => Domain(info::CHARACTER_DATA.oid),
+        "external_language" => Domain(info::CHARACTER_DATA.oid),
+        "parameter_style" => Domain(info::CHARACTER_DATA.oid),
+        "is_deterministic" => Domain(info::YES_OR_NO.oid),
+        "sql_data_access" => Domain(info::CHARACTER_DATA.oid),
+        "is_null_call" => Domain(info::YES_OR_NO.oid),
+        "sql_path" => Domain(info::CHARACTER_DATA.oid),
+        "schema_level_routine" => Domain(info::YES_OR_NO.oid),
+        "max_dynamic_result_sets" => Domain(info::CARDINAL_NUMBER.oid),
+        "is_user_defined_cast" => Domain(info::YES_OR_NO.oid),
+        "is_implicitly_invocable" => Domain(info::YES_OR_NO.oid),
+        "security_type" => Domain(info::CHARACTER_DATA.oid),
+        "to_sql_specific_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+        "to_sql_specific_schema" => Domain(info::SQL_IDENTIFIER.oid),
+        "to_sql_specific_name" => Domain(info::SQL_IDENTIFIER.oid),
+        "as_locator" => Domain(info::YES_OR_NO.oid),
+        "created" => Domain(info::TIME_STAMP.oid),
+        "last_altered" => Domain(info::TIME_STAMP.oid),
+        "new_savepoint_level" => Domain(info::YES_OR_NO.oid),
+        "is_udt_dependent" => Domain(info::YES_OR_NO.oid),
+        "result_cast_from_data_type" => Domain(info::CHARACTER_DATA.oid),
+        "result_cast_as_locator" => Domain(info::YES_OR_NO.oid),
+        "result_cast_char_max_length" => Domain(info::CARDINAL_NUMBER.oid),
+        "result_cast_char_octet_length" => Domain(info::CARDINAL_NUMBER.oid),
+        "result_cast_char_set_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+        "result_cast_char_set_schema" => Domain(info::SQL_IDENTIFIER.oid),
+        "result_cast_char_set_name" => Domain(info::SQL_IDENTIFIER.oid),
+        "result_cast_collation_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+        "result_cast_collation_schema" => Domain(info::SQL_IDENTIFIER.oid),
+        "result_cast_collation_name" => Domain(info::SQL_IDENTIFIER.oid),
+        "result_cast_numeric_precision" => Domain(info::CARDINAL_NUMBER.oid),
+        "result_cast_numeric_precision_radix" => Domain(info::CARDINAL_NUMBER.oid),
+        "result_cast_numeric_scale" => Domain(info::CARDINAL_NUMBER.oid),
+        "result_cast_datetime_precision" => Domain(info::CARDINAL_NUMBER.oid),
+        "result_cast_interval_type" => Domain(info::CHARACTER_DATA.oid),
+        "result_cast_interval_precision" => Domain(info::CARDINAL_NUMBER.oid),
+        "result_cast_type_udt_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+        "result_cast_type_udt_schema" => Domain(info::SQL_IDENTIFIER.oid),
+        "result_cast_type_udt_name" => Domain(info::SQL_IDENTIFIER.oid),
+        "result_cast_scope_catalog" => Domain(info::SQL_IDENTIFIER.oid),
+        "result_cast_scope_schema" => Domain(info::SQL_IDENTIFIER.oid),
+        "result_cast_scope_name" => Domain(info::SQL_IDENTIFIER.oid),
+        "result_cast_maximum_cardinality" => Domain(info::CARDINAL_NUMBER.oid),
+        "result_cast_dtd_identifier" => Domain(info::SQL_IDENTIFIER.oid),
     ];
 }
 

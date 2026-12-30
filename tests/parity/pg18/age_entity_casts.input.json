@@ -1,0 +1,56 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "namespace",
+      "sql": "SET search_path = ag_catalog, public"
+    },
+    {
+      "id": "cast_signatures",
+      "sql": "SELECT s.typname, t.typname, f.proname, c.castcontext, c.castmethod, f.proisstrict, f.provolatile, f.proparallel FROM pg_cast c JOIN pg_type s ON s.oid=c.castsource JOIN pg_type t ON t.oid=c.casttarget JOIN pg_proc f ON f.oid=c.castfunc WHERE f.pronamespace = 'ag_catalog'::regnamespace ORDER BY 1, 2"
+    },
+    {
+      "id": "vertex_casts",
+      "sql": "SELECT (ROW('42'::graphid,'\"sample\"'::agtype,'{\"z\":1,\"name\":\"Ada\",\"a\":[true,null]}'::agtype)::vertex)::json AS doc, (ROW('42'::graphid,'\"sample\"'::agtype,'{\"z\":1,\"name\":\"Ada\",\"a\":[true,null]}'::agtype)::vertex)::jsonb AS bin"
+    },
+    {
+      "id": "vertex_functions",
+      "sql": "SELECT vertex_to_json(ROW('42'::graphid,'\"sample\"'::agtype,'{\"z\":1,\"name\":\"Ada\",\"a\":[true,null]}'::agtype)::vertex) AS doc, vertex_to_jsonb(ROW('42'::graphid,'\"sample\"'::agtype,'{\"z\":1,\"name\":\"Ada\",\"a\":[true,null]}'::agtype)::vertex) AS bin"
+    },
+    {
+      "id": "vertex_via_agtype",
+      "sql": "SELECT (ROW('42'::graphid,'\"sample\"'::agtype,'{\"z\":1,\"name\":\"Ada\",\"a\":[true,null]}'::agtype)::vertex)::agtype::json AS doc, (ROW('42'::graphid,'\"sample\"'::agtype,'{\"z\":1,\"name\":\"Ada\",\"a\":[true,null]}'::agtype)::vertex)::agtype::jsonb AS bin"
+    },
+    {
+      "id": "vertex_null",
+      "sql": "SELECT NULL::vertex::json AS doc, NULL::vertex::jsonb AS bin"
+    },
+    {
+      "id": "edge_casts",
+      "sql": "SELECT (ROW('42'::graphid,'\"sample\"'::agtype,'9'::graphid,'7'::graphid,'{\"z\":1,\"name\":\"Ada\",\"a\":[true,null]}'::agtype)::edge)::json AS doc, (ROW('42'::graphid,'\"sample\"'::agtype,'9'::graphid,'7'::graphid,'{\"z\":1,\"name\":\"Ada\",\"a\":[true,null]}'::agtype)::edge)::jsonb AS bin"
+    },
+    {
+      "id": "edge_functions",
+      "sql": "SELECT edge_to_json(ROW('42'::graphid,'\"sample\"'::agtype,'9'::graphid,'7'::graphid,'{\"z\":1,\"name\":\"Ada\",\"a\":[true,null]}'::agtype)::edge) AS doc, edge_to_jsonb(ROW('42'::graphid,'\"sample\"'::agtype,'9'::graphid,'7'::graphid,'{\"z\":1,\"name\":\"Ada\",\"a\":[true,null]}'::agtype)::edge) AS bin"
+    },
+    {
+      "id": "edge_via_agtype",
+      "sql": "SELECT (ROW('42'::graphid,'\"sample\"'::agtype,'9'::graphid,'7'::graphid,'{\"z\":1,\"name\":\"Ada\",\"a\":[true,null]}'::agtype)::edge)::agtype::json AS doc, (ROW('42'::graphid,'\"sample\"'::agtype,'9'::graphid,'7'::graphid,'{\"z\":1,\"name\":\"Ada\",\"a\":[true,null]}'::agtype)::edge)::agtype::jsonb AS bin"
+    },
+    {
+      "id": "edge_null",
+      "sql": "SELECT NULL::edge::json AS doc, NULL::edge::jsonb AS bin"
+    },
+    {
+      "id": "numeric_json",
+      "sql": "SELECT ROW('12'::graphid,'\"City\"'::agtype,'{\"decimal\":1.2300::numeric,\"f\":2.5}'::agtype)::vertex::json AS doc"
+    },
+    {
+      "id": "numeric_jsonb",
+      "sql": "SELECT ROW('12'::graphid,'\"City\"'::agtype,'{\"decimal\":1.2300::numeric,\"f\":2.5}'::agtype)::vertex::jsonb AS bin"
+    }
+  ]
+}

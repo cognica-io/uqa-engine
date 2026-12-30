@@ -83,7 +83,7 @@ pub fn invoke_comparison(
     values: (&Value, &Value),
     control: &ProductionControl<'_>,
 ) -> Result<Option<bool>> {
-    let result = invoke_binary_support(engine, binding, values, control)?;
+    let result = invoke_value_support(engine, binding, [values.0, values.1], control)?;
     comparison_result(&result)
 }
 
@@ -164,14 +164,14 @@ impl<'a> DeclaredComparison<'a> {
     }
 }
 
-pub(crate) fn invoke_binary_support(
+pub(crate) fn invoke_value_support<'a>(
     engine: &dyn super::EngineHook,
     binding: &crate::ast::FunctionBinding,
-    values: (&Value, &Value),
+    values: impl IntoIterator<Item = &'a Value>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
     let mut inputs = uqa_core::memory::ProductionVec::new(*control);
-    for value in [values.0, values.1] {
+    for value in values {
         let (value, memory) = control.copy_value(value)?.into_parts();
         inputs.push_produced(control.finish((None, value), memory)?)?;
     }
@@ -277,6 +277,23 @@ pub trait SQLValueCatalog {
         control: &ProductionControl<'_>,
     ) -> Result<Produced<Vec<crate::catalog::operators::declared::StoredOperator>>> {
         Ok(control.finish(Vec::new(), control.empty_reservation())?)
+    }
+
+    fn value_hash_support(
+        &self,
+        _class: u32,
+        _index: &str,
+    ) -> Result<crate::catalog::index::operator_classes::HashSupport> {
+        Err(super::missing_type_output())
+    }
+
+    fn invoke_index_hash(
+        &self,
+        _binding: &crate::ast::FunctionBinding,
+        _value: &Value,
+        _control: &ProductionControl<'_>,
+    ) -> Result<i32> {
+        Err(super::missing_type_output())
     }
 
     fn value_btree_comparator(
@@ -594,6 +611,26 @@ impl SQLValueCatalog for EngineValueCatalog<'_> {
             return catalog.value_operators(search, control);
         }
         Ok(control.finish(Vec::new(), control.empty_reservation())?)
+    }
+
+    fn value_hash_support(
+        &self,
+        class: u32,
+        index: &str,
+    ) -> Result<crate::catalog::index::operator_classes::HashSupport> {
+        self.0
+            .enum_labels()
+            .ok_or_else(super::missing_type_output)?
+            .value_hash_support(class, index)
+    }
+
+    fn invoke_index_hash(
+        &self,
+        binding: &crate::ast::FunctionBinding,
+        value: &Value,
+        control: &ProductionControl<'_>,
+    ) -> Result<i32> {
+        crate::catalog::index::operator_classes::invoke_hash(self.0, binding, value, control)
     }
 
     fn value_btree_comparator(

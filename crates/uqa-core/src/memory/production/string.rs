@@ -57,6 +57,23 @@ impl<'a> ProductionString<'a> {
         })
     }
 
+    pub(crate) const fn control(&self) -> ProductionControl<'a> {
+        self.control
+    }
+
+    /// Append lowercase hexadecimal digits without a type-specific prefix.
+    pub fn push_hex(&mut self, bytes: &[u8]) -> Result<(), ValueRetentionError> {
+        const DIGITS: &[u8; 16] = b"0123456789abcdef";
+        for chunk in bytes.chunks(Self::CHUNK_BYTES / 2) {
+            self.reserve(chunk.len() * 2)?;
+            for byte in chunk {
+                self.push(char::from(DIGITS[usize::from(byte >> 4)]))?;
+                self.push(char::from(DIGITS[usize::from(byte & 15)]))?;
+            }
+        }
+        Ok(())
+    }
+
     pub fn truncate(&mut self, length: usize) -> Result<(), ValueRetentionError> {
         self.control.check()?;
         match &mut self.buffer {

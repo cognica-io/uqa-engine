@@ -6,7 +6,9 @@
 
 //! Bind catalog expression nodes to declared column and domain-value types.
 
+mod age;
 mod aggregates;
+pub use age::{age_id_default, age_properties_default};
 mod coercion;
 mod collations;
 mod constructs;

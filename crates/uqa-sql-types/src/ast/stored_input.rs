@@ -38,7 +38,7 @@ fn error(error: JSONReadError) -> InputError {
     match error {
         JSONReadError::Memory(error) => error.into(),
         JSONReadError::Cancelled(error) => error.into(),
-        JSONReadError::InvalidJson | JSONReadError::Malformed { .. } => invalid(),
+        JSONReadError::InvalidJSON | JSONReadError::Malformed { .. } => invalid(),
     }
 }
 

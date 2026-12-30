@@ -207,38 +207,24 @@ impl Encoder<'_> {
         if routine.returns_set {
             self.has_set_calls.set(true);
         }
-        TypedNode {
-            node: Node::new(
-                "FUNCEXPR",
-                [
-                    ("funcid", routine.oid.into()),
-                    ("funcresulttype", pg_type_oid(&routine.result_type).into()),
-                    ("funcretset", routine.returns_set.into()),
-                    ("funcvariadic", variadic.into()),
-                    (
-                        "funcformat",
-                        if syntax.is_sql_syntax() {
-                            CoercionForm::CoerceSqlSyntax.into()
-                        } else {
-                            CoercionForm::CoerceExplicitCall.into()
-                        },
-                    ),
-                    (
-                        "funccollid",
-                        pg_type_collation_oid(&routine.result_type).into(),
-                    ),
-                    ("inputcollid", 0.into()),
-                    (
-                        "args",
-                        super::rows::node_list(
-                            arguments.into_iter().map(|item| item.node.into()).collect(),
-                        ),
-                    ),
-                    ("location", (-1).into()),
-                ],
-            ),
-            ty: Some(routine.result_type),
+        CallNode {
+            oid: routine.oid,
+            result: routine.result_type,
+            returns_set: routine.returns_set,
+            variadic,
+            format: if syntax.is_sql_syntax() {
+                CoercionForm::CoerceSqlSyntax
+            } else {
+                CoercionForm::CoerceExplicitCall
+            },
+            input_collation: 0,
         }
+        .encode(
+            arguments
+                .into_iter()
+                .map(|argument| argument.node.into())
+                .collect(),
+        )
     }
 
     fn routine_arguments(
@@ -354,4 +340,37 @@ fn variadic_array(ty: &ColumnType, elements: Vec<Field>) -> Result<Node, SQLErro
             ("location", (-1).into()),
         ],
     ))
+}
+
+/// The resolved signature and the coercion form belong to the stored
+/// expression. Casts and catalog-generated calls use the same node layout.
+pub(super) struct CallNode {
+    pub oid: i64,
+    pub result: ColumnType,
+    pub returns_set: bool,
+    pub variadic: bool,
+    pub format: CoercionForm,
+    pub input_collation: i64,
+}
+
+impl CallNode {
+    pub(super) fn encode(self, arguments: Vec<Field>) -> TypedNode {
+        TypedNode {
+            node: Node::new(
+                "FUNCEXPR",
+                [
+                    ("funcid", self.oid.into()),
+                    ("funcresulttype", pg_type_oid(&self.result).into()),
+                    ("funcretset", self.returns_set.into()),
+                    ("funcvariadic", self.variadic.into()),
+                    ("funcformat", self.format.into()),
+                    ("funccollid", pg_type_collation_oid(&self.result).into()),
+                    ("inputcollid", self.input_collation.into()),
+                    ("args", super::rows::node_list(arguments)),
+                    ("location", (-1).into()),
+                ],
+            ),
+            ty: Some(self.result),
+        }
+    }
 }

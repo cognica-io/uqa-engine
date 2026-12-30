@@ -33,12 +33,12 @@ pub(crate) use common::{common_context_expression_type_with_control, signature_w
 pub(crate) use common::{function_arguments_have_runtime_types_with_control, runtime_input};
 pub(crate) use common::{parameter_type_matches, parameter_type_with_control};
 pub(crate) mod concatenation;
-pub(crate) use common::literal_input_type_with_control;
 pub(crate) use common::runtime_value_type_from;
 pub use common::runtime_value_type_with_control;
 pub(crate) use common::value_type;
 pub(crate) use common::value_type_with_control;
 pub(crate) use common::{array_element_type, base_type, base_type_with_work, keeps_text_operand};
+pub(crate) use common::{literal_base, literal_input_type_with_control, read_literal_input};
 pub(crate) use common::{
     select_common_input_type_in_with_work, select_common_input_type_with_work,
 };
@@ -56,7 +56,9 @@ pub(crate) use fixed_builtin::bound_result_type;
 pub(crate) use fixed_builtin::overloads as fixed_builtin_overloads;
 pub(crate) use fixed_builtin::overloads_with_control as fixed_builtin_overloads_with_control;
 pub(crate) use fixed_builtin::requires_argument_cast_with_control as fixed_argument_requires_cast_with_control;
-pub(crate) use fixed_builtin::{resolve_fixed_builtin_call_with_control, ArgumentObservation};
+pub(crate) use fixed_builtin::{
+    resolve_fixed_builtin_call_with_control, unbound_hash, ArgumentObservation,
+};
 pub(crate) use overload_resolution::builtin_binding_matches_with_control;
 mod function_inputs;
 mod functions;

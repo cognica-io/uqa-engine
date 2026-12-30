@@ -77,10 +77,22 @@ fn replacement_and_tombstone_rebuild_preserve_results() {
     let mut index = HNSWIndex::with_params(2, params).unwrap();
     index.add(1, vec![1.0, 0.0]).unwrap();
     index.add(2, vec![0.0, 1.0]).unwrap();
+    let control = crate::read_control::StorageReadControl::with_limit(1 << 20);
+    let retained = index.snapshot_with_control(&control).unwrap();
+    let mean = |index: &dyn VectorIndex| {
+        index
+            .background_moments(&[1.0, 0.0], &control)
+            .unwrap()
+            .unwrap()
+            .mean_cosine
+    };
     index.add(1, vec![-1.0, 0.0]).unwrap();
+    assert_eq!(mean(&index), -0.5);
+    assert_eq!(mean(retained.as_ref()), 0.5);
     index.validate_invariants().unwrap();
     assert_eq!(ids(&index.search_knn(&[1.0, 0.0], 1).unwrap()), vec![2]);
     index.delete(2).unwrap();
+    assert_eq!(mean(&index), -1.0);
     assert_eq!(ids(&index.search_knn(&[1.0, 0.0], 1).unwrap()), vec![1]);
 }
 

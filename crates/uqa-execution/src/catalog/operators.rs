@@ -251,7 +251,7 @@ fn qualified_name(name: &OperatorName) -> String {
     )
 }
 
-fn missing_signature(name: &OperatorName, left: Option<&str>, right: &str) -> SQLError {
+pub(super) fn missing_signature(name: &OperatorName, left: Option<&str>, right: &str) -> SQLError {
     let name = qualified_name(name);
     let operands = match left {
         Some(left) => format!("{left} {name} {right}"),

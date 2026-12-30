@@ -193,7 +193,7 @@ pub fn canonical_typed_row_key_with_catalog_and_control<'a>(
     )
 }
 
-fn canonical_collated_row_key<'a>(
+pub(crate) fn canonical_collated_row_key<'a>(
     values: impl ExactSizeIterator<
         Item = (
             Option<&'a Value>,

@@ -12,7 +12,7 @@ use super::{
     ResultColumns, RetainedTableFunctionRows, TableFunctionCall, TableFunctionRows,
 };
 use crate::scalar::plan::PlanSubqueryArena;
-use crate::{eval_call_arguments, ScalarEvalContext, ScalarExpr};
+use crate::{ScalarEvalContext, ScalarExpr};
 use uqa_core::memory::{Produced, ProductionControl};
 use uqa_core::Value;
 use uqa_sql::catalog::builtin_routines::{JSONFunction, SeriesFunction, UnnestFunction};
@@ -42,6 +42,16 @@ pub fn build_table_function_row_stream_with_control(
     row: Option<&crate::OwnedPhysicalRow>,
     control: &ProductionControl<'_>,
 ) -> Result<RetainedTableFunctionRows, SQLError> {
+    build_table_scan(context, call, row, control, None)
+}
+
+pub fn build_table_scan<'a>(
+    context: &TableFunctionContext<'_>,
+    call: TableFunctionCall<'_>,
+    row: Option<&crate::OwnedPhysicalRow>,
+    control: &ProductionControl<'_>,
+    cypher: Option<&'a dyn crate::query::cypher::CypherTableRuntime>,
+) -> Result<super::TableFunctionScan<'a>, SQLError> {
     control.check()?;
     if let Some(binding) = call.binding {
         context.eval_hook.require_builtin_execute(binding)?;
@@ -52,7 +62,8 @@ pub fn build_table_function_row_stream_with_control(
         ordinality,
         control: *control,
     };
-    let mut output = build_table_function_value_row_stream_with_row(context, call, row, names)?;
+    let mut output =
+        build_table_function_value_row_stream_with_row(context, call, row, names, cypher)?;
     let cancellation = context.runtime.cancellation_token();
     output.rows = crate::SQLRowStream::from_source(CancellableRows {
         rows: output.rows,
@@ -73,12 +84,12 @@ pub fn build_table_function_row_stream_with_control(
     Ok(output)
 }
 
-struct CancellableRows {
-    rows: crate::PhysicalProjectRows,
+struct CancellableRows<'a> {
+    rows: crate::SQLRowStream<'a, crate::PhysicalRow>,
     cancellation: uqa_core::CancellationToken,
 }
 
-impl crate::SQLRowSource<crate::PhysicalRow> for CancellableRows {
+impl crate::SQLRowSource<crate::PhysicalRow> for CancellableRows<'_> {
     fn next_row(&mut self) -> Result<Option<crate::PhysicalRow>, SQLError> {
         self.cancellation.check()?;
         self.rows.next().transpose()
@@ -238,12 +249,13 @@ fn builtin_columns(
 }
 
 #[allow(clippy::similar_names)]
-fn build_table_function_value_row_stream_with_row(
+fn build_table_function_value_row_stream_with_row<'a>(
     context: &TableFunctionContext<'_>,
     call: TableFunctionCall<'_>,
     row: Option<&crate::OwnedPhysicalRow>,
     names: ResultColumns<'_>,
-) -> Result<RetainedTableFunctionRows, SQLError> {
+    cypher: Option<&'a dyn crate::query::cypher::CypherTableRuntime>,
+) -> Result<super::TableFunctionScan<'a>, SQLError> {
     if let Some(scan) = call
         .binding
         .and_then(uqa_sql::ast::FunctionBinding::model_binding)
@@ -312,7 +324,7 @@ fn build_table_function_value_row_stream_with_row(
             .name_returned_columns(names);
     }
 
-    build_table_function_rows_with_row(context, call, row, names)
+    build_table_function_rows_with_row(context, call, row, names, cypher)
 }
 
 fn model_rows(
@@ -429,12 +441,14 @@ fn stream_catalog_overload(
         );
         return Ok(TableFunctionRows::new(columns, rows));
     }
-    if let Some(uqa_sql::ast::FunctionDispatch::CatalogRecord(operation)) =
-        binding.and_then(|binding| binding.dispatch)
+    if let Some(
+        selected @ uqa_sql::ast::FunctionBinding {
+            dispatch: Some(uqa_sql::ast::FunctionDispatch::CatalogRecord(operation)),
+            ..
+        },
+    ) = binding
     {
-        let invocation = binding.and_then(|b| b.invocation.as_deref());
-        let rows =
-            record_function_rows(context, operation, invocation, &call_args, &names.control)?;
+        let rows = record_function_rows(context, *operation, selected, &call_args, &names.control)?;
         return Ok(TableFunctionRows::new(columns, rows));
     }
     let unnest = UnnestFunction::for_call(call.name, binding);
@@ -466,19 +480,50 @@ fn stream_catalog_overload(
 fn record_function_rows(
     context: &TableFunctionContext<'_>,
     operation: CatalogRecord,
+    binding: &uqa_sql::ast::FunctionBinding,
+    arguments: &[(Option<String>, Value)],
+    control: &ProductionControl<'_>,
+) -> Result<crate::PhysicalProjectRows, SQLError> {
+    if operation.object_address() {
+        let result = context
+            .eval_hook
+            .call_bound_builtin_function_with_control(binding, arguments, control)
+            .ok_or_else(|| SQLError::Internal("missing catalog record evaluator".into()))??;
+        let row = super::records::record_row(result, operation.output_names().len(), control)?;
+        return Ok(crate::SQLRowStream::new(std::iter::once(Ok(row))));
+    }
+    let invocation = binding.invocation.as_deref();
+    // Strictness applies to the declared array. A NULL supplied by an expanded
+    // call is one element of a non-NULL array.
+    let expanded_element = |index: usize| {
+        invocation.is_some_and(|call| {
+            matches!(
+                call.variadic_mode,
+                uqa_sql::ast::RoutineVariadicMode::Expanded { parameter_index }
+                    if call.argument_positions.get(index) == Some(&parameter_index)
+            )
+        })
+    };
+    if operation.returns_set()
+        && operation.entry().strict
+        && arguments
+            .iter()
+            .enumerate()
+            .any(|(index, (_, value))| matches!(value, Value::Null) && !expanded_element(index))
+    {
+        return Ok(crate::SQLRowStream::new(std::iter::empty()));
+    }
+    session_record_rows(context, operation, invocation, arguments, control)
+}
+
+fn session_record_rows(
+    context: &TableFunctionContext<'_>,
+    operation: CatalogRecord,
     invocation: Option<&uqa_sql::ast::RoutineInvocationBinding>,
     arguments: &[(Option<String>, Value)],
     control: &ProductionControl<'_>,
 ) -> Result<crate::PhysicalProjectRows, SQLError> {
     use uqa_sql::catalog::server_configuration::ConfigurationView;
-    // Strictness applies to the declared array. A NULL supplied by an expanded
-    // call is one element of a non-NULL array.
-    if operation.returns_set()&&operation.entry().strict&&arguments.iter().enumerate().any(|(i,(_,value))|{
-        matches!(value,Value::Null)&&!invocation.is_some_and(|call|matches!(call.variadic_mode,
-            uqa_sql::ast::RoutineVariadicMode::Expanded{parameter_index} if call.argument_positions.get(i)==Some(&parameter_index)))
-    }){
-        return Ok(crate::SQLRowStream::new(std::iter::empty()));
-    }
     if matches!(
         operation,
         CatalogRecord::WALSenders | CatalogRecord::WALReceiver
@@ -714,7 +759,9 @@ fn evaluate_arguments(
     call: &TableFunctionCall<'_>,
     row: Option<&crate::OwnedPhysicalRow>,
 ) -> Result<Vec<(Option<String>, Value)>, SQLError> {
-    with_scalar_context(context, call, row, eval_call_arguments)
+    with_scalar_context(context, call, row, |arguments, ctx| {
+        crate::scalar::eval_bound_call_arguments(call.binding, arguments, ctx)
+    })
 }
 
 fn with_scalar_context<T>(

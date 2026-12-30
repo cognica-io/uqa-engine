@@ -477,6 +477,17 @@ impl From<pg_query::Error> for SQLError {
     }
 }
 
+impl From<uqa_core::agtype::AGEConversionError> for SQLError {
+    fn from(error: uqa_core::agtype::AGEConversionError) -> Self {
+        Self::Diagnostic {
+            sqlstate: error.sqlstate.into(),
+            message: error.message,
+            detail: error.detail,
+            hint: None,
+        }
+    }
+}
+
 impl From<uqa_core::image_io::ImageIoError> for SQLError {
     fn from(error: uqa_core::image_io::ImageIoError) -> Self {
         use uqa_core::image_io::ImageIoError;

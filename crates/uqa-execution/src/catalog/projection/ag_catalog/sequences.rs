@@ -20,12 +20,12 @@ use super::{
     LABEL_ID_SEQUENCE,
 };
 
-pub(in crate::catalog::projection) struct AgeSequence<'a> {
+pub(in crate::catalog::projection) struct AGESequence<'a> {
     pub(in crate::catalog::projection) graph: &'a str,
     label: Option<&'a GraphLabelInfo>,
 }
 
-impl<'a> AgeSequence<'a> {
+impl<'a> AGESequence<'a> {
     pub(super) fn new(graph: &'a str, label: Option<&'a GraphLabelInfo>) -> Self {
         Self { graph, label }
     }
@@ -94,6 +94,16 @@ impl<'a> AgeSequence<'a> {
         }
     }
 
+    pub(super) fn position_row(&self, catalog: &CatalogReadView) -> Result<ResultRow, SQLError> {
+        let declaration = self.definition();
+        let position = uqa_storage::catalog::SequenceValuePosition::unit_stride(
+            declaration.start,
+            declaration.max_value,
+            self.last_value(catalog)?,
+        );
+        Ok(crate::catalog::sequence::position_row(position))
+    }
+
     pub(in crate::catalog::projection) fn last_value(
         &self,
         catalog: &CatalogReadView,
@@ -114,12 +124,12 @@ impl<'a> AgeSequence<'a> {
 
 pub(in crate::catalog::projection) fn visit_age_sequences(
     catalog: &CatalogReadView,
-    mut visit: impl FnMut(AgeSequence<'_>) -> Result<(), SQLError>,
+    mut visit: impl FnMut(AGESequence<'_>) -> Result<(), SQLError>,
 ) -> Result<(), SQLError> {
     for entry in graph_catalog_entries(catalog)? {
-        visit(AgeSequence::new(&entry.name, None))?;
+        visit(AGESequence::new(&entry.name, None))?;
         for label in &entry.labels {
-            visit(AgeSequence::new(&entry.name, Some(label)))?;
+            visit(AGESequence::new(&entry.name, Some(label)))?;
         }
     }
     Ok(())

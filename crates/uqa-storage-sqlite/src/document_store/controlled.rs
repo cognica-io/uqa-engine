@@ -37,7 +37,7 @@ pub(super) fn read_error(error: JSONReadError) -> SQLiteError {
     match error {
         JSONReadError::Memory(error) => SQLiteError::Memory(error),
         JSONReadError::Cancelled(error) => SQLiteError::Cancelled(error),
-        JSONReadError::InvalidJson => {
+        JSONReadError::InvalidJSON => {
             SQLiteError::StorageBackend("invalid persisted document value".into())
         }
         error @ JSONReadError::Malformed { .. } => {

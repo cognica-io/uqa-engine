@@ -11,49 +11,49 @@
     },
     {
       "relation": "pg_opclass",
-      "sql": "select oid, opcmethod, opcname, opcnamespace, opcowner, opcfamily, opcintype, opcdefault, opckeytype from pg_catalog.pg_opclass order by oid",
+      "sql": "select oid, opcmethod, opcname, opcnamespace, opcowner, opcfamily, opcintype, opcdefault, opckeytype from pg_catalog.pg_opclass where opcnamespace = 'pg_catalog'::regnamespace order by oid",
       "rows": 177,
       "sha256": "8f3366d395bbb6031fd12d824d5574fd210dc2ce673dbd9d4cd8c89c48ffcd11"
     },
     {
       "relation": "pg_opfamily",
-      "sql": "select oid, opfmethod, opfname, opfnamespace, opfowner from pg_catalog.pg_opfamily order by oid",
+      "sql": "select oid, opfmethod, opfname, opfnamespace, opfowner from pg_catalog.pg_opfamily where opfnamespace = 'pg_catalog'::regnamespace order by oid",
       "rows": 146,
       "sha256": "8040ceb83abd8e90803f51b7207da8b1605360bc7b183c8c0e0d20e50e21975e"
     },
     {
       "relation": "pg_operator",
-      "sql": "select oid, oprname, oprnamespace, oprowner, oprkind, oprcanmerge, oprcanhash, oprleft, oprright, oprresult, oprcom, oprnegate, oprcode::oid, oprrest::oid, oprjoin::oid from pg_catalog.pg_operator order by oid",
+      "sql": "select oid, oprname, oprnamespace, oprowner, oprkind, oprcanmerge, oprcanhash, oprleft, oprright, oprresult, oprcom, oprnegate, oprcode::oid, oprrest::oid, oprjoin::oid from pg_catalog.pg_operator where oprnamespace = 'pg_catalog'::regnamespace order by oid",
       "rows": 799,
       "sha256": "75515f4c70c82b8bdfac32cf287db4b4d216f13a52d21f30f0b97aec579da90b"
     },
     {
       "relation": "pg_amop",
-      "sql": "select oid, amopfamily, amoplefttype, amoprighttype, amopstrategy, amoppurpose, amopopr, amopmethod, amopsortfamily from pg_catalog.pg_amop order by oid",
+      "sql": "select oid, amopfamily, amoplefttype, amoprighttype, amopstrategy, amoppurpose, amopopr, amopmethod, amopsortfamily from pg_catalog.pg_amop where amopfamily IN (SELECT oid FROM pg_catalog.pg_opfamily WHERE opfnamespace = 'pg_catalog'::regnamespace) order by oid",
       "rows": 945,
       "sha256": "3670e2696d127a84b18e755dec48ee64bdccf226b2b5562f93a1a1655282908a"
     },
     {
       "relation": "pg_amproc",
-      "sql": "select oid, amprocfamily, amproclefttype, amprocrighttype, amprocnum, amproc::oid from pg_catalog.pg_amproc order by oid",
+      "sql": "select oid, amprocfamily, amproclefttype, amprocrighttype, amprocnum, amproc::oid from pg_catalog.pg_amproc where amprocfamily IN (SELECT oid FROM pg_catalog.pg_opfamily WHERE opfnamespace = 'pg_catalog'::regnamespace) order by oid",
       "rows": 714,
       "sha256": "eb838a74133ec9cf89ce584f02d4f7eb95b49f2b1f6cd2270124e418443f02cc"
     },
     {
       "relation": "pg_operator",
-      "sql": "select oid, oprname, oprnamespace, oprowner, oprkind, oprcanmerge, oprcanhash, oprleft, oprright, oprresult, oprcom, oprnegate, oprcode, oprrest, oprjoin from pg_catalog.pg_operator order by oid",
+      "sql": "select oid, oprname, oprnamespace, oprowner, oprkind, oprcanmerge, oprcanhash, oprleft, oprright, oprresult, oprcom, oprnegate, oprcode, oprrest, oprjoin from pg_catalog.pg_operator where oprnamespace = 'pg_catalog'::regnamespace order by oid",
       "rows": 799,
       "sha256": "472f798dfcc65dcf0927728a99e9fb4676a813f3d5ade64edebc236758a2fd6b"
     },
     {
       "relation": "pg_amproc",
-      "sql": "select oid, amprocfamily, amproclefttype, amprocrighttype, amprocnum, amproc from pg_catalog.pg_amproc order by oid",
+      "sql": "select oid, amprocfamily, amproclefttype, amprocrighttype, amprocnum, amproc from pg_catalog.pg_amproc where amprocfamily IN (SELECT oid FROM pg_catalog.pg_opfamily WHERE opfnamespace = 'pg_catalog'::regnamespace) order by oid",
       "rows": 714,
       "sha256": "a8d8e31d69b7964e0517c94a185cb451ea05888395c3773e3d213de43d532b7b"
     },
     {
       "relation": "pg_proc",
-      "sql": "WITH referenced(oid) AS (SELECT oprcode::oid FROM pg_operator UNION SELECT oprrest::oid FROM pg_operator UNION SELECT oprjoin::oid FROM pg_operator UNION SELECT amproc::oid FROM pg_amproc UNION SELECT amhandler::oid FROM pg_am WHERE oid < 16000) SELECT p.oid, p.proname, p.pronamespace, p.proowner, p.prolang, p.procost, p.prorows, p.provariadic, p.prosupport::oid, p.prokind, p.prosecdef, p.proleakproof, p.proisstrict, p.proretset, p.provolatile, p.proparallel, p.pronargs, p.pronargdefaults, p.prorettype, p.proargtypes, p.proallargtypes, p.proargmodes, p.proargnames, p.proargdefaults, p.protrftypes, p.prosrc, p.probin, p.prosqlbody, p.proconfig, p.proacl FROM pg_proc p JOIN referenced r ON p.oid=r.oid ORDER BY p.oid",
+      "sql": "WITH referenced(oid) AS (SELECT oprcode::oid FROM pg_operator WHERE oprnamespace = 'pg_catalog'::regnamespace UNION SELECT oprrest::oid FROM pg_operator WHERE oprnamespace = 'pg_catalog'::regnamespace UNION SELECT oprjoin::oid FROM pg_operator WHERE oprnamespace = 'pg_catalog'::regnamespace UNION SELECT amproc::oid FROM pg_amproc WHERE amprocfamily IN (SELECT oid FROM pg_catalog.pg_opfamily WHERE opfnamespace = 'pg_catalog'::regnamespace) UNION SELECT amhandler::oid FROM pg_am WHERE oid < 16000) SELECT p.oid, p.proname, p.pronamespace, p.proowner, p.prolang, p.procost, p.prorows, p.provariadic, p.prosupport::oid, p.prokind, p.prosecdef, p.proleakproof, p.proisstrict, p.proretset, p.provolatile, p.proparallel, p.pronargs, p.pronargdefaults, p.prorettype, p.proargtypes, p.proallargtypes, p.proargmodes, p.proargnames, p.proargdefaults, p.protrftypes, p.prosrc, p.probin, p.prosqlbody, p.proconfig, p.proacl FROM pg_proc p JOIN referenced r ON p.oid=r.oid ORDER BY p.oid",
       "rows": 1158,
       "sha256": "9a3fb16194a0c6c9000b3de4401612d4f6bd3c20972af072f69c5f02c8a82a9d"
     },
@@ -68,6 +68,61 @@
       "sql": "WITH types AS (SELECT * FROM pg_type WHERE oid IN (27,29,271,600,601,602,603,604,628,629,650,651,718,719,774,775,790,791,829,869,1010,1012,1017,1018,1019,1020,1027,1040,1041,3220,3221,3614,3615,3642,3643,3644,3645,4072,4073,5069)), referenced(oid) AS (SELECT typinput::oid FROM types UNION SELECT typoutput::oid FROM types UNION SELECT typreceive::oid FROM types UNION SELECT typsend::oid FROM types UNION SELECT typsubscript::oid FROM types UNION SELECT typmodin::oid FROM types UNION SELECT typmodout::oid FROM types UNION SELECT typanalyze::oid FROM types) SELECT p.oid, p.proname, p.pronamespace, p.proowner, p.prolang, p.procost, p.prorows, p.provariadic, p.prosupport::oid, p.prokind, p.prosecdef, p.proleakproof, p.proisstrict, p.proretset, p.provolatile, p.proparallel, p.pronargs, p.pronargdefaults, p.prorettype, p.proargtypes, p.proallargtypes, p.proargmodes, p.proargnames, p.proargdefaults, p.protrftypes, p.prosrc, p.probin, p.prosqlbody, p.proconfig, p.proacl FROM pg_proc p JOIN referenced r ON p.oid=r.oid ORDER BY p.oid",
       "rows": 86,
       "sha256": "46c1f9bb7852473e67c6334cded1827233254a08db166bb8612ff981c661b1dd"
+    },
+    {
+      "relation": "pg_operator identities",
+      "sql": "SELECT oid::regoperator::text AS identity, oprname, oprnamespace::regnamespace, oprowner::regrole, oprkind, oprcanmerge, oprcanhash, oprleft::regtype, oprright::regtype, oprresult::regtype, oprcom::regoperator, oprnegate::regoperator, oprcode::regprocedure, oprrest::regprocedure, oprjoin::regprocedure FROM pg_catalog.pg_operator ORDER BY oid::regoperator::text COLLATE \"C\"",
+      "rows": 974,
+      "sha256": "b7c8a04f81b20622884162763a68fa95dd3e4dcdba2c02ace49b3feffe74bbc5"
+    },
+    {
+      "relation": "pg_proc AGE operators",
+      "sql": "SELECT p.oid::regprocedure, p.proname, p.pronamespace::regnamespace, p.proowner::regrole, p.prolang, p.procost, p.prorows, p.provariadic, p.prosupport::regprocedure, p.prokind, p.prosecdef, p.proleakproof, p.proisstrict, p.proretset, p.provolatile, p.proparallel, p.pronargs, p.pronargdefaults, p.prorettype::regtype, p.proallargtypes, p.proargmodes, p.proargnames, p.proargdefaults, p.protrftypes, p.prosrc, p.probin, p.prosqlbody, p.proconfig, p.proacl FROM pg_catalog.pg_proc p WHERE p.oid IN (SELECT oprcode::oid FROM pg_catalog.pg_operator WHERE oprnamespace = 'ag_catalog'::regnamespace) ORDER BY p.oid::regprocedure::text COLLATE \"C\"",
+      "rows": 175,
+      "sha256": "f5d9b797f1f212a365a7cee1c62fe6325e3ff422e5c420e3a381b0f042de1695"
+    },
+    {
+      "relation": "pg_opfamily AGE identities",
+      "sql": "SELECT f.opfmethod, f.opfname, f.opfnamespace::regnamespace, f.opfowner::regrole FROM pg_catalog.pg_opfamily f WHERE f.opfnamespace = 'ag_catalog'::regnamespace ORDER BY f.opfname::text COLLATE \"C\"",
+      "rows": 5,
+      "sha256": "e1f3a7221a40233e092fd4534b724ad2deebc6a6b8cdec6dc27c4573ff61b93d"
+    },
+    {
+      "relation": "pg_opclass AGE identities",
+      "sql": "SELECT c.opcmethod, c.opcname, c.opcnamespace::regnamespace, c.opcowner::regrole, f.opfname, c.opcintype::regtype, c.opcdefault, c.opckeytype::regtype FROM pg_catalog.pg_opclass c JOIN pg_catalog.pg_opfamily f ON c.opcfamily=f.oid WHERE f.opfnamespace = 'ag_catalog'::regnamespace ORDER BY f.opfname::text COLLATE \"C\"",
+      "rows": 5,
+      "sha256": "e04a322f9bcde05ccfd62722de7d5a26329662ae6216bc460069d93abf78dce8"
+    },
+    {
+      "relation": "pg_amop AGE identities",
+      "sql": "SELECT f.opfname, a.amoplefttype::regtype, a.amoprighttype::regtype, a.amopstrategy, a.amoppurpose, a.amopopr::regoperator, a.amopmethod, a.amopsortfamily FROM pg_catalog.pg_amop a JOIN pg_catalog.pg_opfamily f ON a.amopfamily=f.oid WHERE f.opfnamespace = 'ag_catalog'::regnamespace ORDER BY f.opfname::text COLLATE \"C\", a.amopstrategy",
+      "rows": 19,
+      "sha256": "306038ec643d3d28f7ed233f4c08ec7330fb70926fb2d5706b1e90049c17589e"
+    },
+    {
+      "relation": "pg_amproc AGE identities",
+      "sql": "SELECT f.opfname, a.amproclefttype::regtype, a.amprocrighttype::regtype, a.amprocnum, a.amproc::regprocedure FROM pg_catalog.pg_amproc a JOIN pg_catalog.pg_opfamily f ON a.amprocfamily=f.oid WHERE f.opfnamespace = 'ag_catalog'::regnamespace ORDER BY f.opfname::text COLLATE \"C\", a.amprocnum",
+      "rows": 10,
+      "sha256": "75b51e00937caa7b8d39b097be366814d1a3eeb4123f73e801bc242fd87934f3"
+    },
+    {
+      "relation": "pg_proc AGE index support",
+      "sql": "SELECT p.oid::regprocedure, p.proname, p.pronamespace::regnamespace, p.proowner::regrole, p.prolang, p.procost, p.prorows, p.provariadic, p.prosupport::regprocedure, p.prokind, p.prosecdef, p.proleakproof, p.proisstrict, p.proretset, p.provolatile, p.proparallel, p.pronargs, p.pronargdefaults, p.prorettype::regtype, p.proallargtypes, p.proargmodes, p.proargnames, p.proargdefaults, p.protrftypes, p.prosrc, p.probin, p.prosqlbody, p.proconfig, p.proacl FROM pg_catalog.pg_proc p WHERE p.oid IN (SELECT amproc::oid FROM pg_catalog.pg_amproc WHERE amprocfamily IN (SELECT oid FROM pg_catalog.pg_opfamily WHERE opfnamespace = 'ag_catalog'::regnamespace)) ORDER BY p.oid::regprocedure::text COLLATE \"C\"",
+      "rows": 10,
+      "sha256": "29260f4494f640c1bda65f6dc0395e4a513fb688e454c2580ae2a2a74ba3ee07"
+    },
+    {
+      "relation": "pg_opfamily counts with AGE",
+      "sql": "SELECT a.amname, count(*) FROM pg_opfamily f JOIN pg_am a ON a.oid = f.opfmethod GROUP BY a.amname ORDER BY a.amname",
+      "rows": 6,
+      "sha256": "11d02e580ae77e6db24c6828853d5c10dab60efa131c382e68e96cb85867b86c"
     }
-  ]
+  ],
+  "age": {
+    "version": "1.8.0",
+    "image_source": "tests/parity/pg18/Dockerfile.pg18-age",
+    "role": "uqa",
+    "setup": "CREATE EXTENSION age",
+    "format": "Installed objects use schema-qualified identities and signatures because PostgreSQL assigns their OIDs at installation. The pg_catalog streams retain their bootstrap OIDs."
+  }
 }

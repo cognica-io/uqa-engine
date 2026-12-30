@@ -596,6 +596,7 @@ impl Deparser<'_> {
         if binding.is_some_and(FunctionBinding::has_packed_json_path) {
             return self.json_path_call(&name, args, scope, subqueries);
         }
+        let variadic = binding.and_then(uqa_sql::expr::variadic_any::first_variadic_argument);
         let arguments = args
             .iter()
             .enumerate()
@@ -608,10 +609,23 @@ impl Deparser<'_> {
                         self.expression(decoded.value, scope, subqueries)?
                     ));
                 }
-                if matches!(argument, ScalarExpr::Literal(Value::Str(_) | Value::Null)) {
-                    if let Some(ty) = binding.and_then(|binding| binding.argument_types.get(index))
+                if let ScalarExpr::Literal(value) = argument {
+                    let unknown = matches!(value, Value::Str(_) | Value::Null);
+                    if variadic.is_some_and(|first| index >= first) {
+                        if unknown {
+                            return uqa_sql::render::expression_sql(&Expr::Literal(value.clone()));
+                        }
+                    } else if let Some(ty) =
+                        binding.and_then(|binding| binding.argument_types.get(index))
                     {
-                        return self.cast(argument, ty, scope, subqueries);
+                        // A selected concrete parameter can widen a numeric
+                        // constant. The cast is part of the stored call.
+                        if unknown
+                            || (matches!(value, Value::Int(_) | Value::Decimal(_))
+                                && self.resolved_type(ty).is_some())
+                        {
+                            return self.cast(argument, ty, scope, subqueries);
+                        }
                     }
                 }
                 self.expression(argument, scope, subqueries)
@@ -654,6 +668,15 @@ impl Deparser<'_> {
     ) -> Result<String, SQLError> {
         if let Some(kind) = uqa_sql::ast::ConditionalExpression::for_call(name, binding) {
             return Ok(kind.name().to_ascii_uppercase());
+        }
+        if let Some(oid) = binding.and_then(|selected| selected.builtin_oid) {
+            if let Some(parts) = self.alias_output()?.selected_name_parts(oid) {
+                return Ok(parts
+                    .iter()
+                    .map(|part| quote_ident(part))
+                    .collect::<Vec<_>>()
+                    .join("."));
+            }
         }
         // Stored calls retain object identity across routine and schema renames.
         let name = binding

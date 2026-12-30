@@ -21,6 +21,10 @@ pub enum NumericCast {
     BigInteger,
     Real,
     DoublePrecision,
+    RealToNumeric {
+        precision: Option<u32>,
+        scale: Option<i32>,
+    },
     Numeric {
         precision: Option<u32>,
         scale: Option<i32>,
@@ -47,6 +51,12 @@ impl NumericCast {
             ColumnType::BigInteger => Self::BigInteger,
             ColumnType::Real => Self::Real,
             ColumnType::DoublePrecision => Self::DoublePrecision,
+            ColumnType::Numeric { precision, scale } if matches!(source, ColumnType::Real) => {
+                Self::RealToNumeric {
+                    precision: *precision,
+                    scale: *scale,
+                }
+            }
             ColumnType::Numeric { precision, scale } => Self::Numeric {
                 precision: *precision,
                 scale: *scale,
@@ -82,7 +92,9 @@ impl NumericCast {
             Self::BigInteger => ColumnType::BigInteger,
             Self::Real => ColumnType::Real,
             Self::DoublePrecision => ColumnType::DoublePrecision,
-            Self::Numeric { precision, scale } => ColumnType::Numeric { precision, scale },
+            Self::Numeric { precision, scale } | Self::RealToNumeric { precision, scale } => {
+                ColumnType::Numeric { precision, scale }
+            }
         }
     }
 
@@ -116,9 +128,16 @@ impl NumericCast {
                     control,
                 )?)
             }
-            (Self::Numeric { precision, scale }, _) => {
+            (Self::Numeric { precision, scale } | Self::RealToNumeric { precision, scale }, _) => {
+                let decimal =
+                    if let (Self::RealToNumeric { .. }, Value::Float(number)) = (self, value) {
+                        DecimalValue::from_real_with_control(*number as f32, control)?
+                            .ok_or_else(|| super::out_of_range("numeric"))?
+                    } else {
+                        super::super::conversion::to_decimal_with_control(value, control)?
+                    };
                 return finish(
-                    super::super::conversion::to_decimal_with_control(value, control)?,
+                    decimal,
                     precision.map(|precision| (precision, scale.unwrap_or(0))),
                     control,
                 );

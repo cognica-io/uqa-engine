@@ -27,7 +27,7 @@ enum Elements<'a> {
 pub(super) struct Arguments<'a> {
     ordinary: &'a [Value],
     elements: Elements<'a>,
-    types: Option<&'a [u32]>,
+    binding: Option<&'a FunctionBinding>,
     engine: Option<&'a dyn EngineHook>,
 }
 
@@ -36,7 +36,7 @@ impl<'a> Arguments<'a> {
         Self {
             ordinary: values,
             elements: Elements::Empty,
-            types: None,
+            binding: None,
             engine: None,
         }
     }
@@ -48,12 +48,12 @@ impl<'a> Arguments<'a> {
         engine: Option<&'a dyn EngineHook>,
         control: &ProductionControl<'_>,
     ) -> Result<Option<Self>> {
-        let types = binding
+        binding
             .output_types()
             .filter(|types| types.len() == values.len())
             .ok_or_else(|| SQLError::Internal("text output call lost its argument types".into()))?;
         let mut arguments = Self {
-            types: Some(types),
+            binding: Some(binding),
             engine,
             ..Self::untyped(values)
         };
@@ -110,9 +110,8 @@ impl<'a> Arguments<'a> {
         control: &ProductionControl<'_>,
     ) -> Result<Produced<Cow<'a, str>>> {
         let oid = self
-            .types
-            .and_then(|types| types.get(index.min(self.ordinary.len())))
-            .copied();
+            .binding
+            .and_then(|binding| binding.expanded_output_type(index));
         let Some(oid) = oid.filter(|oid| *oid != ExpressionPseudoType::Unknown as u32) else {
             if let Value::Bool(boolean) = value {
                 return Ok(control.finish(

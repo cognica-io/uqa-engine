@@ -6,7 +6,7 @@
 
 //! Conditional atomic updates using the compare/exchange interface supported by the MSRV.
 
-use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, Ordering};
 
 macro_rules! updater {
     ($name:ident, $atomic:ty, $value:ty) => {
@@ -29,6 +29,7 @@ macro_rules! updater {
     };
 }
 
+updater!(try_update_u32, AtomicU32, u32);
 updater!(try_update_u64, AtomicU64, u64);
 updater!(try_update_i32, AtomicI32, i32);
 
@@ -59,6 +60,19 @@ mod tests {
             Err(0)
         );
         assert_eq!(zero.load(Ordering::Acquire), 0);
+    }
+
+    #[test]
+    fn unsigned_word_updates_return_the_old_value_and_preserve_a_refused_update() {
+        let counter = AtomicU32::new(u32::MAX - 1);
+        let advance = || {
+            try_update_u32(&counter, Ordering::Relaxed, Ordering::Relaxed, |n| {
+                n.checked_add(1)
+            })
+        };
+        assert_eq!(advance(), Ok(u32::MAX - 1));
+        assert_eq!(advance(), Err(u32::MAX));
+        assert_eq!(counter.load(Ordering::Relaxed), u32::MAX);
     }
 
     #[test]

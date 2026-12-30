@@ -4,12 +4,13 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Shared Cypher value, sorting, aggregate, arithmetic, and string helpers.
+//! Shared Cypher value, sorting, aggregate and string helpers.
 
 use super::{
-    agtype, exact_i64_to_f64, usize_to_i64, CypherError, CypherExpr, OrderByItem, PathElement,
-    PathPattern, ReturnItem, Value,
+    agtype, exact_i64_to_f64, usize_to_i64, CypherError, CypherExpr, OrderByItem, PathPattern,
+    Value,
 };
+use uqa_core::agtype::arithmetic::number_as_f64;
 
 // ------------------------------------------------------------------
 // Helpers
@@ -47,27 +48,11 @@ pub(super) fn validated_path_elements(value: &Value) -> Result<&[Value], CypherE
 /// Variables declared by a set of path patterns (node, relationship,
 /// and path variables), used to pad OPTIONAL MATCH misses with nulls.
 pub(super) fn pattern_variables(patterns: &[PathPattern]) -> Vec<String> {
-    let mut vars = Vec::new();
-    for pattern in patterns {
-        if let Some(v) = &pattern.variable {
-            vars.push(v.clone());
-        }
-        for element in &pattern.elements {
-            match element {
-                PathElement::Node(np) => {
-                    if let Some(v) = &np.variable {
-                        vars.push(v.clone());
-                    }
-                }
-                PathElement::Rel(rp) => {
-                    if let Some(v) = &rp.variable {
-                        vars.push(v.clone());
-                    }
-                }
-            }
-        }
-    }
-    vars
+    patterns
+        .iter()
+        .flat_map(PathPattern::variables)
+        .map(str::to_owned)
+        .collect()
 }
 
 pub(super) fn null_or_bool(lhs: &Value, rhs: &Value, result: bool) -> Value {
@@ -95,43 +80,11 @@ pub(super) fn sort_keyed<R>(keyed: &mut [(Vec<Value>, R)], order: &[OrderByItem]
     });
 }
 
-pub(super) fn return_label(item: &ReturnItem, position: usize) -> String {
-    if let Some(alias) = &item.alias {
-        return alias.clone();
-    }
-    match &item.expr {
-        CypherExpr::Variable(v) => v.name.clone(),
-        CypherExpr::PropertyAccess(p) => format!("{}.{}", p.variable, p.keys.join(".")),
-        CypherExpr::FunctionCall(f) => f.name.clone(),
-        _ => format!("expr_{position}"),
-    }
-}
-
 pub(super) fn is_aggregate(expr: &CypherExpr) -> bool {
     if let CypherExpr::FunctionCall(fc) = expr {
-        is_aggregate_name(&fc.name)
+        fc.operation.is_aggregate()
     } else {
         false
-    }
-}
-
-pub(super) fn is_aggregate_name(name: &str) -> bool {
-    matches!(
-        name.to_lowercase().as_str(),
-        "count" | "sum" | "avg" | "min" | "max" | "collect"
-    )
-}
-
-pub(super) fn number_as_f64(v: &Value) -> Result<Option<f64>, CypherError> {
-    match v {
-        Value::Int(n) => exact_i64_to_f64(*n, "integer operand").map(Some),
-        Value::Float(f) => Ok(Some(*f)),
-        Value::Decimal(d) => d.to_f64().map(Some).ok_or_else(|| {
-            CypherError::TypeError(format!(
-                "numeric value {d:?} cannot be represented as a float"
-            ))
-        }),
-        _ => Ok(None),
     }
 }
 
@@ -203,140 +156,6 @@ pub(super) fn aggregate_avg(values: &[Value]) -> Result<Value, CypherError> {
 
 /// Concatenation contribution of a scalar joined to a string with `+`.
 /// AGE quirk (verified): booleans contribute an empty string.
-pub(super) fn concat_fragment(v: &Value) -> Option<String> {
-    match v {
-        Value::Str(s) => Some(s.clone()),
-        Value::Int(n) => Some(n.to_string()),
-        Value::Float(f) => Some(agtype::format_float_pg(*f)),
-        Value::Bool(_) => Some(String::new()),
-        _ => None,
-    }
-}
-
-pub(super) fn agtype_add(lhs: &Value, rhs: &Value) -> Result<Value, CypherError> {
-    if *lhs == Value::Null || *rhs == Value::Null {
-        return Ok(Value::Null);
-    }
-    match (lhs, rhs) {
-        (Value::Int(a), Value::Int(b)) => Ok(Value::Int(a.wrapping_add(*b))),
-        (Value::List(a), Value::List(b)) => {
-            let mut out = a.clone();
-            out.extend(b.iter().cloned());
-            Ok(Value::List(out))
-        }
-        // `[1, 2] + 3` appends, `3 + [1, 2]` prepends.
-        (Value::List(a), b) => {
-            let mut out = a.clone();
-            out.push(b.clone());
-            Ok(Value::List(out))
-        }
-        (a, Value::List(b)) => {
-            let mut out = vec![a.clone()];
-            out.extend(b.iter().cloned());
-            Ok(Value::List(out))
-        }
-        (Value::Map(a), Value::Map(b)) => {
-            let mut out = a.clone();
-            for (k, v) in b {
-                out.insert(k.clone(), v.clone());
-            }
-            Ok(Value::Map(out))
-        }
-        (Value::Str(_), _) | (_, Value::Str(_)) => {
-            match (concat_fragment(lhs), concat_fragment(rhs)) {
-                (Some(a), Some(b)) => Ok(Value::Str(format!("{a}{b}"))),
-                _ => Err(CypherError::TypeError(
-                    "Invalid input parameter types for agtype_add".into(),
-                )),
-            }
-        }
-        _ => match (number_as_f64(lhs)?, number_as_f64(rhs)?) {
-            (Some(a), Some(b)) => Ok(Value::Float(a + b)),
-            _ => Err(CypherError::TypeError(
-                "Invalid input parameter types for agtype_add".into(),
-            )),
-        },
-    }
-}
-
-pub(super) fn numeric_op(
-    lhs: &Value,
-    rhs: &Value,
-    age_name: &str,
-    f_int: impl Fn(i64, i64) -> i64,
-    f_float: impl Fn(f64, f64) -> f64,
-) -> Result<Value, CypherError> {
-    if *lhs == Value::Null || *rhs == Value::Null {
-        return Ok(Value::Null);
-    }
-    if let (Value::Int(a), Value::Int(b)) = (lhs, rhs) {
-        return Ok(Value::Int(f_int(*a, *b)));
-    }
-    match (number_as_f64(lhs)?, number_as_f64(rhs)?) {
-        (Some(a), Some(b)) => Ok(Value::Float(f_float(a, b))),
-        _ => Err(CypherError::TypeError(format!(
-            "Invalid input parameter types for {age_name}"
-        ))),
-    }
-}
-
-pub(super) fn agtype_div(lhs: &Value, rhs: &Value) -> Result<Value, CypherError> {
-    if *lhs == Value::Null || *rhs == Value::Null {
-        return Ok(Value::Null);
-    }
-    if let (Value::Int(a), Value::Int(b)) = (lhs, rhs) {
-        if *b == 0 {
-            return Err(CypherError::TypeError("division by zero".into()));
-        }
-        return Ok(Value::Int(a.wrapping_div(*b)));
-    }
-    match (number_as_f64(lhs)?, number_as_f64(rhs)?) {
-        (Some(a), Some(b)) => {
-            if b == 0.0 {
-                return Err(CypherError::TypeError("division by zero".into()));
-            }
-            Ok(Value::Float(a / b))
-        }
-        _ => Err(CypherError::TypeError(
-            "Invalid input parameter types for agtype_div".into(),
-        )),
-    }
-}
-
-pub(super) fn agtype_mod(lhs: &Value, rhs: &Value) -> Result<Value, CypherError> {
-    if *lhs == Value::Null || *rhs == Value::Null {
-        return Ok(Value::Null);
-    }
-    if let (Value::Int(a), Value::Int(b)) = (lhs, rhs) {
-        // AGE quirk (verified on 1.6.0): integer modulo by zero
-        // returns the dividend instead of raising.
-        if *b == 0 {
-            return Ok(Value::Int(*a));
-        }
-        return Ok(Value::Int(a.wrapping_rem(*b)));
-    }
-    match (number_as_f64(lhs)?, number_as_f64(rhs)?) {
-        // fmod semantics: sign follows the dividend; x % 0.0 = NaN.
-        (Some(a), Some(b)) => Ok(Value::Float(a % b)),
-        _ => Err(CypherError::TypeError(
-            "Invalid input parameter types for agtype_mod".into(),
-        )),
-    }
-}
-
-pub(super) fn agtype_pow(lhs: &Value, rhs: &Value) -> Result<Value, CypherError> {
-    if *lhs == Value::Null || *rhs == Value::Null {
-        return Ok(Value::Null);
-    }
-    match (number_as_f64(lhs)?, number_as_f64(rhs)?) {
-        // `^` ALWAYS yields a float in AGE (2^2 = 4.0).
-        (Some(a), Some(b)) => Ok(Value::Float(a.powf(b))),
-        _ => Err(CypherError::TypeError(
-            "Invalid input parameter types for agtype_pow".into(),
-        )),
-    }
-}
-
 /// STARTS WITH / ENDS WITH / CONTAINS: null propagates, non-string
 /// operands compare false (verified: `'abc' STARTS WITH 1` = false).
 pub(super) fn str_predicate(lhs: &Value, rhs: &Value, f: impl Fn(&str, &str) -> bool) -> Value {

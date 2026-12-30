@@ -22,13 +22,27 @@ pub(in crate::type_resolution::fixed_builtin) struct Overloads {
     ordered: &'static [usize],
 }
 
-fn parameter_name(ty: &'static ColumnType) -> &'static str {
-    match ty {
+// An array overload is identified by the scalar name and one array flag,
+// independent of rank. Compare the two fields directly to keep fixed
+// signatures borrowed, even when the canonical spelling needs a suffix.
+fn parameter_key(ty: &ColumnType) -> (&str, bool) {
+    let element = ty.array_element_type();
+    let name = match element.unwrap_or(ty) {
         ColumnType::Named(name) => name.as_str(),
         ty => builtin_canonical_type_name(ty)
             .or_else(|| crate::catalog::type_metadata::builtin_type_name(ty))
             .expect("fixed signature parameter has a catalog name"),
+    };
+    if element.is_some() {
+        (name, true)
+    } else {
+        canonical_key(name)
     }
+}
+
+fn canonical_key(name: &str) -> (&str, bool) {
+    name.strip_suffix("[]")
+        .map_or((name, false), |element| (element, true))
 }
 
 impl Overloads {
@@ -44,11 +58,7 @@ impl Overloads {
                 let b = signatures[right].argument_types;
                 a.len()
                     .cmp(&b.len())
-                    .then_with(|| {
-                        a.iter()
-                            .map(parameter_name)
-                            .cmp(b.iter().map(parameter_name))
-                    })
+                    .then_with(|| a.iter().map(parameter_key).cmp(b.iter().map(parameter_key)))
                     .then_with(|| left.cmp(&right))
             });
             indices
@@ -74,11 +84,11 @@ impl Overloads {
                 return Ok(None);
             }
             let actual = canonical_routine_type_name_with_control(actual, control)?;
-            let parameter =
-                |row: usize| parameter_name(&self.signatures[row].argument_types[index]);
-            let start = candidates.partition_point(|&row| parameter(row) < actual.as_str());
+            let key = canonical_key(&actual);
+            let parameter = |row: usize| parameter_key(&self.signatures[row].argument_types[index]);
+            let start = candidates.partition_point(|&row| parameter(row) < key);
             let tail = &candidates[start..];
-            candidates = &tail[..tail.partition_point(|&row| parameter(row) == actual.as_str())];
+            candidates = &tail[..tail.partition_point(|&row| parameter(row) == key)];
         }
         Ok(candidates.first().map(|&row| &self.signatures[row]))
     }
@@ -223,6 +233,18 @@ mod tests {
     }
 
     #[test]
+    fn fixed_array_parameters_preserve_identity_across_ranks() {
+        use crate::ColumnType;
+        let element = &ColumnType::Text;
+        let array = ColumnType::Array(Box::new(ColumnType::Array(Box::new(ColumnType::Text))));
+        assert_eq!(
+            parameter_key(&array),
+            canonical_key(&canonical_column_type_name(&array))
+        );
+        assert_ne!(parameter_key(&array), parameter_key(element));
+    }
+
+    #[test]
     fn indexed_signatures_match_the_first_declared_overload_for_every_name_and_type_tuple() {
         for declaration in GROUPS.iter().flat_map(|group| group.iter()) {
             let signatures = (declaration.overloads)().signatures;
@@ -240,8 +262,8 @@ mod tests {
                         signature
                             .argument_types
                             .iter()
-                            .map(parameter_name)
-                            .eq(arguments.iter().map(String::as_str)),
+                            .zip(&arguments)
+                            .all(|(ty, name)| parameter_key(ty) == canonical_key(name)),
                         "{name}: {arguments:?}"
                     );
                     let expected = signatures

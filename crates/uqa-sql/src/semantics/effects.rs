@@ -350,8 +350,9 @@ fn function_may_mutate_engine(
     use crate::catalog::builtin_routines::datetime::{DateTimeOperation, DateTimeSignature};
     if classification.include_transaction_scopes
         && (crate::catalog::extensions::ModelSignature::selected(name, binding)
-            || DateTimeSignature::for_call(name, binding, args.len())
-                .is_some_and(|signature| signature.operation == DateTimeOperation::TransactionAge))
+            || DateTimeSignature::for_call(name, binding, args.len()).is_some_and(|signature| {
+                signature.operation == DateTimeOperation::TransactionIDDistance
+            }))
     {
         return Ok(true);
     }

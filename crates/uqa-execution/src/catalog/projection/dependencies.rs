@@ -7,6 +7,8 @@
 //! `pg_depend` and `pg_shdepend` for the user objects of one catalog snapshot, derived from their definitions as `PostgreSQL` records the rows when it creates the objects, and the descriptions `getObjectDescription` gives the objects the rows name.
 
 mod addresses;
+mod identity;
+pub(crate) use identity::object_record;
 mod cache;
 mod columns;
 mod composite_fields;
@@ -218,6 +220,22 @@ pub fn pg_describe_object_value(
     arguments: &[uqa_core::Value],
 ) -> Result<uqa_core::Value, SQLError> {
     use uqa_core::Value;
+    let Some(object) = supplied_address(arguments)? else {
+        return Ok(Value::Null);
+    };
+    if object.class_id == 0 && object.object_id == 0 {
+        return Ok(Value::Null);
+    }
+    let dependencies = super::regtypes::catalog_dependencies(context)?;
+    Ok(dependencies
+        .describe(context, object)?
+        .map_or(Value::Null, Value::Str))
+}
+
+fn supplied_address(
+    arguments: &[impl std::borrow::Borrow<uqa_core::Value>],
+) -> Result<Option<ObjectAddress>, SQLError> {
+    use uqa_core::Value;
     let [class_id, object_id, sub_id] = arguments else {
         return Err(SQLError::BadArity {
             name: "pg_describe_object".into(),
@@ -225,30 +243,25 @@ pub fn pg_describe_object_value(
             actual: arguments.len(),
         });
     };
-    let (class_id, object_id, sub_id) = match (class_id, object_id, sub_id) {
+    let address = (class_id.borrow(), object_id.borrow(), sub_id.borrow());
+    let (class_id, object_id, sub_id) = match address {
         (Value::Int(class_id), Value::Int(object_id), Value::Int(sub_id)) => {
             (*class_id, *object_id, *sub_id)
         }
-        (Value::Null, _, _) | (_, Value::Null, _) | (_, _, Value::Null) => return Ok(Value::Null),
+        (Value::Null, _, _) | (_, Value::Null, _) | (_, _, Value::Null) => return Ok(None),
         _ => {
             return Err(SQLError::TypeMismatch(
                 "pg_describe_object requires an oid, an oid and an integer".into(),
             ))
         }
     };
-    if class_id == 0 && object_id == 0 {
-        return Ok(Value::Null);
-    }
     let object = ObjectAddress {
         class_id: catalog_oid(class_id)?,
         object_id: catalog_oid(object_id)?,
         sub_id: i32::try_from(sub_id)
             .map_err(|_| SQLError::Internal(format!("object subid {sub_id} is out of range")))?,
     };
-    let dependencies = super::regtypes::catalog_dependencies(context)?;
-    Ok(dependencies
-        .describe(context, object)?
-        .map_or(Value::Null, Value::Str))
+    Ok(Some(object))
 }
 
 /// The dependencies being derived from one catalog snapshot.

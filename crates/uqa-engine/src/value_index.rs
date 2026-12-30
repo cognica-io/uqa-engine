@@ -423,7 +423,15 @@ impl crate::Engine {
         field: &str,
         predicate: &Predicate,
     ) -> Result<Option<usize>, SQLError> {
-        let field = &ValueIndexKey::Column(field.into());
+        self.value_index_key_cardinality(table, &ValueIndexKey::Column(field.into()), predicate)
+    }
+
+    pub(crate) fn value_index_key_cardinality(
+        &self,
+        table: &str,
+        field: &ValueIndexKey,
+        predicate: &Predicate,
+    ) -> Result<Option<usize>, SQLError> {
         let table_state = self.require_query_table(table)?;
         {
             let indexes = table_state.value_indexes.read();

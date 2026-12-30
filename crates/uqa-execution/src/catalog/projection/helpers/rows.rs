@@ -83,3 +83,20 @@ pub fn row(entries: impl IntoIterator<Item = (&'static str, Value)>) -> ResultRo
     }
     out
 }
+
+pub(crate) fn record_value(
+    report: uqa_sql::catalog::record_function::CatalogRecord,
+    values: Option<Vec<Value>>,
+) -> Value {
+    let Some(values) = values else {
+        return Value::Null;
+    };
+    Value::Record(uqa_core::RecordValue::new(
+        report
+            .output_names()
+            .iter()
+            .map(|name| (*name).to_owned())
+            .zip(values)
+            .collect(),
+    ))
+}

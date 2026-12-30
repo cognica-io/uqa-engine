@@ -48,6 +48,24 @@ impl TryFrom<SerializedBitString> for BitStringStorage {
 }
 
 impl BitStringValue {
+    /// SQL bit output retains significant leading and trailing zeroes.
+    pub fn to_sql_string_with_control(
+        &self,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<String>, ValueRetentionError> {
+        control.check()?;
+        let mut output = crate::memory::ProductionString::new(*control);
+        output.reserve(self.bit_len() as usize)?;
+        for (position, byte) in self.as_bytes().iter().copied().enumerate() {
+            control.check()?;
+            let count = (self.bit_len() as usize - position * 8).min(8);
+            for bit in 0..count {
+                output.push(if byte & (0x80 >> bit) == 0 { '0' } else { '1' })?;
+            }
+        }
+        output.finish()
+    }
+
     /// Validate an owned packed representation without normalizing or copying its bytes.
     pub fn try_from_packed(bytes: Vec<u8>, bit_len: u32) -> Option<Self> {
         if !valid_packed(&bytes, bit_len) {

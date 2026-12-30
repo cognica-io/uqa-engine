@@ -30,7 +30,7 @@ pub(crate) use ivf::NativeIVFRecords;
 pub use ivf::SQLiteIVFIndex;
 
 use codec::{
-    blob_to_vector, decode_doc_id, encode_doc_id, i64_to_usize, usize_to_u64,
+    blob_to_vector, decode_doc_id, encode_doc_id, i64_to_usize, lookup_doc_id, usize_to_u64,
     validate_persisted_ordinal_sequence, validate_vector_ordinal_count, vector_to_blob,
 };
 

@@ -15,6 +15,7 @@ use uqa_core::{
 #[derive(Debug, Default)]
 pub(super) struct MemoryVectorState {
     pub(super) vectors: OwnedMap<DocId, Vec<Vec<f32>>>,
+    pub(super) background: super::UnitVectorSum,
     payload_bytes: u128,
     pub(super) vector_count: u128,
     pub(super) fingerprint: OnceLock<[u8; 32]>,
@@ -42,8 +43,15 @@ async fn tensor_bytes_from<E>(
 }
 
 impl MemoryVectorState {
+    pub(super) fn operands(&self) -> impl Iterator<Item = &[f32]> {
+        self.vectors.values().flatten().map(Vec::as_slice)
+    }
+
     pub(super) fn retained_bytes(&self) -> u128 {
-        size_of::<Self>() as u128 + self.vectors.allocated_bytes() as u128 + self.payload_bytes
+        size_of::<Self>() as u128
+            + self.vectors.allocated_bytes() as u128
+            + self.payload_bytes
+            + self.background.bytes() as u128
     }
 
     pub(super) fn replace(&mut self, document: DocId, vectors: Vec<Vec<f32>>) {
@@ -67,6 +75,27 @@ impl MemoryVectorState {
             None => 0,
         };
         self.fingerprint.take();
+        let previous = self.vectors.get(&document);
+        let remaining = self.vector_count - previous.map_or(0, |v| v.len() as u128);
+        let population = remaining + vectors.len() as u128;
+        if super::UnitVectorSum::materialized(population) {
+            if super::UnitVectorSum::materialized(self.vector_count) {
+                for vector in previous.into_iter().flatten() {
+                    self.background.remove(vector);
+                }
+            } else {
+                for (_, tensor) in self.vectors.iter().filter(|(id, _)| **id != document) {
+                    for vector in tensor {
+                        self.background.insert(vector);
+                    }
+                }
+            }
+            for vector in &vectors {
+                self.background.insert(vector);
+            }
+        } else {
+            self.background = super::UnitVectorSum::default();
+        }
         let previous = if vectors.is_empty() {
             self.vectors.remove(&document)
         } else {
@@ -90,6 +119,7 @@ impl Clone for MemoryVectorState {
         Self {
             vectors,
             payload_bytes,
+            background: self.background.clone(),
             vector_count: self.vector_count,
             fingerprint: self.fingerprint.clone(),
             image_memory: None,

@@ -476,5 +476,6 @@ mod transforms;
 mod tuple_locations;
 mod unicode_forms;
 mod vacuum_progress;
+mod vector_reads;
 mod view_maintenance;
 mod wal_activity;

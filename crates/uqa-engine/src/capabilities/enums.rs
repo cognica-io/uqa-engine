@@ -232,9 +232,6 @@ impl EnumLabelCatalog for Engine {
         uqa_sql::SQLError,
     > {
         let catalog = self.catalog_read_view();
-        if catalog.snapshot().definitions.operators.is_empty() {
-            return Ok(control.finish(Vec::new(), control.empty_reservation())?);
-        }
         let resolution = uqa_execution::catalog::services::CatalogSession::relation_name_resolution_with_control(self, control)?;
         catalog.operator_candidates(search, &resolution, control)
     }
@@ -257,6 +254,27 @@ impl EnumLabelCatalog for Engine {
             .catalog_read_view()
             .extension_owner(self.database_identity()?, value, control)?
             .column_type_with_control(control)?)
+    }
+
+    fn value_hash_support(
+        &self,
+        class: u32,
+        index: &str,
+    ) -> Result<uqa_sql::catalog::index::operator_classes::HashSupport, SQLError> {
+        self.catalog_read_view()
+            .snapshot()
+            .definitions
+            .index_support
+            .hash_for_class(class, index)
+    }
+
+    fn invoke_index_hash(
+        &self,
+        binding: &uqa_sql::ast::FunctionBinding,
+        value: &uqa_core::Value,
+        control: &ProductionControl<'_>,
+    ) -> Result<i32, SQLError> {
+        uqa_sql::catalog::index::operator_classes::invoke_hash(self, binding, value, control)
     }
 
     fn value_btree_comparator(
@@ -303,6 +321,11 @@ impl EnumLabelCatalog for Engine {
             .definitions
             .operators
             .get(&oid)
+            .or_else(|| {
+                uqa_sql::catalog::builtin_routines::AGEOperator::operators()
+                    .iter()
+                    .find(|op| op.oid.get() == oid)
+            })
             .copied()
     }
 
@@ -343,12 +366,8 @@ impl EnumLabelCatalog for Engine {
     }
 
     fn value_has_operators(&self) -> bool {
-        !self
-            .catalog_read_view()
-            .snapshot()
-            .definitions
-            .operators
-            .is_empty()
+        self.catalog_read_view()
+            .has_operator_candidates(&self.session.state.read().search_path)
     }
 
     fn value_cast_binding(

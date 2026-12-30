@@ -9,11 +9,11 @@
 use super::{
     context::TableFunctionContext,
     records::{operator_join_rows, singleton_record_rows},
-    returned_table_function_rows, ResultColumns, RetainedTableFunctionRows, TableFunctionCall,
+    returned_table_function_rows, ResultColumns, TableFunctionCall,
 };
 use crate::routines::invocation;
 use crate::scalar::plan::PlanSubqueryArena;
-use crate::{eval_call_arguments, ScalarEvalContext};
+use crate::ScalarEvalContext;
 use uqa_core::Value;
 use uqa_sql::{expr::unknown_function_error, SQLError};
 
@@ -22,12 +22,13 @@ use uqa_sql::{expr::unknown_function_error, SQLError};
     clippy::too_many_lines,
     reason = "preserves source schema and row identity"
 )]
-pub(super) fn build_table_function_rows_with_row(
+pub(super) fn build_table_function_rows_with_row<'a>(
     context: &TableFunctionContext<'_>,
     call: TableFunctionCall<'_>,
     row: Option<&crate::OwnedPhysicalRow>,
     names: ResultColumns<'_>,
-) -> Result<RetainedTableFunctionRows, SQLError> {
+    cypher: Option<&'a dyn crate::query::cypher::CypherTableRuntime>,
+) -> Result<super::TableFunctionScan<'a>, SQLError> {
     let TableFunctionCall {
         name,
         binding,
@@ -62,7 +63,7 @@ pub(super) fn build_table_function_rows_with_row(
         )?;
         return operator_join_rows(tuples, columns);
     }
-    let call_args = eval_call_arguments(args, &ctx)?;
+    let call_args = crate::scalar::eval_bound_call_arguments(binding, args, &ctx)?;
     let has_named_args = call_args.iter().any(|(name, _)| name.is_some());
     let evaluated: Vec<Value> = call_args.iter().map(|(_, value)| value.clone()).collect();
     if !has_named_args && binding.is_none_or(|binding| binding.builtin) {
@@ -132,6 +133,35 @@ pub(super) fn build_table_function_rows_with_row(
         return Err(unknown_function_error(&lower, &call_args));
     }
     match lower.as_ref() {
+        "cypher" => {
+            let columns = names.resolve(column_aliases)?;
+            let rows = match cypher {
+                Some(runtime) => crate::SQLRowStream::new(
+                    crate::query::cypher::rows(
+                        runtime,
+                        args,
+                        &evaluated,
+                        column_aliases,
+                        column_types,
+                        Some(context.eval_hook),
+                    )?
+                    .map(|row| row.map(crate::PhysicalRow::from_values)),
+                ),
+                None => {
+                    let rows = crate::query::cypher::rows(
+                        context.cypher,
+                        args,
+                        &evaluated,
+                        column_aliases,
+                        column_types,
+                        Some(context.eval_hook),
+                    )?
+                    .collect::<Result<Vec<_>, _>>()?;
+                    return Ok(super::TableFunctionRows::materialized(columns, rows));
+                }
+            };
+            Ok(super::ScopedTableFunctionRows { columns, rows })
+        }
         "pg_get_sequence_data" => {
             singleton_record_rows(context.session.sequence_data(&evaluated)?, &lower, names)
         }
@@ -149,8 +179,8 @@ pub(super) fn build_table_function_rows_with_row(
             names,
         ),
         "pagerank" | "graph_pagerank" | "hits" | "graph_hits" | "betweenness"
-        | "graph_betweenness" | "cypher" | "rpq" => {
-            super::graphs::build_rows(context, call, &lower, &evaluated, names)
+        | "graph_betweenness" | "rpq" => {
+            super::graphs::build_rows(context, &lower, &evaluated, names)
         }
         other => Err(SQLError::Unsupported(format!(
             "table function `{other}` in FROM"

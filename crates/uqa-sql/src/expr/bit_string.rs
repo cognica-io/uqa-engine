@@ -8,7 +8,7 @@
 
 use crate::error::Result;
 use uqa_core::{
-    memory::{Produced, ProductionControl, ProductionString, ProductionVec},
+    memory::{Produced, ProductionControl, ProductionVec},
     BitStringValue,
 };
 
@@ -114,17 +114,7 @@ pub fn output_with_control(
     value: &BitStringValue,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<String>> {
-    control.check()?;
-    let mut output = ProductionString::new(*control);
-    output.reserve(value.bit_len() as usize)?;
-    for (position, byte) in value.as_bytes().iter().copied().enumerate() {
-        control.check()?;
-        let count = (value.bit_len() as usize - position * 8).min(8);
-        for bit in 0..count {
-            output.push(if byte & (0x80 >> bit) == 0 { '0' } else { '1' })?;
-        }
-    }
-    Ok(output.finish()?)
+    Ok(value.to_sql_string_with_control(control)?)
 }
 
 #[cfg(test)]

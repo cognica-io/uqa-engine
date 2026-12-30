@@ -13,7 +13,7 @@ use serde_json::value::RawValue;
 use std::{fmt::Display, num::NonZeroU32};
 use uqa_core::{
     memory::{Produced, ProductionControl},
-    JsonValueDecoder, Value, ValueSerialization,
+    JSONValueDecoder, Value, ValueSerialization,
 };
 use uqa_sql::catalog::extensions::{
     models::{FieldDomain, ModelArgument, ModelField},
@@ -135,7 +135,7 @@ enum Output<'a> {
 
 fn host_value(
     token: &str,
-    decoder: &JsonValueDecoder<'_>,
+    decoder: &JSONValueDecoder<'_>,
 ) -> ModelResult<uqa_core::memory::Budgeted<Value>> {
     let value = decoder.value(token).map_err(Error::from)?;
     if uqa_sql::expr::datums::contains_datum(&value) {
@@ -152,7 +152,7 @@ pub(super) fn value(token: &RawValue, control: &ModelControl) -> ModelResult<Pro
             Value::Float(f64::from_bits(text.parse().map_err(|_| Error::Protocol)?))
         }
         Output::Value(token) => {
-            let decoder = JsonValueDecoder::new(control.memory(), control.cancellation());
+            let decoder = JSONValueDecoder::new(control.memory(), control.cancellation());
             let (value, memory) = host_value(token.get(), &decoder)?.into_parts();
             return Ok(production.finish(value, Some(memory))?);
         }
@@ -172,7 +172,7 @@ mod tests {
     fn nested_host_values_cannot_supply_physical_sql_datums() {
         let memory = uqa_core::memory::MemoryBudget::new(1 << 16);
         let token = uqa_core::CancellationToken::new();
-        let decoder = JsonValueDecoder::new(&memory, &token);
+        let decoder = JSONValueDecoder::new(&memory, &token);
         let datum =
             r#"{"$uqa_type":"datum","type_oid":1700,"offset":32,"hex":"020000000b7461696c"}"#;
         for data in [

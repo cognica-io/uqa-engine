@@ -8,9 +8,8 @@
 
 use super::{
     namespace_exists, object_name, routine, schemas, CatalogContext, CatalogReadView,
-    ProductionControl, QualifiedNames, SQLError,
+    ProductionControl, SQLError,
 };
-use crate::catalog::{namespaces, security::schema::SchemaACLPrivilege};
 use std::cmp::Ordering;
 use uqa_core::{
     memory::{OwnedMap, Produced, ProductionVec},
@@ -40,7 +39,10 @@ pub(super) fn resolve(
         }
     }
     let mut visible = OwnedMap::<Signature, (usize, i64)>::new();
-    for (position, schema) in schemas(context, schema, control)?.iter().enumerate() {
+    for (position, schema) in
+        super::super::callable_schemas(&schemas(context, schema, control)?, schema.is_some())
+            .enumerate()
+    {
         visit(&catalog, schema, local, control, |oid, arguments| {
             if let Some((first, previous)) = visible.get_mut(arguments) {
                 if *first == position {
@@ -97,7 +99,9 @@ fn exact_signature(
     let targets = targets.finish()?;
     let catalog = context.catalog_read_view();
     namespace_access(context, &catalog, schema, control)?;
-    for schema in schemas(context, schema, control)?.iter() {
+    for schema in
+        super::super::callable_schemas(&schemas(context, schema, control)?, schema.is_some())
+    {
         let mut selected: Option<i64> = None;
         visit(&catalog, schema, local, control, |oid, signature| {
             if signature == targets.as_slice() {
@@ -123,7 +127,15 @@ fn visit(
     control: &ProductionControl<'_>,
     mut visitor: impl FnMut(i64, &[i64]) -> Result<(), SQLError>,
 ) -> Result<(), SQLError> {
-    if schema == "pg_catalog" {
+    if schema == uqa_sql::catalog::AG_CATALOG_SCHEMA {
+        for entry in uqa_sql::catalog::builtin_routines::AGEFunction::entries() {
+            control.check()?;
+            if entry.name == name {
+                visitor(entry.oid, entry.argument_types)?;
+            }
+        }
+    }
+    if schema == uqa_sql::catalog::PG_CATALOG_SCHEMA {
         for builtin in crate::catalog::projection::builtin_routines::builtin_routine_identities() {
             control.check()?;
             if builtin.name == name {
@@ -226,19 +238,7 @@ pub(super) fn argument_oid(
     argument: &uqa_sql::RegprocedureArgument<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<i64, SQLError> {
-    let oid = super::types::parsed_oid(context, &argument.name, argument.source, control)?
-        .ok_or_else(|| {
-            routine(
-                "42704",
-                format_args!(
-                    "type \"{}\" does not exist",
-                    QualifiedNames(&argument.name.names)
-                ),
-                control,
-            )
-        })?;
-
-    Ok(oid)
+    super::types::parsed_oid(context, &argument.name, argument.source, control)
 }
 
 pub(super) fn namespace_access(
@@ -247,21 +247,11 @@ pub(super) fn namespace_access(
     schema: Option<&str>,
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
-    if let Some(schema) = schema {
+    if schema.is_some() {
         let resolution = context
             .session
             .relation_name_resolution_with_control(control)?;
-        if namespaces::namespace_schema_exists(catalog, &resolution.temporary_schema, schema) {
-            namespaces::require_schema_privilege_with_control(
-                catalog,
-                &resolution.temporary_schema,
-                schema,
-                &resolution.current_user,
-                SchemaACLPrivilege::Usage,
-                control,
-            )?;
-        }
+        super::namespaced::explicit_schema(catalog, &resolution, schema, true, control)?;
     }
-
     Ok(())
 }

@@ -56,7 +56,7 @@ impl<'a> BinaryOperatorInput<'a> {
         let bootstrap = schema.is_none_or(|s| s == VirtualRelation::PgOperator.namespace());
         let Some(catalog) = resolver
             .and_then(|r| r.enum_labels())
-            .filter(|catalog| catalog.value_has_operators())
+            .filter(|catalog| schema.is_some() || catalog.value_has_operators())
         else {
             return self.no_declaration(inputs, bootstrap);
         };
@@ -414,23 +414,5 @@ fn bind_procedure(
         argument_types: &types,
         explicit_variadic: false,
     };
-    let selected = if let Some(selected) =
-        call.resolve_catalog_scalar(&identity.name, Some(&identity), Some(resolver), control)?
-    {
-        selected
-    } else {
-        resolver
-            .resolve_function_overload_with_control(
-                &identity.name,
-                Some(&identity),
-                call.argument_names,
-                &types,
-                false,
-                control,
-            )?
-            .ok_or_else(|| {
-                SQLError::Internal(format!("missing operator function {}", identity.name))
-            })?
-    };
-    Ok(selected.binding.clone_with_control(control)?)
+    call.bind_procedure(&identity, resolver, control)
 }

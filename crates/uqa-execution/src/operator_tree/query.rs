@@ -22,7 +22,7 @@ use uqa_core::ScoredEntry;
 use uqa_operators::OperatorTree;
 use uqa_sql::{SQLError, SQLParam, ScalarExpr};
 
-use crate::catalog::index::physical::EqualityProbe;
+use crate::catalog::index::physical::{EqualityProbe, EqualityTerms};
 
 pub enum AcceleratedAccess {
     Tree(OperatorTree),
@@ -34,7 +34,7 @@ pub trait RelationRetrievalPlanner: Sync {
     fn equality_probe(
         &self,
         table: &str,
-        terms: &[OperatorTree],
+        terms: EqualityTerms<'_>,
     ) -> Result<Option<EqualityProbe>, SQLError>;
     /// Costing and execution must select the same necessary equality before visiting individual posting lists.
     fn selected_equality(
@@ -43,13 +43,15 @@ pub trait RelationRetrievalPlanner: Sync {
         expression: &ScalarExpr,
         tree: &OperatorTree,
     ) -> Result<Option<EqualityProbe>, SQLError> {
-        let OperatorTree::Intersect(terms) = tree else {
-            return Ok(None);
+        let terms = match tree {
+            OperatorTree::Intersect(terms) => terms.as_slice(),
+            OperatorTree::Filter { .. } => std::slice::from_ref(tree),
+            _ => return Ok(None),
         };
         if !tree.is_membership_only() || uqa_sql::semantics::contains_retrieval(expression) {
             return Ok(None);
         }
-        self.equality_probe(table, terms)
+        self.equality_probe(table, EqualityTerms::Native(terms))
     }
 
     fn accelerated_tree(
@@ -131,6 +133,26 @@ impl<'a> RetrievalQueryContext<'a> {
         let Some(expression) = where_expr else {
             return Ok(None);
         };
+        if output != RetrievalOutput::Bitmap {
+            use uqa_sql::{
+                catalog::index::operator_classes::HashSupport, retrieval::RetrievalArguments,
+            };
+            if let Some((operator, field, key)) = HashSupport::bound_comparison(expression) {
+                let value = self.binding.evaluate_argument(key, params)?;
+                if matches!(value, uqa_core::Value::Null) {
+                    return Ok(None);
+                }
+                let input = EqualityTerms::Bound {
+                    operator,
+                    field,
+                    value: &value,
+                };
+                return Ok(self
+                    .planner
+                    .equality_probe(table, input)?
+                    .map(AcceleratedAccess::Equality));
+            }
+        }
         let Some(tree) = self.lower_relation_where(table, expression, params)? else {
             return Ok(None);
         };

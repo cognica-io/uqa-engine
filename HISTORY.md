@@ -8,17 +8,35 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- SQL `pg_identify_object`, `pg_identify_object_as_address` and `pg_get_object_address` expose catalog identities and resolve operator signatures, including overloaded operators in user schemas.
 - Tables can suspend automatic analysis or set a change threshold and scale factor. Use `default_statistics_target` for a session or `ALTER TABLE ... ALTER COLUMN ... SET STATISTICS` for a column. Column and table settings survive full and incremental backup.
+- Rust applications can fit query scores to an expected count and a relevance ceiling, use upper-tail cosine calibration and combine dependent evidence. Count calibration applies to the entire candidate set before ranking.
 - SQL supports `tsquery`, `regconfig` and `regdictionary` values. Text search predicates accept direct operands, arrays and quantified subqueries. The C API exposes each type for parameters and results.
 - `ARRAY(SELECT ...)` constructs an array from a single query column in result order. It accepts correlated queries, empty results and rectangular arrays.
+- Rust clients can read published epochs, term document frequencies and field metadata. Vector reads now support raw tensor ordinals, exact cosine ranking within a document set and field-wide cosine moments on brute-force, IVF, HNSW and DiskANN indexes. Full and incremental restores retain these statistics.
+
+### Changed
+
+- The `uqa-core` decoder API now capitalizes `JSON` in `JSONScalarProtocol`, `JSONValueDecoder` and `JSONReadError::InvalidJSON`. Update affected Rust imports and error patterns.
+- Index builds that spill to disk can reuse key blocks during comparisons and keep the sort order in the remaining `work_mem`. This reduces reads from encrypted temporary files while preserving which duplicate key a unique index reports.
 
 ### Fixed
 
+- Index filters preserve SQL NULL semantics for comparison bounds, including either end of a range.
+- A limited query with a parameterized range can seek to its index bound and stop after the requested rows even without `ORDER BY`.
+- A syntax error in a direct Cypher query aborts the active transaction or savepoint. Rolling back to the savepoint restores the previous state.
 - Prepared writes contribute to automatic analysis when they commit. Changing analysis options on a memory table preserves the previous sample and pending change count.
+- Apache AGE graph and label functions resolve through `ag_catalog`, accept named arguments and expose their signatures and defaults in the PostgreSQL catalogs. Unqualified calls require `ag_catalog` on the search path.
+- Index declarations now report missing or incompatible operator classes before selecting a physical index builder.
+- `CREATE INDEX ... USING hash` supports single-key equality lookups. Scans recheck matching rows when distinct values share a hash code.
+- The AGE catalog exposes operator families, classes and support routines for `graphid` and `agtype`. Unique B-tree indexes on `agtype` reject equal numeric values such as `2` and `2.0`.
+- SQL preserves graph types when casting graph IDs, vertices, edges and paths and when selecting fields from graph rows. Graph operators use the selected SQL argument types, including the precision of mixed numeric inputs.
+- Each Apache AGE label allocates graph IDs independently. Graphs can store different vertices and edges under the same ID. Reusing a label number starts a new sequence and preserves existing edge endpoints through full and incremental restores.
 - An isolated write to a previously analyzed nonempty table no longer starts automatic statistics collection after one minute. Automatic refresh waits until recorded changes exceed the table threshold. Explicit `ANALYZE` remains available at any time.
 - Opening a copied or restored database recovers the transaction IDs of existing rows. The first UPDATE or DELETE can now modify rows imported without an insertion command ID.
 - Unfiltered `COUNT(*)` on a local table uses the visible row count when no row values are needed. This avoids reading and sorting tuple locations on persistent stores.
 - Compressed SQLite databases avoid a second disk synchronization when closing a plain rollback journal whose last write has already been synchronized. Writes and truncation after that point still require synchronization.
+- If a notification listener cannot bind and transaction rollback also fails, the SQL error retains the original listener diagnostic. The rollback error is available separately in the diagnostic detail.
 - SQL sessions opened after a restart reuse the committed catalog on native SQLite databases. Previously, each new session could reload every table definition until the next schema change.
 - Row locks now match only the names visible in the `FROM` clause. When unaliased relations in different schemas share a name, `FOR UPDATE OF` selects both. `VALUES` retains its ordering and row limits in subqueries and inserts, and an invalid lock reports the requested strength after expression analysis.
 - Missing relations in queries and cursor declarations report the position of the original table name, including qualified names and aliased sources. PL/pgSQL reports the location inside the embedded statement.

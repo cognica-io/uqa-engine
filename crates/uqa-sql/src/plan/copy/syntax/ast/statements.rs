@@ -147,7 +147,10 @@ syntax_struct!(observe crate::ast::GeneratedColumn {
 
 syntax_enum!(observe crate::ast::GeneratedColumnKind { Virtual, Stored });
 
+syntax_enum!(observe crate::ast::IndexOrderingClause { Direction, Nulls });
+
 syntax_struct!(observe crate::ast::IndexColumnOrder {
+    ordering_clause,
     descending,
     nulls_first,
     collation_oid,

@@ -74,6 +74,30 @@ impl<'a> ProductionControl<'a> {
         })
     }
 
+    pub(crate) fn with_value_decoder<T>(
+        &self,
+        read: impl FnOnce(crate::JSONValueDecoder<'_>) -> T,
+    ) -> T {
+        let ordinary;
+        let memory = if let Some(memory) = self.budget {
+            memory
+        } else {
+            ordinary = MemoryBudget::new(usize::MAX);
+            &ordinary
+        };
+        let local;
+        let original = if let Some(original) = self.original {
+            original
+        } else {
+            local = CancellationToken::new();
+            &local
+        };
+        read(
+            crate::JSONValueDecoder::new(memory, original)
+                .with_invoking_cancellation(self.invoking.unwrap_or(original)),
+        )
+    }
+
     pub fn budget(&self) -> Option<&'a MemoryBudget> {
         self.budget
     }

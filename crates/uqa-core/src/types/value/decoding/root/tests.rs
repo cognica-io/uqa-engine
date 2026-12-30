@@ -16,7 +16,7 @@ fn visited_root_fields_borrow_names_and_release_discarded_payloads() {
     let cancellation = CancellationToken::new();
     let mut seen = 0;
     let allocated = allocation_counter::measure(|| {
-        JsonValueDecoder::new(&memory, &cancellation)
+        JSONValueDecoder::new(&memory, &cancellation)
             .visit_fields(&input, &mut |key, value| {
                 if seen == 0 {
                     assert_eq!(key, name);
@@ -39,7 +39,7 @@ fn visited_root_fields_borrow_names_and_release_discarded_payloads() {
 fn visited_root_fields_keep_conversion_order_and_duplicate_semantics() {
     let memory = MemoryBudget::new(1 << 20);
     let cancellation = CancellationToken::new();
-    let decoder = JsonValueDecoder::new(&memory, &cancellation);
+    let decoder = JSONValueDecoder::new(&memory, &cancellation);
     for input in [
         r#"{"a":[1,2],"b":{"$uqa_type":"row","values":[1,2]},"\u0061":null}"#,
         r#"{"$uqa_type":"bytes","hex":"ff","nested":{"$uqa_type":"bytes","hex":"ff"}}"#,
@@ -77,7 +77,7 @@ fn visited_root_fields_keep_conversion_order_and_duplicate_semantics() {
 fn visited_root_cancellation_and_quota_preserve_unrelated_leases() {
     let memory = MemoryBudget::new(2048);
     let cancellation = CancellationToken::new();
-    let decoder = JsonValueDecoder::new(&memory, &cancellation);
+    let decoder = JSONValueDecoder::new(&memory, &cancellation);
     let unrelated = memory.reserve(7).unwrap();
     assert!(matches!(
         decoder.visit_fields(r#"{"a":1}"#, &mut |_, _| {

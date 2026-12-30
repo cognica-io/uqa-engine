@@ -11,6 +11,7 @@ use crate::diskann_index::{
     pages::DiskANNReadLimits,
     DiskANNQuery, DiskANNQueryRead, RetainedDiskANNIndex,
 };
+use crate::key_value::vector_index::summary;
 use crate::key_value::KeyValueDiskANNSource;
 use crate::{read_control::StorageReadControl, StorageBackendResult};
 use std::sync::Arc;
@@ -99,6 +100,17 @@ impl RetainedDiskANNCanonical {
 }
 
 impl DiskANNQueryRead for RetainedDiskANNCanonical {
+    fn canonical_unit_sum(
+        &self,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<crate::vector_index::SharedUnitSum> {
+        crate::diskann_index::DiskANNCanonicalRead::check_control(self, control)?;
+        summary::read_sum(
+            self.read.as_ref(),
+            &summary::address(&self.vectors),
+            control,
+        )
+    }
     fn document_origin(
         &self,
         document: uqa_core::DocId,

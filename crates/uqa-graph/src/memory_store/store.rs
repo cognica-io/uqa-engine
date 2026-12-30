@@ -574,10 +574,10 @@ impl MemoryGraphStore {
             }
             state.graphs.remove(from)?;
             state.put_partition(to, partition)?;
-            if let Some(registry) = state.label_registries.get(from).cloned() {
-                state.put_registry(to, registry)?;
-                state.label_registries.remove(from)?;
-            }
+            let mut registry = state.native_registry(from);
+            super::graphid::registry::capture_defaults(&mut registry, from)?;
+            state.put_registry(to, registry)?;
+            state.label_registries.remove(from)?;
             Ok(())
         })
     }

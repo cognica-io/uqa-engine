@@ -282,12 +282,7 @@ impl uqa_sql::expr::EngineHook for ScopedEngineHook<'_> {
     }
 
     fn resolve_regtype_input(&self, name: &str) -> Result<Option<i64>, SQLError> {
-        uqa_execution::catalog::projection::resolve_regtype_oid(&self.catalog_context(), name)?
-            .map(Some)
-            .ok_or_else(|| SQLError::Routine {
-                sqlstate: "42704".into(),
-                message: format!("type \"{name}\" does not exist"),
-            })
+        uqa_execution::catalog::projection::resolve_regtype_oid(&self.catalog_context(), name)
     }
     fn cast_domain(
         &self,
@@ -460,14 +455,6 @@ impl uqa_sql::expr::EngineHook for ScopedEngineHook<'_> {
                     .call_with_context(self.runtime.function_context, &args)
             }),
         )
-    }
-
-    fn call_age_lifecycle(
-        &self,
-        command: uqa_sql::semantics::graph_commands::AgeLifecycleCommand,
-        args: &[Value],
-    ) -> Result<Value, SQLError> {
-        self.engine.call_age_lifecycle(command, args)
     }
 
     fn call_bound_builtin_function(

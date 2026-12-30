@@ -19,6 +19,7 @@ pub use uqa_sql::ir::{
     ScalarExpr, ScalarFrameBound, ScalarOrder, ScalarWindowFrame, ScalarWindowSpec, SubqueryId,
 };
 
+pub(crate) use call_arguments::eval_bound_call_arguments;
 pub use call_arguments::{
     eval_call_arguments, scalar_call_argument, scalar_call_arguments,
     validate_scalar_call_arguments, ScalarCallArgument,

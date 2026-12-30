@@ -42,44 +42,7 @@ pub(super) async fn read_from(
         )
         .await?;
         let mut partition = Partition::new(control.memory());
-        let vertices = item_count::<u64>(input).await?;
-        for _ in 0..vertices {
-            let id = u64::from_le_bytes(input.array().await?);
-            if partition.vertex_ids.last().is_some_and(|last| *last >= id) {
-                return Err(invalid());
-            }
-            let vertex = store.vertices.get(&id).ok_or_else(invalid)?;
-            partition
-                .add_vertex_with::<StorageBackendError>(vertex, input)
-                .await?;
-            membership_with::<StorageBackendError>(
-                &mut store.vertex_membership,
-                id,
-                &name,
-                true,
-                input,
-            )
-            .await?;
-        }
-        let edges = item_count::<u64>(input).await?;
-        for _ in 0..edges {
-            let id = u64::from_le_bytes(input.array().await?);
-            if partition.edge_ids.last().is_some_and(|last| *last >= id) {
-                return Err(invalid());
-            }
-            let edge = store.edges.get(&id).ok_or_else(invalid)?;
-            partition
-                .add_edge_with::<StorageBackendError>(edge, input)
-                .await?;
-            membership_with::<StorageBackendError>(
-                &mut store.edge_membership,
-                id,
-                &name,
-                true,
-                input,
-            )
-            .await?;
-        }
+        read_members(input, &mut store, &name, &mut partition).await?;
         let bytes = name
             .capacity()
             .checked_add(partition.retained_bytes()?)
@@ -195,6 +158,53 @@ async fn properties(
     Ok(fields)
 }
 
+async fn label_metadata(
+    input: &mut AsyncImageInput<'_>,
+    registry: &mut NativeLabels,
+) -> StorageBackendResult<()> {
+    let positions = item_count::<(u32, u64)>(input).await?;
+
+    for _ in 0..positions {
+        let id = u32::from_le_bytes(input.array().await?);
+        ordered(
+            registry
+                .label_positions
+                .last_key_value()
+                .map(|(key, _)| key),
+            &id,
+        )?;
+        let position = u64::from_le_bytes(input.array().await?);
+        if position <= u64::from(crate::MAX_GRAPHID_LABEL_ID)
+            || position >= registry.next_label_id
+            || crate::label_sequence_value(position) != id
+        {
+            return Err(invalid());
+        }
+        registry.label_positions.insert(id, position, 0, 0)?;
+    }
+    let defaults = item_count::<(u32, String)>(input).await?;
+    if positions == 0 && defaults == 0 {
+        return Err(invalid());
+    }
+    for _ in 0..defaults {
+        let id = u32::from_le_bytes(input.array().await?);
+        ordered(
+            registry.default_graphs.last_key_value().map(|(key, _)| key),
+            &id,
+        )?;
+        if !(1..=crate::MAX_GRAPHID_LABEL_ID).contains(&id) {
+            return Err(invalid());
+        }
+        let graph = input.text().await?;
+        let bytes = graph.capacity();
+        let (graph, memory) = graph.into_parts();
+        registry
+            .default_graphs
+            .insert_admitted(id, graph, memory, bytes)?;
+    }
+    Ok(())
+}
+
 async fn registry(input: &mut AsyncImageInput<'_>) -> StorageBackendResult<NativeLabels> {
     let mut registry = NativeLabels::new(input.memory);
     registry.allocation_id = input.array().await?;
@@ -243,7 +253,14 @@ async fn registry(input: &mut AsyncImageInput<'_>) -> StorageBackendResult<Nativ
         let (label, memory) = label.into_parts();
         registry.kinds.insert_admitted(label, kind, memory, bytes)?;
     }
-    let count = item_count::<(u32, u64)>(input).await?;
+    let mut count = u64::from_le_bytes(input.array().await?);
+    if count == super::LABEL_METADATA {
+        label_metadata(input, &mut registry).await?;
+        count = u64::from_le_bytes(input.array().await?);
+    }
+    let count = checked_item_count::<(u32, u64)>(
+        usize::try_from(count).map_err(|_| MemoryError::SizeOverflow)?,
+    )?;
     for _ in 0..count {
         let id = u32::from_le_bytes(input.array().await?);
         ordered(registry.sequences.last_key_value().map(|(key, _)| key), &id)?;
@@ -275,4 +292,78 @@ fn checked_item_count<T>(count: usize) -> StorageBackendResult<usize> {
         .checked_mul(size_of::<T>())
         .ok_or(MemoryError::SizeOverflow)?;
     Ok(count)
+}
+
+async fn read_members(
+    input: &mut AsyncImageInput<'_>,
+    store: &mut MemoryGraphStore,
+    name: &str,
+    partition: &mut Partition,
+) -> StorageBackendResult<()> {
+    let count = u64::from_le_bytes(input.array().await?);
+    let versioned = count == super::VERSIONED_MEMBERS;
+    let vertices = if versioned {
+        item_count::<(u64, u64)>(input).await?
+    } else {
+        checked_item_count::<u64>(usize::try_from(count).map_err(|_| MemoryError::SizeOverflow)?)?
+    };
+    let mut positions = super::super::NativeSet::new(input.memory);
+    for _ in 0..vertices {
+        let id = u64::from_le_bytes(input.array().await?);
+        if partition.vertex_ids.last().is_some_and(|last| *last >= id) {
+            return Err(invalid());
+        }
+        if versioned {
+            read_version(input, partition, &mut positions, LabelKind::Vertex, id).await?;
+        }
+        let vertex = store.vertices.get(&id).ok_or_else(invalid)?;
+        partition
+            .add_vertex_with::<StorageBackendError>(vertex, input)
+            .await?;
+        membership_with::<StorageBackendError>(&mut store.vertex_membership, id, name, true, input)
+            .await?;
+    }
+    let edges = if versioned {
+        item_count::<(u64, u64)>(input).await?
+    } else {
+        item_count::<u64>(input).await?
+    };
+    for _ in 0..edges {
+        let id = u64::from_le_bytes(input.array().await?);
+        if partition.edge_ids.last().is_some_and(|last| *last >= id) {
+            return Err(invalid());
+        }
+        if versioned {
+            read_version(input, partition, &mut positions, LabelKind::Edge, id).await?;
+        }
+        let edge = store.edges.get(&id).ok_or_else(invalid)?;
+        partition
+            .add_edge_with::<StorageBackendError>(edge, input)
+            .await?;
+        membership_with::<StorageBackendError>(&mut store.edge_membership, id, name, true, input)
+            .await?;
+    }
+    if versioned && positions.is_empty() {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+async fn read_version(
+    input: &mut AsyncImageInput<'_>,
+    partition: &mut Partition,
+    positions: &mut super::super::NativeSet<u64>,
+    kind: LabelKind,
+    id: u64,
+) -> StorageBackendResult<()> {
+    let position = u64::from_le_bytes(input.array().await?);
+    if position != 0 {
+        if positions.contains(&position) {
+            return Err(invalid());
+        }
+        positions.insert(position, 0)?;
+        partition.versions.insert((kind, id), position, 0, 0)?;
+        partition.last_version = partition.last_version.max(position);
+    }
+    Ok(())
 }

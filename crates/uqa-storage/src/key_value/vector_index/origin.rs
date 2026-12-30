@@ -92,7 +92,8 @@ impl KeyValueDiskANNCanonical {
                 guard(read, batch)?;
                 let current = DiskANNVectorVersion::new(origin.transaction(), origin.revision())?;
                 let record = Record::new(current, self.index.dimensions, count)?;
-                self.index.stage_replace_values(batch, document, vectors)?;
+                self.index
+                    .stage_replace_values(read, batch, document, vectors)?;
                 batch.replace_diskann_origin(&key, &record.encode())?;
                 batch.put(
                     &journal::key(
@@ -138,6 +139,7 @@ impl KeyValueDiskANNCanonical {
         let changes = journal::prefix(&self.index.table, &self.index.field)?;
         let populations = populations::field_prefixes(&self.index.table, &self.index.field)?;
         let marker = super::guards::reference_key(&vectors, control)?;
+        let sum = super::summary::address(&vectors);
         let mut selected = None;
         self.index
             .store
@@ -155,7 +157,7 @@ impl KeyValueDiskANNCanonical {
                     })
                     .transpose()?;
                 let mut prefixes = uqa_core::memory::BudgetedVec::new(control.memory());
-                prefixes.extend_from_slice(&[&*vectors, &*origins, &*changes, &*marker])?;
+                prefixes.extend_from_slice(&[&*vectors, &*origins, &*changes, &*marker, &*sum])?;
                 prefixes.extend_from_slice(&[&populations[0], &populations[1]])?;
                 if let Some(binding) = &binding {
                     prefixes.extend_from_slice(&binding.prefixes())?;
@@ -197,18 +199,14 @@ impl KeyValueDiskANNCanonical {
 }
 
 pub(in crate::key_value) fn table_prefix(table: &str) -> StorageBackendResult<Vec<u8>> {
-    Ok(namespaced(&codec::vector_key_prefix(table)?))
+    Ok(codec::namespaced(ROOT, &codec::vector_key_prefix(table)?))
 }
 
 pub(in crate::key_value) fn prefix(table: &str, field: &str) -> StorageBackendResult<Vec<u8>> {
-    Ok(namespaced(&codec::vector_field_prefix(table, field)?))
-}
-
-fn namespaced(canonical: &[u8]) -> Vec<u8> {
-    let mut prefix = Vec::with_capacity(ROOT.len() + canonical.len());
-    prefix.extend_from_slice(ROOT);
-    prefix.extend_from_slice(canonical);
-    prefix
+    Ok(codec::namespaced(
+        ROOT,
+        &codec::vector_field_prefix(table, field)?,
+    ))
 }
 
 pub(super) fn key(table: &str, field: &str, document: DocId) -> StorageBackendResult<Vec<u8>> {

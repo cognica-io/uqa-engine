@@ -268,7 +268,8 @@ impl uqa_sql::expr::enums::EnumLabelCatalog for CatalogEnumLabels<'_> {
     }
 
     fn value_has_operators(&self) -> bool {
-        !self.catalog.snapshot().definitions.operators.is_empty()
+        self.catalog
+            .has_operator_candidates(&self.resolution.search_path)
     }
 
     fn value_cast_binding(

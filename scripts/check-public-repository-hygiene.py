@@ -296,8 +296,13 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
             expected = TITLE_COMPONENT.sub(
                 lambda m: m[0].upper() if m[0].upper() in canonical else m[0], leaf
             )
-            referenced = False
-            for term in sorted(references[file, prefix + leaf] & owned_types, key=lambda t: (-len(t), t)):
+            # A property named by the variant's own Rustdoc belongs to that
+            # declaration. The same letters elsewhere can be an initialism.
+            attached = references[file, prefix + leaf]
+            referenced = bool(owner and TITLE_COMPONENT.fullmatch(leaf) and leaf in attached)
+            if referenced:
+                expected = leaf
+            for term in sorted(attached & owned_types, key=lambda t: (-len(t), t)):
                 if term.lower() in expected.lower():
                     pattern = r"(?=[A-Z])(?i:" + re.escape(term) + r")(?=[A-Z0-9_]|$)"
                     expected, matches = re.subn(pattern, term, expected)

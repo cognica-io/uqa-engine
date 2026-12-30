@@ -12,7 +12,7 @@ mod io;
 use super::{timestamp, CatalogContext};
 use crate::catalog::{activity::BackendType, projection::helpers::rows::row};
 use crate::cumulative::{blocks::BlockCounts, server::ResetTarget, StatisticsView};
-use uqa_core::{io_usage::WALUsage, DecimalValue, RecordValue, Value};
+use uqa_core::{io_usage::WALUsage, DecimalValue, Value};
 use uqa_sql::catalog::{
     builtin_routines::BackendFunction as Op, record_function::CatalogRecord as Report,
     VirtualRelation,
@@ -177,23 +177,9 @@ pub(crate) fn record(
     report: Report,
     arguments: &[Value],
 ) -> Result<Value, SQLError> {
-    Ok(record_value(
+    Ok(crate::catalog::projection::record_value(
         report,
         single(required(stats)?, report, arguments.first())?,
-    ))
-}
-
-pub(crate) fn record_value(report: Report, values: Option<Vec<Value>>) -> Value {
-    let Some(values) = values else {
-        return Value::Null;
-    };
-    Value::Record(RecordValue::new(
-        report
-            .output_names()
-            .iter()
-            .map(|name| (*name).to_owned())
-            .zip(values)
-            .collect(),
     ))
 }
 

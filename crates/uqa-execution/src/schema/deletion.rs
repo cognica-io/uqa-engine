@@ -24,7 +24,7 @@ use crate::schema::namespaces::removal::EmptySchemaRemovalContext;
 use crate::schema::table_removal::context::TableRemovalContext;
 use plan::DeletionPlan;
 use uqa_sql::catalog::dependencies::{DeletionTargets, ObjectAddress};
-use uqa_sql::{SQLError, SQLNotice};
+use uqa_sql::SQLError;
 
 /// The catalog services that remove each kind of object.
 pub struct CatalogRemovalContext<'a> {
@@ -163,11 +163,7 @@ fn delete_objects<T: AsRef<[ObjectAddress]>>(
             context.domains.changes.catalog_registry_changed();
         }
         if let Some(notice) = notice.filter(|_| !quiet) {
-            let report = SQLNotice::notice(notice.message);
-            context.notices.push(match notice.detail {
-                Some(detail) => report.with_detail(detail),
-                None => report,
-            });
+            context.notices.push(notice.into());
         }
         return Ok(());
     }

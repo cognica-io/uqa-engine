@@ -1456,6 +1456,8 @@ DROP INDEX orders_state_lookup;
 
 Expression keys and predicates see the indexed table's columns and named whole row. A table name used as an argument denotes its composite row unless a column has that same name. Partial-index predicates accept boolean values and domains over boolean, including values returned by declared routines. These row and type identities remain attached to the stored definition through type, routine and table renames, table schema moves and schema renames. Rolling back those changes restores the preceding index names and bound row references.
 
+For hash, GiST, SP-GiST and BRIN declarations, the access method and key type determine the default operator class before the index build starts. For example, a GiST key on `text` without a default class raises `42704`. An explicit `pg_catalog.range_ops` class on the same key raises `42804` because the class accepts ranges. See [SQL compatibility](09-compatibility.md) for the available index builders.
+
 Each B-tree key column or expression uses the specified operator class or the default class for its resolved SQL type. If no class is specified and there is no default, index creation reports `42704`. For example, this applies to `json`, `xid`, `refcursor`, `aclitem` and domains over those types. The diagnostic retains the declared domain's visible name. Arrays and composite records have generic operator classes, so their declaration does not require a scalar class for every element or field, although comparing actual values can still fail. `INCLUDE` values require no key operator class. The same rule applies to PRIMARY KEY and UNIQUE declarations and to affected indexes when `ALTER COLUMN TYPE` changes their input types; a rejected alteration preserves the original schema and data.
 
 An index belongs to its table's schema and has no independent owner: creation requires inherited ownership of the table, and `pg_class.relowner` always follows that table's owner. `CREATE INDEX` first applies schema `USAGE` during table lookup, then checks table ownership, schema `CREATE`, and the index name and definition in PostgreSQL order. `DROP INDEX` permits inherited table-owner authority or ownership of the containing schema, validates every named index before deleting any, and does not let `IF EXISTS` bypass authorization for an existing index. The durable index identity stores its schema and local name as separate components. Distinct schemas may therefore contain indexes with the same local name, while an index cannot share one schema-local relation name with a table, view, materialized view, sequence, or foreign table. Unnamed indexes allocate PostgreSQL-style schema-local names such as `orders_state_idx` and then `orders_state_idx1`. `DROP INDEX` resolves one exact identity through the effective `search_path`, skips inaccessible unqualified schemas, and applies qualified schema `USAGE`, missing-schema, missing-index, wrong-relation-kind, and owner-error precedence before mutation. Index `regclass` values and the corresponding `pg_class`, `pg_index`, and `pg_indexes` rows use the same identity and remain stable across owner transfer, transaction rollback, catalog refresh, and durable reopen. Indexes on temporary tables stay session-local and are never written to the durable catalog.
@@ -1475,6 +1477,8 @@ A partial index's `WHERE` predicate must be an immutable Boolean expression. Uni
 For UQA document tables without declared columns, plain index fields and included fields have the same `text` catalog type used by SQL index binding. Legacy and direct-API index declarations may omit stored key types; catalog inspection and dependency-aware deletion preserve those declarations without rewriting documents or rebuilding indexes. Stored key types still take precedence, and expression keys require their analyzed types. A missing field in a declared row schema is not treated as an undeclared document field.
 
 `INCLUDE (column, ...)` names columns that a B-tree index carries beside its key, as in PostgreSQL. They take no part in ordering, uniqueness or search, may repeat, and may also be key columns. Other access methods reject them with `0A000`, as do an expression and a virtual generated column. An index holds the stored value of every plain key column and every included column for each row, including rows outside a partial index's predicate.
+
+A query such as `SELECT id, part FROM parcels WHERE id > $1 LIMIT 50` can seek to the parameter value in a B-tree on `(id, part)` and stop after 50 matching rows. Either side of the comparison can hold the parameter. Without `ORDER BY`, SQL does not guarantee which matching rows the query returns or their order.
 
 For a single-table query that uses an index to select rows, UQA can read directly from index entries if the indexes contain all required columns. The columns can come from different indexes on the same table. `EXPLAIN` calls the plan an `Index Only Scan` only when the selected index itself covers the read and the scan can use that projection. A row lock, a virtual generated column, `xmin`, an uncovered column or a different transaction snapshot requires reading the row. A reader also fetches the row when the selected entries cannot supply the values, for example immediately after reopening a persistent database with a cold value index. `SET enable_indexonlyscan = off` disables index-only reads for the session. The query returns the same values in each case.
 
@@ -1522,6 +1526,20 @@ CREATE INDEX CONCURRENTLY order_reference_lookup ON order_lookup (reference);
 ```sql execute
 SELECT indisvalid, indisready FROM pg_index WHERE indexrelid = 'order_reference_lookup'::regclass;
 DROP TABLE order_lookup;
+```
+
+## Hash indexes
+
+A hash index stores a 32-bit code for one column or immutable expression. When two values have the same code, the scan checks the original equality condition on every candidate. Repeated values can match more than one row.
+
+A hash key can specify an operator class. Its family defines the equality operator and the hash support function. The index retains the identity of the selected class through a rename. The index attribute in `pg_attribute` has type `integer` even for a text key.
+
+Hash indexes accept a `WHERE` predicate and a `fillfactor` from 10 through 100. They reject `UNIQUE`, multiple keys, `INCLUDE`, explicit sort directions and `NULLS FIRST` or `NULLS LAST`. Use a B-tree for range or ordering queries.
+
+```sql
+CREATE TABLE shipments (parcel_id integer, tracking_code text);
+CREATE INDEX shipments_tracking_hash ON shipments USING hash (tracking_code);
+SELECT parcel_id FROM shipments WHERE tracking_code = 'A-103';
 ```
 
 ## REINDEX
@@ -1644,7 +1662,7 @@ Option names are case-insensitive; unknown, repeated or cross-method options are
 
 Memory, native SQLite, SQLite Key/Value and redb preserve DiskANN publication, private writes, rollback and retained readers through their existing transaction interfaces. `DROP INDEX` removes physical index ownership and returns the field to exact search without deleting its canonical vectors. The [binding examples](../../../examples/README.md) use the same SQL configuration and typed parameters.
 
-SQL `CREATE INDEX` accepts B-tree, GIN, IVF, HNSW and DiskANN. Other access methods, including R-tree, are not exposed by SQL DDL.
+SQL `CREATE INDEX` accepts B-tree, hash, GIN, IVF, HNSW and DiskANN. Other access methods, including R-tree, are not exposed by SQL DDL.
 
 ## Views
 
@@ -1933,6 +1951,31 @@ DROP SEQUENCE routine_drop_sequence_moved CASCADE;
 ```
 
 ## Catalog dependencies
+
+A catalog address has three parts. `classid` identifies the catalog, `objid` selects its row and `objsubid` selects a column or is zero for the whole object.
+
+| Function | Fields of the returned record |
+| --- | --- |
+| `pg_identify_object(classid oid, objid oid, objsubid integer)` | `type text`, `schema text`, `name text`, `identity text` |
+| `pg_identify_object_as_address(classid oid, objid oid, objsubid integer)` | `type text`, `object_names text[]`, `object_args text[]` |
+| `pg_get_object_address(type text, object_names text[], object_args text[])` | `classid oid`, `objid oid`, `objsubid integer` |
+
+All three functions read the current catalog without changing it. Use `identity` for display and the two arrays to resolve the same definition in another database, where OIDs can differ. Supply the name components and input types in declaration order. An unknown object kind, malformed address or missing overload raises an error.
+
+For an operator the name array contains its schema and symbol. The argument array identifies the operand types in order. For example, the following query resolves integer addition and checks the resulting OID against the local operator catalog.
+
+```sql execute
+SELECT a.type, a.object_names, a.object_args,
+       r.objid = '+(integer,integer)'::regoperator::oid AS same_operator
+FROM pg_identify_object_as_address(
+    'pg_operator'::regclass, '+(integer,integer)'::regoperator, 0
+) AS a
+CROSS JOIN LATERAL pg_get_object_address(
+    a.type, a.object_names, a.object_args
+) AS r;
+```
+
+A type name can include a schema, quotes and array brackets. `to_regtype` returns NULL for an empty name or an unknown type. An explicit `regtype` cast rejects an empty name with `42601` and reports an unknown type with `42704`. Both forms report a disallowed modifier on an existing type.
 
 `pg_depend` records what each user object depends on, as PostgreSQL records it when the object is created: its schema, the types of its columns, arguments and results, its row type and array type, inheritance parents and partitioned parents, a sequence's owning column, and for constraints, column defaults, generation expressions, index keys and predicates, triggers, rules, views and SQL-standard routine bodies, the columns, types, routines and relations their expressions use. The dependency type tells what a drop does: an object that another references normally (`n`) is removed only by `CASCADE`; one that goes with it automatically (`a`), is part of it (`i`), or belongs to a partitioned parent (`P`, `S`) is removed with it. Dependencies on built-in objects, which cannot be dropped, are not recorded. `pg_shdepend` records the roles each object depends on: its owner (`o`) and every role its privileges name as a grantee or grantor (`a`), including the columns of a relation, and a role membership's grantor. `pg_describe_object(classid, objid, objsubid)` names an object as the dependency reports do, and returns `NULL` for an object that does not exist.
 

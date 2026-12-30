@@ -38,7 +38,8 @@ fn create_then_match_returns_inserted_node() {
 #[test]
 fn apache_age_style_cypher_table_function_round_trips() {
     let eng = Engine::new();
-    eng.sql("SELECT create_graph('demo') AS ok", &[]).unwrap();
+    eng.sql("SELECT ag_catalog.create_graph('demo') AS ok", &[])
+        .unwrap();
     let created = eng
         .sql(
             "SELECT * FROM ag_catalog.cypher('demo', $$
@@ -86,7 +87,9 @@ fn apache_age_style_cypher_table_function_round_trips() {
 #[test]
 fn cypher_record_columns_use_declared_type_identities() {
     let engine = Engine::new();
-    engine.sql("SELECT create_graph('demo')", &[]).unwrap();
+    engine
+        .sql("SELECT ag_catalog.create_graph('demo')", &[])
+        .unwrap();
     for declaration in ["int", "int4", "pg_catalog.int4", "\"pg_catalog\".\"int4\""] {
         let sql = format!("SELECT * FROM cypher('demo', $$ RETURN 3 $$) AS (n {declaration})");
         let result = engine.sql(&sql, &[]).unwrap();
@@ -106,7 +109,8 @@ fn cypher_record_columns_use_declared_type_identities() {
 #[test]
 fn apache_age_style_cypher_prepared_parameters() {
     let eng = Engine::new();
-    eng.sql("SELECT create_graph('demo') AS ok", &[]).unwrap();
+    eng.sql("SELECT ag_catalog.create_graph('demo') AS ok", &[])
+        .unwrap();
     eng.sql(
         "SELECT * FROM cypher('demo', $$
             CREATE (n:Person {name: 'Alice', age: 30})
@@ -136,7 +140,8 @@ fn apache_age_style_cypher_prepared_parameters() {
 #[test]
 fn apache_age_style_cypher_requires_record_definition() {
     let eng = Engine::new();
-    eng.sql("SELECT create_graph('demo') AS ok", &[]).unwrap();
+    eng.sql("SELECT ag_catalog.create_graph('demo') AS ok", &[])
+        .unwrap();
     let err = eng
         .sql("SELECT * FROM cypher('demo', $$ RETURN 1 $$)", &[])
         .unwrap_err()
@@ -160,7 +165,8 @@ fn apache_age_style_cypher_requires_existing_graph() {
 #[test]
 fn apache_age_style_cypher_rejects_literal_parameter_map() {
     let eng = Engine::new();
-    eng.sql("SELECT create_graph('demo') AS ok", &[]).unwrap();
+    eng.sql("SELECT ag_catalog.create_graph('demo') AS ok", &[])
+        .unwrap();
     let err = eng
         .sql(
             "SELECT * FROM cypher('demo', $$ RETURN $name $$, '{\"name\":\"Alice\"}')
@@ -176,39 +182,45 @@ fn apache_age_style_cypher_rejects_literal_parameter_map() {
 fn apache_age_create_graph_returns_void_and_validates_name() {
     let eng = Engine::new();
     // AGE returns one non-null void value from graph management functions.
-    let created = eng.sql("SELECT create_graph('social') AS ok", &[]).unwrap();
+    let created = eng
+        .sql("SELECT ag_catalog.create_graph('social') AS ok", &[])
+        .unwrap();
     assert_eq!(created.rows[0].get("ok"), Some(&Value::Void));
     // Duplicate names are rejected.
     let err = eng
-        .sql("SELECT create_graph('social') AS ok", &[])
+        .sql("SELECT ag_catalog.create_graph('social') AS ok", &[])
         .unwrap_err()
         .to_string();
     assert!(err.contains("already exists"), "{err}");
     let dropped = eng
-        .sql("SELECT drop_graph('social', true) AS ok", &[])
+        .sql("SELECT ag_catalog.drop_graph('social', true) AS ok", &[])
         .unwrap();
     assert_eq!(dropped.rows[0].get("ok"), Some(&Value::Void));
 
     // Name validation: >= 3 chars, first char letter or underscore.
     for invalid in ["ab", "a1", "1ab"] {
         let err = eng
-            .sql(&format!("SELECT create_graph('{invalid}')"), &[])
+            .sql(&format!("SELECT ag_catalog.create_graph('{invalid}')"), &[])
             .unwrap_err()
             .to_string();
         assert!(err.contains("graph name is invalid"), "{invalid}: {err}");
     }
     for valid in ["abc", "ab1", "_ab", "AB2"] {
-        eng.sql(&format!("SELECT create_graph('{valid}')"), &[])
+        eng.sql(&format!("SELECT ag_catalog.create_graph('{valid}')"), &[])
             .unwrap_or_else(|e| panic!("{valid}: {e}"));
-        eng.sql(&format!("SELECT drop_graph('{valid}', true)"), &[])
-            .unwrap();
+        eng.sql(
+            &format!("SELECT ag_catalog.drop_graph('{valid}', true)"),
+            &[],
+        )
+        .unwrap();
     }
 }
 
 #[test]
 fn apache_age_drop_graph_requires_cascade() {
     let eng = Engine::new();
-    eng.sql("SELECT create_graph('social') AS ok", &[]).unwrap();
+    eng.sql("SELECT ag_catalog.create_graph('social') AS ok", &[])
+        .unwrap();
     eng.sql(
         "SELECT * FROM cypher('social', $$
             CREATE (:Person {name: 'Alice'})
@@ -220,7 +232,7 @@ fn apache_age_drop_graph_requires_cascade() {
     // AGE's drop_graph without cascade maps to DROP SCHEMA RESTRICT,
     // which always fails because the label tables depend on it.
     let err = eng
-        .sql("SELECT drop_graph('social', false) AS ok", &[])
+        .sql("SELECT ag_catalog.drop_graph('social', false) AS ok", &[])
         .unwrap_err()
         .to_string();
     assert!(
@@ -228,20 +240,20 @@ fn apache_age_drop_graph_requires_cascade() {
         "{err}"
     );
     let err = eng
-        .sql("SELECT drop_graph('social') AS ok", &[])
+        .sql("SELECT ag_catalog.drop_graph('social') AS ok", &[])
         .unwrap_err()
         .to_string();
     assert!(err.contains("cannot drop schema"), "{err}");
 
     let dropped = eng
-        .sql("SELECT drop_graph('social', true) AS ok", &[])
+        .sql("SELECT ag_catalog.drop_graph('social', true) AS ok", &[])
         .unwrap();
     assert_eq!(dropped.rows[0].get("ok"), Some(&Value::Void));
     assert!(!eng.has_graph("social").unwrap());
 
     // Dropping a missing graph reports it does not exist.
     let err = eng
-        .sql("SELECT drop_graph('social', true) AS ok", &[])
+        .sql("SELECT ag_catalog.drop_graph('social', true) AS ok", &[])
         .unwrap_err()
         .to_string();
     assert!(err.contains("does not exist"), "{err}");
@@ -308,7 +320,9 @@ fn delete_removes_node() {
 #[test]
 fn sql_cypher_preserves_age_string_diagnostics_during_reads_and_writes() {
     let engine = Engine::new();
-    engine.sql("SELECT create_graph('literals')", &[]).unwrap();
+    engine
+        .sql("SELECT ag_catalog.create_graph('literals')", &[])
+        .unwrap();
     for (begin, query) in [
         ("BEGIN READ ONLY", r"RETURN '\u4Z'"),
         ("BEGIN", r#"CREATE (n {name: "\u4Z"})"#),
@@ -332,7 +346,9 @@ fn sql_cypher_preserves_age_string_diagnostics_during_reads_and_writes() {
 #[test]
 fn cypher_regex_uses_the_same_engine_for_sql_reads_and_graph_writes() {
     let engine = Engine::new();
-    engine.sql("SELECT create_graph('patterns')", &[]).unwrap();
+    engine
+        .sql("SELECT ag_catalog.create_graph('patterns')", &[])
+        .unwrap();
     let sql = r"SELECT * FROM cypher('patterns', $$ RETURN 'aa' =~ '(a)\\1', '\u00e9' =~ '[[:alpha:]]', '\u00e9' =~ 'é' $$) AS (backref bool, ascii bool, literal bool)";
     let result = engine.sql(sql, &[]).unwrap();
     for (column, expected) in [("backref", true), ("ascii", false), ("literal", true)] {

@@ -74,6 +74,10 @@ impl Canonical {
             for _ in 0..count {
                 let (value, lease) = read_floats(input, dimensions).await?.into_parts();
                 memory.absorb(lease);
+                source
+                    .background
+                    .edit(dimensions, input.control.memory())?
+                    .insert(&value);
                 values.push(value)?;
             }
             let (values, lease) = values.into_parts();

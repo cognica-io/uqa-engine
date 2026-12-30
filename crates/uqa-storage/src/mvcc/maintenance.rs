@@ -49,6 +49,18 @@ impl<'a> Delta<'a, StatisticsMaintenance> {
     }
 }
 
+impl<'a> Delta<'a, crate::vector_index::SharedUnitSum> {
+    pub(super) fn vector_sum(
+        layout: &'a dyn RecordDeltaLayout<crate::vector_index::SharedUnitSum>,
+    ) -> Self {
+        Self {
+            kind: RecordWriteKind::VectorSum,
+            layout,
+            merge: crate::vector_index::SharedUnitSum::merge,
+        }
+    }
+}
+
 impl<'a> Delta<'a, i64> {
     pub(super) fn counter(layout: &'a dyn RecordDeltaLayout<i64>) -> Self {
         Self {
@@ -72,21 +84,34 @@ impl<State: Default> Delta<'_, State> {
         &self,
         key: &[u8],
         value: &[u8],
-        prior: Option<&Version>,
-        latest: Option<&Version>,
+        prior: Option<Version>,
+        latest: Option<Version>,
         control: &StorageReadControl,
     ) -> VersionResult<Option<BudgetedVec<u8>>> {
-        let decode = |record: Option<&Version>| {
+        // Release each provider buffer as soon as it has been decoded.
+        // The unchanged base needs only one state for the typed merge.
+        let decode = |record: Option<Version>| {
             record
+                .as_ref()
                 .and_then(|record| record.value())
                 .map(|value| self.layout.decode(key, value, control))
                 .transpose()
                 .map(Option::unwrap_or_default)
         };
-        let before = decode(prior)?;
-        let after = self.layout.decode(key, value, control)?;
-        let latest_state = decode(latest)?;
-        (self.merge)(&before, &after, &latest_state)?
+        let merged = {
+            let same =
+                prior.as_ref().map(Version::sequence) == latest.as_ref().map(Version::sequence);
+            let current = if same {
+                drop(latest);
+                None
+            } else {
+                Some(decode(latest)?)
+            };
+            let before = decode(prior)?;
+            let after = self.layout.decode(key, value, control)?;
+            (self.merge)(&before, &after, current.as_ref().unwrap_or(&before))?
+        };
+        merged
             .map(|state| self.layout.encode(key, value, &state, control))
             .transpose()
     }
@@ -95,7 +120,7 @@ impl<State: Default> Delta<'_, State> {
 /// The writer's preview includes its latest committed base. A fixed reader
 /// sees only its own base plus the private delta. The writer and its commit
 /// conditions must remain unchanged.
-impl Delta<'_, i64> {
+impl<State: Default> Delta<'_, State> {
     pub(super) fn project(
         &self,
         write: super::PreparedRecordWrite,
@@ -114,59 +139,85 @@ impl Delta<'_, i64> {
         {
             return Ok(None);
         }
-        let value = write
-            .value()
-            .ok_or(VersionError::InvalidEncoding("deleted counter preview"))?;
-        let encoded = self
-            .translate(key, value, prior.as_ref(), target.as_ref(), control)?
-            .ok_or(VersionError::InvalidEncoding("missing counter preview"))?;
+        let value = write.value().ok_or(VersionError::InvalidEncoding(
+            "deleted private delta preview",
+        ))?;
+        let encoded = self.translate(key, value, prior, target, control)?.ok_or(
+            VersionError::InvalidEncoding("missing private delta preview"),
+        )?;
         Ok(Some(write.with_value(encoded)))
     }
 }
 
-pub(super) fn resolve<State: Default>(
-    original: &PreparedRecordCommit,
-    base: &dyn CommittedRecordSnapshot,
-    current: &dyn CommittedRecordSnapshot,
-    delta: &Delta<'_, State>,
-    mode: ResolutionMode,
-    control: &StorageReadControl,
-) -> VersionResult<PreparedRecordCommit> {
-    let kind = delta.kind;
-    let mut writes = PreparedWritesBuilder::like(original, control)?;
-    let mut originals = original.writes();
-    while let Some(write) = originals.next(control)? {
-        if write.kind() != kind {
-            writes.push(write, control)?;
-            continue;
-        }
+impl<State: Default> Delta<'_, State> {
+    fn rebase(
+        &self,
+        write: super::PreparedRecordWrite,
+        base: &dyn CommittedRecordSnapshot,
+        current: &dyn CommittedRecordSnapshot,
+        mode: ResolutionMode,
+        control: &StorageReadControl,
+    ) -> VersionResult<super::PreparedRecordWrite> {
         let value = write.value().ok_or(VersionError::InvalidEncoding(
             "a record delta cannot stage a typed deletion",
         ))?;
         let prior = base.get(write.key(), control)?;
         let latest = current.get(write.key(), control)?;
+        let revision = latest.as_ref().map(Version::sequence);
         let deleted = latest
             .as_ref()
             .is_none_or(|record| record.value().is_none())
-            && prior.as_ref().map(super::RecordVersion::sequence)
-                != latest.as_ref().map(super::RecordVersion::sequence);
+            && prior.as_ref().map(super::RecordVersion::sequence) != revision;
         let merged = if deleted {
             None
         } else {
-            delta.translate(write.key(), value, prior.as_ref(), latest.as_ref(), control)?
+            self.translate(write.key(), value, prior, latest, control)?
         };
         let Some(merged) = merged else {
             // Preserve the original conditional replacement for object replacement or competing resets. The normal validator then reports a conflict rather than resurrecting an old relation's state.
-            writes.push(write.clone().with_kind(RecordWriteKind::Canonical), control)?;
-            continue;
+            return Ok(write.with_kind(RecordWriteKind::Canonical));
         };
-        writes.push(
-            write
-                .with_value(merged)
-                .rebase(latest.as_ref().map(super::RecordVersion::sequence))
-                .with_kind(mode.kind(kind)),
-            control,
-        )?;
+        Ok(write
+            .with_value(merged)
+            .rebase(revision)
+            .with_kind(mode.kind(self.kind)))
+    }
+}
+
+pub(super) fn has_deltas(prepared: &PreparedRecordCommit) -> bool {
+    [
+        RecordWriteKind::StatisticsMaintenance,
+        RecordWriteKind::ModelCounter,
+        RecordWriteKind::VectorSum,
+    ]
+    .into_iter()
+    .any(|kind| prepared.has_kind(kind))
+}
+
+/// Translate all additive record kinds in one pass over the prepared writes.
+pub(super) fn resolve(
+    original: &PreparedRecordCommit,
+    base: &dyn CommittedRecordSnapshot,
+    current: &dyn CommittedRecordSnapshot,
+    persistence: &dyn super::VersionedPersistence,
+    mode: ResolutionMode,
+    control: &StorageReadControl,
+) -> VersionResult<PreparedRecordCommit> {
+    let statistics = Delta::statistics(persistence.maintenance_record_layout());
+    let counter = Delta::counter(persistence.model_counter_layout());
+    let sum = Delta::vector_sum(persistence.vector_sum_layout());
+    let mut writes = PreparedWritesBuilder::like(original, control)?;
+    let mut originals = original.writes();
+    while let Some(write) = originals.next(control)? {
+        let translated = match write.kind() {
+            RecordWriteKind::StatisticsMaintenance => {
+                statistics.rebase(write, base, current, mode, control)?
+            }
+            RecordWriteKind::ModelCounter => counter.rebase(write, base, current, mode, control)?,
+            RecordWriteKind::VectorSum => sum.rebase(write, base, current, mode, control)?,
+            _ => write,
+        };
+        writes.push(translated, control)?;
     }
     Ok(writes
         .finish(control)?

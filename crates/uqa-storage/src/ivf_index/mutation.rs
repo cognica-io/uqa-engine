@@ -63,6 +63,8 @@ impl IVFData {
         for key in old_keys {
             check(control)?;
             if let Some(vector) = vectors.remove(&key) {
+                self.background
+                    .remove(&vector.raw_vector, vector.centroid, &self.centroids);
                 old.push((key, vector.centroid));
             }
         }
@@ -75,6 +77,8 @@ impl IVFData {
         }
         for vector in staged {
             check(control)?;
+            self.background
+                .insert(&vector.raw_vector, vector.centroid, &self.centroids);
             vectors.insert(vector.key, vector);
         }
         let vector_count = vectors.len();
@@ -124,6 +128,8 @@ impl IVFData {
         for key in keys {
             check(control)?;
             if let Some(vector) = vectors.remove(&key) {
+                self.background
+                    .remove(&vector.raw_vector, vector.centroid, &self.centroids);
                 removed.push((key, vector.centroid));
             }
         }
@@ -142,6 +148,7 @@ impl IVFData {
     }
 
     pub(super) fn clear_index(&mut self) {
+        self.background = super::Background::default();
         self.vectors.clear();
         self.centroids.clear();
         self.inverted_lists.clear();

@@ -39,6 +39,12 @@ impl Piece<'_> {
             length: input.len(),
         }
     }
+    fn pair(first: u64, second: u64) -> Self {
+        let mut bytes = [0; 16];
+        bytes[..8].copy_from_slice(&first.to_le_bytes());
+        bytes[8..].copy_from_slice(&second.to_le_bytes());
+        Self::fixed(&bytes)
+    }
     fn count(value: usize) -> StorageBackendResult<Self> {
         Ok(Self::fixed(
             &u64::try_from(value)
@@ -52,6 +58,12 @@ impl Piece<'_> {
             Self::Fixed { bytes, length } => &bytes[..*length],
         }
     }
+}
+
+#[derive(Clone, Copy)]
+enum Counters {
+    Positions,
+    Sequences,
 }
 
 #[derive(Clone, Copy)]
@@ -81,8 +93,13 @@ enum Stage {
     Kinds,
     KindName(LabelKind),
     Kind(LabelKind),
-    SequenceCount,
-    Sequences,
+    LabelMetadata,
+    DefaultGraphCount,
+    DefaultGraphs,
+    DefaultGraphLength,
+    DefaultGraphName,
+    CounterCount(Counters),
+    Counters(Counters),
     DroppedCount,
     Dropped,
     Complete,
@@ -104,7 +121,8 @@ pub(super) struct Encoder<'a> {
     registry: Option<&'a NativeLabels>,
     labels: Option<NativeMapIter<'a, String, u32>>,
     kinds: Option<NativeMapIter<'a, String, LabelKind>>,
-    sequences: Option<NativeMapIter<'a, u32, u64>>,
+    counters: Option<NativeMapIter<'a, u32, u64>>,
+    defaults: Option<NativeMapIter<'a, u32, String>>,
     dropped: Option<NativeSetIter<'a, u32>>,
     pending: Option<Piece<'a>>,
     position: usize,
@@ -132,7 +150,8 @@ impl<'a> Encoder<'a> {
             registry: None,
             labels: None,
             kinds: None,
-            sequences: None,
+            counters: None,
+            defaults: None,
             dropped: None,
             pending: Some(Piece::fixed(&header)),
             position: 0,
@@ -164,12 +183,17 @@ impl<'a> Encoder<'a> {
                 | Stage::Labels
                 | Stage::LabelName(_)
                 | Stage::LabelId(_) => self.registry_header_piece()?,
+                Stage::DefaultGraphCount
+                | Stage::DefaultGraphs
+                | Stage::DefaultGraphLength
+                | Stage::DefaultGraphName => self.default_graph_piece()?,
                 Stage::KindCount
                 | Stage::Kinds
                 | Stage::KindName(_)
                 | Stage::Kind(_)
-                | Stage::SequenceCount
-                | Stage::Sequences
+                | Stage::LabelMetadata
+                | Stage::CounterCount(_)
+                | Stage::Counters(_)
                 | Stage::DroppedCount
                 | Stage::Dropped => self.registry_values_piece()?,
                 Stage::Complete => return Ok(None),
@@ -267,26 +291,45 @@ impl<'a> Encoder<'a> {
                 Piece::Borrowed(self.name.as_bytes())
             }
             Stage::VertexMemberCount => {
-                let ids = &self.partition.ok_or_else(invalid)?.vertex_ids;
+                let partition = self.partition.ok_or_else(invalid)?;
+                let ids = &partition.vertex_ids;
                 self.ids = Some(ids.iter());
                 self.stage = Stage::VertexMembers;
-                Piece::count(ids.len())?
+                if partition.versions.is_empty() {
+                    Piece::count(ids.len())?
+                } else {
+                    Piece::pair(
+                        super::VERSIONED_MEMBERS,
+                        u64::try_from(ids.len()).map_err(|_| invalid())?,
+                    )
+                }
             }
             Stage::VertexMembers | Stage::EdgeMembers => {
                 if let Some(id) = self.ids.as_mut().and_then(Iterator::next) {
-                    Piece::fixed(&id.to_le_bytes())
+                    let versions = &self.partition.ok_or_else(invalid)?.versions;
+                    if versions.is_empty() {
+                        Piece::fixed(&id.to_le_bytes())
+                    } else {
+                        let kind = if matches!(self.stage, Stage::VertexMembers) {
+                            crate::LabelKind::Vertex
+                        } else {
+                            crate::LabelKind::Edge
+                        };
+                        Piece::pair(*id, versions.get(&(kind, *id)).copied().unwrap_or_default())
+                    }
                 } else {
                     self.ids = None;
                     self.stage = if matches!(self.stage, Stage::VertexMembers) {
                         Stage::EdgeMemberCount
                     } else {
+                        self.partition = None;
                         Stage::Graphs
                     };
                     return Ok(None);
                 }
             }
             Stage::EdgeMemberCount => {
-                let ids = &self.partition.take().ok_or_else(invalid)?.edge_ids;
+                let ids = &self.partition.ok_or_else(invalid)?.edge_ids;
                 self.ids = Some(ids.iter());
                 self.stage = Stage::EdgeMembers;
                 Piece::count(ids.len())?
@@ -364,6 +407,37 @@ impl<'a> Encoder<'a> {
         Ok(Some(piece))
     }
 
+    fn default_graph_piece(&mut self) -> StorageBackendResult<Option<Piece<'a>>> {
+        let piece = match self.stage {
+            Stage::DefaultGraphCount => {
+                let registry = self.registry.ok_or_else(invalid)?;
+                self.defaults = Some(registry.default_graphs.iter());
+                self.stage = Stage::DefaultGraphs;
+                Piece::count(registry.default_graphs.len())?
+            }
+            Stage::DefaultGraphs => {
+                let Some((id, name)) = self.defaults.as_mut().and_then(Iterator::next) else {
+                    self.defaults = None;
+                    self.stage = Stage::CounterCount(Counters::Sequences);
+                    return Ok(None);
+                };
+                self.name = name;
+                self.stage = Stage::DefaultGraphLength;
+                Piece::fixed(&id.to_le_bytes())
+            }
+            Stage::DefaultGraphLength => {
+                self.stage = Stage::DefaultGraphName;
+                Piece::count(self.name.len())?
+            }
+            Stage::DefaultGraphName => {
+                self.stage = Stage::DefaultGraphs;
+                Piece::Borrowed(self.name.as_bytes())
+            }
+            _ => unreachable!("encoding continuation belongs to another section"),
+        };
+        Ok(Some(piece))
+    }
+
     fn registry_values_piece(&mut self) -> StorageBackendResult<Option<Piece<'a>>> {
         let piece = match self.stage {
             Stage::KindCount => {
@@ -375,7 +449,7 @@ impl<'a> Encoder<'a> {
             Stage::Kinds => {
                 let Some((name, kind)) = self.kinds.as_mut().and_then(Iterator::next) else {
                     self.kinds = None;
-                    self.stage = Stage::SequenceCount;
+                    self.stage = Stage::LabelMetadata;
                     return Ok(None);
                 };
                 self.name = name;
@@ -393,16 +467,32 @@ impl<'a> Encoder<'a> {
                     LabelKind::Edge => 1,
                 }])
             }
-            Stage::SequenceCount => {
+            Stage::LabelMetadata => {
                 let registry = self.registry.ok_or_else(invalid)?;
-                self.sequences = Some(registry.sequences.iter());
-                self.stage = Stage::Sequences;
-                Piece::count(registry.sequences.len())?
+                if registry.label_positions.is_empty() && registry.default_graphs.is_empty() {
+                    self.stage = Stage::CounterCount(Counters::Sequences);
+                    return Ok(None);
+                }
+                self.stage = Stage::CounterCount(Counters::Positions);
+                Piece::fixed(&super::LABEL_METADATA.to_le_bytes())
             }
-            Stage::Sequences => {
-                let Some((id, sequence)) = self.sequences.as_mut().and_then(Iterator::next) else {
-                    self.sequences = None;
-                    self.stage = Stage::DroppedCount;
+            Stage::CounterCount(kind) => {
+                let registry = self.registry.ok_or_else(invalid)?;
+                let source = match kind {
+                    Counters::Sequences => &registry.sequences,
+                    Counters::Positions => &registry.label_positions,
+                };
+                self.counters = Some(source.iter());
+                self.stage = Stage::Counters(kind);
+                Piece::count(source.len())?
+            }
+            Stage::Counters(kind) => {
+                let Some((id, sequence)) = self.counters.as_mut().and_then(Iterator::next) else {
+                    self.counters = None;
+                    self.stage = match kind {
+                        Counters::Positions => Stage::DefaultGraphCount,
+                        Counters::Sequences => Stage::DroppedCount,
+                    };
                     return Ok(None);
                 };
                 let mut bytes = [0; 12];

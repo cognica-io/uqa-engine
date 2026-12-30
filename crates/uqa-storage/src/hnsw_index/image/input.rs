@@ -82,10 +82,15 @@ async fn read_nodes(input: &mut Input<'_, '_>, index: &mut HNSWIndex) -> Storage
             return Err(invalid());
         }
         let deleted = flag(input).await?;
-        for builder in [&mut raw_vectors, &mut normalized_vectors] {
+        for (raw, builder) in [(true, &mut raw_vectors), (false, &mut normalized_vectors)] {
             let norm = f32::from_bits(u32::from_le_bytes(input.source.array().await?));
             let vector = read_floats(input, index.dimensions).await?;
             let (values, lease) = vector.into_parts();
+            if raw && !deleted {
+                index
+                    .background
+                    .insert(&values, memory, Some(input.control))?;
+            }
             builder
                 .insert_from(
                     u128::from(id),

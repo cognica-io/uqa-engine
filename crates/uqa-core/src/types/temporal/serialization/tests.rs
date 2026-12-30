@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::{memory::MemoryBudget, CancellationToken, JsonValueDecoder, TemporalInfinity, Value};
+use crate::{memory::MemoryBudget, CancellationToken, JSONValueDecoder, TemporalInfinity, Value};
 
 #[test]
 fn predecessor_temporal_tags_preserve_instants_offsets_and_infinity() {
@@ -48,7 +48,7 @@ fn predecessor_temporal_tags_preserve_instants_offsets_and_infinity() {
         );
         let memory = MemoryBudget::new(4096);
         let token = CancellationToken::new();
-        let actual = JsonValueDecoder::new(&memory, &token)
+        let actual = JSONValueDecoder::new(&memory, &token)
             .value(source)
             .unwrap();
         assert_eq!(*actual, Value::Temporal(expected));

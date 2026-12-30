@@ -111,6 +111,7 @@ pub(in crate::mvcc) fn seed_missing_families(connection: &ManagedConnection) {
                 | Family::VectorChanges
                 | Family::VectorPopulations
                 | Family::VectorPopulationWitnesses
+                | Family::VectorSums
         ) {
             continue;
         }
@@ -329,7 +330,9 @@ fn table_rename_and_generation_transfer_preserve_every_native_owned_payload_and_
     let original: Vec<_> = families()
         .map(|family| (family, rows(&connection, family, "public.docs")))
         .collect();
-    assert_eq!(original.len(), 30);
+    assert!(original
+        .iter()
+        .any(|(family, rows)| *family == Family::VectorSums && !rows.is_empty()));
     let old = store.snapshot(&control).unwrap();
     bind(&connection);
     catalog

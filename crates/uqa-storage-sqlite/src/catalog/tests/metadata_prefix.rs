@@ -149,6 +149,30 @@ fn fixed_length_metadata_visits_use_utf8_bytes_and_keep_typed_failures() {
                 .set_metadata(&format!("{prefix}{suffix}"), suffix)
                 .unwrap();
         }
+        catalog.set_metadata("before", "outside").unwrap();
+        let mut ordered = Vec::new();
+        for after in [
+            Some("a".into()),
+            None,
+            Some(format!("{prefix}aa")),
+            Some(format!("{prefix}aaa")),
+            Some(format!("{prefix}bb")),
+            Some("z".into()),
+        ] {
+            CatalogFacade::visit_metadata_page(
+                &catalog,
+                prefix,
+                prefix.len() + 2,
+                after.as_deref(),
+                1,
+                &mut |_, v| {
+                    ordered.push(v.to_owned());
+                    Ok(())
+                },
+            )
+            .unwrap();
+        }
+        assert_eq!(ordered, ["aa", "aa", "bb", "bb"]);
         let mut values = Vec::new();
         CatalogFacade::visit_metadata_with_key_length(
             &catalog,

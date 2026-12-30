@@ -115,7 +115,7 @@ pub(super) fn stage_snapshot(
     params: IVFIndexParams,
     candidate: &IVFPreparedMetadata,
     revision: u64,
-    full_rewrite: bool,
+    previous_cells: Option<&[crate::ivf_index::IVFCellMoments]>,
     changed_doc: Option<DocId>,
     preview: bool,
 ) -> StorageBackendResult<()> {
@@ -131,17 +131,12 @@ pub(super) fn stage_snapshot(
             dimensions, params, snapshot, revision,
         )?)?,
     )?;
-    if full_rewrite {
+    if previous_cells.is_none() {
         delete_prefix(batch, preview, &ivf_centroid_prefix(table, field)?)?;
         delete_prefix(batch, preview, &ivf_assignment_prefix(table, field)?)?;
-        for (centroid, vector) in snapshot.centroids.iter().enumerate() {
-            put_record(
-                batch,
-                preview,
-                &ivf_centroid_key(table, field, centroid)?,
-                &vector_to_blob(vector)?,
-            )?;
-        }
+    }
+    write_cells(batch, table, field, candidate, previous_cells, preview)?;
+    if previous_cells.is_none() {
         for assignment in candidate.assignments() {
             let (doc_id, ordinal, centroid) = assignment?;
             put_assignment(batch, table, field, doc_id, ordinal, centroid, preview)?;
@@ -194,6 +189,19 @@ fn load_centroids(
     field: &str,
     builder: &mut IVFRestoreBuilder,
 ) -> StorageBackendResult<()> {
+    visit_centroids(store, table, field, |found, value| {
+        let (_, coordinates) = crate::ivf_index::IVFCellMoments::decode(value)
+            .map_err(crate::mvcc::VersionError::into_storage_error)?;
+        builder.centroid(found, &blob_to_vector(coordinates)?)
+    })
+}
+
+pub(super) fn visit_centroids(
+    store: &dyn KeyValueRead,
+    table: &str,
+    field: &str,
+    mut visit: impl FnMut(usize, &[u8]) -> StorageBackendResult<()>,
+) -> StorageBackendResult<()> {
     let prefix = ivf_centroid_prefix(table, field)?;
     store.visit_prefix(&prefix, &mut |key, value| {
         let mut offset = prefix.len();
@@ -202,7 +210,7 @@ fn load_centroids(
             return Err(other_error("corrupt IVF centroid key sequence"));
         }
         let _memory = store.control().memory().reserve(value.len())?;
-        builder.centroid(found, &blob_to_vector(value)?)
+        visit(found, value)
     })
 }
 
@@ -248,6 +256,57 @@ pub(super) fn metadata_from_snapshot(
     })
 }
 
+fn parameters(metadata: &PersistedIVFMetadata) -> StorageBackendResult<IVFIndexParams> {
+    IVFIndexParams {
+        nlist: checked_usize(metadata.nlist, "IVF nlist")?,
+        nprobe: checked_usize(metadata.nprobe, "IVF nprobe")?,
+        train_threshold: checked_usize(metadata.train_threshold, "IVF train_threshold")?,
+    }
+    .validate()
+}
+
+fn write_cells(
+    batch: &mut dyn KeyValueBatch,
+    table: &str,
+    field: &str,
+    candidate: &IVFPreparedMetadata,
+    previous_cells: Option<&[crate::ivf_index::IVFCellMoments]>,
+    preview: bool,
+) -> StorageBackendResult<()> {
+    let snapshot = candidate.header();
+    for (centroid, vector) in snapshot.centroids.iter().enumerate() {
+        let cell = candidate.cells()[centroid];
+        if previous_cells.and_then(|cells| cells.get(centroid)) == Some(&cell) {
+            continue;
+        }
+        put_record(
+            batch,
+            preview,
+            &ivf_centroid_key(table, field, centroid)?,
+            &cell.encode(vector_to_blob(vector)?),
+        )?;
+    }
+    Ok(())
+}
+
+/// Restore against the original assignments. No index revision or search
+/// parameter changes when adding cell statistics to a legacy generation.
+pub(super) fn migrate_cells(
+    store: &dyn KeyValueRead,
+    batch: &mut dyn KeyValueBatch,
+    raw: &KeyValueVectorIndex,
+    table: &str,
+    field: &str,
+    dimensions: u32,
+) -> StorageBackendResult<Option<crate::vector_index::SharedUnitSum>> {
+    let Some(metadata) = load_metadata(store, table, field)? else {
+        return Ok(None);
+    };
+    let (index, _) = restore_state(store, raw, table, field, dimensions, parameters(&metadata)?)?;
+    write_cells(batch, table, field, &index, None, false)?;
+    crate::vector_index::SharedUnitSum::copy_from(index.unit_sum(), store.control()).map(Some)
+}
+
 fn validate_metadata(
     metadata: &PersistedIVFMetadata,
     table: &str,
@@ -255,11 +314,7 @@ fn validate_metadata(
     dimensions: u32,
     params: IVFIndexParams,
 ) -> StorageBackendResult<()> {
-    let persisted_params = IVFIndexParams {
-        nlist: checked_usize(metadata.nlist, "IVF nlist")?,
-        nprobe: checked_usize(metadata.nprobe, "IVF nprobe")?,
-        train_threshold: checked_usize(metadata.train_threshold, "IVF train_threshold")?,
-    };
+    let persisted_params = parameters(metadata)?;
     if metadata.format_version != IVF_FORMAT_VERSION
         || metadata.dimensions != dimensions
         || persisted_params != params

@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::{json::JSONReadError, memory::MemoryBudget, JsonValueDecoder};
+use crate::{json::JSONReadError, memory::MemoryBudget, JSONValueDecoder};
 
 fn label(type_oid: u32, key: &[u8]) -> Value {
     Value::Enum(EnumValue::new(
@@ -17,7 +17,7 @@ fn label(type_oid: u32, key: &[u8]) -> Value {
 fn decode_controlled(text: &str) -> Result<Value, JSONReadError> {
     let memory = MemoryBudget::new(1 << 20);
     let cancellation = CancellationToken::new();
-    let value = JsonValueDecoder::new(&memory, &cancellation).value(text)?;
+    let value = JSONValueDecoder::new(&memory, &cancellation).value(text)?;
     assert_eq!(
         memory.used(),
         value

@@ -17,7 +17,7 @@ use super::{
     table_field_analyzer_prefix, vector_key_prefix, KeyValueBatch, StorageBackendResult,
 };
 
-fn row_prefixes(name: &str) -> StorageBackendResult<[Vec<u8>; 15]> {
+fn row_prefixes(name: &str) -> StorageBackendResult<[Vec<u8>; 16]> {
     let [populations, witnesses] =
         super::super::vector_index::origin::populations::table_prefixes(name)?;
     Ok([
@@ -31,6 +31,7 @@ fn row_prefixes(name: &str) -> StorageBackendResult<[Vec<u8>; 15]> {
         field_stats_key_prefix(name)?,
         reverse_posting_key_prefix(name)?,
         vector_key_prefix(name)?,
+        super::super::vector_index::summary::table_prefix(name)?,
         super::super::vector_index::origin::table_prefix(name)?,
         super::super::vector_index::origin::journal::table_prefix(name)?,
         populations,

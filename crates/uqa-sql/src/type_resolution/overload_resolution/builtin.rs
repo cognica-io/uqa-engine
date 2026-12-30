@@ -84,7 +84,12 @@ impl BuiltinFunctionOverload {
         variadic: bool,
         control: &ProductionControl<'_>,
     ) -> Result<Produced<Self>, ValueRetentionError> {
-        let name = control.format(format_args!("pg_catalog.{local}"))?;
+        let schema = if crate::catalog::builtin_routines::AGEFunction::bound(oid).is_some() {
+            crate::catalog::AG_CATALOG_SCHEMA
+        } else {
+            crate::catalog::PG_CATALOG_SCHEMA
+        };
+        let name = control.format(format_args!("{schema}.{local}"))?;
         let mut names = ProductionVec::new(*control);
         names.reserve(arguments.len())?;
         for index in 0..arguments.len() {
@@ -350,6 +355,36 @@ fn resolve_bootstrap_scalar(
 }
 
 impl RoutineCallDescriptor<'_> {
+    /// Complete a procedure selected by a catalog operator or cast. The
+    /// stored identity determines the procedure even if another overload
+    /// would now win an unqualified call in the current search path.
+    pub(in crate::type_resolution) fn bind_procedure(
+        self,
+        identity: &FunctionBinding,
+        resolver: &dyn crate::FunctionTypeResolver,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<FunctionBinding>, SQLError> {
+        let selected = if let Some(selected) =
+            self.resolve_catalog_scalar(&identity.name, Some(identity), Some(resolver), control)?
+        {
+            selected
+        } else {
+            resolver
+                .resolve_function_overload_with_control(
+                    &identity.name,
+                    Some(identity),
+                    self.argument_names,
+                    self.argument_types,
+                    self.explicit_variadic,
+                    control,
+                )?
+                .ok_or_else(|| {
+                    SQLError::Internal(format!("missing catalog procedure {}", identity.name))
+                })?
+        };
+        Ok(selected.binding.clone_with_control(control)?)
+    }
+
     /// Rank bootstrap procedure declarations and JSON path scalars with visible user overloads.
     pub(crate) fn resolve_catalog_scalar(
         self,
@@ -358,6 +393,25 @@ impl RoutineCallDescriptor<'_> {
         resolver: Option<&dyn crate::FunctionTypeResolver>,
         control: &ProductionControl<'_>,
     ) -> Result<Option<Produced<ResolvedFunctionOverload>>, SQLError> {
+        let mut declarations = ProductionVec::new(*control);
+        for overload in crate::catalog::builtin_routines::AGEFunction::overloads(
+            name,
+            binding,
+            self.argument_types.len(),
+        ) {
+            if let Some(declaration) = BuiltinFunctionOverload::from_catalog_entry(
+                &overload.entry(),
+                self.argument_types.len(),
+                control,
+            )? {
+                declarations.push_produced(declaration)?;
+            }
+        }
+        if !declarations.is_empty() {
+            return self
+                .resolve_with_declarations(name, binding, &declarations, resolver, control)
+                .map(Some);
+        }
         if let Some(selected) = resolve_bootstrap_scalar(name, binding, self, resolver, control)? {
             return Ok(Some(selected));
         }
@@ -633,7 +687,11 @@ fn resolved(
             super::super::text_output::argument_types(argument_types, false, control)?
         }
 
-        Some(crate::ast::FunctionDispatch::TextOutput(_)) => {
+        dispatch
+            if matches!(dispatch, Some(crate::ast::FunctionDispatch::TextOutput(_)))
+                || crate::catalog::builtin_routines::AGEFunction::bound(builtin_oid)
+                    == Some(crate::catalog::builtin_routines::AGEFunction::Map) =>
+        {
             super::super::text_output::argument_types(
                 argument_types,
                 matched.explicit_variadic,

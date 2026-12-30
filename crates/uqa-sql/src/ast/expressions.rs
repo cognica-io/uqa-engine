@@ -876,7 +876,7 @@ impl ComparisonOperator {
         }
     }
 
-    const OPERATORS: [Self; 6] = [
+    pub(crate) const OPERATORS: [Self; 6] = [
         Self::Equal,
         Self::NotEqual,
         Self::Less,

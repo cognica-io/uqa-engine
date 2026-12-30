@@ -118,6 +118,17 @@ pub trait GraphStore {
 
     fn vertices_by_label(&self, label: &str, graph: &str) -> GraphStoreResult<Vec<Vertex>>;
 
+    /// The append position of a live label row. A zero position denotes
+    /// the initial prefix, where the graphid already supplies scan order.
+    fn row_version(
+        &self,
+        _graph: &str,
+        _kind: crate::LabelKind,
+        _id: u64,
+    ) -> GraphStoreResult<u64> {
+        Ok(0)
+    }
+
     /// Return only the vertex ids for a label. Stores with a label index should override this to avoid materializing full vertices.
     fn vertex_ids_by_label(&self, label: &str, graph: &str) -> GraphStoreResult<Vec<VertexId>> {
         Ok(self
@@ -266,6 +277,25 @@ pub trait GraphStore {
         self.next_edge_id()
     }
 
+    /// Resolve an AGE default after its sequence reservation. The label
+    /// owning the sequence and the prefix exposed by the default may differ.
+    fn allocate_label_entry<E: From<crate::GraphStoreError> + std::fmt::Display>(
+        &mut self,
+        label: &str,
+        graph: &str,
+        kind: crate::LabelKind,
+        resolve: impl FnOnce(u64) -> Result<u64, E>,
+    ) -> Result<u64, E>
+    where
+        Self: Sized,
+    {
+        let id = match kind {
+            crate::LabelKind::Vertex => self.allocate_vertex_id(label, graph)?,
+            crate::LabelKind::Edge => self.allocate_edge_id(label, graph)?,
+        };
+        resolve(id)
+    }
+
     fn clear(&mut self) -> GraphStoreResult<()>;
 
     // --- Bulk accessors ---
@@ -289,4 +319,31 @@ impl From<uqa_core::memory::MemoryError> for GraphStoreError {
     fn from(error: uqa_core::memory::MemoryError) -> Self {
         uqa_storage::StorageBackendError::Memory(error).into()
     }
+}
+
+/// A label scan visits current versions in append order. Traversal through
+/// an adjacency index retains its own order. Cache each position once and
+/// propagate the first storage error to the scan before any row is consumed.
+pub fn order_label_scan<T>(
+    store: &(impl GraphStore + ?Sized),
+    graph: &str,
+    kind: crate::LabelKind,
+    rows: &mut [T],
+    id: impl Fn(&T) -> u64,
+) -> GraphStoreResult<()> {
+    let mut failure = None;
+    rows.sort_by_cached_key(|row| {
+        let logical = id(row);
+        if failure.is_some() {
+            return None;
+        }
+        match store.row_version(graph, kind, logical) {
+            Ok(position) => Some((crate::graphid_label_id(logical), position, logical)),
+            Err(error) => {
+                failure = Some(error);
+                None
+            }
+        }
+    });
+    failure.map_or(Ok(()), Err)
 }

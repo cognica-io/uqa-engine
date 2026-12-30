@@ -7,29 +7,16 @@
 use super::*;
 
 fn blob_to_vector(blob: &[u8]) -> Vec<f32> {
-    blob.as_chunks::<4>()
+    let dimensions = u32::try_from(blob.len() / size_of::<f32>()).unwrap();
+    let control = uqa_storage::read_control::StorageReadControl::with_limit(blob.len());
+    uqa_storage::vector_index::decode_vector_bytes(blob, dimensions, &control)
+        .unwrap()
+        .into_parts()
         .0
-        .iter()
-        .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
-        .collect()
-}
-
-fn normalise(v: &mut [f32]) {
-    let mag: f32 = v.iter().map(|x| x * x).sum::<f32>().sqrt();
-    if mag > 1e-12 {
-        for x in v {
-            *x /= mag;
-        }
-    }
-}
-
-fn dot(a: &[f32], b: &[f32]) -> f32 {
-    a.iter().zip(b.iter()).map(|(x, y)| x * y).sum()
 }
 
 fn nearest_and_other_ivf_centroid(conn: &rusqlite::Connection, query: &[f32]) -> (i64, i64) {
-    let mut query = query.to_vec();
-    normalise(&mut query);
+    use uqa_storage::{ivf_index::IVFCellMoments, vector_index::query::nearest_centroids};
     let mut stmt = conn
         .prepare(
             "SELECT centroid_id, vector FROM _ivf_centroids
@@ -43,26 +30,18 @@ fn nearest_and_other_ivf_centroid(conn: &rusqlite::Connection, query: &[f32]) ->
     let mut centroids = Vec::new();
     for row in rows {
         let (id, blob) = row.unwrap();
-        let mut centroid = blob_to_vector(&blob);
-        normalise(&mut centroid);
-        centroids.push((id, centroid));
+        assert_eq!(id, i64::try_from(centroids.len()).unwrap());
+        let (cell, bytes) = IVFCellMoments::decode(&blob).unwrap();
+        assert!(cell.is_some());
+        let centroid = blob_to_vector(bytes);
+        assert_eq!(centroid.len(), query.len());
+        centroids.push(centroid);
     }
-    assert!(centroids.len() >= 2);
-    let nearest = centroids
-        .iter()
-        .max_by(|(_, a), (_, b)| {
-            dot(&query, a)
-                .partial_cmp(&dot(&query, b))
-                .unwrap_or(std::cmp::Ordering::Equal)
-        })
-        .map(|(id, _)| *id)
-        .unwrap();
-    let other = centroids
-        .iter()
-        .map(|(id, _)| *id)
-        .find(|id| *id != nearest)
-        .unwrap();
-    (nearest, other)
+    let probes = nearest_centroids(query, &centroids, 2, None).unwrap();
+    (
+        i64::try_from(probes[0]).unwrap(),
+        i64::try_from(probes[1]).unwrap(),
+    )
 }
 
 fn make_doc_two_the_only_nearest_ivf_candidate(path: &Path, query: &[f32]) {

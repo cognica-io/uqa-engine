@@ -132,6 +132,26 @@ fn set_property_assign_and_update() {
 }
 
 #[test]
+fn delete_collects_incident_edges_across_bindings_before_removing_their_vertex() {
+    let mut g = fresh();
+    run_write(
+        &mut g,
+        "CREATE (n:Item {i:1})-[r:Link]->(m:Item {i:2}), (n)-[:Link]->(t:Item {i:3})",
+    );
+    let (_, rows) = run_write(
+        &mut g,
+        "MATCH (n:Item)-[r:Link]->(m:Item) DELETE r,n RETURN m.i AS i",
+    );
+    assert_eq!(rows.len(), 2);
+    let (_, rows) = run_read(&g, "MATCH (n:Item) RETURN n.i AS i ORDER BY n.i");
+    assert_eq!(
+        rows.iter().map(|r| &r["i"]).collect::<Vec<_>>(),
+        [&Value::Int(2), &Value::Int(3)]
+    );
+    assert!(run_read(&g, "MATCH ()-[r:Link]->() RETURN r").1.is_empty());
+}
+
+#[test]
 fn delete_vertex_with_no_edges() {
     let mut g = fresh();
     g.add_vertex(Vertex::new(1, "Person"), "g").unwrap();

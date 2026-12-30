@@ -31,11 +31,7 @@ impl RetrievalQueryContext<'_> {
                 run_graph_create(self.graphs, args, params, self.binding.hook)
             }
             FunctionKind::GraphDrop => run_graph_drop(self.graphs, args, params, self.binding.hook),
-            FunctionKind::GraphExists
-            | FunctionKind::GraphLabelCreate
-            | FunctionKind::GraphLabelDrop
-            | FunctionKind::GraphAlter
-            | FunctionKind::UQAHighlight
+            FunctionKind::UQAHighlight
             | FunctionKind::UQAFacets
             | FunctionKind::ScoreBM25
             | FunctionKind::ScoreBayesianBM25

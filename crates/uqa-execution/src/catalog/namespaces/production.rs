@@ -92,7 +92,7 @@ pub(in crate::catalog) async fn namespace_schema_exists_with_work<W: NamespaceWo
         .await?
         || (!temporary_schema.is_empty() && equal(schema, temporary_schema, control, work).await?)
         || temporary_toast_matches(temporary_schema, schema)
-        || matches!(schema, "pg_catalog" | "information_schema" | "ag_catalog")
+        || uqa_sql::catalog::is_virtual_system_schema(schema)
     {
         return Ok(true);
     }
@@ -232,3 +232,17 @@ pub(super) fn fallback_security(
 
 #[cfg(test)]
 mod tests;
+
+impl CatalogReadView {
+    /// Record graph namespace reads only when lookup reaches the graph catalog.
+    pub(in crate::catalog) fn read_namespace_exists(
+        &self,
+        temporary_schema: &str,
+        schema: &str,
+    ) -> Result<bool, SQLError> {
+        Ok(uqa_sql::catalog::is_virtual_system_schema(schema)
+            || self.snapshot().definitions.schemas.contains_key(schema)
+            || temporary_toast_matches(temporary_schema, schema)
+            || self.read_graph_exists(schema)?)
+    }
+}

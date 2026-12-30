@@ -201,7 +201,7 @@ fn aggregates_match_age() {
 )]
 fn cypher_output_coerces_to_declared_sql_types() {
     let eng = Engine::new();
-    exec(&eng, "SELECT create_graph('coerce')");
+    exec(&eng, "SELECT ag_catalog.create_graph('coerce')");
     let one = |sql: &str| -> Value {
         let result = eng.sql(sql, &[]).unwrap();
         result.rows[0].get("v").cloned().unwrap()
@@ -305,16 +305,21 @@ fn cypher_output_coerces_to_declared_sql_types() {
         &eng,
         "SELECT * FROM cypher('coerce', $$ CREATE (:Person {name: 'Alice'}) $$) AS (v agtype)",
     );
-    let err = eng
-        .sql(
-            "SELECT * FROM cypher('coerce', $$ MATCH (n:Person) RETURN n $$) AS (v text)",
-            &[],
-        )
-        .unwrap_err()
-        .to_string();
+    // AGE exposes a matched vertex as a composite. A CREATE result is an agtype value.
+    assert_eq!(
+        one("SELECT * FROM cypher('coerce', $$ MATCH (n:Person) RETURN n $$) AS (v text)"),
+        Value::Str(r#"(844424930131969,"""Person""","{""name"": ""Alice""}")"#.into())
+    );
+    let err = eng.sql("SELECT * FROM cypher('coerce', $$ CREATE (n:Person {name:'John'}) RETURN n $$) AS (v text)", &[]).unwrap_err();
+    assert_eq!(err.sqlstate(), Some("22023"));
     assert!(
-        err.contains("agtype_value_to_text: unsupported argument agtype 6"),
+        err.to_string()
+            .contains("agtype_value_to_text: unsupported argument agtype 6"),
         "{err}"
+    );
+    assert_eq!(
+        one("SELECT * FROM cypher('coerce', $$ MATCH (n:Person) RETURN count(*) $$) AS (v agtype)"),
+        Value::Str("1".into())
     );
     // NULL passes through every declared type.
     assert_eq!(

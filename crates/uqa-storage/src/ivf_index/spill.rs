@@ -33,6 +33,7 @@ pub struct IVFRestoreBuilder {
 
 /// Immutable publication input. Assignments are streamed from an owned, spilling generation rather than materialized as a corpus-sized vector.
 pub struct IVFPreparedMetadata {
+    background: super::Background,
     pub(super) snapshot: IVFMetadataSnapshot,
     pub(super) vectors: Map<StoredVector>,
     pub(super) params: IVFIndexParams,
@@ -54,15 +55,17 @@ impl IVFRestoreBuilder {
             return Err(corrupt("streamed header contains unowned metadata"));
         }
         let capacity = params.nlist;
-        let memory = control.memory().reserve(
+        let mut memory = control.memory().reserve(
             capacity
                 .checked_mul(size_of::<Vec<f32>>())
                 .ok_or(uqa_core::memory::MemoryError::SizeOverflow)?,
         )?;
+        memory.grow(super::Background::bytes(dimensions, capacity)?)?;
         header.centroids = Vec::with_capacity(capacity);
         header.assignments = Vec::new();
         Ok(Self {
             candidate: IVFPreparedMetadata {
+                background: super::Background::new(capacity),
                 snapshot: header,
                 // Preparation can keep the source and newly assigned root simultaneously; leave a third for provider pages, centroids and individual record scratch.
                 vectors: Map::new(control.memory(), control.memory().limit() / 3),
@@ -164,6 +167,25 @@ impl IVFRestoreBuilder {
 }
 
 impl IVFPreparedMetadata {
+    /// Read only the retained population and its directional cell model.
+    pub fn background_moments(
+        &self,
+        query: &[f32],
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<crate::vector_index::VectorBackgroundMoments>> {
+        self.control.check()?;
+        self.background
+            .moments(self.dimensions, &self.snapshot.centroids, query, control)
+    }
+
+    pub(crate) fn unit_sum(&self) -> &crate::vector_index::UnitVectorSum {
+        &self.background.sum
+    }
+
+    /// One aggregate per trained centroid, in centroid order.
+    pub fn cells(&self) -> &[super::IVFCellMoments] {
+        &self.background.cells[..self.snapshot.centroids.len()]
+    }
     /// Scalar state and centroids; corpus assignments are available through `assignments()` instead of the empty header field.
     pub fn header(&self) -> &IVFMetadataSnapshot {
         &self.snapshot
@@ -274,7 +296,10 @@ impl IVFPreparedMetadata {
                 centroid,
             },
             Some(&self.control),
-        )
+        )?;
+        self.background
+            .insert(raw, centroid, &self.snapshot.centroids);
+        Ok(())
     }
 }
 

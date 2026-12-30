@@ -30,33 +30,15 @@ pub fn build_pg_attribute(
     catalog: &CatalogReadView,
     resolution: &RelationNameResolution,
 ) -> Result<Vec<ResultRow>, SQLError> {
-    let mut out = vec![row([
-        ("attrelid", int_value(13_313)),
-        ("attname", str_value("catalog_name")),
-        ("atttypid", int_value(13_312)),
-        ("attstattarget", Value::Null),
-        ("attlen", int_value(64)),
-        ("attnum", int_value(1)),
-        ("attndims", int_value(0)),
-        ("atttypmod", int_value(-1)),
-        ("attbyval", bool_value(false)),
-        ("attalign", str_value("c")),
-        ("attstorage", str_value("p")),
-        ("attcompression", str_value("")),
-        ("attnotnull", bool_value(false)),
-        ("atthasdef", bool_value(false)),
-        ("atthasmissing", bool_value(false)),
-        ("attidentity", str_value("")),
-        ("attgenerated", str_value("")),
-        ("attisdropped", bool_value(false)),
-        ("attislocal", bool_value(true)),
-        ("attinhcount", int_value(0)),
-        ("attcollation", int_value(950)),
-        ("attacl", Value::Null),
-        ("attoptions", Value::Null),
-        ("attfdwoptions", Value::Null),
-        ("attmissingval", Value::Null),
-    ])];
+    let names = uqa_sql::catalog::VirtualRelation::InformationSchemaCatalogName;
+    let mut out = Vec::new();
+    for (index, (name, ty)) in names.schema().into_iter().enumerate() {
+        out.push(pg_attribute_row(
+            names.oid(),
+            catalog_ordinal(index, "information schema catalog column")?,
+            &attribute_column(&name, ty, false),
+        ));
+    }
     for table_name in catalog.table_names() {
         let relid = table_relation_oid_from(catalog, resolution, &table_name)?;
         let table = catalog
@@ -358,6 +340,7 @@ pub fn build_pg_attrdef(
             request,
         )?;
     }
+    super::super::ag_catalog::append_age_defaults(catalog, request, &mut out)?;
     Ok(out)
 }
 

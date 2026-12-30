@@ -498,7 +498,9 @@ pub(super) fn build_info_columns(
             )?);
         }
     }
-    out.extend(super::ag_catalog::age_info_column_rows(catalog, request)?);
+    out.extend(super::ag_catalog::age_info_column_rows(
+        context, catalog, request,
+    )?);
     Ok(out)
 }
 

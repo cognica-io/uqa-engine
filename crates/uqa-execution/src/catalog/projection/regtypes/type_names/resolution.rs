@@ -17,7 +17,7 @@ use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 use uqa_sql::{ast::UserTypeIdentity, ColumnType, ParsedRegtypeName, SQLError};
 
 mod diagnostics;
-use diagnostics::{routine, QualifiedNames};
+use super::super::input::{invalid_type_name, missing_type, routine, QualifiedNames};
 
 pub(super) fn optional<T>(result: Result<T, SQLError>) -> Result<Option<T>, SQLError> {
     match result {
@@ -185,22 +185,9 @@ pub fn resolve_catalog_column_type_name_with_control(
         }
         validate_missing_type(context, parsed, control)?;
     }
-    Err(if let Some(name) = parsed.as_ref() {
-        routine(
-            "42704",
-            format_args!(
-                "type \"{}{}\" does not exist",
-                QualifiedNames(&name.names),
-                if name.array_dimensions > 0 { "[]" } else { "" },
-            ),
-            control,
-        )
-    } else {
-        routine(
-            "42704",
-            format_args!("type \"{type_name}\" does not exist"),
-            control,
-        )
+    Err(match parsed.as_deref() {
+        Some(name) => missing_type(name, control),
+        None => invalid_type_name(type_name, control),
     })
 }
 
@@ -226,27 +213,15 @@ fn validate_missing_type(
     };
     let catalog = context.catalog.refreshed_catalog_snapshot()?;
     let names = schemas(context, &catalog, qualified, control)?;
-    if let Some(schema) = names.first().filter(|_| qualified.is_some()) {
+    if qualified.is_some() {
         let resolution = context
             .session
             .relation_name_resolution_with_control(control)?;
-        if !crate::catalog::namespaces::namespace_schema_exists(
+        super::super::input::namespaced::explicit_schema(
             &catalog,
-            &resolution.temporary_schema,
-            schema,
-        ) {
-            return Err(routine(
-                "3F000",
-                format_args!("schema \"{schema}\" does not exist"),
-                control,
-            ));
-        }
-        crate::catalog::namespaces::require_schema_privilege_with_control(
-            &catalog,
-            &resolution.temporary_schema,
-            schema,
-            &context.current_role(),
-            crate::catalog::security::schema::SchemaACLPrivilege::Usage,
+            &resolution,
+            qualified,
+            false,
             control,
         )?;
     }

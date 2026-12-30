@@ -20,8 +20,8 @@ pub use catalog::{
     GraphStatisticsSnapshot, RetrievalPlanningCatalog, RetrievalStatisticsTable,
     TextStatisticsRead, VectorStatisticsRead,
 };
-pub use indexes::estimate_equality_access;
 use indexes::index_candidates;
+pub use indexes::{estimate_equality_access, estimate_equality_candidates};
 pub use joins::estimate_cross_relation_operator_join;
 pub use paradigm::operator_tree_paradigm;
 use statistics::{graph_context, index_stats};
@@ -38,6 +38,8 @@ fn operator_execution_error(operator: &str, error: impl std::fmt::Display) -> SQ
     SQLError::Internal(format!("execute {operator}: {error}"))
 }
 
+/// Build an estimator for the original tree. Its caller can cost filters
+/// directly even when no operator rewrite is required.
 pub fn query_optimizer(
     catalog: &dyn RetrievalPlanningCatalog,
     table: &str,
@@ -49,9 +51,22 @@ pub fn query_optimizer(
         catalog,
         table,
         tree,
-        candidates,
+        candidates.scans,
+        !table.is_empty(),
         planning_control(resources.as_ref()),
     )
+}
+
+/// Select the executable operators without costing the resulting tree.
+pub fn optimize_operator_tree(
+    catalog: &dyn RetrievalPlanningCatalog,
+    table: &str,
+    tree: OperatorTree,
+) -> PlanningResult<OperatorTree> {
+    let resources = catalog.production_resources()?;
+    let control = planning_control(resources.as_ref());
+    let (_, tree) = select_tree(catalog, table, tree, None, control)?;
+    Ok(tree)
 }
 
 fn planning_control(resources: Option<&crate::PlanningResources>) -> ProductionControl<'_> {
@@ -65,29 +80,36 @@ fn build_optimizer(
     catalog: &dyn RetrievalPlanningCatalog,
     table: &str,
     tree: &OperatorTree,
-    candidates: Vec<IndexScanCandidate>,
+    scans: Vec<IndexScanCandidate>,
+    estimate_filters: bool,
     control: ProductionControl<'_>,
 ) -> PlanningResult<QueryOptimizer> {
     let stats = index_stats(catalog, table, tree, &control)?;
-    let column_stats = if table.is_empty() {
-        crate::ColumnStatistics::default()
-    } else {
-        catalog.try_query_column_stats(table).map_err(|error| {
-            SQLError::Internal(format!(
-                "read optimizer column statistics for `{table}`: {error}"
-            ))
-        })?
-    };
     let mut optimizer = QueryOptimizer::new()
         .with_index_stats(stats)
-        .with_column_stats(column_stats)
-        .with_index_candidates(candidates, table);
+        .with_index_candidates(scans, table);
+    if estimate_filters {
+        optimizer = with_filter_statistics(catalog, table, optimizer)?;
+    }
     if let Some((graph_stats, graph_store)) = graph_context(catalog, tree)? {
         optimizer = optimizer
             .with_graph_stats(graph_stats)
             .with_graph_store(graph_store);
     }
     Ok(optimizer)
+}
+
+fn with_filter_statistics(
+    catalog: &dyn RetrievalPlanningCatalog,
+    table: &str,
+    optimizer: QueryOptimizer,
+) -> PlanningResult<QueryOptimizer> {
+    let columns = catalog.try_query_column_stats(table).map_err(|error| {
+        SQLError::Internal(format!(
+            "read optimizer column statistics for `{table}`: {error}"
+        ))
+    })?;
+    Ok(optimizer.with_column_stats(columns))
 }
 
 struct CostedTree {
@@ -105,9 +127,7 @@ fn costed_tree(
     let resources = catalog.production_resources()?;
     let control = planning_control(resources.as_ref());
     let mut observed_rows = ProductionSmallVec::<[usize; 4]>::new(control);
-    let candidates = index_candidates(catalog, table, &tree, Some(&mut observed_rows))?;
-    let optimizer = build_optimizer(catalog, table, &tree, candidates, control)?;
-    let tree = optimizer.optimize(tree);
+    let (optimizer, tree) = select_tree(catalog, table, tree, Some(&mut observed_rows), control)?;
     let observed = crate::operator_statistics::OperatorStatistics::new(
         &optimizer.index_stats,
         &optimizer.index_candidates,
@@ -121,6 +141,35 @@ fn costed_tree(
         output_rows,
         cost,
     })
+}
+
+fn select_tree(
+    catalog: &dyn RetrievalPlanningCatalog,
+    table: &str,
+    tree: OperatorTree,
+    observed: Option<&mut ProductionSmallVec<'_, [usize; 4]>>,
+    control: ProductionControl<'_>,
+) -> PlanningResult<(QueryOptimizer, OperatorTree)> {
+    let cost_output = observed.is_some();
+    let candidates = index_candidates(catalog, table, &tree, observed)?;
+    let compared = candidates.compare_filters;
+    let mut optimizer =
+        build_optimizer(catalog, table, &tree, candidates.scans, compared, control)?;
+    let tree = optimizer.optimize(tree);
+    // A selected index supplies its observed cardinality. A residual
+    // filter still needs the distribution of the filtered attribute.
+    if cost_output && !compared && !table.is_empty() {
+        let mut residual = false;
+        tree.try_visit(&mut |node| {
+            control.check()?;
+            residual |= matches!(node, OperatorTree::Filter { .. });
+            Ok::<(), SQLError>(())
+        })?;
+        if residual {
+            optimizer = with_filter_statistics(catalog, table, optimizer)?;
+        }
+    }
+    Ok((optimizer, tree))
 }
 
 pub fn estimate_operator_tree_access(

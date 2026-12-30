@@ -44,6 +44,54 @@ fn index(persistent: bool) -> Box<dyn InvertedIndex> {
 }
 
 #[test]
+fn query_frequencies_distinguish_documents_occurrences_and_emitted_terms() {
+    for persistent in [false, true] {
+        let index = index(persistent);
+        let control = StorageReadControl::with_limit(1 << 20);
+        let frequencies =
+            query_term_document_frequencies(&*index, "long_field", "b missing a a", &control)
+                .unwrap();
+        assert_eq!(
+            frequencies,
+            [
+                ("b".into(), 1),
+                ("missing".into(), 0),
+                ("a".into(), 2),
+                ("a".into(), 2)
+            ]
+        );
+        assert_eq!(
+            frequencies.iter().map(|(_, n)| n).sum::<u64>(),
+            query_document_frequency(&*index, Some("long_field"), "b missing a a", &control)
+                .unwrap()
+        );
+        for (term, count) in frequencies {
+            assert_eq!(
+                term_document_frequency(&*index, "long_field", &term, &control).unwrap(),
+                count
+            );
+        }
+        assert!(
+            query_term_document_frequencies(&*index, "long_field", "", &control)
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(control.memory().used(), 0);
+
+        let tiny = StorageReadControl::with_limit(1);
+        assert!(matches!(
+            query_term_document_frequencies(&*index, "long_field", "b a", &tiny),
+            Err(StorageBackendError::Memory(_))
+        ));
+        assert!(matches!(
+            term_document_frequency(&*index, "long_field", "b", &tiny),
+            Err(StorageBackendError::Memory(_))
+        ));
+        assert_eq!(tiny.memory().used(), 0);
+    }
+}
+
+#[test]
 fn query_statistics_keep_term_multiplicity_field_order_and_exact_inventory_owners() {
     for persistent in [false, true] {
         let index = index(persistent);

@@ -35,7 +35,7 @@ pub(super) fn decode(hex: &str) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
-    use crate::{memory::MemoryBudget, ArrayValue, CancellationToken, JsonValueDecoder, Value};
+    use crate::{memory::MemoryBudget, ArrayValue, CancellationToken, JSONValueDecoder, Value};
 
     #[test]
     fn nonfinite_float_json_preserves_bits_and_controlled_decoding() {
@@ -53,7 +53,7 @@ mod tests {
                 panic!("float carrier")
             };
             assert_eq!(decoded.to_bits(), bits);
-            let decoded = JsonValueDecoder::new(&budget, &token)
+            let decoded = JSONValueDecoder::new(&budget, &token)
                 .value(&encoded)
                 .unwrap();
             let Value::Float(decoded_value) = *decoded else {
@@ -91,19 +91,19 @@ mod tests {
             assert_eq!(serde_json::to_string(&decoded).unwrap(), encoded);
             let budget = MemoryBudget::new(64 * 1024);
             let token = CancellationToken::new();
-            let controlled = JsonValueDecoder::new(&budget, &token)
+            let controlled = JSONValueDecoder::new(&budget, &token)
                 .value(&encoded)
                 .unwrap();
             assert_eq!(serde_json::to_string(&*controlled).unwrap(), encoded);
             drop(controlled);
             assert_eq!(budget.used(), 0);
             let exhausted = MemoryBudget::new(1);
-            assert!(JsonValueDecoder::new(&exhausted, &token)
+            assert!(JSONValueDecoder::new(&exhausted, &token)
                 .value(&encoded)
                 .is_err());
             assert_eq!(exhausted.used(), 0);
             token.cancel();
-            assert!(JsonValueDecoder::new(&budget, &token)
+            assert!(JSONValueDecoder::new(&budget, &token)
                 .value(&encoded)
                 .is_err());
             assert_eq!(budget.used(), 0);

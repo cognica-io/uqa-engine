@@ -164,57 +164,31 @@ fn build_pg_type_rows(
         })
         .collect::<Vec<_>>();
     types.extend(routine_and_operator_types().map(special_pg_type_catalog_row));
-    for domain in super::super::schema::information_schema_domains() {
-        let ColumnType::Domain { oid, base, .. } = &domain else {
-            unreachable!("information schema type constructor returned a non-domain")
+    for domain in super::super::schema::information_schema_domains()
+        .into_iter()
+        .chain(super::super::schema::ag_catalog_domains())
+    {
+        let ColumnType::Domain { base, schema, .. } = &domain else {
+            unreachable!("catalog domain declaration")
         };
-        let (category, type_modifier) = match *oid {
-            13_307 => ("N", -1),
-            13_310 | 13_312 => ("S", -1),
-            13_318 => ("D", 2),
-            13_320 => ("S", 7),
-            _ => unreachable!("unknown PostgreSQL 18 information schema domain {oid}"),
-        };
+        let namespace = schema_oid(schema);
+        let base_oid = pg_type_oid(base);
+        let category = catalog_types
+            .iter()
+            .find_map(|(ty, category, _, _)| (pg_type_oid(ty) == base_oid).then_some(*category))
+            .expect("catalog domain has a builtin base type");
         types.push(pg_type_catalog_row(
             &domain,
-            schema_oid("information_schema"),
+            namespace,
             "d",
             category,
             false,
-            pg_type_oid(base),
-            type_modifier,
+            base_oid,
+            super::super::helpers::type_metadata::pg_type_modifier(base),
         ));
         types.push(pg_type_catalog_row(
             &ColumnType::Array(Box::new(domain)),
-            schema_oid("information_schema"),
-            "b",
-            "A",
-            false,
-            0,
-            -1,
-        ));
-    }
-    for domain in super::super::schema::ag_catalog_domains() {
-        let ColumnType::Domain { name, base, .. } = &domain else {
-            unreachable!("ag_catalog type constructor returned a non-domain")
-        };
-        let category = match name.as_str() {
-            "label_id" => "N",
-            "label_kind" => "Z",
-            other => unreachable!("unknown ag_catalog domain {other}"),
-        };
-        types.push(pg_type_catalog_row(
-            &domain,
-            schema_oid(super::super::schema::AG_CATALOG_SCHEMA),
-            "d",
-            category,
-            false,
-            pg_type_oid(base),
-            -1,
-        ));
-        types.push(pg_type_catalog_row(
-            &ColumnType::Array(Box::new(domain)),
-            schema_oid(super::super::schema::AG_CATALOG_SCHEMA),
+            namespace,
             "b",
             "A",
             false,

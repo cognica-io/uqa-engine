@@ -11,12 +11,12 @@ fn builtin_btree_class_identities_match_postgresql_catalog_support() {
     let reference: serde_json::Value =
         serde_json::from_str(include_str!("postgresql.json")).unwrap();
     let rows = reference["classes"].as_array().unwrap();
-    assert_eq!(rows.len(), builtin_btree_operator_classes().len());
     let mut oids = std::collections::BTreeSet::new();
     for row in rows {
         let oid = u32::try_from(row["oid"].as_u64().unwrap()).unwrap();
         assert!(oids.insert(oid));
         let actual = builtin_btree_operator_class(oid).unwrap();
+        assert_eq!(actual.schema, crate::catalog::PG_CATALOG_SCHEMA);
         assert_eq!(actual.name, row["name"].as_str().unwrap());
         assert_eq!(actual.default, row["default"].as_bool().unwrap());
         assert_eq!(
@@ -32,6 +32,21 @@ fn builtin_btree_class_identities_match_postgresql_catalog_support() {
             row["comparison_oid"].as_u64().unwrap()
         );
     }
+    // Extension OIDs depend on installation order in PostgreSQL. Match
+    // these classes through the AGE declarations and account for every row.
+    for family in AGEIndexFamily::all()
+        .filter(|family| family.method == crate::catalog::access_methods::BTREE)
+    {
+        assert!(oids.insert(family.class_oid()));
+        let actual = builtin_btree_operator_class(family.class_oid()).unwrap();
+        assert_eq!(actual.schema, crate::catalog::AG_CATALOG_SCHEMA);
+        assert_eq!(actual.name, family.name);
+        assert_eq!(actual.family_oid, family.family_oid());
+        assert_eq!(actual.input_type_oid, family.input.oid());
+        assert_eq!(actual.comparison_oid, family.primary_oid());
+        assert!(actual.default);
+    }
+    assert_eq!(oids.len(), builtin_btree_operator_classes().len());
     for missing in [0, 1, u32::MAX] {
         assert!(builtin_btree_operator_class(missing).is_none());
     }

@@ -381,6 +381,13 @@ impl PersistentStorageBackend for SQLiteStorageBackend {
         Ok(value.into())
     }
 
+    fn migrate_vector_storage(&self, catalog: &dyn CatalogFacade) -> StorageBackendResult<()> {
+        uqa_storage::vector_index::migrate_field_summaries(catalog, |table, field, dimensions| {
+            SQLiteVectorIndex::new(self.conn.clone(), table, field, dimensions)
+                .migrate_cell_summaries()
+        })
+    }
+
     fn vector_index(
         &self,
         table: &str,

@@ -218,7 +218,7 @@ pub fn builtin_routine_identities() -> impl Iterator<Item = BuiltinRoutineIdenti
 }
 
 pub fn builtin_routine_identity(oid: u32) -> Option<BuiltinRoutineIdentity> {
-    super::bootstrap_routine_by_oid(i64::from(oid))
+    super::selected_routine_by_oid(i64::from(oid))
         .map(super::BuiltinRoutineCatalogEntry::identity)
         .or_else(|| additional_identities().find(|routine| routine.oid == oid))
 }

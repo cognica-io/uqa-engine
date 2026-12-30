@@ -6,7 +6,7 @@
 
 //! Generic JSON values retain admitted native nodes without recursive ownership.
 
-use super::{JSONReadError, JSONReadWork, JsonInputError, JsonScalarProtocol};
+use super::{JSONReadError, JSONReadWork, JSONScalarProtocol, JsonInputError};
 use crate::{
     image_io::AsyncImageInput,
     memory::{Budgeted, BudgetedMap, BudgetedVec, MemoryBudget, OwnedMap, ProductionControl},
@@ -62,7 +62,7 @@ impl JsonDocument {
     pub fn read_with_control(
         bytes: &[u8],
         control: &ProductionControl<'_>,
-        protocol: JsonScalarProtocol,
+        protocol: JSONScalarProtocol,
     ) -> Result<Self, JsonInputError> {
         super::work::inline(Self::read_with_work(bytes, control, &mut (), protocol))
     }
@@ -73,7 +73,7 @@ impl JsonDocument {
         memory: &MemoryBudget,
         original: &CancellationToken,
         input: &mut AsyncImageInput<'_>,
-        protocol: JsonScalarProtocol,
+        protocol: JSONScalarProtocol,
     ) -> Result<Self, JsonInputError> {
         let control = ProductionControl::new(memory, original, input.cancellation);
         Self::read_with_work(bytes, &control, input, protocol).await
@@ -83,7 +83,7 @@ impl JsonDocument {
         bytes: &[u8],
         control: &ProductionControl<'_>,
         work: &mut W,
-        protocol: JsonScalarProtocol,
+        protocol: JSONScalarProtocol,
     ) -> Result<Self, JsonInputError> {
         let mut document = Self {
             nodes: BudgetedMap::new(control.budget().expect("admitted JSON document")),
@@ -116,7 +116,7 @@ impl JsonDocument {
         reader: &mut super::JSONReader<'_, '_>,
         control: &ProductionControl<'_>,
         work: &mut W,
-        protocol: JsonScalarProtocol,
+        protocol: JSONScalarProtocol,
     ) -> Result<Self, JsonInputError> {
         let mut document = Self {
             nodes: BudgetedMap::new(control.budget().expect("admitted JSON document")),
@@ -177,7 +177,7 @@ impl<'a> JsonValue<'a> {
         self,
         control: &ProductionControl<'_>,
         work: &mut W,
-        protocol: JsonScalarProtocol,
+        protocol: JSONScalarProtocol,
     ) -> Result<crate::memory::Produced<crate::Value>, JsonInputError> {
         native::value(self, control, work, protocol).await
     }
@@ -187,7 +187,7 @@ impl<'a> JsonValue<'a> {
         self,
         control: &ProductionControl<'_>,
         work: &mut W,
-        protocol: JsonScalarProtocol,
+        protocol: JSONScalarProtocol,
     ) -> Result<JsonDocument, JsonInputError> {
         project::value(self, control, work, protocol).await
     }
@@ -197,7 +197,7 @@ impl<'a> JsonValue<'a> {
         self,
         control: &ProductionControl<'_>,
         work: &mut W,
-        protocol: JsonScalarProtocol,
+        protocol: JSONScalarProtocol,
     ) -> Result<JsonDocument, JsonInputError> {
         project::buffered(self, control, work, protocol).await
     }

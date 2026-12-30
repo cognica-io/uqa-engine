@@ -12,6 +12,21 @@ use sha2::{Digest, Sha256};
 
 use crate::{GraphEntityKind, KeyValueBatch, StorageBackendResult};
 
+/// A first-cycle label retains the original address. Later relations
+/// using its numeric label carry the reservation position as a suffix.
+pub struct GraphSequenceKey {
+    bytes: [u8; IDENTIFIER_KEY_LEN + size_of::<u64>()],
+    len: usize,
+}
+
+const IDENTIFIER_KEY_LEN: usize = 78;
+
+impl AsRef<[u8]> for GraphSequenceKey {
+    fn as_ref(&self) -> &[u8] {
+        &self.bytes[..self.len]
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct GraphIdentifierNamespace {
     scope: [u8; 32],
@@ -29,8 +44,14 @@ impl GraphIdentifierNamespace {
         }
     }
 
-    pub fn key(&self, tag: u8, kind: GraphEntityKind, prefix: u32, graph: [u8; 16]) -> [u8; 78] {
-        let mut key = [0; 78];
+    pub fn key(
+        &self,
+        tag: u8,
+        kind: GraphEntityKind,
+        prefix: u32,
+        graph: [u8; 16],
+    ) -> [u8; IDENTIFIER_KEY_LEN] {
+        let mut key = [0; IDENTIFIER_KEY_LEN];
         key[..8].copy_from_slice(b"UQAGRPH1");
         key[8..40].copy_from_slice(&self.scope);
         key[40..56].copy_from_slice(&self.generation);
@@ -57,7 +78,12 @@ impl GraphIdentifierNamespace {
         identity
     }
 
-    pub fn label_key(&self, graph: [u8; 16]) -> [u8; 78] {
+    /// Row append order belongs to a graph incarnation and is independent of public entry sequences.
+    pub fn version_key(&self, kind: GraphEntityKind, graph: [u8; 16]) -> [u8; IDENTIFIER_KEY_LEN] {
+        self.key(b'o', kind, 0, graph)
+    }
+
+    pub fn label_key(&self, graph: [u8; 16]) -> [u8; IDENTIFIER_KEY_LEN] {
         self.key(b'l', GraphEntityKind::Vertex, 0, graph)
     }
 
@@ -109,19 +135,37 @@ impl GraphIdentifierNamespace {
         identity
     }
 
-    pub fn sequence_key(&self, graph: [u8; 16], label: u32) -> [u8; 78] {
+    pub fn sequence_key(&self, graph: [u8; 16], label: u32) -> [u8; IDENTIFIER_KEY_LEN] {
         self.key(b's', GraphEntityKind::Vertex, label, graph)
     }
 
-    pub fn entity_key(&self, kind: GraphEntityKind, prefix: u32) -> [u8; 78] {
+    pub fn entry_key(
+        &self,
+        graph: [u8; 16],
+        label: u32,
+        position: Option<u64>,
+    ) -> GraphSequenceKey {
+        let mut key = GraphSequenceKey {
+            bytes: [0; IDENTIFIER_KEY_LEN + size_of::<u64>()],
+            len: IDENTIFIER_KEY_LEN,
+        };
+        key.bytes[..key.len].copy_from_slice(&self.sequence_key(graph, label));
+        if let Some(position) = position {
+            key.bytes[key.len..].copy_from_slice(&position.to_be_bytes());
+            key.len = key.bytes.len();
+        }
+        key
+    }
+
+    pub fn entity_key(&self, kind: GraphEntityKind, prefix: u32) -> [u8; IDENTIFIER_KEY_LEN] {
         self.key(b'e', kind, prefix, [0; 16])
     }
 
-    pub fn entity_seed_key(&self, kind: GraphEntityKind, prefix: u32) -> [u8; 78] {
+    pub fn entity_seed_key(&self, kind: GraphEntityKind, prefix: u32) -> [u8; IDENTIFIER_KEY_LEN] {
         self.key(b'i', kind, prefix, [0; 16])
     }
 
-    pub fn hint_key(&self, kind: GraphEntityKind) -> [u8; 78] {
+    pub fn hint_key(&self, kind: GraphEntityKind) -> [u8; IDENTIFIER_KEY_LEN] {
         self.key(b'h', kind, 0, [0; 16])
     }
 
@@ -172,7 +216,8 @@ impl GraphIdentifierNamespace {
                 let (Ok(label), Some(last)) = (label.parse::<u32>(), counter.as_u64()) else {
                     continue;
                 };
-                batch.observe_identifier(&self.sequence_key(identity, label), last)?;
+                let key = self.entry_key(identity, label, label_position(object, label)?);
+                batch.observe_identifier(key.as_ref(), last)?;
                 if let Ok(prefix) = u16::try_from(label) {
                     if last != 0 && last <= (u64::MAX >> 16) {
                         let mut bytes = last.to_be_bytes();
@@ -190,6 +235,23 @@ impl GraphIdentifierNamespace {
         }
         Ok(())
     }
+}
+
+fn label_position(
+    object: &serde_json::Map<String, serde_json::Value>,
+    label: u32,
+) -> StorageBackendResult<Option<u64>> {
+    let Some(positions) = object.get("label_positions") else {
+        return Ok(None);
+    };
+    let malformed =
+        || crate::StorageBackendError::Other("invalid graph label reservation position".into());
+    positions
+        .as_object()
+        .ok_or_else(malformed)?
+        .get(&label.to_string())
+        .map(|position| position.as_u64().ok_or_else(malformed))
+        .transpose()
 }
 
 fn registry_kind(value: &serde_json::Value, label: u32) -> Option<GraphEntityKind> {
@@ -274,7 +336,8 @@ pub fn export_registry(
         }
     }
     for label in labels {
-        let Some(last) = watermark(&namespace.sequence_key(identity, label))? else {
+        let entry = namespace.entry_key(identity, label, label_position(object, label)?);
+        let Some(last) = watermark(entry.as_ref())? else {
             continue;
         };
         let sequences = object

@@ -28,7 +28,7 @@ mod ownership;
 pub use ownership::{OwnedValue, ValueRetirement};
 mod retention;
 mod serialization;
-pub use decoding::JsonValueDecoder;
+pub use decoding::JSONValueDecoder;
 pub use serialization::ValueSerialization;
 mod tagged;
 pub use retention::ValueRetentionError;
@@ -379,7 +379,7 @@ impl<'de> serde::de::Visitor<'de> for ValueVisitor {
         }
         if map.len() == 1 {
             if let Some(Value::Str(number)) =
-                map.get(crate::json::JsonScalarProtocol::installed().number)
+                map.get(crate::json::JSONScalarProtocol::installed().number)
             {
                 if let Some(value) = decoding::primitive_number(number) {
                     return Ok(value);

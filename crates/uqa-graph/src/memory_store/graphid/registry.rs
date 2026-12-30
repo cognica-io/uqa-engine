@@ -21,6 +21,10 @@ pub(crate) trait Registry {
     fn set_allocation_id(&mut self, identity: [u8; 16]);
     fn label(&self, name: &str) -> Option<u32>;
     fn kind(&self, name: &str) -> Option<LabelKind>;
+    fn label_position(&self, id: u32) -> Option<u64>;
+    fn default_graph(&self, id: u32) -> Option<&str>;
+    fn put_default_graph(&mut self, id: u32, graph: &str) -> Result<(), Self::Error>;
+    fn put_position(&mut self, id: u32, position: u64) -> Result<(), Self::Error>;
     fn sequence(&self, id: u32) -> Option<u64>;
     fn dropped(&self, id: u32) -> bool;
     fn next_label(&self) -> u64;
@@ -170,6 +174,9 @@ pub(in crate::memory_store) fn labels(registry: &impl Registry) -> Vec<GraphLabe
         if !registry.dropped(kind.default_label_id()) {
             out.push(GraphLabelInfo {
                 name: kind.default_label_name().into(),
+                default_graph: registry
+                    .default_graph(kind.default_label_id())
+                    .map(str::to_owned),
                 id: kind.default_label_id(),
                 kind,
                 last_sequence: registry.sequence(kind.default_label_id()).unwrap_or(0),
@@ -180,6 +187,7 @@ pub(in crate::memory_store) fn labels(registry: &impl Registry) -> Vec<GraphLabe
         .user_labels()
         .map(|(name, id)| GraphLabelInfo {
             name: name.into(),
+            default_graph: registry.default_graph(id).map(str::to_owned),
             id,
             kind: label_kind(registry, name).unwrap_or(LabelKind::Vertex),
             last_sequence: registry.sequence(id).unwrap_or(0),
@@ -188,6 +196,19 @@ pub(in crate::memory_store) fn labels(registry: &impl Registry) -> Vec<GraphLabe
     user.sort_by_key(|label| label.id);
     out.extend(user);
     out
+}
+
+/// The sequence follows the label relation, but AGE stores a name literal in its ID expression.
+pub(in crate::memory_store) fn capture_defaults<R: Registry>(
+    registry: &mut R,
+    graph: &str,
+) -> Result<(), R::Error> {
+    for label in labels(registry) {
+        if label.default_graph.is_none() {
+            registry.put_default_graph(label.id, graph)?;
+        }
+    }
+    Ok(())
 }
 
 pub(in crate::memory_store) fn next_sequence<R: Registry>(
@@ -215,8 +236,12 @@ pub(in crate::memory_store) fn observe<R: Registry>(
     id: u64,
     kind: LabelKind,
 ) -> Result<bool, R::Error> {
-    let label_id = graphid_label_id(id);
-    if label_id == 0 {
+    // The ID expression can resolve a different prefix after a graph rename.
+    // The label and its own sequence still belong to the relation receiving the row.
+    let label_id = registry
+        .label(label)
+        .unwrap_or_else(|| graphid_label_id(id));
+    if !super::LABEL_IDS.contains(&label_id) {
         return Ok(false);
     }
     let mut changed = false;
@@ -264,6 +289,16 @@ pub(in crate::memory_store) fn merge<R: Registry>(
     for (name, kind) in &other.kinds {
         if registry.kind(name).is_none() {
             registry.put_kind(name, *kind)?;
+        }
+    }
+    for (id, graph) in &other.default_graphs {
+        if registry.default_graph(*id).is_none() {
+            registry.put_default_graph(*id, graph)?;
+        }
+    }
+    for (id, position) in &other.label_positions {
+        if registry.label_position(*id).is_none() {
+            registry.put_position(*id, *position)?;
         }
     }
     for (id, sequence) in &other.sequences {

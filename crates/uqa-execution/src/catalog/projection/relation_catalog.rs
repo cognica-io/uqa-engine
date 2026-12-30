@@ -296,7 +296,7 @@ pub fn build_pg_class(
         let table = super::pg_catalog::system_indexes::index_table(index, catalog, resolution)?;
         let tuples = if let Some(binding) = &index.definition.catalog {
             let attributes;
-            let layout = if let Some(fill) = index.btree_fill.filter(|_| {
+            let layout = if let Some(fill) = index.btree_fill()?.filter(|_| {
                 index.relkind == uqa_sql::catalog::resolution::CatalogRelationKind::Index
             }) {
                 attributes = index.attributes(table.columns, table.declared)?;
@@ -346,6 +346,15 @@ pub fn build_pg_class(
             int_value(index_access_method_oid(&index.index_type)),
         );
         index_row.insert("relowner".into(), int_value(table.owner));
+        if !index.options.is_empty() {
+            super::pg_catalog::table_reloptions(
+                &mut index_row,
+                index
+                    .options
+                    .iter()
+                    .map(|(name, value)| format!("{name}={value}")),
+            );
+        }
         index_row.insert("relispartition".into(), bool_value(index.is_partition));
         index_row.insert("relhassubclass".into(), bool_value(index.has_children));
         out.push(index_row);

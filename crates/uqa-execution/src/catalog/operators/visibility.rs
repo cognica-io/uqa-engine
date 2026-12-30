@@ -26,15 +26,27 @@ pub(crate) enum Selection {
 }
 
 impl<'a> OperatorRows<'a> {
+    pub(super) fn declarations(
+        self,
+    ) -> impl Iterator<Item = &'a uqa_sql::catalog::operators::declared::StoredOperator> {
+        self.local
+            .values()
+            .chain(uqa_sql::catalog::builtin_routines::AGEOperator::operators().iter())
+    }
+
     pub(crate) fn rows(self) -> impl Iterator<Item = OperatorRow<'a>> {
         OPERATORS
             .iter()
             .map(move |row| OperatorRow::builtin(row, self.bootstrap))
-            .chain(self.local.iter().map(|(_, row)| OperatorRow::from(row)))
+            .chain(self.declarations().map(OperatorRow::from))
     }
 
     pub(crate) fn get(self, oid: u32) -> Option<OperatorRow<'a>> {
-        if let Some(row) = self.local.get(&oid) {
+        if let Some(row) = self.local.get(&oid).or_else(|| {
+            uqa_sql::catalog::builtin_routines::AGEOperator::operators()
+                .iter()
+                .find(|row| row.oid.get() == oid)
+        }) {
             return Some(row.into());
         }
         let row = uqa_sql::catalog::operators::builtin_operator(oid)?;

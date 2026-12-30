@@ -10,6 +10,7 @@ use crate::mvcc::native::tests::{
 };
 use crate::mvcc::native::use_original_tuple_schema;
 use rusqlite::types::ValueRef;
+use uqa_storage::diskann_index::DiskANNQueryRead;
 use uqa_storage::{
     diskann_index::format::{DiskANNCanonicalOrigin, DiskANNVectorVersion},
     mvcc::{VersionedPersistence, VersionedSessionOptions},
@@ -62,7 +63,11 @@ fn native_diskann_change_upgrade_preserves_origin_only_history_and_rolls_back_sc
     assert_eq!(preserved(&connection), before);
     let upgraded = SQLiteRecordStore::for_native(&connection, &control).unwrap();
     assert_eq!(upgraded.native_namespace(), Some(namespace));
-    assert_eq!(preserved(&connection), before);
+    crate::mvcc::native::tests::namespace_upgrade::assert_single_vector_backfill(
+        &connection,
+        &before,
+        &control,
+    );
     assert_eq!(
         upgraded.commit_status(pending, &control).unwrap(),
         uqa_storage::mvcc::CommitStatus::Pending
@@ -77,6 +82,10 @@ fn native_diskann_change_upgrade_preserves_origin_only_history_and_rolls_back_sc
         .retain(&control)
         .unwrap();
     assert_eq!(source.origin(1, &control).unwrap(), Some(version));
+    let summary = source.canonical_unit_sum(&control).unwrap();
+    let measured = summary.moments(2, &[1., 0.], &control).unwrap().unwrap();
+    assert_eq!(measured.vector_count, 1);
+    assert_eq!(measured.mean_cosine, 1.0);
     assert!(source.next_change_after(None, &control).unwrap().is_none());
     let mut seen = 0;
     source

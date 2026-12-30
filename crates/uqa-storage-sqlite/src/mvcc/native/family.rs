@@ -23,6 +23,7 @@ const LAYOUT_GROUPS: &[&[NativeRecordLayout]] = &[
         super::multixact::LAYOUT,
         super::model_records::LAYOUT,
         super::heap::LAYOUT,
+        super::vector_sums::LAYOUT,
     ],
 ];
 
@@ -106,6 +107,7 @@ pub enum NativeRecordFamily {
     MultiXacts = 65,
     ModelRecords = 66,
     RetiredHeaps = 67,
+    VectorSums = 68,
 }
 
 impl NativeRecordFamily {

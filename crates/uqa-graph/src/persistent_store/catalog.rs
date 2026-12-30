@@ -31,6 +31,37 @@ fn json_error(error: &serde_json::Error) -> GraphStoreError {
 }
 
 impl GraphStorage for CatalogGraphStorage {
+    fn address_catalog(&self, _graph: &str) -> Option<&dyn CatalogFacade> {
+        Some(self.catalog.as_ref())
+    }
+
+    fn update_addresses(
+        &self,
+        graph: &str,
+        kind: GraphEntityKind,
+        update: &mut dyn FnMut(
+            uqa_storage::catalog::graph_addresses::GraphAddresses<'_>,
+        ) -> uqa_storage::StorageBackendResult<()>,
+    ) -> GraphStoreResult<()> {
+        let mut addresses = uqa_storage::catalog::graph_addresses::GraphAddresses::new(
+            self.catalog.as_ref(),
+            graph,
+            kind,
+        );
+        if let Some(session) = self.backend.serializable_session() {
+            if session.serializable_read_context()?.is_some() {
+                let scope = self.identifiers()?.ok_or_else(|| {
+                    GraphStoreError::Storage(
+                        "serializable graph address writes require an immutable namespace".into(),
+                    )
+                })?;
+                addresses = addresses.with_serializable_writes(session, scope.namespace());
+            }
+        }
+        update(addresses)?;
+        Ok(())
+    }
+
     fn guard_definition(&self, graph: Option<&str>) -> GraphStoreResult<()> {
         if self.backend.identifier_allocator().is_some() {
             self.catalog.guard_graph_definition(graph)?;

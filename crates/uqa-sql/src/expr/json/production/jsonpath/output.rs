@@ -61,7 +61,7 @@ impl Path {
                 out.push('$')?;
                 writer::write_string(name, out, control)?;
             }
-            Term::Literal(value) => writer::write(value, true, true, out, control)?,
+            Term::Literal(value) => writer::write(value, writer::Style::Canonical, out, control)?,
             Term::Binary { left, op, right } => {
                 let parens = precedence > op.precedence() || !expr.steps.is_empty();
                 if parens {

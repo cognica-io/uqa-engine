@@ -159,6 +159,8 @@ pub(super) fn validate_scalar_function(
     let identity = name.to_ascii_lowercase();
     let lower = crate::semantics::builtin_function_dispatch_name(&identity);
     if binding.and_then(|binding| binding.dispatch).is_some()
+        || crate::catalog::builtin_routines::AGEFunction::resolve(name, binding, args.len())
+            .is_some()
         || crate::catalog::builtin_routines::BuiltinRoutineCatalogEntry::type_output_for_call(
             name, binding,
         )

@@ -19,7 +19,7 @@ use uqa_core::Value;
 use uqa_sql::{
     ast::{ColumnDef, IndexKey, TableKeyConstraint},
     catalog::{
-        access_methods::{stored_index_method, AccessMethodOID, BTREE},
+        access_methods::{stored_index_method, AccessMethodOID, BTREE, HASH},
         collations::KeyCollations,
     },
     SQLError,
@@ -72,7 +72,8 @@ impl<'a> LocalIndex<'a> {
         columns: &[ColumnDef],
     ) -> impl Iterator<Item = (usize, ValueIndexKey)> + 'a {
         let btree = self.index.method == Some(BTREE.oid);
-        let tuple = btree && self.index.stores_tuple(&self.index.collations(columns));
+        let tuple = self.index.method == Some(HASH.oid)
+            || (btree && self.index.stores_tuple(&self.index.collations(columns)));
         let stores_columns = !self.index.uses_comparator()
             && (btree
                 || self
@@ -189,7 +190,8 @@ impl PreparedIndex {
     }
 
     fn stores_tuple(&self, collations: &KeyCollations) -> bool {
-        self.uses_comparator()
+        self.method == Some(HASH.oid)
+            || self.uses_comparator()
             || self.definition.predicate.is_some()
             || key_requires_tuple(&self.keys, self.definition.unique, collations)
     }
@@ -236,7 +238,8 @@ impl PhysicalIndexDefinitions {
     /// Expression keys and predicates may invoke runtime callbacks during row publication. Their retained registry must be checked before deferring another index's visible changes.
     pub fn row_publication_uses_expressions(&self, table: &str) -> bool {
         self.local_indexes(table).any(|binding| {
-            binding.index.uses_comparator()
+            binding.index.method == Some(HASH.oid)
+                || binding.index.uses_comparator()
                 || binding.index.keys.iter().any(|key| key.column().is_none())
                 || binding.index.definition.predicate.is_some()
         })
@@ -299,7 +302,8 @@ impl PhysicalIndexDefinitions {
         Ok(fields.into_iter().collect())
     }
 
-    /// Fields whose accelerators answer predicates: the columns of declared keys, every plain btree key column, and complete tuples for expression indexes and composite unique indexes.
+    /// Searchable field accelerators, complete SQL tuples and hash buckets.
+    /// Each hash index owns its buckets independently of column accelerators.
     pub fn search_fields(
         &self,
         table: &str,
@@ -323,7 +327,7 @@ impl PhysicalIndexDefinitions {
             );
         }
         for (key, index) in self
-            .btree_indexes(table)
+            .value_indexes(table)
             .filter(|(_, index)| !index.uses_comparator())
         {
             fields.extend(LocalIndex { key, index }.search_fields(columns));
@@ -566,7 +570,7 @@ impl PhysicalIndexDefinitions {
             .collect())
     }
 
-    /// The physical key that represents this logical B-tree's tuples. Included columns and accelerators for sibling indexes have independent populations.
+    /// The physical key that represents this index's entries. Included columns and accelerators for sibling indexes have independent populations.
     pub fn build_key(
         &self,
         table: &str,
@@ -574,18 +578,18 @@ impl PhysicalIndexDefinitions {
         columns: &[ColumnDef],
     ) -> Option<ValueIndexKey> {
         let selected = self.selected_index(table, binding)?;
-        if selected.index.method != Some(BTREE.oid) {
+        if !matches!(selected.index.method,Some(m) if m==BTREE.oid || m==HASH.oid) {
             return None;
         }
         selected.search_fields(columns).next()
     }
 
-    fn btree_indexes<'a>(
+    fn value_indexes<'a>(
         &'a self,
         table: &'a str,
     ) -> impl Iterator<Item = (&'a String, &'a PreparedIndex)> + 'a {
         self.local_indexes(table)
-            .filter(|binding| binding.index.method == Some(BTREE.oid))
+            .filter(|binding| matches!(binding.index.method,Some(m) if m==BTREE.oid || m==HASH.oid))
             .map(|binding| (binding.key, binding.index))
     }
 
@@ -593,7 +597,7 @@ impl PhysicalIndexDefinitions {
         self.local_indexes(table)
             .flat_map(LocalIndex::included_fields)
             .chain(
-                self.btree_indexes(table)
+                self.value_indexes(table)
                     .filter(|(_, index)| index.uses_comparator())
                     .map(|(key, _)| ValueIndexKey::Index(key.clone())),
             )
@@ -649,7 +653,7 @@ impl PhysicalIndexDefinitions {
             .collect()
     }
 
-    /// Form B-tree expression keys, partial-index entries and composite unique keys. A rejected predicate produces a NULL marker distinct from every row-valued key.
+    /// Form hash buckets, B-tree expression keys, partial-index entries and composite unique keys. A rejected predicate produces a NULL marker distinct from every row-valued key.
     pub fn command_expression_values(
         &self,
         expressions: IndexExpressionContext<'_>,
@@ -668,8 +672,9 @@ impl PhysicalIndexDefinitions {
     ) -> Result<Document, SQLError> {
         let mut values = Document::new();
         let mut columns = None;
-        for (key, index) in self.btree_indexes(table).filter(|(_, index)| {
-            index.uses_comparator()
+        for (key, index) in self.value_indexes(table).filter(|(_, index)| {
+            index.method == Some(HASH.oid)
+                || index.uses_comparator()
                 || index.definition.unique
                 || index.definition.predicate.is_some()
                 || index.keys.iter().any(|key| key.column().is_none())
@@ -723,6 +728,25 @@ fn index_tuple(
     collations: &KeyCollations,
     expressions: IndexExpressionContext<'_>,
 ) -> Result<Value, SQLError> {
+    if index.method == Some(HASH.oid) {
+        let [value] = values.as_slice() else {
+            return Err(SQLError::Internal("invalid hash index key width".into()));
+        };
+        if matches!(value, Value::Null) {
+            return Ok(Value::Null);
+        }
+        let catalog = expressions
+            .values
+            .map(|catalog| catalog as &dyn uqa_sql::expr::SQLValueCatalog);
+        let support = index.hash_support(catalog)?;
+        return index.bucket(
+            support,
+            value,
+            collations.get(0),
+            catalog,
+            &expressions.control,
+        );
+    }
     // A declared comparator consumes the original tuple, including the
     // exact text under a non-deterministic collation.
     if index.uses_comparator() {
@@ -745,7 +769,8 @@ fn index_tuple(
 
 pub mod build;
 mod equality;
-pub use equality::EqualityProbe;
+mod hash;
+pub use equality::{EqualityKey, EqualityProbe, EqualityTerms};
 mod capture;
 
 mod comparison;

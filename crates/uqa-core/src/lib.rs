@@ -57,7 +57,7 @@ pub use types::{
     BitStringValue, BudgetedArrayElements, CivilTimeInput, ControlledArrayElements, DatumValue,
     DecimalValue, DiskANNIndexStats, DiskANNQueryStats, DocId, Edge, EdgeId, EnumLabelKey,
     EnumLabelKeyError, EnumLabelKeyParseError, EnumValue, ExpandedRecordBinding, FieldName,
-    GeneralizedPayload, GeneralizedPostingEntry, IndexStats, IndexStatsBuilder, JsonValueDecoder,
+    GeneralizedPayload, GeneralizedPostingEntry, IndexStats, IndexStatsBuilder, JSONValueDecoder,
     JsonbKeyError, LegacyVectorKind, LegacyVectorValue, OwnedIndexStats, OwnedValue, PathExpr,
     PathSegment, Payload, PostingEntry, RecordDatumField, RecordDescriptor, RecordFieldType,
     RecordIter, RecordIterMut, RecordValue, RowDescriptor, RowValue, TemporalDate,

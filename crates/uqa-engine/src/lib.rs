@@ -125,6 +125,7 @@ pub use uqa_execution::catalog::activity::wal::{
 pub use wal_activity::{WALReceiver, WALSender};
 mod sql_registry;
 mod state;
+pub use state::EpochSnapshot;
 mod statistics;
 pub use statistics::AutomaticStatisticsStatus;
 pub use uqa_execution::maintenance::diskann::{
@@ -226,6 +227,7 @@ pub use uqa_core::ScoredEntry;
 
 pub use uqa_scoring::{TextSearchAlgorithm, TextSearchProfile};
 
+pub use table_storage::VectorFieldSpec;
 pub use uqa_storage::FtsIndexStat;
 
 pub use uqa_scoring::ScoringMode;

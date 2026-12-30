@@ -483,6 +483,55 @@ impl CatalogFacade for KeyValueCatalog {
         self.visit_metadata_with_prefix_impl(prefix, Some(key_bytes), visit)
     }
 
+    fn visit_metadata_page(
+        &self,
+        prefix: &str,
+        key_bytes: usize,
+        after: Option<&str>,
+        limit: usize,
+        visit: &mut crate::catalog::MetadataReadVisitor<'_>,
+    ) -> StorageBackendResult<()> {
+        super::index_view::read_view(self.store.as_ref(), |read| {
+            read.control().check()?;
+            if limit == 0 || key_bytes < prefix.len() {
+                return Ok(());
+            }
+            let seek = super::codec::single_str_key_prefix(
+                TAG_METADATA,
+                prefix,
+                key_bytes,
+                read.control().memory(),
+            )?;
+            // The length segment belongs to the selected key space. Encoding the
+            // cursor's own length here would compare widths before text.
+            let start = after
+                .filter(|name| *name >= prefix)
+                .map(|name| {
+                    super::codec::single_str_key_prefix(
+                        TAG_METADATA,
+                        name,
+                        key_bytes,
+                        read.control().memory(),
+                    )
+                })
+                .transpose()?;
+            read.visit_prefix_after(
+                &seek,
+                start.as_deref(),
+                limit,
+                read.control(),
+                &mut |key, value| {
+                    read.control().check()?;
+                    visit(
+                        schema_table::metadata_key(key)?,
+                        schema_table::metadata_value(value)?,
+                    )
+                },
+            )?;
+            read.control().check()
+        })
+    }
+
     fn save_statistics_maintenance(
         &self,
         table: &str,

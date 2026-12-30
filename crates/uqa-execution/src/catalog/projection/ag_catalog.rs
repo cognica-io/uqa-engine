@@ -24,26 +24,32 @@ use super::helpers::oids::{current_user_oid, relation_oid, schema_oid};
 use super::helpers::rows::{bool_value, catalog_name, int_value, row, str_value};
 use super::pg_catalog::pg_class_row;
 mod sequences;
-use super::schema::{ag_catalog_type_oid, AG_CATALOG_SCHEMA};
+use super::schema::AG_CATALOG_SCHEMA;
+use crate::catalog::graph::{age_columns, AGEColumn};
 use crate::catalog::{CatalogReadView, RelationNameResolution};
-use sequences::AgeSequence;
+use sequences::AGESequence;
 pub(super) use sequences::{visit_age_relation_identities, visit_age_sequences};
 use uqa_sql::catalog::graph_oids::LabelCatalogOids;
+use uqa_sql::catalog::{type_metadata, AGEBaseType};
 
-/// AGE `_label_id_seq`: the per-graph label id allocator.
-const LABEL_ID_SEQUENCE: &str = "_label_id_seq";
-
-pub use crate::catalog::graph::{
-    graph_catalog_entries, resolve_age_label_relation, resolve_age_label_relation_name,
+use crate::catalog::graph::{
+    label_sequence_name, resolve_age_relation, AGERelation, LABEL_ID_SEQUENCE,
 };
+
+pub use crate::catalog::graph::{graph_catalog_entries, resolve_age_label_relation_name};
 
 pub fn build_age_label_relation_rows(
     catalog: &CatalogReadView,
     resolution: &RelationNameResolution,
     name: &str,
 ) -> Result<Option<Vec<ResultRow>>, SQLError> {
-    let Some(relation) = resolve_age_label_relation(catalog, resolution, name)? else {
-        return Ok(None);
+    let relation = match resolve_age_relation(catalog, resolution, name)? {
+        None => return Ok(None),
+        Some(AGERelation::Label(relation)) => relation,
+        Some(AGERelation::Sequence { graph, label }) => {
+            let row = AGESequence::new(&graph, label.as_ref()).position_row(catalog)?;
+            return Ok(Some(vec![row]));
+        }
     };
     let rows = match relation.label.kind {
         LabelKind::Vertex => catalog
@@ -55,12 +61,15 @@ pub fn build_age_label_relation_rows(
                 ))
             })?
             .into_iter()
-            .filter(|vertex| relation.includes_graphid(vertex.vertex_id))
+            .filter(|vertex| relation.includes_label(&vertex.label))
             .map(|vertex| {
                 row([
-                    ("id", Value::Int(vertex.vertex_id.cast_signed())),
                     (
-                        "properties",
+                        AGEColumn::ID.name(),
+                        Value::Int(vertex.vertex_id.cast_signed()),
+                    ),
+                    (
+                        AGEColumn::Properties.name(),
                         Value::Str(uqa_graph::agtype::render(&Value::Map(vertex.properties))),
                     ),
                 ])
@@ -75,14 +84,20 @@ pub fn build_age_label_relation_rows(
                 ))
             })?
             .into_iter()
-            .filter(|edge| relation.includes_graphid(edge.edge_id))
+            .filter(|edge| relation.includes_label(&edge.label))
             .map(|edge| {
                 row([
-                    ("id", Value::Int(edge.edge_id.cast_signed())),
-                    ("start_id", Value::Int(edge.source_id.cast_signed())),
-                    ("end_id", Value::Int(edge.target_id.cast_signed())),
+                    (AGEColumn::ID.name(), Value::Int(edge.edge_id.cast_signed())),
                     (
-                        "properties",
+                        AGEColumn::Source.name(),
+                        Value::Int(edge.source_id.cast_signed()),
+                    ),
+                    (
+                        AGEColumn::Target.name(),
+                        Value::Int(edge.target_id.cast_signed()),
+                    ),
+                    (
+                        AGEColumn::Properties.name(),
                         Value::Str(uqa_graph::agtype::render(&Value::Map(edge.properties))),
                     ),
                 ])
@@ -144,11 +159,6 @@ pub fn label_relation_regclass(graph: &str, label: &str) -> String {
     format!("{}.{}", quote_ident(graph), quote_ident(label))
 }
 
-/// `ag_label.seq_name` of a label.
-pub fn label_sequence_name(label: &str) -> String {
-    format!("{label}_id_seq")
-}
-
 pub fn build_ag_graph(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
     Ok(catalog
         .read_graph_names()?
@@ -201,29 +211,14 @@ fn label_relation_tuples(
         .unwrap_or(0) as f64)
 }
 
-/// AGE label relations expose `id graphid, properties agtype` for
-/// vertices and `id graphid, start_id graphid, end_id graphid,
-/// properties agtype` for edges.
-fn label_columns(kind: LabelKind) -> &'static [(&'static str, &'static str)] {
-    match kind {
-        LabelKind::Vertex => &[("id", "graphid"), ("properties", "agtype")],
-        LabelKind::Edge => &[
-            ("id", "graphid"),
-            ("start_id", "graphid"),
-            ("end_id", "graphid"),
-            ("properties", "agtype"),
-        ],
-    }
-}
-
 /// `pg_class` rows for every label relation and label sequence of every
 /// graph.
 pub fn age_pg_class_rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
     let mut out = Vec::new();
     for entry in graph_catalog_entries(catalog)? {
-        out.push(AgeSequence::new(&entry.name, None).class_row(catalog));
+        out.push(AGESequence::new(&entry.name, None).class_row(catalog));
         for label in &entry.labels {
-            let natts = i64::try_from(label_columns(label.kind).len())
+            let natts = i64::try_from(age_columns(label.kind).len())
                 .map_err(|_| SQLError::Internal("label column count".into()))?;
             let recorded = recorded_label_oids(catalog, &entry.name, label);
             let mut relation = pg_class_row(
@@ -243,7 +238,7 @@ pub fn age_pg_class_rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQ
                 );
             }
             out.push(relation);
-            out.push(AgeSequence::new(&entry.name, Some(label)).class_row(catalog));
+            out.push(AGESequence::new(&entry.name, Some(label)).class_row(catalog));
         }
     }
     Ok(out)
@@ -255,50 +250,54 @@ pub fn age_pg_attribute_rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>
     for entry in graph_catalog_entries(catalog)? {
         for label in &entry.labels {
             let relid = label_relation_oid(catalog, &entry.name, label);
-            for (index, (column, type_name)) in label_columns(label.kind).iter().enumerate() {
+            for (index, &column) in age_columns(label.kind).iter().enumerate() {
                 let attnum = i64::try_from(index + 1)
                     .map_err(|_| SQLError::Internal("label attribute number".into()))?;
-                out.push(age_pg_attribute_row(relid, attnum, column, type_name));
+                out.push(age_pg_attribute_row(
+                    relid,
+                    attnum,
+                    column,
+                    label.id == label.kind.default_label_id(),
+                ));
             }
         }
     }
     Ok(out)
 }
 
-fn age_pg_attribute_row(relid: i64, attnum: i64, column: &str, type_name: &str) -> ResultRow {
-    // `graphid` is a fixed 8-byte pass-by-value type; `agtype` is a
-    // varlena defined `LIKE = jsonb`.
-    let (attlen, byval, align, storage) = match type_name {
-        "graphid" => (8, true, "d", "p"),
-        _ => (-1, false, "i", "x"),
-    };
+fn age_pg_attribute_row(relid: i64, attnum: i64, column: AGEColumn, local: bool) -> ResultRow {
+    let ty = column.data_type();
+    let storage = ty.storage_type();
     row([
         ("attrelid", int_value(relid)),
-        ("attname", str_value(column)),
-        (
-            "atttypid",
-            int_value(i64::from(ag_catalog_type_oid(type_name))),
-        ),
+        ("attname", str_value(column.name())),
+        ("atttypid", int_value(i64::from(ty.oid()))),
         ("attstattarget", Value::Null),
-        ("attlen", int_value(attlen)),
+        ("attlen", int_value(type_metadata::pg_type_len(&storage))),
         ("attnum", int_value(attnum)),
         ("attndims", int_value(0)),
         ("atttypmod", int_value(-1)),
-        ("attbyval", bool_value(byval)),
-        ("attalign", str_value(align)),
-        ("attstorage", str_value(storage)),
-        ("attcompression", str_value("")),
         (
-            "attnotnull",
-            bool_value(matches!(column, "id" | "start_id" | "end_id")),
+            "attbyval",
+            bool_value(type_metadata::pg_type_by_value(&storage)),
         ),
-        ("atthasdef", bool_value(column == "id")),
+        (
+            "attalign",
+            str_value(type_metadata::pg_type_align(&storage)),
+        ),
+        (
+            "attstorage",
+            str_value(type_metadata::pg_type_storage(&storage)),
+        ),
+        ("attcompression", str_value("")),
+        ("attnotnull", bool_value(true)),
+        ("atthasdef", bool_value(column.has_default())),
         ("atthasmissing", bool_value(false)),
         ("attidentity", str_value("")),
         ("attgenerated", str_value("")),
         ("attisdropped", bool_value(false)),
-        ("attislocal", bool_value(true)),
-        ("attinhcount", int_value(0)),
+        ("attislocal", bool_value(local)),
+        ("attinhcount", int_value(i64::from(!local))),
         ("attcollation", int_value(0)),
         ("attacl", Value::Null),
         ("attoptions", Value::Null),
@@ -331,8 +330,77 @@ pub fn age_info_table_rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, 
     Ok(out)
 }
 
+/// Both public catalog surfaces read the same typed default. Names are
+/// resolved only at display time against the current search path.
+fn label_default_node(
+    catalog: &CatalogReadView,
+    graph: &str,
+    label: &GraphLabelInfo,
+    column: AGEColumn,
+) -> Result<Option<uqa_sql::catalog::node_tree::Node>, SQLError> {
+    use uqa_sql::catalog::node_tree::expressions::{age_id_default, age_properties_default};
+    Ok(match column {
+        AGEColumn::ID => Some(age_id_default(
+            label.default_graph.as_deref().unwrap_or(graph),
+            &label.name,
+            AGESequence::new(graph, Some(label)).oid(catalog),
+        )?),
+        AGEColumn::Properties => Some(age_properties_default()),
+        AGEColumn::Source | AGEColumn::Target => None,
+    })
+}
+
+pub(super) fn append_age_defaults(
+    catalog: &CatalogReadView,
+    request: &super::CatalogRequest,
+    out: &mut Vec<ResultRow>,
+) -> Result<(), SQLError> {
+    for graph in graph_catalog_entries(catalog)? {
+        for label in &graph.labels {
+            let relation = label_relation_oid(catalog, &graph.name, label);
+            let recorded = recorded_label_oids(catalog, &graph.name, label);
+            for (index, &column) in age_columns(label.kind).iter().enumerate() {
+                let oid = match column {
+                    AGEColumn::ID => recorded.map(|oids| oids.id_default),
+                    AGEColumn::Properties => recorded.map(|oids| oids.properties_default),
+                    AGEColumn::Source | AGEColumn::Target => continue,
+                };
+                let oid = oid.map_or_else(
+                    || {
+                        super::helpers::oids::stable_oid(
+                            "attrdef",
+                            &format!(
+                                "{}.{}",
+                                label_relation_regclass(&graph.name, &label.name),
+                                column.name()
+                            ),
+                        )
+                    },
+                    i64::from,
+                );
+                let number = i64::try_from(index + 1)
+                    .map_err(|_| SQLError::Internal("label column ordinal".into()))?;
+                let binary = if request.includes("adbin") {
+                    label_default_node(catalog, &graph.name, label, column)?
+                        .map_or(Value::Null, |node| str_value(node.to_string()))
+                } else {
+                    Value::Null
+                };
+                out.push(row([
+                    ("oid", int_value(oid)),
+                    ("adrelid", int_value(relation)),
+                    ("adnum", int_value(number)),
+                    ("adbin", binary),
+                ]));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// `information_schema.columns` rows for the label relations.
 pub(super) fn age_info_column_rows(
+    context: &crate::catalog::context::CatalogContext<'_>,
     catalog: &CatalogReadView,
     request: &super::CatalogRequest,
 ) -> Result<Vec<ResultRow>, SQLError> {
@@ -342,8 +410,8 @@ pub(super) fn age_info_column_rows(
             if !request.matches_relation(&entry.name, &label.name) {
                 continue;
             }
-            for (index, (column, type_name)) in label_columns(label.kind).iter().enumerate() {
-                if !request.matches_name("column_name", column) {
+            for (index, &column) in age_columns(label.kind).iter().enumerate() {
+                if !request.matches_name("column_name", column.name()) {
                     continue;
                 }
                 let ordinal = i64::try_from(index + 1)
@@ -355,28 +423,27 @@ pub(super) fn age_info_column_rows(
                     ("table_catalog", catalog_name()),
                     ("table_schema", str_value(entry.name.clone())),
                     ("table_name", str_value(label.name.clone())),
-                    ("column_name", str_value(*column)),
+                    ("column_name", str_value(column.name())),
                     ("ordinal_position", int_value(ordinal)),
                     (
                         "column_default",
-                        if *column == "id" && request.includes("column_default") {
-                            str_value(format!(
-                                "_graphid((_label_id('{}'::name, '{}'::name))::integer, nextval('{}'::regclass))",
-                                entry.name,
-                                label.name,
-                                label_relation_regclass(
-                                    &entry.name,
-                                    &label_sequence_name(&label.name)
-                                )
-                            ))
+                        if request.includes("column_default") {
+                            label_default_node(catalog, &entry.name, label, column)?
+                                .map(|node| {
+                                    super::expression_nodes::render(
+                                        context,
+                                        &[],
+                                        &node.into(),
+                                        false,
+                                    )
+                                })
+                                .transpose()?
+                                .map_or(Value::Null, str_value)
                         } else {
                             Value::Null
                         },
                     ),
-                    (
-                        "is_nullable",
-                        str_value(if *column == "id" { "NO" } else { "YES" }),
-                    ),
+                    ("is_nullable", str_value("NO")),
                     ("data_type", str_value("USER-DEFINED")),
                     ("character_maximum_length", Value::Null),
                     ("character_octet_length", Value::Null),
@@ -397,7 +464,7 @@ pub(super) fn age_info_column_rows(
                     ("domain_name", Value::Null),
                     ("udt_catalog", catalog_name()),
                     ("udt_schema", str_value(AG_CATALOG_SCHEMA)),
-                    ("udt_name", str_value(*type_name)),
+                    ("udt_name", str_value(column.data_type().name())),
                     ("scope_catalog", Value::Null),
                     ("scope_schema", Value::Null),
                     ("scope_name", Value::Null),
@@ -429,7 +496,7 @@ pub fn age_pg_type_rows() -> Vec<ResultRow> {
     let namespace = schema_oid(AG_CATALOG_SCHEMA);
     let [agtype, agtype_array, graphid, graphid_array] = age_type_oids();
     vec![
-        age_pg_type_row(AgeTypeRow {
+        age_pg_type_row(AGETypeRow {
             oid: agtype,
             name: "agtype",
             namespace,
@@ -443,7 +510,7 @@ pub fn age_pg_type_rows() -> Vec<ResultRow> {
             align: "i",
             storage: "x",
         }),
-        age_pg_type_row(AgeTypeRow {
+        age_pg_type_row(AGETypeRow {
             oid: agtype_array,
             name: "_agtype",
             namespace,
@@ -457,7 +524,7 @@ pub fn age_pg_type_rows() -> Vec<ResultRow> {
             align: "i",
             storage: "x",
         }),
-        age_pg_type_row(AgeTypeRow {
+        age_pg_type_row(AGETypeRow {
             oid: graphid,
             name: "graphid",
             namespace,
@@ -471,7 +538,7 @@ pub fn age_pg_type_rows() -> Vec<ResultRow> {
             align: "d",
             storage: "p",
         }),
-        age_pg_type_row(AgeTypeRow {
+        age_pg_type_row(AGETypeRow {
             oid: graphid_array,
             name: "_graphid",
             namespace,
@@ -488,7 +555,7 @@ pub fn age_pg_type_rows() -> Vec<ResultRow> {
     ]
 }
 
-struct AgeTypeRow {
+struct AGETypeRow {
     oid: i64,
     name: &'static str,
     namespace: i64,
@@ -503,7 +570,7 @@ struct AgeTypeRow {
     storage: &'static str,
 }
 
-fn age_pg_type_row(ty: AgeTypeRow) -> ResultRow {
+fn age_pg_type_row(ty: AGETypeRow) -> ResultRow {
     let (input, output, receive, send) = ty.io;
     row([
         ("oid", int_value(ty.oid)),
@@ -542,5 +609,31 @@ fn age_pg_type_row(ty: AgeTypeRow) -> ResultRow {
 }
 
 pub(super) fn age_type_oids() -> [i64; 4] {
-    ["agtype", "_agtype", "graphid", "_graphid"].map(|name| i64::from(ag_catalog_type_oid(name)))
+    let [value, graph] = AGEBaseType::ALL;
+    [
+        value.oid(),
+        value.array_oid(),
+        graph.oid(),
+        graph.array_oid(),
+    ]
+    .map(i64::from)
+}
+
+/// Fixed AGE types which do not go through the stored composite declarations.
+pub(super) fn catalog_type_arrays() -> impl Iterator<Item = (u32, u32)> {
+    use uqa_sql::catalog::type_metadata::{pg_type_array_oid, pg_type_oid};
+    let domains = super::schema::ag_catalog_domains().into_iter().map(|ty| {
+        (
+            u32::try_from(pg_type_oid(&ty)).expect("catalog domain OID"),
+            u32::try_from(pg_type_array_oid(&ty)).expect("catalog array OID"),
+        )
+    });
+    let relations = uqa_sql::catalog::catalog_descriptors()
+        .filter(|row| row.relation.namespace() == AG_CATALOG_SCHEMA)
+        .map(|row| (row.row_type, row.array_type));
+    AGEBaseType::ALL
+        .into_iter()
+        .map(|ty| (ty.oid(), ty.array_oid()))
+        .chain(domains)
+        .chain(relations)
 }

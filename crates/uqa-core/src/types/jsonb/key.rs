@@ -28,7 +28,7 @@ impl From<crate::json::JSONReadError> for JsonbKeyError {
     fn from(error: crate::json::JSONReadError) -> Self {
         match error {
             // JSONB text never contains tagged carriers; a malformed one has no native representation.
-            crate::json::JSONReadError::InvalidJson
+            crate::json::JSONReadError::InvalidJSON
             | crate::json::JSONReadError::Malformed { .. } => Self::InvalidJson,
             crate::json::JSONReadError::Memory(error) => Self::Memory(error),
             crate::json::JSONReadError::Cancelled(error) => Self::Cancelled(error),

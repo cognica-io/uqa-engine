@@ -245,9 +245,6 @@ fn extension_type(
         binding,
         args,
     } = call;
-    let Some(resolver) = resolver else {
-        return Ok(None);
-    };
     let mut names = ProductionVec::new(*control);
     let mut types = ProductionVec::new(*control);
     names.reserve(args.len())?;
@@ -272,6 +269,19 @@ fn extension_type(
     }
     let names = names.finish()?;
     let types = types.finish()?;
+    let call = crate::type_resolution::RoutineCallDescriptor {
+        argument_names: &names,
+        argument_types: &types,
+        explicit_variadic,
+    };
+    if crate::catalog::builtin_routines::AGEFunction::resolve(name, binding, args.len()).is_some() {
+        if let Some(selected) = call.resolve_catalog_scalar(name, binding, resolver, control)? {
+            return copy(Some(&selected.return_type), control);
+        }
+    }
+    let Some(resolver) = resolver else {
+        return Ok(None);
+    };
     resolver.resolve_function_type_with_control(
         name,
         binding,
@@ -568,6 +578,9 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             control,
         );
     }
+    let age =
+        crate::catalog::builtin_routines::AGEFunction::resolve(original_name, binding, args.len())
+            .is_some();
     let json = crate::catalog::builtin_routines::JSONFunction::for_call(original_name, binding);
     if let Some([ty]) = json.map(|function| function.columns()) {
         return copy(Some(ty), control);
@@ -576,6 +589,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
     let aggregate = crate::catalog::aggregates::AggregateOperation::resolve(original_name, binding);
     if aggregate.is_none()
         && name.contains('.')
+        && !age
         && resolver.is_none()
         && record.is_none()
         && binding.and_then(|binding| binding.dispatch).is_none()
@@ -599,7 +613,8 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         return copy(Some(base.unwrap_or(&ColumnType::Record)), control);
     }
     if aggregate.is_none()
-        && (name.contains('.')
+        && (age
+            || name.contains('.')
             || (resolver.is_some() && binding.is_some_and(|binding| !binding.builtin)))
         && binding.and_then(|binding| binding.dispatch).is_none()
     {
@@ -1028,9 +1043,6 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         return super::compatible_array_result_type(family, &known.finish()?, control);
     }
     match name {
-        name if crate::semantics::is_age_lifecycle_function(name) => {
-            inline(ColumnType::Void, control)
-        }
         "pg_typeof" => inline(ColumnType::Regtype, control),
         "typeof"
         | "upper"

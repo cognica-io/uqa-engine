@@ -160,16 +160,13 @@ fn hash_value(
         ColumnType::Text
         | ColumnType::Varchar(_)
         | ColumnType::Bpchar
-        | ColumnType::Character(_) => {
-            let text = string_value(value, ty)?;
-            let text = if matches!(ty, ColumnType::Bpchar | ColumnType::Character(_)) {
-                uqa_core::fixed_char_comparison_text_with_control(text, control)?
-            } else {
-                text
-            };
-            let bytes = collation.equality_bytes("string hashing", text, control)?;
-            Ok(hash_bytes_extended(&bytes, HASH_PARTITION_SEED))
-        }
+        | ColumnType::Character(_) => crate::expr::hashing::hash_string(
+            ty,
+            string_value(value, ty)?,
+            HASH_PARTITION_SEED,
+            collation,
+            control,
+        ),
         ColumnType::Uuid => {
             let text = string_value(value, ty)?;
             let bytes = crate::expr::parse_uuid_bytes(text)?;

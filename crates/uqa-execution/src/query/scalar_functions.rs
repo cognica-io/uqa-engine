@@ -68,8 +68,7 @@ pub struct ScalarFunctionContext<'a> {
     pub runtime: super::runtime::QueryRuntimeView<'a>,
 }
 use crate::query::graph_lifecycle::{
-    run_age_graph_exists_with_evaluator, run_age_lifecycle, run_graph_create_with_evaluator,
-    run_graph_drop_with_evaluator,
+    run_age_lifecycle, run_graph_create_with_evaluator, run_graph_drop_with_evaluator,
 };
 use crate::query::scalar_projection::{run_uqa_highlight_with_runtime, score_projection_value};
 use uqa_sql::expr::RowLookup;
@@ -83,10 +82,6 @@ pub fn intercept_function(
     evaluate: &mut dyn FnMut(&ScalarExpr) -> Result<Value, SQLError>,
 ) -> Result<Option<Value>, SQLError> {
     let lower = uqa_sql::semantics::builtin_function_dispatch_name(name);
-    if let Some(command) = uqa_sql::semantics::graph_commands::AgeLifecycleCommand::named(&lower) {
-        let graphs = require_scalar_context(context, &lower)?.graphs;
-        return run_age_lifecycle(graphs, command, args, evaluate).map(Some);
-    }
     if BackendFunction::lookup(&lower).is_some()
         || is_catalog_scalar(&lower)
         || uqa_sql::semantics::large_objects::LargeObjectFunction::named(&lower).is_some()
@@ -130,11 +125,6 @@ pub fn intercept_function(
                 graphs, args, evaluate,
             )?)))
         }
-        "graph_exists" => Ok(Some(run_age_graph_exists_with_evaluator(
-            require_scalar_context(context, "graph_exists")?.graphs,
-            args,
-            evaluate,
-        )?)),
         _ => Ok(None),
     }
 }
@@ -592,12 +582,37 @@ pub fn call_bound_builtin_with_control(
     arguments: &[(Option<String>, Value)],
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Option<Result<uqa_core::memory::Produced<Value>, SQLError>> {
+    use uqa_sql::catalog::builtin_routines::AGEFunction;
     if !binding.builtin {
         return None;
+    }
+    let age = AGEFunction::bound(binding.builtin_oid);
+    if let Some(AGEFunction::Lifecycle(command)) = age {
+        return Some(run_age_lifecycle(
+            context.graphs,
+            command,
+            binding.invocation.as_deref(),
+            arguments.iter().map(|(_, value)| value),
+            control,
+        ));
+    }
+    if age == Some(AGEFunction::LabelID) {
+        return Some(evaluate_catalog_arguments(arguments, control, |values| {
+            graph_label_value(context, values)
+        }));
     }
     if let Some(uqa_sql::ast::FunctionDispatch::CatalogRecord(report)) = binding.dispatch {
         if !report.returns_set() {
             return Some(evaluate_catalog_arguments(arguments, control, |values| {
+                if report.object_address() {
+                    return projection::object_record(
+                        &context.catalog,
+                        report,
+                        binding.invocation.as_deref(),
+                        values,
+                        control,
+                    );
+                }
                 if report == uqa_sql::catalog::record_function::CatalogRecord::WALReceiver {
                     return projection::activity::wal::record(&context.catalog);
                 }
@@ -662,6 +677,28 @@ pub fn call_bound_builtin_with_control(
         ));
     }
     None
+}
+
+fn graph_label_value(
+    context: &ScalarFunctionContext<'_>,
+    values: &[Value],
+) -> Result<Value, SQLError> {
+    match values {
+        [Value::Str(graph), Value::Str(label)] => Ok(Value::Int(
+            context
+                .catalog
+                .catalog_read_view()
+                .graph_label_identity(graph, label)?
+                .map_or(0, |(id, _)| i64::from(id)),
+        )),
+        [Value::Null, _] | [_, Value::Null] => Err(SQLError::Routine {
+            sqlstate: "22004".into(),
+            message: "graph_name and label_name must not be null".into(),
+        }),
+        _ => Err(SQLError::Internal(
+            "invalid arguments for graph label lookup".into(),
+        )),
+    }
 }
 
 fn evaluate_catalog_arguments(

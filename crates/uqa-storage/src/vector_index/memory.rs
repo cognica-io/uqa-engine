@@ -143,6 +143,10 @@ impl MemoryVectorIndex {
 }
 
 impl VectorIndex for MemoryVectorIndex {
+    fn resident_vectors(&self) -> Option<&(dyn crate::vector_index::VectorRead + 'static)> {
+        Some(self)
+    }
+
     fn into_memory_capture(
         self: Box<Self>,
         registry: &crate::memory_capture::MemoryCaptureRegistry,
@@ -183,6 +187,19 @@ impl VectorIndex for MemoryVectorIndex {
     fn dimensions(&self) -> u32 {
         self.dimensions
     }
+    fn physical_configuration(&self) -> Option<crate::VectorIndexSpec> {
+        Some(crate::VectorIndexSpec::BruteForce)
+    }
+    fn background_moments(
+        &self,
+        query: &[f32],
+        control: &crate::read_control::StorageReadControl,
+    ) -> crate::StorageBackendResult<Option<crate::vector_index::VectorBackgroundMoments>> {
+        self.state
+            .background
+            .exact_moments(self.state.operands(), self.dimensions, query, control)
+    }
+
     fn index_kind(&self) -> &'static str {
         "memory-bruteforce"
     }
@@ -235,9 +252,10 @@ impl VectorIndex for MemoryVectorIndex {
         super::checked_vector_count(self.state.vector_count)
     }
     fn snapshot(&self) -> StorageBackendResult<Arc<dyn VectorIndex>> {
-        Ok(Arc::new(crate::ReadOnlySnapshot::new(Arc::new(
-            self.shared_snapshot(),
-        ))))
+        Ok(Arc::new(
+            crate::ReadOnlySnapshot::new(Arc::new(self.shared_snapshot()))
+                .with_canonical_vectors(None)?,
+        ))
     }
     fn snapshot_with_control(
         &self,

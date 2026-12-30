@@ -19,6 +19,7 @@ use crate::semantics::{lowercase_function_name, native_routine_candidate};
 
 type EvaluatedArguments = Vec<(Option<String>, Value)>;
 
+mod age;
 mod arguments;
 use arguments::MovedArguments;
 mod named;
@@ -129,19 +130,6 @@ fn eval_function_call_inner(
             return Ok(production::type_output(ty, value, ctx, &control)?
                 .into_uncontrolled()
                 .expect("ordinary type output"));
-        }
-    }
-
-    if !named {
-        if let Some(command) = crate::semantics::graph_commands::AgeLifecycleCommand::named(lower) {
-            if let Some(result) = ctx
-                .engine
-                .filter(|_| allow_dynamic_dispatch)
-                .and_then(|engine| engine.call_scalar_function(lower, evaluated))
-            {
-                return result;
-            }
-            return age_lifecycle_value(command, evaluated, ctx);
         }
     }
 
@@ -302,19 +290,6 @@ fn eval_function_call_inner(
         }
         other => other,
     }
-}
-
-fn age_lifecycle_value(
-    command: crate::semantics::graph_commands::AgeLifecycleCommand,
-    arguments: &[Value],
-    context: &EvalContext<'_>,
-) -> Result<Value> {
-    context
-        .engine
-        .ok_or_else(|| {
-            SQLError::Unsupported("AGE graph management requires a logical engine session".into())
-        })?
-        .call_age_lifecycle(command, arguments)
 }
 
 /// A call no scalar routine evaluated. A set-returning built-in exists but cannot produce the one value a scalar expression needs.

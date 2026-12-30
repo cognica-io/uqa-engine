@@ -76,7 +76,7 @@ async fn read(
     let object = match next(&mut reader, &mut work).await? {
         JSONToken::StartObject => true,
         JSONToken::StartArray => false,
-        _ => return Err(JSONReadError::InvalidJson),
+        _ => return Err(JSONReadError::InvalidJSON),
     };
     let mut state = StatisticsMaintenance::default();
     let mut seen = [false; FIELDS.len()];
@@ -91,19 +91,19 @@ async fn read(
         }
         let selected = if object {
             let JSONToken::Key(key) = token else {
-                return Err(JSONReadError::InvalidJson);
+                return Err(JSONReadError::InvalidJSON);
             };
             let key = decode_json_string_with_work(key, &production, &mut work).await?;
             FIELDS.iter().position(|name| *name == key.as_str())
         } else {
             if position == FIELDS.len() {
-                return Err(JSONReadError::InvalidJson);
+                return Err(JSONReadError::InvalidJSON);
             }
             position += 1;
             Some(position - 1)
         };
         if selected.is_some_and(|index| seen[index]) {
-            return Err(JSONReadError::InvalidJson);
+            return Err(JSONReadError::InvalidJSON);
         }
         let value = if object {
             next(&mut reader, &mut work).await?
@@ -123,7 +123,7 @@ async fn read(
             4 => state.analyzed_rows = optional_number(value)?,
             5 => {
                 state.statistics_format =
-                    u32::try_from(number(value)?).map_err(|_| JSONReadError::InvalidJson)?;
+                    u32::try_from(number(value)?).map_err(|_| JSONReadError::InvalidJSON)?;
             }
             6 => state.analyzed_at = optional_number(value)?,
             7 => state.analysis_generation = optional_number(value)?,
@@ -132,14 +132,14 @@ async fn read(
                 state.relation_pages = optional_number(value)?
                     .map(u32::try_from)
                     .transpose()
-                    .map_err(|_| JSONReadError::InvalidJson)?;
+                    .map_err(|_| JSONReadError::InvalidJSON)?;
             }
             10 => state.covered_changes = number(value)?,
             _ => unreachable!(),
         }
     }
     if reader.next_event_with_work(&mut work).await?.is_some() {
-        return Err(JSONReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJSON);
     }
     production.check_cancellation()?;
     Ok(state)
@@ -153,18 +153,18 @@ async fn next<'a>(
         .next_event_with_work(input)
         .await?
         .map(|event| event.token)
-        .ok_or(JSONReadError::InvalidJson)
+        .ok_or(JSONReadError::InvalidJSON)
 }
 
 fn number(value: JSONToken<'_, &[u8]>) -> Result<u64, JSONReadError> {
     let JSONToken::Number(bytes) = value else {
-        return Err(JSONReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJSON);
     };
     // Valid JSON integers have no leading zeros. Every representable u64 fits in twenty bytes; the public typed decoder retains float, exponent and negative-zero rejection.
     if bytes.len() > 20 {
-        return Err(JSONReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJSON);
     }
-    serde_json::from_slice(bytes).map_err(|_| JSONReadError::InvalidJson)
+    serde_json::from_slice(bytes).map_err(|_| JSONReadError::InvalidJSON)
 }
 
 fn optional_number(value: JSONToken<'_, &[u8]>) -> Result<Option<u64>, JSONReadError> {
@@ -184,15 +184,15 @@ async fn object_id(
         return Ok(None);
     }
     if first != JSONToken::StartArray {
-        return Err(JSONReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJSON);
     }
     let mut identity = [0; 16];
     for byte in &mut identity {
         *byte = u8::try_from(number(next(reader, input).await?)?)
-            .map_err(|_| JSONReadError::InvalidJson)?;
+            .map_err(|_| JSONReadError::InvalidJSON)?;
     }
     if next(reader, input).await? != JSONToken::EndArray {
-        return Err(JSONReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJSON);
     }
     Ok(Some(identity))
 }
