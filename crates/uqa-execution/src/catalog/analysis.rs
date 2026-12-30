@@ -303,15 +303,17 @@ impl AnalysisCatalog for CatalogReadView {
         resolution: &RelationNameResolution,
         name: &str,
     ) -> Result<Option<ViewDefinition>, SQLError> {
-        CatalogReadView::view_resolved(self, resolution, name).map(|view| {
-            view.map(|view| ViewDefinition {
-                query: view.query.clone(),
-                output_columns: view.output_columns.clone(),
-                materialized: view.kind == crate::catalog::view::StoredViewKind::Materialized,
-                materialized_column_types: view.materialized_column_types.clone(),
-                materialized_column_collations: view.materialized_column_collations.clone(),
+        CatalogReadView::view_resolved(self, resolution, name)?
+            .map(|view| {
+                Ok(ViewDefinition {
+                    query: view.query.try_clone()?,
+                    output_columns: view.output_columns.clone(),
+                    materialized: view.kind == crate::catalog::view::StoredViewKind::Materialized,
+                    materialized_column_types: view.materialized_column_types.clone(),
+                    materialized_column_collations: view.materialized_column_collations.clone(),
+                })
             })
-        })
+            .transpose()
     }
 
     fn foreign_table_resolved(

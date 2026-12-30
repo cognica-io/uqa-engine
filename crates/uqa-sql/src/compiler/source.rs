@@ -4,20 +4,23 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Convert parser byte locations against the original complete SQL message.
+//! The original SQL message supplies parser positions and the resource owners for compiling its statements.
 
 use std::{cell::RefCell, sync::Arc};
+use uqa_core::memory::{OwnedProductionControl, ProductionControl};
 
 mod production;
 
 #[derive(Debug)]
-pub(super) struct SourcePositions {
+pub(super) struct StatementSource {
+    control: OwnedProductionControl,
     length: usize,
     excess_bytes: Vec<(usize, usize)>,
     memory: Option<uqa_core::memory::MemoryReservation>,
 }
 
-impl SourcePositions {
+impl StatementSource {
+    #[cfg(test)]
     pub(super) fn new(sql: &str) -> Self {
         Self::new_with_control(sql, &uqa_core::memory::ProductionControl::uncontrolled())
             .expect("ordinary source-position index")
@@ -46,7 +49,7 @@ pub(super) enum Destination {
 }
 
 struct Source {
-    positions: Arc<SourcePositions>,
+    positions: Arc<StatementSource>,
     destination: Destination,
 }
 
@@ -64,7 +67,7 @@ thread_local! {
 }
 
 pub(super) fn with_source<T>(
-    positions: Arc<SourcePositions>,
+    positions: Arc<StatementSource>,
     destination: Destination,
     compile: impl FnOnce() -> T,
 ) -> T {
@@ -85,6 +88,15 @@ pub(super) fn with_source<T>(
     compile()
 }
 
+pub(super) fn current_control() -> OwnedProductionControl {
+    SOURCE.with_borrow(|source| {
+        source.as_ref().map_or_else(
+            || ProductionControl::uncontrolled().capture(),
+            |s| s.positions.control.clone(),
+        )
+    })
+}
+
 pub(super) fn position(location: i32) -> Option<u32> {
     SOURCE.with(|source| {
         source
@@ -96,13 +108,13 @@ pub(super) fn position(location: i32) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    use super::{binding_follows, position, with_source, Destination, SourcePositions};
+    use super::{binding_follows, position, with_source, Destination, StatementSource};
     use std::sync::Arc;
 
     #[test]
     fn parser_byte_offsets_use_characters_in_the_complete_message() {
         let sql = "SELECT '🙂한글'; SELECT t.x";
-        let source = SourcePositions::new(sql);
+        let source = StatementSource::new(sql);
         for (character_index, (byte_index, _)) in sql.char_indices().enumerate() {
             assert_eq!(
                 source.position(i32::try_from(byte_index).unwrap()),
@@ -121,14 +133,14 @@ mod tests {
     fn nested_compilation_restores_the_callers_source_after_unwinding() {
         assert_eq!(position(4), None);
         with_source(
-            Arc::new(SourcePositions::new("한 a")),
+            Arc::new(StatementSource::new("한 a")),
             Destination::Binding,
             || {
                 assert!(binding_follows());
                 assert_eq!(position(4), Some(3));
                 let result = std::panic::catch_unwind(|| {
                     with_source(
-                        Arc::new(SourcePositions::new("abcd")),
+                        Arc::new(StatementSource::new("abcd")),
                         Destination::Standalone,
                         || {
                             assert!(!binding_follows());

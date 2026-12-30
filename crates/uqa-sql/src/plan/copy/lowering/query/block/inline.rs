@@ -8,7 +8,7 @@ use super::{Copying, Expr, FromClause, Input, Prefix, QueryBlockPlan, QueryPlan,
 use crate::plan::{
     copy::lowering::{input::ScalarInput, input::TextInput, QueryArena},
     scalar::lower_scalar_with_arena,
-    AggregateClassifier, ComputePlan, OwnedScalarExpr, SourcePlan,
+    AggregateClassifier, OwnedScalarExpr, SourcePlan,
 };
 use std::future::{ready, Future};
 use uqa_core::memory::{Produced, ProductionControl};
@@ -80,10 +80,17 @@ impl<'s, 'c> Input<'s, 'c> for Inline<'_, '_> {
 
     fn compute(
         &mut self,
-        block: &QueryBlockPlan,
+        mut block: Prefix<Box<QueryBlockPlan>>,
         control: &ProductionControl<'c>,
-    ) -> impl Future<Output = Result<ComputePlan>> + Send {
-        ready(block.compute_kind_with_control(self.aggregates, control))
+    ) -> impl Future<Output = Result<Prefix<Box<QueryBlockPlan>>>> + Send {
+        ready(
+            block
+                .compute_kind_with_control(self.aggregates, control)
+                .map(|kind| {
+                    block.compute = kind;
+                    block
+                }),
+        )
     }
 }
 
@@ -105,15 +112,10 @@ impl<'s, 'c> super::super::construct::Input<'s, 'c> for Inline<'_, '_> {
         source: super::super::construct::Source<'s>,
         copying: &mut Copying<'c>,
     ) -> impl Future<Output = Result<Prefix<QueryPlan>>> + Send {
-        use super::super::construct::Source;
         ready(
-            match source {
-                Source::Select(statement) => copying.lower_nested_query(statement, self.aggregates),
-                Source::Values(_) | Source::Block(_) => copying.field("query", |copying| {
-                    copying.lower_query_source(source, self.aggregates)
-                }),
-            }
-            .map(|query| copying.retain_plan(query)),
+            copying
+                .lower_nested_query_source(source, self.aggregates)
+                .map(|query| copying.retain_plan(query)),
         )
     }
 }

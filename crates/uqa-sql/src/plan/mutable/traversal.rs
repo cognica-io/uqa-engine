@@ -46,6 +46,38 @@ impl MutableExecutablePlan {
     }
 }
 
+impl crate::plan::QueryPlan {
+    /// Edit each caller-owned query before and after its set operands and scalar
+    /// inputs. A failed edit returns the partially edited tree to its caller.
+    pub(in crate::plan) fn edit_input_arenas<S>(
+        &mut self,
+        state: &mut S,
+        mut enter: impl FnMut(&mut S, &mut Self) -> Result<(), SQLError>,
+        mut complete: impl FnMut(&mut S, &mut Self) -> Result<(), SQLError>,
+    ) -> Result<(), SQLError> {
+        let control = ProductionControl::uncontrolled();
+        let mut progress = (state, Ok(()));
+        self.edit_uncontrolled(|root| {
+            root.walk_inputs(
+                &control,
+                &control,
+                &mut progress,
+                |(_, result)| result.is_ok(),
+                |(state, result), mut query, _| {
+                    *result = enter(state, &mut query.query);
+                    let inputs = query.root_inputs();
+                    Ok((query, inputs))
+                },
+                |(state, result), mut query| {
+                    *result = complete(state, &mut query.query);
+                    Ok(query)
+                },
+            )
+        })?;
+        progress.1
+    }
+}
+
 impl MutableQueryPlan {
     /// Visit inputs of the relational root in evaluation order, after its CTEs
     /// and sources. Each scalar arena is private to one query.
@@ -81,29 +113,52 @@ impl MutableQueryPlan {
         I: Iterator<Item = QueryChildSlot>,
         E: From<SQLError>,
     {
+        self.walk_inputs(
+            storage,
+            work,
+            &mut (),
+            |()| true,
+            |(), input, slot| enter(input, slot),
+            |(), input| complete(input),
+        )
+    }
+
+    fn walk_inputs<I, E, S>(
+        self,
+        storage: &ProductionControl<'_>,
+        work: &ProductionControl<'_>,
+        state: &mut S,
+        active: impl Fn(&S) -> bool,
+        mut enter: impl FnMut(&mut S, Self, Option<QueryChildSlot>) -> Result<(Self, I), E>,
+        mut complete: impl FnMut(&mut S, Self) -> Result<Self, E>,
+    ) -> Result<Self, E>
+    where
+        I: Iterator<Item = QueryChildSlot>,
+        E: From<SQLError>,
+    {
         // A single parent fits inline as it does in the source traversal.
         // Only suspended ancestors beyond it require a workspace allocation.
         let mut parents: crate::construction::Stack<(Self, I, QueryChildSlot), 1> =
             crate::construction::Stack::new(*work);
-        let mut open = |query: Self, slot| {
+        let mut open = |state: &mut S, query: Self, slot| {
             query.assert_owner(storage);
             storage.check().map_err(SQLError::from)?;
             work.check().map_err(SQLError::from)?;
-            let (query, inputs) = enter(query, slot)?;
+            let (query, inputs) = enter(state, query, slot)?;
             query.assert_owner(storage);
             work.check().map_err(SQLError::from)?;
             Ok::<_, E>((query, inputs))
         };
-        let (mut query, mut inputs) = open(self, None)?;
-        loop {
+        let (mut query, mut inputs) = open(state, self, None)?;
+        while active(state) {
             if let Some(slot) = inputs.next() {
                 let child = query.query_slot(slot).take();
                 parents
                     .push((query, inputs, slot))
                     .map_err(SQLError::from)?;
-                (query, inputs) = open(child, Some(slot))?;
+                (query, inputs) = open(state, child, Some(slot))?;
             } else {
-                let child = complete(query)?;
+                let child = complete(state, query)?;
                 child.assert_owner(storage);
                 work.check().map_err(SQLError::from)?;
                 let Some((mut parent, pending, slot)) = parents.pop() else {
@@ -114,6 +169,13 @@ impl MutableQueryPlan {
                 inputs = pending;
             }
         }
+        // A borrowed edit may stop in either callback. Reattach untouched
+        // siblings and completed edits without visiting another input.
+        while let Some((mut parent, _, slot)) = parents.pop() {
+            parent.query_slot(slot).restore(query);
+            query = parent;
+        }
+        Ok(query)
     }
 
     pub fn map_queries_while(

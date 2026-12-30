@@ -43,6 +43,69 @@ fn stored_relations_preserve_nonrecursive_cte_visibility() {
 }
 
 #[test]
+fn dependency_search_observes_the_command_cte_scope_at_the_reference() {
+    let outer = BTreeSet::from([String::from("later")]);
+    let later = RelationIdentity::new("public", "later");
+    let sink = RelationIdentity::new("public", "sink");
+    for (scope, source, dependency, inherited) in [
+        ("WITH", "later", true, false),
+        ("WITH RECURSIVE", "later", false, false),
+        ("WITH RECURSIVE", "public.later", true, true),
+    ] {
+        let sql = format!("WITH changed AS ({scope} earlier AS (SELECT n FROM {source}), later AS (SELECT 2 AS n) UPDATE sink SET n = earlier.n FROM earlier RETURNING sink.n) SELECT n FROM changed");
+        let UnifiedPlan::Query(query) = plan(&sql) else {
+            panic!("expected query")
+        };
+        let visible = BTreeSet::new();
+        assert_eq!(
+            query_plan_references_relation(&query, &later, &visible),
+            dependency,
+            "{sql}"
+        );
+        assert_eq!(
+            query_plan_references_relation(&query, &later, &outer),
+            inherited,
+            "{sql}"
+        );
+        assert!(query_plan_references_relation(&query, &sink, &outer));
+        assert_eq!(
+            references(&sql)
+                .iter()
+                .any(|(name, _)| super::super::relation_reference_matches(name, &later)),
+            dependency
+        );
+    }
+}
+
+#[test]
+fn dependency_search_keeps_inherited_names_out_of_qualified_sources() {
+    let names = BTreeSet::from([String::from("a.b"), String::from("A\"B")]);
+    let sql = r#"SELECT * FROM "a.b" JOIN (SELECT * FROM "A""B") AS inner_source ON true JOIN quoted."a.b" ON true"#;
+    let UnifiedPlan::Query(query) = plan(sql) else {
+        panic!("expected query")
+    };
+    let RelationalPlan::QueryBlock(block) = &query.root else {
+        panic!("expected query block")
+    };
+    let source = block.from.as_ref().unwrap();
+    for (schema, name, expected) in [
+        ("public", "a.b", false),
+        ("public", "A\"B", false),
+        ("quoted", "a.b", true),
+    ] {
+        let target = RelationIdentity::new(schema, name);
+        assert_eq!(
+            source_plan_references_relation(source, &target, &names),
+            expected
+        );
+        assert_eq!(
+            query_plan_references_relation(&query, &target, &names),
+            expected
+        );
+    }
+}
+
+#[test]
 fn stored_relations_preserve_recursive_siblings_and_qualified_names() {
     assert_eq!(
         references(
@@ -390,4 +453,151 @@ fn stored_routine_dependencies_follow_the_selected_object_through_inputs() {
         _ => {}
     });
     assert_eq!(names, ["next.f", "next.f", "app.f", "app.f"]);
+}
+
+#[test]
+fn lexical_lock_scopes_borrow_names_and_admit_only_new_nodes() {
+    let name = "x".repeat(4 << 20);
+    let budget = MemoryBudget::new(128 << 10);
+    let original = CancellationToken::new();
+    let invoking = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &original, &invoking);
+    let UnifiedPlan::Query(inner) = plan(r#"WITH "a""b" AS (SELECT 1) SELECT 1"#) else {
+        panic!("query")
+    };
+    let mut work = Work {
+        pending: ProductionSmallVec::new(control),
+        visible: ProductionMap::new(control),
+        control,
+    };
+    let allocation = allocation_counter::measure(|| work.add(&name).unwrap());
+    assert!(allocation.bytes_total < 1024, "{allocation:?}");
+    assert_eq!(allocation.bytes_current, budget.used() as i64);
+    let baseline = budget.used();
+    let inherited = RelationName::decoded(&name);
+    assert_eq!(work.visible.get(&inherited), Some(&1));
+    work.add(&inner.ctes[0].name).unwrap();
+    let reference = RelationIdentity::borrowed_reference("\"a\"\"b\"").unwrap();
+    assert_eq!(work.visible.get(&reference.name), Some(&1));
+    assert_eq!(work.visible.get(&inherited), Some(&1));
+    let occupied = budget.reserve(budget.available()).unwrap();
+    assert_eq!(work.add("rejected").unwrap_err().sqlstate(), Some("53200"));
+    assert!(work
+        .visible
+        .get(&RelationName::decoded("rejected"))
+        .is_none());
+    drop(occupied);
+    for cancellation in [&original, &invoking] {
+        cancellation.cancel();
+        assert_eq!(work.add("cancelled").unwrap_err().sqlstate(), Some("57014"));
+        assert!(work
+            .visible
+            .get(&RelationName::decoded("cancelled"))
+            .is_none());
+        cancellation.reset();
+    }
+    crate::catalog::work::inline(work.leave(&inner.ctes, &mut ())).unwrap();
+    assert!(work.visible.get(&reference.name).is_none());
+    assert_eq!(work.visible.get(&inherited), Some(&1));
+    assert_eq!(budget.used(), baseline);
+    drop(work);
+    assert_eq!(budget.used(), 0);
+}
+
+#[test]
+fn locks_preserve_source_order_and_share_the_cte_namespace() {
+    let mut transition_names = BindingNameSet::new();
+    transition_names.insert("changed".to_owned());
+    for (sql,expected) in [
+        (
+            "WITH RECURSIVE earlier AS (SELECT * FROM later), later AS (SELECT * FROM public.later)
+             SELECT (SELECT x FROM scalar_left), (SELECT y FROM scalar_right)
+             FROM earlier JOIN changed ON true JOIN public.changed ON true",
+            vec!["public.later", "public.changed", "scalar_left", "scalar_right"],
+        ),
+        (
+            "WITH visible AS (SELECT * FROM later), later AS (SELECT * FROM public.visible)
+             SELECT * FROM visible UNION ALL SELECT * FROM other",
+            vec!["later","public.visible","other"],
+        ),
+        (
+            "SELECT * FROM (WITH inner_name AS (SELECT * FROM first_source) SELECT * FROM inner_name) x
+             CROSS JOIN inner_name CROSS JOIN final_source",
+            vec!["first_source","inner_name","final_source"],
+        ),
+    ] {
+        let statement = plan(sql);
+        let mut names = Vec::new();
+        visit_relation_lock_inputs((&statement).into(), &transition_names, &ProductionControl::uncontrolled(), &mut |input, authority| {
+            let RelationInput::Table { name, .. } = input else { panic!("expected table") };
+            assert!(!authority.is_target);
+            names.push(name);
+            Ok(())
+        }).unwrap();
+        assert_eq!(names,expected, "{sql}");
+    }
+}
+
+#[test]
+fn lock_targets_precede_ctes_and_keep_distinct_binding_modes() {
+    let mut statement = plan("WITH moved AS (DELETE FROM ONLY public.items RETURNING *) INSERT INTO public.saved SELECT * FROM moved CROSS JOIN public.other");
+    let UnifiedPlan::Command(command) = &mut statement else {
+        panic!("mutation")
+    };
+    let CommandPlan::Insert(insert) = command.as_mut() else {
+        panic!("insert")
+    };
+    insert.target_relation_bound = true;
+    let mut names = Vec::new();
+    visit_relation_lock_inputs(
+        (&statement).into(),
+        &BindingNameSet::new(),
+        &ProductionControl::uncontrolled(),
+        &mut |input, authority| {
+            let RelationInput::Table {
+                name,
+                include_descendants,
+            } = input
+            else {
+                panic!("expected table")
+            };
+            names.push((
+                name,
+                authority.is_target,
+                authority.bound,
+                include_descendants,
+            ));
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        names,
+        [
+            ("public.saved", true, true, false),
+            ("public.items", true, false, false),
+            ("public.other", false, false, true),
+        ]
+    );
+}
+
+#[test]
+fn operator_join_lock_inputs_retain_their_pair_and_stop_before_later_tables() {
+    let statement = plan("WITH items AS (SELECT 1) SELECT * FROM text_similarity_join(items, body, items, body, 0.5) CROSS JOIN later");
+    let error = visit_relation_lock_inputs(
+        (&statement).into(),
+        &BindingNameSet::new(),
+        &ProductionControl::uncontrolled(),
+        &mut |input, authority| {
+            let RelationInput::OperatorJoin(relations) = input else {
+                panic!("unexpected table")
+            };
+            assert!(!authority.bound && !authority.is_target);
+            assert_eq!(relations.left, "items");
+            assert_eq!(relations.right, "items");
+            Err(SQLError::Internal("stop".into()))
+        },
+    )
+    .unwrap_err();
+    assert!(matches!(error,SQLError::Internal(message) if message=="stop"));
 }

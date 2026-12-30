@@ -66,29 +66,14 @@ impl QueryBlockInput<'_> {
         workspace: &ReplacementWorkspace,
     ) -> Result<MutableQueryPlan, SQLError> {
         control.check()?;
-        let Some(mut copying) = Copying::for_rewrite(*control) else {
-            let block = if self.include_source {
-                self.block.clone()
-            } else {
-                self.block
-                    .copy_computation_with_control(None, None, control)?
-                    .into_uncontrolled()
-                    .expect("ordinary computation block")
-            };
-            let mut query = empty_projection_query();
-            query.root = RelationalPlan::QueryBlock(Box::new(block));
-            return Ok(MutableQueryPlan {
-                query,
-                memory: None.into(),
-            });
-        };
+        let mut copying = Copying::query_rewrite(*control);
         if let Some(context) = &workspace.0 {
             copying.track_replacement(context);
         }
         let query = copying.query_block_root(self)?;
         Ok(MutableQueryPlan {
             query,
-            memory: Some(copying.into_rewrite_memory()).into(),
+            memory: copying.finish_query_rewrite().into(),
         })
     }
 }
@@ -278,16 +263,11 @@ impl SourcePlan {
         control: &ProductionControl<'_>,
     ) -> Result<MutableSourcePlan, SQLError> {
         control.check()?;
-        let Some(mut copying) = Copying::for_rewrite(*control) else {
-            return Ok(MutableSourcePlan {
-                source: self.clone(),
-                memory: None.into(),
-            });
-        };
+        let mut copying = Copying::query_rewrite(*control);
         let source = copying.source_fields(self)?;
         let output = MutableSourcePlan {
             source,
-            memory: Some(copying.into_rewrite_memory()).into(),
+            memory: copying.finish_query_rewrite().into(),
         };
         control.check()?;
         Ok(output)

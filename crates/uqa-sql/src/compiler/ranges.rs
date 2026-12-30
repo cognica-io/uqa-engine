@@ -38,7 +38,7 @@ pub(super) fn compile_create_range(statement: &CreateRangeStmt) -> Result<Create
         options.push(RangeOption {
             name: option.defname.clone(),
             value,
-            position: super::source_positions::position(option.location),
+            position: super::source::position(option.location),
         });
     }
     Ok(CreateRange {

@@ -10,10 +10,7 @@ use super::{Control, Expr, Lowering, OwnedScalarExpr, ScalarExpr, ScalarMemory};
 use crate::plan::scalar::ScalarInputWork;
 use crate::{plan::scalar::owned::child_slot_mut, SQLError};
 use std::future::Future;
-use uqa_core::{
-    image_io::AsyncImageInput,
-    memory::{BudgetedSmallVec, ProductionControl},
-};
+use uqa_core::{image_io::AsyncImageInput, memory::ProductionControl};
 
 mod children;
 mod inline;
@@ -208,12 +205,14 @@ impl crate::plan::ExpressionPlan {
         }
         Ok(crate::construction::Read::new(
             *control,
-            construct_scalar(expression, queries, control, input, true),
+            // The suspended constructor keeps the current root inline. Charge its
+            // ancestor frames only when the expression actually has descendants.
+            construct_scalar::<_, _, 1>(expression, queries, control, input, true),
         )?)
     }
 }
 
-async fn construct_scalar<'s, W, Q>(
+async fn construct_scalar<'s, W, Q, const INLINE: usize>(
     expression: &'s Expr,
     queries: &mut Q,
     control: &ProductionControl<'_>,
@@ -226,18 +225,13 @@ where
     Q: ScalarQueryInput<&'s Expr, &'s crate::ast::SelectStmt, W::Error>,
 {
     control.check()?;
-    let memory = control.budget().expect("admitted scalar construction");
-    let mut frames = BudgetedSmallVec::<[Frame<'_, '_>; 4]>::new(memory);
+    let mut frames = crate::construction::Stack::<Frame<'_, '_>, INLINE>::new(*control);
     let mut next = Some(expression);
     loop {
         if let Some(source) = next.take() {
-            frames
-                .reserve(1)
-                .map_err(uqa_core::ValueRetentionError::from)?;
+            frames.reserve(1)?;
             let frame = Frame::new(source, *control, queries, input, retain_children).await?;
-            frames
-                .push(frame)
-                .map_err(uqa_core::ValueRetentionError::from)?;
+            frames.push(frame)?;
         }
         control.check()?;
         input.checkpoint().await?;

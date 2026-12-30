@@ -92,18 +92,17 @@ impl SchemaScope {
         outer: Option<&RowSchema>,
         work: &mut W,
     ) -> Result<(), SQLError> {
-        let previous = match command.ctes_mut() {
+        let installed = match command.ctes_mut() {
             Some(ctes) => {
                 self.bind_cte_routine_schemas(routines, ctes, params, outer, work)
                     .await?
             }
-            None => super::ctes::CTEScopeStack::new(0, &self.control())?,
+            None => super::ctes::InstalledCTEs::new(self, 0)?,
         };
-        let result = self
+        installed
+            .scope
             .bind_command_clauses_for_storage(routines, command, params, outer, work)
-            .await;
-        self.restore_cte_schemas(previous);
-        result
+            .await
     }
 
     async fn bind_command_clauses_for_storage<W: Work + Send>(

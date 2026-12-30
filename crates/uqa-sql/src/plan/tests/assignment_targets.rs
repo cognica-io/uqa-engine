@@ -35,6 +35,24 @@ fn borrowed_command_inspection_preserves_analysis_order_without_child_vectors() 
         });
         assert_eq!(seen, expected, "{sql}");
         assert_eq!(allocated.count_total, 0, "{sql}: {allocated:?}");
+
+        let mut observed = Vec::new();
+        crate::plan::visit_definition_scalar_roots((&plan).into(), &mut |root| {
+            root.try_visit_post(&mut |node| {
+                if let ScalarExpr::Param(index) = node {
+                    observed.push(*index);
+                }
+                Ok(())
+            })
+        }).unwrap();
+        let mut definition = Vec::new();
+        let mut plan = plan;
+        plan.rewrite_scalar_expressions(&mut |node| {
+            if let ScalarExpr::Param(index) = node {
+                definition.push(*index);
+            }
+        });
+        assert_eq!(observed, definition, "{sql}");
     }
 }
 

@@ -10,38 +10,12 @@ use super::super::{memory::Folding, MutableQueryPlan, MutableSourcePlan, Rewrite
 use crate::{
     catalog::work::Work,
     plan::{
-        retirement::construction::{Context, Prefix, Retirement, Root},
+        retirement::construction::{Context, Prefix, Retirement, Root, Storage},
         QueryPlan, SourcePlan,
     },
     SQLError,
 };
 use uqa_core::memory::ProductionControl;
-
-enum Storage<T: Root> {
-    Ordinary(T),
-    Retained(Prefix<T>),
-}
-impl<T: Root> Storage<T> {
-    fn value(&self) -> &T {
-        match self {
-            Self::Ordinary(value) => value,
-            Self::Retained(value) => value,
-        }
-    }
-
-    fn value_mut(&mut self) -> &mut T {
-        match self {
-            Self::Ordinary(value) => value,
-            Self::Retained(value) => value,
-        }
-    }
-    fn take(self) -> T {
-        match self {
-            Self::Ordinary(value) => value,
-            Self::Retained(value) => value.take(),
-        }
-    }
-}
 
 macro_rules! replacement {
     ($name:ident, $value:ty) => {
@@ -64,7 +38,7 @@ replacement!(SourceReplacement, MutableSourcePlan);
 impl std::ops::Deref for QueryReplacement {
     type Target = QueryPlan;
     fn deref(&self) -> &QueryPlan {
-        self.0.value()
+        &self.0
     }
 }
 
@@ -131,10 +105,10 @@ impl QueryReplacement {
         scope: Scope<'_>,
         control: &ProductionControl<'_>,
     ) -> Result<Option<Discarded>, SQLError> {
-        self.0.value_mut().assert_owner(control);
+        self.0.assert_owner(control);
         control.check()?;
         let retirement = scope.prepare(&self.0, control)?;
-        let replacement = self.0.value_mut();
+        let replacement = &mut *self.0;
         let replacement_memory = replacement
             .memory
             .as_mut()
@@ -168,10 +142,10 @@ impl SourceReplacement {
         scope: Scope<'_>,
         control: &ProductionControl<'_>,
     ) -> Result<Option<Discarded>, SQLError> {
-        self.0.value_mut().assert_owner(control);
+        self.0.assert_owner(control);
         control.check()?;
         let retirement = scope.prepare(&self.0, control)?;
-        let replacement = self.0.value_mut();
+        let replacement = &mut *self.0;
         match (memory, replacement.memory.as_mut()) {
             (Some(memory), Some(replacement)) => std::mem::swap(memory, replacement),
             (None, None) => (),

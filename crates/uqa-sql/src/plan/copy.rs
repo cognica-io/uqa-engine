@@ -9,7 +9,9 @@
 use super::mutable::memory::{RewriteField, RewriteMemory};
 use super::{CommandPlan, ExpressionPlan, PlanRef, QueryPlan, UnifiedPlan};
 use crate::{catalog::roles::RoleReference, SQLError, ScalarExpr};
-use uqa_core::memory::{BudgetedVec, MemoryReservation, OwnedSet, Produced, ProductionControl};
+use uqa_core::memory::{
+    BudgetedVec, MemoryReservation, OwnedSet, Produced, ProductionControl, ProductionVec,
+};
 
 mod attached_queries;
 mod command;
@@ -33,14 +35,12 @@ mod tests;
 type Result<T> = std::result::Result<T, SQLError>;
 
 /// Copy retained SQL syntax through its owning constructors, admitting each destination before allocation.
-pub(crate) fn copy_syntax_with_control<T: syntax::SyntaxCopy + Clone>(
+pub(crate) fn copy_syntax_with_control<T: syntax::SyntaxCopy>(
     value: &T,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<T>> {
     control.check()?;
-    let Some(mut copying) = Copying::new(*control) else {
-        return Ok(control.finish(value.clone(), None)?);
-    };
+    let mut copying = Copying::new(*control);
     let value = value.copy_syntax(&mut copying)?;
     copying.finish(value)
 }
@@ -63,22 +63,7 @@ impl super::CTEPlan {
         control: &ProductionControl<'_>,
     ) -> Result<Produced<Self>> {
         let query = query.into_produced_box(control)?;
-        let Some(mut copying) = Copying::new(*control) else {
-            return Ok(control.finish(
-                Self {
-                    name: self.name.clone(),
-                    columns: self.columns.clone(),
-                    recursive: self.recursive,
-                    materialization: self.materialization,
-                    search: self.search.clone(),
-                    cycle: self.cycle.clone(),
-                    body: super::CTEPlanBody::Query(
-                        query.into_uncontrolled().expect("ordinary CTE query"),
-                    ),
-                },
-                None,
-            )?);
-        };
+        let mut copying = Copying::new(*control);
         let plan = copying.cte_using(self, |copying| {
             Ok(super::CTEPlanBody::Query(copying.take(query)))
         })?;
@@ -88,9 +73,7 @@ impl super::CTEPlan {
     /// Copy a complete CTE declaration under the selected allowance and cancellation scopes.
     pub fn clone_with_control(&self, control: &ProductionControl<'_>) -> Result<Produced<Self>> {
         control.check()?;
-        let Some(mut copying) = Copying::new(*control) else {
-            return Ok(control.finish(self.clone(), None)?);
-        };
+        let mut copying = Copying::new(*control);
         let plan = copying.cte(self)?;
         copying.finish(plan)
     }
@@ -100,9 +83,7 @@ impl super::QueryBlockPlan {
     /// Retain an immutable physical recheck input under the invoking request's allowance.
     pub fn clone_with_control(&self, control: &ProductionControl<'_>) -> Result<Produced<Self>> {
         control.check()?;
-        let Some(mut copying) = Copying::new(*control) else {
-            return Ok(control.finish(self.clone(), None)?);
-        };
+        let mut copying = Copying::new(*control);
         let block = copying.block(self)?;
         copying.finish(block)
     }
@@ -116,12 +97,17 @@ impl super::InsertPlan {
 }
 
 impl QueryPlan {
+    /// Make an independent, caller-owned executable copy for editing. Immutable
+    /// analysis descriptors and retained literal owners stay shared.
+    pub fn try_clone(&self) -> Result<Self> {
+        let mut copying = Copying::new(ProductionControl::uncontrolled());
+        copying.query(self)
+    }
+
     /// Copy a relational executable and its query/mutation CTEs, admitting destination capacities and owned payloads before allocation. Immutable analysis descriptors and retained row/literal identities remain shared.
     pub fn clone_with_control(&self, control: &ProductionControl<'_>) -> Result<Produced<Self>> {
         control.check()?;
-        let Some(mut copying) = Copying::new(*control) else {
-            return Ok(control.finish(self.clone(), None)?);
-        };
+        let mut copying = Copying::new(*control);
         let plan = copying.query(self)?;
         copying.finish(plan)
     }
@@ -131,9 +117,7 @@ impl ExpressionPlan {
     /// Copy a scalar expression and its owned query arena under the same production allowance.
     pub fn clone_with_control(&self, control: &ProductionControl<'_>) -> Result<Produced<Self>> {
         control.check()?;
-        let Some(mut copying) = Copying::new(*control) else {
-            return Ok(control.finish(self.clone(), None)?);
-        };
+        let mut copying = Copying::new(*control);
         let expression = copying.expression(self)?;
         copying.finish(expression)
     }
@@ -142,12 +126,7 @@ impl ExpressionPlan {
 impl UnifiedPlan {
     /// Copy complete analyzed syntax, including utility commands, admitting each owned destination before construction. Transient bindings and shared immutable input owners preserve their original identities.
     pub fn clone_with_control(&self, control: &ProductionControl<'_>) -> Result<Produced<Self>> {
-        control.check()?;
-        let Some(mut copying) = Copying::new(*control) else {
-            return Ok(control.finish(self.clone(), None)?);
-        };
-        let plan = syntax::SyntaxCopy::copy_syntax(self, &mut copying)?;
-        copying.finish(plan)
+        PlanRef::from(self).clone_with_control(control)
     }
 
     /// Copy a query or INSERT/UPDATE/DELETE/MERGE executable. Utility commands have separate preparation and lifetime owners and are rejected by this executable-only operation.
@@ -166,9 +145,7 @@ impl PlanRef<'_> {
         control: &ProductionControl<'_>,
     ) -> Result<Produced<UnifiedPlan>> {
         control.check()?;
-        let Some(mut copying) = Copying::new(*control) else {
-            return Ok(control.finish(self.to_owned(), None)?);
-        };
+        let mut copying = Copying::new(*control);
         let plan = match self {
             Self::Query(query) => {
                 UnifiedPlan::Query(copying.boxed(|copying| copying.query(query))?)
@@ -186,12 +163,7 @@ impl PlanRef<'_> {
         control: &ProductionControl<'_>,
     ) -> Result<Produced<UnifiedPlan>> {
         control.check()?;
-        let Some(mut copying) = Copying::new(*control) else {
-            if let Self::Command(command) = self {
-                require_mutation(command)?;
-            }
-            return Ok(control.finish(self.to_owned(), None)?);
-        };
+        let mut copying = Copying::new(*control);
         let plan = match self {
             Self::Query(query) => {
                 UnifiedPlan::Query(copying.boxed(|copying| copying.query(query))?)
@@ -303,10 +275,8 @@ pub use stored_routine::{
 };
 
 impl<'a> Copying<'a> {
-    fn new(control: ProductionControl<'a>) -> Option<Self> {
-        control
-            .budget()
-            .map(|_| Self::capture(control, CopyPurpose::Executable))
+    fn new(control: ProductionControl<'a>) -> Self {
+        Self::capture(control, CopyPurpose::Executable)
     }
 
     fn capture(control: ProductionControl<'a>, purpose: CopyPurpose) -> Self {
@@ -350,11 +320,19 @@ impl<'a> Copying<'a> {
     }
 
     pub(super) fn for_rewrite(control: ProductionControl<'a>) -> Option<Self> {
-        let mut copying = Self::new(control)?;
-        copying.fields = Some(BudgetedVec::new(
-            control.budget().expect("controlled rewrite"),
-        ));
-        Some(copying)
+        control.budget().map(|_| Self::query_rewrite(control))
+    }
+
+    /// Editable queries use the same child slots with or without a budget.
+    /// Only a budgeted destination needs an ownership record for each field.
+    pub(super) fn query_rewrite(control: ProductionControl<'a>) -> Self {
+        let mut copying = Self::new(control);
+        copying.fields = control.budget().map(BudgetedVec::new);
+        copying
+    }
+
+    pub(super) fn finish_query_rewrite(self) -> Option<RewriteMemory> {
+        self.control.budget().map(|_| self.into_rewrite_memory())
     }
 
     pub(super) fn into_rewrite_memory(self) -> RewriteMemory {
@@ -445,11 +423,9 @@ impl<'a> Copying<'a> {
     }
 
     fn reserve_slots<T>(&mut self, len: usize) -> Result<Vec<T>> {
-        let mut slots = BudgetedVec::new(self.control.budget().expect("stored definition"));
+        let mut slots = ProductionVec::new(self.control);
         slots.reserve(len)?;
-        let (slots, lease) = slots.into_parts();
-        self.absorb(Some(lease));
-        Ok(slots)
+        Ok(self.take(slots.finish()?))
     }
 
     pub(crate) fn map<I: ExactSizeIterator, T>(

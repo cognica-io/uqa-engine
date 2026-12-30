@@ -21,6 +21,19 @@ pub(super) enum CommandInputs<'a> {
     None,
 }
 
+pub(crate) struct StoredMutationTarget<'a> {
+    pub(crate) name: &'a str,
+    pub(crate) lookup_descendants: bool,
+    pub(crate) include_descendants: bool,
+}
+
+pub(crate) struct MutationChildrenMut<'a> {
+    pub(crate) ctes: &'a mut Vec<CTEPlan>,
+    pub(crate) source: Option<&'a mut SourcePlan>,
+    pub(crate) query: Option<&'a mut QueryPlan>,
+    pub(crate) subqueries: &'a mut [QueryPlan],
+}
+
 impl CommandPlan {
     #[expect(
         clippy::too_many_lines,
@@ -136,6 +149,67 @@ impl CommandPlan {
         }
     }
 
+    /// Disjoint children allow a visitor to retain its remaining siblings while editing one input.
+    pub(crate) fn mutation_children_mut(&mut self) -> Option<MutationChildrenMut<'_>> {
+        let (ctes, source, query, subqueries) = match self {
+            Self::Insert(plan) => (
+                &mut plan.ctes,
+                None,
+                plan.source.as_deref_mut(),
+                &mut plan.subqueries,
+            ),
+            Self::Update(plan) => (
+                &mut plan.ctes,
+                plan.source.as_deref_mut(),
+                None,
+                &mut plan.subqueries,
+            ),
+            Self::Delete(plan) => (
+                &mut plan.ctes,
+                plan.source.as_deref_mut(),
+                None,
+                &mut plan.subqueries,
+            ),
+            Self::Merge(plan) => (
+                &mut plan.ctes,
+                Some(plan.source.as_mut()),
+                None,
+                &mut plan.subqueries,
+            ),
+            _ => return None,
+        };
+        Some(MutationChildrenMut {
+            ctes,
+            source,
+            query,
+            subqueries,
+        })
+    }
+
+    /// Keep the target lookup scope and the command's execution scope together during stored binding.
+    pub(crate) fn stored_mutation_target(&self) -> Option<StoredMutationTarget<'_>> {
+        let (name, lookup_descendants, include_descendants) = match self {
+            Self::Update(plan) => (
+                &plan.table,
+                plan.include_descendants,
+                plan.include_descendants,
+            ),
+            Self::Delete(plan) => (
+                &plan.table,
+                plan.include_descendants,
+                plan.include_descendants,
+            ),
+            Self::Insert(plan) => (&plan.table, false, plan.include_descendants),
+            Self::Merge(plan) => (&plan.target, false, plan.include_descendants),
+            _ => return None,
+        };
+        Some(StoredMutationTarget {
+            name,
+            lookup_descendants,
+            include_descendants,
+        })
+    }
+
     /// A stored CTE mutation binds its own target before binding its query inputs.
     pub(crate) fn mark_stored_cte_target_bound(&mut self) {
         match self {
@@ -167,13 +241,7 @@ impl CommandPlan {
     }
 
     pub fn ctes_mut(&mut self) -> Option<&mut Vec<CTEPlan>> {
-        match self {
-            Self::Insert(plan) => Some(&mut plan.ctes),
-            Self::Update(plan) => Some(&mut plan.ctes),
-            Self::Delete(plan) => Some(&mut plan.ctes),
-            Self::Merge(plan) => Some(&mut plan.ctes),
-            _ => None,
-        }
+        self.mutation_children_mut().map(|inputs| inputs.ctes)
     }
 
     /// Borrow query children evaluated in the command's WITH scope without collecting a child list. INSERT's source precedes the scalar-query arena. Source-plan subqueries are owned by `source_input`; visitors should not traverse either owner twice.
@@ -194,13 +262,9 @@ impl CommandPlan {
 
     /// Borrow mutable query children in the same source-then-arena order, without allocating a reference vector.
     pub fn query_inputs_mut(&mut self) -> impl Iterator<Item = &mut QueryPlan> {
-        let (source, subqueries): (Option<&mut QueryPlan>, &mut [QueryPlan]) = match self {
-            Self::Insert(plan) => (plan.source.as_deref_mut(), &mut plan.subqueries),
-            Self::Update(plan) => (None, &mut plan.subqueries),
-            Self::Delete(plan) => (None, &mut plan.subqueries),
-            Self::Merge(plan) => (None, &mut plan.subqueries),
-            _ => (None, &mut []),
-        };
+        let (source, subqueries): (_, &mut [QueryPlan]) = self
+            .mutation_children_mut()
+            .map_or((None, &mut []), |inputs| (inputs.query, inputs.subqueries));
         source.into_iter().chain(subqueries)
     }
 
@@ -219,22 +283,12 @@ impl CommandPlan {
 
     /// The source is edited while all scalar subqueries keep their original positions.
     pub(crate) fn source_and_subqueries_mut(&mut self) -> Option<(&mut SourcePlan, &[QueryPlan])> {
-        match self {
-            Self::Update(plan) => Some((plan.source.as_deref_mut()?, &plan.subqueries)),
-            Self::Delete(plan) => Some((plan.source.as_deref_mut()?, &plan.subqueries)),
-            Self::Merge(plan) => Some((&mut plan.source, &plan.subqueries)),
-            _ => None,
-        }
+        let inputs = self.mutation_children_mut()?;
+        Some((inputs.source?, inputs.subqueries))
     }
 
     pub fn mutation_target(&self) -> Option<&str> {
-        match self {
-            Self::Insert(plan) => Some(&plan.table),
-            Self::Update(plan) => Some(&plan.table),
-            Self::Delete(plan) => Some(&plan.table),
-            Self::Merge(plan) => Some(&plan.target),
-            _ => None,
-        }
+        self.stored_mutation_target().map(|target| target.name)
     }
 
     pub fn mutation_target_mut(&mut self) -> Option<&mut String> {

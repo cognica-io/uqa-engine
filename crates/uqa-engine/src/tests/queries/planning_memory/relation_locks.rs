@@ -208,3 +208,59 @@ fn native_relation_lock_scope_admits_wide_cte_indexes(#[case] provider: Provider
     drop(engine);
     assert_eq!(memory.used(), 0);
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn recursive_cte_forward_references_only_lock_concrete_sources(#[case] provider: Provider) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = provider.open(&directory.path().join("forward-reference.db"));
+    engine
+        .sql(
+            "CREATE TABLE later(n int); CREATE TABLE source_rows(n int);
+         INSERT INTO source_rows VALUES(42)",
+            &[],
+        )
+        .unwrap();
+    // PostgreSQL 18.4 resolves the unqualified reference to the later CTE.
+    // Qualification bypasses that namespace and reads the empty table.
+    for (source, reads_table) in [("later", false), ("public.later", true)] {
+        engine.sql("BEGIN", &[]).unwrap();
+        let result = engine
+            .sql(
+                &format!(
+                    "WITH RECURSIVE earlier AS (SELECT n FROM {source}),
+                                later AS (SELECT n FROM source_rows)
+                 SELECT n FROM earlier"
+                ),
+                &[],
+            )
+            .unwrap();
+        if reads_table {
+            assert!(result.rows.is_empty());
+        } else {
+            assert_eq!(result.rows.len(), 1);
+            assert_eq!(result.rows[0]["n"], Value::Int(42));
+        }
+        for (relation, expected) in [("public.later", reads_table), ("public.source_rows", true)] {
+            let locks = engine
+                .sql(
+                    &format!(
+                        "SELECT 1 FROM pg_locks WHERE pid = pg_backend_pid()
+                 AND relation = '{relation}'::regclass AND mode = 'AccessShareLock'"
+                    ),
+                    &[],
+                )
+                .unwrap();
+            assert_eq!(
+                locks.rows.len(),
+                usize::from(expected),
+                "{provider:?}: {source} -> {relation}"
+            );
+        }
+        engine.sql("ROLLBACK", &[]).unwrap();
+    }
+    engine.close().unwrap();
+}

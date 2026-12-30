@@ -123,3 +123,6 @@ fn visit_block(block: &mut super::QueryBlockPlan, visitor: &mut dyn FnMut(&mut S
         super::rewrite_scalar_expression(expression, visitor);
     }
 }
+
+#[cfg(test)]
+mod tests;

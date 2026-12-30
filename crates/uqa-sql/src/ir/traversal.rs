@@ -48,10 +48,27 @@ impl ScalarExpr {
         &'a self,
         visitor: &mut impl FnMut(&'a Self) -> Result<(), E>,
     ) -> Result<(), E> {
-        for child in self.children(super::children::Scope::Complete) {
-            child.try_visit_post(visitor)?;
+        let mut parents = Vec::new();
+        let mut node = self;
+        let mut children = node.children(super::children::Scope::Complete);
+        loop {
+            if let Some(child) = children.next() {
+                let nested = child.children(super::children::Scope::Complete);
+                if nested.len() == 0 {
+                    visitor(child)?;
+                    continue;
+                }
+                parents.push((node, children));
+                node = child;
+                children = nested;
+            } else {
+                visitor(node)?;
+                let Some(parent) = parents.pop() else {
+                    return Ok(());
+                };
+                (node, children) = parent;
+            }
         }
-        visitor(self)
     }
 
     /// Visit this expression and every nested scalar expression mutably in pre-order: a node is visited before its children, so the children of a node the visitor replaces are those of the replacement.
@@ -79,7 +96,7 @@ impl ScalarExpr {
     /// Visit each mutable node after its original children, stopping at the first error. Children introduced by a replacement are left to its caller.
     pub fn try_visit_post_mut<E>(
         &mut self,
-        visitor: &mut impl FnMut(&mut Self) -> Result<(), E>,
+        visitor: &mut (impl FnMut(&mut Self) -> Result<(), E> + ?Sized),
     ) -> Result<(), E> {
         for child in self.children_mut(super::children::Scope::Complete) {
             child.try_visit_post_mut(visitor)?;
@@ -223,6 +240,25 @@ mod tests {
         expression.visit(&mut |part| visited.push(part.clone()));
         assert_eq!(visited.len(), 3);
         assert_eq!(visited[0], expression);
+    }
+
+    #[test]
+    fn borrowed_postorder_stops_after_the_selected_child() {
+        let node = ScalarExpr::Row(vec![
+            ScalarExpr::Array(vec![ScalarExpr::Param(1), ScalarExpr::Param(2)]),
+            ScalarExpr::Param(3),
+        ]);
+        let mut reached = Vec::new();
+        let result = node.try_visit_post(&mut |node| match node {
+            ScalarExpr::Param(index) => {
+                reached.push(*index);
+                Ok(())
+            }
+            ScalarExpr::Array(_) => Err("array complete"),
+            _ => panic!("visited a later expression"),
+        });
+        assert_eq!(result, Err("array complete"));
+        assert_eq!(reached, [1, 2]);
     }
 
     #[test]

@@ -51,6 +51,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Restoring a view preserves nested query inputs and follows the same function dependencies in named and positional catalog records.
 - When a stored call lacks collation metadata, the database recovers it from the selected function. This keeps text case conversion distinct from range bounds and user-defined functions named `lower` or `upper`.
 - String-form SQL and PL/pgSQL routines apply the call's input collation to collatable parameters. PL/pgSQL declarations can select a local collation with `COLLATE`.
+- Nested scalar queries retain outer column references when compiled from SQL, including in stored views.
 - `initcap` follows ICU dictionary word boundaries when a repetition mark precedes cased text, including in stored expressions.
 - PL/pgSQL exposes exception fields through `GET STACKED DIAGNOSTICS` and accepts object names in `RAISE ... USING`. PostgreSQL clients receive separate schema, table, column, data type and constraint fields. Foreign key action errors include the SQL statement that failed.
 - PL/pgSQL assigns diagnostic values using their declared SQL types. Prepared assignments and runtime conversions retain the selected cast and respond to changes in its function.

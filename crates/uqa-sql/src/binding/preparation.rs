@@ -70,7 +70,7 @@ use crate::routines::RoutineResolution;
 use crate::schema::dependencies::oid_alias::OidAliasInput;
 use crate::ScalarExpr;
 use crate::{ColumnType, SQLError};
-pub(super) use ownership::AnalysisIdentity;
+pub(super) use ownership::{AnalysisIdentity, AnalysisMap};
 use parameters::{error, ExpressionType, InputCatalogs, LiteralInput, ParameterTypes};
 use schema_expressions::{
     SchemaAnalysis, SchemaContext, SchemaExpressionContext, SchemaExpressionKind,

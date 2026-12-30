@@ -47,6 +47,50 @@ impl CTEScopeStack {
     }
 }
 
+pub(in crate::binding) struct InstalledCTEs<'a> {
+    pub(in crate::binding) scope: &'a mut SchemaScope,
+    previous: Option<CTEScopeStack>,
+}
+
+impl<'a> InstalledCTEs<'a> {
+    pub(in crate::binding) fn new(
+        scope: &'a mut SchemaScope,
+        capacity: usize,
+    ) -> Result<Self, SQLError> {
+        let previous = CTEScopeStack::new(capacity, &scope.control())?;
+        Ok(Self {
+            scope,
+            previous: Some(previous),
+        })
+    }
+
+    pub(in crate::binding) fn install(
+        &mut self,
+        cte: &CTEPlan,
+        schema: RowSchema,
+    ) -> Result<(), SQLError> {
+        let entry = self.scope.install_cte_schema(cte, Some(schema))?;
+        self.previous
+            .as_mut()
+            .expect("active CTE scope")
+            .push(entry);
+        Ok(())
+    }
+
+    /// Transfer restoration to a query that has finished installing its CTEs.
+    pub(in crate::binding) fn into_previous(mut self) -> CTEScopeStack {
+        self.previous.take().expect("active CTE scope")
+    }
+}
+
+impl Drop for InstalledCTEs<'_> {
+    fn drop(&mut self) {
+        if let Some(previous) = self.previous.take() {
+            self.scope.restore_owned_cte_schemas(previous);
+        }
+    }
+}
+
 impl SchemaScope {
     pub(in crate::binding) fn install_cte_schema(
         &mut self,

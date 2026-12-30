@@ -16,13 +16,15 @@ use crate::{
             QueryArena, Result,
         },
         retirement::construction::Prefix,
-        AggregateClassifier, CTEPlan, ComputePlan, ExpressionPlan, MutableQueryPlan,
-        OwnedScalarExpr, QueryBlockPlan, QueryPlan, SourcePlan,
+        AggregateClassifier, CTEPlan, ExpressionPlan, MutableQueryPlan, OwnedScalarExpr,
+        QueryBlockPlan, QueryPlan, SourcePlan,
     },
     SQLError,
 };
 use uqa_core::memory::{Produced, ProductionControl};
 
+mod classification;
+use classification::{AggregateInput, LocalClassification};
 mod ctes;
 mod mutations;
 mod statement;
@@ -30,7 +32,7 @@ mod trees;
 pub use statement::{RetainedExecutablePlan, StoredStatementObserver};
 
 struct Native<'a, Q> {
-    aggregates: &'a (dyn AggregateClassifier + Sync),
+    aggregates: AggregateInput<'a>,
     work: Work<'a>,
     queries: Option<Q>,
 }
@@ -44,21 +46,15 @@ pub(super) async fn scalar<'s: 'a, 'a, Q>(
 where
     Q: crate::plan::scalar::ScalarQueryInput<&'s Expr, &'s SelectStmt> + Send + 'a,
 {
-    let mut input = queries.take().expect("active scalar query owner");
-    let owner = control.capture();
-    let output = work.submit(move |mut work| async move {
-        let value = ExpressionPlan::lower_scalar_with_query_input(
-            expression,
-            &mut input,
-            &owner.control(),
-            &mut work,
-        )?
-        .await?;
-        Ok::<_, SQLError>((value, input))
-    })?;
-    let (value, input) = construction::receive(output).await?;
-    *queries = Some(input);
-    Ok(value)
+    // Scalar descendants use the iterative constructor. A query encountered by that
+    // constructor schedules its own child and keeps the enclosing arena borrowed.
+    ExpressionPlan::lower_scalar_with_query_input(
+        expression,
+        queries.as_mut().expect("active scalar query owner"),
+        &control,
+        work,
+    )?
+    .await
 }
 
 impl<'s: 'a, 'a, Q> ScalarInput<&'s Expr> for Native<'a, Q>
@@ -109,17 +105,13 @@ impl<'t, 'b, Q: Send>
 }
 
 pub(super) struct Arena<'a> {
-    aggregates: &'a (dyn AggregateClassifier + Sync),
+    aggregates: AggregateInput<'a>,
     value: QueryArena<'a>,
     work: Work<'a>,
 }
 
 impl<'a> Arena<'a> {
-    fn new<'c: 'a>(
-        copying: &Copying<'c>,
-        work: Work<'a>,
-        aggregates: &'a (dyn AggregateClassifier + Sync),
-    ) -> Self {
+    fn new<'c: 'a>(copying: &Copying<'c>, work: Work<'a>, aggregates: AggregateInput<'a>) -> Self {
         Self {
             aggregates,
             value: copying.query_arena(),
@@ -151,7 +143,7 @@ impl ExpressionPlan {
         let output = driver.work().submit(move |mut work| async move {
             let retirement = crate::plan::retirement::construction::Context::new(control)?;
             let mut arena = Arena {
-                aggregates,
+                aggregates: AggregateInput::Shared(aggregates),
                 value: QueryArena::new(*control, None, retirement.child(control)?),
                 work: work.clone(),
             };
@@ -217,7 +209,7 @@ async fn child<'s: 'a, 'c: 'a, 'a>(
     source: construct::Source<'s>,
     copying: &mut Copying<'c>,
     work: &mut Work<'a>,
-    aggregates: &'a (dyn AggregateClassifier + Sync),
+    aggregates: AggregateInput<'a>,
 ) -> Result<Prefix<QueryPlan>> {
     let field = copying.begin_input_field()?;
     let output =
@@ -228,11 +220,34 @@ async fn child<'s: 'a, 'c: 'a, 'a>(
     Ok(query)
 }
 
+/// Lower a nested query with the same suspended constructors as a retained
+/// statement. The caller owns classification and can use a thread-local catalog.
+pub(in crate::plan::copy::lowering) fn lower_query_on_caller(
+    source: construct::Source<'_>,
+    copying: Copying<'_>,
+    aggregates: &dyn AggregateClassifier,
+) -> Result<MutableQueryPlan> {
+    let control = copying.control;
+    let classification = LocalClassification::default();
+    let input = AggregateInput::Caller(&classification);
+    let mut driver = construction::Driver::new(control)?;
+    let output = driver
+        .work()
+        .submit(move |work| async move { build(source, copying, work, input)?.await })?;
+    crate::catalog::work::inline(async {
+        while driver.advance().await? {
+            classification.classify_pending(aggregates, &control)?;
+        }
+        control.check()?;
+        Ok(construction::receive(output).await?.take())
+    })
+}
+
 fn build<'s: 'a, 'c: 'a, 'a>(
     source: construct::Source<'s>,
     mut copying: Copying<'c>,
     work: Work<'a>,
-    aggregates: &'a (dyn AggregateClassifier + Sync),
+    aggregates: AggregateInput<'a>,
 ) -> Result<construction::Read<'a, Result<Prefix<MutableQueryPlan>>>> {
     Ok(construction::Read::new(copying.control, async move {
         let control = copying.control;
@@ -304,17 +319,11 @@ impl<'s: 'a, 'c: 'a, 'a> block::Input<'s, 'c> for Native<'a, Arena<'a>> {
 
     async fn compute(
         &mut self,
-        block: &QueryBlockPlan,
+        block: Prefix<Box<QueryBlockPlan>>,
         control: &ProductionControl<'c>,
-    ) -> Result<ComputePlan> {
-        block
-            .compute_with_work(control, &mut self.work, &mut |expression| {
-                crate::semantics::aggregates::is_aggregate_with_control(
-                    self.aggregates,
-                    expression,
-                    control,
-                )
-            })
+    ) -> Result<Prefix<Box<QueryBlockPlan>>> {
+        self.aggregates
+            .compute(block, control, &mut self.work)
             .await
     }
 }

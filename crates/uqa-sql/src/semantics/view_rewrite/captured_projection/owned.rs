@@ -391,3 +391,6 @@ impl OwnedCapturedViewProjection {
         Ok(self)
     }
 }
+
+#[cfg(test)]
+mod tests;

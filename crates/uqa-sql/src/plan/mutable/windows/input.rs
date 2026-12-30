@@ -13,7 +13,7 @@ use super::{
 use crate::{
     catalog::work::Work as CatalogWork,
     plan::{
-        retirement::construction::{Context, Root},
+        retirement::construction::{Context, Storage},
         scalar::{OwnedScalarExpr, ScalarInputWork},
     },
     schema::retention::CatalogRetentionError,
@@ -64,23 +64,15 @@ impl Immediate {
             work: (),
         }
     }
-}
 
-fn immediate<T: Root>(
-    mut value: T,
-    retirement: Option<Context>,
-    control: &ProductionControl<'_>,
-    normalize: impl FnOnce(&mut T) -> Result<()>,
-) -> Result<T> {
-    if let Some(retirement) = retirement {
-        let mut value = retirement.retain(value);
-        normalize(&mut value)?;
-        control.check()?;
+    fn executable(
+        &self,
+        value: crate::plan::MutableExecutablePlan,
+        control: &ProductionControl<'_>,
+    ) -> Result<crate::plan::MutableExecutablePlan> {
+        let root = Storage::new(value, self.retirement.as_ref());
+        let value = crate::catalog::work::inline(native::normalize(root, control, &mut ()))?;
         Ok(value.take())
-    } else {
-        normalize(&mut value)?;
-        control.check()?;
-        Ok(value)
     }
 }
 
@@ -107,24 +99,24 @@ impl Input for Immediate {
         value: MutableQueryPlan,
         control: &ProductionControl<'_>,
     ) -> Result<impl Future<Output = Result<MutableQueryPlan>> + Send> {
-        Ok(ready(immediate(
-            value,
-            self.retirement.clone(),
-            control,
-            |value| crate::catalog::work::inline(query(value, control, self)),
-        )))
+        let crate::plan::MutableExecutablePlan::Query(value) =
+            self.executable(crate::plan::MutableExecutablePlan::Query(value), control)?
+        else {
+            unreachable!("query normalization preserves its root")
+        };
+        Ok(ready(Ok(value)))
     }
     fn command(
         &mut self,
         value: MutableCommandPlan,
         control: &ProductionControl<'_>,
     ) -> Result<impl Future<Output = Result<MutableCommandPlan>> + Send> {
-        Ok(ready(immediate(
-            value,
-            self.retirement.clone(),
-            control,
-            |value| crate::catalog::work::inline(command(value, control, self)),
-        )))
+        let crate::plan::MutableExecutablePlan::Command(value) =
+            self.executable(crate::plan::MutableExecutablePlan::Command(value), control)?
+        else {
+            unreachable!("command normalization preserves its root")
+        };
+        Ok(ready(Ok(value)))
     }
     fn source(
         &mut self,
@@ -132,12 +124,10 @@ impl Input for Immediate {
         scope: SourceScope,
         control: &ProductionControl<'_>,
     ) -> Result<impl Future<Output = Result<MutableSourcePlan>> + Send> {
-        Ok(ready(immediate(
-            value,
-            self.retirement.clone(),
-            control,
-            |value| crate::catalog::work::inline(source(value, scope, control, self)),
-        )))
+        let mut value = Storage::new(value, self.retirement.as_ref());
+        crate::catalog::work::inline(source(&mut value, scope, control, self))?;
+        control.check()?;
+        Ok(ready(Ok(value.take())))
     }
 }
 

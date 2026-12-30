@@ -12,6 +12,7 @@ use super::super::{analysis, overlay_outer_schema_with_control};
 use super::ownership::AnalysisVec;
 
 mod grouped_targets;
+mod scalar_returns;
 use super::{
     error, ColumnType, ExpressionType, Preparation, QueryOutput, QueryPlan, RowSchema, SQLError,
     ScalarExpr,
@@ -23,6 +24,12 @@ use crate::semantics::sets::placement::SetPlacement;
 #[cfg(test)]
 thread_local! {
     pub(crate) static BLOCK_ANALYSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The schema already selected for this occurrence, or the child that still needs analysis.
+pub(super) enum ScalarQueryInput<'q> {
+    Bound(RowSchema),
+    Query(&'q QueryPlan),
 }
 
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
@@ -42,15 +49,41 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         subqueries: &[QueryPlan],
         work: &mut W,
     ) -> Result<RowSchema, SQLError> {
+        match self.scalar_query_input(index, input, subqueries)? {
+            ScalarQueryInput::Bound(schema) => Ok(schema),
+            ScalarQueryInput::Query(query) => self.analyze_scalar_query(query, input, work).await,
+        }
+    }
+
+    pub(super) fn scalar_query_input<'q>(
+        &self,
+        index: usize,
+        input: &RowSchema,
+        subqueries: &'q [QueryPlan],
+    ) -> Result<ScalarQueryInput<'q>, SQLError> {
         if let Some(schema) = self
             .bound_condition_queries
             .and_then(|queries| queries.get(index, input, subqueries))
         {
-            return Ok(schema.clone());
+            return Ok(ScalarQueryInput::Bound(schema.clone()));
         }
         let query = subqueries
             .get(index)
             .ok_or_else(|| error("XX000", "scalar subquery slot is outside its plan".into()))?;
+        if let Some((completed, schema)) = &self.parameters.completed_scalar_input {
+            if *completed == super::ownership::AnalysisIdentity::from(query) {
+                return Ok(ScalarQueryInput::Bound(schema.clone()));
+            }
+        }
+        Ok(ScalarQueryInput::Query(query))
+    }
+
+    pub(super) async fn analyze_scalar_query<W: Work + Send>(
+        &mut self,
+        query: &QueryPlan,
+        input: &RowSchema,
+        work: &mut W,
+    ) -> Result<RowSchema, SQLError> {
         crate::catalog::work::nested!(
             W::MAY_SUSPEND,
             self.scope.control(),
@@ -72,9 +105,16 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         outer: Option<&RowSchema>,
         work: &mut W,
     ) -> Result<RowSchema, SQLError> {
+        if plan.forwarded_scalar_input().is_some() {
+            return self.scalar_return_schema(plan, outer, work).await;
+        }
         let output = self
             .query_output_with_work(plan, outer, false, work)
             .await?;
+        self.output_schema(plan, &output)
+    }
+
+    fn output_schema(&self, plan: &QueryPlan, output: &QueryOutput) -> Result<RowSchema, SQLError> {
         self.parameters
             .query_output_schema(plan)
             .cloned()
@@ -97,18 +137,30 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         preserve_unknown: bool,
         work: &mut W,
     ) -> Result<QueryOutput, SQLError> {
-        if let Some(levels) = self.schema_expression.aggregate_levels() {
-            levels.enter_query(plan, outer, self.scope.set_placement, &self.scope.control())?;
-        }
-        let saved = self.enter_query_level();
+        let saved = self.enter_query(plan, outer)?;
         let result = self
             .query_level_output(plan, outer, preserve_unknown, work)
             .await;
+        self.leave_query(saved);
+        result
+    }
+
+    fn enter_query(
+        &mut self,
+        plan: &QueryPlan,
+        outer: Option<&RowSchema>,
+    ) -> Result<(SetPlacement, usize, bool), SQLError> {
+        if let Some(levels) = self.schema_expression.aggregate_levels() {
+            levels.enter_query(plan, outer, self.scope.set_placement, &self.scope.control())?;
+        }
+        Ok(self.enter_query_level())
+    }
+
+    fn leave_query(&mut self, saved: (SetPlacement, usize, bool)) {
         self.restore_query_level(saved);
         if let Some(levels) = self.schema_expression.aggregate_levels() {
             levels.leave_query();
         }
-        result
     }
 
     async fn query_level_output<W: Work + Send>(
@@ -532,6 +584,15 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         result
     }
 
+    fn block_input(
+        &self,
+        source: &RowSchema,
+        outer: Option<&RowSchema>,
+    ) -> Result<RowSchema, SQLError> {
+        let input = overlay_outer_schema_with_control(source, outer, &self.scope.control())?;
+        self.scope.with_stored_outer_internal_aliases(&input)
+    }
+
     async fn block_level_output<W: Work + Send>(
         &mut self,
         block: &QueryBlockPlan,
@@ -542,8 +603,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     ) -> Result<QueryOutput, SQLError> {
         #[cfg(test)]
         BLOCK_ANALYSES.with(|count| count.set(count.get() + 1));
-        let input = overlay_outer_schema_with_control(source, outer, &self.scope.control())?;
-        let input = self.scope.with_stored_outer_internal_aliases(&input)?;
+        let input = self.block_input(source, outer)?;
         if let Some(levels) = self.schema_expression.aggregate_levels() {
             levels.grouped_outputs(block, &input, outer, &self.scope.control())?;
         }

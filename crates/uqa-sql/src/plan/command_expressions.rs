@@ -161,7 +161,7 @@ impl ConflictPlan {
             .chain(self.action.expression_steps())
     }
 
-    fn expressions_mut(&mut self) -> impl Iterator<Item = &mut ScalarExpr> {
+    pub(super) fn expressions_mut(&mut self) -> impl Iterator<Item = &mut ScalarExpr> {
         self.expressions
             .iter_mut()
             .chain(self.predicate.as_deref_mut())

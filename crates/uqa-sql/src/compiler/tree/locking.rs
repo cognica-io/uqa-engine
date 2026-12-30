@@ -93,7 +93,7 @@ pub(in crate::compiler) fn bind_select_locking(
                 )
             });
         if let Err(problem) = result {
-            if !crate::compiler::source_positions::binding_follows() {
+            if !crate::compiler::source::binding_follows() {
                 return Err(
                     problem.error(clause, &uqa_core::memory::ProductionControl::uncontrolled())
                 );
@@ -321,8 +321,7 @@ fn validate_targets(
         || Ok(()),
         |slot, index| {
             let written = slot.and_then(|slot| raw_target(node, slot));
-            let position =
-                written.and_then(|t| crate::compiler::source_positions::position(t.location));
+            let position = written.and_then(|t| crate::compiler::source::position(t.location));
             if let Some(target) = written {
                 if !target.catalogname.is_empty() || !target.schemaname.is_empty() {
                     return Err(RowLockProblem {

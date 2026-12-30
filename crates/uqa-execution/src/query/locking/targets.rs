@@ -16,16 +16,13 @@ use uqa_sql::{
 
 pub(super) fn lock_table_function_relations<S: Clone + Send + Sync + 'static>(
     context: RowLockContext<'_, S>,
-    relations: Option<&OperatorJoinRelations>,
+    relations: &OperatorJoinRelations,
     relations_bound: bool,
     locked: &mut BindingNameSet,
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
-    control.check()?;
-    let Some(relations) = relations else {
-        return Ok(());
-    };
     for relation in [&relations.left, &relations.right] {
+        control.check()?;
         let resolved =
             context
                 .catalog

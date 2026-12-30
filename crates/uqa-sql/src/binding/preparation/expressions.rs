@@ -10,6 +10,7 @@ use crate::binding::preparation::{LiteralInput, SchemaContext};
 
 use super::function_calls::{FunctionResult, ObservedFunctionArguments};
 use super::ownership::AnalysisType;
+use super::queries::ScalarQueryInput;
 use super::{
     error, ColumnType, ExpressionType, Preparation, QueryPlan, RowSchema, SQLError, ScalarExpr,
 };
@@ -28,7 +29,7 @@ struct SubqueryComparison<'a> {
 
 /// A selected scalar field whose owning analyzer can suspend between operands.
 enum CatalogOperands<'a> {
-    Subquery(usize),
+    Subquery(&'a QueryPlan),
     SubqueryComparison(SubqueryComparison<'a>),
     Cast,
     Boolean(&'a [ScalarExpr], &'static str),
@@ -382,7 +383,12 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         }
         let operands = match expression {
             ScalarExpr::ScalarSubquery(index) | ScalarExpr::ArraySubquery(index) => {
-                CatalogOperands::Subquery(*index)
+                match self.scalar_query_input(*index, input, subqueries)? {
+                    ScalarQueryInput::Bound(schema) => {
+                        return self.scalar_subquery_result(expression, &schema);
+                    }
+                    ScalarQueryInput::Query(query) => CatalogOperands::Subquery(query),
+                }
             }
             ScalarExpr::Param(index) => return self.parameters.reference(*index),
             ScalarExpr::Literal(Value::Null) => return Ok(ExpressionType::unknown()),
@@ -497,24 +503,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                     self.subquery_comparison(expression, comparison, input, subqueries, work)
                 )
             }
-            CatalogOperands::Subquery(index) => {
-                let schema = if W::MAY_SUSPEND {
-                    self.scalar_query_schema_with_work(index, input, subqueries, work)
-                        .await?
-                } else {
-                    self.scalar_query_schema(index, input, subqueries)?
-                };
-                let label = crate::semantics::scalar_subquery_target(schema.columns())?;
-                let mut output = self.subquery_output_expression(&schema, 0)?;
-                if matches!(expression, ScalarExpr::ArraySubquery(_)) {
-                    output.ty = output
-                        .ty
-                        .map(|ty| ty.array(&self.scope.control()))
-                        .transpose()?;
-                } else {
-                    self.parameters.retain_subquery_label(expression, label)?;
-                }
-                Ok(output)
+            CatalogOperands::Subquery(query) => {
+                let schema = self.analyze_scalar_query(query, input, work).await?;
+                self.scalar_subquery_result(expression, &schema)
             }
             CatalogOperands::Cast => {
                 let mut value = if W::MAY_SUSPEND {

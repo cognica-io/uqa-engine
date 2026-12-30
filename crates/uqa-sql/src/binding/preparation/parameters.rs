@@ -81,6 +81,9 @@ pub(super) struct ParameterTypes<'a, I = InputCatalogs<'a>> {
     inputs: I,
     pub(super) stored_literal_syntax: bool,
     call_collations: Option<CallCollations>,
+    /// The immediate child completed by a suspended scalar projection.
+    pub(super) completed_scalar_input:
+        Option<(AnalysisIdentity<crate::plan::QueryPlan>, crate::RowSchema)>,
     /// Layout restoration supplies its own output. Ordinary plan preparation records layouts in the input selections.
     query_schemas: Option<&'a mut QuerySchemas>,
     subquery_labels: SubqueryLabels,
@@ -648,6 +651,7 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
             inputs,
             stored_literal_syntax: false,
             call_collations: None,
+            completed_scalar_input: None,
             query_schemas: None,
             subquery_labels: SubqueryLabels::new(control),
             row_expansions: RowExpansions::new(control),

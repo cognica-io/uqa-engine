@@ -338,7 +338,7 @@ impl Collector<'_, '_> {
         match plan {
             PlanRef::Query(query) => {
                 self.relational(&query.root, visible)?;
-                self.scalar_inputs(|visit| query.root.try_visit_scalar_inputs(false, visit))
+                self.scalar_inputs(|visit| query.root.try_visit_local_scalar_inputs(visit))
             }
             PlanRef::Command(command) => {
                 for query in command.query_inputs() {

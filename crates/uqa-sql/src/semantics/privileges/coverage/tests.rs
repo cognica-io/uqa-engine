@@ -294,6 +294,8 @@ fn nested_query_authority_is_checked_independently_of_its_action_owner() {
 fn complete_query_permissions_keep_declared_inputs_and_the_selected_owner() {
     for (sql, permitted) in [
         ("SELECT id FROM public.input", true),
+        ("SELECT (SELECT id FROM public.input)", true),
+        ("SELECT (SELECT secret FROM public.input)", false),
         (
             "SELECT id FROM (SELECT id,secret FROM public.input) AS derived",
             false,
@@ -327,6 +329,37 @@ fn complete_query_permissions_keep_declared_inputs_and_the_selected_owner() {
                 &RoleReference::from("reader")
             );
         }
+    }
+}
+
+#[test]
+fn scalar_projection_keeps_the_returned_query_authority() {
+    let mut catalog = Catalog::new(false);
+    catalog
+        .required_subjects
+        .insert("public.input".into(), "owner".into());
+    let scope = catalog.scope();
+    for (sql, subject, allowed) in [
+        ("SELECT (SELECT id FROM public.input)", "owner", true),
+        ("SELECT (SELECT id FROM public.input)", "reader", false),
+        ("SELECT (SELECT secret FROM public.input)", "owner", false),
+    ] {
+        let mut plan = query(sql);
+        let RelationalPlan::QueryBlock(root) = &mut plan.root else {
+            panic!("projection")
+        };
+        let [input] = root.subqueries.as_mut_slice() else {
+            panic!("one scalar input")
+        };
+        input.relation_privilege_subject = Some(subject.into());
+        let result =
+            crate::semantics::privileges::ensure_select_privileges_for_query(&plan, &scope);
+        if allowed {
+            result.unwrap();
+        } else {
+            assert_eq!(result.unwrap_err().sqlstate(), Some("42501"));
+        }
+        assert_eq!(scope.privilege_subject().unwrap(), &catalog.subject);
     }
 }
 

@@ -130,6 +130,39 @@ fn only_filter_estimates_and_operand_order_require_column_statistics() {
 }
 
 #[test]
+fn order_statistics_belong_to_the_intersection_that_compares_the_filter() {
+    let catalog = IndexCatalog {
+        events: RefCell::default(),
+        rows: Vec::new().into(),
+        probe: None,
+    };
+    let residual = || filter("kind", Value::Int(1));
+    let scored = OperatorTree::Term {
+        query: "needle".into(),
+        field: Some("body".into()),
+        scoring: None,
+        top_k: None,
+    };
+    let compares = |tree| {
+        index_candidates(&catalog, "docs", &tree, None)
+            .unwrap()
+            .compare_filters
+    };
+    assert!(!compares(OperatorTree::Intersect(vec![
+        scored.clone(),
+        residual()
+    ])));
+    assert!(!compares(OperatorTree::Intersect(vec![
+        residual(),
+        scored.clone()
+    ])));
+    let unrelated = OperatorTree::Intersect(vec![OperatorTree::Empty, OperatorTree::Empty]);
+    assert!(!compares(OperatorTree::Union(vec![unrelated, residual()])));
+    let ordered = OperatorTree::Intersect(vec![residual(), filter("other", Value::Int(2))]);
+    assert!(compares(OperatorTree::Intersect(vec![scored, ordered])));
+}
+
+#[test]
 fn a_union_costs_each_physical_index_scan_from_its_own_posting_count() {
     let probe = |_: &str, predicate: &Predicate| match predicate {
         Predicate::Equals(Value::Int(1)) => Ok(Some(1)),

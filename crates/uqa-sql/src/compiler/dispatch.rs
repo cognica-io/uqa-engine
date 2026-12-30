@@ -46,7 +46,7 @@ pub use production::parse_statements_with_control;
 pub struct ParsedStatement<'sql> {
     sql: &'sql str,
     message: &'sql str,
-    positions: std::sync::Arc<super::source_positions::SourcePositions>,
+    positions: std::sync::Arc<super::source::StatementSource>,
     node: Box<Node>,
     settings: crate::parser::ParserSettings,
 }
@@ -82,18 +82,18 @@ impl<'sql> ParsedStatement<'sql> {
 
     /// Compile this statement into the engine's internal SQL representation.
     pub fn compile(&self) -> Result<Statement> {
-        self.compile_for(super::source_positions::Destination::Standalone)
+        self.compile_for(super::source::Destination::Standalone)
     }
 
     /// Compile for catalog binding. Checks that depend on earlier query analysis
     /// travel with the query block that will report them.
     pub fn compile_for_binding(&self) -> Result<Statement> {
-        self.compile_for(super::source_positions::Destination::Binding)
+        self.compile_for(super::source::Destination::Binding)
     }
 
-    fn compile_for(&self, destination: super::source_positions::Destination) -> Result<Statement> {
+    fn compile_for(&self, destination: super::source::Destination) -> Result<Statement> {
         crate::parser::with_settings(self.settings, || {
-            let mut statement = super::source_positions::with_source(
+            let mut statement = super::source::with_source(
                 std::sync::Arc::clone(&self.positions),
                 destination,
                 || compile_stmt(&self.node),

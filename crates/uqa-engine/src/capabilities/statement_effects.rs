@@ -27,6 +27,13 @@ impl uqa_sql::semantics::effects::QueryEffectCatalog for Engine {
     fn view_plan(&self, name: &str) -> Result<Option<QueryPlan>, SQLError> {
         Engine::view_plan(self, name)
     }
+    fn view_plan_matches(
+        &self,
+        name: &str,
+        predicate: &mut dyn FnMut(&QueryPlan) -> Result<bool, SQLError>,
+    ) -> Result<bool, SQLError> {
+        self.with_view_plan(name, predicate)?.unwrap_or(Ok(false))
+    }
     fn lookup_prepared(&self, name: &str) -> Option<uqa_sql::plan::SharedExecutablePlan> {
         Engine::lookup_prepared(self, name)
     }

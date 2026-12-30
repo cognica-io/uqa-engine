@@ -53,6 +53,10 @@ impl SubqueryScopes {
         Ok(())
     }
 
+    pub(super) fn input<'a>(&'a self, slot: usize, fallback: &'a RowSchema) -> &'a RowSchema {
+        self.0[slot].as_ref().unwrap_or(fallback)
+    }
+
     pub(in crate::binding) async fn bind<W: Work + Send>(
         &self,
         binder: &mut SchemaScope,
@@ -62,7 +66,7 @@ impl SubqueryScopes {
         params: &[SQLParam],
         work: &mut W,
     ) -> Result<(), SQLError> {
-        for (plan, input) in plans.iter_mut().zip(self.0.iter()) {
+        for (slot, plan) in plans.iter_mut().enumerate() {
             crate::catalog::work::nested!(
                 W::MAY_SUSPEND,
                 binder.production.control(),
@@ -70,7 +74,7 @@ impl SubqueryScopes {
                     routines,
                     plan,
                     params,
-                    Some(input.as_ref().unwrap_or(fallback)),
+                    Some(self.input(slot, fallback)),
                     work
                 )
             )?;

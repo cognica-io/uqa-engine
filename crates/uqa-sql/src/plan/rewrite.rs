@@ -4,437 +4,293 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Recursive scalar-expression traversal and in-place plan rewriting.
+//! In-place scalar rewrites follow stored definition order. Pending work borrows disjoint original fields.
 
 use super::{
-    AssignmentPlan, CommandPlan, ConflictActionPlan, MergeWhenPlan, OrderPlan, ProjectionPlan,
-    QueryPlan, RelationalPlan, ScalarExpr, SourcePlan,
+    query_visit::PlanMut, AssignmentPlan, CTEPlan, CTEPlanBody, CommandPlan, ConflictPlan,
+    ExpressionPlan, MergeWhenPlan, OrderPlan, ProjectionPlan, QueryPlan, RelationalPlan,
+    ScalarExpr, SourcePlan, UnifiedPlan, ViewCheckPlan,
+};
+use crate::{
+    ast::{AssignmentTarget, WindowDefinition},
+    construction::OrdinaryStack,
+    ir::ScalarWindowSpec,
+    semantics::view_rewrite::DeferredOuterRewrite,
 };
 
-fn rewrite_ctes(ctes: &mut [super::CTEPlan], rewrite: &mut dyn FnMut(&mut ScalarExpr)) {
-    for cte in ctes {
-        match &mut cte.body {
-            super::CTEPlanBody::Query(query) => rewrite_query_scalars(query, rewrite),
-            super::CTEPlanBody::Command(command) => rewrite_command_scalars(command, rewrite),
+mod commands;
+
+enum Field<'a, D> {
+    Plan(PlanMut<'a>),
+    Source(&'a mut SourcePlan),
+    CTEs(&'a mut [CTEPlan]),
+    Queries(&'a mut [QueryPlan]),
+    Parameters(&'a mut [ExpressionPlan]),
+    Deferred(&'a mut [DeferredOuterRewrite]),
+    Replacements(D),
+    Scalar(&'a mut ScalarExpr),
+    Scalars(&'a mut [ScalarExpr]),
+    Rows(&'a mut [Vec<ScalarExpr>]),
+    Projections(&'a mut [ProjectionPlan]),
+    Orders(&'a mut [OrderPlan]),
+    Windows(&'a mut [WindowDefinition<ScalarWindowSpec>]),
+    Assignments(&'a mut [AssignmentPlan]),
+    Targets(&'a mut [AssignmentTarget<ScalarExpr>]),
+    Conflict(&'a mut ConflictPlan),
+    Clauses(&'a mut [MergeWhenPlan]),
+    Checks(&'a mut [ViewCheckPlan]),
+}
+
+struct Fields<'a, D> {
+    pending: OrdinaryStack<Field<'a, D>, 4>,
+}
+
+impl<'a, D> Fields<'a, D> {
+    fn slice<T>(&mut self, values: &'a mut [T], field: impl FnOnce(&'a mut [T]) -> Field<'a, D>) {
+        if !values.is_empty() {
+            self.pending.push(field(values));
         }
-        if let Some(cycle) = &mut cte.cycle {
-            rewrite_scalar(&mut cycle.mark_value, rewrite);
-            rewrite_scalar(&mut cycle.mark_default, rewrite);
+    }
+
+    fn optional(&mut self, value: Option<&'a mut ScalarExpr>) {
+        if let Some(value) = value {
+            self.pending.push(Field::Scalar(value));
         }
+    }
+
+    /// Later clauses are scheduled first so the next field is visited in definition order.
+    fn query(&mut self, query: &'a mut QueryPlan) {
+        match &mut query.root {
+            RelationalPlan::QueryBlock(block) => {
+                self.slice(&mut block.subqueries, Field::Queries);
+                self.slice(&mut block.windows, Field::Windows);
+                self.slice(&mut block.distinct_on, Field::Scalars);
+                self.optional(block.offset.as_mut());
+                self.optional(block.limit.as_mut());
+                self.slice(&mut block.order_by, Field::Orders);
+                self.optional(block.having.as_mut());
+                self.slice(&mut block.grouping_sets, Field::Rows);
+                self.slice(&mut block.group_by, Field::Scalars);
+                self.slice(&mut block.projections, Field::Projections);
+                self.optional(block.r#where.as_mut());
+                if let Some(source) = &mut block.from {
+                    self.pending.push(Field::Source(source));
+                }
+                self.slice(&mut block.deferred_outer_rewrites, Field::Deferred);
+            }
+            RelationalPlan::SetOp {
+                left,
+                right,
+                order_by,
+                limit,
+                offset,
+                subqueries,
+                ..
+            } => {
+                self.slice(subqueries, Field::Queries);
+                self.optional(offset.as_deref_mut());
+                self.optional(limit.as_deref_mut());
+                self.slice(order_by, Field::Orders);
+                self.pending.push(Field::Plan(PlanMut::Query(right)));
+                self.pending.push(Field::Plan(PlanMut::Query(left)));
+            }
+            RelationalPlan::Values { rows, subqueries } => {
+                self.slice(subqueries, Field::Queries);
+                self.slice(rows, Field::Rows);
+            }
+        }
+        self.slice(&mut query.ctes, Field::CTEs);
+    }
+
+    fn ctes(&mut self, ctes: &'a mut [CTEPlan]) {
+        if let Some((cte, tail)) = ctes.split_first_mut() {
+            self.slice(tail, Field::CTEs);
+            if let Some(cycle) = &mut cte.cycle {
+                self.pending.push(Field::Scalar(&mut cycle.mark_default));
+                self.pending.push(Field::Scalar(&mut cycle.mark_value));
+            }
+            let plan = match &mut cte.body {
+                CTEPlanBody::Query(query) => PlanMut::Query(query),
+                CTEPlanBody::Command(command) => PlanMut::Command(command),
+            };
+            self.pending.push(Field::Plan(plan));
+        }
+    }
+
+    fn expression(&mut self, value: &'a mut ExpressionPlan) {
+        self.slice(&mut value.subqueries, Field::Queries);
+        self.pending.push(Field::Scalar(&mut value.scalar));
+    }
+
+    fn source<E>(
+        &mut self,
+        source: &'a mut SourcePlan,
+        visit: &mut dyn FnMut(&mut ScalarExpr) -> Result<(), E>,
+    ) -> Result<(), E> {
+        match source {
+            SourcePlan::Join {
+                left, right, on, ..
+            } => {
+                self.optional(on.as_mut());
+                self.pending.push(Field::Source(right));
+                self.pending.push(Field::Source(left));
+            }
+            SourcePlan::Subquery { body, .. } => {
+                self.pending.push(Field::Plan(PlanMut::Query(body)));
+            }
+            SourcePlan::Values { rows, .. } => self.slice(rows, Field::Rows),
+            SourcePlan::Function { args, .. } => self.slice(args, Field::Scalars),
+            SourcePlan::FunctionGroup { functions, .. } => {
+                roots(
+                    functions.iter_mut().flat_map(|function| &mut function.args),
+                    visit,
+                )?;
+            }
+            SourcePlan::RetainedRows(_) | SourcePlan::Table { .. } => (),
+        }
+        Ok(())
     }
 }
 
-pub(super) fn rewrite_query_scalars(
-    query: &mut QueryPlan,
-    rewrite: &mut dyn FnMut(&mut ScalarExpr),
-) {
-    rewrite_ctes(&mut query.ctes, rewrite);
-    match &mut query.root {
-        RelationalPlan::QueryBlock(block) => {
-            for pending in &mut block.deferred_outer_rewrites {
-                pending.rewrite_scalar_expressions(rewrite);
+fn roots<'a, E>(
+    values: impl IntoIterator<Item = &'a mut ScalarExpr>,
+    visit: &mut dyn FnMut(&mut ScalarExpr) -> Result<(), E>,
+) -> Result<(), E> {
+    for value in values {
+        value.try_visit_post_mut(visit)?;
+    }
+    Ok(())
+}
+
+fn walk<E>(
+    plan: PlanMut<'_>,
+    visit: &mut dyn FnMut(&mut ScalarExpr) -> Result<(), E>,
+) -> Result<(), E> {
+    let mut fields = Fields {
+        pending: OrdinaryStack::ordinary(),
+    };
+    fields.pending.push(Field::Plan(plan));
+    while let Some(field) = fields.pending.pop() {
+        match field {
+            Field::Plan(PlanMut::Executable(plan)) => {
+                fields.pending.push(Field::Plan(match plan {
+                    UnifiedPlan::Query(query) => PlanMut::Query(query),
+                    UnifiedPlan::Command(command) => PlanMut::Command(command),
+                }));
             }
-            if let Some(source) = &mut block.from {
-                rewrite_source_scalars(source, rewrite);
-            }
-            rewrite_optional_scalar(&mut block.r#where, rewrite);
-            for projection in &mut block.projections {
-                rewrite_scalar(&mut projection.expr, rewrite);
-            }
-            for expression in &mut block.group_by {
-                rewrite_scalar(expression, rewrite);
-            }
-            for set in &mut block.grouping_sets {
-                for expression in set {
-                    rewrite_scalar(expression, rewrite);
+            Field::Plan(PlanMut::Query(query)) => fields.query(query),
+            Field::Plan(PlanMut::Command(command)) => fields.command(command),
+            Field::Source(source) => fields.source(source, visit)?,
+            Field::CTEs(ctes) => fields.ctes(ctes),
+            Field::Queries(queries) => {
+                if let Some((first, tail)) = queries.split_first_mut() {
+                    fields.slice(tail, Field::Queries);
+                    fields.pending.push(Field::Plan(PlanMut::Query(first)));
                 }
             }
-            rewrite_optional_scalar(&mut block.having, rewrite);
-            rewrite_orders(&mut block.order_by, rewrite);
-            rewrite_optional_scalar(&mut block.limit, rewrite);
-            rewrite_optional_scalar(&mut block.offset, rewrite);
-            for expression in &mut block.distinct_on {
-                rewrite_scalar(expression, rewrite);
-            }
-            for window in &mut block.windows {
-                for expression in window.spec.expressions_mut() {
-                    rewrite_scalar(expression, rewrite);
+            Field::Parameters(params) => {
+                if let Some((first, tail)) = params.split_first_mut() {
+                    fields.slice(tail, Field::Parameters);
+                    fields.expression(first);
                 }
             }
-            for subquery in &mut block.subqueries {
-                rewrite_query_scalars(subquery, rewrite);
-            }
-        }
-        RelationalPlan::SetOp {
-            left,
-            right,
-            order_by,
-            limit,
-            offset,
-            subqueries,
-            ..
-        } => {
-            rewrite_query_scalars(left, rewrite);
-            rewrite_query_scalars(right, rewrite);
-            rewrite_orders(order_by, rewrite);
-            if let Some(limit) = limit {
-                rewrite_scalar(limit, rewrite);
-            }
-            if let Some(offset) = offset {
-                rewrite_scalar(offset, rewrite);
-            }
-            for subquery in subqueries {
-                rewrite_query_scalars(subquery, rewrite);
-            }
-        }
-        RelationalPlan::Values { rows, subqueries } => {
-            for row in rows {
-                for expression in row {
-                    rewrite_scalar(expression, rewrite);
+            Field::Deferred(rewrites) => {
+                if let Some((first, tail)) = rewrites.split_first_mut() {
+                    fields.slice(tail, Field::Deferred);
+                    fields
+                        .pending
+                        .push(Field::Replacements(first.expressions_mut()));
                 }
             }
-            for subquery in subqueries {
-                rewrite_query_scalars(subquery, rewrite);
+            Field::Replacements(mut entries) => {
+                if let Some(expression) = entries.next() {
+                    fields.pending.push(Field::Replacements(entries));
+                    fields.expression(expression);
+                }
+            }
+            Field::Scalar(scalar) => scalar.try_visit_post_mut(visit)?,
+            Field::Scalars(scalars) => roots(scalars, visit)?,
+            Field::Rows(rows) => roots(rows.iter_mut().flatten(), visit)?,
+            Field::Projections(items) => roots(
+                items.iter_mut().map(|projection| &mut projection.expr),
+                visit,
+            )?,
+            Field::Orders(orders) => roots(orders.iter_mut().map(|order| &mut order.expr), visit)?,
+            Field::Windows(windows) => {
+                roots(
+                    windows
+                        .iter_mut()
+                        .flat_map(|window| window.spec.expressions_mut()),
+                    visit,
+                )?;
+            }
+            Field::Targets(targets) => {
+                roots(
+                    targets
+                        .iter_mut()
+                        .flat_map(AssignmentTarget::expressions_mut),
+                    visit,
+                )?;
+            }
+            Field::Conflict(conflict) => roots(conflict.expressions_mut(), visit)?,
+            Field::Assignments(assignments) => {
+                roots(
+                    assignments
+                        .iter_mut()
+                        .flat_map(AssignmentPlan::expressions_mut),
+                    visit,
+                )?;
+            }
+            Field::Clauses(clauses) => {
+                roots(
+                    clauses.iter_mut().flat_map(MergeWhenPlan::expressions_mut),
+                    visit,
+                )?;
+            }
+            Field::Checks(checks) => {
+                roots(checks.iter_mut().map(|check| &mut check.predicate), visit)?;
             }
         }
     }
+    Ok(())
 }
 
-pub(super) fn rewrite_source_scalars(
-    source: &mut SourcePlan,
-    rewrite: &mut dyn FnMut(&mut ScalarExpr),
-) {
-    match source {
-        crate::plan::SourcePlan::RetainedRows(_) => {}
-        SourcePlan::Table { .. } => {}
-        SourcePlan::Join {
-            left, right, on, ..
-        } => {
-            rewrite_source_scalars(left, rewrite);
-            rewrite_source_scalars(right, rewrite);
-            rewrite_optional_scalar(on, rewrite);
-        }
-        SourcePlan::Values { rows, .. } => {
-            for row in rows {
-                for expression in row {
-                    rewrite_scalar(expression, rewrite);
-                }
-            }
-        }
-        SourcePlan::Function { args, .. } => {
-            for expression in args {
-                rewrite_scalar(expression, rewrite);
-            }
-        }
-        SourcePlan::FunctionGroup { functions, .. } => {
-            for function in functions {
-                for expression in &mut function.args {
-                    rewrite_scalar(expression, rewrite);
-                }
-            }
-        }
-        SourcePlan::Subquery { body, .. } => rewrite_query_scalars(body, rewrite),
+impl PlanMut<'_> {
+    pub(super) fn rewrite(self, rewrite: &mut dyn FnMut(&mut ScalarExpr)) {
+        let Ok(()) = walk(self, &mut |node| {
+            rewrite(node);
+            Ok::<_, std::convert::Infallible>(())
+        });
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "optimizer rewrite preserves exhaustive variants and fixed-point order"
-)]
-pub(super) fn rewrite_command_scalars(
-    command: &mut CommandPlan,
-    rewrite: &mut dyn FnMut(&mut ScalarExpr),
-) {
-    match command {
-        CommandPlan::Insert(plan) => {
-            for expression in plan
-                .columns
-                .iter_mut()
-                .flat_map(crate::ast::AssignmentTarget::expressions_mut)
-            {
-                rewrite_scalar(expression, rewrite);
-            }
-            rewrite_ctes(&mut plan.ctes, rewrite);
-            for row in &mut plan.rows {
-                for expression in row {
-                    rewrite_scalar(expression, rewrite);
-                }
-            }
-            if let Some(source) = &mut plan.source {
-                rewrite_query_scalars(source, rewrite);
-            }
-            if let Some(conflict) = &mut plan.on_conflict {
-                for expression in &mut conflict.expressions {
-                    rewrite_scalar(expression, rewrite);
-                }
-                if let Some(predicate) = &mut conflict.predicate {
-                    rewrite_scalar(predicate, rewrite);
-                }
-                if let ConflictActionPlan::Update {
-                    assignments,
-                    predicate,
-                } = &mut conflict.action
-                {
-                    rewrite_assignments(assignments, rewrite);
-                    if let Some(predicate) = predicate {
-                        rewrite_scalar(predicate, rewrite);
-                    }
-                }
-            }
-            rewrite_projections(&mut plan.returning, rewrite);
-            for check in &mut plan.view_checks {
-                rewrite_scalar(&mut check.predicate, rewrite);
-            }
-            rewrite_subqueries(&mut plan.subqueries, rewrite);
-        }
-        CommandPlan::Update(plan) => {
-            rewrite_ctes(&mut plan.ctes, rewrite);
-            if let Some(source) = &mut plan.source {
-                rewrite_source_scalars(source, rewrite);
-            }
-            rewrite_assignments(&mut plan.assignments, rewrite);
-            rewrite_optional_scalar(&mut plan.predicate, rewrite);
-            rewrite_projections(&mut plan.returning, rewrite);
-            for check in &mut plan.view_checks {
-                rewrite_scalar(&mut check.predicate, rewrite);
-            }
-            rewrite_subqueries(&mut plan.subqueries, rewrite);
-        }
-        CommandPlan::Delete(plan) => {
-            rewrite_ctes(&mut plan.ctes, rewrite);
-            if let Some(source) = &mut plan.source {
-                rewrite_source_scalars(source, rewrite);
-            }
-            rewrite_optional_scalar(&mut plan.predicate, rewrite);
-            rewrite_projections(&mut plan.returning, rewrite);
-            rewrite_subqueries(&mut plan.subqueries, rewrite);
-        }
-        CommandPlan::Merge(plan) => {
-            rewrite_ctes(&mut plan.ctes, rewrite);
-            rewrite_source_scalars(&mut plan.source, rewrite);
-            rewrite_optional_scalar(&mut plan.target_predicate, rewrite);
-            rewrite_scalar(&mut plan.join_condition, rewrite);
-            for clause in &mut plan.when_clauses {
-                match clause {
-                    MergeWhenPlan::UpdateMatched {
-                        condition,
-                        assignments,
-                    }
-                    | MergeWhenPlan::UpdateNotMatchedBySource {
-                        condition,
-                        assignments,
-                    } => {
-                        rewrite_optional_scalar(condition, rewrite);
-                        rewrite_assignments(assignments, rewrite);
-                    }
-                    MergeWhenPlan::DeleteMatched { condition }
-                    | MergeWhenPlan::DeleteNotMatchedBySource { condition }
-                    | MergeWhenPlan::NothingMatched { condition }
-                    | MergeWhenPlan::NothingNotMatched { condition }
-                    | MergeWhenPlan::NothingNotMatchedBySource { condition } => {
-                        rewrite_optional_scalar(condition, rewrite);
-                    }
-                    MergeWhenPlan::InsertNotMatched {
-                        condition,
-                        columns,
-                        values,
-                        ..
-                    } => {
-                        rewrite_optional_scalar(condition, rewrite);
-                        for expression in columns
-                            .iter_mut()
-                            .flat_map(crate::ast::AssignmentTarget::expressions_mut)
-                        {
-                            rewrite_scalar(expression, rewrite);
-                        }
-                        for value in values {
-                            rewrite_scalar(value, rewrite);
-                        }
-                    }
-                }
-            }
-            rewrite_projections(&mut plan.returning, rewrite);
-            for check in &mut plan.view_checks {
-                rewrite_scalar(&mut check.predicate, rewrite);
-            }
-            rewrite_subqueries(&mut plan.subqueries, rewrite);
-        }
-        CommandPlan::CreateView { query, .. }
-        | CommandPlan::CreateMaterializedView { query, .. }
-        | CommandPlan::CreateTableAs { query, .. }
-        | CommandPlan::DeclareCursor { query, .. } => {
-            rewrite_query_scalars(query, rewrite);
-        }
-        CommandPlan::Explain { body, .. } | CommandPlan::Prepare { body, .. } => {
-            body.rewrite_scalar_expressions(rewrite);
-        }
-        CommandPlan::Execute { params, .. } | CommandPlan::Call { args: params, .. } => {
-            for expression in params {
-                rewrite_scalar(&mut expression.scalar, rewrite);
-                rewrite_subqueries(&mut expression.subqueries, rewrite);
-            }
-        }
-        CommandPlan::CreateTable(_)
-        | CommandPlan::CreateTableIfNotExists(_)
-        | CommandPlan::CreateIndex(_)
-        | CommandPlan::RenameIndex(_)
-        | CommandPlan::Drop(_)
-        | CommandPlan::AlterTable(_)
-        | CommandPlan::AlterForeignTable(_)
-        | CommandPlan::AlterView(_)
-        | CommandPlan::RefreshMaterializedView { .. }
-        | CommandPlan::CreateSchema { .. }
-        | CommandPlan::AlterSchemaOwner { .. }
-        | CommandPlan::RenameSchema { .. }
-        | CommandPlan::Notify { .. }
-        | CommandPlan::Listen { .. }
-        | CommandPlan::Unlisten { .. }
-        | CommandPlan::SetVariable { .. }
-        | CommandPlan::ResetVariable { .. }
-        | CommandPlan::ResetAllVariables
-        | CommandPlan::SetConstraints { .. }
-        | CommandPlan::ShowVariable { .. }
-        | CommandPlan::Discard { .. }
-        | CommandPlan::Load { .. }
-        | CommandPlan::Analyze { .. }
-        | CommandPlan::AnalyzeTargets(_)
-        | CommandPlan::AnalyzeWithOptions { .. }
-        | CommandPlan::Vacuum(_)
-        | CommandPlan::Cluster(_)
-        | CommandPlan::Reindex(_)
-        | CommandPlan::LockTable(_)
-        | CommandPlan::Truncate { .. }
-        | CommandPlan::Transaction(_)
-        | CommandPlan::FetchCursor(_)
-        | CommandPlan::CloseCursor { .. }
-        | CommandPlan::CreateSequence(_)
-        | CommandPlan::CreateDomain(_)
-        | CommandPlan::AlterDomain(_)
-        | CommandPlan::CommentType(_)
-        | CommandPlan::CreateShellType(_)
-        | CommandPlan::CreateEnum(_)
-        | CommandPlan::CreateBaseType(_)
-        | CommandPlan::CreateRange(_)
-        | CommandPlan::CreateCast(_)
-        | CommandPlan::IndexSupport(_)
-        | CommandPlan::CreateOperator(_)
-        | CommandPlan::CreateTransform(_)
-        | CommandPlan::TextSearch(_)
-        | CommandPlan::Collation(_)
-        | CommandPlan::Statistics(_)
-        | CommandPlan::Extension(_)
-        | CommandPlan::Publication(_)
-        | CommandPlan::Subscription(_)
-        | CommandPlan::EventTrigger(_)
-        | CommandPlan::DropCast(_)
-        | CommandPlan::AlterOperator(_)
-        | CommandPlan::DropOperator(_)
-        | CommandPlan::DropTransform(_)
-        | CommandPlan::SecurityLabel(_)
-        | CommandPlan::CommentObject(_)
-        | CommandPlan::CreateCompositeType(_)
-        | CommandPlan::AlterEnum(_)
-        | CommandPlan::AlterTypeObject(_)
-        | CommandPlan::GrantType(_)
-        | CommandPlan::AlterSequence(_)
-        | CommandPlan::Deallocate { .. }
-        | CommandPlan::CreateForeignWrapper(_)
-        | CommandPlan::CreateForeignServer(_)
-        | CommandPlan::AlterForeignServer(_)
-        | CommandPlan::UserMapping(_)
-        | CommandPlan::GrantForeignUsage(_)
-        | CommandPlan::CreateForeignTable(_)
-        | CommandPlan::CreateForeignTableDefinition(_)
-        | CommandPlan::CreateFunction(_)
-        | CommandPlan::DropFunction(_)
-        | CommandPlan::AlterRoutine(_)
-        | CommandPlan::AlterRoutineOwner(_)
-        | CommandPlan::RenameRoutine(_)
-        | CommandPlan::GrantRoutine(_)
-        | CommandPlan::GrantTable(_)
-        | CommandPlan::GrantSequence(_)
-        | CommandPlan::GrantDatabase(_)
-        | CommandPlan::GrantSchema(_)
-        | CommandPlan::GrantRole(_)
-        | CommandPlan::CreateRole(_)
-        | CommandPlan::AlterRole(_)
-        | CommandPlan::AlterRoleSetting(_)
-        | CommandPlan::RenameRole(_)
-        | CommandPlan::DropRole(_)
-        | CommandPlan::AlterDefaultPrivileges(_)
-        | CommandPlan::DropOwned(_)
-        | CommandPlan::ReassignOwned(_)
-        | CommandPlan::CreateTrigger(_)
-        | CommandPlan::DropTrigger(_)
-        | CommandPlan::CreateRule(_)
-        | CommandPlan::RowPolicy(_)
-        | CommandPlan::DropRule(_)
-        | CommandPlan::DoBlock { .. }
-        | CommandPlan::Empty => {}
+impl QueryPlan {
+    /// Apply each edit at its original location and stop on the first error.
+    pub(crate) fn try_rewrite_scalar_expressions<E>(
+        &mut self,
+        rewrite: &mut dyn FnMut(&mut ScalarExpr) -> Result<(), E>,
+    ) -> Result<(), E> {
+        walk(PlanMut::Query(self), rewrite)
     }
 }
 
-pub(super) fn rewrite_assignments(
-    assignments: &mut [AssignmentPlan],
-    rewrite: &mut dyn FnMut(&mut ScalarExpr),
-) {
-    for assignment in assignments {
-        for expression in assignment.expressions_mut() {
-            rewrite_scalar(expression, rewrite);
-        }
+impl UnifiedPlan {
+    /// Apply each edit at its original location and stop on the first error.
+    pub(crate) fn try_rewrite_scalar_expressions<E>(
+        &mut self,
+        rewrite: &mut dyn FnMut(&mut ScalarExpr) -> Result<(), E>,
+    ) -> Result<(), E> {
+        walk(PlanMut::Executable(self), rewrite)
     }
 }
 
-pub(super) fn rewrite_projections(
-    projections: &mut [ProjectionPlan],
-    rewrite: &mut dyn FnMut(&mut ScalarExpr),
-) {
-    for projection in projections {
-        rewrite_scalar(&mut projection.expr, rewrite);
-    }
-}
-
-pub(super) fn rewrite_orders(orders: &mut [OrderPlan], rewrite: &mut dyn FnMut(&mut ScalarExpr)) {
-    for order in orders {
-        rewrite_scalar(&mut order.expr, rewrite);
-    }
-}
-
-pub(super) fn rewrite_subqueries(
-    subqueries: &mut [QueryPlan],
-    rewrite: &mut dyn FnMut(&mut ScalarExpr),
-) {
-    for subquery in subqueries {
-        rewrite_query_scalars(subquery, rewrite);
-    }
-}
-
-pub(super) fn rewrite_optional_scalar(
-    expression: &mut Option<ScalarExpr>,
-    rewrite: &mut dyn FnMut(&mut ScalarExpr),
-) {
-    if let Some(expression) = expression {
-        rewrite_scalar(expression, rewrite);
-    }
-}
-
-pub(super) fn rewrite_scalar(
-    expression: &mut ScalarExpr,
-    rewrite: &mut dyn FnMut(&mut ScalarExpr),
-) {
-    for child in expression.children_mut(crate::ir::children::Scope::Complete) {
-        rewrite_scalar(child, rewrite);
-    }
-    rewrite(expression);
-}
-
-/// Visit one scalar-expression tree in post-order and rewrite each node once.
-///
-/// Query-owned callers that need scope-sensitive rewriting can use this entry
-/// point without duplicating the exhaustive [`ScalarExpr`] traversal.
+/// Rewrite each scalar node after its original children.
 pub fn rewrite_scalar_expression(
     expression: &mut ScalarExpr,
     rewrite: &mut dyn FnMut(&mut ScalarExpr),
 ) {
-    rewrite_scalar(expression, rewrite);
+    let Ok(()) = expression.try_visit_post_mut(&mut |node| {
+        rewrite(node);
+        Ok::<_, std::convert::Infallible>(())
+    });
 }

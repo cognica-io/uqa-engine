@@ -83,34 +83,42 @@ fn child_query_edits_retain_parent_containers_and_release_selected_payloads() {
         ),
     ];
     for (sql, slot) in fixtures {
-        let source = query(sql);
-        let budget = MemoryBudget::new(4 * 1024 * 1024);
-        let token = CancellationToken::new();
-        let control = ProductionControl::new(&budget, &token, &token);
-        let output = source.copy_for_rewrite(&control).unwrap();
-        let before = budget.used();
-        let mut changed = None;
-        let allocation = allocation_counter::measure(|| {
-            changed = Some(
-                output
-                    .map_query_child(slot, &control, |child| {
+        for (text, nested) in [(sql.to_owned(), false), (format!("SELECT ({sql})"), true)] {
+            let source = query(&text);
+            let budget = MemoryBudget::new(4 * 1024 * 1024);
+            let token = CancellationToken::new();
+            let control = ProductionControl::new(&budget, &token, &token);
+            let output = source.copy_for_rewrite(&control).unwrap();
+            let before = budget.used();
+            let mut changed = None;
+            let allocation = allocation_counter::measure(|| {
+                let edit = |query: MutableQueryPlan| {
+                    query.map_query_child(slot, &control, |child| {
                         child.map_scalar(QueryScalarSlot::Projection(0), &control, |scalar| {
                             Ok(scalar.select_child(1))
                         })
                     })
+                };
+                changed = Some(
+                    if nested {
+                        output.map_query_child(QueryChildSlot::Subquery(0), &control, edit)
+                    } else {
+                        edit(output)
+                    }
                     .unwrap(),
+                );
+            });
+            let changed = changed.unwrap();
+            assert_eq!(allocation.count_total, 0, "{text}");
+            assert_eq!(
+                before as i64 + allocation.bytes_current,
+                budget.used() as i64,
+                "{text}"
             );
-        });
-        let changed = changed.unwrap();
-        assert_eq!(allocation.count_total, 0, "{sql}");
-        assert_eq!(
-            before as i64 + allocation.bytes_current,
-            budget.used() as i64,
-            "{sql}"
-        );
-        assert_eq!(changed.reserved_bytes(), budget.used());
-        drop(changed);
-        assert_eq!(budget.used(), 0);
+            assert_eq!(changed.reserved_bytes(), budget.used());
+            drop(changed);
+            assert_eq!(budget.used(), 0);
+        }
     }
 }
 

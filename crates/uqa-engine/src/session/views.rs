@@ -108,10 +108,18 @@ impl Engine {
     }
 
     pub(crate) fn view_plan(&self, name: &str) -> Result<Option<uqa_planner::QueryPlan>, SQLError> {
+        self.with_view_plan(name, uqa_planner::QueryPlan::try_clone)?
+            .transpose()
+    }
+
+    pub(crate) fn with_view_plan<R>(
+        &self,
+        name: &str,
+        read: impl FnOnce(&uqa_planner::QueryPlan) -> R,
+    ) -> Result<Option<R>, SQLError> {
         Ok(self
-            .with_view_definition(name, |definition| {
-                (definition.kind == StoredViewKind::View)
-                    .then(|| definition.definition.query.clone())
+            .with_view_definition(name, |view| {
+                (view.kind == StoredViewKind::View).then(|| read(&view.definition.query))
             })?
             .flatten())
     }

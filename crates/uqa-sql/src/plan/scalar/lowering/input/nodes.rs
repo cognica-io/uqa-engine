@@ -56,7 +56,9 @@ impl Lowering<'_> {
             Expr::Position(value) => ScalarExpr::Position(*value),
             Expr::Param(number) => ScalarExpr::Param(*number),
             Expr::Func { .. } | Expr::WindowCall { .. } => {
-                std::pin::pin!(self.call_node_from(source, work)).await?
+                let control = self.production();
+                crate::construction::retain_with(control, || self.call_node_from(source, work))?
+                    .await?
             }
             Expr::Array(items) => ScalarExpr::Array(self.scalar_slots(items.len(), work).await?),
             Expr::Row(items) => ScalarExpr::Row(self.scalar_slots(items.len(), work).await?),

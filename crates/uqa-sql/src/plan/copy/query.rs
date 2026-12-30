@@ -9,8 +9,20 @@ use crate::plan::{
     CTECyclePlan, CTEPlan, CTEPlanBody, CTESearchPlan, OrderPlan, ProjectionPlan, QueryBlockPlan,
     QueryPlan, RelationalPlan,
 };
-use crate::{ScalarExpr, ScalarFrameBound, ScalarWindowFrame, ScalarWindowSpec};
+use crate::{
+    ast::WindowDefinition, ScalarExpr, ScalarFrameBound, ScalarWindowFrame, ScalarWindowSpec,
+};
 use uqa_core::memory::{Produced, ProductionControl};
+
+mod children;
+use children::{Children, Direct};
+
+#[derive(Default)]
+struct BlockOverrides<'a> {
+    projections: Option<Produced<Vec<ProjectionPlan>>>,
+    order_by: Option<Produced<Vec<OrderPlan>>>,
+    group_keys: Option<&'a [ScalarExpr]>,
+}
 
 /// A borrowed block and the input clauses needed by its next owner. Grouping can inspect either view without allocating a replacement.
 #[derive(Clone, Copy)]
@@ -36,14 +48,24 @@ impl<'a> QueryBlockInput<'a> {
     }
 
     pub(super) fn copy_block(self, copying: &mut Copying<'_>) -> Result<QueryBlockPlan> {
-        copying.field("block", |copying| self.copy_fields(copying, None, None))
+        self.copy_block_from(copying, &Direct)
     }
 
-    fn copy_fields(
+    fn copy_block_from<'c>(
         self,
-        copying: &mut Copying<'_>,
-        projections: Option<Produced<Vec<ProjectionPlan>>>,
-        order_by: Option<Produced<Vec<OrderPlan>>>,
+        copying: &mut Copying<'c>,
+        children: &impl Children<'a, 'c>,
+    ) -> Result<QueryBlockPlan> {
+        copying.field("block", |copying| {
+            self.copy_fields(copying, BlockOverrides::default(), children)
+        })
+    }
+
+    fn copy_fields<'c>(
+        self,
+        copying: &mut Copying<'c>,
+        overrides: BlockOverrides<'_>,
+        children: &impl Children<'a, 'c>,
     ) -> Result<QueryBlockPlan> {
         let consumed;
         let input = if self.include_source {
@@ -52,7 +74,7 @@ impl<'a> QueryBlockInput<'a> {
             consumed = crate::plan::mutable::construction::empty_projection_block();
             &consumed
         };
-        copying.block_fields_using(self.block, input, self.block, projections, order_by, None)
+        copying.block_fields_using(self.block, input, self.block, overrides, children)
     }
 }
 
@@ -65,17 +87,32 @@ impl QueryBlockPlan {
         control: &ProductionControl<'_>,
     ) -> Result<Produced<Self>> {
         control.check()?;
-        let mut copying = Copying::capture(*control, CopyPurpose::Executable);
-        let block =
-            QueryBlockInput::after_filter(self).copy_fields(&mut copying, projections, order_by)?;
+        let mut copying = Copying::new(*control);
+        let block = QueryBlockInput::after_filter(self).copy_fields(
+            &mut copying,
+            BlockOverrides {
+                projections,
+                order_by,
+                group_keys: None,
+            },
+            &Direct,
+        )?;
         copying.finish(block)
     }
 
     /// Copy the active grouping keys directly into the independent query block for one grouping set.
     pub(crate) fn copy_grouping_set(&self, keys: &[ScalarExpr]) -> Result<Self> {
-        let mut copying =
-            Copying::capture(ProductionControl::uncontrolled(), CopyPurpose::Executable);
-        copying.block_fields_using(self, self, self, None, None, Some(keys))
+        let mut copying = Copying::new(ProductionControl::uncontrolled());
+        copying.block_fields_using(
+            self,
+            self,
+            self,
+            BlockOverrides {
+                group_keys: Some(keys),
+                ..BlockOverrides::default()
+            },
+            &Direct,
+        )
     }
 
     /// Build the aggregate evaluator's input from grouped expressions, HAVING and the scalar subquery arena. Sorting and row limits run above this operator.
@@ -86,9 +123,17 @@ impl QueryBlockPlan {
     ) -> Result<Produced<Self>> {
         control.check()?;
         let empty = crate::plan::mutable::construction::empty_projection_block();
-        let mut copying = Copying::capture(*control, CopyPurpose::Executable);
-        let block =
-            copying.block_fields_using(self, &empty, &empty, Some(projections), None, None)?;
+        let mut copying = Copying::new(*control);
+        let block = copying.block_fields_using(
+            self,
+            &empty,
+            &empty,
+            BlockOverrides {
+                projections: Some(projections),
+                ..BlockOverrides::default()
+            },
+            &Direct,
+        )?;
         copying.finish(block)
     }
 }
@@ -96,18 +141,18 @@ impl QueryBlockPlan {
 impl ProjectionPlan {
     /// Copy an executable target and its optional SQL label into the request allowance.
     pub fn clone_with_control(&self, control: &ProductionControl<'_>) -> Result<Produced<Self>> {
-        let mut copying = Copying::capture(*control, CopyPurpose::Executable);
+        let mut copying = Copying::new(*control);
         let projection = copying.projection(self)?;
         copying.finish(projection)
     }
 }
 
-impl Copying<'_> {
+impl<'c> Copying<'c> {
     pub(crate) fn query(&mut self, query: &QueryPlan) -> Result<QueryPlan> {
         if self.purpose == CopyPurpose::Stored {
-            return super::stored_plan::Inline::project(query, self);
+            return super::stored_plan::project(query, self);
         }
-        self.field("query", |copying| copying.query_fields(query))
+        children::copy_query(self, query)
     }
 
     pub(in crate::plan) fn query_fields(&mut self, query: &QueryPlan) -> Result<QueryPlan> {
@@ -126,6 +171,16 @@ impl Copying<'_> {
         &mut self,
         query: &QueryPlan,
         ctes: &[CTEPlan],
+        root: impl FnOnce(&mut Self) -> Result<RelationalPlan>,
+    ) -> Result<QueryPlan> {
+        self.query_fields_from(query, ctes, &Direct, root)
+    }
+
+    fn query_fields_from<'q>(
+        &mut self,
+        query: &QueryPlan,
+        ctes: &'q [CTEPlan],
+        children: &impl Children<'q, 'c>,
         root: impl FnOnce(&mut Self) -> Result<RelationalPlan>,
     ) -> Result<QueryPlan> {
         self.check()?;
@@ -158,16 +213,30 @@ impl Copying<'_> {
                     copying.role(query.relation_privilege_subject.as_ref())
                 }
             })?,
-            ctes: self.field("ctes", |copying| copying.map(ctes.iter(), Self::cte))?,
+            ctes: self.field("ctes", |copying| {
+                copying.map(ctes.iter().enumerate(), |copying, (index, cte)| {
+                    copying.cte_body_using(cte, |copying, query| {
+                        children.query(copying, crate::plan::QueryChildSlot::CTE(index), query)
+                    })
+                })
+            })?,
             root: self.field("root", root)?,
         })
     }
 
     pub(super) fn cte(&mut self, cte: &CTEPlan) -> Result<CTEPlan> {
+        self.cte_body_using(cte, Self::query)
+    }
+
+    fn cte_body_using<'q>(
+        &mut self,
+        cte: &'q CTEPlan,
+        child: impl FnOnce(&mut Self, &'q QueryPlan) -> Result<QueryPlan>,
+    ) -> Result<CTEPlan> {
         self.cte_using(cte, |copying| {
             Ok(match &cte.body {
                 CTEPlanBody::Query(query) => {
-                    CTEPlanBody::Query(copying.boxed(|copying| copying.query(query))?)
+                    CTEPlanBody::Query(copying.boxed(|copying| child(copying, query))?)
                 }
                 CTEPlanBody::Command(command) => {
                     CTEPlanBody::Command(copying.boxed(|copying| {
@@ -222,21 +291,36 @@ impl Copying<'_> {
     }
 
     pub(super) fn relational(&mut self, root: &RelationalPlan) -> Result<RelationalPlan> {
+        self.relational_from(root, &Direct)
+    }
+
+    fn relational_from<'q>(
+        &mut self,
+        root: &'q RelationalPlan,
+        children: &impl Children<'q, 'c>,
+    ) -> Result<RelationalPlan> {
+        use crate::plan::QueryChildSlot;
         self.check()?;
         Ok(match root {
             RelationalPlan::QueryBlock(block) => {
-                RelationalPlan::QueryBlock(self.boxed(|copying| copying.block(block))?)
+                RelationalPlan::QueryBlock(self.boxed(|copying| {
+                    QueryBlockInput::complete(block).copy_block_from(copying, children)
+                })?)
             }
             RelationalPlan::Values { rows, subqueries } => RelationalPlan::Values {
                 rows: self.field("rows", |copying| copying.rows(rows))?,
-                subqueries: self.field("subqueries", |copying| {
-                    copying.map(subqueries.iter(), Self::query)
-                })?,
+                subqueries: self
+                    .field("subqueries", |copying| children.arena(copying, subqueries))?,
             },
-            RelationalPlan::SetOp { left, right, .. } => self.set_operation_using(
+            RelationalPlan::SetOp { left, right, .. } => self.set_operation_from(
                 root,
-                |copying| copying.boxed(|copying| copying.query(left)),
-                |copying| copying.boxed(|copying| copying.query(right)),
+                |copying| {
+                    copying.boxed(|copying| children.query(copying, QueryChildSlot::Left, left))
+                },
+                |copying| {
+                    copying.boxed(|copying| children.query(copying, QueryChildSlot::Right, right))
+                },
+                children,
             )?,
         })
     }
@@ -246,6 +330,16 @@ impl Copying<'_> {
         root: &RelationalPlan,
         left: impl FnOnce(&mut Self) -> Result<Box<QueryPlan>>,
         right: impl FnOnce(&mut Self) -> Result<Box<QueryPlan>>,
+    ) -> Result<RelationalPlan> {
+        self.set_operation_from(root, left, right, &Direct)
+    }
+
+    fn set_operation_from<'q>(
+        &mut self,
+        root: &'q RelationalPlan,
+        left: impl FnOnce(&mut Self) -> Result<Box<QueryPlan>>,
+        right: impl FnOnce(&mut Self) -> Result<Box<QueryPlan>>,
+        children: &impl Children<'q, 'c>,
     ) -> Result<RelationalPlan> {
         let RelationalPlan::SetOp {
             kind,
@@ -277,9 +371,7 @@ impl Copying<'_> {
             offset: self.field("offset", |copying| {
                 copying.optional_scalar_box(offset.as_deref())
             })?,
-            subqueries: self.field("subqueries", |copying| {
-                copying.map(subqueries.iter(), Self::query)
-            })?,
+            subqueries: self.field("subqueries", |copying| children.arena(copying, subqueries))?,
         })
     }
 
@@ -287,16 +379,20 @@ impl Copying<'_> {
         QueryBlockInput::complete(block).copy_block(self)
     }
 
-    fn block_fields_using(
+    fn block_fields_using<'q>(
         &mut self,
-        block: &QueryBlockPlan,
+        block: &'q QueryBlockPlan,
         input: &QueryBlockPlan,
         output: &QueryBlockPlan,
-        projections: Option<Produced<Vec<ProjectionPlan>>>,
-        order_by: Option<Produced<Vec<OrderPlan>>>,
-        active_group: Option<&[ScalarExpr]>,
+        overrides: BlockOverrides<'_>,
+        children: &impl Children<'q, 'c>,
     ) -> Result<QueryBlockPlan> {
-        let (group_by, grouping_sets) = match active_group {
+        let BlockOverrides {
+            projections,
+            order_by,
+            group_keys,
+        } = overrides;
+        let (group_by, grouping_sets) = match group_keys {
             Some(keys) => (keys, &[][..]),
             None => (block.group_by.as_slice(), block.grouping_sets.as_slice()),
         };
@@ -309,13 +405,7 @@ impl Copying<'_> {
             })
         })?;
         let windows = self.field("windows", |copying| {
-            copying.map(output.windows.iter(), |copying, window| {
-                Ok(crate::ast::WindowDefinition {
-                    name: copying.optional_text(window.name.as_deref())?,
-                    inherited: window.inherited,
-                    spec: copying.field("spec", |copying| copying.window(&window.spec))?,
-                })
-            })
+            copying.map(output.windows.iter(), Self::window_definition)
         })?;
         let projections = self.field("projections", |copying| match projections {
             Some(projections) => Ok(copying.take(projections)),
@@ -351,7 +441,7 @@ impl Copying<'_> {
             grouping_sets: self.field("grouping_sets", |copying| copying.rows(grouping_sets))?,
             grouping_targets: self.field("grouping_targets", |copying| {
                 let mut sets = uqa_core::memory::ProductionVec::new(copying.control);
-                if active_group.is_none() {
+                if group_keys.is_none() {
                     sets.reserve(block.grouping_targets.len())?;
                     for references in &block.grouping_targets {
                         copying.control.check()?;
@@ -382,7 +472,7 @@ impl Copying<'_> {
                 copying.map(output.distinct_on.iter(), Self::scalar)
             })?,
             subqueries: self.field("subqueries", |copying| {
-                copying.map(block.subqueries.iter(), Self::query)
+                children.arena(copying, &block.subqueries)
             })?,
             access: input.access.clone(),
             locking: self.field("locking", |copying| {
@@ -428,6 +518,17 @@ impl Copying<'_> {
             expr: self.scalar(&order.expr)?,
             descending: order.descending,
             nulls: order.nulls,
+        })
+    }
+
+    fn window_definition(
+        &mut self,
+        window: &WindowDefinition<ScalarWindowSpec>,
+    ) -> Result<WindowDefinition<ScalarWindowSpec>> {
+        Ok(WindowDefinition {
+            name: self.optional_text(window.name.as_deref())?,
+            inherited: window.inherited,
+            spec: self.field("spec", |copying| copying.window(&window.spec))?,
         })
     }
 

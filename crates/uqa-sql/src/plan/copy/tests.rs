@@ -132,6 +132,83 @@ fn payload_query(size: usize) -> QueryPlan {
 }
 
 #[test]
+fn ordinary_nested_query_copy_keeps_its_schema_and_separates_mutable_fields() {
+    let UnifiedPlan::Query(mut source) = one("SELECT (SELECT 1)") else {
+        panic!("query");
+    };
+    let RelationalPlan::QueryBlock(block) = &mut source.root else {
+        panic!("outer block");
+    };
+    block.subqueries[0] = payload_query(32);
+    let mut destination = source.try_clone().unwrap();
+    assert_eq!(
+        serde_json::to_value(&destination).unwrap(),
+        serde_json::to_value(&source).unwrap()
+    );
+
+    let (RelationalPlan::QueryBlock(original), RelationalPlan::QueryBlock(copy)) =
+        (&source.root, &mut destination.root)
+    else {
+        panic!("outer blocks");
+    };
+    let original = &original.subqueries[0];
+    let copy = &mut copy.subqueries[0];
+    let original_output = original.analyzed_output.as_ref().unwrap();
+    assert_eq!(copy.analyzed_output.as_ref(), Some(original_output));
+    assert!(crate::plan::SharedAnalyzedSource::shares_storage(
+        original.analyzed_source.as_ref().unwrap(),
+        copy.analyzed_source.as_ref().unwrap(),
+    ));
+    copy.relations_bound = !copy.relations_bound;
+    assert_ne!(copy.relations_bound, original.relations_bound);
+}
+
+#[test]
+fn editable_query_and_expression_keep_scalar_slots_and_cte_inputs() {
+    let UnifiedPlan::Query(source) = one(
+        "WITH src AS (SELECT 3 AS n) SELECT (SELECT n FROM src), (SELECT 4 UNION ALL SELECT 5 LIMIT 1)",
+    ) else {
+        panic!("query");
+    };
+    let control = ProductionControl::uncontrolled();
+    let expected = serde_json::to_value(&source).unwrap();
+    let borrowed = crate::plan::PlanRef::Query(&source);
+    for plan in [
+        borrowed.clone_with_control(&control).unwrap(),
+        borrowed.clone_executable_with_control(&control).unwrap(),
+    ] {
+        let UnifiedPlan::Query(query) = &*plan else {
+            panic!("query");
+        };
+        assert_eq!(serde_json::to_value(query).unwrap(), expected);
+    }
+    let query = source.copy_for_rewrite(&control).unwrap();
+    let query = query.finish(&control).unwrap();
+    assert_eq!(serde_json::to_value(&*query).unwrap(), expected);
+    let RelationalPlan::QueryBlock(block) = &query.root else {
+        panic!("outer block");
+    };
+    assert_eq!(block.subqueries.len(), 2);
+    let expression = crate::plan::MutableExpressionPlan::copy_from(
+        &block.projections[1].expr,
+        &block.subqueries,
+        &control,
+    )
+    .unwrap()
+    .prune_subqueries(&control)
+    .unwrap()
+    .finish(&control)
+    .unwrap();
+    assert!(matches!(expression.scalar, ScalarExpr::ScalarSubquery(0)));
+    assert_eq!(expression.subqueries.len(), 1);
+    assert_eq!(
+        serde_json::to_value(&expression.subqueries[0]).unwrap(),
+        serde_json::to_value(&block.subqueries[1]).unwrap()
+    );
+    assert_eq!(serde_json::to_value(&source).unwrap(), expected);
+}
+
+#[test]
 fn borrowed_query_copy_admits_one_executable_destination() {
     let query = payload_query(4 * 1024 * 1024);
     let token = CancellationToken::new();

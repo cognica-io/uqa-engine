@@ -109,6 +109,41 @@ fn same(left: &StoredView, right: &StoredView) {
 }
 
 #[test]
+fn view_metadata_borrows_the_query_and_editable_rewrites_leave_the_catalog_intact() {
+    let stored = view(0);
+    let allocation = allocation_counter::measure(|| {
+        let borrowed = stored.rewrite_definition_ref();
+        assert!(std::ptr::eq(
+            borrowed.query,
+            std::ptr::from_ref(&stored.query)
+        ));
+        assert!(std::ptr::eq(borrowed.options, stored.options.as_slice()));
+        assert!(std::ptr::eq(
+            borrowed.output_columns.unwrap(),
+            stored.output_columns.as_deref().unwrap()
+        ));
+    });
+    assert_eq!(allocation.count_total, 0);
+
+    let mut editable = stored.try_rewrite_definition().unwrap();
+    assert_eq!(editable.output_columns, stored.output_columns);
+    assert_eq!(editable.options, stored.options);
+    assert_eq!(
+        editable.materialized_column_types,
+        stored.materialized_column_types
+    );
+    assert_eq!(
+        editable.materialized_column_collations,
+        stored.materialized_column_collations
+    );
+    editable.query.relations_bound = !editable.query.relations_bound;
+    editable.options.clear();
+    editable.output_columns.as_mut().unwrap().clear();
+    same(&stored, &view(0));
+    assert_ne!(editable.query.relations_bound, stored.query.relations_bound);
+}
+
+#[test]
 fn view_roots_capture_exact_syntax_authority_and_evaluated_bits_without_allocations() {
     let token = CancellationToken::new();
     let memory = MemoryBudget::new(64 << 20);

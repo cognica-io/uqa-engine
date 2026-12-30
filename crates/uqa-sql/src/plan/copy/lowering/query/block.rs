@@ -17,10 +17,7 @@ use super::super::{
 use crate::{
     ast::{Expr, FromClause, LockingClause, SelectStmt},
     construction::{retain, Read},
-    plan::{
-        retirement::construction::Prefix, ComputePlan, OrderPlan, QueryBlockPlan, QueryPlan,
-        SourcePlan,
-    },
+    plan::{retirement::construction::Prefix, OrderPlan, QueryBlockPlan, QueryPlan, SourcePlan},
 };
 use std::future::Future;
 use uqa_core::memory::{BudgetedVec, OwnedSet, ProductionControl};
@@ -44,58 +41,32 @@ pub(in crate::plan::copy::lowering) trait Input<'s, 'c>:
 
     fn compute(
         &mut self,
-        block: &QueryBlockPlan,
+        block: Prefix<Box<QueryBlockPlan>>,
         control: &ProductionControl<'c>,
-    ) -> impl Future<Output = Result<ComputePlan>> + Send;
+    ) -> impl Future<Output = Result<Prefix<Box<QueryBlockPlan>>>> + Send;
 }
 
 pub(in crate::plan::copy::lowering) async fn construct<'s, 'c, I: Input<'s, 'c>>(
     statement: &'s SelectStmt,
     copying: &mut Copying<'c>,
     input: &mut I,
-    block: &mut Prefix<Box<QueryBlockPlan>>,
-) -> Result<()> {
+    mut block: Prefix<Box<QueryBlockPlan>>,
+) -> Result<Prefix<Box<QueryBlockPlan>>> {
     copying.check()?;
     input.checkpoint().await?;
     // Each group borrows the retained root; its admitted future does not enlarge its parent's poll frame.
     let control = copying.control;
-    retain(control, projections(statement, block, copying, input))?.await?;
-    retain(control, source_and_filter(statement, block, copying, input))?.await?;
-    retain(control, grouping(statement, block, copying, input))?.await?;
-    retain(control, ordering(statement, block, copying, input))?.await?;
-    block.subqueries = Read::new(control, input.finish_arena(copying))?
-        .await?
-        .take();
-    block.locking = field!(copying, "locking", |field| retain(
+    // Each projection and window list retains only its own constructor.
+    block.projections = field!(copying, "projections", |field| retain(
         control,
-        locking(&statement.locking, &mut field, input),
+        construct_projections(&statement.projections, &mut field, input),
     )?
-    .await?);
-    let compute = Read::new(control, input.compute(block, &control))?.await?;
-    block.compute = compute;
-    copying.check()?;
-    Ok(())
-}
-
-async fn projections<'s, 'c, I: Input<'s, 'c>>(
-    statement: &'s SelectStmt,
-    block: &mut QueryBlockPlan,
-    copying: &mut Copying<'c>,
-    input: &mut I,
-) -> Result<()> {
-    // Scalar query slots follow projection roots, windows, FROM and the remaining query fields.
-    block.projections = field!(copying, "projections", |field| construct_projections(
-        &statement.projections,
-        &mut field,
-        input,
-    )
     .await?
     .take());
-    block.windows = field!(copying, "windows", |field| construct_windows(
-        &statement.windows,
-        &mut field,
-        input,
-    )
+    block.windows = field!(copying, "windows", |field| retain(
+        control,
+        construct_windows(&statement.windows, &mut field, input),
+    )?
     .await?
     .take());
     block.deferred_outer_rewrites = copying.field("deferred_outer_rewrites", |copying| {
@@ -105,7 +76,24 @@ async fn projections<'s, 'c, I: Input<'s, 'c>>(
         .field("projection_privileges", |_| {
             Ok((OwnedSet::new(), Vec::new()))
         })?;
-    Ok(())
+    retain(
+        control,
+        source_and_filter(statement, &mut block, copying, input),
+    )?
+    .await?;
+    retain(control, grouping(statement, &mut block, copying, input))?.await?;
+    retain(control, ordering(statement, &mut block, copying, input))?.await?;
+    block.subqueries = Read::new(control, input.finish_arena(copying))?
+        .await?
+        .take();
+    block.locking = field!(copying, "locking", |field| retain(
+        control,
+        locking(&statement.locking, &mut field, input),
+    )?
+    .await?);
+    let block = Read::new(control, input.compute(block, &control))?.await?;
+    copying.check()?;
+    Ok(block)
 }
 
 async fn source_and_filter<'s, 'c, I: Input<'s, 'c>>(

@@ -85,77 +85,28 @@ impl QueryPlan {
         &'a self,
         visit: &mut dyn FnMut(&'a ScalarExpr) -> Result<(), E>,
     ) -> Result<(), E> {
-        try_visit_ctes(&self.ctes, visit)?;
-        self.root.try_visit_scalar_inputs(true, visit)
+        input::ScalarInput::Plan(super::PlanRef::Query(self)).try_visit(visit)
     }
 }
 
 impl RelationalPlan {
     /// Visit the scalar roots owned by this relational level. A caller that follows nested queries in their lexical scopes can visit those levels separately.
-    pub(crate) fn try_visit_scalar_inputs<'a, E>(
+    pub(crate) fn try_visit_local_scalar_inputs<'a, E>(
         &'a self,
-        descend_queries: bool,
         visit: &mut dyn FnMut(&'a ScalarExpr) -> Result<(), E>,
     ) -> Result<(), E> {
-        let subqueries = match self {
-            RelationalPlan::QueryBlock(block) => {
-                for rewrite in &block.deferred_outer_rewrites {
-                    rewrite.try_visit_scalar_expressions(visit)?;
-                }
-                if let Some(source) = &block.from {
-                    if descend_queries {
-                        source.try_visit_scalar_expressions(visit)?;
-                    } else {
-                        source.try_visit_expressions::<E>(&mut |expression| {
-                            visit(expression)?;
-                            Ok(true)
-                        })?;
-                    }
-                }
-                for expression in block
-                    .expression_steps(super::query::ExpressionOrder::Visit)
-                    .flatten()
-                {
-                    visit(expression)?;
-                }
-                &block.subqueries
+        if let RelationalPlan::QueryBlock(block) = self {
+            for rewrite in &block.deferred_outer_rewrites {
+                rewrite.try_visit_scalar_expressions(visit)?;
             }
-            RelationalPlan::SetOp {
-                left,
-                right,
-                order_by,
-                limit,
-                offset,
-                subqueries,
-                ..
-            } => {
-                if descend_queries {
-                    left.try_visit_scalar_expressions(visit)?;
-                    right.try_visit_scalar_expressions(visit)?;
-                }
-                for expression in order_by
-                    .iter()
-                    .map(|order| &order.expr)
-                    .chain(limit.as_deref())
-                    .chain(offset.as_deref())
-                {
+            if let Some(source) = &block.from {
+                source.try_visit_expressions::<E>(&mut |expression| {
                     visit(expression)?;
-                }
-                subqueries
-            }
-            RelationalPlan::Values { rows, subqueries } => {
-                for expression in rows.iter().flatten() {
-                    visit(expression)?;
-                }
-                subqueries
-            }
-        };
-        if descend_queries {
-            for subquery in subqueries {
-                subquery.try_visit_scalar_expressions(visit)?;
+                    Ok(true)
+                })?;
             }
         }
-        Ok(())
+        input::visit_local_roots(self, visit)
     }
 }
 
@@ -173,21 +124,13 @@ impl SourcePlan {
         &'a self,
         visit: &mut dyn FnMut(&'a ScalarExpr) -> Result<(), E>,
     ) -> Result<(), E> {
-        if let Self::Subquery { body, .. } = self {
-            body.try_visit_scalar_expressions(visit)?;
-        }
-        let (children, expressions) = self.expression_inputs();
-        for child in children.into_iter().flatten() {
-            child.try_visit_scalar_expressions(visit)?;
-        }
-        for expression in expressions.flatten() {
-            visit(expression)?;
-        }
-        Ok(())
+        input::ScalarInput::Source(self).try_visit(visit)
     }
 }
 
 mod command;
 pub use command::try_visit_mutation_expressions;
 mod input;
-pub(crate) use input::{visit_scalar_nodes_with_work, visit_stored_definition_scalars};
+pub(crate) use input::{
+    visit_definition_scalar_roots, visit_scalar_nodes_with_work, visit_stored_definition_scalars,
+};

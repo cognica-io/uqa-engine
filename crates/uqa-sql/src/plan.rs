@@ -73,7 +73,9 @@ mod statement;
 pub mod subqueries;
 mod visit;
 pub use visit::try_visit_mutation_expressions;
-pub(crate) use visit::{visit_scalar_nodes_with_work, visit_stored_definition_scalars};
+pub(crate) use visit::{
+    visit_definition_scalar_roots, visit_scalar_nodes_with_work, visit_stored_definition_scalars,
+};
 pub mod windows;
 
 pub use model::*;

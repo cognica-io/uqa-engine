@@ -42891,11 +42891,11 @@
       ]
     },
     {
-      "package": "uqa-execution",
+      "package": "uqa-sql",
       "kind": "lib",
       "test": "lexical_lock_scopes_borrow_names_and_admit_only_new_nodes",
       "cases": 1,
-      "source": "crates/uqa-execution/src/query/locking/relations/names/tests.rs",
+      "source": "crates/uqa-sql/src/binding/view_dependencies/references/tests.rs",
       "capability": "Native relation-lock discovery ownership",
       "workload": "Four MiB inherited name, escaped local identifier, exhausted allowance and both cancellation tokens.",
       "invariant": "Borrow parent and identifier storage; admit only local index nodes, never publish rejected names, and retire each lexical frame exactly.",

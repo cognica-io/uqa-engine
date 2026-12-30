@@ -10,7 +10,7 @@ use super::{Produced, ProductionControl, SQLError};
 use crate::{
     ast::OperatorJoinRelations,
     catalog::work::{self, Work},
-    plan::{CommandPlan, MutableCommandPlan, MutableSourcePlan, SourcePlan},
+    plan::{MutableCommandPlan, MutableSourcePlan, SourcePlan},
 };
 use std::future::{ready, Future};
 
@@ -67,18 +67,14 @@ pub(crate) async fn command<I: Input>(
     control: &ProductionControl<'_>,
     input: &mut I,
 ) -> Result<()> {
-    let Some(target) = value.mutation_target() else {
+    let Some(target) = value.stored_mutation_target() else {
         return Ok(());
     };
-    let (resolve_descendants, descendants) = match &**value {
-        CommandPlan::Update(plan) => (plan.include_descendants, plan.include_descendants),
-        CommandPlan::Delete(plan) => (plan.include_descendants, plan.include_descendants),
-        CommandPlan::Insert(plan) => (false, plan.include_descendants),
-        CommandPlan::Merge(plan) => (false, plan.include_descendants),
-        _ => unreachable!("mutation target"),
-    };
-    let target = input.resolve(target, resolve_descendants, control).await?;
-    value.retarget_mutation_in_place(target, descendants, control)?;
+    let name = input
+        .resolve(target.name, target.lookup_descendants, control)
+        .await?;
+    let descendants = target.include_descendants;
+    value.retarget_mutation_in_place(name, descendants, control)?;
     value.mark_stored_cte_target_bound_in_place(control)
 }
 

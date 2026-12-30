@@ -191,14 +191,11 @@ impl DeferredOuterRewrite {
         Ok(())
     }
 
-    pub(crate) fn rewrite_scalar_expressions(&mut self, rewrite: &mut dyn FnMut(&mut ScalarExpr)) {
-        for replacement in self.replacements.ordinary_mut().values_mut() {
-            let expression = &mut replacement.expression;
-            crate::plan::rewrite_scalar_expression(&mut expression.scalar, rewrite);
-            for query in &mut expression.subqueries {
-                query.rewrite_scalar_expressions(rewrite);
-            }
-        }
+    pub(crate) fn expressions_mut(&mut self) -> impl Iterator<Item = &mut ExpressionPlan> {
+        self.replacements
+            .ordinary_mut()
+            .values_mut()
+            .map(|replacement| &mut replacement.expression)
     }
 
     fn add_namespace(&mut self, local: &RowSchema) {

@@ -495,7 +495,7 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
                         name,
                         placement,
                         column_names,
-                        plan: (**query).clone(),
+                        plan: query.try_clone()?,
                         explained,
                         if_not_exists: *if_not_exists,
                         with_no_data: *with_no_data,

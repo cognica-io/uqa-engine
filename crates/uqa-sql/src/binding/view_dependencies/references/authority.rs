@@ -106,11 +106,12 @@ pub fn visit_row_security_relations<'a>(
             _ => return Ok(()),
         };
     }
-    crate::catalog::work::inline(walk_relations::<true, _>(
+    crate::catalog::work::inline(walk_relations(
         plan,
+        super::Purpose::RowSecurity,
         control,
         &mut (),
-        &mut |name, _, authority| visit(name, authority),
+        &mut |input, authority| input.visit_names(control, |name, _| visit(name, authority)),
         &mut Immediate(|_: SourceMember<'_>| Ok(())),
     ))
 }

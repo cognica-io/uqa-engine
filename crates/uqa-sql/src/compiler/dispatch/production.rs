@@ -19,8 +19,7 @@ pub fn parse_statements_with_control<'sql>(
     control.check()?;
     let mut output = ProductionVec::new(*control);
     output.reserve(parsed.protobuf.stmts.len())?;
-    let positions =
-        super::super::source_positions::SourcePositions::shared_with_control(sql, control)?;
+    let positions = super::super::source::StatementSource::shared_with_control(sql, control)?;
     for raw in parsed.protobuf.stmts {
         control.check()?;
         let node = raw
@@ -82,6 +81,81 @@ mod tests {
         assert!(budget.used() > actual.reserved_bytes());
         drop(actual);
         assert_eq!(budget.used(), 0);
+    }
+
+    #[test]
+    fn nested_scalar_subqueries_preserve_compilation_and_parser_resource_ownership() {
+        let original = CancellationToken::new();
+        let invoking = CancellationToken::new();
+        let budget = MemoryBudget::new(1 << 20);
+        let control = ProductionControl::new(&budget, &original, &invoking);
+        for depth in [16, 24, 64] {
+            let sql = format!(
+                "SELECT {}parent.c0{} FROM root AS parent",
+                "(SELECT ".repeat(depth),
+                ")".repeat(depth)
+            );
+            let statements = parse_statements_with_control(&sql, &control).unwrap();
+            assert_eq!(statements.len(), 1);
+            assert_eq!(statements[0].sql(), sql);
+            statements[0].compile().unwrap();
+            drop(statements);
+            assert_eq!(budget.used(), 0);
+
+            let empty = MemoryBudget::new(0);
+            let constrained = ProductionControl::new(&empty, &original, &invoking);
+            let error = parse_statements_with_control(&sql, &constrained).unwrap_err();
+            assert_eq!(error.sqlstate(), Some("53200"));
+            assert_eq!(empty.used(), 0);
+
+            let malformed = format!(
+                "SELECT {}1{}",
+                "(SELECT ".repeat(depth),
+                ")".repeat(depth - 1)
+            );
+            let error = parse_statements_with_control(&malformed, &control).unwrap_err();
+            assert_eq!(error.sqlstate(), Some("42601"));
+            assert!(error.to_string().contains("syntax error at end of input"));
+            assert_eq!(budget.used(), 0);
+        }
+    }
+
+    #[test]
+    fn nested_scalar_subqueries_admit_suspended_targets_and_observe_both_cancellations() {
+        let sql = "SELECT (SELECT (SELECT 1 AS inherited)), (SELECT 2) AS sibling";
+        for cancel_original in [false, true] {
+            let original = CancellationToken::new();
+            let invoking = CancellationToken::new();
+            let budget = MemoryBudget::new(1 << 20);
+            let control = ProductionControl::new(&budget, &original, &invoking);
+            let parsed = parse_statements_with_control(sql, &control).unwrap();
+            let retained = budget.used();
+            let held = budget.reserve(budget.limit() - retained).unwrap();
+            let error = parsed[0].compile().unwrap_err();
+            assert_eq!(error.sqlstate(), Some("53200"));
+            drop(held);
+            assert_eq!(budget.used(), retained);
+            let crate::Statement::Select(select) = parsed[0].compile().unwrap() else {
+                panic!("expected SELECT");
+            };
+            assert_eq!(
+                select
+                    .projections
+                    .iter()
+                    .map(|p| p.alias.as_deref())
+                    .collect::<Vec<_>>(),
+                [Some("inherited"), Some("sibling")]
+            );
+            assert_eq!(budget.used(), retained);
+            if cancel_original {
+                original.cancel();
+            } else {
+                invoking.cancel();
+            }
+            assert_eq!(parsed[0].compile().unwrap_err().sqlstate(), Some("57014"));
+            drop(parsed);
+            assert_eq!(budget.used(), 0);
+        }
     }
 
     #[test]

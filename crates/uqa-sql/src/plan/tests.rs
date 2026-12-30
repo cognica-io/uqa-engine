@@ -199,6 +199,73 @@ fn mutable_visitors_follow_source_replacement_and_respect_executable_table_owner
 }
 
 #[test]
+fn scalar_plan_visitors_preserve_borrowed_inputs_and_stop_at_the_same_root() {
+    use crate::catalog::work::{inline, Work};
+    use crate::ir::observation::ScalarObserver;
+    use crate::SQLError;
+    use uqa_core::memory::ProductionControl;
+
+    #[derive(Default)]
+    struct Parameters(Vec<usize>);
+
+    impl ScalarObserver for Parameters {
+        fn scalar<W: Work + Send>(
+            &mut self,
+            value: &ScalarExpr,
+            _: &mut W,
+        ) -> impl std::future::Future<Output = Result<(), SQLError>> + Send {
+            if let ScalarExpr::Param(index) = value {
+                self.0.push(*index);
+            }
+            std::future::ready(Ok(()))
+        }
+    }
+
+    let plan = one("WITH c AS (SELECT $1) SELECT $4 FROM left_fn($2) l JOIN (SELECT $3) q ON true UNION ALL SELECT (SELECT $5) LIMIT $6");
+    let mut roots = Vec::new();
+    plan.try_visit_scalar_expressions(&mut |root| {
+        if let ScalarExpr::Param(index) = root {
+            roots.push((root, *index));
+        }
+        Ok::<(), std::convert::Infallible>(())
+    })
+    .unwrap();
+    let expected = [1, 2, 3, 4, 5, 6];
+    assert_eq!(
+        roots.iter().map(|(_, index)| *index).collect::<Vec<_>>(),
+        expected
+    );
+
+    let mut observed = Parameters::default();
+    inline(super::visit_scalar_nodes_with_work(
+        (&plan).into(),
+        &ProductionControl::uncontrolled(),
+        &mut (),
+        &mut observed,
+    ))
+    .unwrap();
+    assert_eq!(observed.0, expected);
+
+    for (position, (wanted, _)) in roots.iter().enumerate() {
+        let mut seen = Vec::new();
+        let stop = plan
+            .try_visit_scalar_expressions(&mut |root| {
+                if let ScalarExpr::Param(index) = root {
+                    seen.push(*index);
+                }
+                if std::ptr::eq(root, *wanted) {
+                    Err(root)
+                } else {
+                    Ok(())
+                }
+            })
+            .expect_err("the visitor returns its original borrowed root");
+        assert!(std::ptr::eq(stop, *wanted));
+        assert_eq!(seen, expected[..=position]);
+    }
+}
+
+#[test]
 fn command_names_group_analyze_inputs_and_keep_distinct_wire_variants() {
     for (sql, label) in [
         ("ANALYZE", "Analyze"),
@@ -484,6 +551,36 @@ fn scalar_rewriter_reaches_ctes_subqueries_and_relational_slots() {
 }
 
 #[test]
+fn a_fallible_scalar_rewrite_leaves_later_fields_unvisited() {
+    let mut plan = one("WITH input AS (SELECT 'cte')
+        INSERT INTO words(label) SELECT 'input' FROM (SELECT 'source') AS s
+        ON CONFLICT (label) DO UPDATE SET label = 'stop' || 'unseen' RETURNING 'later'");
+    let mut visited = Vec::new();
+    let result = plan.try_rewrite_scalar_expressions(&mut |node| {
+        if let ScalarExpr::Literal(uqa_core::Value::Str(text)) = node {
+            visited.push(text.clone());
+            if text == "stop" {
+                return Err("stop");
+            }
+            text.push('!');
+        }
+        Ok(())
+    });
+    assert_eq!(result, Err("stop"));
+    assert_eq!(visited, ["cte", "source", "input", "stop"]);
+    let mut stored = Vec::new();
+    plan.rewrite_scalar_expressions(&mut |node| {
+        if let ScalarExpr::Literal(uqa_core::Value::Str(text)) = node {
+            stored.push(text.clone());
+        }
+    });
+    assert_eq!(
+        stored,
+        ["cte!", "source!", "input!", "stop", "unseen", "later"]
+    );
+}
+
+#[test]
 fn query_scalar_rewriter_visits_every_node_once() {
     let UnifiedPlan::Query(mut query) = one("SELECT x + 5 FROM (VALUES (1 + 2)) AS v(x) \
          WHERE x + 3 > 0 ORDER BY x + 4 LIMIT 6 + 7")
@@ -616,7 +713,8 @@ fn scalar_result_borrows_the_selected_input_without_crossing_relational_boundari
     };
     let measured = allocation_counter::measure(|| {
         assert!(std::ptr::eq(
-            plan.scalar_result_query(),
+            plan.scalar_result_query(&uqa_core::memory::ProductionControl::uncontrolled())
+                .unwrap(),
             middle.subqueries.first().expect("inner projection")
         ));
     });
@@ -637,7 +735,11 @@ fn scalar_result_borrows_the_selected_input_without_crossing_relational_boundari
             panic!("query")
         };
         assert!(
-            std::ptr::eq(plan.scalar_result_query(), plan.as_ref()),
+            std::ptr::eq(
+                plan.scalar_result_query(&uqa_core::memory::ProductionControl::uncontrolled())
+                    .unwrap(),
+                plan.as_ref()
+            ),
             "{sql}"
         );
     }
@@ -649,15 +751,27 @@ fn scalar_result_respects_lexical_and_authorization_owners() {
         panic!("query")
     };
     plan.relations_bound = true;
-    assert!(std::ptr::eq(plan.scalar_result_query(), plan.as_ref()));
+    assert!(std::ptr::eq(
+        plan.scalar_result_query(&uqa_core::memory::ProductionControl::uncontrolled())
+            .unwrap(),
+        plan.as_ref()
+    ));
     plan.relations_bound = false;
     plan.relation_privilege_subject =
         Some(crate::catalog::roles::RoleReference::Named("reader".into()));
-    assert!(std::ptr::eq(plan.scalar_result_query(), plan.as_ref()));
+    assert!(std::ptr::eq(
+        plan.scalar_result_query(&uqa_core::memory::ProductionControl::uncontrolled())
+            .unwrap(),
+        plan.as_ref()
+    ));
     plan.relation_privilege_subject = None;
     let RelationalPlan::QueryBlock(block) = &mut plan.root else {
         panic!("block")
     };
     block.privilege_subqueries.push(0);
-    assert!(std::ptr::eq(plan.scalar_result_query(), plan.as_ref()));
+    assert!(std::ptr::eq(
+        plan.scalar_result_query(&uqa_core::memory::ProductionControl::uncontrolled())
+            .unwrap(),
+        plan.as_ref()
+    ));
 }

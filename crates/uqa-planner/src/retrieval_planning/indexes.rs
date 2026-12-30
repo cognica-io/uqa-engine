@@ -6,7 +6,7 @@
 
 //! Catalog index candidates and physical scan costs.
 
-use super::{operator_execution_error, PlanningResult, RetrievalPlanningCatalog};
+use super::{operator_execution_error, PlanningResult, QueryOptimizer, RetrievalPlanningCatalog};
 use crate::{query_optimizer::IndexScanCandidate, CostEstimator, OperatorKind};
 use std::collections::BTreeMap;
 use uqa_core::memory::ProductionSmallVec;
@@ -97,11 +97,16 @@ pub(super) fn index_candidates(
     drop(indexes);
 
     let mut candidates = Candidates::default();
-    let mut compare = false;
-    let mut filters = false;
     tree.try_visit(&mut |node| {
-        compare |= matches!(node, OperatorTree::Intersect(terms) if terms.len() > 1);
-        filters |= matches!(node, OperatorTree::Filter { .. });
+        // A filter in a sibling branch cannot affect this comparison. Asking
+        // for its distribution can trigger a full lazy ANALYZE in memory.
+        if let OperatorTree::Intersect(terms) = node {
+            if !candidates.compare_filters && QueryOptimizer::can_reorder_intersection(terms) {
+                node.visit(&mut |input| {
+                    candidates.compare_filters |= matches!(input, OperatorTree::Filter { .. });
+                });
+            }
+        }
         let OperatorTree::Filter {
             field,
             predicate,
@@ -131,6 +136,5 @@ pub(super) fn index_candidates(
         }
         Ok::<(), SQLError>(())
     })?;
-    candidates.compare_filters = compare && filters;
     Ok(candidates)
 }

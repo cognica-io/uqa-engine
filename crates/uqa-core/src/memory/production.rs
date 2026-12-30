@@ -236,14 +236,9 @@ impl<'a> ProductionControl<'a> {
     pub fn copy_text(&self, text: &str) -> Result<Produced<String>, ValueRetentionError> {
         self.check()?;
         let mut output = ProductionString::new(*self);
-        // The chunk writer admits its own destination. Preallocate only
-        // when multiple chunks would otherwise grow the same buffer.
-        if text.len() <= ProductionString::CHUNK_BYTES {
-            output.push_str_chunk(text)?;
-        } else {
-            output.reserve(text.len())?;
-            output.push_str(text)?;
-        }
+        // A complete input supplies its final UTF-8 length before the first chunk.
+        output.reserve(text.len())?;
+        output.push_str(text)?;
         output.finish()
     }
 

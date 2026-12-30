@@ -139,7 +139,7 @@ impl<S: Clone + Send + Sync + 'static> PhysicalSubqueryRunner for SubqueryContex
         if let Some(entry) = cached {
             return match entry {
                 ScalarSubqueryCacheEntry::Correlated => self
-                    .execute_correlated_single_row(plan.scalar_result_query(), outer_row, params)
+                    .execute_correlated_single_row(self.scalar_input(plan)?, outer_row, params)
                     .map(single_row::scalar_value),
                 ScalarSubqueryCacheEntry::Scalar(value) => Ok(value),
                 ScalarSubqueryCacheEntry::Materialized(result) => {
@@ -156,7 +156,7 @@ impl<S: Clone + Send + Sync + 'static> PhysicalSubqueryRunner for SubqueryContex
             };
         }
         // The cache belongs to the enclosing arena even when a child supplies the value.
-        let plan = plan.scalar_result_query();
+        let plan = self.scalar_input(plan)?;
         if analysis::query_depends_on_outer_row(&self.services, self.ctes, plan)? {
             self.ctes
                 .cache_subquery(subquery, ScalarSubqueryCacheEntry::Correlated);

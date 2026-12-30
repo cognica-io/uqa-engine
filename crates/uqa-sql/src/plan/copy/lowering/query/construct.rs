@@ -98,9 +98,9 @@ async fn query_block<'s, 'c, I: Input<'s, 'c>>(
 ) -> Result<Prefix<RelationalPlan>> {
     let block =
         copying.boxed(|_| Ok(crate::plan::mutable::construction::empty_projection_block()))?;
-    let mut block = copying.retain_plan(block);
-    field!(copying, "block", |field| block::construct(
-        source, &mut field, input, &mut block,
+    let block = copying.retain_plan(block);
+    let block = field!(copying, "block", |field| block::construct(
+        source, &mut field, input, block,
     )
     .await?);
     Ok(copying.retain_plan(RelationalPlan::QueryBlock(block.take())))

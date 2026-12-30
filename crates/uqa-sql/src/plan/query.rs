@@ -6,7 +6,7 @@
 
 //! SELECT, source, projection, order, CTE, and mutation-child lowering.
 
-use super::rewrite::rewrite_query_scalars;
+use super::query_visit::PlanMut;
 use super::scalar::lower_scalar_expression;
 use super::{
     AccessPathPlan, AggregateClassifier, AssignmentPlan, CTECyclePlan, CTEPlan, CTESearchPlan,
@@ -102,42 +102,49 @@ impl QueryPlan {
         crate::catalog::resolution::RelationLookupMode::from_bound(self.relations_bound)
     }
 
-    /// Borrow the producer observed by a scalar consumer. A one-row projection of a scalar
-    /// input preserves its NULL on empty input and its cardinality error on multiple rows.
-    /// Row, array and EXISTS consumers must retain the projected row even on empty input.
-    #[must_use]
-    pub fn scalar_result_query(&self) -> &Self {
+    /// One unfiltered projection may forward the child's scalar value. Other consumers still need the wrapper row, including on empty input.
+    pub fn forwarded_scalar_input(&self) -> Option<&Self> {
+        if !self.ctes.is_empty() || self.relation_privilege_subject.is_some() {
+            return None;
+        }
+        let RelationalPlan::QueryBlock(block) = &self.root else {
+            return None;
+        };
+        if !block.privilege_columns.is_empty()
+            || !block.privilege_subqueries.is_empty()
+            || block.subqueries.len() != 1
+        {
+            return None;
+        }
+        let ScalarExpr::ScalarSubquery(slot) = block.scalar_projection()? else {
+            return None;
+        };
+        let child = block.subqueries.get(*slot)?;
+        (self.relation_lookup_mode() == child.relation_lookup_mode()).then_some(child)
+    }
+
+    /// Resolve successive scalar projections without retaining their parent executions.
+    pub fn scalar_result_query(
+        &self,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<&Self, crate::SQLError> {
         let mut current = self;
-        while current.ctes.is_empty() && current.relation_privilege_subject.is_none() {
-            let RelationalPlan::QueryBlock(block) = &current.root else {
-                break;
-            };
-            let Some(ScalarExpr::ScalarSubquery(slot)) = block.scalar_projection() else {
-                break;
-            };
-            if !block.privilege_columns.is_empty() || !block.privilege_subqueries.is_empty() {
-                break;
-            }
-            let Some(child) = block.subqueries.get(*slot) else {
-                break;
-            };
-            if current.relation_lookup_mode() != child.relation_lookup_mode() {
-                break;
-            }
+        while let Some(child) = current.forwarded_scalar_input() {
+            control.check()?;
             current = child;
         }
-        current
+        Ok(current)
     }
 
     /// Rewrite every physical scalar node owned by this query exactly once,
     /// including CTEs, relational sources, and scalar-subquery plans.
     pub fn rewrite_scalar_expressions(&mut self, rewrite: &mut dyn FnMut(&mut ScalarExpr)) {
-        rewrite_query_scalars(self, rewrite);
+        PlanMut::Query(self).rewrite(rewrite);
     }
 
     /// Visit every `FROM` item this query owns, including those of nested queries.
     pub fn visit_sources_mut(&mut self, visit: &mut dyn FnMut(&mut SourcePlan)) {
-        super::query_visit::PlanMut::Query(self).sources(visit);
+        PlanMut::Query(self).sources(visit);
     }
 
     #[must_use]

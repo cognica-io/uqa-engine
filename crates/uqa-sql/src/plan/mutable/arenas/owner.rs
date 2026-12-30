@@ -36,16 +36,11 @@ impl ScalarQueryArena {
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
         control.check()?;
-        let Some(mut copying) = Copying::for_rewrite(*control) else {
-            return Ok(Self {
-                queries: queries.to_vec(),
-                memory: None,
-            });
-        };
+        let mut copying = Copying::query_rewrite(*control);
         let queries = copying.map(queries.iter(), |copying, query| copying.query(query))?;
         Ok(Self {
             queries,
-            memory: Some(copying.into_rewrite_memory()),
+            memory: copying.finish_query_rewrite(),
         })
     }
 

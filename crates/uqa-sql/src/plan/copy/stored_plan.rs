@@ -25,6 +25,26 @@ pub(crate) use super::Copying;
 pub(crate) trait Inline: Sized {
     fn project(&self, input: &mut Copying<'_>) -> CaptureResult<Self>;
 }
+/// Drive the stored field constructor to completion for a synchronous caller.
+pub(super) fn project<T: Field + Inline>(
+    source: &T,
+    copying: &mut Copying<'_>,
+) -> CaptureResult<T> {
+    let control = copying.control;
+    control.check()?;
+    if Window::synchronous().field(source) {
+        return source.project(copying);
+    }
+    let mut driver = construction::Driver::new(control)?;
+    let output = driver.work().submit(|work| async move {
+        let mut input = Input::new(control, work);
+        let value = input.field(source).await?;
+        input.finish_nested(value)
+    })?;
+    while crate::catalog::work::inline(driver.advance())? {}
+    crate::catalog::work::inline(construction::receive(output))?.install(copying)
+}
+
 pub(crate) fn check(input: &Copying<'_>) -> CaptureResult<()> {
     input.check()
 }
@@ -187,13 +207,20 @@ pub(crate) struct BoundPlan {
     memory: ExecutableMemory,
 }
 
-enum Original<T: Root> {
+pub(super) enum Original<T: Root> {
     Native(Prefix<T>),
     Ordinary(T),
 }
 
 impl<T: Root> Original<T> {
-    fn new(value: T, workspace: Option<&Context>) -> Self {
+    pub(super) fn take(self) -> T {
+        match self {
+            Self::Native(value) => value.take(),
+            Self::Ordinary(value) => value,
+        }
+    }
+
+    pub(super) fn new(value: T, workspace: Option<&Context>) -> Self {
         match workspace {
             Some(workspace) => Self::Native(workspace.retain(value)),
             None => Self::Ordinary(value),
@@ -241,10 +268,7 @@ impl BoundPlan {
     }
 
     pub(crate) fn into_ordinary(self) -> UnifiedPlan {
-        match self.original {
-            Original::Native(plan) => plan.take(),
-            Original::Ordinary(plan) => plan,
-        }
+        self.original.take()
     }
 
     pub(crate) async fn retire<W: crate::catalog::work::Work>(
@@ -346,7 +370,7 @@ macro_rules! project_struct {
         $crate::plan::copy::stored_plan::projection!($mode, $ty, source, input, Self {
             $($field: input.field(&source.$field).await?,)*
             $($($skip: Default::default(),)*)?
-        });
+        }; window => true $(&& window.field(&source.$field))*);
     };
 }
 pub(crate) use project_struct;
@@ -359,6 +383,7 @@ macro_rules! project_enum {
             }
         }
         impl $crate::plan::copy::stored_plan::Field for $ty {
+            fn fits(&self, _: &mut $crate::plan::copy::stored_plan::Window) -> bool { true }
             async fn copy_from<'s>(&'s self, _: &mut $crate::plan::copy::stored_plan::Input<'s>) -> $crate::plan::copy::stored_plan::CaptureResult<Self> {
                 Ok(match self { $(Self::$variant => Self::$variant,)* })
             }
@@ -380,6 +405,10 @@ macro_rules! project_enum {
             $(Self::$variant $(($item))? $({ $($field,)* $($($skip: _,)*)? })? =>
                 Self::$variant $((input.field($item).await?))? $({ $($field:input.field($field).await?,)* $($($skip:Default::default(),)*)? })?,)*
             $($($bad => return Err($crate::SQLError::Internal($message.into())),)*)?
+        }; window => match source {
+            $(Self::$variant $(($item))? $({ $($field,)* $($($skip: _,)*)? })? =>
+                true $(&& window.field($item))? $($(&& window.field($field))*)?,)*
+            $($($bad => false,)*)?
         });
     };
 }

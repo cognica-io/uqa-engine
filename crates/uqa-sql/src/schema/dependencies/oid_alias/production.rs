@@ -20,40 +20,7 @@ pub fn read_prepared_oid_alias_constants_owned(
     control: &ProductionControl<'_>,
 ) -> Result<crate::plan::MutableExecutablePlan, SQLError> {
     plan.transform_scalar_nodes(control, &mut |_, expression| {
-        let selected = match &*expression {
-            crate::ScalarExpr::Func {
-                name,
-                binding,
-                args,
-                ..
-            } if crate::catalog::builtin_routines::SequenceFunction::references_sequence(
-                name,
-                binding.as_ref(),
-            ) =>
-            {
-                if let Some(crate::ScalarExpr::Literal(Value::Str(text))) = args.first() {
-                    Some(typed_input(
-                        catalog,
-                        control.finish(ColumnType::Regclass, control.empty_reservation())?,
-                        text,
-                        control,
-                    )?)
-                } else {
-                    None
-                }
-            }
-            crate::ScalarExpr::Cast { expr, ty, .. } => {
-                let crate::ScalarExpr::Literal(Value::Str(text)) = expr.as_ref() else {
-                    return Ok(expression);
-                };
-                let Some(ty) = alias_type(ty, control)? else {
-                    return Ok(expression);
-                };
-                Some(typed_input(catalog, ty, text, control)?)
-            }
-            _ => None,
-        };
-        if let Some(replacement) = selected {
+        if let Some(replacement) = read_scalar_input(catalog, &expression, control)? {
             expression.map_child(0, control, |_| Ok(replacement))
         } else {
             Ok(expression)
@@ -61,20 +28,52 @@ pub fn read_prepared_oid_alias_constants_owned(
     })
 }
 
-fn alias_type(
+/// Resolve the literal operand of an explicit alias cast or a sequence call selected by the catalog.
+pub(super) fn read_scalar_input<C: OidAliasInput + ?Sized>(
+    catalog: &C,
+    expression: &crate::ScalarExpr,
+    control: &ProductionControl<'_>,
+) -> Result<Option<crate::plan::OwnedScalarExpr>, SQLError> {
+    let (text, ty) = match expression {
+        crate::ScalarExpr::Cast { expr, ty, .. } => {
+            let crate::ScalarExpr::Literal(Value::Str(text)) = expr.as_ref() else {
+                return Ok(None);
+            };
+            let Some(ty) = alias_type(ty, control)? else {
+                return Ok(None);
+            };
+            (text, ty)
+        }
+        crate::ScalarExpr::Func {
+            name,
+            binding,
+            args,
+            ..
+        } if crate::catalog::builtin_routines::SequenceFunction::references_sequence(
+            name,
+            binding.as_ref(),
+        ) =>
+        {
+            let Some(crate::ScalarExpr::Literal(Value::Str(text))) = args.first() else {
+                return Ok(None);
+            };
+            (
+                text,
+                control.finish(ColumnType::Regclass, control.empty_reservation())?,
+            )
+        }
+        _ => return Ok(None),
+    };
+    typed_input(catalog, ty, text, control).map(Some)
+}
+
+pub(super) fn alias_type(
     name: &str,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ColumnType>>, SQLError> {
-    if !name
-        .as_bytes()
-        .windows(3)
-        .any(|part| part.eq_ignore_ascii_case(b"reg"))
-    {
-        return Ok(None);
-    }
     let ty = match ColumnType::from_sql_name_with_control(name, control) {
         Ok(ty) => ty,
-        Err(error) if matches!(error.sqlstate(), Some("53200" | "57014")) => return Err(error),
+        Err(error) if error.native_resource_error().is_some() => return Err(error),
         Err(_) => return Ok(None),
     };
     Ok(match &*ty {
@@ -84,8 +83,8 @@ fn alias_type(
     })
 }
 
-fn typed_input(
-    catalog: &dyn OidAliasInput,
+fn typed_input<C: OidAliasInput + ?Sized>(
+    catalog: &C,
     ty: Produced<ColumnType>,
     text: &str,
     control: &ProductionControl<'_>,
@@ -103,8 +102,8 @@ fn typed_input(
     )?)
 }
 
-pub(crate) fn read_unknown_constant_with_control(
-    catalog: &dyn OidAliasInput,
+pub(crate) fn read_unknown_constant_with_control<C: OidAliasInput + ?Sized>(
+    catalog: &C,
     ty: &ColumnType,
     text: &str,
     control: &ProductionControl<'_>,

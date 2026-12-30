@@ -119,24 +119,20 @@ fn native_routine_references_walk_nested_schema_and_query_expressions_without_ev
         panic!("query");
     };
     let mut plan = crate::plan::QueryPlan::lower(*query);
-    plan.rewrite_scalar_expressions(&mut |expression| {
-        expression.visit_mut(&mut |node| {
-            if let ScalarExpr::Func { binding: slot, .. } = node {
-                *slot = Some(binding());
-            }
-        });
+    plan.rewrite_scalar_expressions(&mut |node| {
+        if let ScalarExpr::Func { binding: slot, .. } = node {
+            *slot = Some(binding());
+        }
     });
     references.plan(PlanRef::Query(&plan)).unwrap();
-    plan.rewrite_scalar_expressions(&mut |expression| {
-        expression.visit_mut(&mut |node| {
-            if let ScalarExpr::Func {
-                binding: Some(binding),
-                ..
-            } = node
-            {
-                binding.object_id = Some([2; 16]);
-            }
-        });
+    plan.rewrite_scalar_expressions(&mut |node| {
+        if let ScalarExpr::Func {
+            binding: Some(binding),
+            ..
+        } = node
+        {
+            binding.object_id = Some([2; 16]);
+        }
     });
     assert!(references.plan(PlanRef::Query(&plan)).is_err());
     let expression = Expr::Func {

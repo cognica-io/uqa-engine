@@ -204,7 +204,7 @@ pub(in crate::compiler) fn compile_from_node(node: &Node) -> Result<FromClause> 
             Ok(FromClause::Table {
                 name: range_var_name(r)?,
                 qualifier: crate::ast::TableQualifier::from(&r.relname)
-                    .with_position(crate::compiler::source_positions::position(r.location)),
+                    .with_position(crate::compiler::source::position(r.location)),
                 alias,
                 column_aliases,
                 bound_columns: None,

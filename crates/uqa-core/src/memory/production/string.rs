@@ -86,6 +86,13 @@ impl<'a> ProductionString<'a> {
     pub fn reserve(&mut self, additional: usize) -> Result<(), ValueRetentionError> {
         self.control.check()?;
         match &mut self.buffer {
+            // The first explicit reservation has a known size. Match the initial
+            // budgeted allocation and retain geometric growth for later appends.
+            Buffer::Ordinary(value) if value.capacity() == 0 => {
+                value
+                    .try_reserve_exact(additional)
+                    .map_err(MemoryError::from)?;
+            }
             Buffer::Ordinary(value) => value.try_reserve(additional).map_err(MemoryError::from)?,
             Buffer::Controlled(value) => value.reserve(additional)?,
         }
@@ -183,6 +190,23 @@ impl std::ops::Deref for ProductionString<'_> {
 mod tests {
     use super::*;
     use crate::{memory::MemoryBudget, CancellationToken};
+
+    #[test]
+    fn complete_text_copies_reserve_the_input_byte_length_in_both_modes() {
+        let token = CancellationToken::new();
+        let split = "x".repeat(ProductionString::CHUNK_BYTES - 1) + "€";
+        for input in ["", "n", "é", "name", "한글", "qualified.name", &split] {
+            let budget = MemoryBudget::new(input.len());
+            let controlled = ProductionControl::new(&budget, &token, &token);
+            for control in [ProductionControl::uncontrolled(), controlled] {
+                let copy = control.copy_text(input).unwrap();
+                assert_eq!(copy.as_str(), input);
+                assert_eq!(copy.capacity(), input.len());
+                assert_eq!(copy.reserved_bytes(), budget.used());
+            }
+            assert_eq!(budget.used(), 0);
+        }
+    }
 
     #[test]
     fn string_chunks_share_utf8_boundaries_and_admission_with_inline_copying() {

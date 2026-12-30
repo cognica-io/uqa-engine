@@ -11,6 +11,41 @@ use crate::{Engine, RelationIdentity};
 use std::sync::atomic::Ordering;
 use uqa_sql::{semantics::volatility::VolatilityCatalog, SQLError};
 
+#[test]
+fn mutation_schema_reads_borrow_the_selected_view() {
+    use uqa_sql::semantics::mutation_rows::MutationRowCatalog;
+
+    let engine = Engine::new();
+    engine
+        .sql(
+            "CREATE TABLE base_values (id int);
+             CREATE VIEW editable_values AS SELECT id AS public_id FROM base_values WHERE id > 0",
+            &[],
+        )
+        .unwrap();
+    engine
+        .with_direct_read_snapshot(|reader| {
+            let name = "editable_values";
+            let expected = reader.view_schema(name)?.unwrap();
+            assert_eq!(expected.public_name(0), Some("public_id"));
+            let read = || MutationRowCatalog::view_schema(reader, name).unwrap();
+            assert_eq!(read(), expected);
+            let session = allocation_counter::measure(|| {
+                assert_eq!(reader.view_schema(name).unwrap().unwrap(), expected);
+            });
+            let mutation = allocation_counter::measure(|| {
+                assert_eq!(read(), expected);
+            });
+            assert_eq!(mutation.bytes_total, session.bytes_total);
+            assert!(matches!(
+                MutationRowCatalog::view_schema(reader, "absent_view"),
+                Err(SQLError::UnknownTable(name)) if name == "absent_view"
+            ));
+            Ok(())
+        })
+        .unwrap();
+}
+
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]
 #[case::sqlite_native(Provider::SQLiteNative)]

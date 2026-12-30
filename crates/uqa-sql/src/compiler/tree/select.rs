@@ -34,166 +34,199 @@ pub(in crate::compiler) fn bare_values(stmt: &pg_query::protobuf::SelectStmt) ->
         && !values_need_block(stmt)
 }
 
-#[expect(clippy::too_many_lines, reason = "preserves PostgreSQL lowering order")]
 pub(in crate::compiler) fn compile_select(
     stmt: &pg_query::protobuf::SelectStmt,
 ) -> Result<SelectStmt> {
-    let locking = super::locking::compile_locking_clauses(&stmt.locking_clause)?;
-    if stmt.into_clause.is_some() {
-        return Err(SQLError::Unsupported("SELECT INTO is not supported".into()));
-    }
-    let mut named_windows = compile_named_windows(&stmt.window_clause)?;
-    let with_ties = stmt.limit_option() == pg_query::protobuf::LimitOption::WithTies;
-    if with_ties && stmt.sort_clause.is_empty() {
-        return Err(SQLError::Routine {
-            sqlstate: "42601".into(),
-            message: "WITH TIES cannot be specified without ORDER BY clause".into(),
-        });
-    }
-    if stmt.op != pg_query::protobuf::SetOperation::SetopNone as i32 && !locking.is_empty() {
-        return Err(SQLError::Unsupported(format!(
-            "{} is not allowed with UNION/INTERSECT/EXCEPT",
-            locking[0].strength.sql_name()
-        )));
-    }
-    if stmt.op != pg_query::protobuf::SetOperation::SetopNone as i32 {
-        for operand in [stmt.larg.as_deref(), stmt.rarg.as_deref()]
-            .into_iter()
-            .flatten()
-        {
-            let operand_locking = super::locking::compile_locking_clauses(&operand.locking_clause)?;
-            if let Some(clause) = operand_locking.first() {
-                return Err(SQLError::Unsupported(format!(
-                    "{} is not allowed with UNION/INTERSECT/EXCEPT",
-                    clause.strength.sql_name()
-                )));
+    let head = SelectHead::compile(stmt)?;
+    head.finish(compile_projections(&stmt.target_list)?)
+}
+
+/// The clauses evaluated before the target list in a SELECT. A suspended
+/// subquery keeps these values and resumes with its completed projections.
+struct SelectHead<'a> {
+    stmt: &'a pg_query::protobuf::SelectStmt,
+    locking: Vec<crate::ast::LockingClause>,
+    named_windows: super::window::NamedWindows,
+    with_ties: bool,
+    from: Option<FromClause>,
+}
+
+impl<'a> SelectHead<'a> {
+    fn compile(stmt: &'a pg_query::protobuf::SelectStmt) -> Result<Self> {
+        let locking = super::locking::compile_locking_clauses(&stmt.locking_clause)?;
+        if stmt.into_clause.is_some() {
+            return Err(SQLError::Unsupported("SELECT INTO is not supported".into()));
+        }
+        let named_windows = compile_named_windows(&stmt.window_clause)?;
+        let with_ties = stmt.limit_option() == pg_query::protobuf::LimitOption::WithTies;
+        if with_ties && stmt.sort_clause.is_empty() {
+            return Err(SQLError::Routine {
+                sqlstate: "42601".into(),
+                message: "WITH TIES cannot be specified without ORDER BY clause".into(),
+            });
+        }
+        if stmt.op != pg_query::protobuf::SetOperation::SetopNone as i32 && !locking.is_empty() {
+            return Err(SQLError::Unsupported(format!(
+                "{} is not allowed with UNION/INTERSECT/EXCEPT",
+                locking[0].strength.sql_name()
+            )));
+        }
+        if stmt.op != pg_query::protobuf::SetOperation::SetopNone as i32 {
+            for operand in [stmt.larg.as_deref(), stmt.rarg.as_deref()]
+                .into_iter()
+                .flatten()
+            {
+                let operand_locking =
+                    super::locking::compile_locking_clauses(&operand.locking_clause)?;
+                if let Some(clause) = operand_locking.first() {
+                    return Err(SQLError::Unsupported(format!(
+                        "{} is not allowed with UNION/INTERSECT/EXCEPT",
+                        clause.strength.sql_name()
+                    )));
+                }
             }
         }
+        Ok(Self {
+            stmt,
+            locking,
+            named_windows,
+            with_ties,
+            from: compile_from_list(&stmt.from_clause)?,
+        })
     }
-    let from = compile_from_list(&stmt.from_clause)?;
-    let projections = compile_projections(&stmt.target_list)?;
-    let values = compile_values_lists(&stmt.values_lists)?;
-    let r#where = stmt
-        .where_clause
-        .as_ref()
-        .map(|w| compile_expr(w))
-        .transpose()?;
-    let order_by = compile_order_by(&stmt.sort_clause)?;
-    let limit = compile_limit_offset_expr(stmt.limit_count.as_deref(), !with_ties)?;
-    let offset = compile_limit_offset_expr(stmt.limit_offset.as_deref(), true)?;
-    let (group_by, grouping_sets) = compile_group_clause(&stmt.group_clause)?;
-    // A wildcard can contribute any number of targets. Its ordinals belong to the bound list.
-    let group_by = resolve_group_by_ordinals(group_by, &projections);
-    // A grouping set needs the target number itself even when the output
-    // width is already known. Two equal targets may participate independently.
-    let having = stmt
-        .having_clause
-        .as_ref()
-        .map(|h| compile_expr(h))
-        .transpose()?;
-    let with = match stmt.with_clause.as_ref() {
-        Some(wc) => compile_with_clause(wc)?,
-        None => Vec::new(),
-    };
-    let mut set_op = compile_set_op(stmt)?;
 
-    // For UNION / INTERSECT / EXCEPT shapes the outer SelectStmt carries:
-    //   * its own `sortClause` / `limitCount` / `limitOffset` -> the
-    //     *combined* ORDER BY / LIMIT / OFFSET applied to `lhs <op> rhs`
-    //     (those land on `set_op.combined_*`).
-    //   * empty `targetList` / `fromClause`; the LHS branch (with its
-    //     own clauses, including its own optional `ORDER BY` / `LIMIT`)
-    //     lives in `stmt.larg`. We preserve that full subtree on `SetOp::left`
-    //     and mirror its basic clauses on the parent for output-column
-    //     discovery and backward compatibility with serialized AST users.
-    let (projections, values, mut from, r#where, group_by, order_by, limit, with_ties, offset) =
-        if set_op.is_some() {
-            // Promote the outer (combined) clauses onto the SetOp and
-            // replace the parent's clauses with the LHS branch's.
-            if let Some(so) = set_op.as_mut() {
-                so.combined_order_by = order_by;
-                so.combined_limit = limit;
-                so.combined_with_ties = with_ties;
-                so.combined_offset = offset;
-            }
-            let lhs_node = stmt
-                .larg
-                .as_deref()
-                .ok_or_else(|| SQLError::Internal("set op missing left".into()))?;
-            let lhs = compile_select(lhs_node)?;
-            if let Some(so) = set_op.as_mut() {
-                so.left = Some(Box::new(lhs.clone()));
-            }
-            (
-                lhs.projections,
-                lhs.values,
-                lhs.from,
-                lhs.r#where,
-                lhs.group_by,
-                lhs.order_by,
-                lhs.limit,
-                lhs.with_ties,
-                lhs.offset,
-            )
-        } else {
-            (
-                projections,
-                values,
-                from,
-                r#where,
-                group_by,
-                order_by,
-                limit,
-                with_ties,
-                offset,
-            )
+    #[expect(clippy::too_many_lines, reason = "preserves PostgreSQL lowering order")]
+    fn finish(self, projections: Vec<Projection>) -> Result<SelectStmt> {
+        let Self {
+            stmt,
+            locking,
+            mut named_windows,
+            with_ties,
+            from,
+        } = self;
+        let values = compile_values_lists(&stmt.values_lists)?;
+        let r#where = stmt
+            .where_clause
+            .as_ref()
+            .map(|w| compile_expr(w))
+            .transpose()?;
+        let order_by = compile_order_by(&stmt.sort_clause)?;
+        let limit = compile_limit_offset_expr(stmt.limit_count.as_deref(), !with_ties)?;
+        let offset = compile_limit_offset_expr(stmt.limit_offset.as_deref(), true)?;
+        let (group_by, grouping_sets) = compile_group_clause(&stmt.group_clause)?;
+        // A wildcard can contribute any number of targets. Its ordinals belong to the bound list.
+        let group_by = resolve_group_by_ordinals(group_by, &projections);
+        // A grouping set needs the target number itself even when the output
+        // width is already known. Two equal targets may participate independently.
+        let having = stmt
+            .having_clause
+            .as_ref()
+            .map(|h| compile_expr(h))
+            .transpose()?;
+        let with = match stmt.with_clause.as_ref() {
+            Some(wc) => compile_with_clause(wc)?,
+            None => Vec::new(),
         };
+        let mut set_op = compile_set_op(stmt)?;
 
-    if let Some(from) = from.as_mut() {
-        reduce_null_rejected_outer_joins_to_fixpoint(from, r#where.as_ref());
-    }
+        // For UNION / INTERSECT / EXCEPT shapes the outer SelectStmt carries:
+        //   * its own `sortClause` / `limitCount` / `limitOffset` -> the
+        //     *combined* ORDER BY / LIMIT / OFFSET applied to `lhs <op> rhs`
+        //     (those land on `set_op.combined_*`).
+        //   * empty `targetList` / `fromClause`; the LHS branch (with its
+        //     own clauses, including its own optional `ORDER BY` / `LIMIT`)
+        //     lives in `stmt.larg`. We preserve that full subtree on `SetOp::left`
+        //     and mirror its basic clauses on the parent for output-column
+        //     discovery and backward compatibility with serialized AST users.
+        let (projections, values, mut from, r#where, group_by, order_by, limit, with_ties, offset) =
+            if set_op.is_some() {
+                // Promote the outer (combined) clauses onto the SetOp and
+                // replace the parent's clauses with the LHS branch's.
+                if let Some(so) = set_op.as_mut() {
+                    so.combined_order_by = order_by;
+                    so.combined_limit = limit;
+                    so.combined_with_ties = with_ties;
+                    so.combined_offset = offset;
+                }
+                let lhs_node = stmt
+                    .larg
+                    .as_deref()
+                    .ok_or_else(|| SQLError::Internal("set op missing left".into()))?;
+                let lhs = compile_select(lhs_node)?;
+                if let Some(so) = set_op.as_mut() {
+                    so.left = Some(Box::new(lhs.clone()));
+                }
+                (
+                    lhs.projections,
+                    lhs.values,
+                    lhs.from,
+                    lhs.r#where,
+                    lhs.group_by,
+                    lhs.order_by,
+                    lhs.limit,
+                    lhs.with_ties,
+                    lhs.offset,
+                )
+            } else {
+                (
+                    projections,
+                    values,
+                    from,
+                    r#where,
+                    group_by,
+                    order_by,
+                    limit,
+                    with_ties,
+                    offset,
+                )
+            };
 
-    let (distinct, distinct_on) = compile_distinct_clause(&stmt.distinct_clause)?;
-    let mut compiled = SelectStmt {
-        windows: Vec::new(),
-        projections,
-        values,
-        from,
-        r#where,
-        group_by,
-        grouping_sets,
-        group_distinct: stmt.group_distinct,
-        having,
-        order_by,
-        limit,
-        with_ties,
-        offset,
-        with,
-        set_op,
-        distinct,
-        distinct_on,
-        locking,
-    };
-    super::resolve_named_windows_in_select(&mut compiled, &mut named_windows)?;
-    super::locking::bind_select_locking(&mut compiled, &stmt.locking_clause)?;
-    // Classify row marks on the written VALUES query before lowering its
-    // rows. The surrounding block owns ordering, limits and deferred errors.
-    if !stmt.values_lists.is_empty() && values_need_block(stmt) {
-        compiled.from = Some(FromClause::Values {
-            lateral: false,
-            rows: std::mem::take(&mut compiled.values),
-            alias: None,
-            column_aliases: Vec::new(),
-            internal_relation: None,
-            internal_column_types: Vec::new(),
-            internal_column_collations: Vec::new(),
-        });
-        compiled.projections = vec![Projection {
-            expr: Expr::Star,
-            alias: None,
-        }];
+        if let Some(from) = from.as_mut() {
+            reduce_null_rejected_outer_joins_to_fixpoint(from, r#where.as_ref());
+        }
+
+        let (distinct, distinct_on) = compile_distinct_clause(&stmt.distinct_clause)?;
+        let mut compiled = SelectStmt {
+            windows: Vec::new(),
+            projections,
+            values,
+            from,
+            r#where,
+            group_by,
+            grouping_sets,
+            group_distinct: stmt.group_distinct,
+            having,
+            order_by,
+            limit,
+            with_ties,
+            offset,
+            with,
+            set_op,
+            distinct,
+            distinct_on,
+            locking,
+        };
+        super::resolve_named_windows_in_select(&mut compiled, &mut named_windows)?;
+        super::locking::bind_select_locking(&mut compiled, &stmt.locking_clause)?;
+        // Classify row marks on the written VALUES query before lowering its
+        // rows. The surrounding block owns ordering, limits and deferred errors.
+        if !stmt.values_lists.is_empty() && values_need_block(stmt) {
+            compiled.from = Some(FromClause::Values {
+                lateral: false,
+                rows: std::mem::take(&mut compiled.values),
+                alias: None,
+                column_aliases: Vec::new(),
+                internal_relation: None,
+                internal_column_types: Vec::new(),
+                internal_column_collations: Vec::new(),
+            });
+            compiled.projections = vec![Projection {
+                expr: Expr::Star,
+                alias: None,
+            }];
+        }
+        Ok(compiled)
     }
-    Ok(compiled)
 }
 
 /// `PostgreSQL`'s planner reduces an outer join before row-lock validation when a qualification cannot be true for the join's null-extended side. The WHERE clause always qualifies; once a join is (or becomes) inner, its ON condition also filters every row and joins nested below it can reduce through it, so the rewrite iterates to a fixpoint. Keeping the rewrite in the typed tree lets execution and validation see the same effective join kind.
@@ -613,35 +646,89 @@ pub(in crate::compiler) fn compile_group_clause(
     }
 }
 
-pub(in crate::compiler) fn compile_projections(
-    targets: &[pg_query::protobuf::Node],
-) -> Result<Vec<Projection>> {
-    let mut out = Vec::with_capacity(targets.len());
-    for target_node in targets {
-        let inner = target_node
+struct Target<'a> {
+    name: &'a str,
+    value: &'a Node,
+}
+
+impl<'a> Target<'a> {
+    fn read(node: &'a Node) -> Result<Self> {
+        let inner = node
             .node
             .as_ref()
             .ok_or_else(|| SQLError::Internal("SELECT contains an empty target".into()))?;
-        let res_target = match inner {
-            NodeEnum::ResTarget(t) => t,
-            _ => return Err(SQLError::Internal(format!("unexpected target {inner:?}"))),
+        let NodeEnum::ResTarget(target) = inner else {
+            return Err(SQLError::Internal(format!("unexpected target {inner:?}")));
         };
-        let alias = if res_target.name.is_empty() {
-            None
-        } else {
-            Some(res_target.name.clone())
-        };
-        let expr = match &res_target.val {
-            Some(node) => super::compile_list_item(node)?,
-            None => return Err(SQLError::Internal("ResTarget without value".into())),
-        };
-        let alias = match (alias, res_target.val.as_deref()) {
-            (None, Some(node)) if names_implicitly(node) => implicit_projection_name(node),
-            (alias, _) => alias,
-        };
-        out.push(Projection { expr, alias });
+        Ok(Self {
+            name: &target.name,
+            value: target
+                .val
+                .as_deref()
+                .ok_or_else(|| SQLError::Internal("ResTarget without value".into()))?,
+        })
     }
-    Ok(out)
+
+    fn finish(self, expr: Expr) -> Projection {
+        let alias = if !self.name.is_empty() {
+            Some(self.name.to_owned())
+        } else if names_implicitly(self.value) {
+            implicit_projection_name(self.value)
+        } else {
+            None
+        };
+        Projection { expr, alias }
+    }
+}
+
+struct PendingTarget<'a> {
+    head: SelectHead<'a>,
+    link: &'a pg_query::protobuf::SubLink,
+    target: Target<'a>,
+    siblings: &'a [Node],
+    projections: Vec<Projection>,
+}
+
+/// Lower target lists left to right. A sublink suspends its parent list until
+/// its SELECT is complete, preserving clause and diagnostic order at every depth.
+pub(in crate::compiler) fn compile_projections(mut targets: &[Node]) -> Result<Vec<Projection>> {
+    use super::expression_core::{finish_sublink, sublink_query};
+
+    let owner = crate::compiler::source::current_control();
+    let control = owner.control();
+    control.check()?;
+    let mut pending = crate::construction::Stack::<PendingTarget<'_>>::new(control);
+    let mut projections = Vec::with_capacity(targets.len());
+    loop {
+        control.check()?;
+        if let Some((node, siblings)) = targets.split_first() {
+            let target = Target::read(node)?;
+            if let Some(NodeEnum::SubLink(link)) = target.value.node.as_ref() {
+                let stmt = sublink_query(link)?;
+                pending.reserve(1)?;
+                pending.push(PendingTarget {
+                    head: SelectHead::compile(stmt)?,
+                    link,
+                    target,
+                    siblings,
+                    projections,
+                })?;
+                targets = &stmt.target_list;
+                projections = Vec::with_capacity(targets.len());
+            } else {
+                let expr = super::compile_list_item(target.value)?;
+                projections.push(target.finish(expr));
+                targets = siblings;
+            }
+        } else if let Some(parent) = pending.pop() {
+            let expr = finish_sublink(parent.link, parent.head.finish(projections)?)?;
+            projections = parent.projections;
+            projections.push(parent.target.finish(expr));
+            targets = parent.siblings;
+        } else {
+            return Ok(projections);
+        }
+    }
 }
 
 /// Whether the compiler names an unaliased target of this form; column references and plain function calls keep the name their bound expression gives them.
@@ -652,120 +739,132 @@ fn names_implicitly(node: &Node) -> bool {
     )
 }
 
-/// How firmly `FigureColnameInternal` names an expression: a cast's type name and `case` are weak, and an enclosing cast or `CASE` replaces them.
-enum TargetName {
-    Weak(String),
-    Strong(String),
-    /// A scalar subquery whose output must be expanded during analysis.
-    Analyzed,
+fn last_name(nodes: &[Node]) -> Option<&str> {
+    nodes
+        .iter()
+        .rev()
+        .find_map(|node| match node.node.as_ref() {
+            Some(NodeEnum::String(name)) => Some(name.sval.as_str()),
+            _ => None,
+        })
 }
 
-/// `FigureColname`: the name of an unaliased target, or `None` when the expression gives itself none and the target is `?column?`.
+/// Follow the expression that supplies the target name in `PostgreSQL`'s
+/// `FigureColnameInternal`. An explicit name wins over any enclosing cast or
+/// `CASE`. A scalar `SELECT` makes even an unnamed target a named output column.
 pub(super) fn implicit_projection_name(node: &Node) -> Option<String> {
-    match figure_colname(node)? {
-        TargetName::Weak(name) | TargetName::Strong(name) => Some(name),
-        TargetName::Analyzed => None,
+    use pg_query::protobuf::SubLinkType;
+
+    let mut next = Some(node);
+    let mut weak = None;
+    let mut scalar_output = false;
+    while let Some(inner) = next.and_then(|node| node.node.as_ref()) {
+        next = match inner {
+            NodeEnum::AIndirection(indirection) => {
+                if let Some(name) = last_name(&indirection.indirection) {
+                    return Some(name.to_owned());
+                }
+                indirection.arg.as_deref()
+            }
+            NodeEnum::TypeCast(cast) => {
+                weak = weak.or_else(|| cast.type_name.as_ref().and_then(|ty| last_name(&ty.names)));
+                cast.arg.as_deref()
+            }
+            NodeEnum::CollateClause(collate) => collate.arg.as_deref(),
+            NodeEnum::CaseExpr(case) => {
+                weak.get_or_insert("case");
+                case.defresult.as_deref()
+            }
+            NodeEnum::SubLink(link) if link.sub_link_type() == SubLinkType::ExprSublink => {
+                match link.subselect.as_deref().and_then(subquery_output) {
+                    Some(ScalarOutput::Name(name)) => return Some(name.to_owned()),
+                    Some(ScalarOutput::Expanded) => return None,
+                    Some(ScalarOutput::Expression(value)) => {
+                        weak = None;
+                        scalar_output = true;
+                        Some(value)
+                    }
+                    None => None,
+                }
+            }
+            other => {
+                if let Some(name) = expression_name(other) {
+                    return Some(name.to_owned());
+                }
+                None
+            }
+        };
     }
+    weak.or(scalar_output.then_some(crate::semantics::UNNAMED_COLUMN))
+        .map(str::to_owned)
 }
 
-/// `FigureColnameInternal`.
-fn figure_colname(node: &Node) -> Option<TargetName> {
+fn expression_name(node: &NodeEnum) -> Option<&str> {
     use pg_query::protobuf::{AExprKind, JsonExprOp, MinMaxOp, SubLinkType, XmlExprOp};
-    use TargetName::{Analyzed, Strong, Weak};
-
-    let last_name = |nodes: &[Node]| {
-        nodes
-            .iter()
-            .rev()
-            .find_map(|node| match node.node.as_ref() {
-                Some(NodeEnum::String(name)) => Some(name.sval.clone()),
-                _ => None,
-            })
-    };
-    let strong = |name: &str| Some(Strong(name.to_owned()));
-    match node.node.as_ref()? {
-        NodeEnum::ColumnRef(column) => last_name(&column.fields).map(Strong),
-        // The last field name, ignoring `*` and subscripts, or else the name of the subscripted expression.
-        NodeEnum::AIndirection(indirection) => match last_name(&indirection.indirection) {
-            Some(name) => Some(Strong(name)),
-            None => indirection.arg.as_deref().and_then(figure_colname),
-        },
-        NodeEnum::FuncCall(function) => last_name(&function.funcname).map(Strong),
+    match node {
+        NodeEnum::ColumnRef(column) => last_name(&column.fields),
+        NodeEnum::FuncCall(function) => last_name(&function.funcname),
         NodeEnum::AExpr(expression) if expression.kind == AExprKind::AexprNullif as i32 => {
-            strong("nullif")
+            Some("nullif")
         }
-        NodeEnum::TypeCast(cast) => {
-            let argument = cast.arg.as_deref().and_then(figure_colname);
-            if matches!(argument, Some(Strong(_) | Analyzed)) {
-                return argument;
-            }
-            cast.type_name
-                .as_ref()
-                .and_then(|ty| last_name(&ty.names))
-                .map(Weak)
-                .or(argument)
-        }
-        NodeEnum::CollateClause(collate) => collate.arg.as_deref().and_then(figure_colname),
-        NodeEnum::GroupingFunc(_) => strong("grouping"),
-        NodeEnum::MergeSupportFunc(_) => strong("merge_action"),
-        NodeEnum::SubLink(link) => match SubLinkType::try_from(link.sub_link_type) {
-            Ok(SubLinkType::ExistsSublink) => strong("exists"),
-            Ok(SubLinkType::ArraySublink) => strong("array"),
-            Ok(SubLinkType::ExprSublink) => {
-                link.subselect.as_deref().and_then(subquery_target_name)
-            }
-            // As with other operator-like nodes, these have no names.
+        NodeEnum::GroupingFunc(_) => Some("grouping"),
+        NodeEnum::MergeSupportFunc(_) => Some("merge_action"),
+        NodeEnum::SubLink(link) => match link.sub_link_type() {
+            SubLinkType::ExistsSublink => Some("exists"),
+            SubLinkType::ArraySublink => Some("array"),
             _ => None,
         },
-        NodeEnum::CaseExpr(case) => match case.defresult.as_deref().and_then(figure_colname) {
-            strong @ Some(Strong(_) | Analyzed) => strong,
-            _ => Some(Weak("case".into())),
-        },
-        NodeEnum::AArrayExpr(_) => strong("array"),
-        NodeEnum::RowExpr(_) => strong("row"),
-        NodeEnum::CoalesceExpr(_) => strong("coalesce"),
+        NodeEnum::AArrayExpr(_) => Some("array"),
+        NodeEnum::RowExpr(_) => Some("row"),
+        NodeEnum::CoalesceExpr(_) => Some("coalesce"),
         NodeEnum::MinMaxExpr(expression) => match MinMaxOp::try_from(expression.op) {
-            Ok(MinMaxOp::IsGreatest) => strong("greatest"),
-            Ok(MinMaxOp::IsLeast) => strong("least"),
+            Ok(MinMaxOp::IsGreatest) => Some("greatest"),
+            Ok(MinMaxOp::IsLeast) => Some("least"),
             _ => None,
         },
         NodeEnum::SqlvalueFunction(function) => {
             crate::ast::SQLValueExpression::from_parser(function.op(), function.typmod)
                 .map(crate::ast::SQLValueExpression::name)
-                .and_then(strong)
         }
         NodeEnum::XmlExpr(expression) => match XmlExprOp::try_from(expression.op) {
-            Ok(XmlExprOp::IsXmlconcat) => strong("xmlconcat"),
-            Ok(XmlExprOp::IsXmlelement) => strong("xmlelement"),
-            Ok(XmlExprOp::IsXmlforest) => strong("xmlforest"),
-            Ok(XmlExprOp::IsXmlparse) => strong("xmlparse"),
-            Ok(XmlExprOp::IsXmlpi) => strong("xmlpi"),
-            Ok(XmlExprOp::IsXmlroot) => strong("xmlroot"),
-            Ok(XmlExprOp::IsXmlserialize) => strong("xmlserialize"),
+            Ok(XmlExprOp::IsXmlconcat) => Some("xmlconcat"),
+            Ok(XmlExprOp::IsXmlelement) => Some("xmlelement"),
+            Ok(XmlExprOp::IsXmlforest) => Some("xmlforest"),
+            Ok(XmlExprOp::IsXmlparse) => Some("xmlparse"),
+            Ok(XmlExprOp::IsXmlpi) => Some("xmlpi"),
+            Ok(XmlExprOp::IsXmlroot) => Some("xmlroot"),
+            Ok(XmlExprOp::IsXmlserialize) => Some("xmlserialize"),
             _ => None,
         },
-        NodeEnum::XmlSerialize(_) => strong("xmlserialize"),
-        NodeEnum::JsonParseExpr(_) => strong("json"),
-        NodeEnum::JsonScalarExpr(_) => strong("json_scalar"),
-        NodeEnum::JsonSerializeExpr(_) => strong("json_serialize"),
-        NodeEnum::JsonObjectConstructor(_) => strong("json_object"),
+        NodeEnum::XmlSerialize(_) => Some("xmlserialize"),
+        NodeEnum::JsonParseExpr(_) => Some("json"),
+        NodeEnum::JsonScalarExpr(_) => Some("json_scalar"),
+        NodeEnum::JsonSerializeExpr(_) => Some("json_serialize"),
+        NodeEnum::JsonObjectConstructor(_) => Some("json_object"),
         NodeEnum::JsonArrayConstructor(_) | NodeEnum::JsonArrayQueryConstructor(_) => {
-            strong("json_array")
+            Some("json_array")
         }
-        NodeEnum::JsonObjectAgg(_) => strong("json_objectagg"),
-        NodeEnum::JsonArrayAgg(_) => strong("json_arrayagg"),
+        NodeEnum::JsonObjectAgg(_) => Some("json_objectagg"),
+        NodeEnum::JsonArrayAgg(_) => Some("json_arrayagg"),
         NodeEnum::JsonFuncExpr(expression) => match JsonExprOp::try_from(expression.op) {
-            Ok(JsonExprOp::JsonExistsOp) => strong("json_exists"),
-            Ok(JsonExprOp::JsonQueryOp) => strong("json_query"),
-            Ok(JsonExprOp::JsonValueOp) => strong("json_value"),
+            Ok(JsonExprOp::JsonExistsOp) => Some("json_exists"),
+            Ok(JsonExprOp::JsonQueryOp) => Some("json_query"),
+            Ok(JsonExprOp::JsonValueOp) => Some("json_value"),
             _ => None,
         },
         _ => None,
     }
 }
 
-/// The result name of a scalar subquery's single target, which names the subquery: the target's alias, or else its own implicit name or `?column?`. A set operation takes the names of its leftmost query.
-fn subquery_target_name(node: &Node) -> Option<TargetName> {
+enum ScalarOutput<'a> {
+    Name(&'a str),
+    Expanded,
+    Expression(&'a Node),
+}
+
+/// A set operation inherits the names of its leftmost query. `VALUES` and
+/// wildcard targets receive their output names when the query is analyzed.
+fn subquery_output(node: &Node) -> Option<ScalarOutput<'_>> {
     let NodeEnum::SelectStmt(select) = node.node.as_ref()? else {
         return None;
     };
@@ -774,25 +873,21 @@ fn subquery_target_name(node: &Node) -> Option<TargetName> {
         select = left;
     }
     if !select.values_lists.is_empty() {
-        return Some(TargetName::Analyzed);
+        return Some(ScalarOutput::Expanded);
     }
     let Some(NodeEnum::ResTarget(target)) = select.target_list.first()?.node.as_ref() else {
         return None;
     };
     if !target.name.is_empty() {
-        return Some(TargetName::Strong(target.name.clone()));
+        return Some(ScalarOutput::Name(&target.name));
     }
     let value = target.val.as_deref()?;
     if matches!(value.node.as_ref(),Some(NodeEnum::ColumnRef(column))
         if matches!(column.fields.last().and_then(|n|n.node.as_ref()),Some(NodeEnum::AStar(_))))
     {
-        return Some(TargetName::Analyzed);
+        return Some(ScalarOutput::Expanded);
     }
-    Some(match figure_colname(value) {
-        Some(TargetName::Strong(name) | TargetName::Weak(name)) => TargetName::Strong(name),
-        Some(TargetName::Analyzed) => TargetName::Analyzed,
-        None => TargetName::Strong(crate::semantics::UNNAMED_COLUMN.into()),
-    })
+    Some(ScalarOutput::Expression(value))
 }
 
 pub(in crate::compiler) fn compile_order_by(

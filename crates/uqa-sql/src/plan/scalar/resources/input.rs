@@ -149,8 +149,8 @@ impl Work for AsyncImageInput<'_> {
     }
 }
 
-impl Lowering<'_> {
-    pub(in crate::plan::scalar) fn production(&self) -> ProductionControl<'_> {
+impl<'a> Lowering<'a> {
+    pub(in crate::plan::scalar) fn production(&self) -> ProductionControl<'a> {
         self.control
             .as_ref()
             .map_or_else(ProductionControl::uncontrolled, |owner| owner.production)

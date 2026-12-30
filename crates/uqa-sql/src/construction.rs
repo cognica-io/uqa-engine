@@ -18,6 +18,8 @@ use uqa_core::{
     ValueRetentionError,
 };
 
+mod caller;
+pub(crate) use caller::Caller;
 pub(crate) use stack::{OrdinaryStack, Stack};
 mod stack;
 

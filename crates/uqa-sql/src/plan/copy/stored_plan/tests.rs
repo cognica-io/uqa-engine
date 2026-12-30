@@ -71,7 +71,16 @@ fn bound_routine_projection_preserves_native_query_and_mutation_fields() {
         "DELETE FROM t USING u WHERE t.a = u.a RETURNING t.a",
         "MERGE INTO t USING u ON t.a = u.a WHEN MATCHED AND u.a > 3 THEN UPDATE SET b = u.b WHEN MATCHED THEN DELETE WHEN NOT MATCHED BY SOURCE THEN UPDATE SET b = 0 WHEN NOT MATCHED THEN INSERT (a, b) VALUES (u.a, u.b) RETURNING t.a",
     ] {
-        verify(&plan(sql), 2 << 20);
+        let source = plan(sql);
+        let (ordinary, _) =
+            capture_stored_with_footprint(&source, &ProductionControl::uncontrolled()).unwrap();
+        assert_eq!(ordinary.reserved_bytes(), 0);
+        assert_eq!(
+            serde_json::to_value(&*ordinary).unwrap(),
+            serde_json::to_value(&source).unwrap(),
+            "{sql}"
+        );
+        verify(&source, 2 << 20);
     }
 }
 

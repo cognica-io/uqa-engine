@@ -17,17 +17,21 @@ fn query(sql: &str) -> QueryPlan {
     *query
 }
 
+fn scalar_return(child: QueryPlan) -> QueryPlan {
+    let mut outer = query("SELECT 1");
+    let RelationalPlan::QueryBlock(block) = &mut outer.root else {
+        panic!("block");
+    };
+    block.projections[0].expr = ScalarExpr::ScalarSubquery(0);
+    block.subqueries.push(child);
+    outer
+}
+
 #[test]
 fn scoped_reference_observation_does_not_construct_empty_descriptors() {
     let mut nested = query("SELECT external_column");
     for _ in 0..64 {
-        let mut outer = query("SELECT 1");
-        let RelationalPlan::QueryBlock(block) = &mut outer.root else {
-            panic!("block");
-        };
-        block.projections[0].expr = ScalarExpr::ScalarSubquery(0);
-        block.subqueries.push(nested);
-        nested = outer;
+        nested = scalar_return(nested);
     }
     let mut calls = 0;
     let allocation = allocation_counter::measure(|| {
@@ -75,6 +79,34 @@ fn lateral_query() -> QueryPlan {
         .into(),
     );
     query
+}
+
+#[test]
+fn scalar_returns_preserve_local_positions_and_preceding_lateral_sources() {
+    let memory = MemoryBudget::new(0);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &token, &token);
+    let mut values = query("VALUES (external_value)");
+    let RelationalPlan::Values { rows, .. } = &mut values.root else {
+        panic!("values");
+    };
+    rows[0].extend([ScalarExpr::Star, ScalarExpr::Position(1)]);
+    let mut seen = Vec::new();
+    let mut visit = |part: &ScalarExpr| {
+        let ScalarExpr::Column(name) = part else {
+            panic!("only an external column can escape its query");
+        };
+        seen.push(name.to_string());
+        Ok(())
+    };
+    let mut references = ControlledScopedReferences::new(&mut visit, control);
+    for child in [values, lateral_query()] {
+        let plan = scalar_return(scalar_return(child));
+        references.query(&plan).unwrap();
+        assert!(references.is_complete());
+    }
+    assert_eq!(seen, ["external_value", "external_left", "external_right"]);
+    assert_eq!(memory.peak(), 0);
 }
 
 #[test]

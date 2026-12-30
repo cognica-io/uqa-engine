@@ -144,8 +144,23 @@ impl StoredView {
 
 impl StoredView {
     pub fn rewrite_definition(&self) -> crate::catalog::view::ViewRewriteDefinition {
+        self.rewrite_with_query(self.query.clone())
+    }
+
+    /// Copy the editable query through the SQL plan constructor while the
+    /// catalog retains ownership of security and materialized rows.
+    pub fn try_rewrite_definition(
+        &self,
+    ) -> Result<crate::catalog::view::ViewRewriteDefinition, crate::SQLError> {
+        Ok(self.rewrite_with_query(self.query.try_clone()?))
+    }
+
+    fn rewrite_with_query(
+        &self,
+        query: crate::plan::QueryPlan,
+    ) -> crate::catalog::view::ViewRewriteDefinition {
         crate::catalog::view::ViewRewriteDefinition {
-            query: self.query.clone(),
+            query,
             output_columns: self.output_columns.clone(),
             options: self.options.clone(),
             kind: self.kind,
@@ -159,7 +174,7 @@ impl StoredView {
         catalog: super::analysis::CatalogReadView,
         resolution: super::resolution::RelationNameResolution,
     ) -> Result<crate::RowSchema, crate::SQLError> {
-        self.rewrite_definition()
+        self.rewrite_definition_ref()
             .row_schema(routines, catalog, resolution)
     }
 }

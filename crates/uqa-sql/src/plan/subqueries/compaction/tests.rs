@@ -4,15 +4,12 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
+use super::super::tests::one;
 use super::*;
 use crate::plan::UnifiedPlan;
 use uqa_core::{memory::MemoryBudget, CancellationToken, Value};
 
 mod retirement;
-
-fn one(sql: &str) -> UnifiedPlan {
-    UnifiedPlan::lower(crate::compile(sql).unwrap().remove(0))
-}
 
 fn query(sql: &str) -> QueryPlan {
     let UnifiedPlan::Query(query) = one(sql) else {

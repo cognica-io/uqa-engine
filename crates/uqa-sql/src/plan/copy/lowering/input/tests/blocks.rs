@@ -22,9 +22,8 @@ pub(super) fn block_input<'s: 'a, 'c: 'a, 'a, I: block::Input<'s, 'c> + Send + '
         let mut scope = copying.enter_plan_node()?;
         let block =
             scope.boxed(|_| Ok(crate::plan::mutable::construction::empty_projection_block()))?;
-        let mut block = scope.retain_plan(block);
-        block::construct(source, &mut scope, input, &mut block).await?;
-        Ok(block)
+        let block = scope.retain_plan(block);
+        block::construct(source, &mut scope, input, block).await
     })?)
 }
 
@@ -46,10 +45,10 @@ impl<'s: 'n, 'n, 'c> block::Input<'s, 'c> for Native<'n> {
 
     async fn compute(
         &mut self,
-        block: &QueryBlockPlan,
+        mut block: Prefix<Box<QueryBlockPlan>>,
         control: &ProductionControl<'c>,
-    ) -> Result<ComputePlan> {
-        block
+    ) -> Result<Prefix<Box<QueryBlockPlan>>> {
+        block.compute = block
             .compute_with_work(control, &mut self.work, &mut |expression| {
                 crate::semantics::aggregates::is_aggregate_with_control(
                     &NoRegisteredAggregates,
@@ -57,7 +56,8 @@ impl<'s: 'n, 'n, 'c> block::Input<'s, 'c> for Native<'n> {
                     control,
                 )
             })
-            .await
+            .await?;
+        Ok(block)
     }
 }
 

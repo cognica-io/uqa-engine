@@ -64,6 +64,185 @@ fn restored_values_sources_keep_their_query_clauses(#[case] provider: Provider) 
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn nested_scalar_subqueries_keep_the_outer_binding_across_restores(#[case] provider: Provider) {
+    let query = |depth| {
+        format!(
+            "SELECT {}parent.c0{} AS n FROM root AS parent",
+            "(SELECT ".repeat(depth),
+            ")".repeat(depth)
+        )
+    };
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine
+                .sql(
+                    "CREATE TABLE root(c0 integer); INSERT INTO root VALUES (1)",
+                    &[],
+                )
+                .unwrap();
+            let invalid = format!("SELECT {}1{}", "(SELECT ".repeat(25), ")".repeat(24));
+            let error = engine.sql(&invalid, &[]).unwrap_err();
+            assert_eq!(error.sqlstate(), Some("42601"));
+            assert!(error.to_string().contains("syntax error at end of input"));
+            for depth in [15, 16, 24, 64] {
+                let result = engine.sql(&query(depth), &[]).unwrap();
+                assert_eq!(result.rows[0]["n"], Value::Int(1), "depth {depth}");
+            }
+            engine
+                .sql(&format!("CREATE VIEW nested AS {}", query(24)), &[])
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql("DELETE FROM root; INSERT INTO root VALUES (2)", &[])
+                .unwrap();
+            engine
+                .sql(
+                    &format!(
+                        "CREATE OR REPLACE VIEW nested AS SELECT -n AS n FROM ({}) AS changed",
+                        query(32)
+                    ),
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            let direct = engine.sql(&query(24), &[]).unwrap();
+            let view = engine.sql("SELECT n FROM nested", &[]).unwrap();
+            assert_eq!(direct.rows.len(), 1);
+            assert_eq!(view.rows.len(), 1);
+            (direct.rows[0]["n"].clone(), view.rows[0]["n"].clone())
+        },
+    );
+    assert_eq!(initial, (Value::Int(1), Value::Int(1)));
+    assert_eq!(changed, (Value::Int(2), Value::Int(-2)));
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_scalar_projection_keeps_its_selected_column_and_collation(#[case] provider: Provider) {
+    let (original, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(r#"CREATE TABLE readings(id integer PRIMARY KEY, label text COLLATE "C", display_label text COLLATE "C");
+                INSERT INTO readings VALUES (1, 'Alpha', 'Alpha'), (2, 'Écho', 'Echo'), (3, 'Retire', 'Retire');
+                CREATE VIEW selected_labels AS SELECT r.id, (SELECT (SELECT r.label)) AS label FROM readings AS r"#, &[]).unwrap();
+        },
+        |db| {
+            db.sql("UPDATE readings SET display_label = 'Ähre' WHERE id = 2;
+                DELETE FROM readings WHERE id = 3;
+                INSERT INTO readings VALUES (4, 'New', 'Zulu');
+                CREATE OR REPLACE VIEW selected_labels AS SELECT r.id, (SELECT (SELECT r.display_label)) AS label FROM readings AS r", &[]).unwrap();
+        },
+        |db| {
+            db.sql("SELECT id, label, ascii(lower(label)) AS first_code FROM selected_labels ORDER BY id", &[]).unwrap().rows
+        },
+    );
+    for (rows, expected) in [
+        (
+            original,
+            [(1, "Alpha", 97), (2, "Écho", 201), (3, "Retire", 114)],
+        ),
+        (
+            changed,
+            [(1, "Alpha", 97), (2, "Ähre", 196), (4, "Zulu", 122)],
+        ),
+    ] {
+        assert_eq!(rows.len(), expected.len());
+        for (row, (id, label, code)) in rows.iter().zip(expected) {
+            assert_eq!(row["id"], Value::Int(id));
+            assert_eq!(row["label"], Value::Str(label.into()));
+            assert_eq!(row["first_code"], Value::Int(code));
+        }
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_update_rules_use_the_selected_view_columns(#[case] provider: Provider) {
+    let (original, replaced) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE readings(id integer PRIMARY KEY, value_a integer, value_b integer);
+                 INSERT INTO readings VALUES (1,10,100),(2,20,200),(3,30,300);
+                 CREATE VIEW editable_readings AS SELECT id AS k, value_a AS reading FROM readings;
+                 CREATE TABLE updates(k integer, was integer, now_value integer);
+                 CREATE RULE record_update AS ON UPDATE TO editable_readings DO ALSO
+                    INSERT INTO updates VALUES (OLD.k, OLD.reading, NEW.reading)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "UPDATE readings SET value_b=110 WHERE id=1;
+                 DELETE FROM readings WHERE id=2;
+                 INSERT INTO readings VALUES (4,40,400);
+                 CREATE OR REPLACE VIEW editable_readings AS SELECT id AS k, value_b AS reading FROM readings",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql("BEGIN", &[]).unwrap();
+            db.sql("UPDATE editable_readings SET reading=reading+1", &[])
+                .unwrap();
+            let result = db
+                .sql(
+                    "SELECT k, was, now_value, value_a, value_b
+                     FROM updates JOIN readings ON k=id ORDER BY k",
+                    &[],
+                )
+                .unwrap();
+            db.sql("ROLLBACK", &[]).unwrap();
+            assert!(db
+                .sql("SELECT k FROM updates", &[])
+                .unwrap()
+                .rows
+                .is_empty());
+            result
+                .rows
+                .iter()
+                .map(|row| {
+                    ["k", "was", "now_value", "value_a", "value_b"].map(|name| row[name].clone())
+                })
+                .collect::<Vec<_>>()
+        },
+    );
+    // PostgreSQL 18.4 binds OLD and NEW to the public columns of the current view.
+    assert_eq!(
+        original,
+        [
+            [1, 10, 11, 11, 100],
+            [2, 20, 21, 21, 200],
+            [3, 30, 31, 31, 300]
+        ]
+        .map(|row| row.map(Value::Int))
+    );
+    assert_eq!(
+        replaced,
+        [
+            [1, 110, 111, 10, 111],
+            [3, 300, 301, 30, 301],
+            [4, 400, 401, 40, 401]
+        ]
+        .map(|row| row.map(Value::Int))
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_view_keeps_its_cte_definition(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,

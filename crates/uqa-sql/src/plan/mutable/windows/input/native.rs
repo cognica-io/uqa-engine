@@ -13,19 +13,19 @@ use super::{
 };
 use crate::{
     construction::{self, Read, Work},
-    plan::retirement::construction::Prefix,
+    plan::retirement::construction::{Prefix, Storage},
 };
 use uqa_core::memory::OwnedProductionControl;
 
 struct Native<'a> {
     work: Work<'a>,
-    retirement: Context,
+    retirement: Option<Context>,
 }
 
 enum Task {
-    Query(Prefix<MutableQueryPlan>),
-    Command(Prefix<MutableCommandPlan>),
-    Source(Prefix<MutableSourcePlan>, SourceScope),
+    Query(Storage<MutableQueryPlan>),
+    Command(Storage<MutableCommandPlan>),
+    Source(Storage<MutableSourcePlan>, SourceScope),
 }
 
 fn run(
@@ -40,7 +40,7 @@ fn run(
             Task::Command(value) => value.context(),
             Task::Source(value, _) => value.context(),
         }
-        .clone();
+        .cloned();
         let mut input = Native { work, retirement };
         let control = owner.control();
         match &mut task {
@@ -76,7 +76,7 @@ impl<'a> Input for Native<'a> {
         &mut self.work
     }
     fn retirement(&self) -> Option<&Context> {
-        Some(&self.retirement)
+        self.retirement.as_ref()
     }
     fn scalar(
         &mut self,
@@ -97,7 +97,7 @@ impl<'a> Input for Native<'a> {
         value: MutableQueryPlan,
         control: &ProductionControl<'_>,
     ) -> Result<impl Future<Output = Result<MutableQueryPlan>> + Send> {
-        let task = Task::Query(self.retirement.retain(value));
+        let task = Task::Query(Storage::new(value, self.retirement.as_ref()));
         let task = self.child(task, control)?;
         Ok(async move {
             let Task::Query(value) = task.await? else {
@@ -111,7 +111,7 @@ impl<'a> Input for Native<'a> {
         value: MutableCommandPlan,
         control: &ProductionControl<'_>,
     ) -> Result<impl Future<Output = Result<MutableCommandPlan>> + Send> {
-        let task = Task::Command(self.retirement.retain(value));
+        let task = Task::Command(Storage::new(value, self.retirement.as_ref()));
         let task = self.child(task, control)?;
         Ok(async move {
             let Task::Command(value) = task.await? else {
@@ -126,7 +126,7 @@ impl<'a> Input for Native<'a> {
         scope: SourceScope,
         control: &ProductionControl<'_>,
     ) -> Result<impl Future<Output = Result<MutableSourcePlan>> + Send> {
-        let task = Task::Source(self.retirement.retain(value), scope);
+        let task = Task::Source(Storage::new(value, self.retirement.as_ref()), scope);
         let task = self.child(task, control)?;
         Ok(async move {
             let Task::Source(value, _) = task.await? else {
@@ -137,34 +137,48 @@ impl<'a> Input for Native<'a> {
     }
 }
 
+pub(super) async fn normalize<W: crate::catalog::work::Work + Send>(
+    root: Storage<crate::plan::MutableExecutablePlan>,
+    control: &ProductionControl<'_>,
+    input: &mut W,
+) -> Result<Storage<crate::plan::MutableExecutablePlan>> {
+    use crate::plan::MutableExecutablePlan;
+    control.check()?;
+    input.checkpoint().await?;
+    let context = root.context().cloned();
+    let task = match root.take() {
+        MutableExecutablePlan::Query(query) => Task::Query(Storage::new(query, context.as_ref())),
+        MutableExecutablePlan::Command(command) => {
+            Task::Command(Storage::new(command, context.as_ref()))
+        }
+    };
+    let mut driver = construction::Driver::new(*control)?;
+    let owner = control.capture();
+    let result = driver
+        .work()
+        .submit(move |work| async move { run(task, owner, work)?.await })?;
+    while driver.advance().await? {
+        input.checkpoint().await?;
+    }
+    control.check()?;
+    Ok(match construction::receive(result).await? {
+        Task::Query(value) => value.map(MutableExecutablePlan::Query),
+        Task::Command(value) => value.map(MutableExecutablePlan::Command),
+        Task::Source(..) => unreachable!("executable window root"),
+    })
+}
+
 impl Prefix<crate::plan::MutableExecutablePlan> {
     pub(in crate::plan) async fn normalize_windows_from(
         self,
         control: &ProductionControl<'_>,
         input: &mut uqa_core::image_io::AsyncImageInput<'_>,
     ) -> Result<Self> {
-        use crate::plan::MutableExecutablePlan;
-        control.check()?;
-        input.checkpoint().await?;
-        let context = self.context().clone();
-        let task = match self.take() {
-            MutableExecutablePlan::Query(query) => Task::Query(context.retain(query)),
-            MutableExecutablePlan::Command(command) => Task::Command(context.retain(command)),
+        let Storage::Retained(plan) = normalize(Storage::Retained(self), control, input).await?
+        else {
+            unreachable!("window normalization retains its original owner")
         };
-        let mut driver = construction::Driver::new(*control)?;
-        let owner = control.capture();
-        let result = driver
-            .work()
-            .submit(move |work| async move { run(task, owner, work)?.await })?;
-        while driver.advance().await? {
-            input.checkpoint().await?;
-        }
-        control.check()?;
-        Ok(match construction::receive(result).await? {
-            Task::Query(value) => value.map(MutableExecutablePlan::Query),
-            Task::Command(value) => value.map(MutableExecutablePlan::Command),
-            Task::Source(..) => unreachable!("executable window root"),
-        })
+        Ok(plan)
     }
 }
 
@@ -179,7 +193,7 @@ impl Prefix<MutableQueryPlan> {
         Ok(Read::new(*control, async move {
             let mut input = Native {
                 work,
-                retirement: self.context().clone(),
+                retirement: Some(self.context().clone()),
             };
             let control = owner.control();
             query_fields(&mut self, &control, &mut input).await?;

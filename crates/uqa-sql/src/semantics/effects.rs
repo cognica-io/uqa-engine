@@ -7,6 +7,7 @@
 //! Classify SQL plans by database, session, and transaction effects.
 
 use crate::catalog::languages::RoutineLanguage;
+use crate::plan::{PlanRef, SourceTree};
 use crate::{ast::RelationPersistence, catalog::domain::StoredDomain, plan::QueryPlan};
 use crate::{expr::EngineHook, routines::RoutineResolution, SQLError};
 use std::collections::BTreeSet;
@@ -43,6 +44,14 @@ pub trait QueryEffectCatalog: RoutineResolution + EngineHook {
     fn sequence_persistence(&self, name: &str) -> Result<Option<RelationPersistence>, SQLError>;
     fn table_persistence(&self, name: &str) -> Result<Option<RelationPersistence>, String>;
     fn view_plan(&self, name: &str) -> Result<Option<QueryPlan>, SQLError>;
+    /// Test the selected ordinary view while its catalog snapshot owns the definition.
+    fn view_plan_matches(
+        &self,
+        name: &str,
+        predicate: &mut dyn FnMut(&QueryPlan) -> Result<bool, SQLError>,
+    ) -> Result<bool, SQLError> {
+        self.view_plan(name)?.as_ref().map_or(Ok(false), predicate)
+    }
     fn lookup_prepared(&self, name: &str) -> Option<crate::plan::SharedExecutablePlan>;
 }
 
@@ -79,7 +88,7 @@ impl MutabilityClassification {
     };
 }
 
-/// SELECT is not synonymous with read-only: UQA exposes a small set of state-changing scalar functions, and SQL/PLpgSQL routines invoked from a projection can contain commands. Classify those plans before choosing the transaction mode so memory execution takes a rollback snapshot and `SQLite` opens a write transaction. Cloning the plan is bounded by query size and avoids the database-sized deep copy paid by a full memory snapshot.
+/// SELECT is not synonymous with read-only: UQA exposes a small set of state-changing scalar functions, and SQL/PLpgSQL routines invoked from a projection can contain commands. Classify those plans before choosing the transaction mode so memory execution takes a rollback snapshot and `SQLite` opens a write transaction. Classification borrows the query and the ordinary views it references.
 pub fn query_may_mutate_engine(
     context: &QueryEffectContext<'_>,
     query: &crate::plan::QueryPlan,
@@ -126,28 +135,13 @@ pub fn command_payload_may_write_database(
     context: &QueryEffectContext<'_>,
     command: &crate::plan::CommandPlan,
 ) -> Result<bool, SQLError> {
-    let mut plan = crate::plan::UnifiedPlan::Command(Box::new(command.clone()));
-    let mut writes = false;
-    let mut classification_error = None;
-    plan.rewrite_scalar_expressions(&mut |expression| {
-        if classification_error.is_some() {
-            return;
-        }
-        match scalar_node_may_mutate_engine(
-            context,
-            expression,
-            &mut BTreeSet::new(),
-            &mut BTreeSet::new(),
-            MutabilityClassification::DATABASE_WRITES,
-        ) {
-            Ok(value) => writes |= value,
-            Err(error) => classification_error = Some(error),
-        }
-    });
-    if let Some(error) = classification_error {
-        return Err(error);
-    }
-    if writes {
+    if scalar_effects(
+        context,
+        PlanRef::Command(command),
+        &mut BTreeSet::new(),
+        &mut BTreeSet::new(),
+        MutabilityClassification::DATABASE_WRITES,
+    )? {
         return Ok(true);
     }
     match command {
@@ -167,9 +161,9 @@ pub fn command_payload_may_write_database(
                 return Ok(true);
             }
             if let Some(source) = plan.source.as_deref() {
-                if source_may_mutate_engine(
+                if sources_may_mutate_engine(
                     context,
-                    source,
+                    SourceTree::Source(source),
                     &mut BTreeSet::new(),
                     &mut BTreeSet::new(),
                     MutabilityClassification::DATABASE_WRITES,
@@ -184,9 +178,9 @@ pub fn command_payload_may_write_database(
                 return Ok(true);
             }
             if let Some(source) = plan.source.as_deref() {
-                if source_may_mutate_engine(
+                if sources_may_mutate_engine(
                     context,
-                    source,
+                    SourceTree::Source(source),
                     &mut BTreeSet::new(),
                     &mut BTreeSet::new(),
                     MutabilityClassification::DATABASE_WRITES,
@@ -200,9 +194,9 @@ pub fn command_payload_may_write_database(
             if ctes_may_write_database(context, &plan.ctes)? {
                 return Ok(true);
             }
-            if source_may_mutate_engine(
+            if sources_may_mutate_engine(
                 context,
-                &plan.source,
+                SourceTree::Source(&plan.source),
                 &mut BTreeSet::new(),
                 &mut BTreeSet::new(),
                 MutabilityClassification::DATABASE_WRITES,
@@ -259,34 +253,45 @@ fn query_may_mutate_engine_inner(
     visiting_routines: &mut BTreeSet<String>,
     classification: MutabilityClassification,
 ) -> Result<bool, SQLError> {
-    if query_source_may_mutate_engine(
+    if sources_may_mutate_engine(
         context,
-        query,
+        SourceTree::Query(query),
         visiting_views,
         visiting_routines,
         classification,
     )? {
         return Ok(true);
     }
-    let mut plan = crate::plan::UnifiedPlan::Query(Box::new(query.clone()));
+    scalar_effects(
+        context,
+        PlanRef::Query(query),
+        visiting_views,
+        visiting_routines,
+        classification,
+    )
+}
+
+fn scalar_effects(
+    context: &QueryEffectContext<'_>,
+    plan: PlanRef<'_>,
+    visiting_views: &mut BTreeSet<String>,
+    visiting_routines: &mut BTreeSet<String>,
+    classification: MutabilityClassification,
+) -> Result<bool, SQLError> {
     let mut mutates = false;
-    let mut classification_error = None;
-    plan.rewrite_scalar_expressions(&mut |expression| {
-        if classification_error.is_some() {
-            return;
-        }
-        match scalar_node_may_mutate_engine(
-            context,
-            expression,
-            visiting_views,
-            visiting_routines,
-            classification,
-        ) {
-            Ok(value) => mutates |= value,
-            Err(error) => classification_error = Some(error),
-        }
-    });
-    classification_error.map_or(Ok(mutates), Err)
+    crate::plan::visit_definition_scalar_roots(plan, &mut |root| {
+        root.try_visit_post(&mut |expression| {
+            mutates |= scalar_node_may_mutate_engine(
+                context,
+                expression,
+                visiting_views,
+                visiting_routines,
+                classification,
+            )?;
+            Ok::<_, SQLError>(())
+        })
+    })?;
+    Ok(mutates)
 }
 
 fn scalar_node_may_mutate_engine(
@@ -537,108 +542,44 @@ fn sql_routine_may_mutate_engine(
     Ok(false)
 }
 
-fn query_source_may_mutate_engine(
+fn sources_may_mutate_engine(
     context: &QueryEffectContext<'_>,
-    query: &crate::plan::QueryPlan,
+    tree: SourceTree<'_>,
     visiting_views: &mut BTreeSet<String>,
     visiting_routines: &mut BTreeSet<String>,
     classification: MutabilityClassification,
 ) -> Result<bool, SQLError> {
-    for cte in &query.ctes {
-        let mutates = match &cte.body {
-            crate::plan::CTEPlanBody::Query(query) => query_source_may_mutate_engine(
+    use crate::ir::observation::Decision;
+    tree.try_visit(&mut |node| match node {
+        SourceTree::Query(_) => Ok(Decision::Descend),
+        SourceTree::Command(command) => {
+            let writes = classification.include_permitted_mutations
+                || classification.include_transaction_scopes
+                || command_may_write_database(context, command)?;
+            Ok(if writes {
+                Decision::Stop
+            } else {
+                Decision::Prune
+            })
+        }
+        SourceTree::Source(source) => {
+            let writes = source_effect(
                 context,
-                query,
+                source,
                 visiting_views,
                 visiting_routines,
                 classification,
-            )?,
-            crate::plan::CTEPlanBody::Command(command) => {
-                classification.include_permitted_mutations
-                    || classification.include_transaction_scopes
-                    || command_may_write_database(context, command)?
-            }
-        };
-        if mutates {
-            return Ok(true);
+            )?;
+            Ok(if writes {
+                Decision::Stop
+            } else {
+                Decision::Descend
+            })
         }
-    }
-    match &query.root {
-        crate::plan::RelationalPlan::QueryBlock(block) => {
-            if let Some(source) = block.from.as_ref() {
-                if source_may_mutate_engine(
-                    context,
-                    source,
-                    visiting_views,
-                    visiting_routines,
-                    classification,
-                )? {
-                    return Ok(true);
-                }
-            }
-            for subquery in &block.subqueries {
-                if query_source_may_mutate_engine(
-                    context,
-                    subquery,
-                    visiting_views,
-                    visiting_routines,
-                    classification,
-                )? {
-                    return Ok(true);
-                }
-            }
-        }
-        crate::plan::RelationalPlan::SetOp {
-            left,
-            right,
-            subqueries,
-            ..
-        } => {
-            if query_source_may_mutate_engine(
-                context,
-                left,
-                visiting_views,
-                visiting_routines,
-                classification,
-            )? || query_source_may_mutate_engine(
-                context,
-                right,
-                visiting_views,
-                visiting_routines,
-                classification,
-            )? {
-                return Ok(true);
-            }
-            for subquery in subqueries {
-                if query_source_may_mutate_engine(
-                    context,
-                    subquery,
-                    visiting_views,
-                    visiting_routines,
-                    classification,
-                )? {
-                    return Ok(true);
-                }
-            }
-        }
-        crate::plan::RelationalPlan::Values { subqueries, .. } => {
-            for subquery in subqueries {
-                if query_source_may_mutate_engine(
-                    context,
-                    subquery,
-                    visiting_views,
-                    visiting_routines,
-                    classification,
-                )? {
-                    return Ok(true);
-                }
-            }
-        }
-    }
-    Ok(false)
+    })
 }
 
-fn source_may_mutate_engine(
+fn source_effect(
     context: &QueryEffectContext<'_>,
     source: &crate::plan::SourcePlan,
     visiting_views: &mut BTreeSet<String>,
@@ -646,7 +587,10 @@ fn source_may_mutate_engine(
     classification: MutabilityClassification,
 ) -> Result<bool, SQLError> {
     match source {
-        crate::plan::SourcePlan::RetainedRows(_) => Ok(false),
+        crate::plan::SourcePlan::RetainedRows(_)
+        | crate::plan::SourcePlan::Values { .. }
+        | crate::plan::SourcePlan::Join { .. }
+        | crate::plan::SourcePlan::Subquery { .. } => Ok(false),
         crate::plan::SourcePlan::Function {
             name,
             binding,
@@ -677,46 +621,23 @@ fn source_may_mutate_engine(
             }
             Ok(false)
         }
-        crate::plan::SourcePlan::Join { left, right, .. } => Ok(source_may_mutate_engine(
-            context,
-            left,
-            visiting_views,
-            visiting_routines,
-            classification,
-        )? || source_may_mutate_engine(
-            context,
-            right,
-            visiting_views,
-            visiting_routines,
-            classification,
-        )?),
-        crate::plan::SourcePlan::Subquery { body, .. } => query_source_may_mutate_engine(
-            context,
-            body,
-            visiting_views,
-            visiting_routines,
-            classification,
-        ),
         crate::plan::SourcePlan::Table { name, .. } => {
             let key = name.to_ascii_lowercase();
             if !visiting_views.insert(key.clone()) {
                 return Ok(false);
             }
-            let result = match context.catalog.view_plan(name) {
-                Ok(Some(view)) => query_may_mutate_engine_inner(
+            let result = context.catalog.view_plan_matches(name, &mut |view| {
+                query_may_mutate_engine_inner(
                     context,
-                    &view,
+                    view,
                     visiting_views,
                     visiting_routines,
                     classification,
-                ),
-                Ok(None) => Ok(false),
-                Err(error) => Err(error),
-            };
+                )
+            });
             visiting_views.remove(&key);
             result
         }
-        crate::plan::SourcePlan::Values { .. } => Ok(false),
     }
 }
 
