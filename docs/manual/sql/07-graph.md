@@ -105,6 +105,17 @@ A B-tree on `ag_catalog.graphid` uses `ag_catalog.graphid_ops` by default. A B-t
 
 The AGE catalog also declares `graphid_ops_hash`, `agtype_ops_hash` and `gin_agtype_ops`. Join `pg_opclass.opcfamily` to `pg_opfamily.oid` to inspect a family. Its operators and support procedures appear under the same family OID in `pg_amop.amopfamily` and `pg_amproc.amprocfamily`.
 
+Use `CREATE INDEX name ON relation USING hash (column)` for equality on one `graphid` or `agtype` column. The command creates a persistent index, returns no rows and rejects `UNIQUE` or multiple keys. A probe rechecks equality against the stored value. For example, this query returns the ID of the matching vertex.
+
+```sql execute
+SET search_path = public, ag_catalog, pg_catalog;
+CREATE TABLE vertex_keys (id graphid, weight agtype);
+CREATE INDEX vertex_weight ON vertex_keys USING hash (weight);
+INSERT INTO vertex_keys VALUES ('11', '2'), ('12', '3');
+SELECT id FROM vertex_keys WHERE weight = '2'::agtype;
+RESET search_path;
+```
+
 ## Cypher table function
 
 | Contract part | Definition |

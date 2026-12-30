@@ -9,11 +9,11 @@
 use crate::catalog::{
     access_methods::HASH,
     index::operator_families::{
-        declared::IndexSupport, slots, FAMILY_OPERATORS, HASH_EQUAL_STRATEGY, SUPPORT_PROCEDURES,
+        builtin_operators, declared::IndexSupport, slots, HASH_EQUAL_STRATEGY, SUPPORT_PROCEDURES,
     },
 };
 use crate::expr::{EngineHook, SQLValueCatalog};
-use crate::SQLError;
+use crate::{SQLError, ScalarExpr};
 use uqa_core::{memory::ProductionControl, Value};
 
 /// Native keys use the engine's canonical SQL equality representation. A
@@ -22,9 +22,40 @@ use uqa_core::{memory::ProductionControl, Value};
 pub struct HashSupport {
     pub procedure: Option<u32>,
     pub equality: bool,
+    pub operator: Option<u32>,
 }
 
 impl HashSupport {
+    /// A bound operator call must keep its identity through selection. A reversed
+    /// comparison uses the commutator declared by the operator, when present.
+    pub fn bound_comparison(expr: &ScalarExpr) -> Option<(u32, &str, &ScalarExpr)> {
+        use crate::catalog::builtin_routines::AGEOperator;
+        use crate::semantics::mutation_inputs::{expr_is_row_independent, top_level_column};
+        let ScalarExpr::Func {
+            binding: Some(binding),
+            args,
+            ..
+        } = expr
+        else {
+            return None;
+        };
+        let [lhs, rhs] = args.as_slice() else {
+            return None;
+        };
+        let oid = binding.operator_oid()?;
+        let row = AGEOperator::operators().iter().find(|row| row.oid == oid)?;
+        let (operator, column, key) = if let Some(name) = top_level_column(lhs) {
+            (oid, name, rhs)
+        } else {
+            (row.links.commutator?, top_level_column(rhs)?, lhs)
+        };
+        (expr_is_row_independent(key) && hash_equality(operator.get())).then_some((
+            operator.get(),
+            column,
+            key,
+        ))
+    }
+
     pub fn select(
         class: u32,
         index: &str,
@@ -34,12 +65,22 @@ impl HashSupport {
             return Ok(Self {
                 procedure: None,
                 equality: true,
+                operator: None,
             });
         }
         catalog
             .ok_or_else(|| SQLError::Internal("missing hash operator class catalog".into()))?
             .value_hash_support(class, index)
     }
+}
+
+fn hash_equality(operator: u32) -> bool {
+    builtin_operators().any(|member| {
+        member.method == HASH.oid.0
+            && member.operator == operator
+            && member.strategy == HASH_EQUAL_STRATEGY
+            && member.left_type == member.right_type
+    })
 }
 
 impl IndexSupport {
@@ -72,20 +113,19 @@ impl IndexSupport {
         });
         // A custom equality strategy need not implement SQL '='. Only use
         // this family to accelerate the native predicate if the operator agrees.
-        let equality = self.family_operators().any(|op| {
-            op.family == row.family
-                && op.strategy == HASH_EQUAL_STRATEGY
-                && op.left_type == row.input
-                && op.right_type == row.input
-                && FAMILY_OPERATORS.iter().any(|n| {
-                    n.method == HASH.oid.0
-                        && n.operator == op.operator
-                        && n.strategy == HASH_EQUAL_STRATEGY
-                })
-        });
+        let operator = self
+            .family_operators()
+            .find(|op| {
+                op.family == row.family
+                    && op.strategy == HASH_EQUAL_STRATEGY
+                    && op.left_type == row.input
+                    && op.right_type == row.input
+            })
+            .map(|op| op.operator);
         Ok(HashSupport {
             procedure: (!native).then_some(member.function),
-            equality,
+            equality: operator.is_some_and(hash_equality),
+            operator,
         })
     }
 }
@@ -108,6 +148,21 @@ pub fn invoke_hash(
     value: &Value,
     control: &ProductionControl<'_>,
 ) -> Result<i32, SQLError> {
+    use crate::catalog::builtin_routines::{AGEFunction, AGEIndexFunction};
+    if matches!(
+        AGEFunction::bound(binding.builtin_oid),
+        Some(AGEFunction::Index(AGEIndexFunction::HashValue))
+    ) {
+        let decoded;
+        let value = if let Value::Datum(datum) = value {
+            decoded =
+                crate::expr::datums::read_with_catalog_and_control(datum, Some(engine), control)?;
+            &*decoded
+        } else {
+            value
+        };
+        return AGEIndexFunction::value_bucket(value, control);
+    }
     let result = crate::expr::invoke_value_support(engine, binding, [value], control)?;
     match &*result {
         Value::Int(n) => {

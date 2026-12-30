@@ -12,6 +12,18 @@ use uqa_core::{catalog_identity::CatalogObjectIdentity, Predicate};
 use uqa_operators::OperatorTree;
 use uqa_sql::{catalog::index::lookup::EqualityDomain, expr::SQLValueCatalog, SQLError};
 
+/// Native comparison terms have the storage domain of their source column.
+/// A catalog operator can only use a family declaring that exact strategy.
+#[derive(Clone, Copy)]
+pub enum EqualityTerms<'a> {
+    Native(&'a [OperatorTree]),
+    Bound {
+        operator: u32,
+        field: &'a str,
+        value: &'a Value,
+    },
+}
+
 /// Bound tuple or hash code. A user procedure runs only when the executor
 /// actually visits the index, never while costing a candidate.
 pub enum EqualityKey {
@@ -59,10 +71,14 @@ impl PhysicalIndexDefinitions {
         table: &str,
         table_id: [u8; 16],
         columns: &[ColumnDef],
-        terms: &[OperatorTree],
+        input: EqualityTerms<'_>,
         catalog: &dyn SQLValueCatalog,
         control: &ProductionControl<'_>,
     ) -> Result<Option<EqualityProbe>, SQLError> {
+        let terms = match input {
+            EqualityTerms::Native(terms) => terms,
+            EqualityTerms::Bound { .. } => &[],
+        };
         let branches = terms
             .iter()
             .any(|term| matches!(term, OperatorTree::Union(_)));
@@ -83,8 +99,17 @@ impl PhysicalIndexDefinitions {
             if !(hash || btree) {
                 continue;
             }
-            let Some(leading) = equality(terms, columns, field) else {
-                continue;
+            let leading = match input {
+                EqualityTerms::Bound {
+                    field: name, value, ..
+                } if hash && name == field => value,
+                EqualityTerms::Bound { .. } => continue,
+                EqualityTerms::Native(terms) => {
+                    let Some(value) = equality(terms, columns, field) else {
+                        continue;
+                    };
+                    value
+                }
             };
             let key = if hash {
                 if index
@@ -96,8 +121,12 @@ impl PhysicalIndexDefinitions {
                     continue;
                 }
                 let support = index.hash_support(Some(catalog))?;
-                if !support.equality {
-                    continue;
+                match input {
+                    EqualityTerms::Native(_) if !support.equality => continue,
+                    EqualityTerms::Bound { operator, .. } if support.operator != Some(operator) => {
+                        continue
+                    }
+                    _ => {}
                 }
                 Some(match support.procedure {
                     Some(oid) => EqualityKey::HashProcedure(oid),

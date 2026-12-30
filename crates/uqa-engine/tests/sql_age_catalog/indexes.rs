@@ -109,3 +109,67 @@ fn declared_index_classes_preserve_graph_key_identity() {
         Some("23505")
     );
 }
+
+#[test]
+fn index_support_accepts_retained_graph_values() {
+    let db = Engine::new();
+    exec(&db, "SET search_path=ag_catalog,public,pg_catalog;
+               CREATE TYPE public.payload AS (v agtype, g graphid);
+               CREATE TABLE public.container (p public.payload);
+               INSERT INTO public.container VALUES (ROW('1'::agtype,'281474976710657'::graphid)::public.payload)");
+    for (expression, expected) in [
+        ("agtype_hash_cmp((p).v)", -123_017_199),
+        ("graphid_hash_cmp((p).g)", 65537),
+        ("agtype_btree_cmp((p).v,'2'::agtype)", -1),
+        ("graphid_btree_cmp('281474976710657'::graphid,(p).g)", 0),
+    ] {
+        assert_eq!(
+            scalar(&db, &format!("SELECT {expression} FROM public.container")),
+            Value::Int(expected)
+        );
+    }
+    let operators = exec(
+        &db,
+        "SELECT o.oprname FROM pg_amop a JOIN pg_opfamily f ON a.amopfamily=f.oid
+        JOIN pg_operator o ON o.oid=a.amopopr WHERE f.opfnamespace='ag_catalog'::regnamespace
+        AND f.opfname='agtype_ops_btree' AND a.amopstrategy IN (4,5) ORDER BY a.amopstrategy",
+    );
+    assert_eq!(operators.rows[0]["oprname"], Value::Str(">".into()));
+    assert_eq!(operators.rows[1]["oprname"], Value::Str(">=".into()));
+}
+
+#[test]
+fn every_age_array_depends_internally_on_its_element() {
+    let db = Engine::new();
+    let rows = exec(
+        &db,
+        "SELECT t.typname, d.deptype FROM pg_type t
+        LEFT JOIN pg_depend d ON d.classid='pg_type'::regclass AND d.objid=t.typarray
+            AND d.refclassid='pg_type'::regclass AND d.refobjid=t.oid
+        WHERE t.typnamespace='ag_catalog'::regnamespace AND t.typarray<>0 ORDER BY t.typname",
+    );
+    let names = rows
+        .rows
+        .iter()
+        .map(|row| {
+            assert_eq!(row["deptype"], Value::Str("i".into()), "{row:?}");
+            let Value::Str(name) = &row["typname"] else {
+                panic!("{row:?}")
+            };
+            name.as_str()
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        names,
+        [
+            "ag_graph",
+            "ag_label",
+            "agtype",
+            "edge",
+            "graphid",
+            "label_id",
+            "label_kind",
+            "vertex"
+        ]
+    );
+}

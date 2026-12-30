@@ -290,3 +290,48 @@ fn hash_index_matches_logical_values_across_rebuilds_and_collisions(
     assert_eq!(before.4[2]["opts"], expected);
     assert_eq!(after.4[1]["opts"], expected);
 }
+
+#[rstest::rstest]
+fn declared_hash_operators_match_logical_equality_across_restores(
+    #[values(
+        Provider::Memory,
+        Provider::SQLiteNative,
+        Provider::SQLiteKeyValue,
+        Provider::Redb
+    )]
+    provider: Provider,
+) {
+    let (initial, changed) = compare_live_and_restored(
+        provider,
+        |path| {
+            let db = provider.open(path);
+            execute(
+                &db,
+                r#"CREATE TABLE buckets(id integer, g ag_catalog.graphid, v ag_catalog.agtype);
+                INSERT INTO buckets VALUES (1,'7','1'), (2,'9','[1]'), (3,'8','{"n":2.0}'), (4,'7','1.0');
+                CREATE INDEX ids ON buckets USING hash(g);
+                CREATE INDEX values_hash ON buckets USING hash(v)"#,
+            );
+            (db, ())
+        },
+        |db| {
+            execute(
+                db,
+                r#"UPDATE buckets SET v='[1.0]', g='7' WHERE id=3;
+                DELETE FROM buckets WHERE id=1;
+                INSERT INTO buckets VALUES (5,'11','{"n":2}')"#,
+            );
+        },
+        |db, _| {
+            execute(db, "SET search_path=public,ag_catalog,pg_catalog");
+            (
+                probe(db, "ids", "'7'::graphid=g"),
+                probe(db, "values_hash", "v='1.0'::agtype"),
+                probe(db, "values_hash", "'[1.0]'::agtype=v"),
+                probe(db, "values_hash", r#"v='{"n":2}'::agtype"#),
+            )
+        },
+    );
+    assert_eq!(initial, (vec![1, 4], vec![1, 4], vec![2], vec![3]));
+    assert_eq!(changed, (vec![3, 4], vec![4], vec![2, 3], vec![5]));
+}

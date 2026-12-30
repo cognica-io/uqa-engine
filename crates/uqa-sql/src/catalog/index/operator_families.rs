@@ -26,7 +26,7 @@ pub(crate) const HASH_EQUAL_STRATEGY: i16 = 1;
 /// Range, multirange and network `GiST` families use `RTOverlapStrategyNumber` for overlaps.
 pub(crate) const GIST_OVERLAP_STRATEGY: i16 = 3;
 
-fn builtin_operators() -> impl Iterator<Item = FamilyOperator> {
+pub(super) fn builtin_operators() -> impl Iterator<Item = FamilyOperator> {
     use crate::catalog::builtin_routines::AGEIndexFamily;
     FAMILY_OPERATORS
         .iter()

@@ -15,10 +15,25 @@ use crate::{
 use uqa_core::{
     agtype,
     memory::{ProductionControl, ProductionSmallVec, ProductionVec},
-    Value,
+    DecimalValue, Value,
 };
 
+#[derive(Clone, Copy)]
+enum HashPurpose {
+    Procedure,
+    Index,
+}
+
 impl AGEIndexFunction {
+    /// AGE's public hash distinguishes integer, float and numeric encodings.
+    /// An index must put all numbers equal under the comparator in one bucket.
+    pub(crate) fn value_bucket(
+        value: &Value,
+        control: &ProductionControl<'_>,
+    ) -> Result<i32, SQLError> {
+        hash(value, HashPurpose::Index, control)
+    }
+
     pub(crate) fn evaluate(
         self,
         args: &[Value],
@@ -41,12 +56,7 @@ impl AGEIndexFunction {
                     AGEOperator::order(a, b, control)? as i32
                 }
             }
-            (Self::HashValue, [v]) => {
-                let decoded = agtype::rendered(v)
-                    .map(|s| AGEFunction::decode(s, control))
-                    .transpose()?;
-                hash(decoded.as_deref().unwrap_or(v), control)?.cast_signed()
-            }
+            (Self::HashValue, [v]) => hash(v, HashPurpose::Procedure, control)?,
             (Self::CompareGINKeys, [Value::Str(a), Value::Str(b)]) => compare_keys(a, b, control)?,
             _ => {
                 return Err(SQLError::Internal(
@@ -82,7 +92,15 @@ const ARRAY_SHIFT: u32 = 4;
 const OBJECT_SHIFT: u32 = 6;
 const ARRAY_DEPTH: usize = 64;
 
-fn hash(v: &Value, control: &ProductionControl<'_>) -> Result<u32, SQLError> {
+fn hash(
+    value: &Value,
+    purpose: HashPurpose,
+    control: &ProductionControl<'_>,
+) -> Result<i32, SQLError> {
+    let decoded = agtype::rendered(value)
+        .map(|s| AGEFunction::decode(s, control))
+        .transpose()?;
+    let v = decoded.as_deref().unwrap_or(value);
     let mut pending = ProductionSmallVec::<[Event<'_>; 8]>::new(*control);
     pending.push(Event::Value(v))?;
     let mut depth = 0;
@@ -140,11 +158,13 @@ fn hash(v: &Value, control: &ProductionControl<'_>) -> Result<u32, SQLError> {
                     pending.push(Event::Field(k, child))?;
                 }
             }
-            Event::Value(value) => result = result.rotate_left(1) ^ scalar(value, seed, control)?,
+            Event::Value(value) => {
+                result = result.rotate_left(1) ^ scalar(value, seed, purpose, control)?;
+            }
         }
         seed = seed.rotate_left(1);
     }
-    Ok(result)
+    Ok(result.cast_signed())
 }
 
 /// AGE passes entity identities through the floating-point Datum conversion
@@ -153,8 +173,22 @@ fn entity(id: i64, seed: u64) -> u32 {
     hash_int8_extended((id as f64).to_bits().cast_signed(), seed) as u32
 }
 
-fn scalar(value: &Value, seed: u64, control: &ProductionControl<'_>) -> Result<u32, SQLError> {
+fn scalar(
+    value: &Value,
+    seed: u64,
+    purpose: HashPurpose,
+    control: &ProductionControl<'_>,
+) -> Result<u32, SQLError> {
+    use crate::catalog::node_tree::hash_numeric_with_control;
     let part = match value {
+        Value::Int(i) if matches!(purpose, HashPurpose::Index) => {
+            let n = DecimalValue::from_i64_with_control(*i, control)?;
+            hash_numeric_with_control(&n, seed, control)?
+        }
+        Value::Float(f) if matches!(purpose, HashPurpose::Index) => {
+            let n = DecimalValue::from_f64_exact_with_control(*f, control)?;
+            hash_numeric_with_control(&n, seed, control)?
+        }
         Value::Null => seed.wrapping_add(1),
         Value::Bool(b) => hash_bytes_uint32_extended(u32::from(*b), seed),
         Value::Int(i) => hash_int8_extended(*i, seed),
@@ -163,9 +197,7 @@ fn scalar(value: &Value, seed: u64, control: &ProductionControl<'_>) -> Result<u
             let n = if f.is_nan() { f64::NAN } else { *f };
             hash_bytes_with_check(&n.to_ne_bytes(), seed, || control.check())?
         }
-        Value::Decimal(d) => {
-            crate::catalog::node_tree::hash_numeric_with_control(d, seed, control)?
-        }
+        Value::Decimal(d) => hash_numeric_with_control(d, seed, control)?,
         Value::Str(s) => hash_bytes_with_check(s.as_bytes(), seed, || control.check())?,
         _ => {
             if let Some(id) = agtype::entity_id(value) {

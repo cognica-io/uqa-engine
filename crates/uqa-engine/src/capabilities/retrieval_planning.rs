@@ -265,7 +265,7 @@ impl uqa_execution::operator_tree::query::RelationRetrievalPlanner for Engine {
     fn equality_probe(
         &self,
         table: &str,
-        terms: &[uqa_operators::OperatorTree],
+        terms: uqa_execution::catalog::index::physical::EqualityTerms<'_>,
     ) -> Result<Option<uqa_execution::catalog::index::physical::EqualityProbe>, SQLError> {
         let state = self.require_query_table(table)?;
         let indexes = self.physical_index_definitions().map_err(|error| {

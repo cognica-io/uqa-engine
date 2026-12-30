@@ -770,7 +770,7 @@ fn index_tuple(
 pub mod build;
 mod equality;
 mod hash;
-pub use equality::{EqualityKey, EqualityProbe};
+pub use equality::{EqualityKey, EqualityProbe, EqualityTerms};
 mod capture;
 
 mod comparison;
