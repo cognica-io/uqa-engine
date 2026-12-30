@@ -92,6 +92,7 @@ pub fn pg_get_indexdef_value(
         index,
         &target,
         pretty,
+        &context.session.catalog_row_resources()?.control(),
     )
     .map(Value::Str)
 }

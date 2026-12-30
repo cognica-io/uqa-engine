@@ -29,6 +29,15 @@ pub fn estimate_equality_access(
     } else {
         return Ok(None);
     };
+    estimate_equality_candidates(catalog, table, candidates)
+}
+
+/// Price all physical matches before any residual predicate or collision check.
+pub fn estimate_equality_candidates(
+    catalog: &dyn RetrievalPlanningCatalog,
+    table: &str,
+    candidates: usize,
+) -> PlanningResult<Option<crate::LocalAccessEstimate>> {
     let output_rows = (candidates as f64).min(catalog.table_doc_count(table)? as f64);
     Ok(Some(crate::LocalAccessEstimate {
         output_rows,

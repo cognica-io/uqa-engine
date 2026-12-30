@@ -20,6 +20,9 @@ pub use procedures::{SupportProcedure, SUPPORT_PROCEDURES};
 /// B-tree equality as defined by `BTEqualStrategyNumber`.
 pub(crate) const BTREE_EQUAL_STRATEGY: i16 = 3;
 
+/// Equality is the only search strategy of the hash access method.
+pub(crate) const HASH_EQUAL_STRATEGY: i16 = 1;
+
 /// Range, multirange and network `GiST` families use `RTOverlapStrategyNumber` for overlaps.
 pub(crate) const GIST_OVERLAP_STRATEGY: i16 = 3;
 

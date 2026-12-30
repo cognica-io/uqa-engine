@@ -104,7 +104,10 @@ impl AGEIndexFamily {
             method: HASH,
             key: 0,
             primary,
-            strategies: &[(1, Compare(Op::Equal))],
+            strategies: &[(
+                crate::catalog::index::operator_families::HASH_EQUAL_STRATEGY,
+                Compare(Op::Equal),
+            )],
             callbacks: &[],
         }
     }

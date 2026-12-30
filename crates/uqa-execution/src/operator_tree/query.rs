@@ -43,8 +43,10 @@ pub trait RelationRetrievalPlanner: Sync {
         expression: &ScalarExpr,
         tree: &OperatorTree,
     ) -> Result<Option<EqualityProbe>, SQLError> {
-        let OperatorTree::Intersect(terms) = tree else {
-            return Ok(None);
+        let terms = match tree {
+            OperatorTree::Intersect(terms) => terms.as_slice(),
+            OperatorTree::Filter { .. } => std::slice::from_ref(tree),
+            _ => return Ok(None),
         };
         if !tree.is_membership_only() || uqa_sql::semantics::contains_retrieval(expression) {
             return Ok(None);

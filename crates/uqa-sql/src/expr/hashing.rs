@@ -7,50 +7,96 @@
 //! `PostgreSQL` 18 hash primitives (`common/hashfn.c`) shared by hash partitioning and SQL hash support functions.
 
 use crate::{catalog::collations::InputCollation, SQLError};
-use uqa_core::{
-    fixed_char_comparison_text_with_control,
-    memory::{Produced, ProductionControl},
-    Value,
-};
+use uqa_core::{fixed_char_comparison_text_with_control, memory::ProductionControl, Value};
 
-pub(super) fn text_hash(
-    name: &str,
-    args: &[Value],
+/// Each ordinary hash is the low word of its extended hash with a zero seed.
+pub(crate) fn type_hash(
+    ty: &crate::ColumnType,
+    value: &Value,
+    seed: u64,
     collation: InputCollation<'_>,
     control: &ProductionControl<'_>,
-) -> Result<Produced<Value>, SQLError> {
+) -> Result<Option<u64>, SQLError> {
+    use crate::ColumnType;
     control.check()?;
-    let extended = matches!(name, "hashtextextended" | "hashbpcharextended");
-    let (value, seed) = match args {
-        [value] if !extended => (value, 0),
-        [value, Value::Int(seed)] if extended => (value, *seed as u64),
-        [_, Value::Null] if extended => {
-            return Ok(control.finish(Value::Null, control.empty_reservation())?)
+    let hash = match (ty, value) {
+        (
+            ColumnType::SmallInteger | ColumnType::Integer | ColumnType::BigInteger,
+            Value::Int(n),
+        ) => Ok(hash_int8_extended(*n, seed)),
+        (ColumnType::Boolean, Value::Bool(value)) => {
+            Ok(hash_bytes_uint32_extended(u32::from(*value), seed))
         }
-        _ => {
-            return Err(SQLError::TypeMismatch(format!(
-                "invalid arguments for {name}"
-            )))
+        (ColumnType::Bytea, Value::Bytes(bytes)) => {
+            Ok(hash_bytes_with_check(bytes, seed, || control.check())?)
         }
-    };
-    let text = match value {
-        Value::Null => return Ok(control.finish(Value::Null, control.empty_reservation())?),
-        Value::Str(text) | Value::FixedChar(text) => text,
-        _ => return Err(SQLError::TypeMismatch(format!("{name} requires a string"))),
-    };
-    let text = if matches!(name, "hashbpchar" | "hashbpcharextended") {
+        (
+            ColumnType::Text
+            | ColumnType::Varchar(_)
+            | ColumnType::Bpchar
+            | ColumnType::Character(_),
+            Value::Str(text) | Value::FixedChar(text),
+        ) => hash_string(ty, text, seed, collation, control),
+        (ColumnType::Domain { base, .. }, _) => {
+            return type_hash(base, value, seed, collation, control)
+        }
+
+        (ColumnType::JSONB, _) => crate::expr::json::hash_jsonb_with_control(value, seed, control),
+        (ColumnType::Numeric { .. }, _) => {
+            let converted;
+            let number = if let Value::Decimal(number) = value {
+                number
+            } else {
+                converted = crate::expr::conversion::to_decimal_with_control(value, control)?;
+                &*converted
+            };
+            crate::catalog::node_tree::hash_numeric_with_control(number, seed, control)
+        }
+        (ColumnType::LogSequenceNumber, Value::LogSequenceNumber(position)) => {
+            Ok(hash_int8_extended(position.0.cast_signed(), seed))
+        }
+        (ColumnType::TupleIdentifier, Value::TupleIdentifier(tuple)) => {
+            let bytes = crate::expr::tuple_identifier::datum_bytes(*tuple);
+            Ok(hash_bytes_extended(&bytes, seed))
+        }
+        _ => return Ok(None),
+    }?;
+    Ok(Some(hash))
+}
+
+pub(crate) fn hash_string(
+    ty: &crate::ColumnType,
+    text: &str,
+    seed: u64,
+    collation: InputCollation<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<u64, SQLError> {
+    let text = if matches!(
+        ty,
+        crate::ColumnType::Bpchar | crate::ColumnType::Character(_)
+    ) {
         fixed_char_comparison_text_with_control(text, control)?
     } else {
         text
     };
     let bytes = collation.equality_bytes("string hashing", text, control)?;
-    let hash = hash_bytes_with_check(&bytes, seed, || control.check())?;
-    let signed = if extended {
-        hash as i64
-    } else {
-        i64::from(hash as i32)
-    };
-    Ok(control.finish(Value::Int(signed), control.empty_reservation())?)
+    Ok(hash_bytes_with_check(&bytes, seed, || control.check())?)
+}
+
+/// The index and the SQL support routine use the same low word.
+/// A type without a native scalar routine uses its canonical equality key.
+pub fn hash_index_value(
+    ty: &crate::ColumnType,
+    value: &Value,
+    collation: InputCollation<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<i32>, SQLError> {
+    Ok(type_hash(ty, value, 0, collation, control)?.map(|hash| hash as i32))
+}
+
+/// Compute a signed hash code for a potentially large canonical index key.
+pub fn hash_index_bytes(bytes: &[u8], control: &ProductionControl<'_>) -> Result<i32, SQLError> {
+    Ok(hash_bytes_with_check(bytes, 0, || control.check())? as i32)
 }
 
 /// The 32-bit `PostgreSQL` hash of a byte string, also used for heavyweight lock tags.

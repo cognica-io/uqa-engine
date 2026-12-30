@@ -11,10 +11,10 @@ use crate::ast::{
     AlterForeignServer, ClusterStmt, CreateForeignServer, CreateForeignTable, CreateIndex,
     CursorDirection, DeclareCursorStmt, DeferredCreateForeignTable, DiscardTarget, DropKind,
     DropStmt, FetchCursorStmt, ForeignOptionChange, ForeignServerVersion, GeneratedColumn,
-    GeneratedColumnKind, IndexBuildMode, IndexColumnOrder, ReindexStmt, ReindexTarget,
-    SetConstraintName, Statement, TransactionCharacteristics, TransactionIsolationLevel,
-    TransactionStmt, TruncateTarget, UserMappingAction, UserMappingStmt, VacuumOption,
-    VacuumOptionValue, VacuumStmt, VacuumTarget,
+    GeneratedColumnKind, IndexBuildMode, IndexColumnOrder, IndexOrderingClause, ReindexStmt,
+    ReindexTarget, SetConstraintName, Statement, TransactionCharacteristics,
+    TransactionIsolationLevel, TransactionStmt, TruncateTarget, UserMappingAction, UserMappingStmt,
+    VacuumOption, VacuumOptionValue, VacuumStmt, VacuumTarget,
 };
 use uqa_core::memory::Produced;
 
@@ -149,6 +149,7 @@ stored_struct!(GeneratedColumn {
 });
 
 stored_enum!(GeneratedColumnKind { Virtual, Stored });
+stored_enum!(IndexOrderingClause { Direction, Nulls });
 
 impl<'a> Input<'a, '_> {
     /// Stored index definitions and CREATE INDEX share the two required sort flags. Older positional records end before the optional collation fields.
@@ -165,16 +166,27 @@ impl<'a> Input<'a, '_> {
                 "collation_oid",
                 "overrides_collation",
                 "operator_class_oid",
+                "ordering_clause",
             ],
             0b0011,
             0b0011,
-            |_, index, token| {
+            |input, index, token| {
                 match index {
                     0 => value.descending = boolean(token)?,
                     1 => value.nulls_first = boolean(token)?,
                     2 => value.collation_oid = optional(token)?,
                     3 => value.overrides_collation = boolean(token)?,
-                    _ => value.operator_class_oid = optional(token)?,
+                    4 => value.operator_class_oid = optional(token)?,
+                    _ => {
+                        value.ordering_clause =
+                            if token == JSONToken::Null {
+                                None
+                            } else {
+                                Some(input.unit_tag_with(token, |tag| {
+                                    crate::ast::stored_input::unit(&tag)
+                                })?)
+                            };
+                    }
                 }
                 Ok(())
             },
@@ -199,6 +211,7 @@ projected_struct!(IndexColumnOrder {
     collation_oid: defaulted,
     overrides_collation: defaulted,
     operator_class_oid: defaulted,
+    ordering_clause: defaulted,
 });
 
 stored_struct!(SetConstraintName {

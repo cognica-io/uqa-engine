@@ -33,7 +33,7 @@ pub(crate) fn catalog_index_relations(
             is_partition: false,
             has_children: false,
             parent_index_oid: None,
-            btree_fill: super::btree_fill(index)?,
+            options: uqa_sql::catalog::index::stored::parameters(&index.parameters_json)?,
         });
     }
     for table in catalog.table_names() {
@@ -75,7 +75,7 @@ pub(crate) fn catalog_index_relations(
                 is_partition: false,
                 has_children: false,
                 parent_index_oid: None,
-                btree_fill: None,
+                options: Vec::new(),
             });
         }
     }

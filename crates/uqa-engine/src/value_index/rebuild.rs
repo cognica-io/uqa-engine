@@ -43,7 +43,8 @@ impl Engine {
         let mut fields = physical.fields_for_index(table, binding, &columns)?;
         let key = physical.build_key(table, binding, &columns);
         let target = key.as_ref().zip(command.progress);
-        let delayed = command.statement.mode.concurrent() && command.builder == IndexBuilder::BTree;
+        let delayed = command.statement.mode.concurrent()
+            && matches!(command.builder, IndexBuilder::BTree | IndexBuilder::Hash);
         let control = self
             .query_retention_control()
             .map_err(|error| catalog_read_error("index build", error))?;

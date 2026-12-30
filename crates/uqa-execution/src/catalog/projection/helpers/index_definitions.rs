@@ -21,6 +21,7 @@ pub fn indexdef(
     index: &CatalogIndexRelation,
     table: &str,
     pretty: bool,
+    control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<String, SQLError> {
     let method = if index.index_type.is_empty() {
         uqa_sql::catalog::access_methods::BTREE.name
@@ -96,6 +97,23 @@ pub fn indexdef(
     }
     if index.definition.nulls_not_distinct {
         sql.push_str(" NULLS NOT DISTINCT");
+    }
+    if !index.options.is_empty() {
+        sql.push_str(" WITH (");
+        for (position, (name, value)) in index.options.iter().enumerate() {
+            if position != 0 {
+                sql.push_str(", ");
+            }
+            sql.push_str(&uqa_sql::expr::quote_ident_with_control(name, control)?);
+            sql.push('=');
+            if uqa_sql::expr::quote_ident_with_control(value, control)?.as_str() == value {
+                sql.push_str(value);
+            } else {
+                let literal = uqa_sql::expr::quote_literal_with_control(value, control)?;
+                sql.push_str(&literal);
+            }
+        }
+        sql.push(')');
     }
     if let Some(predicate) = index.definition.predicate.as_deref() {
         let predicate = super::super::view_definition::stored_expression_definition(

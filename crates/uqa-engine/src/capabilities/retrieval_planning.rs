@@ -271,7 +271,14 @@ impl uqa_execution::operator_tree::query::RelationRetrievalPlanner for Engine {
         let indexes = self.physical_index_definitions().map_err(|error| {
             uqa_execution::storage_errors::storage_error("select an equality key", &error)
         })?;
-        Ok(indexes.equality_probe(table, state.object_id(), &state.columns.snapshot(), terms))
+        indexes.equality_probe(
+            table,
+            state.object_id(),
+            &state.columns.snapshot(),
+            terms,
+            self,
+            &self.query_retention_control()?.production_control(),
+        )
     }
 
     fn accelerated_tree(

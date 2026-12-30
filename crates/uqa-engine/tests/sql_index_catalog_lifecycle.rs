@@ -486,13 +486,16 @@ fn unsupported_access_methods_have_no_current_or_reopen_side_effects() {
             r#"data type text has no default operator class for access method "gist""#
         );
 
-        let unavailable_builder = engine
-            .sql("CREATE INDEX docs_body_hash ON docs USING hash (body)", &[])
+        let unsupported_keys = engine
+            .sql(
+                "CREATE INDEX docs_body_hash ON docs USING hash (body, id)",
+                &[],
+            )
             .unwrap_err();
-        assert_eq!(unavailable_builder.sqlstate(), Some("0A000"));
+        assert_eq!(unsupported_keys.sqlstate(), Some("0A000"));
         assert_eq!(
-            unavailable_builder.to_string(),
-            "CREATE INDEX access method `hash` is not supported"
+            unsupported_keys.to_string(),
+            r#"access method "hash" does not support multicolumn indexes"#
         );
 
         assert_eq!(index_identities(&engine), vec!["public.docs_pkey"]);

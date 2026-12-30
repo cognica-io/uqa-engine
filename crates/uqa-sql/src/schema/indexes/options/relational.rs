@@ -6,6 +6,7 @@
 
 //! `PostgreSQL` relation-option declarations, independent of physical index construction.
 
+use super::IndexBuilder;
 use crate::SQLError;
 
 use crate::schema::relation_options::{self, invalid};
@@ -31,9 +32,11 @@ impl BTreeFillFactor {
     }
 
     pub fn from_parameters(parameters: &str) -> Result<Self, SQLError> {
-        let options: std::collections::BTreeMap<String, String> = serde_json::from_str(parameters)
-            .map_err(|error| SQLError::Internal(format!("stored B-tree parameters: {error}")))?;
-        let Some(value) = options.get(FILL_FACTOR) else {
+        Self::from_options(&crate::catalog::index::stored::parameters(parameters)?)
+    }
+
+    pub fn from_options(options: &[(String, String)]) -> Result<Self, SQLError> {
+        let Some((_, value)) = options.iter().find(|(name, _)| name == FILL_FACTOR) else {
             return Ok(Self::default());
         };
         let percent = relation_options::integer_value(value)
@@ -44,15 +47,22 @@ impl BTreeFillFactor {
     }
 }
 
-pub(super) fn validate(options: &[(String, String)], gin: bool) -> Result<(), SQLError> {
+pub(super) fn validate(
+    options: &[(String, String)],
+    builder: IndexBuilder,
+) -> Result<(), SQLError> {
     let mut seen = std::collections::BTreeSet::new();
     for (name, value) in options {
-        let kind = match (gin, name.as_str()) {
-            (false, FILL_FACTOR) => Kind::Integer(MINIMUM_FILL, MAXIMUM_FILL),
-            (false, "deduplicate_items") | (true, "fastupdate") => Kind::Boolean,
-            (false, "vacuum_cleanup_index_scale_factor") => Kind::Real,
-            (true, "gin_pending_list_limit") => Kind::Integer(64, i32::MAX),
-            (true, name) if name.eq_ignore_ascii_case("analyzer") => Kind::Analyzer,
+        let kind = match (builder, name.as_str()) {
+            (IndexBuilder::BTree | IndexBuilder::Hash, FILL_FACTOR) => {
+                Kind::Integer(MINIMUM_FILL, MAXIMUM_FILL)
+            }
+            (IndexBuilder::BTree, "deduplicate_items") | (IndexBuilder::GIN, "fastupdate") => {
+                Kind::Boolean
+            }
+            (IndexBuilder::BTree, "vacuum_cleanup_index_scale_factor") => Kind::Real,
+            (IndexBuilder::GIN, "gin_pending_list_limit") => Kind::Integer(64, i32::MAX),
+            (IndexBuilder::GIN, name) if name.eq_ignore_ascii_case("analyzer") => Kind::Analyzer,
             _ => return Err(invalid(format!("unrecognized parameter \"{name}\""))),
         };
         let identity = if matches!(kind, Kind::Analyzer) {

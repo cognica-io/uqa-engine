@@ -7,7 +7,7 @@
 //! Typed index-key preparation and column names assigned at index creation.
 
 use crate::ast::{Expr, GeneratedColumnKind, IndexKey};
-use crate::catalog::access_methods::{resolve_index_method, AccessMethod, BTREE};
+use crate::catalog::access_methods::{resolve_index_method, AccessMethod, BTREE, HASH};
 use crate::catalog::index::operator_classes::ClassSelection;
 use crate::schema::SchemaBindingContext;
 use crate::{ast::CreateIndex, ColumnType, SQLError};
@@ -104,7 +104,7 @@ pub fn prepare_index_keys(
 ) -> Result<Vec<ColumnType>, SQLError> {
     let expressions = bind_index_keys(context, statement)?;
     let method = resolve_index_method(&statement.access_method)?;
-    reject_unsupported_included_columns(statement, method)?;
+    validate_index_width(statement, method)?;
     let types = finish_index_keys(context, statement, &expressions, method)?;
     super::options::IndexBuilder::for_method(method)?;
     Ok(types)
@@ -232,6 +232,15 @@ fn finish_index_keys(
             context
                 .catalog
                 .bind_index_class(method, &types[position], selection)?;
+        let ordering = order.ordering_clause.take();
+        if method == HASH {
+            if ordering == Some(crate::ast::IndexOrderingClause::Direction) || order.descending {
+                return Err(unsupported_attribute(method, "ASC/DESC options"));
+            }
+            if ordering == Some(crate::ast::IndexOrderingClause::Nulls) || order.nulls_first {
+                return Err(unsupported_attribute(method, "NULLS FIRST/LAST options"));
+            }
+        }
     }
     statement.key_operator_classes.clear();
     validate_index_attributes(statement, &definitions)?;
@@ -318,18 +327,24 @@ fn reject_virtual_generated_column(column: &crate::ast::ColumnDef) -> Result<(),
     Ok(())
 }
 
-/// Only a btree index carries columns beside its key.
-fn reject_unsupported_included_columns(
-    statement: &CreateIndex,
-    method: AccessMethod,
-) -> Result<(), SQLError> {
-    if statement.included_columns.is_empty() || method == BTREE {
-        return Ok(());
+fn validate_index_width(statement: &CreateIndex, method: AccessMethod) -> Result<(), SQLError> {
+    if !statement.included_columns.is_empty() && method != BTREE {
+        return Err(unsupported_attribute(method, "included columns"));
     }
-    Err(SQLError::Unsupported(format!(
-        "access method \"{}\" does not support included columns",
-        method.name
-    )))
+    if method == HASH && statement.columns.len() > 1 {
+        return Err(unsupported_attribute(method, "multicolumn indexes"));
+    }
+    Ok(())
+}
+
+fn unsupported_attribute(method: AccessMethod, feature: &str) -> SQLError {
+    SQLError::Routine {
+        sqlstate: "0A000".into(),
+        message: format!(
+            "access method \"{}\" does not support {feature}",
+            method.name
+        ),
+    }
 }
 
 /// Restored declarations without retained attribute names use their original key syntax.
@@ -392,7 +407,7 @@ pub fn prepare_index_definition(
     if c.unique {
         super::unique::require_unique_method(method)?;
     }
-    reject_unsupported_included_columns(c, method)?;
+    validate_index_width(c, method)?;
     if let Some(predicate) = c.predicate.as_deref_mut() {
         super::plan_index_expression(catalog, &c.table, predicate, true)?;
     }

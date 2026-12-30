@@ -1526,6 +1526,20 @@ SELECT indisvalid, indisready FROM pg_index WHERE indexrelid = 'order_reference_
 DROP TABLE order_lookup;
 ```
 
+## Hash indexes
+
+A hash index stores a 32-bit code for one column or immutable expression. When two values have the same code, the scan checks the original equality condition on every candidate. Repeated values can match more than one row.
+
+```sql
+CREATE TABLE shipments (parcel_id integer, tracking_code text);
+CREATE INDEX shipments_tracking_hash ON shipments USING hash (tracking_code);
+SELECT parcel_id FROM shipments WHERE tracking_code = 'A-103';
+```
+
+A hash key can specify an operator class. Its family defines the equality operator and the hash support function. The index retains the identity of the selected class through a rename. The index attribute in `pg_attribute` has type `integer` even for a text key.
+
+Hash indexes accept a `WHERE` predicate and a `fillfactor` from 10 through 100. They reject `UNIQUE`, multiple keys, `INCLUDE`, explicit sort directions and `NULLS FIRST` or `NULLS LAST`. Use a B-tree for range or ordering queries.
+
 ## REINDEX
 
 Use `REINDEX INDEX` to rebuild a single index from the current table rows. Use `REINDEX TABLE` to rebuild every index on a table, including indexes that enforce constraints.
@@ -1646,7 +1660,7 @@ Option names are case-insensitive; unknown, repeated or cross-method options are
 
 Memory, native SQLite, SQLite Key/Value and redb preserve DiskANN publication, private writes, rollback and retained readers through their existing transaction interfaces. `DROP INDEX` removes physical index ownership and returns the field to exact search without deleting its canonical vectors. The [binding examples](../../../examples/README.md) use the same SQL configuration and typed parameters.
 
-SQL `CREATE INDEX` accepts B-tree, GIN, IVF, HNSW and DiskANN. Other access methods, including R-tree, are not exposed by SQL DDL.
+SQL `CREATE INDEX` accepts B-tree, hash, GIN, IVF, HNSW and DiskANN. Other access methods, including R-tree, are not exposed by SQL DDL.
 
 ## Views
 

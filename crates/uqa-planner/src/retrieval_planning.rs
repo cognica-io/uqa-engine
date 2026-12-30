@@ -20,8 +20,8 @@ pub use catalog::{
     GraphStatisticsSnapshot, RetrievalPlanningCatalog, RetrievalStatisticsTable,
     TextStatisticsRead, VectorStatisticsRead,
 };
-pub use indexes::estimate_equality_access;
 use indexes::index_candidates;
+pub use indexes::{estimate_equality_access, estimate_equality_candidates};
 pub use joins::estimate_cross_relation_operator_join;
 pub use paradigm::operator_tree_paradigm;
 use statistics::{graph_context, index_stats};

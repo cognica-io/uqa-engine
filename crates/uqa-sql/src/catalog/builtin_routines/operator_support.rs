@@ -188,6 +188,31 @@ pub(crate) const TID_HASH_EXTENDED: BuiltinRoutineCatalogEntry = routine(
     false,
 );
 
+pub(crate) const TEXT_HASH: BuiltinRoutineCatalogEntry =
+    routine(400, "hashtext", &[25], 23, "i", false);
+pub(crate) const INT4_HASH_EXTENDED: BuiltinRoutineCatalogEntry =
+    routine(425, "hashint4extended", &[23, 20], 20, "i", false);
+pub(crate) const INT2_HASH_EXTENDED: BuiltinRoutineCatalogEntry =
+    routine(441, "hashint2extended", &[21, 20], 20, "i", false);
+pub(crate) const INT8_HASH_EXTENDED: BuiltinRoutineCatalogEntry =
+    routine(442, "hashint8extended", &[20, 20], 20, "i", false);
+pub(crate) const TEXT_HASH_EXTENDED: BuiltinRoutineCatalogEntry =
+    routine(448, "hashtextextended", &[25, 20], 20, "i", false);
+pub(crate) const INT2_HASH: BuiltinRoutineCatalogEntry =
+    routine(449, "hashint2", &[21], 23, "i", false);
+pub(crate) const INT4_HASH: BuiltinRoutineCatalogEntry =
+    routine(450, "hashint4", &[23], 23, "i", false);
+pub(crate) const INT8_HASH: BuiltinRoutineCatalogEntry =
+    routine(949, "hashint8", &[20], 23, "i", false);
+pub(crate) const BPCHAR_HASH_EXTENDED: BuiltinRoutineCatalogEntry =
+    routine(972, "hashbpcharextended", &[1042, 20], 20, "i", false);
+pub(crate) const BPCHAR_HASH: BuiltinRoutineCatalogEntry =
+    routine(1080, "hashbpchar", &[1042], 23, "i", false);
+pub(crate) const BYTEA_HASH: BuiltinRoutineCatalogEntry =
+    routine(6413, "hashbytea", &[17], 23, "i", false);
+pub(crate) const BYTEA_HASH_EXTENDED: BuiltinRoutineCatalogEntry =
+    routine(6414, "hashbyteaextended", &[17, 20], 20, "i", false);
+
 pub(crate) const JSONB_HASH: BuiltinRoutineCatalogEntry = routine(
     4045,
     "jsonb_hash",
@@ -512,22 +537,22 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(396, "array_ge", &[2277, 2277], 16, "i", false),
     SCALARGEJOINSEL,
     routine(399, "hashmacaddr", &[829], 23, "i", false),
-    routine(400, "hashtext", &[25], 23, "i", false),
+    TEXT_HASH,
     routine(404, "btoidvectorcmp", &[30, 30], 23, "i", true),
     routine(421, "dist_pathp", &[602, 600], 701, "i", false),
     routine(422, "hashinet", &[869], 23, "i", false),
-    routine(425, "hashint4extended", &[23, 20], 20, "i", false),
+    INT4_HASH_EXTENDED,
     NUMERIC_HASH,
-    routine(441, "hashint2extended", &[21, 20], 20, "i", false),
-    routine(442, "hashint8extended", &[20, 20], 20, "i", false),
+    INT2_HASH_EXTENDED,
+    INT8_HASH_EXTENDED,
     routine(443, "hashfloat4extended", &[700, 20], 20, "i", false),
     routine(444, "hashfloat8extended", &[701, 20], 20, "i", false),
     routine(445, "hashoidextended", &[26, 20], 20, "i", false),
     routine(446, "hashcharextended", &[18, 20], 20, "i", false),
     routine(447, "hashnameextended", &[19, 20], 20, "i", false),
-    routine(448, "hashtextextended", &[25, 20], 20, "i", false),
-    routine(449, "hashint2", &[21], 23, "i", false),
-    routine(450, "hashint4", &[23], 23, "i", false),
+    TEXT_HASH_EXTENDED,
+    INT2_HASH,
+    INT4_HASH,
     routine(451, "hashfloat4", &[700], 23, "i", false),
     routine(452, "hashfloat8", &[701], 23, "i", false),
     routine(453, "hashoid", &[26], 23, "i", false),
@@ -642,11 +667,11 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(943, "int28mul", &[21, 20], 20, "i", false),
     routine(945, "int8mod", &[20, 20], 20, "i", false),
     routine(948, "int28div", &[21, 20], 20, "i", false),
-    routine(949, "hashint8", &[20], 23, "i", false),
+    INT8_HASH,
     routine(959, "on_pl", &[600, 628], 16, "i", false),
     routine(960, "on_sl", &[601, 628], 16, "i", false),
     routine(961, "close_pl", &[600, 628], 600, "i", false),
-    routine(972, "hashbpcharextended", &[1042, 20], 20, "i", false),
+    BPCHAR_HASH_EXTENDED,
     routine(973, "path_inter", &[602, 602], 16, "i", false),
     routine(978, "box_distance", &[603, 603], 701, "i", false),
     routine(980, "box_intersect", &[603, 603], 603, "i", false),
@@ -678,7 +703,7 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(1053, "bpcharne", &[1042, 1042], 16, "i", true),
     BuiltinRoutineCatalogEntry { source: "aclitem_eq", ..routine(1062, "aclitemeq", &[1033, 1033], 16, "i", false) },
     routine(1078, "bpcharcmp", &[1042, 1042], 23, "i", true),
-    routine(1080, "hashbpchar", &[1042], 23, "i", false),
+    BPCHAR_HASH,
     routine(1086, "date_eq", &[1082, 1082], 16, "i", true),
     routine(1087, "date_lt", &[1082, 1082], 16, "i", true),
     routine(1088, "date_le", &[1082, 1082], 16, "i", true),
@@ -1425,8 +1450,8 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(6408, "btboolskipsupport", &[2281], 2278, "i", false),
     routine(6409, "timestamp_skipsupport", &[2281], 2278, "i", false),
     routine(6410, "uuid_skipsupport", &[2281], 2278, "i", false),
-    routine(6413, "hashbytea", &[17], 23, "i", false),
-    routine(6414, "hashbyteaextended", &[17, 20], 20, "i", false),
+    BYTEA_HASH,
+    BYTEA_HASH_EXTENDED,
     routine(6415, "hashdate", &[1082], 23, "i", false),
     routine(6416, "hashdateextended", &[1082, 20], 20, "i", false),
     routine(6417, "hashbool", &[16], 23, "i", false),

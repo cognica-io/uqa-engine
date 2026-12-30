@@ -22,13 +22,12 @@ fn catalog_index_row(
     options: &[(String, String)],
     definition: &IndexDefinition,
 ) -> StorageBackendResult<CatalogIndexRow> {
-    let options: std::collections::BTreeMap<String, String> = options.iter().cloned().collect();
     Ok(CatalogIndexRow {
         relation: relation.clone(),
         index_type: index_type.to_string(),
         table_name: table.to_string(),
         columns_json: serde_json::to_string(columns).map_err(StorageBackendError::from)?,
-        parameters_json: serde_json::to_string(&options).map_err(StorageBackendError::from)?,
+        parameters_json: uqa_sql::catalog::index::stored::encode_parameters(options)?,
         definition_json: Some(serde_json::to_string(definition)?),
     })
 }

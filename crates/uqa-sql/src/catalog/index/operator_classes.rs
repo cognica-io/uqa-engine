@@ -11,7 +11,9 @@ use crate::{ColumnType, SQLError};
 mod btree;
 mod catalog;
 mod comparison;
+mod hashing;
 pub use comparison::{compare_procedure, BTreeComparator};
+pub use hashing::{hash_with_procedure, invoke_hash, HashSupport};
 mod selection;
 pub use btree::{
     builtin_btree_operator_class, builtin_btree_operator_classes, default_btree_operator_class,

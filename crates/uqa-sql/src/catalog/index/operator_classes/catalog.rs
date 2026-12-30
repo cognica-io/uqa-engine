@@ -53,6 +53,12 @@ pub fn builtin_operator_classes() -> impl Iterator<Item = BuiltinOperatorClass> 
         )
 }
 
+pub(super) fn native_hash_class(oid: u32) -> bool {
+    OTHER_CLASSES
+        .iter()
+        .any(|class| class.oid == oid && class.method == crate::catalog::access_methods::HASH.oid.0)
+}
+
 const fn class(
     oid: u32,
     name: &'static str,

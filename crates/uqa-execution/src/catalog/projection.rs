@@ -216,7 +216,12 @@ fn select_relation_rows(
         VirtualRelation::PgRules => build_pg_rules(Some(&output), catalog, resolution)?,
         VirtualRelation::PgTables => build_pg_tables(catalog, resolution)?,
         VirtualRelation::PgViews => build_pg_views(Some(&output), catalog, resolution)?,
-        VirtualRelation::PgIndexes => build_pg_indexes(Some(&output), catalog, resolution)?,
+        VirtualRelation::PgIndexes => build_pg_indexes(
+            Some(&output),
+            catalog,
+            resolution,
+            &context.session.catalog_row_resources()?.control(),
+        )?,
         VirtualRelation::PgCast => pg_catalog::casts::rows(catalog),
         VirtualRelation::PgConversion => pg_catalog::conversions::rows(),
         VirtualRelation::PgLargeObjectMetadata => large_objects::metadata(catalog)?,
