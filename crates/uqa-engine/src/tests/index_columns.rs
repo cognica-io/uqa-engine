@@ -33,7 +33,7 @@ pub(super) fn populate(engine: &Engine) {
 }
 
 /// Each accelerator of `table` with whether it only carries its column.
-pub(super) fn held_fields(engine: &Engine, table: &str) -> Vec<(String, bool)> {
+pub(crate) fn held_fields(engine: &Engine, table: &str) -> Vec<(String, bool)> {
     let table = engine.table(table).unwrap().expect("table");
     let indexes = table.value_indexes.read();
     indexes

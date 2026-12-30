@@ -14,6 +14,7 @@ use super::{
     try_lower_text_match, BinaryOp, Predicate, RangeEnd, RetrievalConstants, RetrievalExpr,
     ScalarExpr, TextScoringMode, Value,
 };
+use crate::semantics::mutation_inputs::{expr_is_row_independent, top_level_column};
 
 /// Build document-level SQL Boolean algebra without weakening the carrier
 /// contract of the generic set operators. Homogeneous graph children keep
@@ -113,18 +114,38 @@ pub(super) fn lower_function(
     }
 }
 
+/// Identify the column and its other operand without copying either of them.
+fn comparison_inputs<'a>(
+    lhs: &'a ScalarExpr,
+    rhs: &'a ScalarExpr,
+) -> Option<(&'a ScalarExpr, &'a ScalarExpr, bool)> {
+    match (top_level_column(lhs), top_level_column(rhs)) {
+        (Some(_), _) => Some((lhs, rhs, false)),
+        (None, Some(_)) => Some((rhs, lhs, true)),
+        _ => None,
+    }
+}
+
+/// In WHERE, a strict comparison with a NULL operand has no true rows.
+/// Neither an index's total ordering nor its NULL bucket represents SQL UNKNOWN.
+pub(super) fn strict_filter(field: String, predicate: Predicate) -> RetrievalExpr {
+    if !predicate.all_targets(|value| !matches!(value, Value::Null)) {
+        return RetrievalExpr::Empty;
+    }
+    RetrievalExpr::Filter {
+        field,
+        predicate,
+        source: None,
+    }
+}
+
 pub(super) fn lower_comparison(
     op: BinaryOp,
     lhs: &ScalarExpr,
     rhs: &ScalarExpr,
     constants: &RetrievalConstants<'_>,
 ) -> Option<RetrievalExpr> {
-    // Allow either `col OP literal` or `literal OP col` (we normalise).
-    let (col_expr, val_expr, swap) = match (column_name(lhs), column_name(rhs)) {
-        (Some(_), _) => (lhs, rhs, false),
-        (None, Some(_)) => (rhs, lhs, true),
-        _ => return None,
-    };
+    let (col_expr, val_expr, swap) = comparison_inputs(lhs, rhs)?;
     let field = filter_field(col_expr, constants)?;
     let value = filter_constant(val_expr, constants)?;
     let predicate = match (op, swap) {
@@ -140,11 +161,7 @@ pub(super) fn lower_comparison(
         }
         _ => return None,
     };
-    Some(RetrievalExpr::Filter {
-        field,
-        predicate,
-        source: None,
-    })
+    Some(strict_filter(field, predicate))
 }
 
 /// What a conjunction holds once two bounds of one column have become one range.
@@ -167,11 +184,7 @@ fn column_bound(part: &ScalarExpr) -> Option<ColumnBound<'_>> {
     let ScalarExpr::Binary { op, lhs, rhs } = part else {
         return None;
     };
-    let (column, operand, swap) = match (column_name(lhs), column_name(rhs)) {
-        (Some(_), _) => (lhs.as_ref(), rhs.as_ref(), false),
-        (None, Some(_)) => (rhs.as_ref(), lhs.as_ref(), true),
-        _ => return None,
-    };
+    let (column, operand, swap) = comparison_inputs(lhs, rhs)?;
     let (lower, inclusive) = match (op, swap) {
         (BinaryOp::Greater, false) | (BinaryOp::Less, true) => (true, false),
         (BinaryOp::GreaterEqual, false) | (BinaryOp::LessEqual, true) => (true, true),
@@ -185,6 +198,14 @@ fn column_bound(part: &ScalarExpr) -> Option<ColumnBound<'_>> {
         lower,
         inclusive,
     })
+}
+
+/// The field of a range whose endpoint is supplied by the caller. Resolution of
+/// the actual endpoint, including NULL and coercions, belongs to predicate lowering.
+pub(crate) fn parameterized_range_column(predicate: &ScalarExpr) -> Option<&ScalarExpr> {
+    let bound = column_bound(predicate)?;
+    (bound.operand.contains_parameter() && expr_is_row_independent(bound.operand))
+        .then_some(bound.column)
 }
 
 fn range(
@@ -205,11 +226,7 @@ fn range(
         (RangeEnd::Inclusive(low), RangeEnd::Inclusive(high)) => Predicate::Between { low, high },
         (low, high) => Predicate::Range { low, high },
     };
-    Some(RetrievalExpr::Filter {
-        field,
-        predicate,
-        source: None,
-    })
+    Some(strict_filter(field, predicate))
 }
 
 /// Independent analyzed bounds on one unchanged column retain a single range access path, whichever of them are strict, in whichever operand order and whatever else the conjunction holds: a bound that stays a comparison of its own selects every row on its side of the column. Coerced or differently qualified columns keep their separate comparisons, and so does a further bound on a column whose range is formed.
@@ -290,9 +307,5 @@ pub(super) fn filter_field(
 }
 
 pub(super) fn column_name(expr: &ScalarExpr) -> Option<String> {
-    match expr {
-        ScalarExpr::Column(name) => Some(name.to_string()),
-        ScalarExpr::QualifiedColumn { column, .. } => Some(column.to_string()),
-        _ => None,
-    }
+    top_level_column(expr).map(str::to_owned)
 }
