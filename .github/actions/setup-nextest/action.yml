@@ -16,15 +16,15 @@ runs:
         EXPORT_ARCHIVE: ${{ inputs.export-archive }}
       run: |
         set -euo pipefail
-        version=0.9.146
+        version=0.9.152
         case "${RUNNER_OS}" in
           Linux)
             platform=x86_64-unknown-linux-gnu
-            checksum=682c21b777c333e96fd532e114d3a5a894e0729ab88d94c0a9f20f8419695428
+            checksum=d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a
             ;;
           macOS)
             platform=universal-apple-darwin
-            checksum=39785160b3c2f6ed9a765049cf4fa79f3b39aa02eb7598a5a0e2a1a0b9ffb9a8
+            checksum=2fadf57df4243e691f088ee3bff4f4ab9af16da0c95a1db84b5cb1685e098a76
             ;;
           *) echo "Unsupported nextest runner: ${RUNNER_OS}" >&2; exit 1 ;;
         esac
