@@ -312,10 +312,7 @@ impl uqa_execution::operator_tree::runtime::RetrievalPlanOptimizer for Engine {
         table: &str,
         tree: &uqa_operators::OperatorTree,
     ) -> Result<uqa_operators::OperatorTree, SQLError> {
-        Ok(
-            uqa_planner::retrieval_planning::query_optimizer(self, table, tree)?
-                .optimize(tree.clone()),
-        )
+        uqa_planner::retrieval_planning::optimize_operator_tree(self, table, tree.clone())
     }
 }
 impl uqa_execution::operator_tree::runtime::RetrievalTransactionState for Engine {

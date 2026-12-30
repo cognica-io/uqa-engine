@@ -6,7 +6,7 @@
 
 //! Index-backed relational access selection after retrieval optimization.
 
-use super::{operator_execution_error, query_optimizer, RetrievalPlanningCatalog};
+use super::{operator_execution_error, optimize_operator_tree, RetrievalPlanningCatalog};
 use uqa_operators::OperatorTree;
 use uqa_sql::{SQLError, ScalarExpr};
 
@@ -19,7 +19,7 @@ pub fn accelerated_tree(
     expression: &ScalarExpr,
     tree: OperatorTree,
 ) -> Result<Option<OperatorTree>, SQLError> {
-    let optimized = query_optimizer(catalog, table, &tree)?.optimize(tree);
+    let optimized = optimize_operator_tree(catalog, table, tree)?;
     if supports_acceleration(catalog, table, expression, &optimized)? {
         Ok(Some(optimized))
     } else {

@@ -94,11 +94,39 @@ fn a_selected_index_costs_the_observed_postings_without_column_statistics() {
                 "list indexes",
                 "cardinality",
                 "row count",
-                "table",
-                "column statistics"
+                "table"
             ]
         );
     }
+}
+
+#[test]
+fn only_filter_estimates_and_operand_order_require_column_statistics() {
+    let probe = |_: &str, _: &Predicate| Ok(Some(4));
+    let catalog = IndexCatalog {
+        events: RefCell::default(),
+        rows: vec![index()].into(),
+        probe: Some(&probe),
+    };
+    let value = || filter("other", Value::Int(1));
+    let calls = || {
+        catalog
+            .events
+            .borrow()
+            .iter()
+            .filter(|event| **event == "column statistics")
+            .count()
+    };
+    crate::retrieval_planning::optimize_operator_tree(&catalog, "docs", value()).unwrap();
+    assert_eq!(calls(), 0);
+    crate::retrieval_planning::estimate_operator_tree_access(&catalog, "docs", value(), true)
+        .unwrap();
+    assert_eq!(calls(), 1);
+    let both = OperatorTree::Intersect(vec![value(), filter("id", Value::Int(2))]);
+    crate::retrieval_planning::estimate_operator_tree_access(&catalog, "docs", both, true).unwrap();
+    assert_eq!(calls(), 2);
+    crate::retrieval_planning::query_optimizer(&catalog, "docs", &value()).unwrap();
+    assert_eq!(calls(), 3);
 }
 
 #[test]
@@ -160,6 +188,7 @@ fn unindexed_filter_discovery_does_not_copy_payloads_or_collect_nodes() {
     let allocation = allocation_counter::measure(|| {
         assert!(index_candidates(&catalog, "docs", &tree, None)
             .unwrap()
+            .scans
             .is_empty());
     });
     assert!(allocation.bytes_total < 4096, "{allocation:?}");
@@ -191,6 +220,7 @@ fn index_cardinality_borrows_the_original_filter_until_selection() {
     let allocation = allocation_counter::measure(|| {
         assert!(index_candidates(&catalog, "docs", &tree, None)
             .unwrap()
+            .scans
             .is_empty());
     });
     assert!(allocation.bytes_total < 4096, "{allocation:?}");
@@ -220,7 +250,7 @@ fn selected_candidate_retains_one_independent_payload_after_borrowed_costing() {
         allocation.bytes_total < 4 * 1024 * 1024 + 4096,
         "{allocation:?}"
     );
-    let output = output.unwrap();
+    let output = output.unwrap().scans;
     assert_eq!(output.len(), 1);
     assert_eq!(output[0].index_name, "public.docs_id");
     assert_eq!(&output[0].predicate, predicate);

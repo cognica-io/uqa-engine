@@ -19,7 +19,12 @@ fn unbound_range_costs_do_not_collect_column_distributions() {
     let table = engine.try_table("public.parcels").unwrap().unwrap();
     assert!(table.column_stats.read().is_empty());
     let params = [SQLParam::Scalar(Value::Str("i66".into()))];
-    for predicate in ["code > $1", "$1 >= code"] {
+    for predicate in [
+        "code > $1",
+        "$1 >= code",
+        "code > $1 ORDER BY code,part",
+        "$1 >= code ORDER BY code,part",
+    ] {
         for prefix in ["EXPLAIN", "EXPLAIN (ANALYZE, TIMING OFF)"] {
             let query = format!("{prefix} SELECT code,part FROM parcels WHERE {predicate} LIMIT 7");
             let plan = engine.sql(&query, &params).unwrap();
