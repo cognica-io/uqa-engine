@@ -618,3 +618,22 @@ pub(super) fn age_type_oids() -> [i64; 4] {
     ]
     .map(i64::from)
 }
+
+/// Fixed AGE types which do not go through the stored composite declarations.
+pub(super) fn catalog_type_arrays() -> impl Iterator<Item = (u32, u32)> {
+    use uqa_sql::catalog::type_metadata::{pg_type_array_oid, pg_type_oid};
+    let domains = super::schema::ag_catalog_domains().into_iter().map(|ty| {
+        (
+            u32::try_from(pg_type_oid(&ty)).expect("catalog domain OID"),
+            u32::try_from(pg_type_array_oid(&ty)).expect("catalog array OID"),
+        )
+    });
+    let relations = uqa_sql::catalog::catalog_descriptors()
+        .filter(|row| row.relation.namespace() == AG_CATALOG_SCHEMA)
+        .map(|row| (row.row_type, row.array_type));
+    AGEBaseType::ALL
+        .into_iter()
+        .map(|ty| (ty.oid(), ty.array_oid()))
+        .chain(domains)
+        .chain(relations)
+}

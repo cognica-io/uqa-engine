@@ -457,6 +457,10 @@ impl CatalogObjects {
 
     fn collect_types(&mut self, catalog: &CatalogReadView) {
         use super::addresses::TypeObject;
+        for (element, array) in super::super::ag_catalog::catalog_type_arrays() {
+            self.add_type(element, TypeObject::Defined);
+            self.add_type(array, TypeObject::Array { element });
+        }
         for definition in catalog.shells() {
             self.add_type(definition.oid, TypeObject::Defined);
             if let Some(array) = definition.array_oid() {

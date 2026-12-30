@@ -293,6 +293,9 @@ fn at(
         .composites
         .get(reference.as_str())
         .or_else(|| {
+            if schema != uqa_sql::catalog::AG_CATALOG_SCHEMA {
+                return None;
+            }
             uqa_sql::catalog::composite_type::age_composites().find(|ty| ty.identity == *identity)
         })
     {
