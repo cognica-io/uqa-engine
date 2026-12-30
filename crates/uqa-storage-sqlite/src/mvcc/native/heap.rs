@@ -9,6 +9,8 @@
 
 mod reclaim;
 pub(in crate::mvcc) use reclaim::reclaim;
+#[cfg(test)]
+pub(in crate::mvcc::native) use reclaim::remove_history;
 
 use super::{
     decode_record, invalid, owners, physical,

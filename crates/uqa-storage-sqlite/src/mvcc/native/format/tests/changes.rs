@@ -63,27 +63,11 @@ fn native_diskann_change_upgrade_preserves_origin_only_history_and_rolls_back_sc
     assert_eq!(preserved(&connection), before);
     let upgraded = SQLiteRecordStore::for_native(&connection, &control).unwrap();
     assert_eq!(upgraded.native_namespace(), Some(namespace));
-    // The new field summary contributes one head and one version. All
-    // existing keys, values, watermarks and transaction receipts survive.
-    let mut after = preserved(&connection);
-    let prefix =
-        crate::mvcc::native::NativeRecordIdentity::family_prefix(Family::VectorSums, &control)
-            .unwrap();
-    let mut extra = Vec::new();
-    for table in &mut after {
-        table.retain(|row| {
-            if let Some(rusqlite::types::Value::Blob(key)) = row.first() {
-                if key.starts_with(&prefix) {
-                    extra.push(key.clone());
-                    return false;
-                }
-            }
-            true
-        });
-    }
-    assert_eq!(extra.len(), 2);
-    assert_eq!(extra[0], extra[1]);
-    assert_eq!(after, before);
+    crate::mvcc::native::tests::namespace_upgrade::assert_single_vector_backfill(
+        &connection,
+        &before,
+        &control,
+    );
     assert_eq!(
         upgraded.commit_status(pending, &control).unwrap(),
         uqa_storage::mvcc::CommitStatus::Pending

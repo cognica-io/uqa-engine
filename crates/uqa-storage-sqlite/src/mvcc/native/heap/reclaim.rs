@@ -154,7 +154,7 @@ fn verify_removals(
     Ok(())
 }
 
-fn remove_history(
+pub(in crate::mvcc::native) fn remove_history(
     connection: &Connection,
     prefix: &[u8],
     control: &StorageReadControl,
