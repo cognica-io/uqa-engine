@@ -55,7 +55,7 @@ fn parity(input: &[u8]) {
             );
             drop(actual);
         }
-        (Err(_), Err(JSONReadError::InvalidJson | JSONReadError::Malformed { .. })) => {}
+        (Err(_), Err(JSONReadError::InvalidJSON | JSONReadError::Malformed { .. })) => {}
         (expected, actual) => {
             panic!("typed parity failed for {input:?}: {expected:?} / {actual:?}")
         }
@@ -415,7 +415,7 @@ fn numeric_blob_decoders_preserve_bits_and_reject_corrupt_lengths() {
         payload.pop();
         assert!(matches!(
             decode_blob(&payload, marker, &control),
-            Err(JSONReadError::InvalidJson)
+            Err(JSONReadError::InvalidJSON)
         ));
         assert_eq!(control.memory().used(), 0);
     }

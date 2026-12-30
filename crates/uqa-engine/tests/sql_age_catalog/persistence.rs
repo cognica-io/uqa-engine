@@ -80,7 +80,7 @@ fn maps_use_the_current_enum_labels_in_keys_values_and_arrays() {
 #[test]
 fn graph_namespaces_and_schemas_share_one_name_space() {
     let engine = Engine::new();
-    exec(&engine, "SELECT create_graph('shared_ns')");
+    exec(&engine, "SELECT ag_catalog.create_graph('shared_ns')");
     let duplicate = engine.sql("CREATE SCHEMA shared_ns", &[]).unwrap_err();
     assert!(
         duplicate.to_string().contains("already exists"),
@@ -119,14 +119,14 @@ fn graph_namespaces_and_schemas_share_one_name_space() {
             .len(),
         0
     );
-    exec(&engine, "SELECT create_graph('shared_again')");
+    exec(&engine, "SELECT ag_catalog.create_graph('shared_again')");
     exec(
         &engine,
         "DROP SCHEMA IF EXISTS shared_again, never_created CASCADE",
     );
     assert!(!engine.has_graph("shared_again").unwrap());
     // Virtual and graph namespaces are visible to the session schema functions.
-    exec(&engine, "SELECT create_graph('visible_ns')");
+    exec(&engine, "SELECT ag_catalog.create_graph('visible_ns')");
     exec(
         &engine,
         "SET search_path = ag_catalog, visible_ns, \"$user\", public",
@@ -147,9 +147,15 @@ fn labels_and_renames_persist_across_reopen() {
     let database = directory.path().join("age-catalog.db");
     {
         let engine = Engine::open(&database).unwrap();
-        exec(&engine, "SELECT create_graph('durable')");
-        exec(&engine, "SELECT create_vlabel('durable', 'Empty')");
-        exec(&engine, "SELECT create_elabel('durable', 'LINKS')");
+        exec(&engine, "SELECT ag_catalog.create_graph('durable')");
+        exec(
+            &engine,
+            "SELECT ag_catalog.create_vlabel('durable', 'Empty')",
+        );
+        exec(
+            &engine,
+            "SELECT ag_catalog.create_elabel('durable', 'LINKS')",
+        );
         exec(
             &engine,
             "SELECT * FROM cypher('durable', $$
@@ -158,7 +164,7 @@ fn labels_and_renames_persist_across_reopen() {
         );
         exec(
             &engine,
-            "SELECT alter_graph('durable', 'RENAME', 'durable2')",
+            "SELECT ag_catalog.alter_graph('durable', 'RENAME', 'durable2')",
         );
     }
     let engine = Engine::open(&database).unwrap();
@@ -193,7 +199,7 @@ fn labels_and_renames_persist_across_reopen() {
     );
     exec(
         &engine,
-        "SELECT alter_graph('durable2', 'RENAME', 'durable')",
+        "SELECT ag_catalog.alter_graph('durable2', 'RENAME', 'durable')",
     );
     exec(
         &engine,
@@ -251,12 +257,15 @@ fn renamed_label_defaults_resolve_the_captured_graph_after_reopen(#[case] provid
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("renamed.db");
     let db = crate::open_test_provider(provider, &path);
-    exec(&db, "SELECT create_graph('orig')");
+    exec(&db, "SELECT ag_catalog.create_graph('orig')");
     exec(
         &db,
         "SELECT * FROM cypher('orig', $$CREATE (n:Item) RETURN id(n)$$) AS (v agtype)",
     );
-    exec(&db, "SELECT alter_graph('orig','RENAME','moved')");
+    exec(
+        &db,
+        "SELECT ag_catalog.alter_graph('orig','RENAME','moved')",
+    );
     let db = if provider == 0 {
         db
     } else {
@@ -264,12 +273,12 @@ fn renamed_label_defaults_resolve_the_captured_graph_after_reopen(#[case] provid
         crate::open_test_provider(provider, &path)
     };
     let create = "SELECT * FROM cypher('moved', $$CREATE (n:Item) RETURN id(n)$$) AS (v agtype)";
-    exec(&db, "SELECT create_graph('orig')");
+    exec(&db, "SELECT ag_catalog.create_graph('orig')");
     assert_age_error(&db, create, "22023", "label_id must be 1 .. 65535");
     let position="SELECT last_value FROM pg_sequences WHERE schemaname='moved' AND sequencename='Item_id_seq'";
     assert_eq!(scalar(&db, position), Value::Int(2));
-    exec(&db, "SELECT create_vlabel('orig','Other')");
-    exec(&db, "SELECT create_vlabel('orig','Item')");
+    exec(&db, "SELECT ag_catalog.create_vlabel('orig','Other')");
+    exec(&db, "SELECT ag_catalog.create_vlabel('orig','Item')");
     exec(&db, create);
     assert_eq!(scalar(&db, position), Value::Int(3));
     assert_eq!(scalar(&db,"SELECT last_value FROM pg_sequences WHERE schemaname='orig' AND sequencename='Item_id_seq'"),Value::Null);

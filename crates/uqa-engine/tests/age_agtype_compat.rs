@@ -73,7 +73,7 @@ fn assert_cypher_error(engine: &Engine, graph: &str, query: &str, needle: &str) 
 
 fn engine_with_ground_truth_graph() -> Engine {
     let eng = Engine::new();
-    exec(&eng, "SELECT create_graph('gtruth')");
+    exec(&eng, "SELECT ag_catalog.create_graph('gtruth')");
     exec(
         &eng,
         "SELECT * FROM cypher('gtruth', $$

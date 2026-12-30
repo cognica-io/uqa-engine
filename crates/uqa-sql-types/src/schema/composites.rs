@@ -26,6 +26,9 @@ pub async fn type_is_collatable_from<W: crate::ast::ColumnTypeInputWork>(
         work.checkpoint().await?;
         control.check()?;
         match ty {
+            _ if crate::catalog::system::AGEBaseType::from_column(ty).is_some() => {
+                return Ok(false)
+            }
             ColumnType::Domain { base, .. } | ColumnType::Array(base) => ty = base,
             _ => break,
         }

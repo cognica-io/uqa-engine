@@ -119,12 +119,12 @@ fn identity(
     name: &str,
     control: &ProductionControl<'_>,
 ) -> Result<Option<(i64, i64, bool)>, SQLError> {
-    if schema == uqa_sql::catalog::PG_CATALOG_SCHEMA {
-        if let Some((oid, array)) =
-            crate::catalog::projection::pg_catalog::builtin_type_identity_by_name(name, control)?
-        {
-            return Ok(Some((oid, array, true)));
-        }
+    if let Some((oid, array)) =
+        crate::catalog::projection::pg_catalog::builtin_type_identity_by_name(
+            schema, name, control,
+        )?
+    {
+        return Ok(Some((oid, array, true)));
     }
     for shell in catalog.shells() {
         control.check()?;

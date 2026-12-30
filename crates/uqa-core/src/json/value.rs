@@ -14,7 +14,7 @@ use crate::memory::{Budgeted, BudgetedVec, ProductionControl};
 use std::{future::Future, pin::Pin};
 
 mod protocol;
-pub use protocol::{JsonScalarProtocol, ScalarKind};
+pub use protocol::{JSONScalarProtocol, ScalarKind};
 
 type JsonResult<T> = Result<T, JsonInputError>;
 type Token<'a> = JSONToken<'a, &'a [u8]>;
@@ -87,7 +87,7 @@ pub async fn read_json_unsigned<'a, W: JSONReadWork<Error = JSONReadError>>(
     reader: &mut JSONReader<'a, '_>,
     control: &ProductionControl<'_>,
     work: &mut W,
-    keys: JsonScalarProtocol,
+    keys: JSONScalarProtocol,
 ) -> JsonResult<Option<u64>> {
     Ok(observe_json_value(token, reader, control, work, keys, None)
         .await?
@@ -100,7 +100,7 @@ pub async fn observe_json_value<'a, W: JSONReadWork<Error = JSONReadError>>(
     reader: &mut JSONReader<'a, '_>,
     control: &ProductionControl<'_>,
     work: &mut W,
-    keys: JsonScalarProtocol,
+    keys: JSONScalarProtocol,
     field: Option<&'static str>,
 ) -> JsonResult<JsonValueObservation> {
     let mut frames = BudgetedVec::new(control.budget().expect("admitted generic JSON input"));
@@ -197,7 +197,7 @@ async fn scalar<'a, W: JSONReadWork<Error = JSONReadError>>(
     reader: &mut JSONReader<'a, '_>,
     control: &ProductionControl<'_>,
     work: &mut W,
-    keys: JsonScalarProtocol,
+    keys: JSONScalarProtocol,
     field: Option<&'static str>,
 ) -> JsonResult<JsonValueObservation> {
     let JSONToken::String(encoded) = token else {
@@ -239,7 +239,7 @@ async fn key<W: JSONReadWork<Error = JSONReadError>>(
     frame: &mut Frame,
     control: &ProductionControl<'_>,
     work: &mut W,
-    keys: JsonScalarProtocol,
+    keys: JSONScalarProtocol,
     field: Option<&'static str>,
 ) -> JsonResult<()> {
     let Frame::Object {
@@ -323,7 +323,7 @@ fn raw<'a, W: JSONReadWork<Error = JSONReadError> + 'a>(
     text: &'a str,
     control: ProductionControl<'a>,
     work: &'a mut W,
-    keys: JsonScalarProtocol,
+    keys: JSONScalarProtocol,
     field: Option<&'static str>,
 ) -> JsonResult<Raw<'a>> {
     let future = async move {
@@ -406,7 +406,7 @@ pub fn observe_json_text_with_control(
         text,
         control,
         &mut (),
-        JsonScalarProtocol::installed(),
+        JSONScalarProtocol::installed(),
         field,
     ))
 }
@@ -416,7 +416,7 @@ pub async fn observe_json_text<W: JSONReadWork<Error = JSONReadError>>(
     text: &[u8],
     control: &ProductionControl<'_>,
     work: &mut W,
-    protocol: JsonScalarProtocol,
+    protocol: JSONScalarProtocol,
     field: Option<&'static str>,
 ) -> JsonResult<JsonValueObservation> {
     let mut reader = JSONReader::from_slice_with_control(text, control);

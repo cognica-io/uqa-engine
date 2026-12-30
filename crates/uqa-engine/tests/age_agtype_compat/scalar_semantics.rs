@@ -13,7 +13,7 @@ use super::*;
 #[test]
 fn arithmetic_matches_age() {
     let eng = Engine::new();
-    exec(&eng, "SELECT create_graph('arith')");
+    exec(&eng, "SELECT ag_catalog.create_graph('arith')");
     let g = "arith";
     assert_agtype(&eng, g, "RETURN 1/3", "0");
     assert_agtype(&eng, g, "RETURN -7/3", "-2");
@@ -79,7 +79,7 @@ fn arithmetic_matches_age() {
 #[test]
 fn order_by_uses_agtype_type_order() {
     let eng = Engine::new();
-    exec(&eng, "SELECT create_graph('ordering')");
+    exec(&eng, "SELECT ag_catalog.create_graph('ordering')");
     // Ascending: object < list < string < bool < number < null.
     let asc = agtype_rows(
         &eng,
@@ -137,7 +137,7 @@ fn order_by_uses_agtype_type_order() {
 #[test]
 fn null_semantics_match_age() {
     let eng = Engine::new();
-    exec(&eng, "SELECT create_graph('nulls')");
+    exec(&eng, "SELECT ag_catalog.create_graph('nulls')");
     let g = "nulls";
     assert_sql_null(&eng, g, "RETURN null");
     assert_sql_null(&eng, g, "RETURN null = null");
@@ -195,7 +195,7 @@ fn null_semantics_match_age() {
 #[test]
 fn list_semantics_match_age() {
     let eng = Engine::new();
-    exec(&eng, "SELECT create_graph('lists')");
+    exec(&eng, "SELECT ag_catalog.create_graph('lists')");
     let g = "lists";
     // Slices are end-exclusive; negative offsets wrap; bounds clamp.
     assert_agtype(&eng, g, "RETURN [1,2,3][0..2]", "[1, 2]");
@@ -272,7 +272,7 @@ fn list_semantics_match_age() {
 #[test]
 fn string_semantics_match_age() {
     let eng = Engine::new();
-    exec(&eng, "SELECT create_graph('strings')");
+    exec(&eng, "SELECT ag_catalog.create_graph('strings')");
     let g = "strings";
     assert_agtype(&eng, g, "RETURN toUpper('aB')", "\"AB\"");
     assert_agtype(&eng, g, "RETURN toLower('aB')", "\"ab\"");

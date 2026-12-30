@@ -43,6 +43,9 @@ impl CypherTableRuntime for FailingGraph {
         }
     }
 
+    fn label_kind(&self, _: &str, _: &str) -> StorageBackendResult<Option<uqa_graph::LabelKind>> {
+        Err(self.error())
+    }
     fn declare_label(&self, _: &str, _: &str, _: uqa_graph::LabelKind) -> StorageBackendResult<()> {
         Err(self.error())
     }

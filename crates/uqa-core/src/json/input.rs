@@ -36,14 +36,14 @@ pub enum JsonInputError {
 impl JsonInputError {
     pub(super) fn retain_syntax(self, reader: &JSONReader<'_, '_>) -> Self {
         match self {
-            Self::Invalid => Self::from_reader(reader, JSONReadError::InvalidJson),
+            Self::Invalid => Self::from_reader(reader, JSONReadError::InvalidJSON),
             error => error,
         }
     }
 
     pub fn from_reader(reader: &JSONReader<'_, '_>, error: JSONReadError) -> Self {
         match error {
-            JSONReadError::InvalidJson => reader
+            JSONReadError::InvalidJSON => reader
                 .syntax_error()
                 .map_or(Self::Invalid, |error| Self::Diagnostic(error.into())),
             error => error.into(),
@@ -56,7 +56,7 @@ impl From<JSONReadError> for JsonInputError {
         match error {
             JSONReadError::Memory(error) => Self::Memory(error),
             JSONReadError::Cancelled(error) => Self::Cancelled(error),
-            JSONReadError::InvalidJson | JSONReadError::Malformed { .. } => Self::Invalid,
+            JSONReadError::InvalidJSON | JSONReadError::Malformed { .. } => Self::Invalid,
         }
     }
 }
@@ -382,18 +382,18 @@ impl JsonDiagnostic {
             JSONToken::StartArray => Unexpected::Sequence,
             JSONToken::StartObject => Unexpected::Map,
             JSONToken::EndArray | JSONToken::EndObject => {
-                return Err(JSONReadError::InvalidJson.into())
+                return Err(JSONReadError::InvalidJSON.into())
             }
         };
         if matches!(actual, Unexpected::Sequence | Unexpected::Map) {
             position.byte_offset = position
                 .byte_offset
                 .checked_sub(1)
-                .ok_or(JSONReadError::InvalidJson)?;
+                .ok_or(JSONReadError::InvalidJSON)?;
             position.column = position
                 .column
                 .checked_sub(1)
-                .ok_or(JSONReadError::InvalidJson)?;
+                .ok_or(JSONReadError::InvalidJSON)?;
         }
         Ok(Self {
             position,

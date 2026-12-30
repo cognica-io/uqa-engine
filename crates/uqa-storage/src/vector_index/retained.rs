@@ -51,9 +51,11 @@ impl RetainedVectorIndex {
         digest.update(dimensions.to_le_bytes());
         for (document, ordinal, vector) in entries.iter() {
             control.check()?;
-            background
-                .edit(dimensions, control.memory())?
-                .insert(vector);
+            if super::UnitVectorSum::materialized(entries.len() as u128) {
+                background
+                    .edit(dimensions, control.memory())?
+                    .insert(vector);
+            }
             digest.update(document.to_le_bytes());
             digest.update(ordinal.to_le_bytes());
             digest.update((vector.len() as u64).to_le_bytes());
@@ -72,6 +74,10 @@ impl RetainedVectorIndex {
             control: control.clone(),
             fingerprint: digest.finalize().into(),
         })
+    }
+
+    fn operands(&self) -> impl Iterator<Item = &[f32]> {
+        self.entries.iter().map(|(_, _, vector)| vector.as_slice())
     }
 
     fn visit_scores(
@@ -142,7 +148,9 @@ impl VectorIndex for RetainedVectorIndex {
         control: &crate::read_control::StorageReadControl,
     ) -> crate::StorageBackendResult<Option<crate::vector_index::VectorBackgroundMoments>> {
         self.control.check()?;
-        self.background.moments(self.dimensions, query, control)
+        self.background
+            .value()
+            .exact_moments(self.operands(), self.dimensions, query, control)
     }
 
     fn index_kind(&self) -> &'static str {

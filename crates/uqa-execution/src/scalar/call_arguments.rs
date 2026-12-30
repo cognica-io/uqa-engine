@@ -27,26 +27,86 @@ pub fn eval_call_arguments(
     arguments: &[ScalarExpr],
     context: &ScalarEvalContext<'_>,
 ) -> Result<Vec<(Option<String>, Value)>, SQLError> {
-    eval_call_arguments_with_control(arguments, context, &ProductionControl::uncontrolled()).map(
-        |arguments| {
-            arguments
-                .into_uncontrolled()
-                .expect("ordinary evaluated call arguments")
-        },
+    eval_bound_call_arguments(None, arguments, context)
+}
+
+pub(crate) fn eval_bound_call_arguments(
+    binding: Option<&FunctionBinding>,
+    arguments: &[ScalarExpr],
+    context: &ScalarEvalContext<'_>,
+) -> Result<EvaluatedArguments, SQLError> {
+    eval_call_arguments_with_control(
+        binding,
+        arguments,
+        context,
+        &ProductionControl::uncontrolled(),
     )
+    .map(|arguments| {
+        arguments
+            .into_uncontrolled()
+            .expect("ordinary evaluated call arguments")
+    })
 }
 
 fn eval_call_arguments_with_control(
+    binding: Option<&FunctionBinding>,
     arguments: &[ScalarExpr],
     context: &ScalarEvalContext<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<EvaluatedArguments>, SQLError> {
     let decoded = uqa_sql::ir::scalar_call_arguments_with_control(arguments, control)?;
+    if let Some(invocation) = binding.and_then(|binding| binding.invocation.as_deref()) {
+        let positions = &invocation.argument_positions;
+        if !positions.is_sorted() {
+            return evaluate_named(&decoded, positions, context, control);
+        }
+    }
     evaluate_arguments(
         decoded.iter().map(|arg| (arg.name, arg.value)),
         context,
         control,
     )
+}
+
+/// `PostgreSQL` evaluates named arguments by parameter index. The invocation's
+/// conversions and source types remain indexed by the written argument, so
+/// move the results back to those slots before dispatch. Equal parameter
+/// indices retain the order of expanded variadic arguments.
+fn evaluate_named(
+    decoded: &[ScalarCallArgument<'_>],
+    positions: &[usize],
+    context: &ScalarEvalContext<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<EvaluatedArguments>, SQLError> {
+    if positions.len() != decoded.len() {
+        return Err(SQLError::Internal(
+            "invalid bound argument positions".into(),
+        ));
+    }
+    let mut order = ProductionVec::new(*control);
+    order.reserve(positions.len())?;
+    for index in 0..positions.len() {
+        order.push_copy(index)?;
+    }
+    let order = order.as_mut_slice();
+    order.sort_unstable_by_key(|&index| (positions[index], index));
+    let (mut values, memory) = evaluate_arguments(
+        order
+            .iter()
+            .map(|&index| (decoded[index].name, decoded[index].value)),
+        context,
+        control,
+    )?
+    .into_parts();
+    for slot in 0..order.len() {
+        while order[slot] != slot {
+            control.check()?;
+            let destination = order[slot];
+            values.swap(slot, destination);
+            order.swap(slot, destination);
+        }
+    }
+    Ok(control.finish(values, memory)?)
 }
 
 /// Evaluate the selected call's operands. Typed text routines consume their original variadic array and element type together.
@@ -66,7 +126,7 @@ pub(super) fn eval_function_arguments(
         )
         .map(Some);
     }
-    let evaluated = eval_call_arguments_with_control(arguments, context, control)?;
+    let evaluated = eval_call_arguments_with_control(binding, arguments, context, control)?;
     if binding.is_some_and(|binding| {
         !binding.builtin || matches!(binding.dispatch, Some(FunctionDispatch::TextOutput(_)))
     }) {

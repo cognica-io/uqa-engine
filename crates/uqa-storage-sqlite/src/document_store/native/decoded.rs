@@ -167,7 +167,7 @@ impl NativeDocumentRead<'_> {
                     })?;
                     controlled::decode_blob(bytes, marker, self.control).map_err(
                         |error| match error {
-                            JSONReadError::InvalidJson => {
+                            JSONReadError::InvalidJSON => {
                                 controlled::corrupt(self.table, id, field, marker.invalid_reason())
                             }
                             error => controlled::read_error(error),

@@ -87,7 +87,7 @@ pub use temporal::{
 };
 pub use value::OwnedValue;
 pub use value::{
-    compare_bytes_with_control, fixed_char_comparison_text_with_control, JsonValueDecoder, Value,
+    compare_bytes_with_control, fixed_char_comparison_text_with_control, JSONValueDecoder, Value,
     ValueCopyWork, ValueRetentionError, ValueRetirement, ValueSerialization,
 };
 

@@ -11,7 +11,7 @@ use uqa_core::{
         Budgeted, BudgetedVec, MemoryBudget, MemoryReservation, Produced, ProductionControl,
         ProductionVec,
     },
-    CancellationToken, JsonValueDecoder, Value,
+    CancellationToken, JSONValueDecoder, Value,
 };
 
 #[derive(Clone, Copy)]
@@ -78,7 +78,7 @@ impl<'a> Decoder<'a> {
                 memory,
                 original,
                 invoking,
-            } => Ok(JsonValueDecoder::new(memory, original)
+            } => Ok(JSONValueDecoder::new(memory, original)
                 .with_invoking_cancellation(invoking)
                 .with_depth_limit(depth)
                 .value(raw)?
@@ -159,20 +159,20 @@ impl<'a> Decoder<'a> {
             .next_event()?
             .is_none_or(|event| event.token != JSONToken::StartObject)
         {
-            return Err(JSONReadError::InvalidJson.into());
+            return Err(JSONReadError::InvalidJSON.into());
         }
         loop {
-            let event = input.next_event()?.ok_or(JSONReadError::InvalidJson)?;
+            let event = input.next_event()?.ok_or(JSONReadError::InvalidJSON)?;
             if event.token == JSONToken::EndObject {
                 if input.next_event()?.is_some() {
-                    return Err(JSONReadError::InvalidJson.into());
+                    return Err(JSONReadError::InvalidJSON.into());
                 }
                 return Ok(());
             }
             let JSONToken::Key(key_bytes) = event.token else {
-                return Err(JSONReadError::InvalidJson.into());
+                return Err(JSONReadError::InvalidJSON.into());
             };
-            let value = input.next_event()?.ok_or(JSONReadError::InvalidJson)?;
+            let value = input.next_event()?.ok_or(JSONReadError::InvalidJSON)?;
             let start = value.range.start;
             let mut end = value.range.end;
             let mut depth = usize::from(matches!(
@@ -180,7 +180,7 @@ impl<'a> Decoder<'a> {
                 JSONToken::StartArray | JSONToken::StartObject
             ));
             while depth != 0 {
-                let nested = input.next_event()?.ok_or(JSONReadError::InvalidJson)?;
+                let nested = input.next_event()?.ok_or(JSONReadError::InvalidJSON)?;
                 match nested.token {
                     JSONToken::StartArray | JSONToken::StartObject => depth += 1,
                     JSONToken::EndArray | JSONToken::EndObject => depth -= 1,
@@ -195,7 +195,7 @@ impl<'a> Decoder<'a> {
                 && key_bytes[key_bytes.len() - 1] == b'"'
             {
                 std::str::from_utf8(&key_bytes[1..key_bytes.len() - 1])
-                    .map_err(|_| JSONReadError::InvalidJson)?
+                    .map_err(|_| JSONReadError::InvalidJSON)?
             } else {
                 decoded_key = uqa_core::json::decode_json_string_with_control(key_bytes, &control)?;
                 decoded_key.as_str()
@@ -217,13 +217,13 @@ fn array(
         .next_event()?
         .is_none_or(|event| event.token != JSONToken::StartArray)
     {
-        return Err(JSONReadError::InvalidJson.into());
+        return Err(JSONReadError::InvalidJSON.into());
     }
     loop {
-        let event = input.next_event()?.ok_or(JSONReadError::InvalidJson)?;
+        let event = input.next_event()?.ok_or(JSONReadError::InvalidJSON)?;
         if event.token == JSONToken::EndArray {
             if input.next_event()?.is_some() {
-                return Err(JSONReadError::InvalidJson.into());
+                return Err(JSONReadError::InvalidJSON.into());
             }
             return Ok(());
         }
@@ -234,7 +234,7 @@ fn array(
             JSONToken::StartArray | JSONToken::StartObject
         ));
         while depth != 0 {
-            let nested = input.next_event()?.ok_or(JSONReadError::InvalidJson)?;
+            let nested = input.next_event()?.ok_or(JSONReadError::InvalidJSON)?;
             match nested.token {
                 JSONToken::StartArray | JSONToken::StartObject => depth += 1,
                 JSONToken::EndArray | JSONToken::EndObject => depth -= 1,

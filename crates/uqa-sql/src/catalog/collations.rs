@@ -52,9 +52,7 @@ pub fn missing_error(oid: u32) -> crate::SQLError {
     }
 }
 
-/// The database-default collation's predefined `PostgreSQL` catalog identity.
-pub const DEFAULT_COLLATION_OID: i64 = 100;
-pub const C_COLLATION_OID: u32 = 950;
+pub use uqa_sql_types::catalog::type_metadata::{C_COLLATION_OID, DEFAULT_COLLATION_OID};
 
 pub(crate) const PG_UNICODE_FAST: &str = "PG_UNICODE_FAST";
 pub const BUILTIN_PROVIDER_VERSION: &str = "1";

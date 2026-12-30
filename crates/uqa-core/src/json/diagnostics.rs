@@ -181,6 +181,6 @@ impl JSONReader<'_, '_> {
         position: JsonPosition,
     ) -> JSONReadError {
         self.syntax_error = Some(JsonSyntaxError { kind, position });
-        JSONReadError::InvalidJson
+        JSONReadError::InvalidJSON
     }
 }

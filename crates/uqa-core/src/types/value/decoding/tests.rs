@@ -13,7 +13,7 @@ fn check_value(text: &str) {
     let memory = MemoryBudget::new(16 * 1024 * 1024);
     let cancellation = CancellationToken::new();
     let invoking = CancellationToken::new();
-    let actual = JsonValueDecoder::new(&memory, &cancellation)
+    let actual = JSONValueDecoder::new(&memory, &cancellation)
         .with_invoking_cancellation(&invoking)
         .value(text);
     let expected = serde_json::from_str::<Value>(text);
@@ -32,7 +32,7 @@ fn check_value(text: &str) {
             assert_eq!(memory.used(), payload, "{text}");
             drop(actual);
         }
-        (Err(JSONReadError::InvalidJson), Err(_)) => {}
+        (Err(JSONReadError::InvalidJSON), Err(_)) => {}
         (actual, expected) => panic!("different decoding for {text}: {actual:?} / {expected:?}"),
     }
     assert_eq!(memory.used(), 0, "{text}");
@@ -100,7 +100,7 @@ fn root_fields_preserve_reserved_names_and_recognize_only_nested_tags() {
     let text = r#"{"$uqa_type":"bytes","hex":"ff","child":{"$uqa_type":"row","values":[1,2]},"$serde_json::private::Number":"1e400"}"#;
     let memory = MemoryBudget::new(64 * 1024);
     let cancellation = CancellationToken::new();
-    let actual = JsonValueDecoder::new(&memory, &cancellation)
+    let actual = JSONValueDecoder::new(&memory, &cancellation)
         .fields(text)
         .unwrap();
     assert_eq!(
@@ -113,8 +113,8 @@ fn root_fields_preserve_reserved_names_and_recognize_only_nested_tags() {
     assert_eq!(memory.used(), 0);
     for invalid in ["null", "[]", "1", r#""text""#] {
         assert!(matches!(
-            JsonValueDecoder::new(&memory, &cancellation).fields(invalid),
-            Err(JSONReadError::InvalidJson)
+            JSONValueDecoder::new(&memory, &cancellation).fields(invalid),
+            Err(JSONReadError::InvalidJSON)
         ));
         assert_eq!(memory.used(), 0);
     }
@@ -126,7 +126,7 @@ fn duplicate_fields_release_overwritten_payloads_and_keep_the_last_value() {
     let text = format!("{{{repeated}\"\\u0061\":null}}");
     let memory = MemoryBudget::new(32 * 1024);
     let cancellation = CancellationToken::new();
-    let value = JsonValueDecoder::new(&memory, &cancellation)
+    let value = JSONValueDecoder::new(&memory, &cancellation)
         .value(&text)
         .unwrap();
     assert_eq!(*value, Value::Map([("a".into(), Value::Null)].into()));
@@ -154,11 +154,11 @@ fn malformed_input_and_container_limits_match_the_existing_decoder() {
     }
     let memory = MemoryBudget::new(4096);
     let cancellation = CancellationToken::new();
-    let decoder = JsonValueDecoder::new(&memory, &cancellation).with_depth_limit(1);
+    let decoder = JSONValueDecoder::new(&memory, &cancellation).with_depth_limit(1);
     assert!(decoder.value("[1]").is_ok());
     assert!(matches!(
         decoder.value("[[1]]"),
-        Err(JSONReadError::InvalidJson)
+        Err(JSONReadError::InvalidJSON)
     ));
     assert_eq!(memory.used(), 0);
 }
@@ -169,7 +169,7 @@ fn quota_failures_release_partial_values_and_preserve_prior_results() {
     let cancellation = CancellationToken::new();
     let accepted = MemoryBudget::new(1024 * 1024);
     drop(
-        JsonValueDecoder::new(&accepted, &cancellation)
+        JSONValueDecoder::new(&accepted, &cancellation)
             .value(text)
             .unwrap(),
     );
@@ -177,7 +177,7 @@ fn quota_failures_release_partial_values_and_preserve_prior_results() {
     let mut rejected = 0;
     for limit in (0..accepted.peak()).step_by(97) {
         let memory = MemoryBudget::new(limit);
-        let result = JsonValueDecoder::new(&memory, &cancellation).value(text);
+        let result = JSONValueDecoder::new(&memory, &cancellation).value(text);
         match result {
             Err(JSONReadError::Memory(MemoryError::Limit { .. })) => rejected += 1,
             Ok(value) => {
@@ -193,20 +193,20 @@ fn quota_failures_release_partial_values_and_preserve_prior_results() {
     }
     assert!(rejected > 0);
     let memory = MemoryBudget::new(4096);
-    let prior = JsonValueDecoder::new(&memory, &cancellation)
+    let prior = JSONValueDecoder::new(&memory, &cancellation)
         .value(r#""prior""#)
         .unwrap();
     let retained = memory.used();
     let large = format!("[\"{}\"]", "x".repeat(8192));
     assert!(matches!(
-        JsonValueDecoder::new(&memory, &cancellation).value(&large),
+        JSONValueDecoder::new(&memory, &cancellation).value(&large),
         Err(JSONReadError::Memory(_))
     ));
     assert_eq!(memory.used(), retained);
     assert_eq!(*prior, Value::Str("prior".into()));
     cancellation.cancel();
     assert!(matches!(
-        JsonValueDecoder::new(&memory, &cancellation).value(text),
+        JSONValueDecoder::new(&memory, &cancellation).value(text),
         Err(JSONReadError::Cancelled(_))
     ));
     assert_eq!(memory.used(), retained);

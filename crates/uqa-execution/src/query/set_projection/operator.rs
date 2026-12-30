@@ -13,10 +13,10 @@ use uqa_sql::routines::invocation::descriptions::RoutineCallDescriptions;
 use uqa_sql::semantics::sets::rewrite::OwnedSetCall;
 
 use super::{
-    eval_call_arguments, Arc, Batch, ExecResult, OwnedPhysicalRow, PhysicalOperator, PhysicalRow,
-    PlanSubqueryArena, ProjectionTarget, RowSchema, SQLError, SQLParam, ScalarEvalContext,
-    ScalarExpr, SetExpansion, SetFunctionCall, SetFunctionRuntime, SetFunctionState,
-    SetProjectionPlan, SharedExpressionEvaluator, Value,
+    Arc, Batch, ExecResult, OwnedPhysicalRow, PhysicalOperator, PhysicalRow, PlanSubqueryArena,
+    ProjectionTarget, RowSchema, SQLError, SQLParam, ScalarEvalContext, ScalarExpr, SetExpansion,
+    SetFunctionCall, SetFunctionRuntime, SetFunctionState, SetProjectionPlan,
+    SharedExpressionEvaluator, Value,
 };
 
 pub struct SetProjection<'a> {
@@ -285,7 +285,8 @@ impl<'a> SetProjection<'a> {
                 .with_function_states(self.plan.calls())
                 .with_subquery_runner(&subqueries)
                 .with_physical_outer_row(&row.schema, &row.row);
-            let arguments = eval_call_arguments(&call.args, &context)?;
+            let arguments =
+                crate::scalar::eval_bound_call_arguments(binding, &call.args, &context)?;
             let result = match runtime.invoke_projection_function(
                 &call.name,
                 binding,

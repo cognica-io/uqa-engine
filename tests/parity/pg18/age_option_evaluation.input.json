@@ -1,0 +1,52 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "seq",
+      "sql": "CREATE SEQUENCE public.option_calls"
+    },
+    {
+      "id": "drop",
+      "sql": "SELECT ag_catalog.drop_graph('missing_graph', nextval('public.option_calls') < 0)"
+    },
+    {
+      "id": "after_drop",
+      "sql": "SELECT last_value, is_called FROM public.option_calls"
+    },
+    {
+      "id": "label",
+      "sql": "SELECT ag_catalog.drop_label('missing_graph', 'label', nextval('public.option_calls') < 0)"
+    },
+    {
+      "id": "after_label",
+      "sql": "SELECT last_value, is_called FROM public.option_calls"
+    },
+    {
+      "id": "bad_graph",
+      "sql": "SELECT ag_catalog.drop_graph(NULL::name, nextval('public.option_calls') < 0)"
+    },
+    {
+      "id": "after_null",
+      "sql": "SELECT last_value, is_called FROM public.option_calls"
+    },
+    {
+      "id": "expr",
+      "sql": "SELECT ag_catalog.drop_graph('missing_graph', (1 / (nextval('public.option_calls') - 4)) > 0)"
+    },
+    {
+      "id": "after_expr",
+      "sql": "SELECT last_value, is_called FROM public.option_calls"
+    },
+    {
+      "id": "named",
+      "sql": "SELECT ag_catalog.drop_graph(cascade=>nextval('public.option_calls') < 0, graph_name=>('missing_'||nextval('public.option_calls')::text)::name)"
+    },
+    {
+      "id": "after_named",
+      "sql": "SELECT last_value, is_called FROM public.option_calls"
+    }
+  ]
+}

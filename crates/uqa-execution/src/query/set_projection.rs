@@ -13,9 +13,8 @@ use crate::query::table_functions::{
 use crate::query::PhysicalProjection;
 use crate::scalar::plan::PlanSubqueryArena;
 use crate::{
-    eval_call_arguments, Batch, ExecResult, OwnedPhysicalRow, PhysicalOperator,
-    PhysicalProjectRows, PhysicalRow, Project, ProjectionTarget, RowSchema, ScalarEvalContext,
-    ScalarExpr, SharedExpressionEvaluator,
+    Batch, ExecResult, OwnedPhysicalRow, PhysicalOperator, PhysicalProjectRows, PhysicalRow,
+    Project, ProjectionTarget, RowSchema, ScalarEvalContext, ScalarExpr, SharedExpressionEvaluator,
 };
 use std::sync::Arc;
 use uqa_core::memory::ProductionControl;

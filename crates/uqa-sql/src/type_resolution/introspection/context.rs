@@ -220,16 +220,22 @@ impl BinderContext<'_> {
         implicit: bool,
         operand: &ScalarExpr,
     ) -> Result<CastInputs, SQLError> {
-        let has_casts = self
-            .resolver
-            .and_then(|resolver| resolver.enum_labels())
-            .is_some_and(|catalog| catalog.value_has_casts());
-        if implicit && !has_casts {
-            return Ok(CastInputs::default());
-        }
         let Some(target) = target else {
             return Ok(CastInputs::default());
         };
+        let context = if implicit {
+            crate::ast::CastContext::Implicit
+        } else {
+            crate::ast::CastContext::Explicit
+        };
+        let has_casts = self
+            .resolver
+            .and_then(|resolver| resolver.enum_labels())
+            .is_some_and(|catalog| catalog.value_has_casts())
+            || crate::catalog::builtin_routines::AGECast::accepts_target(target, context);
+        if implicit && !has_casts {
+            return Ok(CastInputs::default());
+        }
         if !has_casts && !self.source_sensitive_cast_target(target)? {
             return Ok(CastInputs::default());
         }
@@ -239,11 +245,7 @@ impl BinderContext<'_> {
                 source.as_deref(),
                 target,
                 resolver,
-                if implicit {
-                    crate::ast::CastContext::Implicit
-                } else {
-                    crate::ast::CastContext::Explicit
-                },
+                context,
                 &self.control,
             )? {
                 return Ok(CastInputs {

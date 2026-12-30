@@ -61,7 +61,7 @@ impl EvidencePool {
     }
 
     /// Validate the inverse conditional correlation matrix P and compute
-    /// weights (P * sigma)[i] / sigma[i]. Each sigma is the strictly positive
+    /// weights `(P * sigma)[i] / sigma[i]`. Each sigma is the strictly positive
     /// conditional standard deviation of one marginal log likelihood ratio.
     pub fn gaussian_precision(
         sigma: &[f64],

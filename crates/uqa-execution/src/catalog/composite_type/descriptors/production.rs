@@ -28,7 +28,10 @@ impl CompositeDescriptorCache {
         if let Some(cached) = cached {
             return Ok(cached.map(OwnedCompositeTypeDescriptor::retained));
         }
-        for definition in registry.values() {
+        for definition in registry
+            .values()
+            .chain(uqa_sql::catalog::composite_type::age_composites())
+        {
             control.check()?;
             if definition.oid == type_oid {
                 return OwnedCompositeTypeDescriptor::from_produced(

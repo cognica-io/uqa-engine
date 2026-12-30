@@ -94,6 +94,18 @@ pub const fn relation_oid(kind: &str, schema: &str, name: &str) -> i64 {
     StableOID::qualified(kind, schema).text(name).finish()
 }
 
+/// Include the declared inputs when a catalog entry has multiple binary overloads.
+pub const fn binary_signature_oid(kind: &str, schema: &str, name: &str, inputs: [&str; 2]) -> i64 {
+    StableOID::qualified(kind, schema)
+        .text(name)
+        .byte(b'(')
+        .text(inputs[0])
+        .byte(b',')
+        .text(inputs[1])
+        .byte(b')')
+        .finish()
+}
+
 pub fn current_user_oid() -> i64 {
     uqa_core::catalog_role::RoleIdentity::BOOTSTRAP.oid
 }

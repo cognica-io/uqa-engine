@@ -128,16 +128,16 @@ fn create_graph_validates_names_like_age() {
     let eng = Engine::new();
     for invalid in ["ab", "a1", "1ab"] {
         let err = eng
-            .sql(&format!("SELECT create_graph('{invalid}')"), &[])
+            .sql(&format!("SELECT ag_catalog.create_graph('{invalid}')"), &[])
             .unwrap_err()
             .to_string();
         assert!(err.contains("graph name is invalid"), "{invalid}: {err}");
     }
     for valid in ["abc", "ab1", "_ab", "AB2"] {
-        exec(&eng, &format!("SELECT create_graph('{valid}')"));
+        exec(&eng, &format!("SELECT ag_catalog.create_graph('{valid}')"));
     }
     let err = eng
-        .sql("SELECT create_graph(NULL)", &[])
+        .sql("SELECT ag_catalog.create_graph(NULL)", &[])
         .unwrap_err()
         .to_string();
     assert!(err.contains("graph name can not be NULL"), "{err}");
@@ -159,7 +159,7 @@ fn create_graph_validates_names_like_age() {
 #[test]
 fn cypher_column_count_mismatch_matches_age_error() {
     let eng = Engine::new();
-    exec(&eng, "SELECT create_graph('mismatch')");
+    exec(&eng, "SELECT ag_catalog.create_graph('mismatch')");
     for query in ["RETURN 1, 2", "RETURN 1"] {
         let sql = if query == "RETURN 1" {
             format!("SELECT * FROM cypher('mismatch', $$ {query} $$) AS (a agtype, b agtype)")

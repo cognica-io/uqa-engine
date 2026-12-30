@@ -198,6 +198,18 @@ fn adopted_buffers_transfer_their_original_reservation_without_a_second_payload_
             .collect::<Vec<_>>(),
         pointers,
     );
+    let query = [1.0; 512];
+    let measured = index.background_moments(&query, &control).unwrap().unwrap();
+    assert_eq!(measured.vector_count, 2);
+    assert!((measured.mean_cosine - 0.5).abs() < 1e-12);
+    let workspace = StorageReadControl::with_limit(1 << 14);
+    let sum = super::super::VectorRead::unit_vector_sum(&index, &workspace).unwrap();
+    assert_eq!(
+        sum.moments(512, &query, &workspace).unwrap(),
+        Some(measured)
+    );
+    drop(sum);
+    assert_eq!(workspace.memory().used(), 0);
     drop(index);
     assert_eq!(control.memory().used(), 0);
 }

@@ -26,6 +26,16 @@ impl DecimalValue {
         Self::from_i64(i64::from(value))
     }
 
+    pub fn from_double_precision(value: f64) -> Option<Self> {
+        Self::from_double_precision_with_control(
+            value,
+            &crate::memory::ProductionControl::uncontrolled(),
+        )
+        .ok()??
+        .into_uncontrolled()
+        .ok()
+    }
+
     pub fn from_f64_lossy(value: f64) -> Option<Self> {
         Self::from_f64_lossy_with_control(value, &crate::memory::ProductionControl::uncontrolled())
             .ok()??

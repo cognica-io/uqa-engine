@@ -9,30 +9,6 @@
 use crate::{semantics::retrieval::expect_evaluated_string, SQLError, ScalarExpr};
 use uqa_core::Value;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AGELifecycleCommand {
-    CreateGraph,
-    DropGraph,
-    CreateVertexLabel,
-    CreateEdgeLabel,
-    DropLabel,
-    AlterGraph,
-}
-
-impl AGELifecycleCommand {
-    pub fn named(name: &str) -> Option<Self> {
-        Some(match name.strip_prefix("ag_catalog.").unwrap_or(name) {
-            "create_graph" => Self::CreateGraph,
-            "drop_graph" => Self::DropGraph,
-            "create_vlabel" => Self::CreateVertexLabel,
-            "create_elabel" => Self::CreateEdgeLabel,
-            "drop_label" => Self::DropLabel,
-            "alter_graph" => Self::AlterGraph,
-            _ => return None,
-        })
-    }
-}
-
 pub const AGE_INVALID_PARAMETER_VALUE: &str = "22023";
 pub const AGE_UNDEFINED_SCHEMA: &str = "3F000";
 pub const AGE_DUPLICATE_SCHEMA: &str = "42P06";
@@ -47,14 +23,9 @@ pub fn age_error(sqlstate: &str, message: impl Into<String>) -> SQLError {
     }
 }
 
-/// Evaluate a `name`/`cstring` argument of an AGE management function.
-/// `null_message` is the AGE error for a SQL NULL argument.
-pub fn eval_age_name_with<T>(
-    expr: &T,
-    null_message: &str,
-    evaluate: &mut dyn FnMut(&T) -> Result<Value, SQLError>,
-) -> Result<String, SQLError> {
-    match evaluate(expr)? {
+/// Read one bound AGE management argument with its declared NULL diagnostic.
+pub fn age_name<'a>(value: &'a Value, null_message: &str) -> Result<&'a str, SQLError> {
+    match value {
         Value::Null => Err(age_error(AGE_INVALID_PARAMETER_VALUE, null_message)),
         Value::Str(s) | Value::FixedChar(s) => Ok(s),
         other => Err(SQLError::TypeMismatch(format!(
@@ -63,44 +34,17 @@ pub fn eval_age_name_with<T>(
     }
 }
 
-pub fn eval_age_graph_name_with<T>(
-    expr: &T,
-    evaluate: &mut dyn FnMut(&T) -> Result<Value, SQLError>,
-) -> Result<String, SQLError> {
-    eval_age_name_with(expr, "graph name can not be NULL", evaluate)
+pub fn age_graph_name(value: &Value) -> Result<&str, SQLError> {
+    age_name(value, "graph name can not be NULL")
 }
 
-pub fn eval_age_bool_with<T>(
-    expr: &T,
-    argument: &str,
-    evaluate: &mut dyn FnMut(&T) -> Result<Value, SQLError>,
-) -> Result<bool, SQLError> {
-    match evaluate(expr)? {
-        Value::Bool(value) => Ok(value),
+pub fn age_bool(value: &Value, argument: &str) -> Result<bool, SQLError> {
+    match value {
+        Value::Bool(value) => Ok(*value),
         other => Err(SQLError::TypeMismatch(format!(
             "{argument} must be a boolean, got {other:?}"
         ))),
     }
-}
-
-pub fn require_age_arity<T>(
-    name: &str,
-    args: &[T],
-    range: std::ops::RangeInclusive<usize>,
-) -> Result<(), SQLError> {
-    if range.contains(&args.len()) {
-        return Ok(());
-    }
-    let expected = if range.start() == range.end() {
-        range.start().to_string()
-    } else {
-        format!("{} or {}", range.start(), range.end())
-    };
-    Err(SQLError::BadArity {
-        name: name.into(),
-        expected,
-        actual: args.len(),
-    })
 }
 
 pub fn graph_create_name(

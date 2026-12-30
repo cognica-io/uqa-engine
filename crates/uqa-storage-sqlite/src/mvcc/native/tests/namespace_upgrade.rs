@@ -80,6 +80,36 @@ pub(in crate::mvcc::native) fn preserved(
     })
 }
 
+pub(in crate::mvcc::native) fn assert_single_vector_backfill(
+    connection: &ManagedConnection,
+    before: &[Vec<Vec<rusqlite::types::Value>>],
+    control: &StorageReadControl,
+) {
+    // The new field summary contributes one head and one version. All
+    // existing keys, values, watermarks and transaction receipts survive.
+    let mut after = preserved(connection);
+    let prefix = crate::mvcc::native::NativeRecordIdentity::family_prefix(
+        super::NativeRecordFamily::VectorSums,
+        control,
+    )
+    .unwrap();
+    let mut extra = Vec::new();
+    for table in &mut after {
+        table.retain(|row| {
+            if let Some(rusqlite::types::Value::Blob(key)) = row.first() {
+                if key.starts_with(&prefix) {
+                    extra.push(key.clone());
+                    return false;
+                }
+            }
+            true
+        });
+    }
+    assert_eq!(extra.len(), 2);
+    assert_eq!(extra[0], extra[1]);
+    assert_eq!(after, before);
+}
+
 #[test]
 fn namespace_upgrade_preserves_record_history_receipts_and_watermarks() {
     let directory = tempfile::tempdir().unwrap();

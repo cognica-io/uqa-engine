@@ -92,6 +92,16 @@ pub(crate) fn cast_catalog_entry_with_control(
     target: &ColumnType,
     control: &ProductionControl<'_>,
 ) -> Result<Option<CastCatalogEntry>, SQLError> {
+    use crate::catalog::builtin_routines::{AGECast, AGEFunction};
+    if let Some(cast) = AGECast::lookup(source, target) {
+        return Ok(Some(CastCatalogEntry {
+            context: cast.context.code(),
+            method: CastMethod::Function {
+                oid: AGEFunction::Cast(cast).oid(),
+                arguments: 1,
+            },
+        }));
+    }
     let Some((context, method, oid, arguments)) = catalog::entry(
         &canonical_column_type_name_with_control(source, control)?,
         &canonical_column_type_name_with_control(target, control)?,
@@ -116,6 +126,10 @@ pub(crate) fn declared_cast(
     catalog: Option<&dyn crate::expr::SQLValueCatalog>,
     context: crate::ast::CastContext,
 ) -> Option<crate::catalog::casts::StoredCast> {
+    if let Some(cast) = crate::catalog::builtin_routines::AGECast::selected(source, target, context)
+    {
+        return Some(cast);
+    }
     let catalog = catalog?;
     if !catalog.value_has_casts() {
         return None;
@@ -135,7 +149,24 @@ pub(crate) fn select_declared_cast(
     control: &ProductionControl<'_>,
 ) -> Result<Option<SelectedCast>, SQLError> {
     use crate::catalog::casts::CastConversion;
-    let (Some(source), Some(catalog)) = (source, resolver.enum_labels()) else {
+    let Some(source) = source else {
+        return Ok(None);
+    };
+    if let Some(cast) = crate::catalog::builtin_routines::AGECast::lookup(source, target)
+        .filter(|cast| cast.context.admits(context))
+    {
+        return select_cast_procedure(
+            source,
+            target,
+            resolver,
+            context,
+            control,
+            &cast.binding(),
+            1,
+        )
+        .map(Some);
+    }
+    let Some(catalog) = resolver.enum_labels() else {
         return Ok(None);
     };
     let range_constructor = context == crate::ast::CastContext::Explicit
@@ -173,23 +204,30 @@ pub(crate) fn select_declared_cast(
     else {
         return Ok(None);
     };
+    select_cast_procedure(source, target, resolver, context, control, &identity, arity).map(Some)
+}
+
+fn select_cast_procedure(
+    source: &ColumnType,
+    target: &ColumnType,
+    resolver: &dyn super::FunctionTypeResolver,
+    context: crate::ast::CastContext,
+    control: &ProductionControl<'_>,
+    identity: &crate::ast::FunctionBinding,
+    arity: usize,
+) -> Result<SelectedCast, SQLError> {
     let (argument, _memory) = source.clone_with_control(control)?.into_parts();
     let arguments = CastArguments::new(arity, target, context);
     let types = CastArguments::types(argument);
-    let selected = resolver
-        .resolve_function_overload_with_control(
-            &identity.name,
-            Some(&identity),
-            &[None, None, None][..arity],
-            &types[..arity],
-            false,
-            control,
-        )?
-        .ok_or_else(|| SQLError::Internal(format!("missing cast function {}", identity.name)))?;
-    Ok(Some(SelectedCast {
-        binding: selected.binding.clone_with_control(control)?,
+    let call = crate::type_resolution::RoutineCallDescriptor {
+        argument_names: &[None, None, None][..arity],
+        argument_types: &types[..arity],
+        explicit_variadic: false,
+    };
+    Ok(SelectedCast {
+        binding: call.bind_procedure(identity, resolver, control)?,
         arguments,
-    }))
+    })
 }
 
 /// Fields inherit the enclosing conversion context. An implicit row argument
@@ -252,6 +290,9 @@ fn explicit_type_compatible_in_catalog(
     control: &ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
     control.check()?;
+    if crate::catalog::builtin_routines::AGECast::lookup(source, target).is_some() {
+        return Ok(true);
+    }
     let source = base_type(source).without_type_modifiers_with_control(control)?;
     let target = base_type(target).without_type_modifiers_with_control(control)?;
     if declared_cast(&source, &target, catalog, crate::ast::CastContext::Explicit).is_some()
@@ -332,6 +373,9 @@ pub fn assignment_type_compatible_with_control(
     control: &ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
     control.check()?;
+    if let Some(cast) = crate::catalog::builtin_routines::AGECast::lookup(source, target) {
+        return Ok(cast.context.admits(crate::ast::CastContext::Assignment));
+    }
     let source = base_type(source).without_type_modifiers_with_control(control)?;
     let target = base_type(target).without_type_modifiers_with_control(control)?;
     if *source == *target

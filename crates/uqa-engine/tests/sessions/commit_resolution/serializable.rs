@@ -372,7 +372,12 @@ fn deferred_commit_validation_preserves_unknown_rollback_diagnostics() {
 
             let error = root.commit().unwrap_err();
             assert_unknown(&error);
-            assert!(error.to_string().contains("foreign key"), "{error}");
+            assert!(
+                error
+                    .context()
+                    .is_some_and(|context| context.contains("foreign key")),
+                "{error:?}"
+            );
             assert_eq!(
                 root.pending_transaction_completion(),
                 Some(TransactionOutcomeId::Serializable(actor))

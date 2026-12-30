@@ -102,7 +102,7 @@ impl<'a> JSONReader<'a, '_> {
         let first = self
             .next_event_with_policy(work, raw)
             .await?
-            .ok_or(JSONReadError::InvalidJson)?;
+            .ok_or(JSONReadError::InvalidJSON)?;
         if matches!(
             first.token,
             JSONToken::EndArray | JSONToken::EndObject | JSONToken::Key(_)
@@ -124,10 +124,10 @@ impl<'a> JSONReader<'a, '_> {
             let event = self
                 .next_event_with_policy(work, raw)
                 .await?
-                .ok_or(JSONReadError::InvalidJson)?;
+                .ok_or(JSONReadError::InvalidJSON)?;
             end = event.range.end;
             if let JSONToken::Key(key) = event.token {
-                if first_key && is_raw_key(key, super::JsonScalarProtocol::installed().raw) {
+                if first_key && is_raw_key(key, super::JSONScalarProtocol::installed().raw) {
                     let position = self.position();
                     let line = position.line - origin.line + 1;
                     let column = position.column + 1 - key.len();

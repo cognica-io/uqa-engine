@@ -72,7 +72,7 @@ pub(super) async fn read(
             .checked_mul(OwnedMap::<DocId, Vec<Vec<f32>>>::entry_bytes())
             .ok_or(MemoryError::SizeOverflow)?,
     )?;
-    if count > 0 {
+    if crate::vector_index::UnitVectorSum::materialized(expected_vectors as u128) {
         memory.grow(
             (dimensions as usize)
                 .checked_mul(size_of::<f64>())
@@ -88,7 +88,7 @@ pub(super) async fn read(
             return Err(invalid());
         }
         let count = input.source.count().await?;
-        if count == 0 {
+        if count == 0 || state.vector_count + count as u128 > expected_vectors as u128 {
             return Err(invalid());
         }
         let mut tensor = BudgetedVec::new(input.control.memory());

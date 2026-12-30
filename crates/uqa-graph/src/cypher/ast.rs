@@ -40,6 +40,7 @@ pub struct Variable {
 /// for the result label and diagnostics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CypherFunction {
+    Cast(uqa_core::agtype::Typecast),
     Exists,
     ID,
     StartID,

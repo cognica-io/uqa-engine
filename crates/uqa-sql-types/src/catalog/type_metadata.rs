@@ -10,6 +10,10 @@ use crate::ast::{ColumnType, RangeSubtype};
 
 use super::operators::OperandType;
 
+/// The database-default collation's predefined `PostgreSQL` catalog identity.
+pub const DEFAULT_COLLATION_OID: i64 = 100;
+pub const C_COLLATION_OID: u32 = 950;
+
 /// The invalid, bootstrap and frozen transaction IDs precede normal `PostgreSQL` XIDs.
 pub const FIRST_TRANSACTION_XID: u32 = 3;
 
@@ -632,23 +636,26 @@ pub fn type_collation_steps(ty: &ColumnType) -> impl Iterator<Item = Option<i64>
             ColumnType::Named(name) => {
                 unreachable!("unresolved declaration type {name} reached catalog projection")
             }
-            ColumnType::Name
-            | ColumnType::Domain {
-                oid: 13_310 | 13_312 | 13_320,
-                collation_oid: None,
-                ..
-            } => 950,
+            ColumnType::Name => i64::from(C_COLLATION_OID),
             ColumnType::PgNodeTree
             | ColumnType::Statistics(_)
             | ColumnType::Text
             | ColumnType::Varchar(_)
             | ColumnType::Bpchar
-            | ColumnType::Character(_) => 100,
+            | ColumnType::Character(_) => DEFAULT_COLLATION_OID,
             ColumnType::Domain {
                 collation_oid: Some(oid),
                 ..
             } => i64::from(*oid),
-            ColumnType::Array(base) | ColumnType::Domain { base, .. } => {
+            ty if super::system::AGEBaseType::from_column(ty).is_some() => 0,
+            ColumnType::Domain { oid, base, .. } => {
+                if let Some(collation) = super::system::information_schema::collation(*oid) {
+                    return Some(Some(i64::from(collation)));
+                }
+                next = Some(base);
+                return Some(None);
+            }
+            ColumnType::Array(base) => {
                 next = Some(base);
                 return Some(None);
             }

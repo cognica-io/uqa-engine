@@ -162,7 +162,7 @@ fn named_analyzer_input_preserves_generic_diagnostic_fields_before_native_public
     let resources = Arc::new(AnalyzerResources::default());
     let (_, configuration, descriptor) = revision(&resources);
     let (_, catalog) = catalog();
-    let keys = uqa_core::json::JsonScalarProtocol::from_values(
+    let keys = uqa_core::json::JSONScalarProtocol::from_values(
         &serde_json::Number::from(1u8),
         serde_json::value::RawValue::NULL,
     )
@@ -202,7 +202,7 @@ fn named_analyzer_input_keeps_original_diagnostic_failures_before_publication() 
     let resources = Arc::new(AnalyzerResources::default());
     let (_, configuration, descriptor) = revision(&resources);
     let (_, catalog) = catalog();
-    let keys = uqa_core::json::JsonScalarProtocol::from_values(
+    let keys = uqa_core::json::JSONScalarProtocol::from_values(
         &serde_json::Number::from(1u8),
         serde_json::value::RawValue::NULL,
     )

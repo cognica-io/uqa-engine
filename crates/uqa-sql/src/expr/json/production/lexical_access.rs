@@ -247,7 +247,7 @@ pub(super) fn read_error(error: JSONReadError, text: &str) -> SQLError {
     match error {
         JSONReadError::Memory(error) => error.into(),
         JSONReadError::Cancelled(error) => error.into(),
-        JSONReadError::InvalidJson | JSONReadError::Malformed { .. } => {
+        JSONReadError::InvalidJSON | JSONReadError::Malformed { .. } => {
             crate::expr::json_strip::invalid_json_input(text)
         }
     }

@@ -19,10 +19,10 @@ pub(super) fn decode(
     let mut container = Container::new(input, control, depth)?;
     let (mut kind, mut text) = (None, None);
     if container.kind == Kind::Array {
-        kind = Some(container.next()?.ok_or(JSONReadError::InvalidJson)?.value);
-        text = Some(container.next()?.ok_or(JSONReadError::InvalidJson)?.value);
+        kind = Some(container.next()?.ok_or(JSONReadError::InvalidJSON)?.value);
+        text = Some(container.next()?.ok_or(JSONReadError::InvalidJSON)?.value);
         if container.next()?.is_some() {
-            return Err(JSONReadError::InvalidJson);
+            return Err(JSONReadError::InvalidJSON);
         }
     } else {
         while let Some(item) = container.next()? {
@@ -33,17 +33,17 @@ pub(super) fn decode(
                 _ => continue,
             };
             if slot.replace(item.value).is_some() {
-                return Err(JSONReadError::InvalidJson);
+                return Err(JSONReadError::InvalidJSON);
             }
         }
     }
-    if string(kind.ok_or(JSONReadError::InvalidJson)?, control)?.as_str() != "decimal" {
-        return Err(JSONReadError::InvalidJson);
+    if string(kind.ok_or(JSONReadError::InvalidJSON)?, control)?.as_str() != "decimal" {
+        return Err(JSONReadError::InvalidJSON);
     }
-    let text = string(text.ok_or(JSONReadError::InvalidJson)?, control)?;
+    let text = string(text.ok_or(JSONReadError::InvalidJSON)?, control)?;
     let parsed = DecimalValue::parse_budgeted(&text, control.memory(), control.cancellation())
         .map_err(retention_error)?
-        .ok_or(JSONReadError::InvalidJson)?;
+        .ok_or(JSONReadError::InvalidJSON)?;
     let (value, memory) = parsed.into_parts();
     Ok(Budgeted::new(Value::Decimal(value), memory))
 }

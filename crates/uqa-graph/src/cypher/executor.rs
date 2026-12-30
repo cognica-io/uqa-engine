@@ -102,6 +102,8 @@ pub enum CypherError {
     TypeError(String),
     #[error(transparent)]
     Diagnostic(#[from] super::CypherDiagnostic),
+    #[error(transparent)]
+    Conversion(#[from] uqa_core::agtype::AGEConversionError),
     #[error("parse error: {0}")]
     Parse(String),
     #[error("relation \"{0}\" does not exist")]
@@ -117,7 +119,8 @@ pub enum CypherError {
 impl From<crate::cypher::parser::ParseError> for CypherError {
     fn from(err: crate::cypher::parser::ParseError) -> Self {
         match err {
-            super::ParseError::Lex(super::LexError::StringLiteral { diagnostic, .. }) => {
+            super::ParseError::Diagnostic(diagnostic)
+            | super::ParseError::Lex(super::LexError::StringLiteral { diagnostic, .. }) => {
                 Self::Diagnostic(diagnostic)
             }
             other => Self::Parse(other.to_string()),
@@ -175,7 +178,7 @@ fn strict_bool(value: &Value) -> Result<Option<bool>, CypherError> {
     }
 }
 
-const MAX_EXACT_F64_INTEGER: i64 = 9_007_199_254_740_992;
+use agtype::arithmetic::exact_i64_to_f64;
 
 fn usize_to_i64(value: usize, context: &str) -> Result<i64, CypherError> {
     i64::try_from(value).map_err(|_| {
@@ -196,16 +199,6 @@ fn nonnegative_i64_to_usize(value: i64, context: &str) -> Result<usize, CypherEr
             "{context} {value} exceeds the platform index range"
         ))
     })
-}
-
-fn exact_i64_to_f64(value: i64, context: &str) -> Result<f64, CypherError> {
-    if (-MAX_EXACT_F64_INTEGER..=MAX_EXACT_F64_INTEGER).contains(&value) {
-        Ok(value as f64)
-    } else {
-        Err(CypherError::TypeError(format!(
-            "{context} {value} cannot be represented exactly as a float"
-        )))
-    }
 }
 
 fn trunc_f64_to_i64(value: f64, context: &str) -> Result<i64, CypherError> {
@@ -404,8 +397,7 @@ mod regex;
 pub(super) use regex::PatternCache;
 
 use helpers::{
-    aggregate_avg, aggregate_extreme, aggregate_sum, agtype_add, agtype_div, agtype_mod,
-    agtype_pow, domain_float_fn, float_fn, is_aggregate, null_or_bool, numeric_op,
-    pattern_variables, sort_keyed, str_predicate, string_fn, unsupported_argument,
+    aggregate_avg, aggregate_extreme, aggregate_sum, domain_float_fn, float_fn, is_aggregate,
+    null_or_bool, pattern_variables, sort_keyed, str_predicate, string_fn, unsupported_argument,
     validated_path_elements,
 };

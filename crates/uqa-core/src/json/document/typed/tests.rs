@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::{
-    json::{JsonDocument, JsonScalarProtocol},
+    json::{JSONScalarProtocol, JsonDocument},
     memory::MemoryBudget,
     CancellationToken,
 };
@@ -20,7 +20,7 @@ enum Mode {
 
 #[test]
 fn generic_unit_enums_preserve_cardinality_tag_and_payload_error_order() {
-    let protocol = JsonScalarProtocol::from_values(
+    let protocol = JSONScalarProtocol::from_values(
         &serde_json::Number::from(1_u8),
         serde_json::value::RawValue::NULL,
     )
@@ -74,7 +74,7 @@ fn generic_field_context_preserves_admission_and_redacts_retained_payloads() {
     let diagnostics = MemoryBudget::new(2 << 20);
     let token = CancellationToken::new();
     let control = ProductionControl::new(&memory, &token, &token);
-    let protocol = JsonScalarProtocol::from_values(
+    let protocol = JSONScalarProtocol::from_values(
         &serde_json::Number::from(1_u8),
         serde_json::value::RawValue::NULL,
     )

@@ -24,7 +24,7 @@ use fields::Fields;
 
 type Result<T> = std::result::Result<T, JSONReadError>;
 fn invalid() -> JSONReadError {
-    JSONReadError::InvalidJson
+    JSONReadError::InvalidJSON
 }
 
 struct Input<'a, 'w, 'c> {

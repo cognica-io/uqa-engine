@@ -293,7 +293,14 @@ fn at(
         name: RelationName::decoded(name),
     }
     .render_with_control(control)?;
-    if let Some(composite) = snapshot.definitions.composites.get(reference.as_str()) {
+    if let Some(composite) = snapshot
+        .definitions
+        .composites
+        .get(reference.as_str())
+        .or_else(|| {
+            uqa_sql::catalog::composite_type::age_composites().find(|ty| ty.identity == *identity)
+        })
+    {
         return Ok(Some(i64::from(composite.relation_oid)));
     }
     if !catalog.contains_graph(schema)

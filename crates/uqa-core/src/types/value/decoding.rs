@@ -24,11 +24,18 @@ use root::FieldName;
 type FieldVisitor<'a> = dyn FnMut(&str, Budgeted<Value>) -> Result<(), JSONReadError> + 'a;
 
 /// Decode canonical values while reserving owned containers, strings and tagged payloads before allocation. Returned values retain their payload allowance; parser and conversion scratch is released before returning.
-pub struct JsonValueDecoder<'a> {
+pub struct JSONValueDecoder<'a> {
     memory: &'a MemoryBudget,
     cancellation: &'a CancellationToken,
     invoking: &'a CancellationToken,
     depth_limit: usize,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Representation {
+    Tagged,
+    Fields,
+    AGType,
 }
 
 enum Container {
@@ -80,11 +87,11 @@ impl Value {
     ) -> Result<Budgeted<Self>, JSONReadError> {
         let (fields, reservation) = fields.into_parts();
         let memory = reservation.budget().clone();
-        JsonValueDecoder::new(&memory, cancellation).object(Budgeted::new(fields, reservation))
+        JSONValueDecoder::new(&memory, cancellation).object(Budgeted::new(fields, reservation))
     }
 }
 
-impl<'a> JsonValueDecoder<'a> {
+impl<'a> JSONValueDecoder<'a> {
     pub fn new(memory: &'a MemoryBudget, cancellation: &'a CancellationToken) -> Self {
         Self {
             memory,
@@ -119,12 +126,12 @@ impl<'a> JsonValueDecoder<'a> {
     }
 
     pub fn value(&self, text: &str) -> Result<Budgeted<Value>, JSONReadError> {
-        self.read(text, false, None)
+        self.read(text, Representation::Tagged, None)
     }
 
     /// Decode an object whose root keys are ordinary fields, including reserved tagged-value names. Nested field values keep normal tagged-value recognition.
     pub fn fields(&self, text: &str) -> Result<Budgeted<BTreeMap<String, Value>>, JSONReadError> {
-        let (value, memory) = self.read(text, true, None)?.into_parts();
+        let (value, memory) = self.read(text, Representation::Fields, None)?.into_parts();
         let Value::Map(fields) = value else {
             unreachable!("field root is an object");
         };
@@ -141,7 +148,8 @@ impl<'a> JsonValueDecoder<'a> {
         text: &str,
         visitor: &mut FieldVisitor<'_>,
     ) -> Result<(), JSONReadError> {
-        self.read(text, true, Some(visitor)).map(|_| ())
+        self.read(text, Representation::Fields, Some(visitor))
+            .map(|_| ())
     }
 
     fn scalar(&self, value: Value) -> Budgeted<Value> {
@@ -153,8 +161,12 @@ impl<'a> JsonValueDecoder<'a> {
         if let Some(value) = primitive_number(text) {
             return Ok(self.scalar(value));
         }
+        self.decimal(text)
+    }
+
+    fn decimal(&self, text: &str) -> Result<Budgeted<Value>, JSONReadError> {
         let decimal = DecimalValue::parse_with_control(text, &self.control())?
-            .ok_or(JSONReadError::InvalidJson)?;
+            .ok_or(JSONReadError::InvalidJSON)?;
         let (decimal, memory) = decimal.into_parts();
         Ok(Budgeted::new(
             Value::Decimal(decimal),
@@ -168,7 +180,7 @@ impl<'a> JsonValueDecoder<'a> {
     ) -> Result<Budgeted<Value>, JSONReadError> {
         if fields.len() == 1 {
             if let Some(Value::Str(text)) =
-                fields.get(crate::json::JsonScalarProtocol::installed().number)
+                fields.get(crate::json::JSONScalarProtocol::installed().number)
             {
                 return self.number(text);
             }
@@ -176,10 +188,84 @@ impl<'a> JsonValueDecoder<'a> {
         value_from_tagged_map_scoped(fields, self.cancellation, self.invoking).map_err(Into::into)
     }
 
+    /// Decode the graph wire representation without interpreting user fields as internal JSON tags.
+    pub(crate) fn agtype(&self, text: &str) -> Result<Budgeted<Value>, JSONReadError> {
+        self.read(text, Representation::AGType, None)
+    }
+
+    fn field_name(&self, name: &str) -> Result<Budgeted<String>, JSONReadError> {
+        Ok(self
+            .control()
+            .copy_text(name)?
+            .into_budgeted()
+            .unwrap_or_else(|_| unreachable!("admitted field name")))
+    }
+
+    fn entity(
+        &self,
+        mut fields: FieldBuffer,
+        kind: crate::agtype::EntityKind,
+    ) -> Result<Budgeted<Value>, JSONReadError> {
+        fields.key(self.field_name(crate::agtype::AGTYPE_KIND_KEY)?);
+        let (name, memory) = self.field_name(kind.name())?.into_parts();
+        fields.push(Budgeted::new(Value::Str(name), memory))?;
+        let (fields, memory) = fields.finish(&self.control())?.into_parts();
+        Ok(Budgeted::new(Value::Map(fields), memory))
+    }
+
+    fn number_token(
+        &self,
+        text: &str,
+        graph: bool,
+        reader: &mut JSONReader<'_, '_>,
+    ) -> Result<Budgeted<Value>, JSONReadError> {
+        if graph {
+            if reader.take_annotation(crate::agtype::NUMERIC) {
+                return self.decimal(text);
+            }
+            return Ok(self.scalar(if let Ok(integer) = text.parse::<i64>() {
+                Value::Int(integer)
+            } else {
+                Value::Float(text.parse().map_err(|_| JSONReadError::InvalidJSON)?)
+            }));
+        }
+        // serde_json's arbitrary-precision visitor first emits an unsigned primitive when the complete token fits u64.
+        if let Ok(value) = text.parse::<u64>() {
+            Ok(self.scalar(i64::try_from(value).map_or(Value::Float(value as f64), Value::Int)))
+        } else {
+            self.number(text)
+        }
+    }
+
+    fn finish_object(
+        &self,
+        fields: FieldBuffer,
+        graph: bool,
+        root_fields: bool,
+        reader: &mut JSONReader<'_, '_>,
+    ) -> Result<Budgeted<Value>, JSONReadError> {
+        if graph {
+            use crate::agtype::EntityKind;
+            if let Some(kind) = [EntityKind::Vertex, EntityKind::Edge]
+                .into_iter()
+                .find(|kind| reader.take_annotation(kind.name()))
+            {
+                return self.entity(fields, kind);
+            }
+        }
+        let fields = fields.finish(&self.control())?;
+        if graph || root_fields {
+            let (fields, memory) = fields.into_parts();
+            Ok(Budgeted::new(Value::Map(fields), memory))
+        } else {
+            self.object(fields)
+        }
+    }
+
     fn read(
         &self,
         text: &str,
-        field_root: bool,
+        representation: Representation,
         mut visitor: Option<&mut FieldVisitor<'_>>,
     ) -> Result<Budgeted<Value>, JSONReadError> {
         self.control().check()?;
@@ -189,24 +275,22 @@ impl<'a> JsonValueDecoder<'a> {
         let mut root = None;
         let mut root_key = None;
         let mut first = true;
-        while let Some(event) = reader.next_event()? {
+        let field_root = representation == Representation::Fields;
+        let graph = representation == Representation::AGType;
+        let numbers: &[&[u8]] = if graph {
+            &[b"Infinity", b"-Infinity", b"NaN"]
+        } else {
+            &[]
+        };
+        while let Some(event) = reader.next_with_numbers(numbers)? {
             if first && field_root && event.token != JSONToken::StartObject {
-                return Err(JSONReadError::InvalidJson);
+                return Err(JSONReadError::InvalidJSON);
             }
             first = false;
             let value = match event.token {
                 JSONToken::Null => self.scalar(Value::Null),
                 JSONToken::Bool(value) => self.scalar(Value::Bool(value)),
-                JSONToken::Number(text) => {
-                    // serde_json's arbitrary-precision visitor first emits an unsigned primitive when the complete token fits u64.
-                    if let Ok(value) = text.parse::<u64>() {
-                        self.scalar(
-                            i64::try_from(value).map_or(Value::Float(value as f64), Value::Int),
-                        )
-                    } else {
-                        self.number(text)?
-                    }
-                }
+                JSONToken::Number(text) => self.number_token(text, graph, &mut reader)?,
                 JSONToken::String(text) => {
                     let (text, memory) = self.text(text)?.into_parts();
                     Budgeted::new(Value::Str(text), memory)
@@ -239,19 +323,25 @@ impl<'a> JsonValueDecoder<'a> {
                     let Some(Container::Array(values)) = stack.pop() else {
                         unreachable!("array end event");
                     };
-                    values.finish()
+                    let value = values.finish();
+                    let kind = crate::agtype::EntityKind::Path;
+                    if graph && reader.take_annotation(kind.name()) {
+                        let mut fields = FieldBuffer::new(self.memory);
+                        fields.key(self.field_name(crate::agtype::EntityField::Elements.name())?);
+                        fields.push(value)?;
+                        self.entity(fields, kind)?
+                    } else {
+                        value
+                    }
                 }
                 JSONToken::EndObject => match stack.pop() {
                     Some(Container::VisitedFields) => self.scalar(Value::Null),
-                    Some(Container::Object(fields)) => {
-                        let fields = fields.finish(&self.control())?;
-                        if field_root && stack.is_empty() {
-                            let (fields, memory) = fields.into_parts();
-                            Budgeted::new(Value::Map(fields), memory)
-                        } else {
-                            self.object(fields)?
-                        }
-                    }
+                    Some(Container::Object(fields)) => self.finish_object(
+                        fields,
+                        graph,
+                        field_root && stack.is_empty(),
+                        &mut reader,
+                    )?,
                     _ => unreachable!("object end event"),
                 },
             };
@@ -266,7 +356,7 @@ impl<'a> JsonValueDecoder<'a> {
             }
         }
         self.control().check()?;
-        root.ok_or(JSONReadError::InvalidJson)
+        root.ok_or(JSONReadError::InvalidJSON)
     }
 }
 

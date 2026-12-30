@@ -55,11 +55,15 @@ pub(super) fn execute(
     operation: AGEFunction,
     arguments: &[Value],
     binding: Option<&crate::ast::FunctionBinding>,
-    catalog: Option<&dyn crate::expr::SQLValueCatalog>,
+    engine: Option<&dyn crate::expr::EngineHook>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
     control.check()?;
     match (operation, arguments) {
+        (AGEFunction::Operator(row), values) => {
+            Ok(control.retain_external_value(row.apply(values, engine, control)?)?)
+        }
+        (AGEFunction::Cast(cast), [value]) => cast.apply(value, engine, control),
         (AGEFunction::GraphID, [Value::Int(label), Value::Int(entry)]) => Ok(control.finish(
             Value::Int(compose_graphid(*label, *entry)?),
             control.empty_reservation(),
@@ -69,6 +73,10 @@ pub(super) fn execute(
             "label_id and entry_id must not be null".into(),
         )),
         (AGEFunction::EmptyMap | AGEFunction::Map, values) => {
+            let catalog = engine.map(crate::expr::EngineValueCatalog);
+            let catalog = catalog
+                .as_ref()
+                .map(|catalog| catalog as &dyn crate::expr::SQLValueCatalog);
             let (pairs, remaining) = values.as_chunks::<2>();
             if !remaining.is_empty() {
                 return Err(SQLError::Diagnostic {
@@ -155,14 +163,13 @@ fn agtype_key(key: &Value, control: &ProductionControl<'_>) -> Result<Produced<S
             "agtype_build_map_as_agtype_value only supports scalar arguments".into(),
         )
     };
-    if let Value::Str(text) | Value::JsonB(text) = key {
-        let text = text.trim();
-        return match text.as_bytes().first() {
-            Some(b'{' | b'[') => Err(invalid()),
-            Some(b'"') => crate::expr::json::decoded_json_string(text, control),
-            _ => Ok(control.copy_text(text)?),
-        };
-    }
+    let decoded;
+    let key = if let Some(text) = agtype::rendered(key) {
+        decoded = AGEFunction::decode(text, control)?;
+        &*decoded
+    } else {
+        key
+    };
     crate::expr::validate_json_object_key_type(key).map_err(|_| invalid())?;
     crate::expr::value_to_string_with_control(key, control)
 }

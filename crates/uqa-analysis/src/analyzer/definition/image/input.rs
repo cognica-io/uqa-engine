@@ -19,7 +19,7 @@ use uqa_core::{
 pub(super) type Result<T> = std::result::Result<T, JSONReadError>;
 
 pub(super) fn invalid() -> JSONReadError {
-    JSONReadError::InvalidJson
+    JSONReadError::InvalidJSON
 }
 
 pub(super) struct Input<'a, 'c> {

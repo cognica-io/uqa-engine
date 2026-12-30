@@ -75,7 +75,7 @@ fn next<'a>(reader: &mut JSONReader<'a, '_>) -> Result<Option<JSONToken<'a>>> {
         Ok(event) => Ok(event.map(|event| event.token)),
         Err(JSONReadError::Memory(error)) => Err(error.into()),
         Err(JSONReadError::Cancelled(error)) => Err(error.into()),
-        Err(JSONReadError::InvalidJson | JSONReadError::Malformed { .. }) => Err(invalid()),
+        Err(JSONReadError::InvalidJSON | JSONReadError::Malformed { .. }) => Err(invalid()),
     }
 }
 

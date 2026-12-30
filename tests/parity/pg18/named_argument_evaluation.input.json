@@ -1,0 +1,52 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "create",
+      "sql": "CREATE SEQUENCE seq"
+    },
+    {
+      "id": "scalar",
+      "sql": "CREATE FUNCTION pair(a bigint,b bigint) RETURNS bigint VOLATILE LANGUAGE SQL AS $$ SELECT a * 10 + b $$"
+    },
+    {
+      "id": "range",
+      "sql": "CREATE FUNCTION pairs(a bigint,b bigint) RETURNS SETOF bigint VOLATILE LANGUAGE SQL AS $$ SELECT a * 10 + b $$"
+    },
+    {
+      "id": "scalar_named",
+      "sql": "SELECT pair(b=>nextval('seq'), a=>nextval('seq')) AS n"
+    },
+    {
+      "id": "range_named",
+      "sql": "SELECT n FROM pairs(b=>nextval('seq'), a=>nextval('seq')) AS f(n)"
+    },
+    {
+      "id": "srf_named",
+      "sql": "SELECT pairs(b=>nextval('seq'), a=>nextval('seq')) AS n"
+    },
+    {
+      "id": "mixed",
+      "sql": "SELECT pair(nextval('seq'), b=>nextval('seq')) AS n"
+    },
+    {
+      "id": "more",
+      "sql": "CREATE FUNCTION tup(a bigint,b bigint,c bigint,d bigint) RETURNS bigint VOLATILE LANGUAGE SQL AS $$ SELECT 1000000*a+10000*b+100*c+d $$"
+    },
+    {
+      "id": "multi",
+      "sql": "SELECT tup(d=>nextval('seq'), b=>nextval('seq'),a=>nextval('seq'),c=>nextval('seq')) AS n"
+    },
+    {
+      "id": "nested",
+      "sql": "SELECT pair(b=>nextval('seq'), a=>pair(b=>nextval('seq'),a=>nextval('seq'))) AS n"
+    },
+    {
+      "id": "final",
+      "sql": "SELECT last_value FROM seq"
+    }
+  ]
+}

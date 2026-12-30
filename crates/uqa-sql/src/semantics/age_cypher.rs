@@ -59,22 +59,15 @@ pub fn analyze_call(
 /// Conversion selected when binding an AGE result column.
 pub enum ColumnCoercion {
     AGType,
-    GraphID,
-    JSON {
-        binary: bool,
-    },
+    Scalar(Source),
+    Ordinary(crate::ColumnType),
+    ReadText,
     Character {
         source: Source,
         target: crate::ColumnType,
     },
     CompositeText,
-    Integer {
-        min: i64,
-        max: i64,
-    },
-    Float,
-    Text,
-    Boolean,
+    Composite,
 }
 
 impl ColumnCoercion {
@@ -123,35 +116,63 @@ impl ColumnCoercion {
         };
         let agtype = source == Source::AGType;
         let composite = matches!(source, Source::Vertex | Source::Edge);
+        let sql_source = match source {
+            Source::Int2 => Some(ColumnType::SmallInteger),
+            Source::Int4 => Some(ColumnType::Integer),
+            Source::Int8 => Some(ColumnType::BigInteger),
+            Source::Float8 => Some(ColumnType::DoublePrecision),
+            Source::Text => Some(ColumnType::Text),
+            Source::JSON => Some(ColumnType::JSON),
+            Source::JSONB => Some(ColumnType::JSONB),
+            _ => None,
+        };
+        if let Some(actual) = sql_source {
+            if let ColumnType::Domain { oid, .. } = &ty {
+                if AGEBaseType::from_oid(*oid) == Some(AGEBaseType::Value) {
+                    return match source {
+                        Source::Text => Ok(Self::ReadText),
+                        Source::Int2 | Source::JSON => Err(unsupported(AGEBaseType::Value.name())),
+                        _ => Ok(Self::AGType),
+                    };
+                }
+            }
+            if crate::type_resolution::explicit_type_compatible(&actual, &ty) {
+                return Ok(Self::Ordinary(ty));
+            }
+            return Err(unsupported(
+                crate::catalog::type_metadata::column_type_name(&ty),
+            ));
+        }
         match ty {
-            ColumnType::SmallInteger if agtype => Ok(Self::Integer {
-                min: i64::from(i16::MIN),
-                max: i64::from(i16::MAX),
-            }),
-            ColumnType::Integer if agtype || source == Source::Boolean => Ok(Self::Integer {
-                min: i64::from(i32::MIN),
-                max: i64::from(i32::MAX),
-            }),
-            ColumnType::BigInteger if agtype => Ok(Self::Integer {
-                min: i64::MIN,
-                max: i64::MAX,
-            }),
-            ColumnType::DoublePrecision if agtype => Ok(Self::Float),
+            ColumnType::SmallInteger if agtype => Ok(Self::Scalar(Source::Int2)),
+            ColumnType::Integer if agtype || source == Source::Boolean => {
+                Ok(Self::Scalar(Source::Int4))
+            }
+            ColumnType::BigInteger if agtype => Ok(Self::Scalar(Source::Int8)),
+            ColumnType::DoublePrecision if agtype => Ok(Self::Scalar(Source::Float8)),
+            ColumnType::Composite(ref row)
+                if crate::catalog::composite_type::age_composite(source)
+                    .is_some_and(|ty| ty.oid == row.oid) =>
+            {
+                Ok(Self::Composite)
+            }
+            ColumnType::Composite(ref row) => Err(unsupported(&row.name)),
             ColumnType::Text if composite => Ok(Self::CompositeText),
-            ColumnType::Text => Ok(Self::Text),
+            ColumnType::Text => Ok(Self::Scalar(Source::Text)),
             ColumnType::Varchar(_)
             | ColumnType::Bpchar
             | ColumnType::Character(_)
             | ColumnType::InternalChar
             | ColumnType::Name => Ok(Self::Character { source, target: ty }),
-            ColumnType::Boolean if agtype || source == Source::Boolean => Ok(Self::Boolean),
-            ColumnType::JSON | ColumnType::JSONB if agtype || composite => Ok(Self::JSON {
-                binary: ty == ColumnType::JSONB,
-            }),
+            ColumnType::Boolean if agtype || source == Source::Boolean => {
+                Ok(Self::Scalar(Source::Boolean))
+            }
+            ColumnType::JSON if agtype || composite => Ok(Self::Scalar(Source::JSON)),
+            ColumnType::JSONB if agtype || composite => Ok(Self::Scalar(Source::JSONB)),
             ColumnType::Domain { oid, .. } => match AGEBaseType::from_oid(oid) {
                 Some(AGEBaseType::Value) => Ok(Self::AGType),
                 Some(AGEBaseType::GraphID) if agtype || source == Source::GraphID => {
-                    Ok(Self::GraphID)
+                    Ok(Self::Scalar(Source::GraphID))
                 }
                 Some(other) => Err(unsupported(other.name())),
                 None => Err(unsupported(declared)),
@@ -168,27 +189,20 @@ impl ColumnCoercion {
         }
         match self {
             Self::AGType => Ok(Value::Str(agtype::render(&value))),
-            Self::GraphID => match value {
-                Value::Int(_) => Ok(value),
-                other => Err(invalid_cast(&other, "type graphid")),
+            Self::ReadText => match value {
+                Value::Str(text) => Ok(Value::Str(agtype::render(&agtype::decode_text(&text)?))),
+                _ => Err(SQLError::Internal("expected a text cast result".into())),
             },
-            Self::JSON { binary } => {
-                if !matches!(
-                    &value,
-                    Value::Map(_) | Value::List(_) | Value::Array(_) | Value::Str(_)
-                ) {
-                    return Err(invalid_cast(&value, "json"));
-                }
-                let text = Value::Str(agtype::render_json(&value));
-                Ok(crate::expr::cast_json_value_with_control(
-                    &text,
-                    *binary,
-                    &uqa_core::memory::ProductionControl::uncontrolled(),
-                )?
-                .into_uncontrolled()
-                .expect("ordinary JSON conversion"))
-            }
+            Self::Scalar(output) => Ok(crate::catalog::builtin_routines::AGECast::sql_result(
+                *output,
+                value,
+                &uqa_core::memory::ProductionControl::uncontrolled(),
+            )?
+            .into_uncontrolled()
+            .expect("ordinary SQL conversion")),
+            Self::Ordinary(target) => crate::expr::cast_value(&value, &target.sql_name()),
             Self::CompositeText => composite_text(&value),
+            Self::Composite => composite_record(&value),
             Self::Character { source, target } => {
                 let text = match source {
                     Source::Vertex | Source::Edge => composite_text(&value)?,
@@ -204,42 +218,36 @@ impl ColumnCoercion {
                 };
                 crate::expr::cast_value(&text, &target.sql_name())
             }
-            Self::Integer { min, max } => coerce_int(value, *min, *max),
-            Self::Float => coerce_float(value),
-            Self::Text => coerce_text(value),
-            Self::Boolean => coerce_bool(value),
         }
     }
 }
 
 fn composite_text(value: &Value) -> Result<Value, SQLError> {
+    crate::expr::value_to_string(&composite_record(value)?).map(Value::Str)
+}
+
+fn composite_record(value: &Value) -> Result<Value, SQLError> {
     let (Some(kind), Value::Map(map)) = (agtype::entity_kind(value), value) else {
         return Err(SQLError::Internal("expected a matched graph entity".into()));
     };
     let fields = kind
         .fields()
         .iter()
-        .map(|name| {
-            let field = map.get(*name).unwrap_or(&Value::Null);
-            ((*name).to_owned(), Value::Str(agtype::render(field)))
+        .map(|field| {
+            let name = field.name();
+            let value = map.get(name).unwrap_or(&Value::Null);
+            let value = if field.graph_id() {
+                value.clone()
+            } else {
+                Value::Str(agtype::render(value))
+            };
+            (name.to_owned(), value)
         })
         .collect::<Vec<_>>();
-    crate::expr::value_to_string(&Value::Record(fields.into())).map(Value::Str)
-}
-
-fn invalid(message: String) -> SQLError {
-    SQLError::Routine {
-        sqlstate: "22023".into(),
-        message,
-    }
-}
-fn invalid_cast(value: &Value, target: &str) -> SQLError {
-    let kind = match value {
-        Value::List(_) | Value::Array(_) => "array",
-        Value::Map(_) if agtype::entity_kind(value).is_none() => "object",
-        _ => agtype::agtype_type_name(value),
-    };
-    invalid(format!("cannot cast agtype {kind} to {target}"))
+    Ok(Value::Record(uqa_core::RecordValue::from_parts(
+        fields,
+        Some(crate::catalog::ag_catalog_type_oid(kind.name())),
+    )))
 }
 
 /// Coerce a single Cypher value without a session catalog.
@@ -249,97 +257,6 @@ pub fn coerce_to_column_type(
     column: &str,
 ) -> Result<Value, SQLError> {
     ColumnCoercion::bind(declared, column, None)?.apply(value)
-}
-
-/// Re-parse a string operand as an agtype scalar, mirroring AGE's
-/// string-to-agtype cast path (`'42'::int` works, `'abc'::int` raises
-/// `invalid input syntax for type agtype`).
-fn parse_agtype_scalar(s: &str) -> Result<Value, SQLError> {
-    let trimmed = s.trim();
-    if let Ok(n) = trimmed.parse::<i64>() {
-        return Ok(Value::Int(n));
-    }
-    if let Ok(f) = trimmed.parse::<f64>() {
-        return Ok(Value::Float(f));
-    }
-    match trimmed {
-        "true" => Ok(Value::Bool(true)),
-        "false" => Ok(Value::Bool(false)),
-        "null" => Ok(Value::Null),
-        _ => Err(SQLError::Diagnostic {
-            sqlstate: "22P02".into(),
-            message: "invalid input syntax for type agtype".into(),
-            detail: Some(format!("Expected agtype value, but found \"{s}\".")),
-            hint: None,
-        }),
-    }
-}
-
-fn coerce_int(value: Value, min: i64, max: i64) -> Result<Value, SQLError> {
-    let out = match value {
-        Value::Null => return Ok(Value::Null),
-        Value::Int(n) => n,
-        // PostgreSQL float -> int casts round half to even.
-        Value::Float(f) => {
-            let rounded = f.round_ties_even();
-            let above_max = if max == i64::MAX {
-                rounded >= 9_223_372_036_854_775_808.0
-            } else {
-                rounded > max as f64
-            };
-            if !rounded.is_finite() || rounded < min as f64 || above_max {
-                return Err(SQLError::TypeMismatch("integer out of range".into()));
-            }
-            rounded as i64
-        }
-        Value::Bool(b) => i64::from(b),
-        Value::Str(s) => {
-            return coerce_int(parse_agtype_scalar(&s)?, min, max);
-        }
-        other => return Err(invalid_cast(&other, "type int")),
-    };
-    if out < min || out > max {
-        return Err(SQLError::TypeMismatch("integer out of range".into()));
-    }
-    Ok(Value::Int(out))
-}
-
-fn coerce_float(value: Value) -> Result<Value, SQLError> {
-    match value {
-        Value::Null => Ok(Value::Null),
-        Value::Int(n) => Ok(Value::Float(n as f64)),
-        Value::Float(f) => Ok(Value::Float(f)),
-        Value::Str(_) => {
-            crate::expr::cast_value(&value, &crate::ColumnType::DoublePrecision.sql_name())
-        }
-        other => Err(invalid_cast(&other, "type float")),
-    }
-}
-
-fn coerce_text(value: Value) -> Result<Value, SQLError> {
-    match value {
-        Value::Null => Ok(Value::Null),
-        // Strings pass through raw (no JSON quoting) as text.
-        Value::Str(s) => Ok(Value::Str(s)),
-        other => {
-            // AGE refuses to cast graph entities to text.
-            if agtype::entity_kind(&other).is_some() {
-                return Err(invalid(format!(
-                    "agtype_value_to_text: unsupported argument agtype {}",
-                    agtype::agtype_type_ordinal(&other)
-                )));
-            }
-            Ok(Value::Str(agtype::render(&other)))
-        }
-    }
-}
-
-fn coerce_bool(value: Value) -> Result<Value, SQLError> {
-    match value {
-        Value::Null => Ok(Value::Null),
-        Value::Bool(b) => Ok(Value::Bool(b)),
-        other => Err(invalid_cast(&other, "type boolean")),
-    }
 }
 
 fn is_valid_parameter_expr(expr: &ScalarExpr) -> bool {

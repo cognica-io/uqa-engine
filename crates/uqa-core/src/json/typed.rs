@@ -27,7 +27,7 @@ impl<'a> JSONReader<'a, '_> {
         W::Error: From<JsonDiagnostic>,
     {
         if !matches!(self.next_step(work, false).await?, ReadStep::Value) {
-            return Err(JSONReadError::InvalidJson.into());
+            return Err(JSONReadError::InvalidJSON.into());
         }
         if self.peek() != Some(b'"') {
             return Err(self
@@ -50,7 +50,7 @@ impl<'a> JSONReader<'a, '_> {
         self.expected = match frame {
             Some(Frame::ArrayFirst) => JSONExpected::ArrayValueOrEnd,
             Some(Frame::ArrayAfter) => JSONExpected::ArraySeparator,
-            _ => return Err(JSONReadError::InvalidJson.into()),
+            _ => return Err(JSONReadError::InvalidJSON.into()),
         };
         match (frame, self.peek()) {
             (Some(Frame::ArrayFirst | Frame::ArrayAfter), Some(b']')) => {
@@ -70,7 +70,7 @@ impl<'a> JSONReader<'a, '_> {
                     .into())
             }
             (Some(Frame::ArrayFirst), _) => (),
-            _ => return Err(JSONReadError::InvalidJson.into()),
+            _ => return Err(JSONReadError::InvalidJSON.into()),
         }
         self.replace(Frame::ArrayValue);
         Ok(None)
@@ -105,7 +105,7 @@ impl<'a> JSONReader<'a, '_> {
             self.stack.frames().last(),
             Some(Frame::ArrayFirst | Frame::ArrayAfter)
         ) {
-            return Err(JSONReadError::InvalidJson.into());
+            return Err(JSONReadError::InvalidJSON.into());
         }
         self.skip_whitespace(work).await?;
         let kind = match self.peek() {
@@ -151,7 +151,7 @@ impl<'a> JSONReader<'a, '_> {
         W::Error: From<JsonDiagnostic>,
     {
         if !matches!(self.next_step(work, false).await?, ReadStep::Value) {
-            return Err(JSONReadError::InvalidJson.into());
+            return Err(JSONReadError::InvalidJSON.into());
         }
         let object = match self.peek() {
             Some(b'{') => {
@@ -195,7 +195,7 @@ impl<'a> JSONReader<'a, '_> {
         if object {
             self.replace(Frame::ObjectValue);
             if !matches!(self.next_step(work, false).await?, ReadStep::Value) {
-                return Err(JSONReadError::InvalidJson.into());
+                return Err(JSONReadError::InvalidJSON.into());
             }
             if self.peek() != Some(b'n') {
                 return Err(self

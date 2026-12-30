@@ -25,7 +25,9 @@ pub use address::{
     TEXT_SEARCH_CONFIG_CLASS, TEXT_SEARCH_DICTIONARY_CLASS, TEXT_SEARCH_PARSER_CLASS,
     TEXT_SEARCH_TEMPLATE_CLASS, TRANSFORM_CLASS, TRIGGER_CLASS, TYPE_CLASS, USER_MAPPING_CLASS,
 };
-pub use deletion::{CascadeNotice, DeletionFlags, DeletionTarget, DeletionTargets};
+pub use deletion::{
+    CascadeNotice, DeletionFlags, DeletionTarget, DeletionTargets, DependencyReport,
+};
 pub use edge::{Dependency, DependencyKind};
 pub use graph::DependencyGraph;
 pub use ordering::relation_dependency_order;

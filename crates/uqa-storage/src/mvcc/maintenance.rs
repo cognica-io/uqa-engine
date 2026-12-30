@@ -84,21 +84,34 @@ impl<State: Default> Delta<'_, State> {
         &self,
         key: &[u8],
         value: &[u8],
-        prior: Option<&Version>,
-        latest: Option<&Version>,
+        prior: Option<Version>,
+        latest: Option<Version>,
         control: &StorageReadControl,
     ) -> VersionResult<Option<BudgetedVec<u8>>> {
-        let decode = |record: Option<&Version>| {
+        // Release each provider buffer as soon as it has been decoded.
+        // The unchanged base needs only one state for the typed merge.
+        let decode = |record: Option<Version>| {
             record
+                .as_ref()
                 .and_then(|record| record.value())
                 .map(|value| self.layout.decode(key, value, control))
                 .transpose()
                 .map(Option::unwrap_or_default)
         };
-        let before = decode(prior)?;
-        let after = self.layout.decode(key, value, control)?;
-        let latest_state = decode(latest)?;
-        (self.merge)(&before, &after, &latest_state)?
+        let merged = {
+            let same =
+                prior.as_ref().map(Version::sequence) == latest.as_ref().map(Version::sequence);
+            let current = if same {
+                drop(latest);
+                None
+            } else {
+                Some(decode(latest)?)
+            };
+            let before = decode(prior)?;
+            let after = self.layout.decode(key, value, control)?;
+            (self.merge)(&before, &after, current.as_ref().unwrap_or(&before))?
+        };
+        merged
             .map(|state| self.layout.encode(key, value, &state, control))
             .transpose()
     }
@@ -129,11 +142,9 @@ impl<State: Default> Delta<'_, State> {
         let value = write.value().ok_or(VersionError::InvalidEncoding(
             "deleted private delta preview",
         ))?;
-        let encoded = self
-            .translate(key, value, prior.as_ref(), target.as_ref(), control)?
-            .ok_or(VersionError::InvalidEncoding(
-                "missing private delta preview",
-            ))?;
+        let encoded = self.translate(key, value, prior, target, control)?.ok_or(
+            VersionError::InvalidEncoding("missing private delta preview"),
+        )?;
         Ok(Some(write.with_value(encoded)))
     }
 }
@@ -152,15 +163,15 @@ impl<State: Default> Delta<'_, State> {
         ))?;
         let prior = base.get(write.key(), control)?;
         let latest = current.get(write.key(), control)?;
+        let revision = latest.as_ref().map(Version::sequence);
         let deleted = latest
             .as_ref()
             .is_none_or(|record| record.value().is_none())
-            && prior.as_ref().map(super::RecordVersion::sequence)
-                != latest.as_ref().map(super::RecordVersion::sequence);
+            && prior.as_ref().map(super::RecordVersion::sequence) != revision;
         let merged = if deleted {
             None
         } else {
-            self.translate(write.key(), value, prior.as_ref(), latest.as_ref(), control)?
+            self.translate(write.key(), value, prior, latest, control)?
         };
         let Some(merged) = merged else {
             // Preserve the original conditional replacement for object replacement or competing resets. The normal validator then reports a conflict rather than resurrecting an old relation's state.
@@ -168,7 +179,7 @@ impl<State: Default> Delta<'_, State> {
         };
         Ok(write
             .with_value(merged)
-            .rebase(latest.as_ref().map(super::RecordVersion::sequence))
+            .rebase(revision)
             .with_kind(mode.kind(self.kind)))
     }
 }

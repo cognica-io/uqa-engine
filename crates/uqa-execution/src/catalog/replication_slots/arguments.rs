@@ -10,7 +10,6 @@ use super::{authorize, error, CatalogContext, OutputPlugin, Snapshot, Source};
 use uqa_core::Value;
 use uqa_sql::{
     ast::RoutineInvocationBinding, catalog::record_function::CatalogRecord as Op, SQLError,
-    ScalarExpr,
 };
 
 fn plugin(name: &str) -> Result<OutputPlugin, SQLError> {
@@ -22,49 +21,14 @@ fn plugin(name: &str) -> Result<OutputPlugin, SQLError> {
     })
 }
 
-fn ordered<'a>(
-    op: Op,
-    invocation: Option<&RoutineInvocationBinding>,
-    inputs: impl Iterator<Item = &'a Value>,
-) -> Result<Vec<&'a Value>, SQLError> {
-    let entry = op.entry();
-    let mut ordered = vec![None; entry.argument_types.len()];
-    let invalid = || SQLError::Internal(format!("invalid arguments for {}", entry.name));
-    for (index, value) in inputs.enumerate() {
-        let position = match invocation {
-            None => index,
-            Some(binding) => *binding.argument_positions.get(index).ok_or_else(invalid)?,
-        };
-        if ordered
-            .get_mut(position)
-            .ok_or_else(invalid)?
-            .replace(value)
-            .is_some()
-        {
-            return Err(invalid());
-        }
-    }
-    let defaults = op.default_arguments();
-    let first = ordered.len() - defaults.len();
-    for (value, expr) in ordered[first..].iter_mut().zip(defaults) {
-        let ScalarExpr::Literal(default) = expr else {
-            return Err(invalid());
-        };
-        value.get_or_insert(default);
-    }
-    ordered
-        .into_iter()
-        .map(|value| value.ok_or_else(invalid))
-        .collect()
-}
-
 pub(super) fn execute<'a>(
     context: &CatalogContext<'_>,
     op: Op,
     invocation: Option<&RoutineInvocationBinding>,
     inputs: impl Iterator<Item = &'a Value>,
 ) -> Result<Option<Vec<Value>>, SQLError> {
-    let args = ordered(op, invocation, inputs)?;
+    let args =
+        crate::catalog::arguments::ordered(op.entry(), op.default_arguments(), invocation, inputs)?;
     if args.iter().any(|value| matches!(value, Value::Null)) {
         return Ok(None);
     }

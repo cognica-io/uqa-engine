@@ -8,7 +8,8 @@
 
 use super::*;
 use uqa_storage::{
-    key_value::KeyValueHNSWIndex, HNSWIndexParams, MemoryKeyValueStore, VectorIndex,
+    key_value::{conformance::vector_sum_record, KeyValueHNSWIndex},
+    HNSWIndexParams, VectorIndex,
 };
 
 #[test]
@@ -45,7 +46,7 @@ fn independent_hnsw_writers_merge_shared_node_ids_and_preserve_serial_topology()
         let persistence = Persistence::new();
         let a: Arc<dyn KeyValueStore> = Arc::new(persistence.session(1 << 20));
         let b = a.open_session().unwrap();
-        let reference: Arc<dyn KeyValueStore> = Arc::new(MemoryKeyValueStore::new());
+        let reference: Arc<dyn KeyValueStore> = Arc::new(Persistence::new().session(1 << 20));
         let params = HNSWIndexParams::default();
         let mut left = KeyValueHNSWIndex::create(a.clone(), "vectors", "v", 2, params).unwrap();
         let mut serial =
@@ -72,13 +73,36 @@ fn independent_hnsw_writers_merge_shared_node_ids_and_preserve_serial_topology()
         serial
             .add_many(101, vec![vec![1.0, 0.0], vec![0.0, 1.0]])
             .unwrap();
+        // Topology and canonical records are serial. The aggregate applies
+        // the private delta to the winner. Rounding each preview to f64
+        // before subtracting its base can change the low bit.
+        let mut base = [0.0_f64; 2];
+        for document in 1..=seed {
+            let y = document as f64;
+            let scale = (1.0 + y * y).sqrt().recip();
+            base[0] += scale;
+            base[1] += y * scale;
+        }
+        let control = a.retention_control().unwrap();
+        let winner = base.map(|sum| sum + 0.5 * 0.5_f64.sqrt().recip());
+        let record = |coordinates| {
+            vector_sum_record("vectors", "v", seed + 3, coordinates, &control).unwrap()
+        };
+        let sequential = record(winner.map(|sum| sum + 1.0).to_vec());
+        let concurrent = record(
+            winner
+                .into_iter()
+                .zip(base)
+                .map(|(current, old)| current + ((old + 1.0) - old))
+                .collect(),
+        );
         let mut expected = reference.scan_prefix(b"").unwrap();
-        // The versioned owner also persists this immutable field revision. Keep the complete graph and canonical-byte comparison against the serial algorithm.
-        expected.push((
-            b"\0uqa-vector-field-guards-v1\0\x01v\0\0\0\x07vectors\0\0\0\x01v".to_vec(),
-            vec![1],
-        ));
-        expected.sort();
+        let summary = expected
+            .iter_mut()
+            .find(|(key, _)| *key == sequential.0)
+            .unwrap();
+        assert_eq!(*summary, sequential);
+        *summary = concurrent;
         assert_eq!(a.scan_prefix(b"").unwrap(), expected);
         assert_eq!(left.count().unwrap(), seed as usize + 3);
         assert_eq!(right.count().unwrap(), seed as usize + 3);

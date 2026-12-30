@@ -29,7 +29,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// Create the graph, the relational table that shares its identities, and the
 /// follow edges between the people.
 fn load(engine: &Engine) -> Result<(), Box<dyn std::error::Error>> {
-    engine.sql(&format!("SELECT create_graph('{GRAPH}') AS ok"), &[])?;
+    engine.sql(
+        &format!("SELECT ag_catalog.create_graph('{GRAPH}') AS ok"),
+        &[],
+    )?;
 
     // A relational table that shares identities with the graph. `member_id`
     // below is the same number as `Person.member_id` in the graph.

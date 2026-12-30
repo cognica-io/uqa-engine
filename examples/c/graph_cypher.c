@@ -9,7 +9,7 @@
 int main(int argc, char **argv) {
     uqa_engine engine = example_open(example_arguments(argc, argv, 0));
     example_execute(engine,
-        "SELECT create_graph('social');"
+        "SELECT ag_catalog.create_graph('social');"
         "CREATE TABLE members (member_id INTEGER PRIMARY KEY, name TEXT, city TEXT);"
         "INSERT INTO members VALUES (1, 'alice', 'seoul'), (2, 'bob', 'busan'),"
         "(3, 'carol', 'seoul'), (4, 'dave', 'daegu');"

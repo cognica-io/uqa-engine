@@ -26,10 +26,7 @@ pub fn read_unknown_stored_literal(
     let Expr::Literal(value) = &*expression else {
         return Ok(());
     };
-    let mut base = target;
-    while let ColumnType::Domain { base: inner, .. } = base {
-        base = inner;
-    }
+    let base = crate::type_resolution::literal_base(target);
     if !crate::expr::requires_domain_array_input(base)
         && crate::type_resolution::catalog_input_type(base)
     {

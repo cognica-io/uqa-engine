@@ -11,7 +11,7 @@ use uqa_graph::GraphStore as _;
 
 pub(super) fn drop_label_removes_entities_and_preserves_incident_edge_rows(engine: &Engine) {
     assert_eq!(
-        scalar(engine, "SELECT drop_label('labels', 'KNOWS')"),
+        scalar(engine, "SELECT ag_catalog.drop_label('labels', 'KNOWS')"),
         Value::Void
     );
     assert_eq!(
@@ -21,7 +21,7 @@ pub(super) fn drop_label_removes_entities_and_preserves_incident_edge_rows(engin
         ),
         Value::Int(1)
     );
-    exec(engine, "SELECT create_elabel('labels', 'KNOWS')");
+    exec(engine, "SELECT ag_catalog.create_elabel('labels', 'KNOWS')");
     exec(
         engine,
         "SELECT * FROM cypher('labels', $$
@@ -30,7 +30,7 @@ pub(super) fn drop_label_removes_entities_and_preserves_incident_edge_rows(engin
          $$) AS (ignored agtype)",
     );
     assert_eq!(
-        scalar(engine, "SELECT drop_label('labels', 'Person')"),
+        scalar(engine, "SELECT ag_catalog.drop_label('labels', 'Person')"),
         Value::Void
     );
     assert_eq!(
@@ -50,7 +50,7 @@ pub(super) fn drop_label_removes_entities_and_preserves_incident_edge_rows(engin
         .all(|edge| { (edge.source_id >> 48) == 3 && (edge.target_id >> 48) == 3 }));
     assert_age_error(
         engine,
-        "SELECT drop_label('labels', '_ag_label_edge')",
+        "SELECT ag_catalog.drop_label('labels', '_ag_label_edge')",
         "2BP01",
         "cannot drop table labels._ag_label_edge because other objects depend on it",
     );
@@ -76,12 +76,15 @@ pub(super) fn default_label_drop_follows_age_restrict_and_broken_graph_lifecycle
         "default_view_renamed",
         "default_drop_restrict",
     ] {
-        exec(engine, &format!("SELECT drop_graph('{graph}', true)"));
+        exec(
+            engine,
+            &format!("SELECT ag_catalog.drop_graph('{graph}', true)"),
+        );
     }
 }
 
 fn drop_nonempty_default_vertex(engine: &Engine) {
-    exec(engine, "SELECT create_graph('default_nonempty')");
+    exec(engine, "SELECT ag_catalog.create_graph('default_nonempty')");
     exec(
         engine,
         "SELECT * FROM cypher('default_nonempty', $$
@@ -91,7 +94,7 @@ fn drop_nonempty_default_vertex(engine: &Engine) {
     assert_eq!(
         scalar(
             engine,
-            "SELECT drop_label('default_nonempty', '_ag_label_vertex')"
+            "SELECT ag_catalog.drop_label('default_nonempty', '_ag_label_vertex')"
         ),
         Value::Void
     );
@@ -111,7 +114,7 @@ fn drop_nonempty_default_vertex(engine: &Engine) {
         Value::Int(0)
     );
     assert_eq!(
-        scalar(engine, "SELECT graph_exists('default_nonempty')"),
+        scalar(engine, "SELECT ag_catalog.graph_exists('default_nonempty')"),
         Value::Str("true".into())
     );
     let graph_state = engine
@@ -144,7 +147,7 @@ fn drop_nonempty_default_vertex(engine: &Engine) {
     assert_eq!(
         scalar(
             engine,
-            "SELECT create_elabel('default_nonempty', 'SURVIVING_KIND')"
+            "SELECT ag_catalog.create_elabel('default_nonempty', 'SURVIVING_KIND')"
         ),
         Value::Void
     );
@@ -153,13 +156,13 @@ fn drop_nonempty_default_vertex(engine: &Engine) {
 fn missing_default_vertex_operations_fail_safely(engine: &Engine) {
     assert_age_error(
         engine,
-        "SELECT drop_label('default_nonempty', '_ag_label_vertex')",
+        "SELECT ag_catalog.drop_label('default_nonempty', '_ag_label_vertex')",
         "42P01",
         "label \"_ag_label_vertex\" does not exist",
     );
     assert_age_error(
         engine,
-        "SELECT create_vlabel('default_nonempty', 'Person')",
+        "SELECT ag_catalog.create_vlabel('default_nonempty', 'Person')",
         "42P01",
         "relation \"default_nonempty._ag_label_vertex\" does not exist",
     );
@@ -174,10 +177,13 @@ fn missing_default_vertex_operations_fail_safely(engine: &Engine) {
 }
 
 fn drop_default_edge_and_keep_vertex_kind_usable(engine: &Engine) {
-    exec(engine, "SELECT create_graph('default_edge_missing')");
     exec(
         engine,
-        "SELECT drop_label('default_edge_missing', '_ag_label_edge')",
+        "SELECT ag_catalog.create_graph('default_edge_missing')",
+    );
+    exec(
+        engine,
+        "SELECT ag_catalog.drop_label('default_edge_missing', '_ag_label_edge')",
     );
     exec(
         engine,
@@ -199,25 +205,28 @@ fn drop_default_edge_and_keep_vertex_kind_usable(engine: &Engine) {
 }
 
 fn default_label_dependencies_are_restrictive(engine: &Engine) {
-    exec(engine, "SELECT create_graph('default_vertex_child')");
     exec(
         engine,
-        "SELECT create_vlabel('default_vertex_child', 'Person')",
+        "SELECT ag_catalog.create_graph('default_vertex_child')",
+    );
+    exec(
+        engine,
+        "SELECT ag_catalog.create_vlabel('default_vertex_child', 'Person')",
     );
     assert_age_error(
         engine,
-        "SELECT drop_label('default_vertex_child', '_ag_label_vertex')",
+        "SELECT ag_catalog.drop_label('default_vertex_child', '_ag_label_vertex')",
         "2BP01",
         "cannot drop table default_vertex_child._ag_label_vertex because other objects depend on it",
     );
-    exec(engine, "SELECT create_graph('default_view_dep')");
+    exec(engine, "SELECT ag_catalog.create_graph('default_view_dep')");
     exec(
         engine,
         "CREATE VIEW default_label_view AS SELECT id FROM default_view_dep._ag_label_vertex",
     );
     assert_age_error(
         engine,
-        "SELECT drop_label('default_view_dep', '_ag_label_vertex')",
+        "SELECT ag_catalog.drop_label('default_view_dep', '_ag_label_vertex')",
         "2BP01",
         "cannot drop table default_view_dep._ag_label_vertex because other objects depend on it",
     );
@@ -231,7 +240,7 @@ fn default_label_dependencies_are_restrictive(engine: &Engine) {
     );
     exec(
         engine,
-        "SELECT alter_graph('default_view_dep', 'RENAME', 'default_view_renamed')",
+        "SELECT ag_catalog.alter_graph('default_view_dep', 'RENAME', 'default_view_renamed')",
     );
     assert_eq!(
         scalar(engine, "SELECT count(*) FROM default_label_view"),
@@ -239,17 +248,20 @@ fn default_label_dependencies_are_restrictive(engine: &Engine) {
     );
     assert_age_error(
         engine,
-        "SELECT drop_label('default_view_renamed', '_ag_label_vertex')",
+        "SELECT ag_catalog.drop_label('default_view_renamed', '_ag_label_vertex')",
         "2BP01",
         "cannot drop table default_view_renamed._ag_label_vertex because other objects depend on it",
     );
     exec(engine, "DROP VIEW default_label_view");
     exec(
         engine,
-        "SELECT drop_label('default_view_renamed', '_ag_label_vertex')",
+        "SELECT ag_catalog.drop_label('default_view_renamed', '_ag_label_vertex')",
     );
 
-    exec(engine, "SELECT create_graph('default_view_cascade')");
+    exec(
+        engine,
+        "SELECT ag_catalog.create_graph('default_view_cascade')",
+    );
     exec(
         engine,
         "CREATE VIEW cascade_label_view AS SELECT id FROM default_view_cascade._ag_label_vertex",
@@ -258,26 +270,32 @@ fn default_label_dependencies_are_restrictive(engine: &Engine) {
         engine,
         "CREATE VIEW cascade_label_view_outer AS SELECT id FROM cascade_label_view",
     );
-    exec(engine, "SELECT drop_graph('default_view_cascade', true)");
+    exec(
+        engine,
+        "SELECT ag_catalog.drop_graph('default_view_cascade', true)",
+    );
     assert!(engine.view("cascade_label_view").unwrap().is_none());
     assert!(engine.view("cascade_label_view_outer").unwrap().is_none());
 }
 
 fn drop_graph_restrict_succeeds_after_all_labels_are_gone(engine: &Engine) {
-    exec(engine, "SELECT create_graph('default_drop_restrict')");
     exec(
         engine,
-        "SELECT drop_label('default_drop_restrict', '_ag_label_vertex')",
+        "SELECT ag_catalog.create_graph('default_drop_restrict')",
+    );
+    exec(
+        engine,
+        "SELECT ag_catalog.drop_label('default_drop_restrict', '_ag_label_vertex')",
     );
     assert_age_error(
         engine,
-        "SELECT drop_graph('default_drop_restrict', false)",
+        "SELECT ag_catalog.drop_graph('default_drop_restrict', false)",
         "2BP01",
         "cannot drop schema default_drop_restrict because other objects depend on it",
     );
     exec(
         engine,
-        "SELECT drop_label('default_drop_restrict', '_ag_label_edge')",
+        "SELECT ag_catalog.drop_label('default_drop_restrict', '_ag_label_edge')",
     );
     assert_age_error(
         engine,
@@ -285,8 +303,14 @@ fn drop_graph_restrict_succeeds_after_all_labels_are_gone(engine: &Engine) {
         "2BP01",
         "cannot drop schema default_drop_restrict because other objects depend on it",
     );
-    exec(engine, "SELECT drop_graph('default_drop_restrict', false)");
-    exec(engine, "SELECT create_graph('default_drop_restrict')");
+    exec(
+        engine,
+        "SELECT ag_catalog.drop_graph('default_drop_restrict', false)",
+    );
+    exec(
+        engine,
+        "SELECT ag_catalog.create_graph('default_drop_restrict')",
+    );
     assert_eq!(
         strings(
             engine,
@@ -309,7 +333,7 @@ pub(super) fn dropped_vertex_label_and_dangling_edges_persist_across_reopen() {
 
 fn seed_graph_and_persistent_label_view(database: &std::path::Path) -> (u64, u64) {
     let engine = Engine::open(database).unwrap();
-    exec(&engine, "SELECT create_graph('broken_durable')");
+    exec(&engine, "SELECT ag_catalog.create_graph('broken_durable')");
     exec(
         &engine,
         "SELECT * FROM cypher('broken_durable', $$
@@ -336,7 +360,7 @@ fn rename_graph_with_view_across_reopen(database: &std::path::Path) {
         let engine = Engine::open(database).unwrap();
         exec(
             &engine,
-            "SELECT alter_graph('broken_durable', 'RENAME', 'broken_durable_renamed')",
+            "SELECT ag_catalog.alter_graph('broken_durable', 'RENAME', 'broken_durable_renamed')",
         );
     }
     let engine = Engine::open(database).unwrap();
@@ -346,7 +370,7 @@ fn rename_graph_with_view_across_reopen(database: &std::path::Path) {
     );
     exec(
         &engine,
-        "SELECT alter_graph('broken_durable_renamed', 'RENAME', 'broken_durable')",
+        "SELECT ag_catalog.alter_graph('broken_durable_renamed', 'RENAME', 'broken_durable')",
     );
 }
 
@@ -358,7 +382,7 @@ fn drop_label_after_view_dependency_reopens(database: &std::path::Path) {
     );
     assert_age_error(
         &engine,
-        "SELECT drop_label('broken_durable', '_ag_label_vertex')",
+        "SELECT ag_catalog.drop_label('broken_durable', '_ag_label_vertex')",
         "2BP01",
         "cannot drop table broken_durable._ag_label_vertex because other objects depend on it",
     );
@@ -366,7 +390,7 @@ fn drop_label_after_view_dependency_reopens(database: &std::path::Path) {
     exec(&engine, "BEGIN");
     exec(
         &engine,
-        "SELECT drop_label('broken_durable', '_ag_label_vertex')",
+        "SELECT ag_catalog.drop_label('broken_durable', '_ag_label_vertex')",
     );
     exec(&engine, "ROLLBACK");
     assert_eq!(
@@ -379,7 +403,7 @@ fn drop_label_after_view_dependency_reopens(database: &std::path::Path) {
     );
     exec(
         &engine,
-        "SELECT drop_label('broken_durable', '_ag_label_vertex')",
+        "SELECT ag_catalog.drop_label('broken_durable', '_ag_label_vertex')",
     );
 }
 
@@ -416,7 +440,7 @@ fn verify_broken_graph_and_rename_after_reopen(database: &std::path::Path, endpo
     );
     exec(
         &engine,
-        "SELECT alter_graph('broken_durable', 'RENAME', 'broken_renamed')",
+        "SELECT ag_catalog.alter_graph('broken_durable', 'RENAME', 'broken_renamed')",
     );
 }
 
@@ -432,8 +456,11 @@ fn verify_renamed_graph_and_recreate(database: &std::path::Path) {
         ),
         vec!["_ag_label_edge"]
     );
-    exec(&engine, "SELECT drop_graph('broken_renamed', true)");
-    exec(&engine, "SELECT create_graph('broken_renamed')");
+    exec(
+        &engine,
+        "SELECT ag_catalog.drop_graph('broken_renamed', true)",
+    );
+    exec(&engine, "SELECT ag_catalog.create_graph('broken_renamed')");
     assert_eq!(
         strings(
             &engine,
@@ -445,7 +472,7 @@ fn verify_renamed_graph_and_recreate(database: &std::path::Path) {
 }
 
 #[test]
-fn graph_command_options_keep_their_catalog_lookup_order() {
+fn graph_command_options_run_once_before_catalog_lookup() {
     use std::sync::{
         atomic::{AtomicUsize, Ordering},
         Arc,
@@ -462,10 +489,13 @@ fn graph_command_options_keep_their_catalog_lookup_order() {
         .unwrap();
 
     let error = engine
-        .sql("SELECT drop_graph('missing_graph', graph_option())", &[])
+        .sql(
+            "SELECT ag_catalog.drop_graph('missing_graph', graph_option())",
+            &[],
+        )
         .unwrap_err();
     assert_eq!(error.sqlstate(), Some("3F000"));
-    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
 
     assert_eq!(
         scalar(
@@ -474,14 +504,14 @@ fn graph_command_options_keep_their_catalog_lookup_order() {
         ),
         Value::Bool(false)
     );
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
 
     let error = engine
         .sql(
-            "SELECT drop_label('missing_graph', 'label', graph_option())",
+            "SELECT ag_catalog.drop_label('missing_graph', 'label', graph_option())",
             &[],
         )
         .unwrap_err();
     assert_eq!(error.sqlstate(), Some("3F000"));
-    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
 }

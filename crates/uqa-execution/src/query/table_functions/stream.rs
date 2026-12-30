@@ -12,7 +12,7 @@ use super::{
     ResultColumns, RetainedTableFunctionRows, TableFunctionCall, TableFunctionRows,
 };
 use crate::scalar::plan::PlanSubqueryArena;
-use crate::{eval_call_arguments, ScalarEvalContext, ScalarExpr};
+use crate::{ScalarEvalContext, ScalarExpr};
 use uqa_core::memory::{Produced, ProductionControl};
 use uqa_core::Value;
 use uqa_sql::catalog::builtin_routines::{JSONFunction, SeriesFunction, UnnestFunction};
@@ -726,7 +726,9 @@ fn evaluate_arguments(
     call: &TableFunctionCall<'_>,
     row: Option<&crate::OwnedPhysicalRow>,
 ) -> Result<Vec<(Option<String>, Value)>, SQLError> {
-    with_scalar_context(context, call, row, eval_call_arguments)
+    with_scalar_context(context, call, row, |arguments, ctx| {
+        crate::scalar::eval_bound_call_arguments(call.binding, arguments, ctx)
+    })
 }
 
 fn with_scalar_context<T>(

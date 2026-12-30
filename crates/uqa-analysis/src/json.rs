@@ -131,7 +131,7 @@ impl<'a> Input<'a> {
 
     fn located<E>(&self, error: Error<E>) -> Error<E> {
         match error {
-            Error::Grammar(JSONReadError::InvalidJson | JSONReadError::Malformed { .. }) => {
+            Error::Grammar(JSONReadError::InvalidJSON | JSONReadError::Malformed { .. }) => {
                 Error::Diagnostic(self.reader.syntax_error().map_or_else(
                     || JsonDiagnostic::message("invalid JSON text", self.position()),
                     JsonDiagnostic::from,

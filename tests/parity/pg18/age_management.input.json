@@ -1,0 +1,152 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "path",
+      "sql": "SET search_path = ag_catalog, public"
+    },
+    {
+      "id": "catalog",
+      "sql": "SELECT proname,prosrc,provolatile,proparallel,proisstrict,prorettype::regtype::text,proargtypes::text,pronargdefaults,proargnames::text FROM pg_proc WHERE pronamespace='ag_catalog'::regnamespace AND proname IN ('create_graph','drop_graph','alter_graph','create_vlabel','create_elabel','drop_label','graph_exists') ORDER BY 1"
+    },
+    {
+      "id": "named_create",
+      "sql": "SELECT create_graph(graph_name => 'case_graph')"
+    },
+    {
+      "id": "exists",
+      "sql": "SELECT graph_exists('case_graph'::name), pg_typeof(graph_exists('case_graph'))::text"
+    },
+    {
+      "id": "reverse_parameters",
+      "sql": "SELECT create_vlabel(label_name=>'Named',graph_name=>'case_graph')"
+    },
+    {
+      "id": "edge_create",
+      "sql": "SELECT create_elabel(graph_name=>'case_graph',label_name=>'Related')"
+    },
+    {
+      "id": "edge_drop",
+      "sql": "SELECT drop_label(label_name=>'Related',graph_name=>'case_graph')"
+    },
+    {
+      "id": "default_force",
+      "sql": "SELECT drop_label(force=>false,label_name=>'Named',graph_name=>'case_graph')"
+    },
+    {
+      "id": "graph_rename",
+      "sql": "SELECT alter_graph(new_value=>'case_graph2',operation=>'RENAME',graph_name=>'case_graph')"
+    },
+    {
+      "id": "drop_cascade",
+      "sql": "SELECT drop_graph(cascade=>true,graph_name=>'case_graph2')"
+    },
+    {
+      "id": "wrong_system_schema",
+      "sql": "SELECT pg_catalog.create_graph('hide_graph')"
+    },
+    {
+      "id": "absent_public",
+      "sql": "SELECT public.create_graph('no_graph')"
+    },
+    {
+      "id": "missing_argument",
+      "sql": "SELECT create_graph()"
+    },
+    {
+      "id": "extra_argument",
+      "sql": "SELECT create_graph('x',false)"
+    },
+    {
+      "id": "missing_label",
+      "sql": "SELECT drop_label('x')"
+    },
+    {
+      "id": "wrong_type",
+      "sql": "SELECT create_graph(1)"
+    },
+    {
+      "id": "unknown_parameter",
+      "sql": "SELECT create_graph(g=>'abcd')"
+    },
+    {
+      "id": "implicit_name_cast",
+      "sql": "SELECT create_graph('overloads'::text)"
+    },
+    {
+      "id": "named_overload",
+      "sql": "CREATE FUNCTION public.create_graph(text) RETURNS integer LANGUAGE SQL AS 'SELECT 41'"
+    },
+    {
+      "id": "preferred_text",
+      "sql": "SELECT create_graph('local_graph')"
+    },
+    {
+      "id": "qualified_create",
+      "sql": "SELECT ag_catalog.create_graph('local_graph')"
+    },
+    {
+      "id": "typed_name",
+      "sql": "SELECT create_graph('local_graph'::name)"
+    },
+    {
+      "id": "explicit_user",
+      "sql": "SELECT public.create_graph('local_graph')"
+    },
+    {
+      "id": "null_name",
+      "sql": "SELECT create_graph(NULL::name)"
+    },
+    {
+      "id": "builtin_rows",
+      "sql": "SELECT pg_typeof(g)::text, g.name::text FROM ag_graph g ORDER BY 2"
+    },
+    {
+      "id": "label_rows",
+      "sql": "SELECT pg_typeof(l)::text, l.name::text, (l).kind::text FROM ag_label l ORDER BY 2"
+    },
+    {
+      "id": "qualified_cleanup",
+      "sql": "SELECT ag_catalog.drop_graph('local_graph', true)"
+    },
+    {
+      "id": "scalar_overload",
+      "sql": "CREATE FUNCTION public.graph_exists(name) RETURNS integer LANGUAGE SQL AS 'SELECT 12'"
+    },
+    {
+      "id": "extension_first",
+      "sql": "SELECT graph_exists('overloads')"
+    },
+    {
+      "id": "user_first_path",
+      "sql": "SET search_path=public,ag_catalog"
+    },
+    {
+      "id": "user_first",
+      "sql": "SELECT graph_exists('overloads')"
+    },
+    {
+      "id": "schema_override",
+      "sql": "SELECT ag_catalog.graph_exists('overloads')"
+    },
+    {
+      "id": "remove_extension",
+      "sql": "SET search_path=public"
+    },
+    {
+      "id": "graph_outside_path",
+      "sql": "SELECT create_graph('outside_path')"
+    },
+    {
+      "id": "label_outside_path",
+      "sql": "SELECT create_vlabel('overloads','other')"
+    },
+    {
+      "id": "qualified_drop",
+      "sql": "SELECT ag_catalog.drop_graph('overloads',true)"
+    }
+  ]
+}

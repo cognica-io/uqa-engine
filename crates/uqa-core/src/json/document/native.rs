@@ -12,8 +12,8 @@ use super::{
 };
 use crate::{
     json::{
-        JSONReadError, JSONReadWork, JsonDiagnostic, JsonInputError, JsonMessageFormat,
-        JsonPosition, JsonScalarProtocol,
+        JSONReadError, JSONReadWork, JSONScalarProtocol, JsonDiagnostic, JsonInputError,
+        JsonMessageFormat, JsonPosition,
     },
     memory::{
         BudgetedMapIter, MemoryReservation, Produced, ProductionControl, ProductionString,
@@ -106,7 +106,7 @@ pub(super) async fn value<W: JSONReadWork<Error = JSONReadError>>(
     source: JsonValue<'_>,
     control: &ProductionControl<'_>,
     work: &mut W,
-    protocol: JsonScalarProtocol,
+    protocol: JSONScalarProtocol,
 ) -> Result<Produced<Value>> {
     let mut frames = Stack::new(control.budget());
     let mut pending = Some(source.index);
@@ -239,7 +239,7 @@ async fn object<W: JSONReadWork<Error = JSONReadError>>(
     fields: Produced<BTreeMap<String, Value>>,
     control: ProductionControl<'_>,
     work: &mut W,
-    protocol: JsonScalarProtocol,
+    protocol: JSONScalarProtocol,
 ) -> Result<Produced<Value>> {
     if fields.len() == 1 {
         if let Some(Value::Str(text)) = fields.get(protocol.number) {

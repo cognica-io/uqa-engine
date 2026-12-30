@@ -13,7 +13,7 @@ use super::{
 };
 use crate::routines::invocation;
 use crate::scalar::plan::PlanSubqueryArena;
-use crate::{eval_call_arguments, ScalarEvalContext};
+use crate::ScalarEvalContext;
 use uqa_core::Value;
 use uqa_sql::{expr::unknown_function_error, SQLError};
 
@@ -63,7 +63,7 @@ pub(super) fn build_table_function_rows_with_row<'a>(
         )?;
         return operator_join_rows(tuples, columns);
     }
-    let call_args = eval_call_arguments(args, &ctx)?;
+    let call_args = crate::scalar::eval_bound_call_arguments(binding, args, &ctx)?;
     let has_named_args = call_args.iter().any(|(name, _)| name.is_some());
     let evaluated: Vec<Value> = call_args.iter().map(|(_, value)| value.clone()).collect();
     if !has_named_args && binding.is_none_or(|binding| binding.builtin) {

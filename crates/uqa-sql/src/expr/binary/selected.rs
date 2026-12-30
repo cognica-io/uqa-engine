@@ -45,7 +45,7 @@ pub fn compare_selected_values_with_catalog_and_collation(
     catalog: Option<&dyn SQLValueCatalog>,
     state: Option<&EnumComparisonState>,
 ) -> Result<Ordering> {
-    if let Some(order) = selected_range_order(left, right, ty, control, catalog)? {
+    if let Some(order) = selected_scalar_order(left, right, ty, control, catalog)? {
         return Ok(order);
     }
     super::comparison::compare_ordered_values_with_collation(
@@ -85,7 +85,7 @@ pub fn compare_selected_grouping_values_with_catalog_and_collation(
     control: &ProductionControl<'_>,
     catalog: Option<&dyn SQLValueCatalog>,
 ) -> Result<Ordering> {
-    if let Some(order) = selected_range_order(left, right, ty, control, catalog)? {
+    if let Some(order) = selected_scalar_order(left, right, ty, control, catalog)? {
         return Ok(order);
     }
     super::comparison::compare_grouping_values_with_collation(
@@ -124,7 +124,7 @@ pub fn equal_selected_values_with_catalog_and_collation(
     control: &ProductionControl<'_>,
     catalog: Option<&dyn SQLValueCatalog>,
 ) -> Result<bool> {
-    if let Some(order) = selected_range_order(left, right, ty, control, catalog)? {
+    if let Some(order) = selected_scalar_order(left, right, ty, control, catalog)? {
         return Ok(order.is_eq());
     }
     super::comparison::equal_values(
@@ -146,7 +146,7 @@ pub fn equal_selected_values_with_engine(
     engine: Option<&dyn crate::expr::EngineHook>,
 ) -> Result<bool> {
     let catalog = engine.map(crate::expr::EngineValueCatalog);
-    if let Some(order) = selected_range_order(
+    if let Some(order) = selected_scalar_order(
         left,
         right,
         ty,
@@ -167,7 +167,7 @@ pub fn equal_selected_values_with_engine(
     )? == Some(true))
 }
 
-pub(super) fn selected_range_order(
+pub(super) fn selected_scalar_order(
     left: &Value,
     right: &Value,
     ty: Option<&ColumnType>,
@@ -181,6 +181,10 @@ pub(super) fn selected_range_order(
     let Some(ty) = ty else {
         return Ok(None);
     };
+    if crate::catalog::AGEBaseType::from_column(ty) == Some(crate::catalog::AGEBaseType::Value) {
+        return crate::catalog::builtin_routines::AGEOperator::order(left, right, control)
+            .map(Some);
+    }
     let Some(left) = RangeComparisonValue::from_type_with_control(left, ty, catalog, control)?
     else {
         return Ok(None);

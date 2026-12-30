@@ -14,12 +14,14 @@ mod system;
 use crate::ast::{
     ColumnType, CompositeTypeReference, EnumTypeReference, RangeAlignment, RangeTypeReference,
 };
-pub(crate) use system::{is_system_catalog_type_name, is_system_catalog_type_oid};
-pub use system::{system_catalog_domain_with_control, AGEBaseType};
+pub(crate) use system::{
+    is_system_catalog_type_name, is_system_catalog_type_oid, system_routine_type_with_control,
+};
 use uqa_core::{
     memory::{Produced, ProductionControl},
     RelationIdentity, ValueRetentionError,
 };
+pub use uqa_sql_types::catalog::system::{system_catalog_domain_with_control, AGEBaseType};
 
 fn names(
     identity: &RelationIdentity,

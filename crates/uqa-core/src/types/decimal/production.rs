@@ -184,6 +184,38 @@ impl DecimalValue {
         )
     }
 
+    /// `PostgreSQL` converts float4 and float8 to numeric with `FLT_DIG` and `DBL_DIG`
+    /// significant decimal digits. The exponent form rounds even at a halfway
+    /// point. Removing fractional padding gives the display scale of %g.
+    fn from_sql_float(
+        value: f64,
+        digits: u32,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<Produced<Self>>, ValueRetentionError> {
+        if !value.is_finite() {
+            return Self::from_f64_lossy_with_control(value, control);
+        }
+        let precision = (digits - 1) as usize;
+        let text = control.format(format_args!("{value:.precision$e}"))?;
+        Self::parse_with_control(&text, control)?
+            .map(|number| number.trim_scale_with_control(control))
+            .transpose()
+    }
+
+    pub fn from_real_with_control(
+        value: f32,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<Produced<Self>>, ValueRetentionError> {
+        Self::from_sql_float(f64::from(value), f32::DIGITS, control)
+    }
+
+    pub fn from_double_precision_with_control(
+        value: f64,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<Produced<Self>>, ValueRetentionError> {
+        Self::from_sql_float(value, f64::DIGITS, control)
+    }
+
     pub fn from_f64_lossy_with_control(
         value: f64,
         control: &ProductionControl<'_>,

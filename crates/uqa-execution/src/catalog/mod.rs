@@ -12,6 +12,7 @@ use uqa_sql::catalog::security::schema_registry::SchemaRegistry;
 use uqa_sql::catalog::table_definition::SharedTableDefinition;
 use uqa_sql::catalog::table_metadata::SharedTableMetadata;
 pub mod analyzers;
+pub(crate) mod arguments;
 pub mod collations;
 pub mod comments;
 pub mod composite_type;

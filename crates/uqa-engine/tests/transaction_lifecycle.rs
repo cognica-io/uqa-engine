@@ -341,7 +341,8 @@ fn side_effecting_selects_use_statement_rollback_in_memory() {
     // cypher() can mutate an existing graph from a SourcePlan::Function.
     // Returning the created property makes the outer cast fail only after
     // the graph write has happened.
-    eng.sql("SELECT create_graph('cypher_tx')", &[]).unwrap();
+    eng.sql("SELECT ag_catalog.create_graph('cypher_tx')", &[])
+        .unwrap();
     eng.sql(
         "SELECT CAST(name AS INTEGER)
          FROM cypher('cypher_tx', $$

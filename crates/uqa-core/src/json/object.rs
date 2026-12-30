@@ -65,19 +65,19 @@ impl<'a> JsonObjectProjection<'a> {
             .map(|event| event.token)
             != Some(JSONToken::StartObject)
         {
-            return Err(JSONReadError::InvalidJson);
+            return Err(JSONReadError::InvalidJSON);
         }
         let mut fields = OwnedMap::new();
         loop {
             let event = reader
                 .next_event_with_work(work)
                 .await?
-                .ok_or(JSONReadError::InvalidJson)?;
+                .ok_or(JSONReadError::InvalidJSON)?;
             if event.token == JSONToken::EndObject {
                 break;
             }
             let JSONToken::Key(name) = event.token else {
-                return Err(JSONReadError::InvalidJson);
+                return Err(JSONReadError::InvalidJSON);
             };
             let name = decode_json_string_with_work(name, control, work)
                 .await?
@@ -86,7 +86,7 @@ impl<'a> JsonObjectProjection<'a> {
             let event = reader
                 .next_event_with_work(work)
                 .await?
-                .ok_or(JSONReadError::InvalidJson)?;
+                .ok_or(JSONReadError::InvalidJSON)?;
             let start = event.range.start;
             let mut end = event.range.end;
             let mut depth = usize::from(matches!(
@@ -97,7 +97,7 @@ impl<'a> JsonObjectProjection<'a> {
                 let event = reader
                     .next_event_with_work(work)
                     .await?
-                    .ok_or(JSONReadError::InvalidJson)?;
+                    .ok_or(JSONReadError::InvalidJSON)?;
                 match event.token {
                     JSONToken::StartArray | JSONToken::StartObject => depth += 1,
                     JSONToken::EndArray | JSONToken::EndObject => depth -= 1,
@@ -108,7 +108,7 @@ impl<'a> JsonObjectProjection<'a> {
             fields.insert_admitted_key(name, &bytes[start..end])?;
         }
         if reader.next_event_with_work(work).await?.is_some() {
-            return Err(JSONReadError::InvalidJson);
+            return Err(JSONReadError::InvalidJSON);
         }
         control.check()?;
         Ok(Self { fields })

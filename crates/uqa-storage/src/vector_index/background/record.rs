@@ -17,7 +17,7 @@ use crate::{
 use uqa_core::memory::BudgetedVec;
 
 impl SharedUnitSum {
-    pub(super) fn value(&self) -> &UnitVectorSum {
+    pub(in crate::vector_index) fn value(&self) -> &UnitVectorSum {
         static EMPTY: UnitVectorSum = UnitVectorSum {
             coordinates: Vec::new(),
             count: 0,

@@ -8,8 +8,8 @@ use super::{JsonDocument, Value};
 use crate::{
     json::{
         copy_json_number_with_work, decode_json_string_with_work, read_json_number_text,
-        JSONReadError, JSONReadWork, JSONReader, JSONToken, JsonDiagnostic, JsonInputError,
-        JsonScalarProtocol,
+        JSONReadError, JSONReadWork, JSONReader, JSONScalarProtocol, JSONToken, JsonDiagnostic,
+        JsonInputError,
     },
     memory::{Budgeted, BudgetedVec, MapKeyInput, OwnedMap, ProductionControl},
 };
@@ -23,7 +23,7 @@ pub(super) async fn map<W: JSONReadWork<Error = JSONReadError>>(
     reader: &mut JSONReader<'_, '_>,
     control: &ProductionControl<'_>,
     work: &mut W,
-    protocol: JsonScalarProtocol,
+    protocol: JSONScalarProtocol,
 ) -> Result<usize> {
     if !matches!(
         reader
@@ -89,7 +89,7 @@ pub(super) async fn text<W: JSONReadWork<Error = JSONReadError>>(
     bytes: &[u8],
     control: &ProductionControl<'_>,
     work: &mut W,
-    protocol: JsonScalarProtocol,
+    protocol: JSONScalarProtocol,
 ) -> Result<usize> {
     let mut reader = JSONReader::from_slice_with_control(bytes, control);
     let root = value(document, &mut reader, control, work, protocol).await?;
@@ -109,7 +109,7 @@ async fn value<W: JSONReadWork<Error = JSONReadError>>(
     reader: &mut JSONReader<'_, '_>,
     control: &ProductionControl<'_>,
     work: &mut W,
-    protocol: JsonScalarProtocol,
+    protocol: JSONScalarProtocol,
 ) -> Result<usize> {
     let memory = control.budget().expect("admitted JSON document");
     let mut frames = BudgetedVec::new(memory);
@@ -208,7 +208,7 @@ async fn scalar<W: JSONReadWork<Error = JSONReadError>>(
     number: bool,
     control: &ProductionControl<'_>,
     work: &mut W,
-    protocol: JsonScalarProtocol,
+    protocol: JSONScalarProtocol,
 ) -> Result<usize> {
     let JSONToken::String(encoded) = token else {
         return Err(JsonDiagnostic::invalid_type_with_work(
@@ -264,7 +264,7 @@ fn raw<'a, W: JSONReadWork<Error = JSONReadError> + 'a>(
     text: &'a str,
     control: ProductionControl<'a>,
     work: &'a mut W,
-    protocol: JsonScalarProtocol,
+    protocol: JSONScalarProtocol,
 ) -> Result<Raw<'a>> {
     let future = async move {
         crate::json::validate_raw_json_text(

@@ -107,6 +107,19 @@ impl Engine {
         )
     }
 
+    pub(crate) fn graph_label_in_execution(
+        &self,
+        graph: &str,
+        label: &str,
+    ) -> StorageBackendResult<Option<(u32, uqa_graph::LabelKind)>> {
+        let Some(handle) = self.graph_handle_in_execution(graph)? else {
+            return Ok(None);
+        };
+        handle
+            .graph_label_identity(graph, label)
+            .map_err(graph_store_error)
+    }
+
     pub(crate) fn has_graph_in_execution(&self, name: &str) -> StorageBackendResult<bool> {
         self.synchronize_catalog_registries()?;
         Ok(self.graph_handle_in_execution(name)?.is_some())
@@ -781,10 +794,9 @@ impl Engine {
                     control,
                     cursor,
                     |name, label| {
-                        let Some(handle) = self.graph_handle_in_execution(name)? else {
-                            return Ok(None);
-                        };
-                        Ok(handle.graph_label_identity(name, label)?.map(|(id, _)| id))
+                        Ok(self
+                            .graph_label_in_execution(name, label)?
+                            .map(|(id, _)| id))
                     },
                 )?;
                 self.invalidate_graph_path_indexes(graph)

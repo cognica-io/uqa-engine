@@ -197,7 +197,7 @@ impl VectorIndex for MemoryVectorIndex {
     ) -> crate::StorageBackendResult<Option<crate::vector_index::VectorBackgroundMoments>> {
         self.state
             .background
-            .moments(self.dimensions, query, control)
+            .exact_moments(self.state.operands(), self.dimensions, query, control)
     }
 
     fn index_kind(&self) -> &'static str {

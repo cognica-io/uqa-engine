@@ -268,11 +268,14 @@ fn physical_subqueries_run_across_relational_scalar_sites() {
     );
     assert_eq!(highlighted.rows[0]["h"], Value::Str("<b>Alice</b>".into()));
 
-    query(&engine, "SELECT create_graph((SELECT 'physical_graph'))");
+    query(
+        &engine,
+        "SELECT ag_catalog.create_graph((SELECT 'physical_graph'))",
+    );
     assert!(engine.has_graph("physical_graph").unwrap());
     query(
         &engine,
-        "SELECT drop_graph((SELECT 'physical_graph'), (SELECT true))",
+        "SELECT ag_catalog.drop_graph((SELECT 'physical_graph'), (SELECT true))",
     );
     assert!(!engine.has_graph("physical_graph").unwrap());
 

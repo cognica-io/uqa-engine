@@ -8,7 +8,7 @@
 
 use super::Document;
 use crate::{read_control::StorageReadControl, StorageBackendError, StorageBackendResult};
-use uqa_core::{json::JSONReadError, memory::Budgeted, JsonValueDecoder, Value};
+use uqa_core::{json::JSONReadError, memory::Budgeted, JSONValueDecoder, Value};
 
 mod legacy;
 mod positional;
@@ -79,8 +79,8 @@ pub fn decode_legacy_json_value_budgeted(
     Ok(value)
 }
 
-pub(crate) fn decoder(control: &StorageReadControl) -> JsonValueDecoder<'_> {
-    JsonValueDecoder::new(control.memory(), control.cancellation())
+pub(crate) fn decoder(control: &StorageReadControl) -> JSONValueDecoder<'_> {
+    JSONValueDecoder::new(control.memory(), control.cancellation())
 }
 
 pub(crate) fn text(bytes: &[u8]) -> StorageBackendResult<&str> {
@@ -93,7 +93,7 @@ pub(crate) fn invalid_json(message: &'static str) -> StorageBackendError {
 
 pub(crate) fn read_error(error: JSONReadError) -> StorageBackendError {
     match error {
-        JSONReadError::InvalidJson => invalid_json("invalid persisted document JSON"),
+        JSONReadError::InvalidJSON => invalid_json("invalid persisted document JSON"),
         JSONReadError::Memory(error) => StorageBackendError::Memory(error),
         JSONReadError::Cancelled(error) => StorageBackendError::Cancelled(error),
         error @ JSONReadError::Malformed { .. } => malformed_value(&error),

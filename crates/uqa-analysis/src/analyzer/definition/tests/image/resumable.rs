@@ -126,7 +126,7 @@ fn analyzer_conversion_retires_incomplete_native_configuration_on_failure() {
                 )),
                 _ => assert!(matches!(
                     error,
-                    AnalyzerConfigurationError::Decoding(JSONReadError::InvalidJson)
+                    AnalyzerConfigurationError::Decoding(JSONReadError::InvalidJSON)
                 )),
             }
             assert!(input.advance(&mut NoRead, WINDOW).is_err());
@@ -141,7 +141,7 @@ fn analyzer_conversion_retires_incomplete_native_configuration_on_failure() {
     ] {
         let memory = MemoryBudget::new(1 << 20);
         let token = CancellationToken::new();
-        assert!(matches!(AnalyzerDefinition::image_input(admitted(invalid, &memory), &token).unwrap().read(&mut NoRead), Err(AnalyzerConfigurationError::Decoding(JSONReadError::InvalidJson))));
+        assert!(matches!(AnalyzerDefinition::image_input(admitted(invalid, &memory), &token).unwrap().read(&mut NoRead), Err(AnalyzerConfigurationError::Decoding(JSONReadError::InvalidJSON))));
         assert_eq!(memory.used(), 0);
     }
 }
@@ -170,7 +170,7 @@ fn malformed_original_configuration_rejects_skipped_fields_before_payload_admiss
             matches!(
                 result,
                 Err(AnalyzerConfigurationError::Decoding(
-                    JSONReadError::InvalidJson
+                    JSONReadError::InvalidJSON
                 ))
             ),
             "{result:?}"

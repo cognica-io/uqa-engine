@@ -14,6 +14,34 @@ use uqa_sql::{
 };
 
 pub(in crate::catalog::projection) fn builtin_type_identity_by_name(
+    schema: &str,
+    name: &str,
+    control: &ProductionControl<'_>,
+) -> Result<Option<(i64, i64)>, SQLError> {
+    if schema == uqa_sql::catalog::PG_CATALOG_SCHEMA {
+        if let Some(ids) = scalar_or_special(name, control)? {
+            return Ok(Some(ids));
+        }
+    }
+    for entry in uqa_sql::catalog::catalog_descriptors() {
+        control.check()?;
+        if entry.relation.namespace() != schema {
+            continue;
+        }
+        if name == entry.relation.name() {
+            return Ok(Some((
+                i64::from(entry.row_type),
+                i64::from(entry.array_type),
+            )));
+        }
+        if name.strip_prefix('_') == Some(entry.relation.name()) {
+            return Ok(Some((i64::from(entry.array_type), 0)));
+        }
+    }
+    Ok(None)
+}
+
+fn scalar_or_special(
     name: &str,
     control: &ProductionControl<'_>,
 ) -> Result<Option<(i64, i64)>, SQLError> {
@@ -35,26 +63,20 @@ pub(in crate::catalog::projection) fn builtin_type_identity_by_name(
         }
     }
     for (local, [oid, array]) in [
-        ("pg_language", super::super::languages::type_oids()),
-        ("pg_extension", super::super::extensions::type_oids()),
+        (
+            uqa_sql::catalog::VirtualRelation::PgLanguage.name(),
+            super::super::languages::type_oids(),
+        ),
+        (
+            uqa_sql::catalog::VirtualRelation::PgExtension.name(),
+            super::super::extensions::type_oids(),
+        ),
     ] {
         if name == local {
             return Ok(Some((oid, array)));
         }
         if name.strip_prefix('_') == Some(local) {
             return Ok(Some((array, 0)));
-        }
-    }
-    for entry in uqa_sql::catalog::catalog_descriptors() {
-        control.check()?;
-        if name == entry.relation.name() {
-            return Ok(Some((
-                i64::from(entry.row_type),
-                i64::from(entry.array_type),
-            )));
-        }
-        if name.strip_prefix('_') == Some(entry.relation.name()) {
-            return Ok(Some((i64::from(entry.array_type), 0)));
         }
     }
     Ok(None)

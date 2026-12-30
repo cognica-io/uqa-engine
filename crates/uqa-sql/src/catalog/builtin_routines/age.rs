@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Apache AGE functions used by label relation defaults. The catalog
+//! Apache AGE functions for graph management, label defaults and field conversions. The catalog
 //! identity belongs to the extension's declared entry point.
 
 use super::BuiltinRoutineCatalogEntry;
@@ -13,46 +13,109 @@ use crate::catalog::{
 };
 use crate::ColumnType;
 use std::sync::LazyLock;
+mod casts;
+mod lifecycle;
+mod operators;
+pub use casts::AGECast;
+pub use lifecycle::AGELifecycleCommand;
+pub use operators::AGEOperator;
+
+/// AGE's SQL wrappers use a string body in `prosrc`. Only C symbols load the library.
+pub(super) enum Implementation {
+    C(&'static str),
+    SQL(&'static str),
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AGEFunction {
+    Lifecycle(AGELifecycleCommand),
     LabelID,
     GraphID,
     Map,
     EmptyMap,
+    Cast(AGECast),
+    Operator(AGEOperator),
 }
 
 impl AGEFunction {
-    pub const ALL: [Self; 4] = [Self::LabelID, Self::GraphID, Self::Map, Self::EmptyMap];
+    const NAMED: &[Self] = &[
+        Self::LabelID,
+        Self::GraphID,
+        Self::Map,
+        Self::EmptyMap,
+        Self::Lifecycle(AGELifecycleCommand::CreateGraph),
+        Self::Lifecycle(AGELifecycleCommand::DropGraph),
+        Self::Lifecycle(AGELifecycleCommand::GraphExists),
+        Self::Lifecycle(AGELifecycleCommand::CreateVertexLabel),
+        Self::Lifecycle(AGELifecycleCommand::CreateEdgeLabel),
+        Self::Lifecycle(AGELifecycleCommand::DropLabel),
+        Self::Lifecycle(AGELifecycleCommand::AlterGraph),
+    ];
+    pub const ALL: [Self; Self::NAMED.len() + AGECast::ALL.len() + AGEOperator::ALL.len()] = {
+        let mut operations =
+            [Self::LabelID; Self::NAMED.len() + AGECast::ALL.len() + AGEOperator::ALL.len()];
+        let mut i = 0;
+        while i < operations.len() {
+            operations[i] = if i < Self::NAMED.len() {
+                Self::NAMED[i]
+            } else if i < Self::NAMED.len() + AGECast::ALL.len() {
+                Self::Cast(AGECast::ALL[i - Self::NAMED.len()])
+            } else {
+                Self::Operator(AGEOperator::ALL[i - Self::NAMED.len() - AGECast::ALL.len()])
+            };
+            i += 1;
+        }
+        operations
+    };
 
     pub const fn name(self) -> &'static str {
         match self {
+            Self::Lifecycle(command) => command.name(),
+            Self::Cast(cast) => cast.name,
+            Self::Operator(row) => row.name(),
             Self::LabelID => "_label_id",
             Self::GraphID => "_graphid",
             Self::Map | Self::EmptyMap => "agtype_build_map",
         }
     }
 
-    const fn source(self) -> &'static str {
+    pub(super) const fn implementation(self) -> Implementation {
         match self {
-            Self::EmptyMap => "agtype_build_map_noargs",
-            _ => self.name(),
+            Self::Lifecycle(AGELifecycleCommand::GraphExists) => {
+                Implementation::C("age_graph_exists")
+            }
+            Self::EmptyMap => Implementation::C("agtype_build_map_noargs"),
+            Self::Operator(row) => row.implementation(),
+            _ => Implementation::C(self.name()),
+        }
+    }
+
+    const fn source(self) -> &'static str {
+        match self.implementation() {
+            Implementation::C(symbol) => symbol,
+            Implementation::SQL(body) => body,
         }
     }
 
     pub const fn oid(self) -> i64 {
-        relation_oid("proc", AG_CATALOG_SCHEMA, self.source())
+        match self {
+            Self::Operator(row) => row.oid("proc", row.name()),
+            _ => relation_oid("proc", AG_CATALOG_SCHEMA, self.source()),
+        }
     }
 
     pub fn result_type(self) -> ColumnType {
         match self {
+            Self::Lifecycle(command) => command.result_type(),
+            Self::Cast(cast) => cast.target_type(),
+            Self::Operator(row) => row.result_type(),
             Self::LabelID => ag_label_id(),
             Self::GraphID => AGEBaseType::GraphID.column_type(),
             Self::Map | Self::EmptyMap => AGEBaseType::Value.column_type(),
         }
     }
 
-    fn index(oid: i64) -> Option<usize> {
+    const fn index(oid: i64) -> Option<usize> {
         const OIDS: [i64; AGEFunction::ALL.len()] = {
             let mut ids = [0; AGEFunction::ALL.len()];
             let mut index = 0;
@@ -62,11 +125,24 @@ impl AGEFunction {
             }
             ids
         };
-        OIDS.iter().position(|&id| id == oid)
+        if oid < crate::catalog::oids::FIRST_GENBKI_OBJECT_ID as i64 {
+            return None;
+        }
+        let mut i = 0;
+        while i < OIDS.len() {
+            if OIDS[i] == oid {
+                return Some(i);
+            }
+            i += 1;
+        }
+        None
     }
 
-    pub fn by_oid(oid: i64) -> Option<Self> {
-        Self::index(oid).map(|i| Self::ALL[i])
+    pub const fn by_oid(oid: i64) -> Option<Self> {
+        match Self::index(oid) {
+            Some(i) => Some(Self::ALL[i]),
+            None => None,
+        }
     }
 
     pub(super) fn entry_by_oid(oid: i64) -> Option<&'static BuiltinRoutineCatalogEntry> {
@@ -79,28 +155,62 @@ impl AGEFunction {
         Self::by_oid(i64::from(oid?.get()))
     }
 
+    pub(crate) fn lifecycle(
+        name: &str,
+        binding: Option<&crate::ast::FunctionBinding>,
+    ) -> Option<AGELifecycleCommand> {
+        Self::matching(Self::NAMED, name, binding).find_map(|function| match function {
+            Self::Lifecycle(command) => Some(command),
+            _ => None,
+        })
+    }
+
     pub(crate) fn resolve(
         name: &str,
         binding: Option<&crate::ast::FunctionBinding>,
         arity: usize,
     ) -> Option<Self> {
-        if let Some(selected) = binding {
-            return if selected.builtin {
-                Self::bound(selected.builtin_oid)
-            } else {
-                None
-            };
-        }
-        let identity = uqa_core::RelationIdentity::borrowed_reference(name)?;
-        if identity
-            .schema
-            .is_some_and(|schema| schema != uqa_core::RelationName::decoded(AG_CATALOG_SCHEMA))
-        {
-            return None;
-        }
-        Self::ALL.into_iter().find(|op| {
-            identity.name == uqa_core::RelationName::decoded(op.name())
-                && (*op != Self::Map || arity > 0)
+        Self::overloads(name, binding, arity).next()
+    }
+
+    pub(crate) fn overloads<'a>(
+        name: &'a str,
+        binding: Option<&crate::ast::FunctionBinding>,
+        arity: usize,
+    ) -> impl Iterator<Item = Self> + 'a {
+        let bound = binding.is_some();
+        Self::matching(&Self::ALL, name, binding).filter(move |operation| {
+            bound
+                || match operation {
+                    Self::Map => arity > 0,
+                    Self::EmptyMap => arity == 0,
+                    _ => true,
+                }
+        })
+    }
+
+    fn matching<'a>(
+        entries: &'static [Self],
+        name: &'a str,
+        binding: Option<&crate::ast::FunctionBinding>,
+    ) -> impl Iterator<Item = Self> + 'a {
+        let selected = binding
+            .filter(|b| b.builtin)
+            .and_then(|b| Self::bound(b.builtin_oid));
+        let local = if binding.is_none() {
+            uqa_core::RelationIdentity::borrowed_reference(name)
+                .filter(|id| {
+                    id.schema.is_none_or(|schema| {
+                        schema == uqa_core::RelationName::decoded(AG_CATALOG_SCHEMA)
+                    })
+                })
+                .map(|id| id.name)
+        } else {
+            None
+        };
+        entries.iter().copied().filter(move |op| {
+            Some(*op) == selected
+                || local.is_some_and(|name| name == uqa_core::RelationName::decoded(op.name()))
         })
     }
 
@@ -113,6 +223,9 @@ impl AGEFunction {
             ]
         });
         let arguments: &'static [i64] = match self {
+            Self::Lifecycle(command) => return command.entry(),
+            Self::Cast(cast) => cast.arguments(),
+            Self::Operator(row) => row.arguments(),
             Self::LabelID => &*NAMES,
             Self::GraphID => &*PARTS,
             Self::Map => &[crate::ast::ExpressionPseudoType::Any as i64],
@@ -122,8 +235,15 @@ impl AGEFunction {
             oid: self.oid(),
             name: self.name(),
             kind: "f",
-            strict: false,
-            volatility: if self == Self::LabelID { "s" } else { "i" },
+            strict: match self {
+                Self::Operator(row) => row.strict(),
+                _ => matches!(self, Self::Cast(_)),
+            },
+            volatility: match self {
+                Self::LabelID => "s",
+                Self::Operator(row) => row.volatility(),
+                _ => "i",
+            },
             parallel: "s",
             leakproof: false,
             return_type: pg_type_oid(&self.result_type()),

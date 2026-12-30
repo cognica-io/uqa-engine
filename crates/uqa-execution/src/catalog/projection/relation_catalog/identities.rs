@@ -34,10 +34,11 @@ pub(in crate::catalog::projection) fn relation_catalog_identities(
     use super::super::{ag_catalog, pg_catalog::catalog_index_relations};
     let snapshot = catalog.snapshot();
     let definitions = &snapshot.definitions;
+    let names = super::super::VirtualRelation::InformationSchemaCatalogName;
     let mut out = vec![RelationCatalogIdentity::new(
-        13_313,
-        &RelationIdentity::new("information_schema", "information_schema_catalog_name"),
-        CatalogRelationKind::View,
+        names.oid(),
+        &RelationIdentity::new(names.namespace(), names.name()),
+        names.relation_kind().catalog_kind(false),
     )];
     out.extend(snapshot.tables.iter().map(|(name, table)| {
         RelationCatalogIdentity::new(
@@ -78,7 +79,7 @@ pub(in crate::catalog::projection) fn relation_catalog_identities(
             .chain(super::super::pg_catalog::system_indexes::indexes())
             .map(|index| RelationCatalogIdentity::new(index.oid(), &index.relation, index.relkind)),
     );
-    out.extend(definitions.composites.values().map(|definition| {
+    out.extend(catalog.composites().map(|definition| {
         RelationCatalogIdentity::new(
             i64::from(definition.relation_oid),
             &definition.identity,

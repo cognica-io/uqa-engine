@@ -24,6 +24,16 @@ impl CypherTableRuntime for Engine {
         self.has_graph_in_execution(name)
     }
 
+    fn label_kind(
+        &self,
+        graph: &str,
+        label: &str,
+    ) -> StorageBackendResult<Option<uqa_graph::LabelKind>> {
+        Ok(self
+            .graph_label_in_execution(graph, label)?
+            .map(|(_, kind)| kind))
+    }
+
     fn declare_label(
         &self,
         graph: &str,

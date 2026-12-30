@@ -124,7 +124,30 @@ impl Parser {
         let mut expr = self.parse_atom()?;
         loop {
             self.check_expression_depth(&expr)?;
-            if self.peek().kind == TokenKind::Dot {
+            if self.peek().kind == TokenKind::Colon
+                && self
+                    .tokens
+                    .get(self.pos + 1)
+                    .is_some_and(|token| token.kind == TokenKind::Colon)
+            {
+                self.advance();
+                self.advance();
+                let name = self.expect(TokenKind::Identifier, "type name")?.value;
+                let ty = uqa_core::agtype::Typecast::parse(&name).ok_or_else(|| {
+                    ParseError::Diagnostic(crate::cypher::CypherDiagnostic {
+                        sqlstate: "42704",
+                        message: format!("type \"{name}\" does not exist"),
+                        detail: None,
+                        hint: None,
+                    })
+                })?;
+                expr = CypherExpr::FunctionCall(crate::cypher::FunctionCall {
+                    operation: crate::cypher::CypherFunction::Cast(ty),
+                    name,
+                    args: vec![expr],
+                    distinct: false,
+                });
+            } else if self.peek().kind == TokenKind::Dot {
                 self.advance();
                 let key = self.expect(TokenKind::Identifier, "property name")?.value;
                 expr = match expr {

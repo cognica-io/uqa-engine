@@ -12,7 +12,7 @@ use serde::{
 };
 /// Field names observed from the installed public scalar serializers. The JSON observer uses their first-key semantics without importing a dependency-private token.
 #[derive(Clone, Copy)]
-pub struct JsonScalarProtocol {
+pub struct JSONScalarProtocol {
     pub number: &'static str,
     pub raw: &'static str,
 }
@@ -23,11 +23,11 @@ pub enum ScalarKind {
     Raw,
 }
 
-impl JsonScalarProtocol {
+impl JSONScalarProtocol {
     /// The field names emitted by the installed public `Number` and `RawValue` serializers.
     pub fn installed() -> Self {
-        static PROTOCOL: std::sync::LazyLock<JsonScalarProtocol> = std::sync::LazyLock::new(|| {
-            JsonScalarProtocol::from_values(
+        static PROTOCOL: std::sync::LazyLock<JSONScalarProtocol> = std::sync::LazyLock::new(|| {
+            JSONScalarProtocol::from_values(
                 &serde_json::Number::from(0u8),
                 serde_json::value::RawValue::NULL,
             )

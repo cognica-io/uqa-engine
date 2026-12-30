@@ -7,13 +7,13 @@
 use super::*;
 use crate::catalog::work::inline;
 use uqa_core::{
-    json::{JsonDocument, JsonScalarProtocol},
+    json::{JSONScalarProtocol, JsonDocument},
     memory::MemoryBudget,
     CancellationToken,
 };
 
-fn protocol() -> JsonScalarProtocol {
-    JsonScalarProtocol {
+fn protocol() -> JSONScalarProtocol {
+    JSONScalarProtocol {
         number: "unused-number-protocol",
         raw: "unused-raw-protocol",
     }
