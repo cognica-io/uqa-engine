@@ -34,8 +34,15 @@ pub(super) fn populate(engine: &Engine) {
 
 /// Each accelerator of `table` with whether it only carries its column.
 pub(crate) fn held_fields(engine: &Engine, table: &str) -> Vec<(String, bool)> {
-    let table = engine.table(table).unwrap().expect("table");
-    let indexes = table.value_indexes.read();
+    // Observe the registry left by the last statement. Engine::table would
+    // first adopt peer commits and could discard the indexes just used.
+    let candidates = engine.relation_lookup_candidates(table).unwrap();
+    let tables = engine.storage.tables.read();
+    let state = candidates
+        .iter()
+        .find_map(|name| tables.get(name))
+        .expect("table");
+    let indexes = state.value_indexes.read();
     indexes
         .iter()
         .map(|(field, index)| (field.name().to_owned(), index.is_carried()))
@@ -73,6 +80,30 @@ pub(super) fn assert_accelerators_equal_documents(engine: &Engine, table: &str) 
             );
         }
     }
+}
+
+#[test]
+fn reading_resident_fields_does_not_adopt_a_peer_analysis() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = providers::Provider::SQLiteKeyValue.open(&dir.path().join("resident"));
+    engine.drive_statistics_manually();
+    create(&engine);
+    run(
+        &engine,
+        "CREATE INDEX covered_ac ON covered (a, c) INCLUDE (b)",
+    );
+    let peer = engine.new_session().unwrap();
+    peer.drive_statistics_manually();
+
+    let query = "SELECT a, c FROM covered WHERE a = 2 AND c = 24";
+    let scan = run(&engine, query);
+    assert_eq!(scan.rows.len(), 1);
+    assert_eq!(scan.rows[0]["c"], Value::Int(24));
+    let before = held_fields(&engine, "covered");
+    assert!(before.iter().any(|(field, _)| field == "c"));
+    run(&peer, "ANALYZE covered");
+    assert_eq!(held_fields(&engine, "public.covered"), before);
+    assert_eq!(run(&engine, query).rows, scan.rows);
 }
 
 #[test]
