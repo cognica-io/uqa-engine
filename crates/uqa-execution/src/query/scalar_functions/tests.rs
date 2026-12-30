@@ -30,13 +30,17 @@ fn scalar_context_errors_preserve_argument_evaluation_order() {
             "{function} must evaluate arguments before requiring its context"
         );
     }
-    for function in [
-        "graph_create",
-        "graph_drop",
-        "create_graph",
-        "drop_graph",
-        "deep_learn",
-    ] {
+    for function in ["create_graph", "drop_graph"] {
+        let mut evaluate = |_: &ScalarExpr| {
+            panic!("unbound {function} must leave arguments to its selected routine")
+        };
+        assert!(
+            intercept_function(None, function, &args, &row, &mut evaluate)
+                .unwrap()
+                .is_none()
+        );
+    }
+    for function in ["graph_create", "graph_drop", "deep_learn"] {
         let mut calls = 0;
         let mut evaluate = |_: &ScalarExpr| {
             calls += 1;
@@ -56,13 +60,7 @@ fn scalar_context_errors_preserve_argument_evaluation_order() {
 #[test]
 fn engine_backed_projection_functions_reject_a_missing_engine_context() {
     let row = ResultRow::new();
-    for function in [
-        "deep_learn",
-        "graph_create",
-        "graph_drop",
-        "create_graph",
-        "drop_graph",
-    ] {
+    for function in ["deep_learn", "graph_create", "graph_drop"] {
         let mut evaluate = |_: &ScalarExpr| Ok(Value::Null);
         let error = intercept_function(None, function, &[], &row, &mut evaluate)
             .expect_err("engine-backed functions must not report success without an engine");

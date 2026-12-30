@@ -338,3 +338,26 @@ fn date_time_signatures_reject_named_arguments_before_moving_values() {
         assert_eq!(session.sqlstate(), Some("42883"));
     }
 }
+
+#[test]
+fn graph_lifecycle_requires_a_session_only_for_the_bound_catalog_command() {
+    use crate::catalog::builtin_routines::{AGEFunction, AGELifecycleCommand};
+    let context = crate::expr::EvalContext::new(None, &[]);
+    for command in [
+        AGELifecycleCommand::CreateGraph,
+        AGELifecycleCommand::DropGraph,
+    ] {
+        let selected = AGEFunction::Lifecycle(command);
+        let oid = u32::try_from(selected.oid()).unwrap();
+        let binding = FunctionBinding::builtin_with_oid(
+            selected.name(),
+            std::num::NonZeroU32::new(oid),
+            None,
+        );
+        let args = vec![(None, Value::Str("sample".into()))];
+        let error = eval_bound_builtin_function_call(&binding, args, &context).unwrap_err();
+        assert!(
+            matches!(error, SQLError::Unsupported(message) if message == format!("{} requires a logical engine session",command.name()))
+        );
+    }
+}
