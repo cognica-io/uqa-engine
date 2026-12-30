@@ -11,7 +11,8 @@ use super::{
     Connection, DatabaseId, Error, Family, NativeRecord, NativeRecordIdentity, NativeRecordOwner,
     PhysicalResult, StorageReadControl, VersionError, ORDER,
 };
-use crate::mvcc::admission;
+use crate::mvcc::backup_import::{physical_error, sqlite_error, ImageWriter};
+use uqa_storage::backup::{BackupResult, RecordImageImportProgress};
 
 enum Stage {
     Publish,
@@ -47,35 +48,51 @@ impl ImageProjection {
     /// Each call visits at most one source or physical row, or advances one fixed family boundary.
     pub(in crate::mvcc::native) fn advance(
         &mut self,
-        connection: &Connection,
+        writer: &mut ImageWriter,
+        progress: &mut RecordImageImportProgress,
         control: &StorageReadControl,
-    ) -> PhysicalResult<bool> {
-        control.check().map_err(VersionError::from)?;
-        if matches!(self.stage, Stage::Complete) {
-            return Ok(true);
-        }
-        let _permit = admission::permit(connection, control)?;
-        let transaction = admission::begin(connection, control)?;
+    ) -> BackupResult<bool> {
+        control.check()?;
         let family = ORDER[self.family];
         match self.stage {
-            Stage::Publish => self.publish_next(&transaction, family, control)?,
-            Stage::Verify => self.verify_next(&transaction, family, control)?,
-            Stage::Complete => unreachable!(),
+            Stage::Publish => {
+                let connection = writer.physical().map_err(sqlite_error)?;
+                if let Some((key, info)) = self
+                    .next_record(connection, family, control)
+                    .map_err(physical_error)?
+                {
+                    let length = info
+                        .length
+                        .ok_or_else(|| invalid("missing staged native image row"))?;
+                    progress.admit_row(&key, length as u64, writer, control)?;
+                    self.publish_next(writer.transaction(control)?, family, key, info, control)
+                        .map_err(physical_error)?;
+                } else {
+                    self.next_family();
+                    if matches!(self.stage, Stage::Verify) {
+                        progress.flush(writer, control)?;
+                    }
+                }
+            }
+            // Restore admission keeps the staged file private throughout verification.
+            Stage::Verify => self
+                .verify_next(writer.physical().map_err(sqlite_error)?, family, control)
+                .map_err(physical_error)?,
+            Stage::Complete => (),
         }
-        admission::commit(transaction, control)?;
         Ok(matches!(self.stage, Stage::Complete))
     }
 
-    fn publish_next(
-        &mut self,
-        transaction: &Connection,
+    fn next_record(
+        &self,
+        connection: &Connection,
         family: Family,
         control: &StorageReadControl,
-    ) -> PhysicalResult<()> {
+    ) -> PhysicalResult<Option<(BudgetedVec<u8>, read::Info)>> {
         let prefix = NativeRecordIdentity::family_prefix(family, control)?;
         let mut next = None;
         read::keys(
-            transaction,
+            connection,
             &prefix,
             self.cursor.as_deref(),
             1,
@@ -87,8 +104,29 @@ impl ImageProjection {
                 Ok(Some(false))
             },
         )?;
-        if let Some(key) = next {
-            read::value(transaction, &key, self.sequence, control, &mut |record| {
+        let Some(key) = next else { return Ok(None) };
+        let _bindings = crate::read_control::reserve_bindings(control, &[&key])?;
+        let info = read::info(connection, &key, self.sequence)?
+            .ok_or_else(|| invalid("missing staged native image row"))?;
+        Ok(Some((key, info)))
+    }
+
+    fn publish_next(
+        &mut self,
+        transaction: &Connection,
+        family: Family,
+        key: BudgetedVec<u8>,
+        info: read::Info,
+        control: &StorageReadControl,
+    ) -> PhysicalResult<()> {
+        read::value_from_info(
+            transaction,
+            &key,
+            info,
+            self.sequence,
+            usize::MAX,
+            control,
+            &mut |record| {
                 (|| -> PhysicalResult<()> {
                     let bytes = record
                         .and_then(|row| row.value)
@@ -109,16 +147,15 @@ impl ImageProjection {
                     publish_row(transaction, family, &values, control)
                 })()
                 .map_err(Error::into_version)
-            })?;
-            self.counts[self.family] = self.counts[self.family]
-                .checked_add(1)
-                .ok_or_else(|| invalid("native image row count overflow"))?;
-            self.cursor = Some(key);
-        } else {
-            self.next_family();
-        }
+            },
+        )?;
+        self.counts[self.family] = self.counts[self.family]
+            .checked_add(1)
+            .ok_or_else(|| invalid("native image row count overflow"))?;
+        self.cursor = Some(key);
         Ok(())
     }
+
     fn verify_next(
         &mut self,
         transaction: &Connection,

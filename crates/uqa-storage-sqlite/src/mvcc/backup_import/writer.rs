@@ -34,7 +34,10 @@ impl ImageWriter {
         self.connection.physical()
     }
 
-    fn transaction(&mut self, control: &StorageReadControl) -> BackupResult<&Connection> {
+    pub(in crate::mvcc) fn transaction(
+        &mut self,
+        control: &StorageReadControl,
+    ) -> BackupResult<&Connection> {
         let connection = self.connection.physical().map_err(sqlite_error)?;
         if self.permit.is_none() {
             let _timeout = admission::BusyTimeout::new(connection).map_err(driver_error)?;

@@ -685,7 +685,7 @@ pub(super) fn inline_value(
     Ok(())
 }
 
-fn value_from_info(
+pub(super) fn value_from_info(
     connection: &Connection,
     key: &[u8],
     info: Info,

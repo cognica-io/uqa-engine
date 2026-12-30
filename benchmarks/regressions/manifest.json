@@ -44233,6 +44233,24 @@
     {
       "package": "uqa-storage-sqlite",
       "kind": "lib",
+      "test": "native_backup_import_bounds_private_projection_transactions",
+      "cases": 6,
+      "source": "crates/uqa-storage-sqlite/src/mvcc/native/backup/restore/tests/chunks.rs",
+      "capability": "Bounded native SQLite restore transactions",
+      "workload": "Count actual commits during compressed physical projection for a short image, many small rows and large rows, then reopen the published file. Interrupt the second transaction by drop, cancellation or a rejected commit.",
+      "invariant": "Projection commits only at the shared row or byte bounds and the end of input. Verification starts after the final flush and all metadata survives reopening. A committed prefix alone cannot be opened or recovered.",
+      "case_names": [
+        "case_1_short",
+        "case_2_row_bound",
+        "case_3_byte_bound",
+        "case_4_drop_second_chunk",
+        "case_5_cancel_second_chunk",
+        "case_6_refuse_second_commit"
+      ]
+    },
+    {
+      "package": "uqa-storage-sqlite",
+      "kind": "lib",
       "test": "native_backup_import_interrupted_and_underfunded_projection_remains_unavailable",
       "cases": 1,
       "source": "crates/uqa-storage-sqlite/src/mvcc/native/backup/restore/tests.rs",
