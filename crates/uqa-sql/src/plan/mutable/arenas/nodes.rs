@@ -12,7 +12,9 @@ use super::super::{
     QueryChildSlot, RewriteMemory,
 };
 use super::owner::ScalarQueryArena;
+use super::query_memory;
 use crate::catalog::work::inline;
+use crate::plan::subqueries::query_arena;
 use crate::{
     plan::{CommandPlan, ExpressionPlan, QueryPlan, RelationalPlan, SourcePlan, UnifiedPlan},
     SQLError, ScalarExpr,
@@ -369,29 +371,6 @@ impl<I: Input> Walker<'_, '_, I> {
         }
         Ok(())
     }
-}
-
-fn query_arena(root: &mut RelationalPlan) -> &mut Vec<QueryPlan> {
-    match root {
-        RelationalPlan::QueryBlock(block) => &mut block.subqueries,
-        RelationalPlan::Values { subqueries, .. } | RelationalPlan::SetOp { subqueries, .. } => {
-            subqueries
-        }
-    }
-}
-
-fn query_memory(memory: &mut RewriteMemory) -> &mut Option<RewriteMemory> {
-    let root = memory.field_mut("root").as_mut().expect("query root");
-    let is_block = match root {
-        RewriteMemory::Fields { fields, .. } => fields.iter().any(|field| field.name == "block"),
-        RewriteMemory::Scalar(_) | RewriteMemory::Scalars { .. } => unreachable!(),
-    };
-    let root = if is_block {
-        root.field_mut("block").as_mut().expect("query block")
-    } else {
-        root
-    };
-    root.field_mut("subqueries")
 }
 
 fn command_arena(command: &mut CommandPlan) -> Option<&mut Vec<QueryPlan>> {

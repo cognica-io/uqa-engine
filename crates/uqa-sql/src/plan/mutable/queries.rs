@@ -110,28 +110,12 @@ impl QueryChildSlot {
                 })
                 .as_mut()
                 .expect("set input"),
-            Self::Subquery(index) => {
-                let root = memory.field_mut("root").as_mut().expect("query root");
-                let block = match root {
-                    RewriteMemory::Fields { fields, .. } => {
-                        fields.iter().any(|field| field.name == "block")
-                    }
-                    RewriteMemory::Scalar(_) | RewriteMemory::Scalars { .. } => {
-                        unreachable!("query root owner")
-                    }
-                };
-                let root = if block {
-                    root.field_mut("block").as_mut().expect("query block")
-                } else {
-                    root
-                };
-                root.field_mut("subqueries")
-                    .as_mut()
-                    .expect("query arena")
-                    .item_mut(index)
-                    .as_mut()
-                    .expect("query arena item")
-            }
+            Self::Subquery(index) => super::arenas::query_memory(memory)
+                .as_mut()
+                .expect("query arena")
+                .item_mut(index)
+                .as_mut()
+                .expect("query arena item"),
         };
         input.field_mut("query")
     }

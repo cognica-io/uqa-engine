@@ -184,7 +184,7 @@ impl MutableCommandPlan {
     }
 }
 
-fn query_fields(memory: &mut RewriteMemory) -> &mut RewriteFields {
+pub(super) fn query_memory(memory: &mut RewriteMemory) -> &mut Option<RewriteMemory> {
     let root = memory.field_mut("root").as_mut().expect("query root");
     let block = match root {
         RewriteMemory::Fields { fields, .. } => fields.iter().any(|field| field.name == "block"),
@@ -197,11 +197,11 @@ fn query_fields(memory: &mut RewriteMemory) -> &mut RewriteFields {
     } else {
         root
     };
-    match root
-        .field_mut("subqueries")
-        .as_mut()
-        .expect("scalar query arena")
-    {
+    root.field_mut("subqueries")
+}
+
+pub(super) fn query_fields(memory: &mut RewriteMemory) -> &mut RewriteFields {
+    match query_memory(memory).as_mut().expect("scalar query arena") {
         RewriteMemory::Fields { fields, .. } => fields,
         RewriteMemory::Scalar(_) | RewriteMemory::Scalars { .. } => {
             unreachable!("query arena constructor")

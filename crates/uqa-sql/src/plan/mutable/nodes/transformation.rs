@@ -10,6 +10,9 @@ use super::{
     Field, MutableQueryPlan, QueryPlan, RelationalPlan, RewriteMemory, SQLError, SourcePlan,
     Sources,
 };
+use crate::construction::Stack;
+use crate::plan::mutable::arenas::query_fields;
+use crate::plan::subqueries::query_arena;
 use crate::plan::{CTEPlan, CTEPlanBody, ScalarNodeTransform};
 use input::{checkpoint, Immediate, Input};
 use uqa_core::memory::ProductionControl;
@@ -42,7 +45,67 @@ impl MutableQueryPlan {
     }
 }
 
-pub(in crate::plan::mutable) async fn query_from<I: Input>(
+// Scalar queries occupy disjoint slots. Keep their original addresses and
+// suspend only siblings. A last child inherits the remaining exit checkpoints.
+pub(in crate::plan::mutable) async fn query_from<'q, I: Input>(
+    mut query: &'q mut QueryPlan,
+    mut memory: Option<&'q mut RewriteMemory>,
+    control: &ProductionControl<'_>,
+    input: &mut I,
+) -> Result<(), SQLError> {
+    let mut pending: Stack<_> = Stack::new(*control);
+    let mut ancestors = 0usize;
+    loop {
+        query_level(query, memory.as_deref_mut(), control, input).await?;
+        let mut children = scalar_inputs(query, memory);
+        loop {
+            if let Some(child) = children.next() {
+                if children.len() == 0 {
+                    ancestors += 1;
+                } else {
+                    pending.push((children, ancestors))?;
+                    ancestors = 0;
+                }
+                (query, memory) = child;
+                break;
+            }
+            for _ in 0..=ancestors {
+                checkpoint(control, input).await?;
+            }
+            let Some((siblings, depth)) = pending.pop() else {
+                return Ok(());
+            };
+            children = siblings;
+            ancestors = depth;
+        }
+    }
+}
+
+fn scalar_inputs<'q>(
+    query: &'q mut QueryPlan,
+    memory: Option<&'q mut RewriteMemory>,
+) -> impl ExactSizeIterator<Item = (&'q mut QueryPlan, Option<&'q mut RewriteMemory>)> {
+    let queries = query_arena(&mut query.root);
+    let mut owners = memory.map(|memory| query_fields(memory).iter_mut());
+    debug_assert!(owners
+        .as_ref()
+        .is_none_or(|items| items.len() == queries.len()));
+    queries.iter_mut().map(move |child| {
+        let owner = owners.as_mut().and_then(|items| {
+            items
+                .next()
+                .expect("scalar query owner")
+                .memory
+                .as_mut()
+                .expect("scalar query item")
+                .field_mut("query")
+                .as_mut()
+        });
+        (child, owner)
+    })
+}
+
+async fn query_level<I: Input>(
     query: &mut QueryPlan,
     mut memory: Option<&mut RewriteMemory>,
     control: &ProductionControl<'_>,
@@ -90,41 +153,12 @@ pub(in crate::plan::mutable) async fn query_from<I: Input>(
     }
     super::roots::query(
         query,
-        memory.as_deref_mut(),
+        memory,
         super::roots::QueryScope::Analysis,
         control,
         input,
     )
-    .await?;
-    let (queries, block) = match &mut query.root {
-        RelationalPlan::QueryBlock(block) => (&mut block.subqueries, true),
-        RelationalPlan::SetOp { subqueries, .. } | RelationalPlan::Values { subqueries, .. } => {
-            (subqueries, false)
-        }
-    };
-    let mut arena = memory.map(|memory| {
-        let root = memory.field_mut("root").as_mut().expect("query root");
-        let root = if block {
-            root.field_mut("block").as_mut().expect("query block")
-        } else {
-            root
-        };
-        root.field_mut("subqueries")
-            .as_mut()
-            .expect("scalar-query arena")
-    });
-    for (index, query) in queries.iter_mut().enumerate() {
-        let memory = arena.as_mut().map(|arena| {
-            arena
-                .item_mut(index)
-                .as_mut()
-                .expect("query item")
-                .field_mut("query")
-        });
-        input.query(query, memory, control)?.await?;
-    }
-    checkpoint(control, input).await?;
-    Ok(())
+    .await
 }
 
 fn query_child<'a>(memory: &'a mut RewriteMemory, field: &str) -> &'a mut Option<RewriteMemory> {
