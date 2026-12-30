@@ -39,7 +39,10 @@ pub(super) fn resolve(
         }
     }
     let mut visible = OwnedMap::<Signature, (usize, i64)>::new();
-    for (position, schema) in schemas(context, schema, control)?.iter().enumerate() {
+    for (position, schema) in
+        super::super::callable_schemas(&schemas(context, schema, control)?, schema.is_some())
+            .enumerate()
+    {
         visit(&catalog, schema, local, control, |oid, arguments| {
             if let Some((first, previous)) = visible.get_mut(arguments) {
                 if *first == position {
@@ -96,7 +99,9 @@ fn exact_signature(
     let targets = targets.finish()?;
     let catalog = context.catalog_read_view();
     namespace_access(context, &catalog, schema, control)?;
-    for schema in schemas(context, schema, control)?.iter() {
+    for schema in
+        super::super::callable_schemas(&schemas(context, schema, control)?, schema.is_some())
+    {
         let mut selected: Option<i64> = None;
         visit(&catalog, schema, local, control, |oid, signature| {
             if signature == targets.as_slice() {

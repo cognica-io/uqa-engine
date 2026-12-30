@@ -6,7 +6,7 @@
     },
     {
       "id": "operator",
-      "sql": "SELECT * FROM pg_identify_object('pg_operator'::regclass,551,0)"
+      "sql": "SELECT * FROM pg_identify_object(objid=>551,objsubid=>0,classid=>'pg_operator'::regclass)"
     },
     {
       "id": "addr",
@@ -14,7 +14,7 @@
     },
     {
       "id": "ident",
-      "sql": "SELECT pg_identify_object('pg_operator'::regclass,551,0), pg_identify_object_as_address('pg_operator'::regclass,551,0), pg_get_object_address('operator',ARRAY['pg_catalog','+'],ARRAY['int4','int4'])"
+      "sql": "SELECT pg_identify_object(objid=>551,classid=>'pg_operator'::regclass,objsubid=>0), pg_identify_object_as_address(objsubid=>0,objid=>551,classid=>'pg_operator'::regclass), pg_get_object_address('operator',ARRAY['pg_catalog','+'],ARRAY['int4','int4'])"
     },
     {
       "id": "i0_0",
@@ -190,7 +190,7 @@
     },
     {
       "id": "round",
-      "sql": "SELECT DISTINCT b.objid = o.oid AS matched FROM pg_operator o CROSS JOIN LATERAL pg_identify_object_as_address('pg_operator'::regclass,o.oid,0) a CROSS JOIN LATERAL pg_get_object_address(a.type,a.object_names,a.object_args) b WHERE o.oid IN (551,96,98)"
+      "sql": "SELECT count(DISTINCT o.oid) = 3 AND bool_and(b.objid = o.oid) AS matched FROM pg_operator o CROSS JOIN LATERAL pg_identify_object_as_address('pg_operator'::regclass,o.oid,0) a CROSS JOIN LATERAL pg_get_object_address(a.type,a.object_names,a.object_args) b WHERE o.oid IN (551,96,98)"
     },
     {
       "id": "schema",

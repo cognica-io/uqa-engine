@@ -1530,15 +1530,15 @@ DROP TABLE order_lookup;
 
 A hash index stores a 32-bit code for one column or immutable expression. When two values have the same code, the scan checks the original equality condition on every candidate. Repeated values can match more than one row.
 
+A hash key can specify an operator class. Its family defines the equality operator and the hash support function. The index retains the identity of the selected class through a rename. The index attribute in `pg_attribute` has type `integer` even for a text key.
+
+Hash indexes accept a `WHERE` predicate and a `fillfactor` from 10 through 100. They reject `UNIQUE`, multiple keys, `INCLUDE`, explicit sort directions and `NULLS FIRST` or `NULLS LAST`. Use a B-tree for range or ordering queries.
+
 ```sql
 CREATE TABLE shipments (parcel_id integer, tracking_code text);
 CREATE INDEX shipments_tracking_hash ON shipments USING hash (tracking_code);
 SELECT parcel_id FROM shipments WHERE tracking_code = 'A-103';
 ```
-
-A hash key can specify an operator class. Its family defines the equality operator and the hash support function. The index retains the identity of the selected class through a rename. The index attribute in `pg_attribute` has type `integer` even for a text key.
-
-Hash indexes accept a `WHERE` predicate and a `fillfactor` from 10 through 100. They reject `UNIQUE`, multiple keys, `INCLUDE`, explicit sort directions and `NULLS FIRST` or `NULLS LAST`. Use a B-tree for range or ordering queries.
 
 ## REINDEX
 
@@ -1950,7 +1950,15 @@ DROP SEQUENCE routine_drop_sequence_moved CASCADE;
 
 ## Catalog dependencies
 
-A catalog address has three parts. `classid` identifies the catalog, `objid` selects its row and `objsubid` selects a column or is zero for the whole object. `pg_identify_object` returns the object type, schema, name and SQL identity. `pg_identify_object_as_address` returns the type and two text arrays that `pg_get_object_address` can resolve in a database with the same definitions. The numeric OIDs can differ between databases.
+A catalog address has three parts. `classid` identifies the catalog, `objid` selects its row and `objsubid` selects a column or is zero for the whole object.
+
+| Function | Fields of the returned record |
+| --- | --- |
+| `pg_identify_object(classid oid, objid oid, objsubid integer)` | `type text`, `schema text`, `name text`, `identity text` |
+| `pg_identify_object_as_address(classid oid, objid oid, objsubid integer)` | `type text`, `object_names text[]`, `object_args text[]` |
+| `pg_get_object_address(type text, object_names text[], object_args text[])` | `classid oid`, `objid oid`, `objsubid integer` |
+
+All three functions read the current catalog without changing it. Use `identity` for display and the two arrays to resolve the same definition in another database, where OIDs can differ. Supply the name components and input types in declaration order. An unknown object kind, malformed address or missing overload raises an error.
 
 For an operator the name array contains its schema and symbol. The argument array identifies the operand types in order. For example, the following query resolves integer addition and checks the resulting OID against the local operator catalog.
 

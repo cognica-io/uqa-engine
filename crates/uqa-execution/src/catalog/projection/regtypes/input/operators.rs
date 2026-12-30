@@ -11,7 +11,6 @@ use super::{
     object_name, routine, schemas, CatalogContext, ColumnType, ProductionControl, SQLError,
 };
 use crate::catalog::{operators::Selection, projection};
-use uqa_sql::catalog::temporary_namespace::is_temporary_schema_name;
 
 pub(super) fn resolve(
     context: &CatalogContext<'_>,
@@ -93,9 +92,7 @@ pub(in crate::catalog::projection) fn select(
     let catalog = context.catalog_read_view();
     super::routines::namespace_access(context, &catalog, schema, control)?;
     let path = schemas(context, schema, control)?;
-    let namespaces = path
-        .iter()
-        .filter(|name| schema.is_some() || !is_temporary_schema_name(name))
+    let namespaces = super::super::callable_schemas(&path, schema.is_some())
         .filter(|name| super::namespace_exists(&catalog, name))
         .map(|name| projection::schema_object_oid(&catalog, name));
     catalog

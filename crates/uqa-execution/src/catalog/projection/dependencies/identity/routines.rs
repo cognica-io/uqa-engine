@@ -96,7 +96,10 @@ pub(super) fn lookup(
         .map(super::super::catalog_oid)
         .transpose()?;
     let actual = oid.map(|id| Kind::at(context, id)).transpose()?;
-    if let Some(id) = oid.filter(|_| actual.as_ref() == Some(&expected)) {
+    if let Some(id) = oid.filter(|_| {
+        actual.as_ref() == Some(&expected)
+            || expected == Kind::Function && actual == Some(Kind::Aggregate)
+    }) {
         return Ok(ObjectAddress::whole(PROCEDURE_CLASS, id));
     }
     let display = types

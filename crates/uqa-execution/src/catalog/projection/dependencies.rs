@@ -232,7 +232,9 @@ pub fn pg_describe_object_value(
         .map_or(Value::Null, Value::Str))
 }
 
-fn supplied_address(arguments: &[uqa_core::Value]) -> Result<Option<ObjectAddress>, SQLError> {
+fn supplied_address(
+    arguments: &[impl std::borrow::Borrow<uqa_core::Value>],
+) -> Result<Option<ObjectAddress>, SQLError> {
     use uqa_core::Value;
     let [class_id, object_id, sub_id] = arguments else {
         return Err(SQLError::BadArity {
@@ -241,7 +243,8 @@ fn supplied_address(arguments: &[uqa_core::Value]) -> Result<Option<ObjectAddres
             actual: arguments.len(),
         });
     };
-    let (class_id, object_id, sub_id) = match (class_id, object_id, sub_id) {
+    let address = (class_id.borrow(), object_id.borrow(), sub_id.borrow());
+    let (class_id, object_id, sub_id) = match address {
         (Value::Int(class_id), Value::Int(object_id), Value::Int(sub_id)) => {
             (*class_id, *object_id, *sub_id)
         }

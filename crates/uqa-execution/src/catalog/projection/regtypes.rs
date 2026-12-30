@@ -253,6 +253,13 @@ fn lookup_regproc_oid(context: &CatalogContext<'_>, name: &str) -> Result<Option
     }
 }
 
+/// Unqualified routines and operators never search temporary schemas.
+fn callable_schemas(names: &[String], qualified: bool) -> impl Iterator<Item = &String> {
+    names.iter().filter(move |name| {
+        qualified || !uqa_sql::catalog::temporary_namespace::is_temporary_schema_name(name)
+    })
+}
+
 /// `regprocin`: a routine name, optionally qualified, that names exactly one routine the search path finds.
 pub fn resolve_regproc_input_oid(
     context: &CatalogContext<'_>,
@@ -286,11 +293,8 @@ pub fn resolve_regproc_input_oid(
         }
     } else {
         // A routine hides one with the same arguments later in the search path.
-        for schema in context
-            .current_schema_names(true)
-            .map_err(|error| SQLError::Internal(error.to_string()))?
-        {
-            let Some(namespace) = namespace_oid(&schema) else {
+        for schema in callable_schemas(&context.current_schema_names(true)?, false) {
+            let Some(namespace) = namespace_oid(schema) else {
                 continue;
             };
             for (oid, entry) in &catalog.procs {

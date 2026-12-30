@@ -33,12 +33,20 @@ use uqa_sql::{
 pub(crate) fn object_record(
     context: &CatalogContext<'_>,
     op: CatalogRecord,
+    invocation: Option<&uqa_sql::ast::RoutineInvocationBinding>,
     args: &[Value],
     control: &ProductionControl<'_>,
 ) -> Result<Value, SQLError> {
     if args.iter().any(|v| matches!(v, Value::Null)) {
         return Ok(Value::Null);
     }
+    let ordered = crate::catalog::arguments::ordered(
+        op.entry(),
+        op.default_arguments(),
+        invocation,
+        args.iter(),
+    )?;
+    let args = ordered.as_slice();
     let fields = match op {
         CatalogRecord::GetObjectAddress => {
             let [Value::Str(kind), names, arguments] = args else {

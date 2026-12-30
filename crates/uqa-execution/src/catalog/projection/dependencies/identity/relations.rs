@@ -95,7 +95,7 @@ pub(super) fn lookup(
         let column = kind == candidate.catalog_kind(false).column_description();
         if column || kind == candidate.description() {
             if candidate == RelationKind::CompositeType
-                || column && candidate != RelationKind::Table
+                || column && !matches!(candidate, RelationKind::Table | RelationKind::ForeignTable)
             {
                 return Err(invalid(format!("unsupported object type \"{kind}\"")));
             }
