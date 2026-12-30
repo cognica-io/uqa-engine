@@ -18,13 +18,23 @@ enum Outcome {
     RefuseCommit,
 }
 
+fn two_chunks() -> usize {
+    usize::from(RecordImageImportProgress::MAX_CHUNK_ROWS) + 1
+}
+
+// Leave space for keys and metadata alongside two values. Three values
+// alone must exceed the transaction's byte allowance.
+fn large_value() -> usize {
+    usize::try_from(RecordImageImportProgress::MAX_CHUNK_BYTES * 3 / 8).unwrap()
+}
+
 #[rstest::rstest]
 #[case::short(3, 64, 1, Outcome::Publish)]
-#[case::row_bound(155, 64, 2, Outcome::Publish)]
-#[case::byte_bound(3, 768 << 10, 2, Outcome::Publish)]
-#[case::drop_second_chunk(155, 64, 1, Outcome::Drop)]
-#[case::cancel_second_chunk(155, 64, 1, Outcome::Cancel)]
-#[case::refuse_second_commit(155, 64, 2, Outcome::RefuseCommit)]
+#[case::row_bound(two_chunks(), 64, 2, Outcome::Publish)]
+#[case::byte_bound(3, large_value(), 2, Outcome::Publish)]
+#[case::drop_second_chunk(two_chunks(), 64, 1, Outcome::Drop)]
+#[case::cancel_second_chunk(two_chunks(), 64, 1, Outcome::Cancel)]
+#[case::refuse_second_commit(two_chunks(), 64, 2, Outcome::RefuseCommit)]
 fn native_backup_import_bounds_private_projection_transactions(
     #[case] count: usize,
     #[case] size: usize,
@@ -101,6 +111,7 @@ fn native_backup_import_bounds_private_projection_transactions(
             assert!(matches!(import.advance(), Err(BackupError::Finished)));
         }
         drop(import);
+        assert_eq!(commits.load(Ordering::Relaxed), expected);
         assert_eq!(control.memory().used(), 0);
         assert!(open(&destination, 2).is_err());
         let recovery = StorageReadControl::with_limit(16 << 20);

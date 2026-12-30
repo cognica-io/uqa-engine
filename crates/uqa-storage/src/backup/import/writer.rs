@@ -44,6 +44,11 @@ pub struct RecordImageImportProgress {
 }
 
 impl RecordImageImportProgress {
+    /// Maximum number of rows in one private import transaction.
+    pub const MAX_CHUNK_ROWS: u16 = 128;
+    /// Maximum encoded bytes in a transaction containing more than one row.
+    pub const MAX_CHUNK_BYTES: u64 = 2 * 1024 * 1024;
+
     pub const fn records(&self) -> u64 {
         self.records
     }
@@ -75,7 +80,8 @@ impl RecordImageImportProgress {
             .saturating_add(value_bytes)
             .saturating_add(8);
         if self.chunk_rows != 0
-            && (self.chunk_rows >= 128 || self.chunk_bytes.saturating_add(bytes) > 2 * 1024 * 1024)
+            && (self.chunk_rows >= Self::MAX_CHUNK_ROWS
+                || self.chunk_bytes.saturating_add(bytes) > Self::MAX_CHUNK_BYTES)
         {
             self.flush(writer, control)?;
         }
