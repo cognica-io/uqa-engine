@@ -167,6 +167,19 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
         self.assertIn("tests/parity/kuromoji/run_tokenizer_reference.py --platform linux/amd64 --offline", job)
         self.assertNotIn("--write", job)
 
+    def test_workspace_optimization_is_scoped_to_the_full_suites(self) -> None:
+        workspace = (ROOT / ".github/workflows/workspace-tests.yml").read_text(encoding="utf-8")
+        shared, jobs = workspace.split("\njobs:\n", 1)
+        build = jobs.split("  build:\n", 1)[1].split("\n  linux-regression:", 1)[0]
+        features = jobs.split("\n  features:\n", 1)[1].split("\n  test:", 1)[0]
+        for profile in ("DEV", "TEST"):
+            key = f"CARGO_PROFILE_{profile}_OPT_LEVEL"
+            self.assertNotIn(key, shared)
+            self.assertIn(f'{key}: "2"', build.split("\n    steps:", 1)[0])
+            self.assertNotIn(key, features)
+        self.assertIn("cargo test -p uqa-cli --locked --no-default-features --test integration", features)
+        self.assertIn("python3 scripts/check-analyzer-feature-isolation.py", features)
+
     def test_workspace_shards_reuse_builds_and_preserve_other_test_surfaces(self) -> None:
         workspace = (ROOT / ".github/workflows/workspace-tests.yml").read_text(encoding="utf-8")
         self.assertIn("cargo nextest archive", workspace)
