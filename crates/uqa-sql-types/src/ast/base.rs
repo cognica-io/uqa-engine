@@ -16,7 +16,8 @@ pub fn base_type(ty: &ColumnType) -> &ColumnType {
     .expect("ordinary base type lookup has no resource limit or cancellation")
 }
 
-async fn domain_input_with_work<'a, W: crate::ast::ColumnTypeInputWork>(
+/// Resolve a physical domain input, preserving the type modifier and extension base identity.
+pub async fn domain_input_with_work<'a, W: crate::ast::ColumnTypeInputWork>(
     mut ty: &'a ColumnType,
     control: &ProductionControl<'_>,
     work: &mut W,

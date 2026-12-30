@@ -79,7 +79,7 @@ pub fn compare_procedure(
     values: (&Value, &Value),
     control: &ProductionControl<'_>,
 ) -> Result<Ordering, SQLError> {
-    let result = crate::expr::invoke_binary_support(engine, binding, values, control)?;
+    let result = crate::expr::invoke_value_support(engine, binding, [values.0, values.1], control)?;
     match &*result {
         Value::Int(n) => Ok(n.cmp(&0)),
         Value::Null => Err(SQLError::Internal(format!(

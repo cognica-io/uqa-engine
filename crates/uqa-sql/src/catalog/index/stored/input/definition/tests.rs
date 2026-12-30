@@ -28,6 +28,7 @@ fn fixture() -> IndexDefinition {
         included_columns: vec!["other".into(), "other".into()],
         column_order: vec![
             IndexColumnOrder {
+                ordering_clause: None,
                 descending: false,
                 nulls_first: true,
                 collation_oid: Some(950),
@@ -35,6 +36,7 @@ fn fixture() -> IndexDefinition {
                 operator_class_oid: Some(40002),
             },
             IndexColumnOrder {
+                ordering_clause: None,
                 descending: true,
                 nulls_first: false,
                 collation_oid: None,

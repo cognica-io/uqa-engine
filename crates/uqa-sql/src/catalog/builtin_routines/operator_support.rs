@@ -8,7 +8,66 @@
 
 use super::{strict_scalar as routine, BuiltinRoutineCatalogEntry};
 
-use crate::catalog::operators::OperandType;
+use crate::catalog::{index::operator_classes::BuiltinBTreeComparison, operators::OperandType};
+
+pub(crate) struct ComparisonProcedure {
+    pub(crate) routine: BuiltinRoutineCatalogEntry,
+    kind: BuiltinBTreeComparison,
+}
+
+pub(crate) const TEXT_PATTERN_COMPARE: ComparisonProcedure = ComparisonProcedure {
+    routine: routine(
+        2166,
+        "bttext_pattern_cmp",
+        &[OperandType::Text as i64; 2],
+        OperandType::Int4 as i64,
+        "i",
+        true,
+    ),
+    kind: BuiltinBTreeComparison::Pattern,
+};
+
+pub(crate) const BPCHAR_PATTERN_COMPARE: ComparisonProcedure = ComparisonProcedure {
+    routine: routine(
+        2180,
+        "btbpchar_pattern_cmp",
+        &[OperandType::BpChar as i64; 2],
+        OperandType::Int4 as i64,
+        "i",
+        true,
+    ),
+    kind: BuiltinBTreeComparison::Pattern,
+};
+
+pub(crate) const RECORD_IMAGE_COMPARE: ComparisonProcedure = ComparisonProcedure {
+    routine: routine(
+        3187,
+        "btrecordimagecmp",
+        &[OperandType::Record as i64; 2],
+        OperandType::Int4 as i64,
+        "i",
+        false,
+    ),
+    kind: BuiltinBTreeComparison::RecordImage,
+};
+
+impl BuiltinBTreeComparison {
+    pub(crate) const fn for_procedure(oid: u32) -> Self {
+        let specialized = [
+            TEXT_PATTERN_COMPARE,
+            BPCHAR_PATTERN_COMPARE,
+            RECORD_IMAGE_COMPARE,
+        ];
+        let mut i = 0;
+        while i < specialized.len() {
+            if specialized[i].routine.oid == oid as i64 {
+                return specialized[i].kind;
+            }
+            i += 1;
+        }
+        Self::Native
+    }
+}
 
 pub(super) const JSONB_DELETE_ARRAY: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
     source: "jsonb_delete_array",
@@ -128,6 +187,31 @@ pub(crate) const TID_HASH_EXTENDED: BuiltinRoutineCatalogEntry = routine(
     "i",
     false,
 );
+
+pub(crate) const TEXT_HASH: BuiltinRoutineCatalogEntry =
+    routine(400, "hashtext", &[25], 23, "i", false);
+pub(crate) const INT4_HASH_EXTENDED: BuiltinRoutineCatalogEntry =
+    routine(425, "hashint4extended", &[23, 20], 20, "i", false);
+pub(crate) const INT2_HASH_EXTENDED: BuiltinRoutineCatalogEntry =
+    routine(441, "hashint2extended", &[21, 20], 20, "i", false);
+pub(crate) const INT8_HASH_EXTENDED: BuiltinRoutineCatalogEntry =
+    routine(442, "hashint8extended", &[20, 20], 20, "i", false);
+pub(crate) const TEXT_HASH_EXTENDED: BuiltinRoutineCatalogEntry =
+    routine(448, "hashtextextended", &[25, 20], 20, "i", false);
+pub(crate) const INT2_HASH: BuiltinRoutineCatalogEntry =
+    routine(449, "hashint2", &[21], 23, "i", false);
+pub(crate) const INT4_HASH: BuiltinRoutineCatalogEntry =
+    routine(450, "hashint4", &[23], 23, "i", false);
+pub(crate) const INT8_HASH: BuiltinRoutineCatalogEntry =
+    routine(949, "hashint8", &[20], 23, "i", false);
+pub(crate) const BPCHAR_HASH_EXTENDED: BuiltinRoutineCatalogEntry =
+    routine(972, "hashbpcharextended", &[1042, 20], 20, "i", false);
+pub(crate) const BPCHAR_HASH: BuiltinRoutineCatalogEntry =
+    routine(1080, "hashbpchar", &[1042], 23, "i", false);
+pub(crate) const BYTEA_HASH: BuiltinRoutineCatalogEntry =
+    routine(6413, "hashbytea", &[17], 23, "i", false);
+pub(crate) const BYTEA_HASH_EXTENDED: BuiltinRoutineCatalogEntry =
+    routine(6414, "hashbyteaextended", &[17, 20], 20, "i", false);
 
 pub(crate) const JSONB_HASH: BuiltinRoutineCatalogEntry = routine(
     4045,
@@ -453,22 +537,22 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(396, "array_ge", &[2277, 2277], 16, "i", false),
     SCALARGEJOINSEL,
     routine(399, "hashmacaddr", &[829], 23, "i", false),
-    routine(400, "hashtext", &[25], 23, "i", false),
+    TEXT_HASH,
     routine(404, "btoidvectorcmp", &[30, 30], 23, "i", true),
     routine(421, "dist_pathp", &[602, 600], 701, "i", false),
     routine(422, "hashinet", &[869], 23, "i", false),
-    routine(425, "hashint4extended", &[23, 20], 20, "i", false),
+    INT4_HASH_EXTENDED,
     NUMERIC_HASH,
-    routine(441, "hashint2extended", &[21, 20], 20, "i", false),
-    routine(442, "hashint8extended", &[20, 20], 20, "i", false),
+    INT2_HASH_EXTENDED,
+    INT8_HASH_EXTENDED,
     routine(443, "hashfloat4extended", &[700, 20], 20, "i", false),
     routine(444, "hashfloat8extended", &[701, 20], 20, "i", false),
     routine(445, "hashoidextended", &[26, 20], 20, "i", false),
     routine(446, "hashcharextended", &[18, 20], 20, "i", false),
     routine(447, "hashnameextended", &[19, 20], 20, "i", false),
-    routine(448, "hashtextextended", &[25, 20], 20, "i", false),
-    routine(449, "hashint2", &[21], 23, "i", false),
-    routine(450, "hashint4", &[23], 23, "i", false),
+    TEXT_HASH_EXTENDED,
+    INT2_HASH,
+    INT4_HASH,
     routine(451, "hashfloat4", &[700], 23, "i", false),
     routine(452, "hashfloat8", &[701], 23, "i", false),
     routine(453, "hashoid", &[26], 23, "i", false),
@@ -583,11 +667,11 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(943, "int28mul", &[21, 20], 20, "i", false),
     routine(945, "int8mod", &[20, 20], 20, "i", false),
     routine(948, "int28div", &[21, 20], 20, "i", false),
-    routine(949, "hashint8", &[20], 23, "i", false),
+    INT8_HASH,
     routine(959, "on_pl", &[600, 628], 16, "i", false),
     routine(960, "on_sl", &[601, 628], 16, "i", false),
     routine(961, "close_pl", &[600, 628], 600, "i", false),
-    routine(972, "hashbpcharextended", &[1042, 20], 20, "i", false),
+    BPCHAR_HASH_EXTENDED,
     routine(973, "path_inter", &[602, 602], 16, "i", false),
     routine(978, "box_distance", &[603, 603], 701, "i", false),
     routine(980, "box_intersect", &[603, 603], 603, "i", false),
@@ -619,7 +703,7 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(1053, "bpcharne", &[1042, 1042], 16, "i", true),
     BuiltinRoutineCatalogEntry { source: "aclitem_eq", ..routine(1062, "aclitemeq", &[1033, 1033], 16, "i", false) },
     routine(1078, "bpcharcmp", &[1042, 1042], 23, "i", true),
-    routine(1080, "hashbpchar", &[1042], 23, "i", false),
+    BPCHAR_HASH,
     routine(1086, "date_eq", &[1082, 1082], 16, "i", true),
     routine(1087, "date_lt", &[1082, 1082], 16, "i", true),
     routine(1088, "date_le", &[1082, 1082], 16, "i", true),
@@ -899,13 +983,13 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(2161, "text_pattern_le", &[25, 25], 16, "i", true),
     routine(2163, "text_pattern_ge", &[25, 25], 16, "i", true),
     routine(2164, "text_pattern_gt", &[25, 25], 16, "i", true),
-    routine(2166, "bttext_pattern_cmp", &[25, 25], 23, "i", true),
+    TEXT_PATTERN_COMPARE.routine,
     routine(2174, "bpchar_pattern_lt", &[1042, 1042], 16, "i", true),
     routine(2175, "bpchar_pattern_le", &[1042, 1042], 16, "i", true),
     routine(2177, "bpchar_pattern_ge", &[1042, 1042], 16, "i", true),
     routine(2178, "bpchar_pattern_gt", &[1042, 1042], 16, "i", true),
     routine(2179, "gist_point_consistent", &[2281, 600, 21, 26, 2281], 16, "i", false),
-    routine(2180, "btbpchar_pattern_cmp", &[1042, 1042], 23, "i", true),
+    BPCHAR_PATTERN_COMPARE.routine,
     routine(2188, "btint48cmp", &[23, 20], 23, "i", true),
     routine(2189, "btint84cmp", &[20, 23], 23, "i", true),
     routine(2190, "btint24cmp", &[21, 23], 23, "i", true),
@@ -1042,7 +1126,7 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(3184, "record_image_gt", &[2249, 2249], 16, "i", false),
     routine(3185, "record_image_le", &[2249, 2249], 16, "i", false),
     routine(3186, "record_image_ge", &[2249, 2249], 16, "i", false),
-    routine(3187, "btrecordimagecmp", &[2249, 2249], 23, "i", false),
+    RECORD_IMAGE_COMPARE.routine,
     BuiltinRoutineCatalogEntry { argument_names: &["from_json", "field_name"], ..routine(3214, "jsonb_object_field_text", &[3802, 25], 25, "i", false) },
     BuiltinRoutineCatalogEntry { argument_names: &["from_json", "element_index"], ..routine(3215, "jsonb_array_element", &[3802, 23], 3802, "i", false) },
     BuiltinRoutineCatalogEntry { argument_names: &["from_json", "element_index"], ..routine(3216, "jsonb_array_element_text", &[3802, 23], 25, "i", false) },
@@ -1366,8 +1450,8 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(6408, "btboolskipsupport", &[2281], 2278, "i", false),
     routine(6409, "timestamp_skipsupport", &[2281], 2278, "i", false),
     routine(6410, "uuid_skipsupport", &[2281], 2278, "i", false),
-    routine(6413, "hashbytea", &[17], 23, "i", false),
-    routine(6414, "hashbyteaextended", &[17, 20], 20, "i", false),
+    BYTEA_HASH,
+    BYTEA_HASH_EXTENDED,
     routine(6415, "hashdate", &[1082], 23, "i", false),
     routine(6416, "hashdateextended", &[1082, 20], 20, "i", false),
     routine(6417, "hashbool", &[16], 23, "i", false),

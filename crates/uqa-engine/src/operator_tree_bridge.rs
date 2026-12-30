@@ -99,6 +99,20 @@ pub(crate) fn estimate_local_access(
         return Ok(None);
     };
     if let Some(probe) = engine.selected_equality(table, where_expr, &tree)? {
+        use uqa_execution::catalog::index::physical::EqualityKey;
+        if let Some((key, physical)) = &probe.physical {
+            if !probe.unique {
+                let EqualityKey::Stored(predicate) = physical else {
+                    return Ok(None);
+                };
+                let Some(rows) = engine.value_index_key_cardinality(table, key, predicate)? else {
+                    return Ok(None);
+                };
+                return uqa_planner::retrieval_planning::estimate_equality_candidates(
+                    engine, table, rows,
+                );
+            }
+        }
         return uqa_planner::retrieval_planning::estimate_equality_access(
             engine,
             table,

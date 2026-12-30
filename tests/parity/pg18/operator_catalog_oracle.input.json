@@ -22,7 +22,7 @@
     },
     {
       "id": "family_counts",
-      "sql": "SELECT a.amname, count(*) FROM pg_opfamily f JOIN pg_am a ON a.oid = f.opfmethod GROUP BY a.amname ORDER BY a.amname"
+      "sql": "SELECT a.amname, count(*) FROM pg_opfamily f JOIN pg_am a ON a.oid = f.opfmethod WHERE f.opfnamespace='pg_catalog'::regnamespace GROUP BY a.amname ORDER BY a.amname"
     },
     {
       "id": "class_families",

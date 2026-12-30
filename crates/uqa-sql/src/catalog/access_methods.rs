@@ -218,6 +218,7 @@ pub const GIN: AccessMethod = index(
     "ginhandler",
 );
 
+/// The three native vector methods and their handlers have fixed bootstrap OIDs below the user allocation range.
 pub const IVF: AccessMethod = index(
     AccessMethodOID(16_000),
     "ivf",
@@ -239,7 +240,6 @@ pub const DISKANN: AccessMethod = index(
     "diskannhandler",
 );
 
-/// The three native vector methods and their handlers have fixed bootstrap OIDs below the user allocation range.
 pub const BRIN: AccessMethod = index(
     AccessMethodOID(3580),
     "brin",

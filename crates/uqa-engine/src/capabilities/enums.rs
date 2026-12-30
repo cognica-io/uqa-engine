@@ -256,6 +256,27 @@ impl EnumLabelCatalog for Engine {
             .column_type_with_control(control)?)
     }
 
+    fn value_hash_support(
+        &self,
+        class: u32,
+        index: &str,
+    ) -> Result<uqa_sql::catalog::index::operator_classes::HashSupport, SQLError> {
+        self.catalog_read_view()
+            .snapshot()
+            .definitions
+            .index_support
+            .hash_for_class(class, index)
+    }
+
+    fn invoke_index_hash(
+        &self,
+        binding: &uqa_sql::ast::FunctionBinding,
+        value: &uqa_core::Value,
+        control: &ProductionControl<'_>,
+    ) -> Result<i32, SQLError> {
+        uqa_sql::catalog::index::operator_classes::invoke_hash(self, binding, value, control)
+    }
+
     fn value_btree_comparator(
         &self,
         oid: u32,

@@ -9,6 +9,7 @@
 
 use uqa_core::agtype::arithmetic::Arithmetic;
 mod access;
+mod index;
 use super::super::operator_support as estimate;
 use super::{AGEBaseType, AGEFunction, LazyLock, AG_CATALOG_SCHEMA};
 use crate::{
@@ -26,6 +27,7 @@ use crate::{
     },
     SQLError,
 };
+pub(crate) use index::AGEIndexFamily;
 use std::num::NonZeroU32;
 use uqa_core::{
     agtype::{self, CypherResultType as T, EntityField},

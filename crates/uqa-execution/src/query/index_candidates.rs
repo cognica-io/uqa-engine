@@ -103,7 +103,7 @@ impl IndexCandidates<'_> {
         probe: &crate::catalog::index::physical::EqualityProbe,
     ) -> Result<Option<SelectedIds>, SQLError> {
         // A private version may have changed any component. The column reader reconciles its cached matches and masks before the full predicate runs.
-        if probe.tuple.is_some()
+        if probe.physical.is_some()
             && !(self.command_visible
                 && self
                     .reads
@@ -113,7 +113,7 @@ impl IndexCandidates<'_> {
         {
             let mut accepted = false;
             let ids = SelectedIds::capture_visit(self.bytes, self.cancellation, |visit| {
-                accepted = self.reads.visit_unique_tuple(self.table, probe, visit)?;
+                accepted = self.reads.visit_equality_key(self.table, probe, visit)?;
                 Ok(())
             })?;
             if accepted {
@@ -123,7 +123,7 @@ impl IndexCandidates<'_> {
             }
             if !ids.is_empty() {
                 return Err(SQLError::Internal(
-                    "declined tuple lookup returned candidates".into(),
+                    "declined equality lookup returned candidates".into(),
                 ));
             }
         }

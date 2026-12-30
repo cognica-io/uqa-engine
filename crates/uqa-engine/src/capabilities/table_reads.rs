@@ -223,14 +223,32 @@ impl uqa_execution::query::indexed_filter::QueryIndexRead for Engine {
         self.ordered_column_read(table, field, predicate, descending)
     }
 
-    fn visit_unique_tuple(
+    fn visit_equality_key(
         &self,
         table: &str,
         probe: &uqa_execution::catalog::index::physical::EqualityProbe,
         visit: &mut dyn FnMut(uqa_core::DocId) -> Result<(), SQLError>,
     ) -> Result<bool, SQLError> {
-        let Some((key, predicate)) = &probe.tuple else {
+        use uqa_execution::catalog::index::physical::EqualityKey;
+        let Some((key, physical)) = &probe.physical else {
             return Ok(false);
+        };
+        let bucket;
+        let predicate = match physical {
+            EqualityKey::Stored(predicate) => predicate,
+            EqualityKey::HashProcedure(oid) => {
+                let uqa_core::Predicate::Equals(value) = &probe.predicate else {
+                    return Err(SQLError::Internal("invalid hash index bound".into()));
+                };
+                let code = uqa_sql::catalog::index::operator_classes::hash_with_procedure(
+                    *oid,
+                    value,
+                    self,
+                    &self.query_retention_control()?.production_control(),
+                )?;
+                bucket = uqa_core::Predicate::Equals(uqa_core::Value::Int(i64::from(code)));
+                &bucket
+            }
         };
         let state = self.require_query_table(table)?;
         if let Some(read) = self.serializable_table_read(table)? {

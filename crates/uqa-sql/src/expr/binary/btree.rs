@@ -38,11 +38,11 @@ pub fn with_btree_input<R>(
     if operator_classes::builtin_btree_operator_class(class.oid) != Some(class) {
         return Err(invalid());
     }
-    let mut source = binding.declared_type();
-    while let ColumnType::Domain { base, .. } = source {
-        control.check()?;
-        source = base;
-    }
+    let source = crate::catalog::work::inline(uqa_sql_types::ast::base::domain_input_with_work(
+        binding.declared_type(),
+        control,
+        &mut (),
+    ))?;
     if matches!(value, Value::Null) {
         return observe(BTreeInput::Value(value, source));
     }

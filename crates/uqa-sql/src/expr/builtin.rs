@@ -16,7 +16,7 @@ use super::{scalar_array, scalar_postgres, scalar_range};
 use crate::semantics::{lowercase_function_name, native_routine_candidate};
 
 mod metadata;
-mod type_support;
+pub(super) mod type_support;
 pub use metadata::{BuiltinCallMetadata, PreparedBuiltinCalls};
 
 #[expect(
@@ -58,6 +58,9 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         argument_count,
     ) {
         return Some(signature.entry.strict);
+    }
+    if crate::type_resolution::unbound_hash(&folded, argument_count).is_some() {
+        return Some(true);
     }
     if let Some(function) = crate::catalog::builtin_routines::JSONFunction::lookup(&folded) {
         return ((function.entry.argument_types.len() - function.entry.default_arguments
@@ -144,8 +147,6 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         | "factorial"
         | "floor"
         | "gamma"
-        | "hashtext"
-        | "hashbpchar"
         | "initcap"
         | "isfinite"
         | "jsonb_pretty"
@@ -187,9 +188,9 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         "array_sort" if matches!(argument_count, 1..=3) => Some(true),
         "date_trunc" if matches!(argument_count, 2 | 3) => Some(true),
         "array_length" | "array_lower" | "array_upper" | "atan2" | "date_part" | "decode"
-        | "encode" | "extract" | "get_byte" | "hashtextextended" | "hashbpcharextended"
-        | "left" | "mod" | "power" | "pow" | "repeat" | "right" | "starts_with" | "strpos"
-        | "to_char" | "to_number" | "trim_array" | "st_distance" | "st_within"
+        | "encode" | "extract" | "get_byte" | "left" | "mod" | "power" | "pow" | "repeat"
+        | "right" | "starts_with" | "strpos" | "to_char" | "to_number" | "trim_array"
+        | "st_distance" | "st_within"
             if argument_count == 2 =>
         {
             Some(true)
@@ -388,7 +389,7 @@ pub(super) fn eval_dispatched_builtin_with_control(
         FunctionDispatch::TypeSupport {
             operation,
             type_oid,
-        } => type_support::evaluate(operation, type_oid, evaluated, catalog, control),
+        } => type_support::evaluate(operation, type_oid, evaluated, input_collation, control),
         FunctionDispatch::JSONExtractPath { as_text, jsonb } => {
             super::json::json_path_function_with_control(evaluated, as_text, jsonb, control)
         }

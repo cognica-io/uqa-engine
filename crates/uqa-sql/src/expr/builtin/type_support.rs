@@ -11,7 +11,6 @@ use crate::{
     catalog::type_metadata::builtin_scalar_type,
     expr::{
         cast_value_from_with_control, compare_with_control, eval_comparison_truth_with_control,
-        SQLValueCatalog,
     },
     result::{
         format_postgres_binary_with_catalog_and_control,
@@ -24,14 +23,15 @@ use uqa_core::{
     Value,
 };
 
-pub(super) fn evaluate(
+pub(in crate::expr) fn evaluate(
     operation: TypeSupportOperation,
     type_oid: u32,
     arguments: &[Value],
-    catalog: Option<&dyn SQLValueCatalog>,
+    collation: crate::catalog::collations::InputCollation<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
     control.check()?;
+    let catalog = collation.catalog;
     let ty = builtin_scalar_type(type_oid)
         .ok_or_else(|| SQLError::Internal(format!("unknown type support OID {type_oid}")))?;
     if arguments.contains(&Value::Null) {
@@ -94,14 +94,22 @@ pub(super) fn evaluate(
             crate::expr::eval_binary_values_with_control(op, left, right, control)
         }
         (TypeSupportOperation::Hash, [value]) => {
-            let hash = type_hash(ty, value, 0, control)?;
+            let hash = crate::expr::hashing::type_hash(ty, value, 0, collation, control)?
+                .ok_or_else(invalid_hash)?;
             Ok(control.finish(
                 Value::Int(i64::from((hash as u32).cast_signed())),
                 control.empty_reservation(),
             )?)
         }
         (TypeSupportOperation::ExtendedHash, [value, Value::Int(seed)]) => {
-            let hash = type_hash(ty, value, seed.cast_unsigned(), control)?;
+            let hash = crate::expr::hashing::type_hash(
+                ty,
+                value,
+                seed.cast_unsigned(),
+                collation,
+                control,
+            )?
+            .ok_or_else(invalid_hash)?;
             Ok(control.finish(Value::Int(hash.cast_signed()), control.empty_reservation())?)
         }
         _ => Err(SQLError::Internal(
@@ -110,35 +118,6 @@ pub(super) fn evaluate(
     }
 }
 
-/// Each ordinary hash is the low word of its extended hash with a zero seed.
-fn type_hash(
-    ty: &crate::ColumnType,
-    value: &Value,
-    seed: u64,
-    control: &ProductionControl<'_>,
-) -> Result<u64, SQLError> {
-    use crate::ColumnType;
-    match (ty, value) {
-        (ColumnType::JSONB, _) => crate::expr::json::hash_jsonb_with_control(value, seed, control),
-        (ColumnType::Numeric { .. }, _) => {
-            let converted;
-            let number = if let Value::Decimal(number) = value {
-                number
-            } else {
-                converted = crate::expr::conversion::to_decimal_with_control(value, control)?;
-                &*converted
-            };
-            crate::catalog::node_tree::hash_numeric_with_control(number, seed, control)
-        }
-        (ColumnType::LogSequenceNumber, Value::LogSequenceNumber(position)) => Ok(
-            crate::expr::hashing::hash_int8_extended(position.0.cast_signed(), seed),
-        ),
-        (ColumnType::TupleIdentifier, Value::TupleIdentifier(tuple)) => {
-            let bytes = crate::expr::tuple_identifier::datum_bytes(*tuple);
-            Ok(crate::expr::hashing::hash_bytes_extended(&bytes, seed))
-        }
-        _ => Err(SQLError::Internal(
-            "invalid input for selected hash type".into(),
-        )),
-    }
+fn invalid_hash() -> SQLError {
+    SQLError::Internal("invalid input for selected hash type".into())
 }

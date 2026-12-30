@@ -686,7 +686,7 @@
       "id": "attributes"
     },
     {
-      "sql": "SELECT a.amname, count(*) FROM pg_opfamily f JOIN pg_am a ON a.oid = f.opfmethod GROUP BY a.amname ORDER BY a.amname",
+      "sql": "SELECT a.amname, count(*) FROM pg_opfamily f JOIN pg_am a ON a.oid = f.opfmethod WHERE f.opfnamespace='pg_catalog'::regnamespace GROUP BY a.amname ORDER BY a.amname",
       "command_tags": [
         "SELECT 6"
       ],

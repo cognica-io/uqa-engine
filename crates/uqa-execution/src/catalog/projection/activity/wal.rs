@@ -13,7 +13,7 @@ use crate::catalog::{
         wal::{Receiver, WALSenderProgress},
         BackendConnection,
     },
-    projection::{cumulative_statistics::server::record_value, row, timestamp},
+    projection::{record_value, row, timestamp},
 };
 use std::{num::NonZeroU32, time::Duration};
 use uqa_core::{memory::ProductionControl, LogSequenceNumber, TemporalValue, Value};

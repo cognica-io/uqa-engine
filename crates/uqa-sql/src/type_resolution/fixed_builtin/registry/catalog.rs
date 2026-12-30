@@ -250,6 +250,9 @@ pub(super) const DECLARATIONS: &[Declaration] = &[
     ),
     declaration!(CatalogRecord, CatalogRecord::Locks),
     declaration!(CatalogRecord, CatalogRecord::PreparedTransactions),
+    declaration!(CatalogRecord, CatalogRecord::IdentifyObject),
+    declaration!(CatalogRecord, CatalogRecord::IdentifyObjectAsAddress),
+    declaration!(CatalogRecord, CatalogRecord::GetObjectAddress),
     declaration!(CatalogRecord, CatalogRecord::WaitEvents),
     declaration!(CatalogRecord, CatalogRecord::MultiXactMembers),
     declaration!(

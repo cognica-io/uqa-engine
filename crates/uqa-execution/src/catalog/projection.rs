@@ -216,7 +216,12 @@ fn select_relation_rows(
         VirtualRelation::PgRules => build_pg_rules(Some(&output), catalog, resolution)?,
         VirtualRelation::PgTables => build_pg_tables(catalog, resolution)?,
         VirtualRelation::PgViews => build_pg_views(Some(&output), catalog, resolution)?,
-        VirtualRelation::PgIndexes => build_pg_indexes(Some(&output), catalog, resolution)?,
+        VirtualRelation::PgIndexes => build_pg_indexes(
+            Some(&output),
+            catalog,
+            resolution,
+            &context.session.catalog_row_resources()?.control(),
+        )?,
         VirtualRelation::PgCast => pg_catalog::casts::rows(catalog),
         VirtualRelation::PgConversion => pg_catalog::conversions::rows(),
         VirtualRelation::PgLargeObjectMetadata => large_objects::metadata(catalog)?,
@@ -438,6 +443,7 @@ pub use regtypes::{catalog_routine_type_oid, catalog_routine_type_oid_with_contr
 use uqa_sql::catalog::builtin_routines;
 mod cursors;
 mod dependencies;
+pub(crate) use dependencies::object_record;
 mod timezones;
 pub(super) use dependencies::DependencyCatalogCache;
 pub(crate) use dependencies::ExtensionSnapshot;
@@ -472,7 +478,7 @@ mod helpers;
 pub(super) use helpers::constraints::ConstraintDefinitions;
 pub(crate) use helpers::index_definitions::index_key_definition;
 pub(crate) use helpers::rows::catalog_array;
-pub(super) use helpers::rows::{row, timestamp};
+pub(super) use helpers::rows::{record_value, row, timestamp};
 pub use uqa_sql::catalog::result_type::{postgres_result_type, SQLTypeMetadata};
 mod information_schema;
 mod output;

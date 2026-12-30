@@ -4,14 +4,16 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Default B-tree capability of resolved SQL types, independently of the carrier's total order.
+//! Index operator class selection for resolved SQL types.
 
 use crate::{ColumnType, SQLError};
 
 mod btree;
 mod catalog;
 mod comparison;
+mod hashing;
 pub use comparison::{compare_procedure, BTreeComparator};
+pub use hashing::{hash_with_procedure, invoke_hash, HashSupport};
 mod selection;
 pub use btree::{
     builtin_btree_operator_class, builtin_btree_operator_classes, default_btree_operator_class,
@@ -22,19 +24,20 @@ pub use selection::{ClassSelection, DefaultBTreeOperators};
 
 /// Resolve default B-tree capability using the shared class identities. Domains use their base class; generic arrays and records do not require a scalar class for every element or field. UQA vectors and tensors retain their native ordering capability.
 pub fn has_default_btree_operator_class(ty: &ColumnType) -> bool {
-    match ty {
-        ColumnType::Domain { base, .. } => has_default_btree_operator_class(base),
-        ColumnType::Vector(_) | ColumnType::Tensor(_) => true,
-        _ => default_btree_operator_class(ty).is_some(),
-    }
+    uses_native_ordering(ty) || default_btree_operator_class(ty).is_some()
+}
+
+fn uses_native_ordering(ty: &ColumnType) -> bool {
+    matches!(
+        crate::type_resolution::base_type(ty),
+        ColumnType::Vector(_) | ColumnType::Tensor(_)
+    )
 }
 
 /// A scalar without a B-tree class can still supply equality through its
 /// default hash class. Domains use the base type's operator classes.
-pub fn has_default_hash_operator_class(mut ty: &ColumnType) -> bool {
-    while let ColumnType::Domain { base, .. } = ty {
-        ty = base;
-    }
+pub fn has_default_hash_operator_class(ty: &ColumnType) -> bool {
+    let ty = crate::type_resolution::base_type(ty);
     let oid = crate::catalog::type_metadata::pg_type_oid(ty);
     builtin_operator_classes().any(|class| {
         class.default
@@ -54,18 +57,10 @@ pub(crate) fn require_default_key_class(
     ty: &ColumnType,
     method: crate::catalog::access_methods::AccessMethod,
 ) -> Result<(), SQLError> {
-    use crate::catalog::access_methods::{BTREE, HASH};
-    let available = if method == BTREE {
-        has_default_btree_operator_class(ty)
-    } else if method == HASH {
-        has_default_hash_operator_class(ty)
-    } else {
-        return Ok(());
-    };
-    if !available {
-        return Err(missing_operator_class(&ty.display_name(), method.name));
-    }
-    Ok(())
+    use crate::catalog::{casts::Casts, index::operator_families::declared::IndexSupport};
+    IndexSupport::default()
+        .default_key_class(method, ty, &Casts::default())
+        .map(|_| ())
 }
 
 pub(crate) fn missing_operator_class(type_name: &str, access_method: &str) -> SQLError {
@@ -148,6 +143,66 @@ mod tests {
         );
         for ty in [ColumnType::Vector(3), ColumnType::Tensor(3)] {
             require_default_btree_operator_class(&ty).unwrap();
+        }
+    }
+
+    #[test]
+    fn non_btree_classes_use_the_declared_method_and_coercible_input() {
+        use crate::{
+            ast::RangeSubtype,
+            catalog::{
+                access_methods::{BRIN, GIST, HASH, SPGIST},
+                casts::Casts,
+                index::operator_families::declared::IndexSupport,
+            },
+        };
+
+        // PostgreSQL 18.4 pg_index.indclass, including polymorphic range
+        // classes and implicit binary coercion from varchar to text.
+        let support = IndexSupport::default();
+        let casts = Casts::default();
+        for (method, ty, name) in [
+            (BRIN, ColumnType::Integer, "int4_minmax_ops"),
+            (
+                BRIN,
+                ColumnType::Range(RangeSubtype::Integer),
+                "range_inclusion_ops",
+            ),
+            (GIST, ColumnType::Range(RangeSubtype::Integer), "range_ops"),
+            (HASH, ColumnType::Range(RangeSubtype::Integer), "range_ops"),
+            (HASH, ColumnType::Varchar(Some(8)), "text_ops"),
+            (SPGIST, ColumnType::Varchar(Some(8)), "text_ops"),
+        ] {
+            let selected = support.default_key_class(method, &ty, &casts).unwrap();
+            let class = builtin_operator_classes()
+                .find(|class| class.method == method.oid.0 && class.name == name)
+                .unwrap();
+            assert_eq!(selected, Some(class.oid), "{} {name}", method.name);
+            assert!(support
+                .is_default_key_class(method, &ty, class.oid, &casts)
+                .unwrap());
+        }
+    }
+
+    #[test]
+    fn missing_key_class_reports_the_method_before_builder_selection() {
+        use crate::catalog::access_methods::{BRIN, GIST, HASH, SPGIST};
+        for (method, ty) in [
+            (GIST, ColumnType::Text),
+            (SPGIST, ColumnType::Integer),
+            (BRIN, ColumnType::JSON),
+            (HASH, ColumnType::JSON),
+        ] {
+            let error = require_default_key_class(&ty, method).unwrap_err();
+            assert_eq!(error.sqlstate(), Some("42704"), "{}", method.name);
+            assert_eq!(
+                error.to_string(),
+                format!(
+                    "data type {} has no default operator class for access method \"{}\"",
+                    ty.display_name(),
+                    method.name
+                )
+            );
         }
     }
 }

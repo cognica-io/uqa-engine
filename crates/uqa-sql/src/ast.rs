@@ -166,6 +166,14 @@ pub struct GeneratedColumn {
     pub function_dependencies: Vec<GeneratedFunctionDependency>,
 }
 
+/// The first explicit ordering clause on a key. Access methods that do
+/// not order keys reject even an explicitly written default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum IndexOrderingClause {
+    Direction,
+    Nulls,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IndexColumnOrder {
     pub descending: bool,
@@ -178,6 +186,8 @@ pub struct IndexColumnOrder {
     /// The selected access method class. Rebuilds retain this identity across renames.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operator_class_oid: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ordering_clause: Option<IndexOrderingClause>,
 }
 
 #[derive(Debug, Default, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]

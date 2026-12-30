@@ -56,6 +56,9 @@ impl DependencyBuilder<'_> {
     }
     pub(super) fn record_types(&mut self) -> Result<(), SQLError> {
         let catalog = self.catalog;
+        for (element, array) in super::super::ag_catalog::catalog_type_arrays() {
+            self.record_array_type(array, element);
+        }
         for definition in catalog.shells() {
             let ty = ObjectAddress::whole(TYPE_CLASS, definition.oid);
             self.record_namespace(ty, &definition.identity.schema);

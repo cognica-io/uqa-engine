@@ -124,3 +124,55 @@ fn access_method_lifecycle_sqlite_kv() {
 fn access_method_lifecycle_redb() {
     access_method_lifecycle(3);
 }
+
+#[rstest::rstest]
+fn access_method_resolves_classes_before_index_publication(#[values(0, 1, 2, 3)] provider: usize) {
+    let directory = TempDir::new().unwrap();
+    let path = directory.path().join("classes.db");
+    let engine = crate::open_test_provider(provider, &path);
+    engine
+        .sql(
+            "CREATE DOMAIN text_key AS text;
+         CREATE TABLE method_classes (id integer, body text, d text_key, payload json)",
+            &[],
+        )
+        .unwrap();
+    let original = index_methods(&engine);
+    for (method, key, ty) in [
+        ("gist", "body", "text"),
+        ("gist", "d", "text_key"),
+        ("spgist", "id", "integer"),
+        ("brin", "payload", "json"),
+        ("hash", "payload", "json"),
+        ("gist", "lower(body)", "text"),
+    ] {
+        let sql = format!("CREATE INDEX method_invalid ON method_classes USING {method} ({key})");
+        let error = engine.sql(&sql, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42704"), "{sql} {error}");
+        assert_eq!(
+            error.to_string(),
+            format!("data type {ty} has no default operator class for access method \"{method}\""),
+            "{sql}"
+        );
+        assert_eq!(error.hint(), Some("You must specify an operator class for the index or define a default operator class for the data type."));
+    }
+    for (class, state, message) in [
+        (
+            "pg_catalog.range_ops",
+            "42804",
+            "operator class \"pg_catalog.range_ops\" does not accept data type text",
+        ),
+        (
+            "missing_ops",
+            "42704",
+            "operator class \"missing_ops\" does not exist for access method \"gist\"",
+        ),
+    ] {
+        let sql =
+            format!("CREATE INDEX method_invalid ON method_classes USING gist (body {class})");
+        let error = engine.sql(&sql, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some(state), "{sql} {error}");
+        assert_eq!(error.to_string(), message);
+    }
+    assert_eq!(index_methods(&engine), original);
+}

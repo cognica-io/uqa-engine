@@ -11,7 +11,6 @@ use super::{
     object_name, routine, schemas, CatalogContext, ColumnType, ProductionControl, SQLError,
 };
 use crate::catalog::{operators::Selection, projection};
-use uqa_sql::catalog::temporary_namespace::is_temporary_schema_name;
 
 pub(super) fn resolve(
     context: &CatalogContext<'_>,
@@ -68,19 +67,7 @@ pub(super) fn resolve(
             .ok_or_else(|| routine("42602", format_args!("invalid name syntax"), control))?;
         (&*plain, None)
     };
-    let (schema, local) = object_name(names, control)?;
-    let catalog = context.catalog_read_view();
-    super::routines::namespace_access(context, &catalog, schema, control)?;
-    let path = schemas(context, schema, control)?;
-    let namespaces = path
-        .iter()
-        .filter(|name| schema.is_some() || !is_temporary_schema_name(name))
-        .filter(|name| super::namespace_exists(&catalog, name))
-        .map(|name| projection::schema_object_oid(&catalog, name));
-    match catalog
-        .operator_catalog()
-        .select(namespaces, local, operands, control)?
-    {
+    match select(context, names, operands, control)? {
         Selection::Unique(oid) => Ok(i64::from(oid)),
         Selection::Missing => Err(routine(
             "42883",
@@ -93,4 +80,22 @@ pub(super) fn resolve(
             control,
         )),
     }
+}
+
+pub(in crate::catalog::projection) fn select(
+    context: &CatalogContext<'_>,
+    names: &[String],
+    operands: Option<[u32; 2]>,
+    control: &ProductionControl<'_>,
+) -> Result<Selection, SQLError> {
+    let (schema, local) = object_name(names, control)?;
+    let catalog = context.catalog_read_view();
+    super::routines::namespace_access(context, &catalog, schema, control)?;
+    let path = schemas(context, schema, control)?;
+    let namespaces = super::super::callable_schemas(&path, schema.is_some())
+        .filter(|name| super::namespace_exists(&catalog, name))
+        .map(|name| projection::schema_object_oid(&catalog, name));
+    catalog
+        .operator_catalog()
+        .select(namespaces, local, operands, control)
 }

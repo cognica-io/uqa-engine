@@ -119,7 +119,10 @@ impl BuiltinRoutineCatalogEntry {
     const fn age_implementation(self) -> Option<age::Implementation> {
         match AGEFunction::by_oid(self.oid) {
             Some(function) => Some(function.implementation()),
-            None => None,
+            None => match AGECallback::by_oid(self.oid) {
+                Some(callback) => Some(age::Implementation::C(callback.name())),
+                None => None,
+            },
         }
     }
 
@@ -470,7 +473,8 @@ mod scalar;
 pub(crate) use scalar::{POINT, TO_TSQUERY, TO_TSVECTOR};
 mod age;
 mod scalar_signatures;
-pub use age::{AGECast, AGEFunction, AGELifecycleCommand, AGEOperator};
+pub(crate) use age::{AGECallback, AGEIndexFamily};
+pub use age::{AGECast, AGEFunction, AGEIndexFunction, AGELifecycleCommand, AGEOperator};
 mod sequences;
 pub use sequences::SequenceFunction;
 pub(crate) use sequences::NEXTVAL;
@@ -496,9 +500,13 @@ mod text_search;
 mod type_io;
 mod unary;
 pub(crate) use operator_support::{
-    CID_EQUAL, JSONB_EXISTS, JSONB_EXISTS_ALL, JSONB_EXISTS_ANY, JSONB_HASH, JSONB_HASH_EXTENDED,
-    NUMERIC_HASH, NUMERIC_HASH_EXTENDED, TID_COMPARE, TID_EQUAL, TID_GREATER, TID_GREATER_EQUAL,
-    TID_HASH, TID_HASH_EXTENDED, TID_LARGER, TID_LESS, TID_LESS_EQUAL, TID_NOT_EQUAL, TID_SMALLER,
+    BPCHAR_HASH, BPCHAR_HASH_EXTENDED, BPCHAR_PATTERN_COMPARE, BYTEA_HASH, BYTEA_HASH_EXTENDED,
+    CID_EQUAL, INT2_HASH, INT2_HASH_EXTENDED, INT4_HASH, INT4_HASH_EXTENDED, INT8_HASH,
+    INT8_HASH_EXTENDED, JSONB_EXISTS, JSONB_EXISTS_ALL, JSONB_EXISTS_ANY, JSONB_HASH,
+    JSONB_HASH_EXTENDED, NUMERIC_HASH, NUMERIC_HASH_EXTENDED, RECORD_IMAGE_COMPARE, TEXT_HASH,
+    TEXT_HASH_EXTENDED, TEXT_PATTERN_COMPARE, TID_COMPARE, TID_EQUAL, TID_GREATER,
+    TID_GREATER_EQUAL, TID_HASH, TID_HASH_EXTENDED, TID_LARGER, TID_LESS, TID_LESS_EQUAL,
+    TID_NOT_EQUAL, TID_SMALLER,
 };
 pub(crate) use type_io::{
     BYTEA_SEND, CID_INPUT, CID_OUTPUT, CID_SEND, INT4_SEND, TID_INPUT, TID_OUTPUT, TID_SEND,

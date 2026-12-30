@@ -19,7 +19,12 @@ pub(super) fn choose_access_path(block: &QueryBlockPlan) -> AccessPathPlan {
     let Some(predicate) = block.r#where.as_ref() else {
         return AccessPathPlan::Row;
     };
-    if operator_compatible(predicate) {
+    // A typed catalog equality can only select its declared family. It does
+    // not implement a generic storage filter inside a Boolean combination.
+    if operator_compatible(predicate)
+        || uqa_sql::catalog::index::operator_classes::HashSupport::bound_comparison(predicate)
+            .is_some()
+    {
         let score_limit_pushdown = block.limit.is_some()
             && !block.with_ties
             && root_score_retrieval(predicate)

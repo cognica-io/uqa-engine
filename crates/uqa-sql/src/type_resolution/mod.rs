@@ -56,7 +56,9 @@ pub(crate) use fixed_builtin::bound_result_type;
 pub(crate) use fixed_builtin::overloads as fixed_builtin_overloads;
 pub(crate) use fixed_builtin::overloads_with_control as fixed_builtin_overloads_with_control;
 pub(crate) use fixed_builtin::requires_argument_cast_with_control as fixed_argument_requires_cast_with_control;
-pub(crate) use fixed_builtin::{resolve_fixed_builtin_call_with_control, ArgumentObservation};
+pub(crate) use fixed_builtin::{
+    resolve_fixed_builtin_call_with_control, unbound_hash, ArgumentObservation,
+};
 pub(crate) use overload_resolution::builtin_binding_matches_with_control;
 mod function_inputs;
 mod functions;

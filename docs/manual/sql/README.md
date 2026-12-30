@@ -26,7 +26,7 @@ UQA Engine parses PostgreSQL 18 SQL syntax with `libpg_query`, compiles supporte
 | Namespace DDL | `CREATE SCHEMA`, `ALTER SCHEMA`, `DROP SCHEMA` |
 | Type DDL | [Enum](02-ddl.md#enum-types) and [composite](02-ddl.md#composite-types) `CREATE TYPE`, `ALTER TYPE`, `DROP TYPE`; `CREATE DOMAIN`, `ALTER DOMAIN`, `DROP DOMAIN` |
 | [Publications](02-ddl.md#publications) | `CREATE PUBLICATION`, `ALTER PUBLICATION` and `DROP PUBLICATION` select tables, columns, row filters and published actions |
-| Index DDL | `CREATE INDEX`, `ALTER INDEX`, `DROP INDEX` for B-tree, GIN, IVF, HNSW, and DiskANN; [immutable B-tree expression keys](02-ddl.md#relational-b-tree-indexes) |
+| Index DDL | `CREATE INDEX`, `ALTER INDEX`, `DROP INDEX` for B-tree, hash, GIN, IVF, HNSW, and DiskANN. See [B-tree expression keys](02-ddl.md#relational-b-tree-indexes) and [hash indexes](02-ddl.md#hash-indexes) |
 | Sequence DDL | `CREATE SEQUENCE`, `ALTER SEQUENCE`, `DROP SEQUENCE`; [identity column declarations and alterations](02-ddl.md#sequences) |
 | Foreign data | [Creation, alteration and deletion](02-ddl.md#foreign-servers-and-tables) of foreign-data wrappers, servers, user mappings and foreign tables |
 | Session and diagnostics | `SET`, `SHOW`, `DISCARD`, `LOAD`, `ANALYZE`, `EXPLAIN` |

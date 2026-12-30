@@ -30,6 +30,7 @@ pub struct HNSWIndexOptions {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IndexBuilder {
     BTree,
+    Hash,
     GIN,
     IVF,
     HNSW,
@@ -41,6 +42,7 @@ impl IndexBuilder {
         use crate::catalog::access_methods as methods;
         match self {
             Self::BTree => methods::BTREE,
+            Self::Hash => methods::HASH,
             Self::GIN => methods::GIN,
             Self::IVF => methods::IVF,
             Self::HNSW => methods::HNSW,
@@ -57,15 +59,22 @@ impl IndexBuilder {
     pub fn for_method(
         method: crate::catalog::access_methods::AccessMethod,
     ) -> Result<Self, SQLError> {
-        [Self::BTree, Self::GIN, Self::IVF, Self::HNSW, Self::DiskANN]
-            .into_iter()
-            .find(|builder| builder.method().oid == method.oid)
-            .ok_or_else(|| {
-                SQLError::Unsupported(format!(
-                    "CREATE INDEX access method `{}` is not supported",
-                    method.name
-                ))
-            })
+        [
+            Self::BTree,
+            Self::Hash,
+            Self::GIN,
+            Self::IVF,
+            Self::HNSW,
+            Self::DiskANN,
+        ]
+        .into_iter()
+        .find(|builder| builder.method().oid == method.oid)
+        .ok_or_else(|| {
+            SQLError::Unsupported(format!(
+                "CREATE INDEX access method `{}` is not supported",
+                method.name
+            ))
+        })
     }
 }
 
@@ -103,8 +112,9 @@ pub(super) fn validate_method_options(
         return Ok(());
     }
     match IndexBuilder::for_method(method)? {
-        IndexBuilder::BTree => relational::validate(&statement.options, false),
-        IndexBuilder::GIN => relational::validate(&statement.options, true),
+        builder @ (IndexBuilder::BTree | IndexBuilder::Hash | IndexBuilder::GIN) => {
+            relational::validate(&statement.options, builder)
+        }
         IndexBuilder::IVF => parse_ivf_index_options(&statement.options).map(|_| ()),
         IndexBuilder::HNSW => parse_hnsw_index_options(&statement.options).map(|_| ()),
         IndexBuilder::DiskANN => parse_diskann_index_options(&statement.options).map(|_| ()),

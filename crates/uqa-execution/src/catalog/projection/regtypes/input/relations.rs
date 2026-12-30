@@ -45,6 +45,17 @@ pub(in crate::catalog::projection::regtypes) fn resolve(
             ))
         }
     };
+    by_components(context, schema, local, &names, true, control)
+}
+
+pub(in crate::catalog::projection) fn by_components(
+    context: &CatalogContext<'_>,
+    schema: Option<&str>,
+    local: &str,
+    names: &[String],
+    missing_schema_ok: bool,
+    control: &ProductionControl<'_>,
+) -> Result<i64, SQLError> {
     let catalog = context
         .catalog
         .bind_query_reads(context.catalog.refreshed_catalog_snapshot()?)?;
@@ -55,6 +66,7 @@ pub(in crate::catalog::projection::regtypes) fn resolve(
         &catalog,
         &resolution,
         RelationLookupMode::Dynamic,
+        missing_schema_ok,
         schema,
         local,
         control,
@@ -62,7 +74,7 @@ pub(in crate::catalog::projection::regtypes) fn resolve(
     .ok_or_else(|| {
         routine(
             "42P01",
-            format_args!("relation \"{}\" does not exist", QualifiedNames(&names)),
+            format_args!("relation \"{}\" does not exist", QualifiedNames(names)),
             control,
         )
     })
@@ -91,6 +103,7 @@ pub fn resolved_relation_dependency_with_control(
         catalog,
         resolution,
         resolution.lookup_mode,
+        true,
         schema.as_deref().map(String::as_str),
         &local,
         control,
@@ -111,6 +124,7 @@ pub(in crate::catalog::projection) fn find(
     catalog: &CatalogReadView,
     resolution: &RelationNameResolution,
     lookup_mode: RelationLookupMode,
+    missing_schema_ok: bool,
     schema: Option<&str>,
     local: &str,
     control: &ProductionControl<'_>,
@@ -137,23 +151,15 @@ pub(in crate::catalog::projection) fn find(
         if let Some(oid) = at(catalog, resolution, schema, local, control)? {
             return Ok(Some(oid));
         }
-    } else if let Some(schema) = schema {
-        let schema = if schema == uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS {
-            resolution.temporary_schema.as_str()
-        } else {
-            schema
-        };
-        let exists = if schema == resolution.temporary_schema {
-            resolution.temporary_namespace_allocated
-        } else {
-            uqa_sql::catalog::is_virtual_system_schema(schema)
-                || catalog.snapshot().definitions.schemas.contains_key(schema)
-                || catalog.read_graph_exists(schema)?
-        };
-        if exists && permitted(catalog, resolution, schema, true, control)? {
-            if let Some(oid) = at(catalog, resolution, schema, local, control)? {
-                return Ok(Some(oid));
-            }
+    } else if schema.is_some() {
+        if let Some(schema) = super::namespaced::explicit_schema(
+            catalog,
+            resolution,
+            schema,
+            missing_schema_ok,
+            control,
+        )? {
+            return at(catalog, resolution, schema, local, control);
         }
     } else {
         let path = resolution.search_path();
@@ -176,7 +182,7 @@ pub(in crate::catalog::projection) fn find(
             }))
         {
             control.check()?;
-            if permitted(catalog, resolution, schema, false, control)? {
+            if permitted(catalog, resolution, schema, control)? {
                 if let Some(oid) = at(catalog, resolution, schema, local, control)? {
                     return Ok(Some(oid));
                 }
@@ -190,30 +196,19 @@ fn permitted(
     catalog: &CatalogReadView,
     resolution: &RelationNameResolution,
     schema: &str,
-    qualified: bool,
     control: &ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
     if catalog.schema_security(schema).is_none() {
         return Ok(true);
     }
-    if namespaces::schema_has_privilege_with_control(
+    namespaces::schema_has_privilege_with_control(
         catalog,
         &resolution.temporary_schema,
         schema,
         &resolution.current_user,
         SchemaACLPrivilege::Usage,
         control,
-    )? {
-        return Ok(true);
-    }
-    if qualified {
-        return Err(routine(
-            "42501",
-            format_args!("permission denied for schema {schema}"),
-            control,
-        ));
-    }
-    Ok(false)
+    )
 }
 
 fn identity(
@@ -298,6 +293,9 @@ fn at(
         .composites
         .get(reference.as_str())
         .or_else(|| {
+            if schema != uqa_sql::catalog::AG_CATALOG_SCHEMA {
+                return None;
+            }
             uqa_sql::catalog::composite_type::age_composites().find(|ty| ty.identity == *identity)
         })
     {

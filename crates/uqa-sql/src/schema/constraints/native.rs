@@ -77,10 +77,10 @@ pub fn validate<'a>(
 
 /// Validate and retire the same borrowed constraints within the caller's work windows.
 pub async fn validate_with_work<'a, W: CatalogWork + Send>(
-    tables: impl Iterator<Item = NativeConstraintTable<'a>>,
-    indexes: impl Iterator<Item = &'a CatalogIndexRow>,
-    domains: impl Iterator<Item = &'a CreateDomain>,
-    triggers: impl Iterator<Item = &'a StoredTrigger>,
+    tables: impl IntoIterator<Item = NativeConstraintTable<'a>>,
+    indexes: impl IntoIterator<Item = &'a CatalogIndexRow>,
+    domains: impl IntoIterator<Item = &'a CreateDomain>,
+    triggers: impl IntoIterator<Item = &'a StoredTrigger>,
     memory: &'a MemoryBudget,
     cancellation: &'a CancellationToken,
     work: &mut W,
@@ -101,7 +101,7 @@ pub async fn validate_with_work<'a, W: CatalogWork + Send>(
     let mut constraints = identities::Identities::new(memory);
     for table in tables {
         catalog.insert(table, &mut input).await?;
-        constraints.table(table, &mut input).await?;
+        constraints.table(&table, &mut input).await?;
     }
     for domain in domains {
         constraints.domain(domain, &mut input).await?;
@@ -127,7 +127,7 @@ pub async fn validate_with_work<'a, W: CatalogWork + Send>(
     let partitions = partitions::Partitions::new(&catalog, &mut input).await?;
     for (_, table) in &catalog.tables {
         input.checkpoint().await?;
-        catalog.table(*table, &partitions, &mut input).await?;
+        catalog.table(table, &partitions, &mut input).await?;
     }
     control.check()?;
     partitions.retire(&mut input).await?;
@@ -177,7 +177,7 @@ impl<'a> Catalog<'a> {
 
     async fn column(
         &self,
-        table: NativeConstraintTable<'a>,
+        table: &NativeConstraintTable<'a>,
         name: &str,
         input: &mut ReferenceWork<'_, '_, impl CatalogWork + Send>,
     ) -> Result<&'a ColumnDef, SQLError> {
@@ -190,7 +190,7 @@ impl<'a> Catalog<'a> {
 
     async fn table(
         &self,
-        table: NativeConstraintTable<'a>,
+        table: &NativeConstraintTable<'a>,
         partitions: &partitions::Partitions<'_>,
         input: &mut ReferenceWork<'_, '_, impl CatalogWork + Send>,
     ) -> Result<(), SQLError> {
@@ -263,7 +263,7 @@ impl<'a> Catalog<'a> {
 
     async fn column_list(
         &self,
-        table: NativeConstraintTable<'a>,
+        table: &NativeConstraintTable<'a>,
         names: &[String],
         distinct: bool,
         input: &mut ReferenceWork<'_, '_, impl CatalogWork + Send>,
@@ -289,7 +289,7 @@ impl<'a> Catalog<'a> {
 
     async fn expression(
         &self,
-        table: NativeConstraintTable<'a>,
+        table: &NativeConstraintTable<'a>,
         expression: &Expr,
         input: &mut ReferenceWork<'_, '_, impl CatalogWork + Send>,
     ) -> Result<(), SQLError> {

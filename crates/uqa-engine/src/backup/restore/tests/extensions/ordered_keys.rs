@@ -320,6 +320,64 @@ fn clustering_keeps_heap_order_for_equal_keys_and_honors_comparator_and_nulls() 
 }
 
 #[rstest::rstest]
+fn graph_keys_preserve_selected_families_and_uniqueness_across_restores(
+    #[values(
+        Provider::Memory,
+        Provider::SQLiteNative,
+        Provider::SQLiteKeyValue,
+        Provider::Redb
+    )]
+    provider: Provider,
+) {
+    use Value::Int;
+
+    let (initial, changed) = compare_live_and_restored(
+        provider,
+        |path| {
+            let db = provider.open(path);
+            execute(
+                &db,
+                "CREATE TABLE graph_keys (item integer, g ag_catalog.graphid, n ag_catalog.agtype);
+                INSERT INTO graph_keys VALUES (1,'11','2'),(2,'3','10'),(3,'9','-3');
+                CREATE UNIQUE INDEX gid ON graph_keys(g ag_catalog.graphid_ops);
+                CREATE UNIQUE INDEX numbers ON graph_keys(n)",
+            );
+            (db, ())
+        },
+        |db| {
+            execute(
+                db,
+                "UPDATE graph_keys SET g='6',n='20' WHERE item=1;
+                DELETE FROM graph_keys WHERE item=2;
+                INSERT INTO graph_keys VALUES (4,'11','10');
+                DROP INDEX gid;
+                CREATE UNIQUE INDEX gids ON graph_keys(g)",
+            );
+        },
+        |db, _| {
+            fails(db, "INSERT INTO graph_keys VALUES (5,'9','1')", "23505");
+            fails(db, "INSERT INTO graph_keys VALUES (6,'12','10.0')", "23505");
+            let ordering = |order| {
+                execute(db, &format!("SELECT item FROM graph_keys ORDER BY {order}"))
+                    .into_iter()
+                    .map(|row| row["item"].clone())
+                    .collect::<Vec<_>>()
+            };
+            let indexes=execute(db,"SELECT indexrelid::regclass::text AS name,indclass::text AS classes FROM pg_index WHERE indrelid='graph_keys'::regclass ORDER BY 1");
+            assert_eq!(indexes.len(), 2);
+            (ordering("g"), ordering("n"), indexes)
+        },
+    );
+    assert_eq!(initial.0, [Int(2), Int(3), Int(1)]);
+    assert_eq!(initial.1, [Int(3), Int(1), Int(2)]);
+    assert_eq!(changed.0, [Int(1), Int(3), Int(4)]);
+    assert_eq!(changed.1, [Int(3), Int(4), Int(1)]);
+    assert_eq!(initial.2[0]["classes"], changed.2[0]["classes"]);
+    assert_eq!(initial.2[1], changed.2[1]);
+    assert_ne!(initial.2[0]["classes"], initial.2[1]["classes"]);
+}
+
+#[rstest::rstest]
 fn uniqueness_uses_the_same_equivalence_before_and_after_restore(
     #[values(
         Provider::Memory,

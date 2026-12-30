@@ -39,6 +39,23 @@ impl<'a> MovedArguments<'a> {
         Ok(moved)
     }
 
+    pub(super) fn decode_datums(
+        &mut self,
+        engine: Option<&dyn crate::expr::EngineHook>,
+        control: &ProductionControl<'_>,
+    ) -> Result<()> {
+        for value in self.values.iter_mut() {
+            if let Value::Datum(datum) = value {
+                let (decoded, memory) =
+                    super::super::datums::read_with_catalog_and_control(datum, engine, control)?
+                        .into_parts();
+                self.payload = control.combine(self.payload.take(), memory);
+                *value = decoded;
+            }
+        }
+        Ok(())
+    }
+
     /// Reuse the caller's original argument buffer when SQL needs its names and values together.
     pub(super) fn into_pairs(
         mut self,

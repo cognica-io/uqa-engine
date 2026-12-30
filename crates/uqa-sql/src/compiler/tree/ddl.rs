@@ -752,6 +752,20 @@ fn index_column_order(index: &pg_query::protobuf::IndexElem) -> crate::ast::Inde
         _ => descending,
     };
     crate::ast::IndexColumnOrder {
+        ordering_clause: if matches!(
+            index.ordering(),
+            pg_query::protobuf::SortByDir::SortbyAsc | pg_query::protobuf::SortByDir::SortbyDesc
+        ) {
+            Some(crate::ast::IndexOrderingClause::Direction)
+        } else if matches!(
+            index.nulls_ordering(),
+            pg_query::protobuf::SortByNulls::SortbyNullsFirst
+                | pg_query::protobuf::SortByNulls::SortbyNullsLast
+        ) {
+            Some(crate::ast::IndexOrderingClause::Nulls)
+        } else {
+            None
+        },
         overrides_collation: false,
         operator_class_oid: None,
         collation_oid: None,

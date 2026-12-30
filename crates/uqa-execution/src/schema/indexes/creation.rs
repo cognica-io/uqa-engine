@@ -203,7 +203,7 @@ pub fn create(
                 require_column_key(key, method)?;
             }
         }
-        IndexBuilder::BTree => {}
+        IndexBuilder::BTree | IndexBuilder::Hash => {}
     }
 
     let progress = if c.mode.concurrent() {
@@ -313,7 +313,7 @@ pub(super) fn build_physical_index(
                 publication.build_text_field(&c.table, column, analyzer, progress)?;
             }
         }
-        IndexBuilder::BTree => {}
+        IndexBuilder::BTree | IndexBuilder::Hash => {}
         IndexBuilder::IVF | IndexBuilder::HNSW => {
             create_vector_index(vectors, publication, c, builder)?;
         }

@@ -187,7 +187,7 @@ impl PhysicalIndexDefinitions {
         indexes: &ValueIndexes,
     ) -> ComparisonOrders<'a> {
         ComparisonOrders(
-            self.btree_indexes(table)
+            self.value_indexes(table)
                 .filter(|(_, index)| index.uses_comparator())
                 .filter_map(|(key, index)| {
                     let field = ValueIndexKey::Index(key.clone());

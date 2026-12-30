@@ -63,7 +63,7 @@ impl AGEBaseType {
         }
     }
     #[must_use]
-    pub fn oid(self) -> u32 {
+    pub const fn oid(self) -> u32 {
         ag_catalog_type_oid(self.name())
     }
     #[must_use]

@@ -37,8 +37,8 @@ pub trait QueryIndexRead: Sync {
         Ok(None)
     }
 
-    /// Visit the complete unique tuple on the query generation. A declined probe has emitted no identities.
-    fn visit_unique_tuple(
+    /// Visit the physical equality key on the query generation. A declined probe has emitted no identities.
+    fn visit_equality_key(
         &self,
         _table: &str,
         _probe: &crate::catalog::index::physical::EqualityProbe,

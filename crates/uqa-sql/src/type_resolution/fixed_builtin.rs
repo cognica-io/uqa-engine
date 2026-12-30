@@ -363,6 +363,28 @@ pub fn selected_builtin_dispatch(binding: &FunctionBinding) -> Option<FunctionDi
     .expect("ordinary signature lookup")
 }
 
+/// Resolve unbound expression calls only when the declaration has one
+/// signature. Bound SQL calls already carry this operation and type.
+pub(crate) fn unbound_hash(
+    name: &str,
+    arity: usize,
+) -> Option<(crate::ast::TypeSupportOperation, u32)> {
+    use crate::ast::TypeSupportOperation;
+    let (_, [signature]) = registry::lookup(name)? else {
+        return None;
+    };
+    if signature.argument_types.len() != arity {
+        return None;
+    }
+    match signature.fixed_dispatch()? {
+        FunctionDispatch::TypeSupport {
+            operation: operation @ (TypeSupportOperation::Hash | TypeSupportOperation::ExtendedHash),
+            type_oid,
+        } => Some((operation, type_oid)),
+        _ => None,
+    }
+}
+
 pub fn selected_builtin_dispatch_with_control(
     binding: &FunctionBinding,
     control: &uqa_core::memory::ProductionControl<'_>,

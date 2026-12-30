@@ -205,6 +205,13 @@ After each prefix, a decisive result ends evaluation. Otherwise the accumulator 
 SQL resolves the two operand types and the operator procedure before planning. The selected procedure determines which operand contains the document. Execution supplies the active catalog for a configuration and forwards notices. SQL owns token boundaries, term normalization, query precedence, positions and matching. Stored expressions retain the operation and configuration identities. Both ordinary and quantified predicates evaluate the selected comparison.
 
 For each parsed query subtree, the evaluator retains the truth value and, when a phrase needs it, the matching end positions and span. A phrase shifts the left positions by the distance plus the right span before intersecting with the right positions. A negated branch excludes positions using the same coordinate system. Reduction in postfix order leaves both inputs available until their parent consumes them. Comparison against a vector uses this same reduction regardless of the order of the SQL operands.
+### Operator addresses
+
+SQL declares the input types and output columns of each catalog record function. The overload index compares an element type and an array flag. PostgreSQL assigns one array type to every positive rank over an element type. Keeping the flag distinguishes `text[]` from `text` and equates all positive ranks without building a second string for each lookup.
+
+Execution projects a visible operator's namespace, symbol and ordered operand type identities from its catalog row. The reverse lookup uses the same catalog and signature selector as `regoperator`. The namespace fixes the set of candidates. The ordered pair of operand types, including absence of the left operand for a prefix operator, selects one row because the catalog admits at most one operator for that key. The returned address therefore contains that row's OID, the operator class ID and subobject zero. Changing the search path cannot change a fully qualified selection. Renaming or removing a definition changes the catalog lookup at the next visible snapshot.
+
+The address functions retain no secondary registry. Full restore and incremental restore with the same final definitions therefore expose the same addresses and signatures. This also applies to empty memberships after a drop and to an unchanged snapshot.
 
 ### Apache AGE types and routines
 

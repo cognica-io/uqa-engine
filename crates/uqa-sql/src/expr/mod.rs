@@ -97,7 +97,7 @@ mod current_time;
 pub mod enums;
 pub(crate) mod hashing;
 pub mod initialization;
-pub use hashing::hash_bytes;
+pub use hashing::{hash_bytes, hash_index_bytes, hash_index_value};
 pub(crate) mod internal_char;
 pub use internal_char::{
     carrier_with_control as internal_char_value_with_control, value_byte as internal_char_byte,
@@ -129,11 +129,11 @@ mod temporal_input;
 mod text_output;
 mod value_catalog;
 pub mod variadic_any;
-pub(crate) use value_catalog::{invoke_binary_support, invoke_support, ValueCompositeCatalog};
 pub use value_catalog::{
     invoke_builtin_comparison, invoke_comparison, type_by_oid_with_control, EngineValueCatalog,
     SQLRecordFields, SQLRecordView, SQLValueCatalog,
 };
+pub(crate) use value_catalog::{invoke_support, invoke_value_support, ValueCompositeCatalog};
 
 #[cfg(test)]
 use binary::eval_comparison_op;

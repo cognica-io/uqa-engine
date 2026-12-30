@@ -148,7 +148,7 @@ pub(crate) fn record(
     values: &[Value],
 ) -> Result<Value, SQLError> {
     let result = arguments::execute(context, op, invocation, values.iter())?;
-    Ok(crate::catalog::projection::cumulative_statistics::server::record_value(op, result))
+    Ok(crate::catalog::projection::record_value(op, result))
 }
 
 pub fn stream(

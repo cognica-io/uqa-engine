@@ -143,24 +143,21 @@ fn evaluate(
             | AGEFunction::Map
             | AGEFunction::EmptyMap
             | AGEFunction::Cast(_)
+            | AGEFunction::Index(_)
             | AGEFunction::Operator(_)),
         ) = age
         {
-            let evaluated = MovedArguments::new(arguments, control)?;
-            let decoded;
-            let values: &[Value] = if let (AGEFunction::Cast(_), [Value::Datum(datum)]) =
-                (operation, &evaluated.values[..])
-            {
-                decoded = super::super::datums::read_with_catalog_and_control(
-                    datum,
-                    context.engine,
-                    control,
-                )?;
-                std::slice::from_ref(&*decoded)
-            } else {
-                &evaluated.values
-            };
-            return super::age::execute(operation, values, Some(binding), context.engine, control);
+            let mut evaluated = MovedArguments::new(arguments, control)?;
+            if matches!(operation, AGEFunction::Cast(_) | AGEFunction::Index(_)) {
+                evaluated.decode_datums(context.engine, control)?;
+            }
+            return super::age::execute(
+                operation,
+                &evaluated.values,
+                Some(binding),
+                context.engine,
+                control,
+            );
         }
         let session_operation = match binding.dispatch {
             Some(

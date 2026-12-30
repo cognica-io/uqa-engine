@@ -6,18 +6,38 @@
 
 //! Bind necessary equality terms to the same physical keys used by row publication.
 
-use super::{ColumnDef, PhysicalIndexDefinitions, Value, ValueIndexKey, BTREE};
+use super::{ColumnDef, PhysicalIndexDefinitions, Value, ValueIndexKey, BTREE, HASH};
+use uqa_core::memory::ProductionControl;
 use uqa_core::{catalog_identity::CatalogObjectIdentity, Predicate};
 use uqa_operators::OperatorTree;
-use uqa_sql::catalog::index::lookup::EqualityDomain;
+use uqa_sql::{catalog::index::lookup::EqualityDomain, expr::SQLValueCatalog, SQLError};
 
-/// A complete unique tuple or its leading column. The complete SQL predicate is always rechecked.
+/// Native comparison terms have the storage domain of their source column.
+/// A catalog operator can only use a family declaring that exact strategy.
+#[derive(Clone, Copy)]
+pub enum EqualityTerms<'a> {
+    Native(&'a [OperatorTree]),
+    Bound {
+        operator: u32,
+        field: &'a str,
+        value: &'a Value,
+    },
+}
+
+/// Bound tuple or hash code. A user procedure runs only when the executor
+/// actually visits the index, never while costing a candidate.
+pub enum EqualityKey {
+    Stored(Predicate),
+    HashProcedure(u32),
+}
+
+/// A physical equality key and the logical column range covering its hits. The complete SQL predicate is always rechecked.
 pub struct EqualityProbe {
     pub owner: CatalogObjectIdentity,
     pub unique: bool,
     pub field: String,
     pub predicate: Predicate,
-    pub tuple: Option<(ValueIndexKey, Predicate)>,
+    pub physical: Option<(ValueIndexKey, EqualityKey)>,
 }
 
 fn equality<'a>(terms: &'a [OperatorTree], columns: &[ColumnDef], name: &str) -> Option<&'a Value> {
@@ -51,56 +71,104 @@ impl PhysicalIndexDefinitions {
         table: &str,
         table_id: [u8; 16],
         columns: &[ColumnDef],
-        terms: &[OperatorTree],
-    ) -> Option<EqualityProbe> {
+        input: EqualityTerms<'_>,
+        catalog: &dyn SQLValueCatalog,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<EqualityProbe>, SQLError> {
+        let terms = match input {
+            EqualityTerms::Native(terms) => terms,
+            EqualityTerms::Bound { .. } => &[],
+        };
         let branches = terms
             .iter()
             .any(|term| matches!(term, OperatorTree::Union(_)));
-        self.local_indexes(table)
-            .filter_map(|binding| {
-                let index = binding.index;
-                let owner = index.scan_owner(table_id)?;
-                if index.method != Some(BTREE.oid) || index.uses_comparator() {
-                    return None;
+        let mut selected = None;
+        for binding in self.local_indexes(table) {
+            let index = binding.index;
+            let Some(owner) = index.scan_owner(table_id) else {
+                continue;
+            };
+            let Some(field) = index.keys.first().and_then(|key| key.column()) else {
+                continue;
+            };
+            let hash = index.method == Some(HASH.oid);
+            let unique_tuple = index.definition.unique && index.keys.len() > 1;
+            let btree = index.method == Some(BTREE.oid)
+                && !index.uses_comparator()
+                && (branches || unique_tuple);
+            if !(hash || btree) {
+                continue;
+            }
+            let leading = match input {
+                EqualityTerms::Bound {
+                    field: name, value, ..
+                } if hash && name == field => value,
+                EqualityTerms::Bound { .. } => continue,
+                EqualityTerms::Native(terms) => {
+                    let Some(value) = equality(terms, columns, field) else {
+                        continue;
+                    };
+                    value
                 }
-                let field = index.keys.first()?.column()?;
-                let leading = equality(terms, columns, field)?;
-                let tuple = if index.definition.unique
-                    && index.keys.len() > 1
-                    && index.collations(columns).is_empty()
+            };
+            let key = if hash {
+                if index
+                    .definition
+                    .column_order
+                    .first()
+                    .is_some_and(|order| order.overrides_collation)
                 {
-                    let values = index
-                        .keys
-                        .iter()
-                        .map(|key| equality(terms, columns, key.column()?).cloned())
-                        .collect::<Option<Vec<_>>>();
-                    values.map(|values| {
-                        (
-                            ValueIndexKey::Index(binding.key.clone()),
-                            Predicate::Equals(Value::Row(values.into())),
-                        )
-                    })
-                } else {
-                    None
-                };
-                // A single necessary equality bounds all disjuncts without reading or costing their table-wide ranges. Keep the normal intersection for unrelated independent indexes.
-                if tuple.is_none() && !branches {
-                    return None;
+                    continue;
                 }
-                let unique = tuple.is_some() || (index.definition.unique && index.keys.len() == 1);
-                let rank = (!unique, index.keys.len(), owner.oid);
-                Some((
-                    rank,
-                    EqualityProbe {
-                        owner,
-                        unique,
-                        field: field.to_owned(),
-                        predicate: Predicate::Equals(leading.clone()),
-                        tuple,
-                    },
-                ))
-            })
-            .min_by_key(|(rank, _)| *rank)
-            .map(|(_, probe)| probe)
+                let support = index.hash_support(Some(catalog))?;
+                match input {
+                    EqualityTerms::Native(_) if !support.equality => continue,
+                    EqualityTerms::Bound { operator, .. } if support.operator != Some(operator) => {
+                        continue
+                    }
+                    _ => {}
+                }
+                Some(match support.procedure {
+                    Some(oid) => EqualityKey::HashProcedure(oid),
+                    None => EqualityKey::Stored(Predicate::Equals(index.bucket(
+                        support,
+                        leading,
+                        None,
+                        Some(catalog),
+                        control,
+                    )?)),
+                })
+            } else if unique_tuple && index.collations(columns).is_empty() {
+                index
+                    .keys
+                    .iter()
+                    .map(|key| equality(terms, columns, key.column()?).cloned())
+                    .collect::<Option<Vec<_>>>()
+                    .map(|values| EqualityKey::Stored(Predicate::Equals(Value::Row(values.into()))))
+            } else {
+                None
+            };
+            // A necessary equality bounds every disjunct. Keep the normal
+            // intersection for unrelated independent column indexes.
+            if key.is_none() && !branches {
+                continue;
+            }
+            let unique = index.definition.unique && (key.is_some() || index.keys.len() == 1);
+            let rank = (!unique, index.keys.len(), owner.oid);
+            if selected.as_ref().is_some_and(|(best, _)| *best <= rank) {
+                continue;
+            }
+            selected = Some((
+                rank,
+                EqualityProbe {
+                    owner,
+                    unique,
+                    field: field.to_owned(),
+                    predicate: Predicate::Equals(leading.clone()),
+                    physical: key.map(|value| (ValueIndexKey::Index(binding.key.clone()), value)),
+                },
+            ));
+        }
+        Ok(selected.map(|(_, probe)| probe))
     }
 }
