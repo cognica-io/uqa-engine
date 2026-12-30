@@ -153,22 +153,13 @@ pub async fn validate_condition_with_work<'a, W: crate::catalog::CatalogWork + S
     {
         return Err(super::invalid("set-valued rule condition"));
     }
-    let mut whole_rows = [None, None];
-    if observer.whole_row {
-        for (result, side) in whole_rows.iter_mut().zip(["old", "new"]) {
-            *result = crate::catalog::work::nested!(
-                W::MAY_SUSPEND,
-                control,
-                binding.current_whole_row_with_work(
-                    side,
-                    &rule.definition.table,
-                    row,
-                    control,
-                    work
-                )
-            )?;
-        }
-    }
+    let whole_rows = if observer.whole_row {
+        binding
+            .current_whole_rows_with_work(&rule.definition.table, row, control, work)
+            .await?
+    } else {
+        crate::catalog::events::RuleRows::new(control)
+    };
     crate::binding::validate_stored_rule_condition_with_work(
         context.routines,
         plan,

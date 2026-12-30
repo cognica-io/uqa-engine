@@ -17,6 +17,7 @@ use uqa_sql::{
         events::native::bindings::{validate_condition_with_work, ConditionOwner},
         resolution::RelationKind,
         scalar_bindings::NativeScalarContext,
+        CatalogValidation,
     },
     routines::RoutineResolution,
     RowSchema, SQLError,
@@ -45,7 +46,10 @@ pub(super) async fn validate_with_work(
     work: &mut (impl uqa_sql::catalog::CatalogWork + Send),
 ) -> Result<(), SQLError> {
     let control = ProductionControl::new(memory, cancellation, cancellation);
-    let scalar = ScalarBindings::with_work(catalog, memory, cancellation, work).await?;
+    let scalar = CatalogValidation::scoped(&control, work, async |work| {
+        ScalarBindings::with_work(catalog, memory, cancellation, work).await
+    })
+    .await?;
     let context = NativeScalarContext {
         subject: "rule condition",
         routines,
@@ -81,13 +85,18 @@ pub(super) async fn validate_with_work(
         };
         for rule in rules.values() {
             work.checkpoint().await?;
-            validate_condition_with_work(
-                rule,
-                ConditionOwner::Relation(&row, kind),
-                &context,
-                &control,
-                work,
-            )
+            // The dependency walk lowers the original syntax. Return the captured
+            // condition's workspace to the catalog before that walk begins.
+            CatalogValidation::scoped(&control, work, async |work| {
+                validate_condition_with_work(
+                    rule,
+                    ConditionOwner::Relation(&row, kind),
+                    &context,
+                    &control,
+                    work,
+                )
+                .await
+            })
             .await?;
             uqa_sql::catalog::events::native::dependencies::validate(
                 rule,

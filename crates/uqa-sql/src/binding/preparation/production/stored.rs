@@ -202,10 +202,7 @@ pub(crate) fn bind_rule_inputs_owned(
     scope.scalar_binding = crate::binding::ScalarBindingMode::References;
     scope.preserve_syntax_shape = true;
     scope.stored_expression_outer = Some(schema.clone());
-    scope.stored_whole_rows = [
-        binding.whole_row_expression_with_control("old", table, control)?,
-        binding.whole_row_expression_with_control("new", table, control)?,
-    ];
+    scope.stored_whole_rows = binding.whole_rows_with_control(table, control)?;
     let mut analysis = Preparation {
         bound_condition_queries: None,
         routines,

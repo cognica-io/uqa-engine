@@ -9,7 +9,10 @@
 use super::{RuleConditionBinding, SystemAttribute};
 use crate::{
     ast::RuleEvent,
-    catalog::work::{inline, retire_entries, ReferenceWork, Work},
+    catalog::{
+        events::{RuleRows, TriggerInput},
+        work::{retire_entries, ReferenceWork, Work},
+    },
     ir::observation::{visit_all, ScalarObserver},
     plan::{visit_scalar_nodes_with_work, ExpressionPlan, OwnedScalarExpr, PlanRef},
     RowSchema, SQLError, ScalarExpr,
@@ -48,15 +51,35 @@ impl RuleConditionBinding {
             .await
     }
 
+    pub(crate) async fn current_whole_rows_with_work<W: Work + Send>(
+        &self,
+        table: &str,
+        row: &RowSchema,
+        control: &ProductionControl<'_>,
+        work: &mut W,
+    ) -> Result<RuleRows, SQLError> {
+        let mut rows = RuleRows::new(control);
+        for side in TriggerInput::ALL {
+            if let Some(value) = crate::catalog::work::nested!(
+                W::MAY_SUSPEND,
+                control,
+                self.current_whole_row_with_work(side, table, row, control, work)
+            )? {
+                rows.push((side, value), control)?;
+            }
+        }
+        Ok(rows)
+    }
+
     pub(crate) async fn current_whole_row_with_work<W: Work + Send>(
         &self,
-        side: &str,
+        side: TriggerInput,
         table: &str,
         row: &RowSchema,
         control: &ProductionControl<'_>,
         work: &mut W,
     ) -> Result<Option<OwnedScalarExpr>, SQLError> {
-        if self.relation_for(side).is_none() {
+        if self.relation(side).is_none() {
             return Ok(None);
         }
         let mut columns = crate::production::Buffer::new(control);
@@ -66,7 +89,7 @@ impl RuleConditionBinding {
                 OwnedScalarExpr::column(
                     work.text(row.public_name(index).unwrap_or(name), control)
                         .await?,
-                    Some(work.text(side, control).await?),
+                    Some(work.text(side.qualifier(), control).await?),
                     control,
                 )?,
                 control,
@@ -93,11 +116,13 @@ impl RuleConditionBinding {
         control: &ProductionControl<'_>,
         column: &mut impl FnMut(&str) -> Result<(), SQLError>,
     ) -> Result<(), SQLError> {
-        inline(
-            self.validate_captured_with_work(event, plan, control, &mut (), &mut |name, _| {
-                column(name)
-            }),
-        )
+        crate::catalog::work::inline(self.validate_captured_with_work(
+            event,
+            plan,
+            control,
+            &mut (),
+            &mut |name, _| column(name),
+        ))
     }
 
     pub(crate) async fn validate_captured_with_work<W: Work + Send>(
@@ -109,9 +134,10 @@ impl RuleConditionBinding {
         column: &mut impl FnMut(&str, Option<SystemAttribute>) -> Result<(), SQLError>,
     ) -> Result<(), SQLError> {
         control.check()?;
-        let old = matches!(event, RuleEvent::Update | RuleEvent::Delete);
-        let new = matches!(event, RuleEvent::Insert | RuleEvent::Update);
-        if self.old_relation.is_some() != old || self.new_relation.is_some() != new {
+        if TriggerInput::ALL
+            .into_iter()
+            .any(|side| self.relation(side).is_some() != side.visible(event))
+        {
             return Err(invalid("row sides differ from the rule event", control));
         }
         if self.old_relation.is_some() && self.old_relation == self.new_relation {
@@ -141,13 +167,10 @@ impl RuleConditionBinding {
         };
         visit_all(&plan.scalar, control, work, &mut observer).await?;
         for query in &plan.subqueries {
-            let read =
-                visit_scalar_nodes_with_work(PlanRef::Query(query), control, work, &mut observer);
-            if W::MAY_SUSPEND {
-                crate::construction::retain(*control, read)?.await?;
-            } else {
-                inline(read)?;
-            }
+            // The condition already owns its suspended traversal. Reuse that frame
+            // across scalar and subquery visits instead of retaining a second one.
+            visit_scalar_nodes_with_work(PlanRef::Query(query), control, work, &mut observer)
+                .await?;
         }
         retire_entries(names.into_iter(), control, work).await?;
         control.check()?;

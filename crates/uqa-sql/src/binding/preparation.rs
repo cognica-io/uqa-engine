@@ -509,7 +509,7 @@ pub(crate) async fn validate_stored_rule_condition_with_work<
     expression: &crate::plan::ExpressionPlan,
     input: &RowSchema,
     binding: super::production::ControlledBindingContext<'_>,
-    whole_rows: [Option<crate::plan::OwnedScalarExpr>; 2],
+    whole_rows: crate::catalog::events::RuleRows,
     control: &uqa_core::memory::ProductionControl<'_>,
     work: &mut W,
 ) -> Result<(), SQLError> {
@@ -558,7 +558,7 @@ pub(crate) async fn validate_stored_rule_condition_with_work<
             .await?;
         control.check()?;
         drop(analysis);
-        for row in scope.stored_whole_rows.into_iter().flatten() {
+        for (_, row) in scope.stored_whole_rows {
             let mut input = crate::catalog::work::ReferenceWork { control, work };
             crate::catalog::work::nested!(
                 W::MAY_SUSPEND,

@@ -23,6 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Restoring a backup with a subquery in a rule condition releases the condition workspace before validating dependencies. Small rules fit the original catalog memory limit again.
 - Index filters preserve SQL NULL semantics for comparison bounds, including either end of a range.
 - A limited query with a parameterized range can seek to its index bound and stop after the requested rows even without `ORDER BY`.
 - A syntax error in a direct Cypher query aborts the active transaction or savepoint. Rolling back to the savepoint restores the previous state.

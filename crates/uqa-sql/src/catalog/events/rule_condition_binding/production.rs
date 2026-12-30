@@ -111,6 +111,32 @@ impl RuleConditionBinding {
         let Some(relation) = self.relation_for(qualifier) else {
             return Ok(None);
         };
+        self.whole_row_for(relation, table, control).map(Some)
+    }
+
+    pub(crate) fn whole_rows_with_control(
+        &self,
+        table: &str,
+        control: &ProductionControl<'_>,
+    ) -> Result<crate::catalog::events::RuleRows, SQLError> {
+        let mut rows = crate::catalog::events::RuleRows::new(control);
+        for side in crate::catalog::events::TriggerInput::ALL {
+            if let Some(relation) = self.relation(side) {
+                rows.push(
+                    (side, self.whole_row_for(relation, table, control)?),
+                    control,
+                )?;
+            }
+        }
+        Ok(rows)
+    }
+
+    fn whole_row_for(
+        &self,
+        relation: InternalRelationId,
+        table: &str,
+        control: &ProductionControl<'_>,
+    ) -> Result<OwnedScalarExpr, SQLError> {
         let mut items = crate::production::Buffer::new(control);
         for position in 0..self.columns.len() {
             items.push(
@@ -118,12 +144,12 @@ impl RuleConditionBinding {
                 control,
             )?;
         }
-        Ok(Some(OwnedScalarExpr::cast(
+        Ok(OwnedScalarExpr::cast(
             OwnedScalarExpr::row(items.into_iter(), control)?,
             control.copy_text(table)?,
             false,
             control,
-        )?))
+        )?)
     }
 
     pub fn row_schema_with_control(

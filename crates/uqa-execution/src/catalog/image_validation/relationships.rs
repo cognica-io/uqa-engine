@@ -16,7 +16,6 @@ use super::{
 };
 use crate::catalog::{foreign::relationships as foreign, CatalogReadSnapshot, CatalogReadView};
 use uqa_core::{
-    image_io::{decode_image, ImageDecodeWindow, ImageDecoder},
     memory::{Budgeted, MemoryBudget, ProductionControl},
     CancellationToken,
 };
@@ -31,7 +30,6 @@ use bindings::Binding;
 
 use uqa_storage::catalog::RelationCatalogPositions;
 
-type CatalogReader = Budgeted<Box<ImageDecoder<(), SQLError>>>;
 type OpenBinding<'a> =
     dyn Fn(Binding, &RelationshipValidation) -> Result<CatalogValidation, SQLError> + 'a;
 
@@ -113,8 +111,7 @@ pub struct RelationshipValidation {
 }
 
 enum Reading {
-    Catalog(CatalogReader),
-    Binding(CatalogValidation),
+    Catalog(CatalogValidation),
     Declarations(Budgeted<Box<DeclarationCursor>>),
 }
 
@@ -193,24 +190,19 @@ impl RelationshipValidation {
     fn advance_catalog(
         &mut self,
         steps: usize,
-        begin: impl FnOnce(&Self) -> Result<Reading, SQLError>,
+        begin: impl FnOnce(&Self) -> Result<CatalogValidation, SQLError>,
     ) -> Result<bool, SQLError> {
         let reading = match self.reading.take() {
             Some(reading) => reading,
-            None => begin(self)?,
+            None => Reading::Catalog(begin(self)?),
         };
         self.reading = match reading {
-            Reading::Catalog(mut input) => input
-                .as_mut()
-                .advance(&mut std::io::empty(), ImageDecodeWindow { bytes: 1, steps })?
-                .is_none()
-                .then_some(Reading::Catalog(input)),
-            Reading::Binding(input) => input
+            Reading::Catalog(input) => input
                 .advance(
                     &ProductionControl::new(&self.memory, &self.cancellation, &self.cancellation),
                     steps,
                 )?
-                .map(Reading::Binding),
+                .map(Reading::Catalog),
             Reading::Declarations(_) => unreachable!("catalog predicate owns its reader"),
         };
         Ok(self.reading.is_none())
@@ -240,7 +232,6 @@ impl RelationshipValidation {
                 {
                     if !self.advance_catalog(steps, |state| {
                         bindings.expect("new binding owns its lookup services")(binding, state)
-                            .map(Reading::Binding)
                     })? {
                         return Ok(Some(self));
                     }
@@ -268,7 +259,7 @@ impl RelationshipValidation {
                         None => {
                             DeclarationCursor::new(&self.catalog, &self.memory, &self.cancellation)?
                         }
-                        Some(Reading::Binding(_) | Reading::Catalog(_)) => {
+                        Some(Reading::Catalog(_)) => {
                             unreachable!("declaration validation owns its cursor")
                         }
                     };
@@ -296,16 +287,7 @@ impl RelationshipValidation {
             }
             Predicate::Scheduled(check) if check.applies(self.catalog.snapshot()) => {
                 if let Some(steps) = steps {
-                    if !self.advance_catalog(steps, |state| {
-                        check
-                            .begin(
-                                &state.catalog,
-                                &state.memory,
-                                &state.cancellation,
-                                state.relation_ends,
-                            )
-                            .map(Reading::Catalog)
-                    })? {
+                    if !self.advance_catalog(steps, |state| check.begin(state))? {
                         return Ok(Some(self));
                     }
                 } else {
@@ -388,91 +370,94 @@ impl Scheduled {
         }
     }
 
-    fn begin(
-        self,
-        catalog: &CatalogReadView,
-        memory: &MemoryBudget,
-        cancellation: &CancellationToken,
-        relation_ends: Option<RelationCatalogPositions>,
-    ) -> Result<Budgeted<Box<ImageDecoder<(), SQLError>>>, SQLError> {
-        let header = memory.reserve(size_of::<ImageDecoder<(), SQLError>>())?;
-        let catalog = catalog.clone();
-        let original = cancellation.clone();
-        // Select the actual continuation before admitting its frame. A match inside the future would reserve the largest unrelated predicate on every step.
+    fn begin(self, state: &RelationshipValidation) -> Result<CatalogValidation, SQLError> {
+        let catalog = state.catalog.clone();
+        let memory = state.memory.clone();
+        let original = state.cancellation.clone();
+        let control =
+            ProductionControl::new(&state.memory, &state.cancellation, &state.cancellation);
+        let relation_ends = state.relation_ends;
+        // Select the predicate before admission. Its input is the typed snapshot, so only
+        // the selected continuation and its traversal state need to cross a work window.
         macro_rules! reader {
-            ($input:ident => $read:expr) => {
-                ImageDecoder::new(memory, cancellation, |mut reader| async move {
-                    let $input = &mut reader.input();
-                    $read.await
+            (snapshot $validate:path) => {
+                reader!($validate, catalog.snapshot(), &memory, &original)
+            };
+            ($validate:path, $($arg:expr),+ $(,)?) => {
+                CatalogValidation::new(&control, |mut work| async move {
+                    $validate($($arg,)+ &mut work).await
                 })
             };
         }
-        let input = match self {
-            Self::Namespaces => {
-                reader!(input => super::namespaces::from_input(&catalog, &original, input))
-            }
-            Self::Names => {
-                reader!(input => super::name_claims::from_input(&catalog, &original, input))
-            }
-            Self::Authority => {
-                reader!(input => super::authority::validate(catalog.snapshot(), input.memory, &original, relation_ends, input))
-            }
-            Self::Foreign => {
-                reader!(input => foreign::validate(catalog.snapshot(), &original, input))
-            }
-            Self::Types => {
-                reader!(input => super::type_dependencies::from_input(catalog.snapshot(), &original, input))
-            }
-            Self::TypeSupport => {
-                reader!(input => super::transform_links::validate_support(&catalog, input.memory, &original, input))
-            }
-            Self::StatisticsObjects => {
-                reader!(input => super::extended_statistics::with_work(&catalog,input.memory,&ProductionControl::new(input.memory,&original,input.cancellation),input))
-            }
-            Self::DatabaseEventTriggers => {
-                reader!(input => super::database_event_triggers::with_work(&catalog, input.memory, &original, input))
-            }
-            Self::Extensions => {
-                reader!(input => super::extensions::with_work(&catalog, input.memory, &original, input))
-            }
+        let owner = control.capture();
+        match self {
+            Self::Namespaces => reader!(
+                super::namespaces::validate_with_work,
+                &catalog,
+                &owner.control()
+            ),
+            Self::Names => reader!(snapshot super::name_claims::validate_with_work),
+            Self::Authority => reader!(
+                super::authority::validate,
+                catalog.snapshot(),
+                &memory,
+                &original,
+                relation_ends
+            ),
+            Self::Foreign => reader!(foreign::validate, catalog.snapshot(), &owner.control()),
+            Self::Types => reader!(snapshot super::type_dependencies::validate_with_work),
+            Self::TypeSupport => reader!(
+                super::transform_links::validate_support,
+                &catalog,
+                &memory,
+                &original
+            ),
+            Self::StatisticsObjects => reader!(
+                super::extended_statistics::with_work,
+                &catalog,
+                &memory,
+                &owner.control()
+            ),
+            Self::DatabaseEventTriggers => reader!(
+                super::database_event_triggers::with_work,
+                &catalog,
+                &memory,
+                &original
+            ),
+            Self::Extensions => reader!(super::extensions::with_work, &catalog, &memory, &original),
             Self::LogicalReplication => {
-                reader!(input => super::publications::with_work(&catalog, input.memory, &original, input))
+                reader!(super::publications::with_work, &catalog, &memory, &original)
             }
-            Self::TextSearchDefinitions => {
-                reader!(input => super::text_search::with_work(&catalog, &catalog.snapshot().definitions.text_search_definitions, input.memory, &ProductionControl::new(input.memory, &original, input.cancellation), input))
-            }
-            Self::CollationDefinitions => {
-                reader!(input => super::collations::with_work(&catalog, &catalog.snapshot().definitions.collation_definitions, input.memory, &ProductionControl::new(input.memory, &original, input.cancellation), input))
-            }
-            Self::PlanRelations => {
-                reader!(input => super::plan_dependencies::validate_with_work(
-                    &catalog, &ProductionControl::new(input.memory, &original, input.cancellation), input
-                ))
-            }
-            Self::Hierarchies => {
-                reader!(input => super::validate_hierarchies_with_work(catalog.snapshot(), input.memory, &original, input))
-            }
-            Self::Sequences => {
-                reader!(input => super::validate_sequences_with_work(catalog.snapshot(), input.memory, &original, input))
-            }
-            Self::Indexes => {
-                reader!(input => super::validate_indexes_with_work(catalog.snapshot(), input.memory, &original, input))
-            }
-            Self::Constraints => {
-                reader!(input => super::validate_constraints_with_work(catalog.snapshot(), input.memory, &original, input))
-            }
-            Self::Routines => {
-                reader!(input => super::routine_dependencies::validate_with_work(
-                    catalog.snapshot(), input.memory, &original, input
-                ))
-            }
-            Self::SequenceFunctions => {
-                reader!(input => super::sequence_functions::validate_with_work(
-                    &catalog, &ProductionControl::new(input.memory, &original, input.cancellation), input
-                ))
-            }
-        }?;
-        Ok(Budgeted::new(Box::new(input), header))
+            Self::TextSearchDefinitions => reader!(
+                super::text_search::with_work,
+                &catalog,
+                &catalog.snapshot().definitions.text_search_definitions,
+                &memory,
+                &owner.control()
+            ),
+            Self::CollationDefinitions => reader!(
+                super::collations::with_work,
+                &catalog,
+                &catalog.snapshot().definitions.collation_definitions,
+                &memory,
+                &owner.control()
+            ),
+            Self::PlanRelations => reader!(
+                super::plan_dependencies::validate_with_work,
+                &catalog,
+                &owner.control()
+            ),
+            Self::Hierarchies => reader!(snapshot super::validate_hierarchies_with_work),
+            Self::Sequences => reader!(snapshot super::validate_sequences_with_work),
+            Self::Indexes => reader!(snapshot super::validate_indexes_with_work),
+            Self::Constraints => reader!(snapshot super::validate_constraints_with_work),
+            Self::Routines => reader!(snapshot super::routine_dependencies::validate_with_work),
+            Self::SequenceFunctions => reader!(
+                super::sequence_functions::validate_with_work,
+                &catalog,
+                &owner.control()
+            ),
+        }
     }
 
     fn inline(
@@ -534,14 +519,11 @@ impl Scheduled {
                 catalog,
                 &ProductionControl::new(memory, cancellation, cancellation),
             ),
-            Self::Foreign => decode_image(
-                &mut std::io::empty(),
-                memory,
-                cancellation,
-                async |mut input| {
-                    foreign::validate(catalog.snapshot(), cancellation, &mut input).await
-                },
-            ),
+            Self::Foreign => crate::catalog::selection_work::inline(foreign::validate(
+                catalog.snapshot(),
+                &ProductionControl::new(memory, cancellation, cancellation),
+                &mut (),
+            )),
         }
     }
 }

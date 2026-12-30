@@ -10,7 +10,7 @@ use crate::catalog::{
     namespaces::{namespace_schema_exists_with_work, NamespaceWork},
     selection_work, CatalogReadView,
 };
-use uqa_core::{image_io::AsyncImageInput, memory::ProductionControl, CancellationToken};
+use uqa_core::memory::ProductionControl;
 use uqa_sql::{
     catalog::{resolution::bound_relation_identity_with_work, CatalogWork},
     SQLError,
@@ -24,16 +24,7 @@ pub fn validate(
     selection_work::inline(validate_with_work(catalog, control, &mut ()))
 }
 
-pub(super) async fn from_input(
-    catalog: &CatalogReadView,
-    original: &CancellationToken,
-    input: &mut AsyncImageInput<'_>,
-) -> Result<(), SQLError> {
-    let control = ProductionControl::new(input.memory, original, input.cancellation);
-    validate_with_work(catalog, &control, input).await
-}
-
-async fn validate_with_work(
+pub(super) async fn validate_with_work(
     catalog: &CatalogReadView,
     control: &ProductionControl<'_>,
     work: &mut (impl CatalogWork + NamespaceWork),

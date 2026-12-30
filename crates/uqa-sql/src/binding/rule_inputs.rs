@@ -26,18 +26,7 @@ pub(super) fn expand(
     scope.scalar_binding = ScalarBindingMode::References;
     scope.preserve_syntax_shape = true;
     scope.stored_expression_outer = Some(schema.clone());
-    scope.stored_whole_rows = [
-        binding.whole_row_expression_with_control(
-            TriggerInput::Old.qualifier(),
-            table,
-            &scope.control(),
-        )?,
-        binding.whole_row_expression_with_control(
-            TriggerInput::New.qualifier(),
-            table,
-            &scope.control(),
-        )?,
-    ];
+    scope.stored_whole_rows = binding.whole_rows_with_control(table, &scope.control())?;
     for query in &mut plan.subqueries {
         scope.bind_query_routines_for_storage(routines, query, &[], Some(schema))?;
     }
@@ -68,15 +57,14 @@ impl SchemaScope {
         if schema.has_qualified_slot_before(name, boundary) {
             return None;
         }
-        let index = match TriggerInput::resolve(name)? {
-            TriggerInput::Old => 0,
-            TriggerInput::New => 1,
-        };
-        self.stored_whole_rows[index].as_ref()
+        let input = TriggerInput::resolve(name)?;
+        self.stored_whole_rows
+            .iter()
+            .find_map(|(side, row)| (*side == input).then_some(row))
     }
 
     pub(super) fn expand_stored_whole_rows(&self, expression: &mut ScalarExpr, schema: &RowSchema) {
-        if self.stored_whole_rows.iter().all(Option::is_none) {
+        if self.stored_whole_rows.is_empty() {
             return;
         }
         crate::plan::rewrite_scalar_expression(expression, &mut |node| {

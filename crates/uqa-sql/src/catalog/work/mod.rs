@@ -74,6 +74,16 @@ impl CatalogValidation {
         Ok(Self(CatalogSteps::read(control, create)?))
     }
 
+    /// Admit one child operation only while it owns the work channel. Its result
+    /// can outlive the child, but the next sibling does not retain its workspace.
+    pub async fn scoped<W: Work, T>(
+        control: &ProductionControl<'_>,
+        work: &mut W,
+        operation: impl AsyncFnOnce(&mut W) -> Result<T, SQLError>,
+    ) -> Result<T, SQLError> {
+        nested!(W::MAY_SUSPEND, control, operation(work))
+    }
+
     pub fn advance(
         mut self,
         control: &ProductionControl<'_>,

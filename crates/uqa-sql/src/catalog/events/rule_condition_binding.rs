@@ -111,17 +111,18 @@ impl RuleConditionBinding {
     }
 
     fn relation_for(&self, qualifier: &str) -> Option<InternalRelationId> {
-        match super::TriggerInput::resolve(qualifier)? {
+        self.relation(super::TriggerInput::resolve(qualifier)?)
+    }
+
+    fn relation(&self, input: super::TriggerInput) -> Option<InternalRelationId> {
+        match input {
             super::TriggerInput::Old => self.old_relation,
             super::TriggerInput::New => self.new_relation,
         }
     }
 
     fn inputs(&self) -> [(&'static str, Option<InternalRelationId>); 2] {
-        [
-            (super::TriggerInput::Old.qualifier(), self.old_relation),
-            (super::TriggerInput::New.qualifier(), self.new_relation),
-        ]
+        super::TriggerInput::ALL.map(|side| (side.qualifier(), self.relation(side)))
     }
 
     /// Form the current event row without evaluating any of its fields.

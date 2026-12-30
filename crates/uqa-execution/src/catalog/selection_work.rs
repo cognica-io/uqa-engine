@@ -10,20 +10,16 @@ use std::{
     future::Future,
     task::{Context, Poll, Waker},
 };
-use uqa_core::{image_io::AsyncImageInput, memory::ProductionControl};
+use uqa_core::memory::ProductionControl;
 use uqa_sql::SQLError;
 
 pub(crate) trait Work: Send {
     fn checkpoint(&mut self) -> impl Future<Output = Result<(), SQLError>> + Send;
 }
-impl Work for () {
+
+impl<T: uqa_sql::catalog::CatalogWork + Send> Work for T {
     async fn checkpoint(&mut self) -> Result<(), SQLError> {
-        Ok(())
-    }
-}
-impl Work for AsyncImageInput<'_> {
-    async fn checkpoint(&mut self) -> Result<(), SQLError> {
-        Ok(AsyncImageInput::checkpoint(self).await?)
+        Ok(uqa_sql::catalog::CatalogWork::checkpoint(self).await?)
     }
 }
 

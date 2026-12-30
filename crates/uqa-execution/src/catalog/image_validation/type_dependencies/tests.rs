@@ -71,7 +71,8 @@ fn start(
     let catalog = catalog.clone();
     let original = cancellation.clone();
     ImageDecoder::new(memory, cancellation, move |mut reader| async move {
-        from_input(catalog.snapshot(), &original, &mut reader.input()).await
+        let mut input = reader.input();
+        validate_with_work(catalog.snapshot(), input.memory, &original, &mut input).await
     })
     .unwrap()
 }

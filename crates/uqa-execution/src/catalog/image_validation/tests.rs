@@ -660,10 +660,26 @@ fn a_small_subquery_rule_fits_the_ordinary_catalog_validation_allowance() {
     }
     for slot in [0, 1] {
         let memory = MemoryBudget::new((24 << 10) + 128);
-        let result = validate(&subquery_rule("(SELECT true)", Some(slot)), &memory);
+        let catalog = subquery_rule("(SELECT true)", Some(slot));
+        let result = validate(&catalog, &memory);
+        assert_eq!(memory.used(), 0);
+        let (windows, resumed) = retained_binding_windows(&catalog, &memory, &token, 1, None);
+        let diagnostic = |result: &Result<(), SQLError>| {
+            result
+                .as_ref()
+                .err()
+                .map(|error| (error.sqlstate().map(str::to_owned), error.to_string()))
+        };
+        assert_eq!(diagnostic(&resumed), diagnostic(&result));
+        assert_eq!(memory.used(), 0);
         if slot == 0 {
             result.unwrap();
         } else {
+            let cancelled = CancellationToken::new();
+            let (_, interrupted) =
+                retained_binding_windows(&catalog, &memory, &cancelled, 1, Some(windows));
+            assert!(matches!(interrupted, Err(SQLError::Cancelled(_))));
+            assert_eq!(memory.used(), 0);
             let error = result.unwrap_err();
             assert_eq!(error.sqlstate(), Some("XX000"));
             assert_eq!(

@@ -6,8 +6,8 @@
 
 //! Join native relation and type declarations from one immutable catalog for SQL name validation.
 
-use crate::catalog::{CatalogReadSnapshot, CatalogReadView};
-use uqa_core::{image_io::AsyncImageInput, memory::MemoryBudget, CancellationToken};
+use crate::catalog::CatalogReadSnapshot;
+use uqa_core::{memory::MemoryBudget, CancellationToken};
 use uqa_sql::{catalog::namespace_names::NativeNameInput, SQLError};
 
 pub fn validate(
@@ -18,17 +18,19 @@ pub fn validate(
     uqa_sql::catalog::namespace_names::validate(declarations(snapshot), memory, cancellation)
 }
 
-pub(super) async fn from_input(
-    catalog: &CatalogReadView,
-    original: &CancellationToken,
-    input: &mut AsyncImageInput<'_>,
+pub(super) async fn validate_with_work(
+    snapshot: &CatalogReadSnapshot,
+    memory: &MemoryBudget,
+    cancellation: &CancellationToken,
+    work: &mut (impl uqa_sql::catalog::CatalogWork + Send),
 ) -> Result<(), SQLError> {
-    let mut declarations = declarations(catalog.snapshot());
+    // Keep one copy of the chained catalog iterators across work windows.
+    let mut declarations = declarations(snapshot);
     uqa_sql::catalog::namespace_names::validate_with_work(
         &mut declarations,
-        input.memory,
-        original,
-        input,
+        memory,
+        cancellation,
+        work,
     )
     .await
 }
