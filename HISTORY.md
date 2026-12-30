@@ -22,8 +22,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- Index filters preserve SQL NULL semantics for comparison bounds, including either end of a range.
-- A limited query with a parameterized range can seek to its index bound and stop after the requested rows even without `ORDER BY`.
 - A syntax error in a direct Cypher query aborts the active transaction or savepoint. Rolling back to the savepoint restores the previous state.
 - Prepared writes contribute to automatic analysis when they commit. Changing analysis options on a memory table preserves the previous sample and pending change count.
 - Apache AGE graph and label functions resolve through `ag_catalog`, accept named arguments and expose their signatures and defaults in the PostgreSQL catalogs. Unqualified calls require `ag_catalog` on the search path.

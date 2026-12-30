@@ -35,21 +35,6 @@ use crate::{
 
 const DEFAULT_ROWS: f64 = 1_000.0;
 
-/// A histogram needs an endpoint. An inequality over an unbound parameter
-/// uses the generic selectivity, so its only input is the population.
-pub(crate) fn scan_statistics(
-    source: &dyn SourceStatistics,
-    table: &str,
-    predicate: Option<&ScalarExpr>,
-) -> Option<RelationStats> {
-    if predicate.is_some_and(|expr| uqa_sql::retrieval::parameterized_range_column(expr).is_none())
-    {
-        source.relation_statistics(table)
-    } else {
-        source.relation_row_count(table).map(RelationStats::new)
-    }
-}
-
 /// Work required by one executable plan, independent of a particular invocation.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct PlanCost {
@@ -435,8 +420,16 @@ impl<'a> PlanCostEstimator<'a, '_> {
         allow_index: bool,
     ) -> Result<PlanCost, SQLError> {
         self.control.check()?;
-        let stats = scan_statistics(self.statistics, table, predicate)
-            .unwrap_or_else(|| RelationStats::new(DEFAULT_ROWS as u64));
+        // Column distributions inform selectivity. Asking for them can trigger
+        // lazy collection on a table whose statistics are stale.
+        let stats = if predicate.is_some() {
+            self.statistics.relation_statistics(table)
+        } else {
+            self.statistics
+                .relation_row_count(table)
+                .map(RelationStats::new)
+        }
+        .unwrap_or_else(|| RelationStats::new(DEFAULT_ROWS as u64));
         let mut cost = PlanCost {
             rows: stats.row_count as f64,
             execution: self.unary(OperatorKind::TableScan, stats.row_count as f64),

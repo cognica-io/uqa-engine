@@ -51,7 +51,6 @@ mod search_and_vectors;
 mod bulk_constraint;
 mod catalog;
 mod index_columns;
-pub(crate) use index_columns::held_fields;
 mod index_only;
 mod parameters;
 mod prepared;

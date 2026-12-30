@@ -8,7 +8,7 @@
 use super::statistics::CatalogSourceStatistics;
 use crate::{
     AccessParadigm, CardinalityEstimator, CostEstimator, LocalAccessEstimate, OperatorKind,
-    RelationStats,
+    RelationStats, SourceStatistics,
 };
 use uqa_sql::catalog::access_methods::{stored_index_method, BTREE};
 use uqa_sql::{ast::BinaryOp, SQLError, ScalarExpr};
@@ -17,7 +17,7 @@ pub(super) fn parameterized_access(
     table: &str,
     predicate: &ScalarExpr,
 ) -> Result<Option<LocalAccessEstimate>, SQLError> {
-    let Some(stats) = crate::plan_cost::scan_statistics(statistics, table, Some(predicate)) else {
+    let Some(stats) = statistics.relation_statistics(table) else {
         return Ok(None);
     };
     let catalog = statistics.context.catalog;

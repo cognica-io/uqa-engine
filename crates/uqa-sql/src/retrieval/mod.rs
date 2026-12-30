@@ -96,7 +96,6 @@ use fusion::{
     try_lower_attention_fusion,
 };
 use graph::lower_graph_function;
-pub use predicates::parameterized_range_column;
 use predicates::{column_name, lower_comparison, lower_document_boolean, lower_function};
 pub use predicates::{conjuncts, Conjunct};
 
@@ -171,10 +170,11 @@ pub fn lower_where(expr: &ScalarExpr, constants: &RetrievalConstants<'_>) -> Opt
             let field = predicates::filter_field(expr, constants)?;
             let lo = predicates::filter_constant(low, constants)?;
             let hi = predicates::filter_constant(high, constants)?;
-            Some(predicates::strict_filter(
+            Some(RetrievalExpr::Filter {
                 field,
-                Predicate::Between { low: lo, high: hi },
-            ))
+                predicate: Predicate::Between { low: lo, high: hi },
+                source: None,
+            })
         }
         _ => None,
     }

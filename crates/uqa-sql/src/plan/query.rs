@@ -25,24 +25,6 @@ impl QueryBlockPlan {
     /// A target list with no grouping, sort, row locking, deferred substitutions or pagination.
     /// Its source and filter still determine which rows reach the target list.
     pub fn is_plain_projection(&self) -> bool {
-        self.limit.is_none() && self.offset.is_none() && self.is_unordered_projection()
-    }
-
-    /// An unordered LIMIT can consume an index interval as its endpoint becomes
-    /// available. A grouping, sort or row lock must keep its own access rules.
-    pub fn limited_range_column(&self) -> Option<&ScalarExpr> {
-        if self.limit.is_none()
-            || self.with_ties
-            || !self.subqueries.is_empty()
-            || !matches!(self.access, AccessPathPlan::OperatorTree { .. })
-            || !self.is_unordered_projection()
-        {
-            return None;
-        }
-        crate::retrieval::parameterized_range_column(self.r#where.as_ref()?)
-    }
-
-    fn is_unordered_projection(&self) -> bool {
         self.deferred_outer_rewrites.is_empty()
             && matches!(self.compute, ComputePlan::Project)
             && self.group_by.is_empty()
@@ -52,6 +34,8 @@ impl QueryBlockPlan {
             && !self.distinct
             && self.distinct_on.is_empty()
             && self.order_by.is_empty()
+            && self.limit.is_none()
+            && self.offset.is_none()
             && self.locking.is_empty()
     }
 

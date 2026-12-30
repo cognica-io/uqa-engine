@@ -63,6 +63,22 @@ pub(crate) fn field_is_index_safe(value: &Value) -> bool {
         && !uqa_sql::expr::value_comparison_can_fail(value)
 }
 
+fn predicate_targets_are_index_safe(predicate: &Predicate) -> bool {
+    let safe = |v: &Value| !value_is_temporal(v) && !value_is_nan(v);
+    match predicate {
+        Predicate::Equals(v)
+        | Predicate::NotEquals(v)
+        | Predicate::GreaterThan(v)
+        | Predicate::GreaterThanOrEqual(v)
+        | Predicate::LessThan(v)
+        | Predicate::LessThanOrEqual(v) => safe(v),
+        Predicate::InSet(values) => values.iter().all(safe),
+        Predicate::Between { low, high } => safe(low) && safe(high),
+        Predicate::Range { low, high } => safe(low.value()) && safe(high.value()),
+        Predicate::IsNull | Predicate::IsNotNull => true,
+    }
+}
+
 /// Ask a durable scalar index for the exact candidates of an equality, or of the interval of a comparison, without creating an accelerator. Providers decline unsupported stored comparison domains. SQL null tests retain their ordinary path because a row's null test examines its fields rather than comparing its storage key with `Value::Null`.
 pub fn probe_durable(
     backend: &dyn uqa_storage::PersistentStorageBackend,
@@ -485,7 +501,7 @@ impl ColumnValueIndex {
 
     pub fn supports(&self, predicate: &Predicate) -> bool {
         !self.is_carried()
-            && predicate.all_targets(|v| !value_is_temporal(v) && !value_is_nan(v))
+            && predicate_targets_are_index_safe(predicate)
             && !comparison::needs_sql_comparison(predicate, self.comparison.can_fail())
             && !matches!(predicate, Predicate::NotEquals(_))
             && if matches!(predicate, Predicate::IsNull | Predicate::IsNotNull) {

@@ -71,23 +71,6 @@ impl RangeEnd {
 }
 
 impl Predicate {
-    /// Test the comparison operands without conflating a NULL bound with a
-    /// null test. A null test has no operand other than the field itself.
-    pub fn all_targets(&self, accept: impl Fn(&Value) -> bool) -> bool {
-        match self {
-            Self::Equals(v)
-            | Self::NotEquals(v)
-            | Self::GreaterThan(v)
-            | Self::GreaterThanOrEqual(v)
-            | Self::LessThan(v)
-            | Self::LessThanOrEqual(v) => accept(v),
-            Self::InSet(values) => values.iter().all(accept),
-            Self::Between { low, high } => accept(low) && accept(high),
-            Self::Range { low, high } => accept(low.value()) && accept(high.value()),
-            Self::IsNull | Self::IsNotNull => true,
-        }
-    }
-
     /// Returns `true` if the predicate must inspect `None` field values
     /// (the `IsNull` / `IsNotNull` case). Filter operators short-circuit
     /// missing fields for every other variant.
@@ -217,32 +200,6 @@ mod tests {
 
     fn iv(n: i64) -> Value {
         Value::Int(n)
-    }
-
-    #[test]
-    fn comparison_targets_include_both_bounds_and_each_set_member() {
-        let present = |v: &Value| !matches!(v, Value::Null);
-        for predicate in [
-            Predicate::Equals(Value::Null),
-            Predicate::Between {
-                low: Value::Null,
-                high: iv(7),
-            },
-            Predicate::Range {
-                low: RangeEnd::Exclusive(iv(1)),
-                high: RangeEnd::Inclusive(Value::Null),
-            },
-            Predicate::InSet(BTreeSet::from([iv(2), Value::Null])),
-        ] {
-            assert!(!predicate.all_targets(present));
-        }
-        assert!(Predicate::IsNull.all_targets(|_| unreachable!()));
-        assert!(Predicate::IsNotNull.all_targets(|_| unreachable!()));
-        assert!(Predicate::Between {
-            low: iv(1),
-            high: iv(7)
-        }
-        .all_targets(present));
     }
 
     #[test]

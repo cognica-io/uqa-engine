@@ -58,12 +58,6 @@ pub(crate) fn choose_scan(
     let Some((field, equality)) = comparison(predicate) else {
         return Ok(None);
     };
-    // The generic inequality estimate cannot predict how many heap rows
-    // precede a bound supplied at execution. Keep the operator tree so a
-    // limited read can seek to that bound and stop at the requested prefix.
-    if block.limited_range_column().is_some() {
-        return Ok(None);
-    }
     let ordered = !block.order_by.is_empty();
     if ordered
         && (equality || block.order_by.len() != 1 || !orders_by_field(block, field, control)?)
@@ -71,7 +65,7 @@ pub(crate) fn choose_scan(
         return Ok(None);
     }
     control.check()?;
-    let Some(mut stats) = super::scan_statistics(statistics, name, Some(predicate)) else {
+    let Some(mut stats) = statistics.relation_statistics(name) else {
         return Ok(None);
     };
     let Some(heap) = statistics.heap_estimate(name, stats.row_count, field)? else {
