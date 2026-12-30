@@ -76,11 +76,21 @@ impl<'a> ScalarBindings<'a> {
             binding,
         })
     }
-    pub(super) async fn retire(
+    pub(super) fn retire<W: uqa_sql::catalog::CatalogWork + Send>(
         self,
-        work: &mut (impl uqa_sql::catalog::CatalogWork + Send),
-    ) -> Result<(), SQLError> {
-        self.references.retire_with_work(work).await?;
-        self.types.retire(work).await
+        work: &mut W,
+    ) -> impl std::future::Future<Output = Result<(), SQLError>> + use<'a, '_, W> {
+        // Only the two reference sets need checkpoints during retirement.
+        // Release the binding catalog before constructing the resumable work.
+        let Self {
+            references,
+            types,
+            binding,
+        } = self;
+        drop(binding);
+        async move {
+            references.retire_with_work(work).await?;
+            types.retire(work).await
+        }
     }
 }

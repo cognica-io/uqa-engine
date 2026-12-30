@@ -22,8 +22,8 @@ use std::path::Path;
 use uqa_core::memory::MemoryReservation;
 use uqa_storage::{
     backup::{
-        BackupError, BackupLeaseInput, BackupRecordImageWriter, BackupResult, BackupRoot,
-        BackupSourceStep, ImageProvider, RecordImageImportProgress,
+        BackupError, BackupLeaseInput, BackupResult, BackupRoot, BackupSourceStep, ImageProvider,
+        RecordImageImportProgress,
     },
     key_value::KeyValueImageWriter,
     mvcc::{DatabaseId, DatabaseRestore},
@@ -172,7 +172,7 @@ impl<'a> SQLiteNativeBackupImport<'a> {
                     BackupSourceStep::Complete => {
                         let namespace = namespace
                             .ok_or(BackupError::Invalid("missing native image namespace"))?;
-                        connection.flush(&self.control)?;
+                        self.progress.flush(connection, &self.control)?;
                         format::image::initialize(
                             connection.physical().map_err(sqlite_error)?,
                             namespace,
@@ -207,10 +207,7 @@ impl<'a> SQLiteNativeBackupImport<'a> {
                 namespace,
                 ..
             } => {
-                if projection
-                    .advance(connection.physical().map_err(sqlite_error)?, &self.control)
-                    .map_err(physical_error)?
-                {
+                if projection.advance(connection, &mut self.progress, &self.control)? {
                     self.state = State::Publishing {
                         namespace: *namespace,
                     };

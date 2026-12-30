@@ -24,6 +24,8 @@ pub enum TriggerInput {
 }
 
 impl TriggerInput {
+    pub(crate) const ALL: [Self; 2] = [Self::Old, Self::New];
+
     pub const fn qualifier(self) -> &'static str {
         match self {
             Self::Old => "old",
@@ -32,7 +34,7 @@ impl TriggerInput {
     }
 
     pub fn resolve(name: &str) -> Option<Self> {
-        [Self::Old, Self::New]
+        Self::ALL
             .into_iter()
             .find(|input| input.qualifier() == name)
     }

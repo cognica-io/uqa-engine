@@ -7,7 +7,7 @@
 //! Validate the selected foreign wrappers, SQL callbacks, and foreign tables in normal admission order.
 
 use crate::catalog::CatalogReadSnapshot;
-use uqa_core::{image_io::AsyncImageInput, memory::ProductionControl, CancellationToken};
+use uqa_core::memory::ProductionControl;
 use uqa_sql::SQLError;
 
 pub(crate) fn has_bindings(snapshot: &CatalogReadSnapshot) -> bool {
@@ -20,30 +20,29 @@ pub(crate) fn has_bindings(snapshot: &CatalogReadSnapshot) -> bool {
 
 pub(crate) async fn validate(
     snapshot: &CatalogReadSnapshot,
-    original: &CancellationToken,
-    input: &mut AsyncImageInput<'_>,
+    control: &ProductionControl<'_>,
+    work: &mut (impl uqa_sql::catalog::CatalogWork + Send),
 ) -> Result<(), SQLError> {
-    let control = ProductionControl::new(input.memory, original, input.cancellation);
     let definitions = &snapshot.definitions;
     super::reference::wrappers_with_work(
         &definitions.foreign_servers,
         &definitions.foreign_wrappers,
-        &control,
-        input,
+        control,
+        work,
     )
     .await?;
     uqa_sql::catalog::foreign_wrapper::validate_functions_from_input(
         &definitions.foreign_wrappers,
         &definitions.sql_user_functions,
-        &control,
-        input,
+        control,
+        work,
     )
     .await?;
     super::reference::servers_with_work(
         definitions.foreign_tables.values(),
         &definitions.foreign_servers,
-        &control,
-        input,
+        control,
+        work,
     )
     .await?;
     definitions
@@ -51,8 +50,8 @@ pub(crate) async fn validate(
         .validate_references_with_work(
             &definitions.foreign_servers,
             &definitions.roles,
-            &control,
-            input,
+            control,
+            work,
         )
         .await
 }

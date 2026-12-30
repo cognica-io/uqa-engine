@@ -87,7 +87,7 @@ impl<'a, W: KeyValueImageWriter> KeyValueImageImportDriver<'a, W> {
             )?,
             BackupSourceStep::Complete => {
                 let root = input.root();
-                writer.flush(&self.control)?;
+                self.progress.flush(writer, &self.control)?;
                 let (_, writer) = self.active.take().expect("verified physical input");
                 writer.activate(root, self.request, &self.control)?;
                 self.complete = true;

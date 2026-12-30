@@ -18,6 +18,7 @@ use uqa_storage::{
     DocumentStore, PersistentStorageProvider, StorageEncryptionKey,
 };
 
+mod chunks;
 mod incremental;
 
 fn open(path: &Path, mode: usize) -> crate::Result<ManagedConnection> {

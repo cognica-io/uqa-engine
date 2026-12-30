@@ -265,7 +265,7 @@ fn captured_rule_boolean_analysis_uses_each_selected_subquery_output_once() {
         &plan,
         &RowSchema::default(),
         empty_binding_context().copy_with_control(&control).unwrap(),
-        [None, None],
+        crate::catalog::events::RuleRows::new(&control),
         &control,
         &mut (),
     ))

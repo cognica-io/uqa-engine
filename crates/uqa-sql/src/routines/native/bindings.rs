@@ -100,9 +100,12 @@ pub async fn validate_captured_bindings_with_work<'a, W: crate::catalog::Catalog
     let mut last = None;
     for statement in statements {
         control.check()?;
-        let plan = UnifiedPlan::lower_stored_statement_with_work(statement, control, work).await?;
-        last = Some(inspect(plan.as_plan_ref(), true, work).await?);
-        plan.retire(control, work).await?;
+        last = Some(
+            UnifiedPlan::inspect_stored_statement(statement, control, work, async |plan, work| {
+                inspect(plan, true, work).await
+            })
+            .await?,
+        );
     }
     sql_function_result_layout_with_control(types(), definition, last.as_ref(), control)?;
     last = None;

@@ -44,11 +44,50 @@ pub struct RecordImageImportProgress {
 }
 
 impl RecordImageImportProgress {
+    /// Maximum number of rows in one private import transaction.
+    pub const MAX_CHUNK_ROWS: u16 = 128;
+    /// Maximum encoded bytes in a transaction containing more than one row.
+    pub const MAX_CHUNK_BYTES: u64 = 2 * 1024 * 1024;
+
     pub const fn records(&self) -> u64 {
         self.records
     }
     pub const fn identifiers(&self) -> u64 {
         self.identifiers
+    }
+
+    /// Finish the private transaction before another import stage starts. Keep the archive counts across stages.
+    pub fn flush(
+        &mut self,
+        writer: &mut impl BackupRecordImageWriter,
+        control: &StorageReadControl,
+    ) -> BackupResult<()> {
+        writer.flush(control)?;
+        self.chunk_rows = 0;
+        self.chunk_bytes = 0;
+        Ok(())
+    }
+
+    /// Admit one staged row or its physical projection, including the revision or watermark. Projection uses the same transaction bounds without counting a second imported record.
+    pub fn admit_row(
+        &mut self,
+        key: &[u8],
+        value_bytes: u64,
+        writer: &mut impl BackupRecordImageWriter,
+        control: &StorageReadControl,
+    ) -> BackupResult<()> {
+        let bytes = (key.len() as u64)
+            .saturating_add(value_bytes)
+            .saturating_add(8);
+        if self.chunk_rows != 0
+            && (self.chunk_rows >= Self::MAX_CHUNK_ROWS
+                || self.chunk_bytes.saturating_add(bytes) > Self::MAX_CHUNK_BYTES)
+        {
+            self.flush(writer, control)?;
+        }
+        self.chunk_rows += 1;
+        self.chunk_bytes = self.chunk_bytes.saturating_add(bytes);
+        Ok(())
     }
 
     /// Import one already selected record or identifier. Flush before a new unit would take a nonempty chunk past its row or byte allowance.
@@ -61,37 +100,12 @@ impl RecordImageImportProgress {
         control: &StorageReadControl,
     ) -> BackupResult<()> {
         let unit = input.current_unit().ok_or(BackupError::Finished)?;
-        let bytes = match unit {
-            RecordImageImportUnit::Identifier { namespace, .. } => {
-                (namespace.len() as u64).saturating_add(8)
-            }
-            RecordImageImportUnit::Record {
-                key, value_bytes, ..
-            } => {
-                if value_bytes > value_limit as u64 {
-                    return Err(BackupError::Limit {
-                        resource,
-                        required: value_bytes,
-                        limit: value_limit as u64,
-                    });
-                }
-                (key.len() as u64)
-                    .saturating_add(value_bytes)
-                    .saturating_add(8)
-            }
-        };
-        if self.chunk_rows != 0
-            && (self.chunk_rows >= 128 || self.chunk_bytes.saturating_add(bytes) > 2 * 1024 * 1024)
-        {
-            writer.flush(control)?;
-            self.chunk_rows = 0;
-            self.chunk_bytes = 0;
-        }
         match unit {
             RecordImageImportUnit::Identifier {
                 namespace,
                 watermark,
             } => {
+                self.admit_row(namespace, 0, writer, control)?;
                 writer.identifier(namespace, watermark, control)?;
                 control.cancellation().check()?;
                 self.identifiers += 1;
@@ -101,6 +115,14 @@ impl RecordImageImportProgress {
                 revision,
                 value_bytes,
             } => {
+                if value_bytes > value_limit as u64 {
+                    return Err(BackupError::Limit {
+                        resource,
+                        required: value_bytes,
+                        limit: value_limit as u64,
+                    });
+                }
+                self.admit_row(key, value_bytes, writer, control)?;
                 let mut owned = BackupCursorKey::new(control.memory());
                 owned.extend_from_slice(key)?;
                 writer.record(
@@ -114,8 +136,6 @@ impl RecordImageImportProgress {
                 self.records += 1;
             }
         }
-        self.chunk_rows += 1;
-        self.chunk_bytes = self.chunk_bytes.saturating_add(bytes);
         Ok(())
     }
 }

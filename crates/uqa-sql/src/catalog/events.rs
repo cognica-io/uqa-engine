@@ -37,6 +37,10 @@ impl From<String> for EventChangeError {
 mod rule_condition_binding;
 pub use rule_condition_binding::RuleConditionBinding;
 
+/// Whole rows have independent payload leases. Charge their slots only when a
+/// rule needs them, rather than embedding both expressions in every SQL scope.
+pub(crate) type RuleRows = crate::production::Buffer<(TriggerInput, crate::plan::OwnedScalarExpr)>;
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuleDependencies {
     #[serde(default, skip_serializing_if = "OwnedSet::is_empty")]

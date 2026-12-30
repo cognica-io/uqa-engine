@@ -5,7 +5,10 @@
 //
 
 use super::*;
-use crate::catalog::test_support::{empty_catalog, table_snapshot};
+use crate::catalog::{
+    test_support::{empty_catalog, table_snapshot},
+    CatalogReadView,
+};
 use uqa_core::{memory::RetainedValue, RelationIdentity};
 use uqa_sql::{
     ast::TableConstraintSet,

@@ -17,11 +17,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Restoring full and incremental backups to native SQLite now commits rows in bounded batches. The restored database stays unavailable until verification and publication finish.
 - The `uqa-core` decoder API now capitalizes `JSON` in `JSONScalarProtocol`, `JSONValueDecoder` and `JSONReadError::InvalidJSON`. Update affected Rust imports and error patterns.
 - Index builds that spill to disk can reuse key blocks during comparisons and keep the sort order in the remaining `work_mem`. This reduces reads from encrypted temporary files while preserving which duplicate key a unique index reports.
 
 ### Fixed
 
+- Restoring a backup with a subquery in a rule condition releases the condition workspace before validating dependencies. Small rules fit the original catalog memory limit again.
 - Index filters preserve SQL NULL semantics for comparison bounds, including either end of a range.
 - A limited query with a parameterized range can seek to its index bound and stop after the requested rows even without `ORDER BY`.
 - A syntax error in a direct Cypher query aborts the active transaction or savepoint. Rolling back to the savepoint restores the previous state.

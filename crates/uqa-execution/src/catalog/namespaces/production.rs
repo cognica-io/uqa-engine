@@ -26,23 +26,17 @@ pub(in crate::catalog) trait NamespaceWork:
         control: &ProductionControl<'_>,
     ) -> impl std::future::Future<Output = Result<bool, SQLError>> + Send;
 }
-impl NamespaceWork for () {
-    async fn overlay_contains(
-        &mut self,
-        names: &std::collections::BTreeSet<String>,
-        name: &str,
-        _: &ProductionControl<'_>,
-    ) -> Result<bool, SQLError> {
-        Ok(names.contains(name))
-    }
-}
-impl NamespaceWork for uqa_core::image_io::AsyncImageInput<'_> {
+
+impl<T: uqa_sql::catalog::CatalogWork + Send> NamespaceWork for T {
     async fn overlay_contains(
         &mut self,
         names: &std::collections::BTreeSet<String>,
         name: &str,
         control: &ProductionControl<'_>,
     ) -> Result<bool, SQLError> {
+        if !T::MAY_SUSPEND {
+            return Ok(names.contains(name));
+        }
         for stored in names {
             match crate::catalog::selection_work::compare(name, stored, control, self).await? {
                 std::cmp::Ordering::Less => break,

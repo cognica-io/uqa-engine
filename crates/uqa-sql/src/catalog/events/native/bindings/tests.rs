@@ -321,7 +321,7 @@ fn check_row_windows(selected: CapturedRows) {
             if whole_row {
                 let current = binding
                     .current_whole_row_with_work(
-                        "old",
+                        crate::catalog::events::TriggerInput::Old,
                         "public.items",
                         &row,
                         &owner.control(),

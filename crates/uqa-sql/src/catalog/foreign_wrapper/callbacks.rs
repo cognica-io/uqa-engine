@@ -14,10 +14,7 @@ use crate::{
     routines::{registry::RoutineRegistry, signature_matches, SQLRoutine},
     SQLError,
 };
-use uqa_core::{
-    image_io::AsyncImageInput,
-    memory::{ProductionControl, ProductionMap},
-};
+use uqa_core::memory::{ProductionControl, ProductionMap};
 
 /// Resolve retained handler and validator identities against SQL routines under the caller's limits.
 pub fn validate_functions_with_control(
@@ -33,7 +30,7 @@ pub async fn validate_functions_from_input(
     wrappers: &ForeignWrappers,
     routines: &RoutineRegistry,
     control: &ProductionControl<'_>,
-    input: &mut AsyncImageInput<'_>,
+    input: &mut (impl Work + Send),
 ) -> Result<(), SQLError> {
     validate(wrappers, routines, control, input).await
 }

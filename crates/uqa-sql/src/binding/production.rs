@@ -199,7 +199,7 @@ impl SchemaScope {
             returning_images: None,
             set_placement: crate::semantics::sets::placement::SetPlacement::Expanding,
             set_calls: 0,
-            stored_whole_rows: [None, None],
+            stored_whole_rows: crate::catalog::events::RuleRows::new(control),
             routine_parameters: None,
             scalar_binding: super::ScalarBindingMode::Stored,
             stored_call_origin: super::stored_routines::StoredCallOrigin::Definition,

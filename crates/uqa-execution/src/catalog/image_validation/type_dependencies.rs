@@ -7,7 +7,7 @@
 //! Native catalog type closure joins original declarations and physical row descriptors.
 
 use super::super::{foreign::StoredForeignTable, CatalogReadSnapshot};
-use uqa_core::{image_io::AsyncImageInput, memory::MemoryBudget, CancellationToken};
+use uqa_core::{memory::MemoryBudget, CancellationToken};
 use uqa_sql::{
     ast::{FunctionBody, FunctionReturns, RoutineDefaultType},
     catalog::{
@@ -64,15 +64,7 @@ pub fn validate(
     ))
 }
 
-pub(super) async fn from_input(
-    snapshot: &CatalogReadSnapshot,
-    cancellation: &CancellationToken,
-    input: &mut AsyncImageInput<'_>,
-) -> Result<(), SQLError> {
-    validate_with_work(snapshot, input.memory, cancellation, input).await
-}
-
-async fn validate_with_work(
+pub(super) async fn validate_with_work(
     snapshot: &CatalogReadSnapshot,
     memory: &MemoryBudget,
     cancellation: &CancellationToken,

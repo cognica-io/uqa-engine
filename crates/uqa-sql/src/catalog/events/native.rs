@@ -95,7 +95,30 @@ pub async fn validate_with_work<W: Work + Send>(
             ) {
                 return Err(invalid("rule owning relation kind"));
             }
-            condition(rule, owner, catalog, control, work).await?;
+            if let Some((plan, binding)) = condition_parts(rule)? {
+                // Only a captured condition needs the scalar observer. Its work
+                // ends before the relation traversal starts.
+                let mut check_column =
+                    |column: &str, attribute: Option<crate::schema::columns::SystemAttribute>| {
+                        if attribute.is_some()
+                            && relation(catalog, owner, control)?.has_system_columns()
+                        {
+                            return Ok(());
+                        }
+                        live_column(catalog, owner, column, control)
+                    };
+                crate::catalog::work::nested!(
+                    W::MAY_SUSPEND,
+                    control,
+                    binding.validate_captured_with_work(
+                        rule.definition.event,
+                        plan,
+                        control,
+                        work,
+                        &mut check_column
+                    )
+                )?;
+            }
             if let Some(dependencies) = &rule.dependencies {
                 for dependency in &dependencies.relations {
                     work.checkpoint().await?;
@@ -156,34 +179,6 @@ fn live_column(
     Ok(())
 }
 
-async fn condition(
-    rule: &StoredRule,
-    owner: &RelationIdentity,
-    catalog: &impl NativeEventCatalog,
-    control: &ProductionControl<'_>,
-    work: &mut (impl Work + Send),
-) -> Result<(), SQLError> {
-    if let Some((plan, binding)) = condition_parts(rule)? {
-        binding
-            .validate_captured_with_work(
-                rule.definition.event,
-                plan,
-                control,
-                work,
-                &mut |column, attribute| {
-                    if attribute.is_some()
-                        && relation(catalog, owner, control)?.has_system_columns()
-                    {
-                        return Ok(());
-                    }
-                    live_column(catalog, owner, column, control)
-                },
-            )
-            .await?;
-    }
-    Ok(())
-}
-
 fn condition_parts(
     rule: &StoredRule,
 ) -> Result<Option<(&ExpressionPlan, &super::RuleConditionBinding)>, SQLError> {
@@ -221,33 +216,35 @@ async fn visit_rule_relations_with_work<W: Work + Send>(
     for action in &rule.definition.actions {
         work.checkpoint().await?;
         control.check()?;
-        let plan = UnifiedPlan::lower_stored_statement_with_work(action, control, work).await?;
-        visit_stored_plan_relation_references_with_work(plan.as_plan_ref(), control, work, visit)
-            .await?;
-        plan.retire(control, work).await?;
+        UnifiedPlan::inspect_stored_statement(action, control, work, async |plan, work| {
+            visit_stored_plan_relation_references_with_work(plan, control, work, visit).await
+        })
+        .await?;
     }
+    // Lower the syntax before reserving any query walker. A scalar-only
+    // condition has no relation traversal to suspend.
+    let mut visit_queries =
+        async |queries: &[crate::plan::QueryPlan], work: &mut W| -> Result<(), SQLError> {
+            for query in queries {
+                crate::catalog::work::nested!(
+                    W::MAY_SUSPEND,
+                    control,
+                    visit_stored_plan_relation_references_with_work(
+                        PlanRef::Query(query),
+                        control,
+                        work,
+                        visit
+                    )
+                )?;
+            }
+            Ok(())
+        };
     if let Some(expression) = &rule.definition.condition {
         let condition = ExpressionPlan::lower_borrowed_for_rewrite(expression, control)?;
-        for query in condition.queries() {
-            visit_stored_plan_relation_references_with_work(
-                PlanRef::Query(query),
-                control,
-                work,
-                visit,
-            )
-            .await?;
-        }
+        visit_queries(condition.queries(), work).await?;
     }
     if let Some(condition) = &rule.condition_plan {
-        for query in &condition.subqueries {
-            visit_stored_plan_relation_references_with_work(
-                PlanRef::Query(query),
-                control,
-                work,
-                visit,
-            )
-            .await?;
-        }
+        visit_queries(&condition.subqueries, work).await?;
     }
     control.check()?;
     Ok(())
