@@ -1,0 +1,357 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "CREATE TABLE b (p integer) PARTITION BY LIST(p)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_parent"
+    },
+    {
+      "sql": "CREATE FUNCTION f0(v integer DEFAULT absent.a) RETURNS integer LANGUAGE sql AS 'SELECT v'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"absent\"",
+        "detail": null,
+        "hint": null,
+        "position": 38,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "routine_default_0"
+    },
+    {
+      "sql": "CREATE TABLE t0 (v integer DEFAULT absent.a)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot use column reference in DEFAULT expression",
+        "detail": null,
+        "hint": null,
+        "position": 36,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "column_default_0"
+    },
+    {
+      "sql": "CREATE DOMAIN d0 AS integer DEFAULT absent.a",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot use column reference in DEFAULT expression",
+        "detail": null,
+        "hint": null,
+        "position": 37,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "domain_default_0"
+    },
+    {
+      "sql": "CREATE TABLE b0 PARTITION OF b FOR VALUES IN (absent.a)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot use column reference in partition bound expression",
+        "detail": null,
+        "hint": null,
+        "position": 47,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "partition_bound_0"
+    },
+    {
+      "sql": "CREATE TABLE t1 (v integer DEFAULT absent.*)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot use column reference in DEFAULT expression",
+        "detail": null,
+        "hint": null,
+        "position": 36,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "column_default_1"
+    },
+    {
+      "sql": "CREATE DOMAIN d2 AS integer DEFAULT a.b.c",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot use column reference in DEFAULT expression",
+        "detail": null,
+        "hint": null,
+        "position": 37,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "domain_default_2"
+    },
+    {
+      "sql": "CREATE TABLE b2 PARTITION OF b FOR VALUES IN (a.b.c)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot use column reference in partition bound expression",
+        "detail": null,
+        "hint": null,
+        "position": 47,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "partition_bound_2"
+    },
+    {
+      "sql": "CREATE FUNCTION f3(v integer DEFAULT a.b.c.*) RETURNS integer LANGUAGE sql AS 'SELECT v'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cross-database references are not implemented: a.b.c.*",
+        "detail": null,
+        "hint": null,
+        "position": 38,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "routine_default_3"
+    },
+    {
+      "sql": "CREATE TABLE t3 (v integer DEFAULT a.b.c.*)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot use column reference in DEFAULT expression",
+        "detail": null,
+        "hint": null,
+        "position": 36,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "column_default_3"
+    },
+    {
+      "sql": "CREATE TABLE b3 PARTITION OF b FOR VALUES IN (a.b.c.*)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot use column reference in partition bound expression",
+        "detail": null,
+        "hint": null,
+        "position": 47,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "partition_bound_3"
+    },
+    {
+      "sql": "CREATE FUNCTION f5(v integer DEFAULT a.b.c.d.e) RETURNS integer LANGUAGE sql AS 'SELECT v'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "improper qualified name (too many dotted names): a.b.c.d.e",
+        "detail": null,
+        "hint": null,
+        "position": 38,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "routine_default_5"
+    },
+    {
+      "sql": "CREATE DOMAIN d5 AS integer DEFAULT a.b.c.d.e",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot use column reference in DEFAULT expression",
+        "detail": null,
+        "hint": null,
+        "position": 37,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "domain_default_5"
+    },
+    {
+      "sql": "CREATE TABLE b5 PARTITION OF b FOR VALUES IN (a.b.c.d.e)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot use column reference in partition bound expression",
+        "detail": null,
+        "hint": null,
+        "position": 47,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "partition_bound_5"
+    },
+    {
+      "sql": "CREATE TABLE t6 (v integer DEFAULT a.b.c.d)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot use column reference in DEFAULT expression",
+        "detail": null,
+        "hint": null,
+        "position": 36,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "column_default_6"
+    },
+    {
+      "sql": "CREATE TABLE t (v integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_source"
+    },
+    {
+      "sql": "SELECT \"Far\".\"Sch\".\"Ta\".\"Col\" FROM t",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cross-database references are not implemented: Far.Sch.Ta.Col",
+        "detail": null,
+        "hint": null,
+        "position": 8,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "projection_0"
+    },
+    {
+      "sql": "SELECT other.s.t.* FROM t",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cross-database references are not implemented: other.s.t.*",
+        "detail": null,
+        "hint": null,
+        "position": 8,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "projection_1"
+    },
+    {
+      "sql": "SELECT a.b.c.d.e FROM t",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "improper qualified name (too many dotted names): a.b.c.d.e",
+        "detail": null,
+        "hint": null,
+        "position": 8,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "projection_2"
+    },
+    {
+      "sql": "SELECT q.b.c.d.* FROM t",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "improper qualified name (too many dotted names): q.b.c.d.*",
+        "detail": null,
+        "hint": null,
+        "position": 8,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "projection_3"
+    },
+    {
+      "sql": "SELECT 1 FROM t WHERE a.b.c.d.e.f IS NULL",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "improper qualified name (too many dotted names): a.b.c.d.e.f",
+        "detail": null,
+        "hint": null,
+        "position": 23,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "where_7"
+    },
+    {
+      "sql": "SELECT 1 FROM t WHERE \"a.b\".\"c.d\".\"e\".\"f\" IS NULL",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cross-database references are not implemented: a.b.c.d.e.f",
+        "detail": null,
+        "hint": null,
+        "position": 23,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "where_8"
+    }
+  ]
+}

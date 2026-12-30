@@ -403,7 +403,7 @@ pub fn bind_create_table_partitioning(
         validate_new_partition_bound(&context.partitions, parent, &table.name, &bound)?;
         table.hierarchy.partition_bound = Some(bound);
     }
-    validate_partition_keys(context, table)
+    validate_partition_keys(context, bindings, table)
 }
 
 pub fn merge_same_column(

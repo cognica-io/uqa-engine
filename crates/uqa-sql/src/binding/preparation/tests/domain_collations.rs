@@ -104,7 +104,7 @@ fn domain_cast_collations_match_postgresql_for_literals_columns_and_identity_cas
             routines: &Domains,
             scope: &mut SchemaScope::for_analysis(&binding).unwrap(),
             parameters: ParameterTypes::new(&[]),
-            schema_expression: None,
+            schema_expression: crate::binding::preparation::SchemaAnalysis::default(),
         };
         let prepared = preparation.query(&query, None);
         let ordinary =
@@ -202,7 +202,7 @@ fn domain_and_unknown_common_types_match_postgresql() {
             routines: &Domains,
             scope: &mut SchemaScope::for_analysis(&binding).unwrap(),
             parameters: ParameterTypes::new(&[]),
-            schema_expression: None,
+            schema_expression: crate::binding::preparation::SchemaAnalysis::default(),
         };
         for (entry, output) in [
             ("prepared", preparation.query(&query, None)),
@@ -240,7 +240,7 @@ fn common_type_selection_keeps_native_deferred_outputs_distinct_from_unknown() {
         routines: &Domains,
         scope: &mut SchemaScope::for_analysis(&binding).unwrap(),
         parameters: ParameterTypes::new(&[]),
-        schema_expression: None,
+        schema_expression: crate::binding::preparation::SchemaAnalysis::default(),
     };
     let known = || ExpressionType::resolved(Some(domain("d_posix")));
     for (mut inputs, expected) in [

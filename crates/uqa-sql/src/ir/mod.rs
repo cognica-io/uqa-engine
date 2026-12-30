@@ -79,7 +79,7 @@ pub enum ScalarExpr {
     },
     Param(usize),
     Func {
-        name: String,
+        name: crate::ast::CallName,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         binding: Option<FunctionBinding>,
         args: Vec<Self>,
@@ -123,7 +123,7 @@ pub enum ScalarExpr {
     },
     /// A window function call; `filter` is an aggregate's `FILTER (WHERE ...)` condition.
     WindowCall {
-        name: String,
+        name: crate::ast::CallName,
         args: Vec<Self>,
         spec: ScalarWindowSpec,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -569,10 +569,10 @@ impl ScalarExpr {
         self.reference_range().map(|(_, name)| name)
     }
 
-    pub(crate) fn reference_range(&self) -> Option<(Option<&str>, &str)> {
+    pub(crate) fn reference_range(&self) -> Option<(&crate::ast::ReferenceName, &str)> {
         match self {
-            Self::QualifiedColumn { qualifier, column } => Some((column.namespace(), qualifier)),
-            Self::QualifiedStar(qualifier) => Some((qualifier.namespace(), qualifier)),
+            Self::QualifiedColumn { qualifier, column } => Some((column, qualifier)),
+            Self::QualifiedStar(qualifier) => Some((qualifier, qualifier)),
             _ => None,
         }
     }
@@ -591,6 +591,7 @@ impl ScalarExpr {
         match self {
             Self::Column(name) | Self::QualifiedStar(name) => name.position(),
             Self::QualifiedColumn { column, .. } => column.position(),
+            Self::Func { name, .. } | Self::WindowCall { name, .. } => name.position(),
             _ => None,
         }
     }
@@ -601,6 +602,7 @@ impl ScalarExpr {
             Self::Column(name)
             | Self::QualifiedStar(name)
             | Self::QualifiedColumn { column: name, .. } => name.set_position(position),
+            Self::Func { name, .. } | Self::WindowCall { name, .. } => name.set_position(position),
             _ => {}
         }
     }

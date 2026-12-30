@@ -121,7 +121,8 @@ fn execute_argument_shape_errors_precede_aggregate_catalog_lookup() {
         ("EXECUTE p(custom_aggregate(1))", "42803"),
     ] {
         let error = validate_argument(&aggregates, &argument(sql)).unwrap_err();
-        assert!(matches!(error, SQLError::Routine { sqlstate, .. } if sqlstate == state));
+        assert_eq!(error.sqlstate(), Some(state));
+        assert_eq!(error.position(), (state != "0A000").then_some(11));
         if state != "42803" {
             assert_eq!(lookups.get(), 0);
         }

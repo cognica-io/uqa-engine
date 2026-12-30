@@ -1,0 +1,92 @@
+{
+  "cases": [
+    {
+      "id": "create_parent",
+      "sql": "CREATE TABLE b (p integer) PARTITION BY LIST(p)"
+    },
+    {
+      "id": "routine_default_0",
+      "sql": "CREATE FUNCTION f0(v integer DEFAULT absent.a) RETURNS integer LANGUAGE sql AS 'SELECT v'"
+    },
+    {
+      "id": "column_default_0",
+      "sql": "CREATE TABLE t0 (v integer DEFAULT absent.a)"
+    },
+    {
+      "id": "domain_default_0",
+      "sql": "CREATE DOMAIN d0 AS integer DEFAULT absent.a"
+    },
+    {
+      "id": "partition_bound_0",
+      "sql": "CREATE TABLE b0 PARTITION OF b FOR VALUES IN (absent.a)"
+    },
+    {
+      "id": "column_default_1",
+      "sql": "CREATE TABLE t1 (v integer DEFAULT absent.*)"
+    },
+    {
+      "id": "domain_default_2",
+      "sql": "CREATE DOMAIN d2 AS integer DEFAULT a.b.c"
+    },
+    {
+      "id": "partition_bound_2",
+      "sql": "CREATE TABLE b2 PARTITION OF b FOR VALUES IN (a.b.c)"
+    },
+    {
+      "id": "routine_default_3",
+      "sql": "CREATE FUNCTION f3(v integer DEFAULT a.b.c.*) RETURNS integer LANGUAGE sql AS 'SELECT v'"
+    },
+    {
+      "id": "column_default_3",
+      "sql": "CREATE TABLE t3 (v integer DEFAULT a.b.c.*)"
+    },
+    {
+      "id": "partition_bound_3",
+      "sql": "CREATE TABLE b3 PARTITION OF b FOR VALUES IN (a.b.c.*)"
+    },
+    {
+      "id": "routine_default_5",
+      "sql": "CREATE FUNCTION f5(v integer DEFAULT a.b.c.d.e) RETURNS integer LANGUAGE sql AS 'SELECT v'"
+    },
+    {
+      "id": "domain_default_5",
+      "sql": "CREATE DOMAIN d5 AS integer DEFAULT a.b.c.d.e"
+    },
+    {
+      "id": "partition_bound_5",
+      "sql": "CREATE TABLE b5 PARTITION OF b FOR VALUES IN (a.b.c.d.e)"
+    },
+    {
+      "id": "column_default_6",
+      "sql": "CREATE TABLE t6 (v integer DEFAULT a.b.c.d)"
+    },
+    {
+      "id": "create_source",
+      "sql": "CREATE TABLE t (v integer)"
+    },
+    {
+      "id": "projection_0",
+      "sql": "SELECT \"Far\".\"Sch\".\"Ta\".\"Col\" FROM t"
+    },
+    {
+      "id": "projection_1",
+      "sql": "SELECT other.s.t.* FROM t"
+    },
+    {
+      "id": "projection_2",
+      "sql": "SELECT a.b.c.d.e FROM t"
+    },
+    {
+      "id": "projection_3",
+      "sql": "SELECT q.b.c.d.* FROM t"
+    },
+    {
+      "id": "where_7",
+      "sql": "SELECT 1 FROM t WHERE a.b.c.d.e.f IS NULL"
+    },
+    {
+      "id": "where_8",
+      "sql": "SELECT 1 FROM t WHERE \"a.b\".\"c.d\".\"e\".\"f\" IS NULL"
+    }
+  ]
+}

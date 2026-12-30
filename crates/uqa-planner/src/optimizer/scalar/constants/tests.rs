@@ -200,7 +200,7 @@ fn typed_row_constructors_require_the_live_catalog_even_with_constant_arguments(
 fn bound_call(binding: FunctionBinding, args: Vec<ScalarExpr>) -> ScalarExpr {
     ScalarExpr::Func {
         order_syntax: uqa_sql::ast::FunctionOrderSyntax::Ordinary,
-        name: binding.name.to_string(),
+        name: binding.name.as_ref().into(),
         binding: Some(binding),
         args,
         distinct: false,

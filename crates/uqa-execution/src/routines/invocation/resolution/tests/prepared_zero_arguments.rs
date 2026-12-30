@@ -38,7 +38,7 @@ fn zero_argument_calls_keep_separate_descriptions_after_owner_moves() {
                 .unwrap()
                 .binding();
             ScalarExpr::Func {
-                name: binding.name.to_string(),
+                name: binding.name.to_string().into(),
                 binding: Some(binding),
                 args: Vec::new(),
                 distinct: false,

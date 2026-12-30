@@ -87,7 +87,7 @@ pub(super) fn child_shapes() -> Vec<(ScalarExpr, Vec<ScalarExpr>)> {
         ),
         (
             ScalarExpr::Func {
-                name: "scalar function".repeat(100),
+                name: "scalar function".repeat(100).into(),
                 binding: None,
                 args: vec![text(101)],
                 distinct: true,
@@ -110,7 +110,7 @@ fn compound_shapes() -> [(ScalarExpr, Vec<ScalarExpr>); 3] {
     [
         (
             ScalarExpr::WindowCall {
-                name: "window function".repeat(100),
+                name: "window function".repeat(100).into(),
                 args: vec![text(101)],
                 spec: ScalarWindowSpec {
                     definition: Some(1),

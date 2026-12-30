@@ -44,20 +44,33 @@ pub struct WindowDefinition<S = WindowSpec> {
     pub spec: S,
 }
 
-/// Compiler-only equality key for a raw window declaration; not part of stored SQL.
+/// A raw window reference belongs to the parser until its enclosing clause permits a window definition. In particular, an OVER inside a window definition must bind its function and arguments before reporting the placement error, without expanding a recursive reference.
 #[derive(Debug, Clone, PartialEq)]
-pub struct WindowDefinitionSyntax(std::sync::Arc<[u8]>);
+pub struct WindowDefinitionSyntax {
+    key: std::sync::Arc<[u8]>,
+    reference: Option<std::sync::Arc<WindowReference>>,
+}
 
 impl WindowDefinitionSyntax {
     /// Retain the complete normalized `PostgreSQL` syntax as a single immutable key. The generated protobuf has ordered fields and repeated children in input order.
-    pub(crate) fn from_definition(definition: &pg_query::protobuf::WindowDef) -> Self {
+    pub(crate) fn from_definition(
+        definition: &pg_query::protobuf::WindowDef,
+        reference: Option<WindowReference>,
+    ) -> Self {
         let mut normalized = definition.clone();
         normalized.name.clear();
         normalized.strip_locations();
         let node = pg_query::NodeEnum::WindowDef(Box::new(normalized));
         let mut bytes = Vec::with_capacity(node.encoded_len());
         node.encode(&mut bytes);
-        Self(bytes.into())
+        Self {
+            key: bytes.into(),
+            reference: reference.map(std::sync::Arc::new),
+        }
+    }
+
+    pub(crate) fn reference(&self) -> Option<&WindowReference> {
+        self.reference.as_deref()
     }
 }
 
@@ -66,21 +79,25 @@ impl uqa_core::memory::ObserveAllocations for WindowDefinitionSyntax {
         &'a self,
         observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
     ) -> Result<(), uqa_core::ValueRetentionError> {
-        observer.child(&self.0)
+        observer.child(&self.key)?;
+        observer.child(&self.reference)
     }
 }
 
 #[cfg(test)]
 impl WindowDefinitionSyntax {
     pub(crate) fn allocation(&self) -> &std::sync::Arc<[u8]> {
-        &self.0
+        &self.key
     }
 
     pub(crate) fn test_with_payload_bytes(bytes: usize) -> Self {
-        Self::from_definition(&pg_query::protobuf::WindowDef {
-            refname: "x".repeat(bytes),
-            ..Default::default()
-        })
+        Self::from_definition(
+            &pg_query::protobuf::WindowDef {
+                refname: "x".repeat(bytes),
+                ..Default::default()
+            },
+            None,
+        )
     }
 }
 
@@ -153,6 +170,16 @@ pub enum FrameMode {
     Rows,
     Range,
     Groups,
+}
+
+impl FrameMode {
+    pub(crate) const fn keyword(self) -> &'static str {
+        match self {
+            Self::Rows => "ROWS",
+            Self::Range => "RANGE",
+            Self::Groups => "GROUPS",
+        }
+    }
 }
 
 /// The written function-call form, retained independently of overload binding. The durable `order_syntax` field keeps its original name for stored-expression compatibility.
@@ -320,7 +347,7 @@ pub enum Expr {
     Param(usize),
     /// Function call dispatched through the function registry.
     Func {
-        name: String,
+        name: crate::ast::CallName,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         binding: Option<FunctionBinding>,
         args: Vec<Expr>,
@@ -377,7 +404,7 @@ pub enum Expr {
     },
     /// `func(args) [FILTER (WHERE condition)] OVER (PARTITION BY ... ORDER BY ...)`. Only aggregates accept `FILTER`.
     WindowCall {
-        name: String,
+        name: crate::ast::CallName,
         args: Vec<Expr>,
         spec: Box<WindowSpec>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -478,6 +505,7 @@ impl Expr {
         match self {
             Self::Column(name) | Self::QualifiedStar(name) => name.position(),
             Self::QualifiedColumn { column, .. } => column.position(),
+            Self::Func { name, .. } | Self::WindowCall { name, .. } => name.position(),
             _ => None,
         }
     }
@@ -488,6 +516,7 @@ impl Expr {
             Self::Column(name)
             | Self::QualifiedStar(name)
             | Self::QualifiedColumn { column: name, .. } => name.set_position(position),
+            Self::Func { name, .. } | Self::WindowCall { name, .. } => name.set_position(position),
             _ => {}
         }
     }
@@ -497,7 +526,7 @@ impl Expr {
         let binding = FunctionBinding::dispatched(dispatch);
         Expr::Func {
             order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
-            name: binding.name.to_string(),
+            name: binding.name.to_string().into(),
             binding: Some(binding),
             args,
             distinct: false,

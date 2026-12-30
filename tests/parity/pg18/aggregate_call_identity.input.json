@@ -1,0 +1,212 @@
+{
+  "cases": [
+    {
+      "id": "quiet",
+      "sql": "SET client_min_messages=warning"
+    },
+    {
+      "id": "tab",
+      "sql": "CREATE TABLE ctx (x integer, y integer)"
+    },
+    {
+      "id": "seed",
+      "sql": "INSERT INTO ctx VALUES(1,3),(2,4)"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA app"
+    },
+    {
+      "id": "sumdef",
+      "sql": "CREATE FUNCTION app.sum(integer) RETURNS integer LANGUAGE sql IMMUTABLE AS $$ SELECT $1 + 1 $$"
+    },
+    {
+      "id": "rn",
+      "sql": "CREATE FUNCTION app.row_number(integer) RETURNS integer LANGUAGE sql IMMUTABLE AS $$ SELECT $1 + 1 $$"
+    },
+    {
+      "id": "search",
+      "sql": "SET search_path = app, pg_catalog, public"
+    },
+    {
+      "id": "shadow0_0",
+      "sql": "SELECT x FROM ctx WHERE sum(x) > 1 ORDER BY x"
+    },
+    {
+      "id": "shadow0_1",
+      "sql": "CREATE INDEX i0 ON ctx ((sum(x)))"
+    },
+    {
+      "id": "shadow0_2",
+      "sql": "CREATE TABLE d0(v int DEFAULT sum(1))"
+    },
+    {
+      "id": "shadow0_3",
+      "sql": "CREATE TABLE g0(x int, v int GENERATED ALWAYS AS (sum(x)) STORED)"
+    },
+    {
+      "id": "shadow0_4",
+      "sql": "CREATE TABLE ck0(x int CHECK (sum(x)>0))"
+    },
+    {
+      "id": "shadow1_0",
+      "sql": "SELECT x FROM ctx WHERE app.sum(x) > 1 ORDER BY x"
+    },
+    {
+      "id": "shadow1_1",
+      "sql": "CREATE INDEX i1 ON ctx ((app.sum(x)))"
+    },
+    {
+      "id": "shadow1_2",
+      "sql": "CREATE TABLE d1(v int DEFAULT app.sum(1))"
+    },
+    {
+      "id": "shadow1_3",
+      "sql": "CREATE TABLE g1(x int, v int GENERATED ALWAYS AS (app.sum(x)) STORED)"
+    },
+    {
+      "id": "shadow1_4",
+      "sql": "CREATE TABLE ck1(x int CHECK (app.sum(x)>0))"
+    },
+    {
+      "id": "shadow2_0",
+      "sql": "SELECT x FROM ctx WHERE pg_catalog.sum(x) > 1 ORDER BY x"
+    },
+    {
+      "id": "shadow2_1",
+      "sql": "CREATE INDEX i2 ON ctx ((pg_catalog.sum(x)))"
+    },
+    {
+      "id": "shadow2_2",
+      "sql": "CREATE TABLE d2(v int DEFAULT pg_catalog.sum(1))"
+    },
+    {
+      "id": "shadow2_3",
+      "sql": "CREATE TABLE g2(x int, v int GENERATED ALWAYS AS (pg_catalog.sum(x)) STORED)"
+    },
+    {
+      "id": "shadow2_4",
+      "sql": "CREATE TABLE ck2(x int CHECK (pg_catalog.sum(x)>0))"
+    },
+    {
+      "id": "shadow3_0",
+      "sql": "SELECT x FROM ctx WHERE app.row_number(x) > 1 ORDER BY x"
+    },
+    {
+      "id": "shadow3_1",
+      "sql": "CREATE INDEX i3 ON ctx ((app.row_number(x)))"
+    },
+    {
+      "id": "shadow3_2",
+      "sql": "CREATE TABLE d3(v int DEFAULT app.row_number(1))"
+    },
+    {
+      "id": "shadow3_3",
+      "sql": "CREATE TABLE g3(x int, v int GENERATED ALWAYS AS (app.row_number(x)) STORED)"
+    },
+    {
+      "id": "shadow3_4",
+      "sql": "CREATE TABLE ck3(x int CHECK (app.row_number(x)>0))"
+    },
+    {
+      "id": "shadow4_0",
+      "sql": "SELECT x FROM ctx WHERE pg_catalog.row_number() OVER () > 1 ORDER BY x"
+    },
+    {
+      "id": "shadow4_1",
+      "sql": "CREATE INDEX i4 ON ctx ((pg_catalog.row_number() OVER ()))"
+    },
+    {
+      "id": "shadow4_2",
+      "sql": "CREATE TABLE d4(v int DEFAULT pg_catalog.row_number() OVER ())"
+    },
+    {
+      "id": "shadow4_3",
+      "sql": "CREATE TABLE g4(x int, v int GENERATED ALWAYS AS (pg_catalog.row_number() OVER ()) STORED)"
+    },
+    {
+      "id": "shadow4_4",
+      "sql": "CREATE TABLE ck4(x int CHECK (pg_catalog.row_number() OVER ()>0))"
+    },
+    {
+      "id": "shadow5_0",
+      "sql": "SELECT x FROM ctx WHERE app.sum(x) OVER () > 1 ORDER BY x"
+    },
+    {
+      "id": "shadow5_1",
+      "sql": "CREATE INDEX i5 ON ctx ((app.sum(x) OVER ()))"
+    },
+    {
+      "id": "shadow5_2",
+      "sql": "CREATE TABLE d5(v int DEFAULT app.sum(1) OVER ())"
+    },
+    {
+      "id": "shadow5_3",
+      "sql": "CREATE TABLE g5(x int, v int GENERATED ALWAYS AS (app.sum(x) OVER ()) STORED)"
+    },
+    {
+      "id": "shadow5_4",
+      "sql": "CREATE TABLE ck5(x int CHECK (app.sum(x) OVER ()>0))"
+    },
+    {
+      "id": "shadow6_0",
+      "sql": "SELECT x FROM ctx WHERE app.sum() > 1 ORDER BY x"
+    },
+    {
+      "id": "shadow6_1",
+      "sql": "CREATE INDEX i6 ON ctx ((app.sum()))"
+    },
+    {
+      "id": "shadow6_2",
+      "sql": "CREATE TABLE d6(v int DEFAULT app.sum())"
+    },
+    {
+      "id": "shadow6_3",
+      "sql": "CREATE TABLE g6(x int, v int GENERATED ALWAYS AS (app.sum()) STORED)"
+    },
+    {
+      "id": "shadow6_4",
+      "sql": "CREATE TABLE ck6(x int CHECK (app.sum()>0))"
+    },
+    {
+      "id": "shadow7_0",
+      "sql": "SELECT x FROM ctx WHERE pg_catalog.sum(x,x) > 1 ORDER BY x"
+    },
+    {
+      "id": "shadow7_1",
+      "sql": "CREATE INDEX i7 ON ctx ((pg_catalog.sum(x,x)))"
+    },
+    {
+      "id": "shadow7_2",
+      "sql": "CREATE TABLE d7(v int DEFAULT pg_catalog.sum(1,1))"
+    },
+    {
+      "id": "shadow7_3",
+      "sql": "CREATE TABLE g7(x int, v int GENERATED ALWAYS AS (pg_catalog.sum(x,x)) STORED)"
+    },
+    {
+      "id": "shadow7_4",
+      "sql": "CREATE TABLE ck7(x int CHECK (pg_catalog.sum(x,x)>0))"
+    },
+    {
+      "id": "ko",
+      "sql": "SELECT '한글' AS x FROM ctx WHERE pg_catalog.count(*) > 0"
+    },
+    {
+      "id": "aggregatealias",
+      "sql": "SELECT x FROM ctx GROUP BY pg_catalog.sum(x)"
+    },
+    {
+      "id": "user_alias",
+      "sql": "SELECT row_number(x) FROM ctx WHERE row_number(x)>2 ORDER BY 1"
+    },
+    {
+      "id": "qualified_nested",
+      "sql": "SELECT pg_catalog.sum(app.sum(x)) FROM ctx"
+    },
+    {
+      "id": "castwrap",
+      "sql": "SELECT 1 FROM ctx WHERE (pg_catalog.sum(x)::int)>0"
+    }
+  ]
+}

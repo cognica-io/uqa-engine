@@ -875,7 +875,7 @@ pub enum CommandPlan {
         name: Option<String>,
     },
     CreateSequence(crate::ast::CreateSequence),
-    CreateDomain(crate::ast::CreateDomain),
+    CreateDomain(Box<crate::ast::CreateDomain>),
     AlterDomain(crate::ast::AlterDomain),
     CreateShellType(String),
     CommentType(crate::ast::CommentType),

@@ -18,11 +18,12 @@ pub(super) fn resolve_with_control(
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<Option<uqa_core::memory::Produced<ColumnType>>, SQLError> {
     control.check()?;
+    let namespace = column.namespace()?;
     if schema.qualified_column_is_ambiguous(qualifier, column) {
         return Err(SQLError::AmbiguousColumn(column.to_string()));
     }
     if !schema.has_qualifier(qualifier)
-        || column.namespace().is_some_and(|owner| {
+        || namespace.is_some_and(|owner| {
             schema
                 .physical_schema()
                 .is_some_and(|input| !input.names_relation_in_schema(owner, qualifier))
@@ -30,7 +31,7 @@ pub(super) fn resolve_with_control(
     {
         return Err(schema.physical_schema().map_or_else(
             || SQLError::missing_from_entry(qualifier),
-            |schema| schema.unknown_range(column.namespace(), qualifier, None),
+            |schema| schema.unknown_range(namespace, qualifier, None),
         ));
     }
     if !schema.has_qualified_column(qualifier, column) && !schema.columns_are_open(Some(qualifier))

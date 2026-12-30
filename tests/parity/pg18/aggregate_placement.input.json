@@ -1,0 +1,360 @@
+{
+  "cases": [
+    {
+      "id": "quiet",
+      "sql": "SET client_min_messages=warning"
+    },
+    {
+      "id": "tab",
+      "sql": "CREATE TABLE ctx (x integer, y integer)"
+    },
+    {
+      "id": "seed",
+      "sql": "INSERT INTO ctx VALUES(1,3),(2,4)"
+    },
+    {
+      "id": "a_where",
+      "sql": "SELECT * FROM ctx WHERE count(*)>0"
+    },
+    {
+      "id": "w_where",
+      "sql": "SELECT * FROM ctx WHERE row_number() OVER ()>0"
+    },
+    {
+      "id": "a_join",
+      "sql": "SELECT * FROM ctx a JOIN ctx b ON count(*)>0"
+    },
+    {
+      "id": "w_join",
+      "sql": "SELECT * FROM ctx a JOIN ctx b ON row_number() OVER ()>0"
+    },
+    {
+      "id": "a_joinLeft",
+      "sql": "SELECT * FROM ctx a LEFT JOIN ctx b ON count(*)>0"
+    },
+    {
+      "id": "w_joinLeft",
+      "sql": "SELECT * FROM ctx a LEFT JOIN ctx b ON row_number() OVER ()>0"
+    },
+    {
+      "id": "a_group",
+      "sql": "SELECT 1 FROM ctx GROUP BY count(*)"
+    },
+    {
+      "id": "w_group",
+      "sql": "SELECT 1 FROM ctx GROUP BY row_number() OVER ()"
+    },
+    {
+      "id": "a_values",
+      "sql": "VALUES (count(*))"
+    },
+    {
+      "id": "w_values",
+      "sql": "VALUES (row_number() OVER ())"
+    },
+    {
+      "id": "a_multivalues",
+      "sql": "VALUES (1),(count(*))"
+    },
+    {
+      "id": "w_multivalues",
+      "sql": "VALUES (1),(row_number() OVER ())"
+    },
+    {
+      "id": "a_values_from",
+      "sql": "SELECT * FROM (VALUES(count(*))) AS t(x)"
+    },
+    {
+      "id": "w_values_from",
+      "sql": "SELECT * FROM (VALUES(row_number() OVER ())) AS t(x)"
+    },
+    {
+      "id": "a_limit",
+      "sql": "SELECT * FROM ctx LIMIT count(*)"
+    },
+    {
+      "id": "w_limit",
+      "sql": "SELECT * FROM ctx LIMIT row_number() OVER ()"
+    },
+    {
+      "id": "a_offset",
+      "sql": "SELECT * FROM ctx OFFSET count(*)"
+    },
+    {
+      "id": "w_offset",
+      "sql": "SELECT * FROM ctx OFFSET row_number() OVER ()"
+    },
+    {
+      "id": "a_having",
+      "sql": "SELECT count(*) FROM ctx HAVING count(*)>0"
+    },
+    {
+      "id": "w_having",
+      "sql": "SELECT count(*) FROM ctx HAVING row_number() OVER ()>0"
+    },
+    {
+      "id": "a_window",
+      "sql": "SELECT sum(x) OVER (ORDER BY count(*)) FROM ctx"
+    },
+    {
+      "id": "w_window",
+      "sql": "SELECT sum(x) OVER (ORDER BY row_number() OVER ()) FROM ctx"
+    },
+    {
+      "id": "a_window_part",
+      "sql": "SELECT sum(x) OVER (PARTITION BY count(*)) FROM ctx"
+    },
+    {
+      "id": "w_window_part",
+      "sql": "SELECT sum(x) OVER (PARTITION BY row_number() OVER ()) FROM ctx"
+    },
+    {
+      "id": "a_frame",
+      "sql": "SELECT sum(x) OVER (ORDER BY x ROWS count(*) PRECEDING) FROM ctx"
+    },
+    {
+      "id": "w_frame",
+      "sql": "SELECT sum(x) OVER (ORDER BY x ROWS row_number() OVER () PRECEDING) FROM ctx"
+    },
+    {
+      "id": "a_filter",
+      "sql": "SELECT count(*) FILTER(WHERE count(*)>0) FROM ctx"
+    },
+    {
+      "id": "w_filter",
+      "sql": "SELECT count(*) FILTER(WHERE row_number() OVER ()>0) FROM ctx"
+    },
+    {
+      "id": "a_nested",
+      "sql": "SELECT sum(count(*)) FROM ctx"
+    },
+    {
+      "id": "w_nested",
+      "sql": "SELECT sum(row_number() OVER ()) FROM ctx"
+    },
+    {
+      "id": "a_outer",
+      "sql": "SELECT (SELECT sum(count(*))) FROM ctx"
+    },
+    {
+      "id": "w_outer",
+      "sql": "SELECT (SELECT sum(row_number() OVER ())) FROM ctx"
+    },
+    {
+      "id": "a_func_from",
+      "sql": "SELECT * FROM generate_series(1,count(*))"
+    },
+    {
+      "id": "w_func_from",
+      "sql": "SELECT * FROM generate_series(1,row_number() OVER ())"
+    },
+    {
+      "id": "a_valid_select",
+      "sql": "SELECT count(*) FROM ctx"
+    },
+    {
+      "id": "w_valid_select",
+      "sql": "SELECT row_number() OVER () FROM ctx"
+    },
+    {
+      "id": "a_valid_order",
+      "sql": "SELECT 1 FROM ctx ORDER BY count(*)"
+    },
+    {
+      "id": "w_valid_order",
+      "sql": "SELECT 1 FROM ctx ORDER BY row_number() OVER ()"
+    },
+    {
+      "id": "a_valid_sub",
+      "sql": "SELECT 1 FROM ctx WHERE (SELECT count(*))>0"
+    },
+    {
+      "id": "w_valid_sub",
+      "sql": "SELECT 1 FROM ctx WHERE (SELECT row_number() OVER ())>0"
+    },
+    {
+      "id": "a_check",
+      "sql": "ALTER TABLE ctx ADD CONSTRAINT con CHECK (count(*)>0)"
+    },
+    {
+      "id": "w_check",
+      "sql": "ALTER TABLE ctx ADD CONSTRAINT con CHECK (row_number() OVER ()>0)"
+    },
+    {
+      "id": "a_default",
+      "sql": "ALTER TABLE ctx ALTER COLUMN y SET DEFAULT count(*)"
+    },
+    {
+      "id": "w_default",
+      "sql": "ALTER TABLE ctx ALTER COLUMN y SET DEFAULT row_number() OVER ()"
+    },
+    {
+      "id": "a_generated",
+      "sql": "ALTER TABLE ctx ADD COLUMN z int GENERATED ALWAYS AS (count(*)) STORED"
+    },
+    {
+      "id": "w_generated",
+      "sql": "ALTER TABLE ctx ADD COLUMN z int GENERATED ALWAYS AS (row_number() OVER ()) STORED"
+    },
+    {
+      "id": "a_idx",
+      "sql": "CREATE INDEX i ON ctx ((count(*)))"
+    },
+    {
+      "id": "w_idx",
+      "sql": "CREATE INDEX i ON ctx ((row_number() OVER ()))"
+    },
+    {
+      "id": "a_idx_where",
+      "sql": "CREATE INDEX ix ON ctx (x) WHERE count(*)>0"
+    },
+    {
+      "id": "w_idx_where",
+      "sql": "CREATE INDEX ix ON ctx (x) WHERE row_number() OVER ()>0"
+    },
+    {
+      "id": "a_insert",
+      "sql": "INSERT INTO ctx(x) VALUES (count(*))"
+    },
+    {
+      "id": "w_insert",
+      "sql": "INSERT INTO ctx(x) VALUES (row_number() OVER ())"
+    },
+    {
+      "id": "a_multiinsert",
+      "sql": "INSERT INTO ctx(x) VALUES (5),(count(*))"
+    },
+    {
+      "id": "w_multiinsert",
+      "sql": "INSERT INTO ctx(x) VALUES (5),(row_number() OVER ())"
+    },
+    {
+      "id": "a_update",
+      "sql": "UPDATE ctx SET y=count(*) WHERE true"
+    },
+    {
+      "id": "w_update",
+      "sql": "UPDATE ctx SET y=row_number() OVER () WHERE true"
+    },
+    {
+      "id": "a_update_from",
+      "sql": "UPDATE ctx SET y=3 WHERE count(*)>0"
+    },
+    {
+      "id": "w_update_from",
+      "sql": "UPDATE ctx SET y=3 WHERE row_number() OVER ()>0"
+    },
+    {
+      "id": "a_delete",
+      "sql": "DELETE FROM ctx WHERE count(*)>0"
+    },
+    {
+      "id": "w_delete",
+      "sql": "DELETE FROM ctx WHERE row_number() OVER ()>0"
+    },
+    {
+      "id": "a_returning",
+      "sql": "UPDATE ctx SET y=y RETURNING count(*)"
+    },
+    {
+      "id": "w_returning",
+      "sql": "UPDATE ctx SET y=y RETURNING row_number() OVER ()"
+    },
+    {
+      "id": "a_rule",
+      "sql": "CREATE RULE bad AS ON INSERT TO ctx WHERE count(*)>0 DO NOTHING"
+    },
+    {
+      "id": "w_rule",
+      "sql": "CREATE RULE bad AS ON INSERT TO ctx WHERE row_number() OVER ()>0 DO NOTHING"
+    },
+    {
+      "id": "a_policy",
+      "sql": "CREATE POLICY pol ON ctx USING (count(*)>0)"
+    },
+    {
+      "id": "w_policy",
+      "sql": "CREATE POLICY pol ON ctx USING (row_number() OVER ()>0)"
+    },
+    {
+      "id": "a_partition",
+      "sql": "CREATE TABLE part (x integer) PARTITION BY RANGE ((count(*)))"
+    },
+    {
+      "id": "w_partition",
+      "sql": "CREATE TABLE part (x integer) PARTITION BY RANGE ((row_number() OVER ()))"
+    },
+    {
+      "id": "a_over",
+      "sql": "SELECT count(count(*)) OVER () FROM ctx"
+    },
+    {
+      "id": "w_over",
+      "sql": "SELECT count(row_number() OVER ()) OVER () FROM ctx"
+    },
+    {
+      "id": "a_orderby",
+      "sql": "SELECT count(x ORDER BY count(*)) FROM ctx"
+    },
+    {
+      "id": "w_orderby",
+      "sql": "SELECT count(x ORDER BY row_number() OVER ()) FROM ctx"
+    },
+    {
+      "id": "a_predicate",
+      "sql": "SELECT '한글', 1 FROM ctx WHERE /* count(*) */ count(*)>0"
+    },
+    {
+      "id": "w_predicate",
+      "sql": "SELECT '한글', 1 FROM ctx WHERE /* count(*) */ row_number() OVER ()>0"
+    },
+    {
+      "id": "a_distinct",
+      "sql": "SELECT DISTINCT ON (count(*)) 1 FROM ctx"
+    },
+    {
+      "id": "w_distinct",
+      "sql": "SELECT DISTINCT ON (row_number() OVER ()) 1 FROM ctx"
+    },
+    {
+      "id": "nested0",
+      "sql": "SELECT 1 FROM ctx o WHERE EXISTS (SELECT sum(o.x))"
+    },
+    {
+      "id": "nested1",
+      "sql": "SELECT 1 FROM ctx o WHERE (SELECT sum(i.x) FROM ctx i)>0"
+    },
+    {
+      "id": "nested2",
+      "sql": "SELECT 1 FROM ctx o WHERE (SELECT sum(o.x+i.x) FROM ctx i)>0"
+    },
+    {
+      "id": "nested3",
+      "sql": "SELECT sum((SELECT sum(o.x))) FROM ctx o"
+    },
+    {
+      "id": "nested4",
+      "sql": "SELECT count(*) FROM ctx WHERE EXISTS(SELECT sum(o.x) FROM ctx o)"
+    },
+    {
+      "id": "nested5",
+      "sql": "SELECT sum(count(*)) OVER () FROM ctx"
+    },
+    {
+      "id": "nested6",
+      "sql": "SELECT 1 FROM ctx WHERE pg_catalog.count(*)>0"
+    },
+    {
+      "id": "nested7",
+      "sql": "SELECT 1 FROM ctx WHERE pg_catalog.rank() OVER ()>0"
+    },
+    {
+      "id": "nested8",
+      "sql": "SELECT count(*) OVER () FROM ctx WHERE count(*) OVER ()>0"
+    },
+    {
+      "id": "nested9",
+      "sql": "SELECT count(x) FILTER(WHERE sum(y)>1) FROM ctx"
+    }
+  ]
+}

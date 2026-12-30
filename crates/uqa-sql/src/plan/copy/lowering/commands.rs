@@ -227,9 +227,11 @@ impl Copying<'_> {
             Statement::CreateSequence(value) => CommandPlan::CreateSequence(
                 self.field("value0", |copying| value.copy_syntax(copying))?,
             ),
-            Statement::CreateDomain(value) => CommandPlan::CreateDomain(
-                self.field("value0", |copying| value.copy_syntax(copying))?,
-            ),
+            Statement::CreateDomain(value) => {
+                CommandPlan::CreateDomain(self.field("value0", |copying| {
+                    copying.boxed(|copying| value.copy_syntax(copying))
+                })?)
+            }
             Statement::AlterDomain(value) => CommandPlan::AlterDomain(
                 self.field("value0", |copying| value.copy_syntax(copying))?,
             ),

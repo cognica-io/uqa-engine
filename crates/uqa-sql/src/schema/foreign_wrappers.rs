@@ -151,24 +151,8 @@ fn function_name(parts: &[String]) -> Result<String, SQLError> {
     let local = match parts {
         [_] | [_, _] => parts,
         [database, _, _] if database == crate::catalog::DATABASE_NAME => &parts[1..],
-        [_, _, _] => {
-            return Err(SQLError::Routine {
-                sqlstate: "0A000".into(),
-                message: format!(
-                    "cross-database references are not implemented: {}",
-                    parts.join(".")
-                ),
-            })
-        }
-        _ => {
-            return Err(SQLError::Routine {
-                sqlstate: "42601".into(),
-                message: format!(
-                    "improper qualified name (too many dotted names): {}",
-                    parts.join(".")
-                ),
-            })
-        }
+        [_, _, _] => return Err(SQLError::cross_database(parts.join("."))),
+        _ => return Err(SQLError::improper_qualification(parts.join("."))),
     };
     Ok(local
         .iter()

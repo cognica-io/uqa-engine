@@ -8,8 +8,8 @@
 
 use super::super::types::{compile_type_reference_name, TypeReference};
 use super::{
-    compile_expr, compile_named_window_spec, Expr, FromClause, Node, NodeEnum, Result, SQLError,
-    SelectStmt, WindowReferenceKind, WindowSpec,
+    compile_expr, compile_named_window_spec, Expr, Node, NodeEnum, Result, SQLError, SelectStmt,
+    WindowReferenceKind, WindowSpec,
 };
 
 use crate::ast::{WindowDefinition, WindowDefinitionSyntax};
@@ -35,26 +35,20 @@ impl NamedWindows {
         mut spec: WindowSpec,
         site: WindowSpecSite,
     ) -> Result<usize> {
-        if spec
-            .expressions_mut()
-            .any(|expression| expression.contains_window())
-        {
-            return Err(window_error(
-                "42P20",
-                "window functions are not allowed in window definitions".into(),
-            ));
-        }
+        // Keep clause inputs intact until overload selection. A call inside a
+        // definition belongs to that expression context and cannot introduce
+        // a new window definition in this SELECT.
         let syntax = spec.raw_definition.take().ok_or_else(|| {
             SQLError::Internal("compiled window is missing its raw syntax".into())
         })?;
-        let inherited = spec
-            .reference
-            .as_ref()
-            .map(|reference| self.named(&reference.name))
-            .transpose()?;
         let mut resolved = spec.clone();
-        resolve_window_reference(&mut resolved, self, site)?;
-        spec.reference = None;
+        let inherited = if let Some(reference) = syntax.reference() {
+            let parent = self.named(&reference.name)?;
+            resolve_window_reference(&mut resolved, &self.resolved[parent], reference, site)?;
+            Some(parent)
+        } else {
+            None
+        };
         spec.definition = None;
         let slot = self.definitions.len();
         self.definitions.push(WindowDefinition {
@@ -120,18 +114,10 @@ pub(in crate::compiler) fn resolve_named_windows_in_expr(
         | Expr::ScalarSubquery(_)
         | Expr::ArraySubquery(_)
         | Expr::Exists { .. } => {}
-        Expr::Func {
-            args,
-            order_by,
-            filter,
-            ..
-        } => {
+        Expr::Func { args, order_by, .. } => {
             resolve_named_windows_in_exprs(args, windows)?;
             for order in order_by {
                 resolve_named_windows_in_expr(&mut order.expr, windows)?;
-            }
-            if let Some(filter) = filter {
-                resolve_named_windows_in_expr(filter, windows)?;
             }
         }
         Expr::Array(items)
@@ -158,15 +144,9 @@ pub(in crate::compiler) fn resolve_named_windows_in_expr(
             resolve_named_windows_in_expr(expr, windows)?;
             resolve_named_windows_in_exprs(list, windows)?;
         }
-        Expr::WindowCall {
-            args, spec, filter, ..
-        } => {
+        Expr::WindowCall { args, spec, .. } => {
             resolve_named_windows_in_exprs(args, windows)?;
-            if let Some(filter) = filter {
-                resolve_named_windows_in_expr(filter, windows)?;
-            }
             resolve_window_spec(spec, windows)?;
-            resolve_window_spec_expressions(spec, windows)?;
         }
         Expr::Case {
             base,
@@ -198,22 +178,8 @@ pub(in crate::compiler) fn resolve_named_windows_in_select(
     for projection in &mut select.projections {
         resolve_named_windows_in_expr(&mut projection.expr, windows)?;
     }
-    for row in &mut select.values {
-        resolve_named_windows_in_exprs(row, windows)?;
-    }
-    if let Some(from) = &mut select.from {
-        resolve_named_windows_in_from(from, windows)?;
-    }
-    for expression in select
-        .r#where
-        .iter_mut()
-        .chain(&mut select.group_by)
-        .chain(select.grouping_sets.iter_mut().flatten())
-        .chain(select.having.iter_mut())
-        .chain(select.limit.iter_mut())
-        .chain(select.offset.iter_mut())
-        .chain(&mut select.distinct_on)
-    {
+    // Only expressions in the target list and sort targets can introduce window definitions. Other clauses retain the call for signature and placement analysis.
+    for expression in &mut select.distinct_on {
         resolve_named_windows_in_expr(expression, windows)?;
     }
     for order in &mut select.order_by {
@@ -223,52 +189,8 @@ pub(in crate::compiler) fn resolve_named_windows_in_select(
         for order in &mut set_op.combined_order_by {
             resolve_named_windows_in_expr(&mut order.expr, windows)?;
         }
-        for expression in set_op
-            .combined_limit
-            .iter_mut()
-            .chain(set_op.combined_offset.iter_mut())
-        {
-            resolve_named_windows_in_expr(expression, windows)?;
-        }
-    }
-    let mut index = 0;
-    while index < windows.definitions.len() {
-        let mut own = windows.definitions[index].spec.clone();
-        resolve_window_spec_expressions(&mut own, windows)?;
-        windows.definitions[index].spec = own;
-        index += 1;
     }
     select.windows = std::mem::take(&mut windows.definitions);
-    Ok(())
-}
-
-fn resolve_named_windows_in_from(from: &mut FromClause, windows: &mut NamedWindows) -> Result<()> {
-    match from {
-        crate::ast::FromClause::RetainedRows(_) => {}
-        FromClause::Table { .. } | FromClause::Subquery { .. } => {}
-        FromClause::Join {
-            left, right, on, ..
-        } => {
-            resolve_named_windows_in_from(left, windows)?;
-            resolve_named_windows_in_from(right, windows)?;
-            if let Some(on) = on {
-                resolve_named_windows_in_expr(on, windows)?;
-            }
-        }
-        FromClause::Values { rows, .. } => {
-            for row in rows {
-                resolve_named_windows_in_exprs(row, windows)?;
-            }
-        }
-        FromClause::Function { args, .. } => {
-            resolve_named_windows_in_exprs(args, windows)?;
-        }
-        FromClause::FunctionGroup { functions, .. } => {
-            for function in functions {
-                resolve_named_windows_in_exprs(&mut function.args, windows)?;
-            }
-        }
-    }
     Ok(())
 }
 
@@ -291,9 +213,8 @@ fn resolve_window_spec(spec: &mut WindowSpec, windows: &mut NamedWindows) -> Res
     let Some(syntax) = spec.raw_definition.as_ref() else {
         return Ok(());
     };
-    let slot = if let Some(reference) = spec
-        .reference
-        .as_ref()
+    let slot = if let Some(reference) = syntax
+        .reference()
         .filter(|reference| reference.kind == WindowReferenceKind::Direct)
     {
         windows.named(&reference.name)?
@@ -313,13 +234,10 @@ fn resolve_window_spec(spec: &mut WindowSpec, windows: &mut NamedWindows) -> Res
 
 fn resolve_window_reference(
     spec: &mut WindowSpec,
-    windows: &NamedWindows,
+    base: &WindowSpec,
+    reference: &crate::ast::WindowReference,
     site: WindowSpecSite,
 ) -> Result<()> {
-    let Some(reference) = spec.reference.take() else {
-        return Ok(());
-    };
-    let base = &windows.resolved[windows.named(&reference.name)?];
     match reference.kind {
         WindowReferenceKind::Direct => {
             if !spec.partition_by.is_empty() || !spec.order_by.is_empty() || spec.frame.is_some() {
@@ -374,30 +292,6 @@ fn resolve_window_reference(
             spec.partition_by.clone_from(&base.partition_by);
             if spec.order_by.is_empty() {
                 spec.order_by.clone_from(&base.order_by);
-            }
-        }
-    }
-    Ok(())
-}
-
-fn resolve_window_spec_expressions(
-    spec: &mut WindowSpec,
-    windows: &mut NamedWindows,
-) -> Result<()> {
-    resolve_named_windows_in_exprs(&mut spec.partition_by, windows)?;
-    for order in &mut spec.order_by {
-        resolve_named_windows_in_expr(&mut order.expr, windows)?;
-    }
-    if let Some(frame) = &mut spec.frame {
-        for bound in [&mut frame.start, &mut frame.end] {
-            match bound {
-                crate::ast::FrameBound::Preceding(expr)
-                | crate::ast::FrameBound::Following(expr) => {
-                    resolve_named_windows_in_expr(expr, windows)?;
-                }
-                crate::ast::FrameBound::UnboundedPreceding
-                | crate::ast::FrameBound::UnboundedFollowing
-                | crate::ast::FrameBound::CurrentRow => {}
             }
         }
     }

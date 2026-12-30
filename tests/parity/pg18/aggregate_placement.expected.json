@@ -1,0 +1,1562 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SET client_min_messages=warning",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "quiet"
+    },
+    {
+      "sql": "CREATE TABLE ctx (x integer, y integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "tab"
+    },
+    {
+      "sql": "INSERT INTO ctx VALUES(1,3),(2,4)",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "seed"
+    },
+    {
+      "sql": "SELECT * FROM ctx WHERE count(*)>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null,
+        "position": 25,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_where"
+    },
+    {
+      "sql": "SELECT * FROM ctx WHERE row_number() OVER ()>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null,
+        "position": 25,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_where"
+    },
+    {
+      "sql": "SELECT * FROM ctx a JOIN ctx b ON count(*)>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in JOIN conditions",
+        "detail": null,
+        "hint": null,
+        "position": 35,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_join"
+    },
+    {
+      "sql": "SELECT * FROM ctx a JOIN ctx b ON row_number() OVER ()>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in JOIN conditions",
+        "detail": null,
+        "hint": null,
+        "position": 35,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_join"
+    },
+    {
+      "sql": "SELECT * FROM ctx a LEFT JOIN ctx b ON count(*)>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in JOIN conditions",
+        "detail": null,
+        "hint": null,
+        "position": 40,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_joinLeft"
+    },
+    {
+      "sql": "SELECT * FROM ctx a LEFT JOIN ctx b ON row_number() OVER ()>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in JOIN conditions",
+        "detail": null,
+        "hint": null,
+        "position": 40,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_joinLeft"
+    },
+    {
+      "sql": "SELECT 1 FROM ctx GROUP BY count(*)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in GROUP BY",
+        "detail": null,
+        "hint": null,
+        "position": 28,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_group"
+    },
+    {
+      "sql": "SELECT 1 FROM ctx GROUP BY row_number() OVER ()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in GROUP BY",
+        "detail": null,
+        "hint": null,
+        "position": 28,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_group"
+    },
+    {
+      "sql": "VALUES (count(*))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in VALUES",
+        "detail": null,
+        "hint": null,
+        "position": 9,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_values"
+    },
+    {
+      "sql": "VALUES (row_number() OVER ())",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in VALUES",
+        "detail": null,
+        "hint": null,
+        "position": 9,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_values"
+    },
+    {
+      "sql": "VALUES (1),(count(*))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in VALUES",
+        "detail": null,
+        "hint": null,
+        "position": 13,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_multivalues"
+    },
+    {
+      "sql": "VALUES (1),(row_number() OVER ())",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in VALUES",
+        "detail": null,
+        "hint": null,
+        "position": 13,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_multivalues"
+    },
+    {
+      "sql": "SELECT * FROM (VALUES(count(*))) AS t(x)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in VALUES",
+        "detail": null,
+        "hint": null,
+        "position": 23,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_values_from"
+    },
+    {
+      "sql": "SELECT * FROM (VALUES(row_number() OVER ())) AS t(x)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in VALUES",
+        "detail": null,
+        "hint": null,
+        "position": 23,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_values_from"
+    },
+    {
+      "sql": "SELECT * FROM ctx LIMIT count(*)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in LIMIT",
+        "detail": null,
+        "hint": null,
+        "position": 25,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_limit"
+    },
+    {
+      "sql": "SELECT * FROM ctx LIMIT row_number() OVER ()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in LIMIT",
+        "detail": null,
+        "hint": null,
+        "position": 25,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_limit"
+    },
+    {
+      "sql": "SELECT * FROM ctx OFFSET count(*)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in OFFSET",
+        "detail": null,
+        "hint": null,
+        "position": 26,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_offset"
+    },
+    {
+      "sql": "SELECT * FROM ctx OFFSET row_number() OVER ()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in OFFSET",
+        "detail": null,
+        "hint": null,
+        "position": 26,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_offset"
+    },
+    {
+      "sql": "SELECT count(*) FROM ctx HAVING count(*)>0",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "a_having"
+    },
+    {
+      "sql": "SELECT count(*) FROM ctx HAVING row_number() OVER ()>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in HAVING",
+        "detail": null,
+        "hint": null,
+        "position": 33,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_having"
+    },
+    {
+      "sql": "SELECT sum(x) OVER (ORDER BY count(*)) FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "column \"ctx.x\" must appear in the GROUP BY clause or be used in an aggregate function",
+        "detail": null,
+        "hint": null,
+        "position": 12,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_window"
+    },
+    {
+      "sql": "SELECT sum(x) OVER (ORDER BY row_number() OVER ()) FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in window definitions",
+        "detail": null,
+        "hint": null,
+        "position": 30,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_window"
+    },
+    {
+      "sql": "SELECT sum(x) OVER (PARTITION BY count(*)) FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "column \"ctx.x\" must appear in the GROUP BY clause or be used in an aggregate function",
+        "detail": null,
+        "hint": null,
+        "position": 12,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_window_part"
+    },
+    {
+      "sql": "SELECT sum(x) OVER (PARTITION BY row_number() OVER ()) FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in window definitions",
+        "detail": null,
+        "hint": null,
+        "position": 34,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_window_part"
+    },
+    {
+      "sql": "SELECT sum(x) OVER (ORDER BY x ROWS count(*) PRECEDING) FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in window ROWS",
+        "detail": null,
+        "hint": null,
+        "position": 37,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_frame"
+    },
+    {
+      "sql": "SELECT sum(x) OVER (ORDER BY x ROWS row_number() OVER () PRECEDING) FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in window definitions",
+        "detail": null,
+        "hint": null,
+        "position": 37,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_frame"
+    },
+    {
+      "sql": "SELECT count(*) FILTER(WHERE count(*)>0) FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in FILTER",
+        "detail": null,
+        "hint": null,
+        "position": 30,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_filter"
+    },
+    {
+      "sql": "SELECT count(*) FILTER(WHERE row_number() OVER ()>0) FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in FILTER",
+        "detail": null,
+        "hint": null,
+        "position": 30,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_filter"
+    },
+    {
+      "sql": "SELECT sum(count(*)) FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate function calls cannot be nested",
+        "detail": null,
+        "hint": null,
+        "position": 12,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_nested"
+    },
+    {
+      "sql": "SELECT sum(row_number() OVER ()) FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate function calls cannot contain window function calls",
+        "detail": null,
+        "hint": null,
+        "position": 12,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_nested"
+    },
+    {
+      "sql": "SELECT (SELECT sum(count(*))) FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate function calls cannot be nested",
+        "detail": null,
+        "hint": null,
+        "position": 20,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_outer"
+    },
+    {
+      "sql": "SELECT (SELECT sum(row_number() OVER ())) FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate function calls cannot contain window function calls",
+        "detail": null,
+        "hint": null,
+        "position": 20,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_outer"
+    },
+    {
+      "sql": "SELECT * FROM generate_series(1,count(*))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in functions in FROM",
+        "detail": null,
+        "hint": null,
+        "position": 33,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_func_from"
+    },
+    {
+      "sql": "SELECT * FROM generate_series(1,row_number() OVER ())",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in functions in FROM",
+        "detail": null,
+        "hint": null,
+        "position": 33,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_func_from"
+    },
+    {
+      "sql": "SELECT count(*) FROM ctx",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "a_valid_select"
+    },
+    {
+      "sql": "SELECT row_number() OVER () FROM ctx",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "row_number"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "1"
+            ],
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "w_valid_select"
+    },
+    {
+      "sql": "SELECT 1 FROM ctx ORDER BY count(*)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "a_valid_order"
+    },
+    {
+      "sql": "SELECT 1 FROM ctx ORDER BY row_number() OVER ()",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ],
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "w_valid_order"
+    },
+    {
+      "sql": "SELECT 1 FROM ctx WHERE (SELECT count(*))>0",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ],
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "a_valid_sub"
+    },
+    {
+      "sql": "SELECT 1 FROM ctx WHERE (SELECT row_number() OVER ())>0",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ],
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "w_valid_sub"
+    },
+    {
+      "sql": "ALTER TABLE ctx ADD CONSTRAINT con CHECK (count(*)>0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in check constraints",
+        "detail": null,
+        "hint": null,
+        "position": null,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_check"
+    },
+    {
+      "sql": "ALTER TABLE ctx ADD CONSTRAINT con CHECK (row_number() OVER ()>0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in check constraints",
+        "detail": null,
+        "hint": null,
+        "position": null,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_check"
+    },
+    {
+      "sql": "ALTER TABLE ctx ALTER COLUMN y SET DEFAULT count(*)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in DEFAULT expressions",
+        "detail": null,
+        "hint": null,
+        "position": null,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_default"
+    },
+    {
+      "sql": "ALTER TABLE ctx ALTER COLUMN y SET DEFAULT row_number() OVER ()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in DEFAULT expressions",
+        "detail": null,
+        "hint": null,
+        "position": null,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_default"
+    },
+    {
+      "sql": "ALTER TABLE ctx ADD COLUMN z int GENERATED ALWAYS AS (count(*)) STORED",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in column generation expressions",
+        "detail": null,
+        "hint": null,
+        "position": null,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_generated"
+    },
+    {
+      "sql": "ALTER TABLE ctx ADD COLUMN z int GENERATED ALWAYS AS (row_number() OVER ()) STORED",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in column generation expressions",
+        "detail": null,
+        "hint": null,
+        "position": null,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_generated"
+    },
+    {
+      "sql": "CREATE INDEX i ON ctx ((count(*)))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in index expressions",
+        "detail": null,
+        "hint": null,
+        "position": 25,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_idx"
+    },
+    {
+      "sql": "CREATE INDEX i ON ctx ((row_number() OVER ()))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in index expressions",
+        "detail": null,
+        "hint": null,
+        "position": 25,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_idx"
+    },
+    {
+      "sql": "CREATE INDEX ix ON ctx (x) WHERE count(*)>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in index predicates",
+        "detail": null,
+        "hint": null,
+        "position": 34,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_idx_where"
+    },
+    {
+      "sql": "CREATE INDEX ix ON ctx (x) WHERE row_number() OVER ()>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in index predicates",
+        "detail": null,
+        "hint": null,
+        "position": 34,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_idx_where"
+    },
+    {
+      "sql": "INSERT INTO ctx(x) VALUES (count(*))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in VALUES",
+        "detail": null,
+        "hint": null,
+        "position": 28,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_insert"
+    },
+    {
+      "sql": "INSERT INTO ctx(x) VALUES (row_number() OVER ())",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in VALUES",
+        "detail": null,
+        "hint": null,
+        "position": 28,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_insert"
+    },
+    {
+      "sql": "INSERT INTO ctx(x) VALUES (5),(count(*))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in VALUES",
+        "detail": null,
+        "hint": null,
+        "position": 32,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_multiinsert"
+    },
+    {
+      "sql": "INSERT INTO ctx(x) VALUES (5),(row_number() OVER ())",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in VALUES",
+        "detail": null,
+        "hint": null,
+        "position": 32,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_multiinsert"
+    },
+    {
+      "sql": "UPDATE ctx SET y=count(*) WHERE true",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in UPDATE",
+        "detail": null,
+        "hint": null,
+        "position": 18,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_update"
+    },
+    {
+      "sql": "UPDATE ctx SET y=row_number() OVER () WHERE true",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in UPDATE",
+        "detail": null,
+        "hint": null,
+        "position": 18,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_update"
+    },
+    {
+      "sql": "UPDATE ctx SET y=3 WHERE count(*)>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null,
+        "position": 26,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_update_from"
+    },
+    {
+      "sql": "UPDATE ctx SET y=3 WHERE row_number() OVER ()>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null,
+        "position": 26,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_update_from"
+    },
+    {
+      "sql": "DELETE FROM ctx WHERE count(*)>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null,
+        "position": 23,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_delete"
+    },
+    {
+      "sql": "DELETE FROM ctx WHERE row_number() OVER ()>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null,
+        "position": 23,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_delete"
+    },
+    {
+      "sql": "UPDATE ctx SET y=y RETURNING count(*)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in RETURNING",
+        "detail": null,
+        "hint": null,
+        "position": 30,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_returning"
+    },
+    {
+      "sql": "UPDATE ctx SET y=y RETURNING row_number() OVER ()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in RETURNING",
+        "detail": null,
+        "hint": null,
+        "position": 30,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_returning"
+    },
+    {
+      "sql": "CREATE RULE bad AS ON INSERT TO ctx WHERE count(*)>0 DO NOTHING",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null,
+        "position": 43,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_rule"
+    },
+    {
+      "sql": "CREATE RULE bad AS ON INSERT TO ctx WHERE row_number() OVER ()>0 DO NOTHING",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null,
+        "position": 43,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_rule"
+    },
+    {
+      "sql": "CREATE POLICY pol ON ctx USING (count(*)>0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null,
+        "position": null,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_policy"
+    },
+    {
+      "sql": "CREATE POLICY pol ON ctx USING (row_number() OVER ()>0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null,
+        "position": null,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_policy"
+    },
+    {
+      "sql": "CREATE TABLE part (x integer) PARTITION BY RANGE ((count(*)))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in partition key expressions",
+        "detail": null,
+        "hint": null,
+        "position": null,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_partition"
+    },
+    {
+      "sql": "CREATE TABLE part (x integer) PARTITION BY RANGE ((row_number() OVER ()))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in partition key expressions",
+        "detail": null,
+        "hint": null,
+        "position": null,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_partition"
+    },
+    {
+      "sql": "SELECT count(count(*)) OVER () FROM ctx",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "a_over"
+    },
+    {
+      "sql": "SELECT count(row_number() OVER ()) OVER () FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window function calls cannot be nested",
+        "detail": null,
+        "hint": null,
+        "position": 14,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_over"
+    },
+    {
+      "sql": "SELECT count(x ORDER BY count(*)) FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate function calls cannot be nested",
+        "detail": null,
+        "hint": null,
+        "position": 25,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_orderby"
+    },
+    {
+      "sql": "SELECT count(x ORDER BY row_number() OVER ()) FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate function calls cannot contain window function calls",
+        "detail": null,
+        "hint": null,
+        "position": 25,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_orderby"
+    },
+    {
+      "sql": "SELECT '한글', 1 FROM ctx WHERE /* count(*) */ count(*)>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null,
+        "position": 46,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "a_predicate"
+    },
+    {
+      "sql": "SELECT '한글', 1 FROM ctx WHERE /* count(*) */ row_number() OVER ()>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null,
+        "position": 46,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "w_predicate"
+    },
+    {
+      "sql": "SELECT DISTINCT ON (count(*)) 1 FROM ctx",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "a_distinct"
+    },
+    {
+      "sql": "SELECT DISTINCT ON (row_number() OVER ()) 1 FROM ctx",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ],
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "w_distinct"
+    },
+    {
+      "sql": "SELECT 1 FROM ctx o WHERE EXISTS (SELECT sum(o.x))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null,
+        "position": 42,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "nested0"
+    },
+    {
+      "sql": "SELECT 1 FROM ctx o WHERE (SELECT sum(i.x) FROM ctx i)>0",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ],
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested1"
+    },
+    {
+      "sql": "SELECT 1 FROM ctx o WHERE (SELECT sum(o.x+i.x) FROM ctx i)>0",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ],
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested2"
+    },
+    {
+      "sql": "SELECT sum((SELECT sum(o.x))) FROM ctx o",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate function calls cannot be nested",
+        "detail": null,
+        "hint": null,
+        "position": 20,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "nested3"
+    },
+    {
+      "sql": "SELECT count(*) FROM ctx WHERE EXISTS(SELECT sum(o.x) FROM ctx o)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested4"
+    },
+    {
+      "sql": "SELECT sum(count(*)) OVER () FROM ctx",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "sum"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": [
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested5"
+    },
+    {
+      "sql": "SELECT 1 FROM ctx WHERE pg_catalog.count(*)>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null,
+        "position": 25,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "nested6"
+    },
+    {
+      "sql": "SELECT 1 FROM ctx WHERE pg_catalog.rank() OVER ()>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null,
+        "position": 25,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "nested7"
+    },
+    {
+      "sql": "SELECT count(*) OVER () FROM ctx WHERE count(*) OVER ()>0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null,
+        "position": 40,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "nested8"
+    },
+    {
+      "sql": "SELECT count(x) FILTER(WHERE sum(y)>1) FROM ctx",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in FILTER",
+        "detail": null,
+        "hint": null,
+        "position": 30,
+        "internal_position": null,
+        "internal_query": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "nested9"
+    }
+  ]
+}

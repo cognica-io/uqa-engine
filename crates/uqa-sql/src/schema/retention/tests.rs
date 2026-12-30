@@ -106,7 +106,7 @@ fn window_call_retention_charges_the_boxed_specification() {
     let name = spare_text("row_number", 128);
     let expected = name.capacity() + size_of::<crate::ast::WindowSpec>();
     let expression = Expr::WindowCall {
-        name,
+        name: name.into(),
         args: Vec::new(),
         spec: Box::new(crate::ast::WindowSpec {
             raw_definition: None,

@@ -6,6 +6,8 @@ Use the guide paired with the version you install. [0.8.5 upgrade guide](https:/
 
 When building table sources directly in Rust, use `TableQualifier` for the table qualifier. Convert a synthetic name with `.into()`. A parsed qualifier retains the position of the relation name even when an alias changes its visible name. Source positions do not participate in name equality or serialization.
 
+When constructing SQL expressions in Rust, use `uqa_sql::ast::CallName` for the name in `Expr::Func` and `Expr::WindowCall`. A synthetic name can use `.into()`. For a column reference, replace `with_namespace(Some(schema))` with `with_qualification(ColumnQualification::Schema(schema))`. Use `ColumnQualification::Local` for an unqualified reference. Read the schema with `reference.namespace()?` so that an invalid qualification reports its SQL error at the original position.
+
 ## 0.8.5
 
 Upgrade all applications that share a database together. Close every process and keep a consistent copy of the database files before opening them with 0.8.5. SQLite catalog schema 54 stores the root offset used by index entries. Native SQLite upgrades the mapping from version 24 to 26 to retain that offset and track heap generations after `TRUNCATE`. Active snapshots can keep the previous heap alive until they finish. Database vacuum can then reclaim its storage.

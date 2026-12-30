@@ -128,7 +128,8 @@ pub(in crate::compiler) fn compile_func_call(f: &pg_query::protobuf::FuncCall) -
     };
     Ok(Expr::Func {
         binding: None,
-        name: raw_name,
+        name: crate::ast::CallName::from(raw_name)
+            .with_position(crate::compiler::source::position(f.location)),
         args,
         distinct: f.agg_distinct,
         order_by: agg_order,
@@ -166,7 +167,8 @@ fn compile_window_call(
         .transpose()?;
     let spec = compile_window_spec(over)?;
     Ok(Expr::WindowCall {
-        name,
+        name: crate::ast::CallName::from(name)
+            .with_position(crate::compiler::source::position(f.location)),
         args,
         spec: Box::new(spec),
         filter,
@@ -245,8 +247,8 @@ fn compile_window_spec_parts(
     let frame = compile_window_frame(w)?;
     Ok(WindowSpec {
         definition: None,
-        raw_definition: Some(WindowDefinitionSyntax::from_definition(w)),
-        reference,
+        raw_definition: Some(WindowDefinitionSyntax::from_definition(w, reference)),
+        reference: None,
         partition_by,
         order_by,
         frame,

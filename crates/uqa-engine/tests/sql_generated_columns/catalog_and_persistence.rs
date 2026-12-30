@@ -332,16 +332,20 @@ fn generated_expression_binding_preserves_quoted_dotted_identifiers() {
     assert_eq!(selected.rows[0]["source.value"], Value::Int(4));
     assert_eq!(selected.rows[0]["derived"], Value::Int(5));
 
-    let error = engine
-        .sql(
-            "CREATE TABLE generated_ns.invalid_qualifier (
+    let sql = "CREATE TABLE generated_ns.invalid_qualifier (
                  source INTEGER,
                  derived INTEGER GENERATED ALWAYS AS (\"other.table\".source + 1) STORED
-             )",
-            &[],
-        )
-        .unwrap_err();
-    assert!(matches!(error, uqa_sql::SQLError::UnknownTable(name) if name == "other.table"));
+             )";
+    let error = engine.sql(sql, &[]).unwrap_err();
+    assert_eq!(error.sqlstate(), Some("42P01"));
+    assert_eq!(
+        error.to_string(),
+        "missing FROM-clause entry for table \"other.table\""
+    );
+    assert_eq!(
+        error.position(),
+        u32::try_from(sql.find("\"other.table\"").unwrap() + 1).ok()
+    );
 }
 
 #[test]

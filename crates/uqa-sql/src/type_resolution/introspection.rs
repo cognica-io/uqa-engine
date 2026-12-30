@@ -744,7 +744,7 @@ impl Binder<'_, '_> {
         }
         let name = self.retain(control.copy_text(&selected.binding.name)?);
         Ok(ScalarExpr::Func {
-            name,
+            name: name.into(),
             binding: Some(self.retain(selected.binding)),
             args,
             distinct: false,
@@ -774,7 +774,7 @@ impl Binder<'_, '_> {
             )?;
         }
         Ok(ScalarExpr::Func {
-            name: self.retain(name),
+            name: self.retain(name).into(),
             binding: Some(self.retain(binding)),
             args: self.retain(args.finish()?),
             distinct: false,

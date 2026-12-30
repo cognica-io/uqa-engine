@@ -29,24 +29,24 @@ impl Binder<'_, '_> {
             &control,
         )?;
         if control.budget().is_none() {
-            call.name = crate::type_resolution::array_transform::bind_call(
-                std::mem::take(&mut call.name),
+            *call.name = crate::type_resolution::array_transform::bind_call(
+                std::mem::take(&mut *call.name),
                 &mut call.binding,
                 &mut call.arguments,
                 schema,
                 params,
                 resolver,
             );
-            call.name = crate::type_resolution::range::bind_call(
-                std::mem::take(&mut call.name),
+            *call.name = crate::type_resolution::range::bind_call(
+                std::mem::take(&mut *call.name),
                 &mut call.binding,
                 &call.arguments,
                 schema,
                 params,
                 resolver,
             );
-            call.name = crate::type_resolution::fixed_builtin::bind_call(
-                std::mem::take(&mut call.name),
+            *call.name = crate::type_resolution::fixed_builtin::bind_call(
+                std::mem::take(&mut *call.name),
                 &mut call.binding,
                 &mut call.arguments,
                 schema,

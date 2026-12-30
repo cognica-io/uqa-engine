@@ -330,7 +330,7 @@ pub(crate) fn validate_distinct_ordering_with_control(
     }
     let mut encountered_non_distinct = false;
     for order in &statement.order_by {
-        let mut order_is_distinct = false;
+        let mut selected = None;
         for (index, expression) in statement.distinct_on.iter().enumerate() {
             if distinct_key_expressions_match(
                 statement,
@@ -340,29 +340,32 @@ pub(crate) fn validate_distinct_ordering_with_control(
                 true,
                 control,
             )? {
-                order_is_distinct = true;
+                selected.get_or_insert(expression);
                 matched.as_mut_slice()[index] = true;
             }
         }
-        if order_is_distinct {
+        if let Some(expression) = selected {
             if encountered_non_distinct {
-                return Err(distinct_on_ordering_error());
+                return Err(distinct_on_ordering_error(expression));
             }
         } else {
             encountered_non_distinct = true;
         }
     }
-    if encountered_non_distinct && matched.iter().any(|matched| !matched) {
-        return Err(distinct_on_ordering_error());
+    if encountered_non_distinct {
+        if let Some(index) = matched.iter().position(|matched| !matched) {
+            return Err(distinct_on_ordering_error(&statement.distinct_on[index]));
+        }
     }
     Ok(())
 }
 
-fn distinct_on_ordering_error() -> SQLError {
+fn distinct_on_ordering_error(expression: &ScalarExpr) -> SQLError {
     SQLError::Routine {
         sqlstate: "42P10".into(),
         message: "SELECT DISTINCT ON expressions must match initial ORDER BY expressions".into(),
     }
+    .at_position(expression.reference_position())
 }
 
 pub fn split_locking_order_projections(

@@ -243,7 +243,7 @@ pub(super) fn call_fields(
     binding: Option<Produced<FunctionBinding>>,
 ) -> Pending<ScalarExpr> {
     Pending::new(ScalarExpr::Func {
-        name: lowering.take_input(name),
+        name: lowering.take_input(name).into(),
         binding: binding.map(|binding| lowering.take_input(binding)),
         args: Vec::new(),
         distinct: false,

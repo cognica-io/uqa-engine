@@ -16,25 +16,56 @@ use crate::plan::AggregateClassifier;
 use uqa_core::memory::ProductionControl;
 
 #[derive(Clone, Copy)]
-pub(super) enum SchemaExpressionKind {
+pub(crate) enum SchemaExpressionKind {
+    Generated,
+    IndexKey,
+    IndexPredicate,
+    Statistics,
+    Publication,
     TypeTransform,
+    PartitionBound,
+    PartitionKey,
     DomainCheck,
     TableCheck,
     RowPolicy,
     TriggerWhen,
     RuleWhere,
+    CopyWhere,
     Default,
+    RoutineDefault,
 }
 
 impl SchemaExpressionKind {
+    fn placement_error(self, state: &str, calls: &str, name: &crate::ast::CallName) -> SQLError {
+        let diagnostic = error(
+            state,
+            format!("{calls} are not allowed in {}", self.plural()),
+        );
+        diagnostic.at_position(self.call_position(name))
+    }
+
+    fn call_position(self, name: &crate::ast::CallName) -> Option<u32> {
+        match self {
+            Self::RowPolicy | Self::PartitionKey | Self::DomainCheck => None,
+            _ => name.position(),
+        }
+    }
+
     fn singular(self) -> &'static str {
         match self {
             Self::TypeTransform => "transform expression",
             Self::DomainCheck | Self::TableCheck => "check constraint",
             Self::RowPolicy => "policy expression",
             Self::TriggerWhen => "trigger WHEN condition",
-            Self::RuleWhere => "WHERE",
-            Self::Default => "DEFAULT expression",
+            Self::CopyWhere => "COPY FROM WHERE condition",
+            Self::RuleWhere | Self::Publication => "WHERE",
+            Self::IndexKey => "index expression",
+            Self::IndexPredicate => "index predicate",
+            Self::Statistics => "statistics expression",
+            Self::Generated => "column generation expression",
+            Self::Default | Self::RoutineDefault => "DEFAULT expression",
+            Self::PartitionBound => "partition bound",
+            Self::PartitionKey => "partition key expression",
         }
     }
 
@@ -44,8 +75,15 @@ impl SchemaExpressionKind {
             Self::DomainCheck | Self::TableCheck => "check constraints",
             Self::RowPolicy => "policy expressions",
             Self::TriggerWhen => "trigger WHEN conditions",
-            Self::RuleWhere => "WHERE",
-            Self::Default => "DEFAULT expressions",
+            Self::CopyWhere => "COPY FROM WHERE conditions",
+            Self::RuleWhere | Self::Publication => "WHERE",
+            Self::IndexKey => "index expressions",
+            Self::IndexPredicate => "index predicates",
+            Self::Statistics => "statistics expressions",
+            Self::Generated => "column generation expressions",
+            Self::Default | Self::RoutineDefault => "DEFAULT expressions",
+            Self::PartitionBound => "partition bound",
+            Self::PartitionKey => "partition key expressions",
         }
     }
 }
@@ -57,24 +95,27 @@ pub(super) struct SchemaExpressionContext<'a> {
 }
 
 pub(super) struct SchemaAnalysis<'a> {
-    context: SchemaExpressionContext<'a>,
+    context: Option<SchemaExpressionContext<'a>>,
     nested: bool,
     levels: Option<Box<AggregateLevels>>,
 }
 
 impl<'a> SchemaAnalysis<'a> {
     pub(super) fn new(
-        context: SchemaExpressionContext<'a>,
+        context: Option<SchemaExpressionContext<'a>>,
         control: &ProductionControl<'_>,
     ) -> Self {
         Self {
             context,
             nested: false,
-            levels: matches!(
-                context.kind,
-                SchemaExpressionKind::RowPolicy | SchemaExpressionKind::RuleWhere
-            )
-            .then(|| Box::new(AggregateLevels::new(control))),
+            levels: context
+                .is_none_or(|context| {
+                    matches!(
+                        context.kind,
+                        SchemaExpressionKind::RowPolicy | SchemaExpressionKind::RuleWhere
+                    )
+                })
+                .then(|| Box::new(AggregateLevels::new(control))),
         }
     }
 }
@@ -93,32 +134,95 @@ pub(super) trait SchemaContext: Default {
     fn schema_expression(&self) -> Option<SchemaExpressionContext<'_>> {
         self.analysis()
             .filter(|analysis| !analysis.nested)
-            .map(|analysis| analysis.context)
+            .and_then(|analysis| analysis.context)
     }
 }
 
-impl SchemaContext for Option<SchemaAnalysis<'_>> {
+impl Default for SchemaAnalysis<'_> {
+    fn default() -> Self {
+        Self::new(None, &ProductionControl::uncontrolled())
+    }
+}
+impl SchemaContext for SchemaAnalysis<'_> {
     fn analysis(&self) -> Option<&SchemaAnalysis<'_>> {
-        self.as_ref()
+        Some(self)
     }
     fn set_nested(&mut self, nested: bool) -> bool {
-        self.as_mut()
-            .is_some_and(|analysis| std::mem::replace(&mut analysis.nested, nested))
+        std::mem::replace(&mut self.nested, nested)
     }
     fn aggregate_levels(&mut self) -> Option<&mut AggregateLevels> {
-        self.as_mut()?.levels.as_deref_mut()
+        self.levels.as_deref_mut()
     }
 }
 
 impl SchemaContext for () {}
 
+// Ordinary query analysis only owns query levels. In particular, the resumable
+// binder never retains a borrowed schema classifier across a suspension.
+impl SchemaContext for Box<AggregateLevels> {
+    fn aggregate_levels(&mut self) -> Option<&mut AggregateLevels> {
+        Some(self)
+    }
+}
+
+impl Default for AggregateLevels {
+    fn default() -> Self {
+        Self::new(&ProductionControl::uncontrolled())
+    }
+}
+
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
-    pub(super) fn check_schema_column(&self, expression: &ScalarExpr) -> Result<(), SQLError> {
-        if !self
-            .schema_expression
-            .schema_expression()
-            .is_some_and(|context| matches!(context.kind, SchemaExpressionKind::TableCheck))
+    pub(super) fn call_diagnostic(&self, name: &crate::ast::CallName, error: SQLError) -> SQLError {
+        let position = self.schema_expression.schema_expression().map_or_else(
+            || name.position(),
+            |context| context.kind.call_position(name),
+        );
+        error.at_position(position)
+    }
+
+    pub(super) fn check_schema_column(
+        &self,
+        expression: &ScalarExpr,
+        input: &RowSchema,
+    ) -> Result<(), SQLError> {
+        use SchemaExpressionKind as Kind;
+        let Some(context) = self.schema_expression.schema_expression() else {
+            return Ok(());
+        };
+        if matches!(context.kind, Kind::PartitionBound) {
+            if let ScalarExpr::Param(index) = expression {
+                return Err(error("42P02", format!("there is no parameter ${index}")));
+            }
+        }
+        // transformColumnRef checks the enclosing expression kind before
+        // resolving any relation or database component of the reference.
+        if matches!(context.kind, Kind::Default | Kind::PartitionBound)
+            && matches!(
+                expression,
+                ScalarExpr::Column(_)
+                    | ScalarExpr::QualifiedColumn { .. }
+                    | ScalarExpr::QualifiedStar(_)
+                    | ScalarExpr::Position(_)
+                    | ScalarExpr::InternalColumn(_)
+            )
         {
+            let place = if matches!(context.kind, Kind::PartitionBound) {
+                "partition bound expression"
+            } else {
+                context.kind.singular()
+            };
+            return Err(error(
+                "0A000",
+                format!("cannot use column reference in {place}"),
+            ));
+        }
+        if let Some((name, qualifier)) = expression.reference_range() {
+            let namespace = name.namespace()?;
+            if !input.has_range(namespace, qualifier) {
+                return Err(input.unknown_range(namespace, qualifier, None));
+            }
+        }
+        if !matches!(context.kind, Kind::TableCheck) {
             return Ok(());
         }
         let (ScalarExpr::Column(column) | ScalarExpr::QualifiedColumn { column, .. }) = expression
@@ -160,15 +264,26 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         Ok(())
     }
 
-    pub(super) fn check_schema_window(
-        &self,
-        name: &str,
+    pub(super) fn place_window(
+        &mut self,
+        name: &crate::ast::CallName,
         call: (&[ScalarExpr], bool, crate::ast::WindowCallModifiers),
         input: &RowSchema,
     ) -> Result<(), SQLError> {
-        let Some(context) = self.schema_expression.schema_expression() else {
+        let placement = if let Some(context) = self.schema_expression.schema_expression() {
+            context
+                .kind
+                .placement_error("42P20", "window functions", name)
+        } else if let Some(levels) = self.schema_expression.aggregate_levels() {
+            levels.finish_window(name.position(), &self.scope.control())?;
+            let Err(placement) = self.scope.set_placement.admit_window() else {
+                return Ok(());
+            };
+            placement.at_position(name.position())
+        } else {
             return Ok(());
         };
+        // An invalid signature fails before its placement is considered.
         super::super::analysis::validate_window_function(
             self.routines,
             name,
@@ -177,29 +292,23 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             &[],
             self.routines,
         )?;
-        Err(error(
-            "42P20",
-            format!(
-                "window functions are not allowed in {}",
-                context.kind.plural()
-            ),
-        ))
+        Err(placement)
     }
 
-    pub(super) fn check_schema_function(
+    pub(super) fn place_function(
         &mut self,
         expression: &ScalarExpr,
         selected: Option<&FunctionBinding>,
         input: &RowSchema,
     ) -> Result<(), SQLError> {
-        let Some(analysis) = self.schema_expression.analysis() else {
-            return Ok(());
-        };
-        if analysis.nested && analysis.levels.is_none() {
+        let tracking_levels = self.schema_expression.aggregate_levels().is_some();
+        let analysis = self.schema_expression.analysis();
+        let context = analysis.and_then(|analysis| analysis.context);
+        let nested = analysis.is_some_and(|analysis| analysis.nested);
+        if !tracking_levels && (nested || context.is_none()) {
             return Ok(());
         }
-        let kind = analysis.context.kind;
-        let nested = analysis.nested;
+        let kind = context.map(|ctx| ctx.kind);
         let ScalarExpr::Func { name, args, .. } = expression else {
             unreachable!("schema expression call context");
         };
@@ -209,21 +318,33 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             .unwrap_or(false);
         if !scalar
             && (crate::semantics::is_builtin_aggregate_call(name, selected)
-                || analysis.context.aggregates.is_registered_aggregate(name))
+                || context.map_or_else(
+                    || self.routines.has_registered_aggregate_function(name),
+                    |ctx| ctx.aggregates.is_registered_aggregate(name),
+                ))
         {
             if let Some(levels) = self.schema_expression.aggregate_levels() {
-                if levels.finish_aggregate(self.scope.set_placement, &self.scope.control())? != 0 {
+                if levels.finish_aggregate(
+                    name.position(),
+                    self.scope.set_placement,
+                    &self.scope.control(),
+                )? != 0
+                {
                     return Ok(());
                 }
             }
-            return Err(error(
-                "42803",
-                format!("aggregate functions are not allowed in {}", kind.plural()),
-            ));
+            return if let Some(kind) = kind {
+                Err(kind.placement_error("42803", "aggregate functions", name))
+            } else {
+                self.scope
+                    .set_placement
+                    .admit_aggregate()
+                    .map_err(|error| error.at_position(name.position()))
+            };
         }
-        if nested {
+        let Some(kind) = kind.filter(|_| !nested) else {
             return Ok(());
-        }
+        };
         if crate::semantics::sets::validation::function_may_return_set(
             self.routines,
             self.routines,
@@ -233,13 +354,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             input,
             &[],
         )? {
-            return Err(error(
-                "0A000",
-                format!(
-                    "set-returning functions are not allowed in {}",
-                    kind.plural()
-                ),
-            ));
+            return Err(kind.placement_error("0A000", "set-returning functions", name));
         }
         Ok(())
     }

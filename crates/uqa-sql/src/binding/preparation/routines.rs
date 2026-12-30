@@ -89,7 +89,7 @@ pub(crate) fn prepare_routine_body_inputs(
             routines,
             &uqa_core::memory::ProductionControl::uncontrolled(),
         )?,
-        schema_expression: None,
+        schema_expression: crate::binding::preparation::SchemaAnalysis::default(),
     };
     analysis.scope.routine_parameters = parameters.cloned();
     let result = match plan {
@@ -133,7 +133,7 @@ pub(crate) fn analyze_routine_body_argument(
             routines.enum_labels(),
             routines.catalog_input_functions(),
         ),
-        schema_expression: None,
+        schema_expression: crate::binding::preparation::SchemaAnalysis::default(),
     };
     let mut observed = analysis.expression(
         &expression.scalar,
@@ -202,6 +202,7 @@ pub(crate) fn read_procedure_inputs(
     let mut analysis = Preparation {
         bound_condition_queries: None,
         routines: context.routines,
+        schema_expression: crate::binding::preparation::SchemaAnalysis::new(None, &scope.control()),
         scope: &mut scope,
         parameters: ParameterTypes::with_input_constants(
             declared,
@@ -209,7 +210,6 @@ pub(crate) fn read_procedure_inputs(
             context.routines.enum_labels(),
             context.routines.catalog_input_functions(),
         ),
-        schema_expression: None,
     };
     analysis.scope.set_placement = crate::semantics::sets::placement::SetPlacement::CallArgument;
     let call = ProcedureCallAnalysis::new(args)?;

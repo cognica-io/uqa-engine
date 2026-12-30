@@ -171,7 +171,7 @@ impl Lowering<'_> {
                 order_syntax,
                 filter,
             } => ScalarExpr::Func {
-                name: self.text(name)?,
+                name: self.call_name(name)?,
                 binding: binding.map(|binding| self.binding(binding)).transpose()?,
                 args: self.map(args, |this, argument| {
                     this.expression(argument, aggregates, subqueries)
@@ -243,7 +243,7 @@ impl Lowering<'_> {
                 modifiers,
             } => ScalarExpr::WindowCall {
                 modifiers,
-                name: self.text(name)?,
+                name: self.call_name(name)?,
                 args: self.map(args, |this, argument| {
                     this.expression(argument, aggregates, subqueries)
                 })?,

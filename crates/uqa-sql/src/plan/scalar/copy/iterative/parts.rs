@@ -38,14 +38,14 @@ pub(super) enum Parts {
         bound_type: Option<ColumnType>,
     },
     Call {
-        name: String,
+        name: crate::ast::CallName,
         binding: Option<FunctionBinding>,
         args: Vec<ScalarExpr>,
         order_by: Vec<ScalarOrder>,
         filter: Option<Box<ScalarExpr>>,
     },
     Window {
-        name: String,
+        name: crate::ast::CallName,
         args: Vec<ScalarExpr>,
         partition: Vec<ScalarExpr>,
         order_by: Vec<ScalarOrder>,
@@ -118,7 +118,7 @@ impl Parts {
                 items: Vec::new(),
             },
             ScalarExpr::Func { name, binding, .. } => Self::Call {
-                name: lowering.text_from(name, work).await?,
+                name: lowering.call_name_from(name, work).await?,
                 binding: match binding {
                     Some(binding) => Some(lowering.binding_from(binding, None, work).await?),
                     None => None,
@@ -128,7 +128,7 @@ impl Parts {
                 filter: None,
             },
             ScalarExpr::WindowCall { name, .. } => Self::Window {
-                name: lowering.text_from(name, work).await?,
+                name: lowering.call_name_from(name, work).await?,
                 args: Vec::new(),
                 partition: Vec::new(),
                 order_by: Vec::new(),

@@ -88,22 +88,50 @@ fn numeric(text: &str, control: &ProductionControl<'_>) -> Result<Produced<Value
 }
 
 fn reference_name(
+    reference: &ColumnRef,
     name: &str,
     namespace: Option<&str>,
-    position: Option<u32>,
+    database: Option<&str>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<ReferenceName>> {
+    use crate::ast::ColumnQualification as Q;
+    let position = crate::compiler::source::position(reference.location);
     let (name, memory) = control.copy_text(name)?.into_parts();
-    let (namespace, memory) = if let Some(namespace) = namespace {
-        let (namespace, retained) = control.copy_text(namespace)?.into_parts();
-        (Some(namespace), control.combine(memory, retained))
-    } else {
-        (None, memory)
-    };
+    // PostgreSQL admits up to database.schema.relation.attribute, with
+    // a final wildcard occupying the same field as an attribute.
+    let excess = reference.fields.len() > 4;
+    let (qualification, memory) =
+        if excess || database.is_some_and(crate::compiler::names::external_database) {
+            let mut path = uqa_core::memory::ProductionString::new(*control);
+            for (index, field) in reference.fields.iter().enumerate() {
+                if index != 0 {
+                    path.push('.')?;
+                }
+                path.push_str(match &field.node {
+                    Some(NodeEnum::String(s)) => &s.sval,
+                    Some(NodeEnum::AStar(_)) => "*",
+                    _ => unreachable!("the column fields have been checked"),
+                })?;
+            }
+            let (text, retained) = path.finish()?.into_parts();
+            (
+                if excess {
+                    Q::Excess(text)
+                } else {
+                    Q::External(text)
+                },
+                control.combine(memory, retained),
+            )
+        } else if let Some(namespace) = namespace {
+            let (namespace, retained) = control.copy_text(namespace)?.into_parts();
+            (Q::Schema(namespace), control.combine(memory, retained))
+        } else {
+            (Q::Local, memory)
+        };
     Ok(control.finish(
         ReferenceName::from(name)
             .with_position(position)
-            .with_namespace(namespace),
+            .with_qualification(qualification),
         memory,
     )?)
 }
@@ -113,7 +141,6 @@ pub(in crate::compiler) fn compile_column_ref_with_control(
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Expr>> {
     control.check()?;
-    let position = crate::compiler::source::position(reference.location);
     let mut database = None;
     let mut namespace = None;
     let mut qualifier = None;
@@ -143,14 +170,8 @@ pub(in crate::compiler) fn compile_column_ref_with_control(
                 let last = last.ok_or_else(|| {
                     SQLError::Internal("qualified wildcard has no relation name".into())
                 })?;
-                if let (Some(db), Some(schema)) = (namespace, qualifier) {
-                    crate::compiler::names::check_database_reference(
-                        db,
-                        format_args!("{db}.{schema}.{last}.*"),
-                    )?;
-                }
                 let (name, memory) =
-                    reference_name(last, qualifier, position, control)?.into_parts();
+                    reference_name(reference, last, qualifier, namespace, control)?.into_parts();
                 return Ok(control.finish(Expr::QualifiedStar(name), memory)?);
             }
             other => {
@@ -163,21 +184,16 @@ pub(in crate::compiler) fn compile_column_ref_with_control(
     }
     let last = last.ok_or_else(|| SQLError::Internal("empty ColumnRef".into()))?;
     if let Some(qualifier) = qualifier {
-        if let (Some(db), Some(schema)) = (database, namespace) {
-            crate::compiler::names::check_database_reference(
-                db,
-                format_args!("{db}.{schema}.{qualifier}.{last}"),
-            )?;
-        }
         let qualifier = control.copy_text(qualifier)?;
-        let (column, memory) = reference_name(last, namespace, position, control)?.into_parts();
+        let (column, memory) =
+            reference_name(reference, last, namespace, database, control)?.into_parts();
         let (qualifier, qualifier_memory) = qualifier.into_parts();
         Ok(control.finish(
             Expr::qualified_column(qualifier, column),
             control.combine(memory, qualifier_memory),
         )?)
     } else {
-        let (column, memory) = reference_name(last, None, position, control)?.into_parts();
+        let (column, memory) = reference_name(reference, last, None, None, control)?.into_parts();
         Ok(control.finish(Expr::Column(column), memory)?)
     }
 }

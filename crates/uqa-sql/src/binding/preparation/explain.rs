@@ -26,6 +26,7 @@ pub(in crate::binding) fn read_generic_explain_inputs(
     let mut analysis = Preparation {
         bound_condition_queries: None,
         routines,
+        schema_expression: crate::binding::preparation::SchemaAnalysis::new(None, &scope.control()),
         scope: &mut scope,
         parameters: ParameterTypes::with_input_constants(
             &declared,
@@ -34,7 +35,6 @@ pub(in crate::binding) fn read_generic_explain_inputs(
             routines.catalog_input_functions(),
         )
         .retain_result_metadata(),
-        schema_expression: None,
     };
     analysis.plan(plan)?;
     let constants = analysis.parameters.take_input_constants();

@@ -47,19 +47,21 @@ impl ParameterReference {
     }
 }
 
+type DefinitionCandidate<'a> = (Option<&'a str>, &'a crate::ast::ReferenceName);
+
 impl RoutineParameterScope {
     pub(crate) fn definition_candidate<'a>(
         &self,
         expression: &'a crate::ast::Expr,
-    ) -> Option<(Option<&'a str>, &'a crate::ast::ReferenceName)> {
+    ) -> Result<Option<DefinitionCandidate<'a>>, SQLError> {
         use crate::ast::Expr;
         let (owner, column) = match expression {
             Expr::Column(name) => (None, name),
-            Expr::QualifiedStar(name) => (name.namespace(), name),
+            Expr::QualifiedStar(name) => (name.namespace()?, name),
             Expr::QualifiedColumn { qualifier, column } => (Some(qualifier.as_str()), column),
-            _ => return None,
+            _ => return Ok(None),
         };
-        self.candidate(owner, column).then_some((owner, column))
+        Ok(self.candidate(owner, column).then_some((owner, column)))
     }
 
     pub(super) fn named_index(&self, name: &str) -> Option<usize> {
@@ -96,7 +98,7 @@ impl RoutineParameterScope {
         name: &crate::ast::ReferenceName,
         schema: &RowSchema,
     ) -> Result<Option<usize>, SQLError> {
-        if let Some(owner) = name.namespace() {
+        if let Some(owner) = name.namespace()? {
             return self.qualified_input(owner, name, schema);
         }
         Ok(
@@ -114,7 +116,7 @@ impl RoutineParameterScope {
         column: &crate::ast::ReferenceName,
         schema: &RowSchema,
     ) -> Result<Option<usize>, SQLError> {
-        if let Some(owner) = column.namespace() {
+        if let Some(owner) = column.namespace()? {
             return self.qualified_input(owner, qualifier, schema);
         }
         if !Self::reaches(schema)

@@ -193,6 +193,14 @@ impl<S: Clone + 'static> InsertSelectConsumer<S> {
     }
 }
 
+/// The input tuple after type input, defaults and identity generation, before
+/// COPY qualification, partition selection or row triggers.
+pub(super) struct InsertTuple {
+    pub document: Document,
+    input_slot: crate::batch::TupleSlot,
+    prepared_auto_identity: Option<(uqa_core::DocId, bool)>,
+}
+
 pub(super) struct RoutedInsertInput {
     pub target_table: String,
     document: Document,
@@ -209,7 +217,8 @@ impl<S: Clone + 'static> InsertSelectConsumer<S> {
         destination: Option<crate::mutation::returning::ReturningDestination<'_>>,
     ) -> Result<crate::query::consumer::QueryConsumerControl, SQLError> {
         let mut state = self.state.borrow_mut();
-        let routed = state.route(&services, source_row, &self.production.control())?;
+        let tuple = state.form_input(&services, source_row)?;
+        let routed = state.route(&services, tuple, &self.production.control())?;
         if let Some(input) = state.prepare(&services, routed, policies)? {
             state.stage(&services, input, destination)?;
         }
@@ -218,17 +227,25 @@ impl<S: Clone + 'static> InsertSelectConsumer<S> {
 }
 
 impl<S: Clone + 'static> InsertSelectConsumerState<S> {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "coerces source slots and allocates identity before partition routing"
-    )]
-    pub(super) fn route(
+    fn source_tuple_slot(&self, row: &crate::OwnedPhysicalRow) -> crate::batch::TupleSlot {
+        self.tuple_input_columns
+            .as_ref()
+            .map_or(crate::batch::TupleSlot::Virtual, |positions| {
+                row.row.tuple_slot.projection(
+                    positions
+                        .iter()
+                        .map(|&index| row.schema.layout_slots()[index]),
+                )
+            })
+    }
+
+    pub(super) fn form_input(
         &mut self,
         services: &InsertSourceContext<'_, S>,
         source_row: crate::OwnedPhysicalRow,
-        control: &uqa_core::memory::ProductionControl<'_>,
-    ) -> Result<RoutedInsertInput, SQLError> {
+    ) -> Result<InsertTuple, SQLError> {
         services.runtime.check_cancelled()?;
+        let input_slot = self.source_tuple_slot(&source_row);
         let Self {
             stmt,
             params,
@@ -237,9 +254,6 @@ impl<S: Clone + 'static> InsertSelectConsumerState<S> {
             id_column,
             identity_source,
             columns,
-            tuple_input_columns,
-            supplied_columns,
-            statement_relation,
             discarded_identities,
             result_width,
             has_prepared_auto_identity,
@@ -258,16 +272,6 @@ impl<S: Clone + 'static> InsertSelectConsumerState<S> {
             SQLError::Internal("INSERT SELECT row consumer has no source width".into())
         })?;
         let source_schema = &source_row.schema;
-        let input_slot =
-            tuple_input_columns
-                .as_ref()
-                .map_or(crate::batch::TupleSlot::Virtual, |positions| {
-                    source_row.row.tuple_slot.projection(
-                        positions
-                            .iter()
-                            .map(|&position| source_schema.layout_slots()[position]),
-                    )
-                });
         let source_row = source_row.view();
         let mut document = Document::new();
         for (index, column) in columns.iter().take(result_width).enumerate() {
@@ -330,6 +334,36 @@ impl<S: Clone + 'static> InsertSelectConsumerState<S> {
             "prepare INSERT SELECT identity",
         )?;
         *has_prepared_auto_identity |= prepared_auto_identity.is_some();
+        Ok(InsertTuple {
+            document,
+            input_slot,
+            prepared_auto_identity,
+        })
+    }
+
+    pub(super) fn route(
+        &self,
+        services: &InsertSourceContext<'_, S>,
+        tuple: InsertTuple,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<RoutedInsertInput, SQLError> {
+        let Self {
+            stmt,
+            params,
+            id_column,
+            identity_source,
+            statement_relation,
+            supplied_columns,
+            ..
+        } = self;
+        let InsertTuple {
+            mut document,
+            input_slot,
+            prepared_auto_identity,
+        } = tuple;
+        let rows = services
+            .rows
+            .with_domain_defaults(stmt.prepared_domain_defaults.as_deref());
         let statement = ConstraintStatement::new(statement_relation, supplied_columns);
         let target_table = route_insert(&rows, stmt, statement, &document, params, control)?;
         let insert_identity = match prepared_auto_identity {

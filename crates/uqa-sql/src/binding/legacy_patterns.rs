@@ -53,7 +53,7 @@ macro_rules! pattern_node {
             fn native(dispatch: FunctionDispatch, args: Vec<Self>) -> Self {
                 let binding = FunctionBinding::dispatched(dispatch);
                 Self::Func {
-                    name: binding.name.to_string(),
+                    name: binding.name.to_string().into(),
                     binding: Some(binding),
                     args,
                     order_syntax: crate::ast::FunctionCallSyntax::Ordinary,

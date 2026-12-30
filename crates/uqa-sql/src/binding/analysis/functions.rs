@@ -92,8 +92,9 @@ pub(super) fn validate_qualified_column(
     qualifier: &str,
     column: &crate::ast::ReferenceName,
 ) -> Result<(), SQLError> {
+    let namespace = column.namespace()?;
     for candidate in std::iter::once(schema).chain(fallback) {
-        if !candidate.has_range(column.namespace(), qualifier) {
+        if !candidate.has_range(namespace, qualifier) {
             continue;
         }
         candidate.require_lateral_qualifier(qualifier)?;
@@ -107,7 +108,7 @@ pub(super) fn validate_qualified_column(
         }
         return Err(candidate.missing_qualified_column(qualifier, column));
     }
-    Err(schema.unknown_range(column.namespace(), qualifier, fallback))
+    Err(schema.unknown_range(namespace, qualifier, fallback))
 }
 
 fn pseudo_column_qualifiers(schema: &RowSchema, column: &str) -> BTreeSet<String> {

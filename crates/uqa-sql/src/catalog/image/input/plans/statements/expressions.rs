@@ -68,7 +68,7 @@ macro_rules! expression_fields {
                 filter,
                 modifiers,
             } => {
-                $select!(index; name, args, spec, filter, modifiers; $($args),*)
+                $select!(index; &mut **name, args, spec, filter, modifiers; $($args),*)
             }
             Expr::QuantifiedSubquery { expr, body, operator, quantifier, test } => {
                 $select!(index; quantifier, operator, test, expr, body; $($args),*)
@@ -195,7 +195,7 @@ macro_rules! statement_expression_header {
                         negated: false,
                     },
                     statement_tag::WINDOW_CALL => Expr::WindowCall {
-                        name: String::new(),
+                        name:crate::ast::CallName::default(),
                         args: Vec::new(),
                         spec: Field::new(memory)?,
                         filter: None,

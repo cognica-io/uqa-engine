@@ -107,7 +107,7 @@ impl ParameterRecording {
     ) -> Result<bool, SQLError> {
         let mut has_candidate = false;
         visit_stored_statement_expressions(statement, &mut |expr| {
-            has_candidate |= self.scope.definition_candidate(expr).is_some();
+            has_candidate |= self.scope.definition_candidate(expr)?.is_some();
             Ok(())
         })?;
         if !has_candidate {

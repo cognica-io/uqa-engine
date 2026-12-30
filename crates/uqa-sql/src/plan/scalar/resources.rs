@@ -104,6 +104,19 @@ impl Lowering<'_> {
         }
     }
 
+    pub(super) fn call_name(
+        &mut self,
+        source: Source<'_, crate::ast::CallName>,
+    ) -> Result<crate::ast::CallName> {
+        self.check()?;
+        match source {
+            Source::Owned(name) => Ok(name),
+            Source::Borrowed(name) => {
+                crate::catalog::work::inline(self.call_name_from(name, &mut ()))
+            }
+        }
+    }
+
     pub(super) fn reference_name(
         &mut self,
         source: Source<'_, crate::ast::ReferenceName>,

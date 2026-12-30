@@ -109,14 +109,22 @@ where
     O: FnMut(&'a ScalarExpr) -> Result<(), SQLError> + ?Sized,
 {
     use crate::ir::observation::Decision;
-    crate::ir::observation::visit(expr, control, work, false, &mut |expr| {
-        if classify(expr)? {
-            observe(expr)?;
-            Ok(Decision::Prune)
-        } else {
-            Ok(Decision::Descend)
-        }
-    })
+    // Window arguments, filters and frame keys read the grouped input. Only
+    // an aggregate itself or a separate query level ends this search.
+    crate::ir::observation::visit_in(
+        expr,
+        control,
+        work,
+        crate::ir::children::Scope::AggregateDependencies,
+        &mut |expr| {
+            if classify(expr)? {
+                observe(expr)?;
+                Ok(Decision::Prune)
+            } else {
+                Ok(Decision::Descend)
+            }
+        },
+    )
     .await?;
     Ok(())
 }

@@ -8,7 +8,7 @@
 
 use crate::ast::ForeignKey;
 use crate::ast::{ColumnDef, Expr, GeneratedColumnKind};
-use crate::{semantics::aggregates, ColumnType, SQLError};
+use crate::{ColumnType, SQLError};
 
 pub(crate) mod eligibility;
 pub(super) mod virtual_security;
@@ -58,7 +58,14 @@ pub fn prepare_generated_column(
     if generated.kind == GeneratedColumnKind::Virtual {
         validate_virtual_column_envelope(column, foreign_keys)?;
     }
-    check_generation_shape(engine, snapshot, &generated.expression)?;
+    let mut plan = crate::plan::ExpressionPlan::lower(generated.expression.as_ref().clone());
+    crate::binding::analyze_schema_expression(
+        engine,
+        &mut plan,
+        &crate::RowSchema::with_column_definitions(Some(qualifier), snapshot),
+        context.binding,
+        crate::binding::SchemaExpressionKind::Generated,
+    )?;
     validate_generation_expression(qualifier, snapshot, &generated.expression)?;
     if generated.kind == GeneratedColumnKind::Virtual {
         virtual_security::check_virtual_host_functions(engine, &generated.expression)?;
@@ -132,53 +139,6 @@ pub fn prepare_generated_column(
         typed,
         &crate::RowSchema::with_column_definitions(Some(qualifier), snapshot),
     )?;
-    Ok(())
-}
-
-/// What a generation expression cannot contain, as `cookDefault` and parse analysis reject it: a subquery, an aggregate, a window function and a set-returning function. The table's columns type the calls the expression makes.
-fn check_generation_shape(
-    engine: &dyn super::SchemaExpressionCatalog,
-    columns: &[ColumnDef],
-    expression: &Expr,
-) -> Result<(), SQLError> {
-    let plan = crate::plan::ExpressionPlan::lower(expression.clone());
-    let schema = crate::RowSchema::with_types(
-        columns.iter().map(|column| column.name.clone()).collect(),
-        columns
-            .iter()
-            .map(|column| Some(column.ty.clone()))
-            .collect(),
-    );
-    if !plan.subqueries.is_empty() {
-        return Err(generation_error(
-            "0A000",
-            "cannot use subquery in column generation expression",
-        ));
-    }
-    if aggregates::contains_aggregate(engine, &plan.scalar) {
-        return Err(generation_error(
-            "42803",
-            "aggregate functions are not allowed in column generation expressions",
-        ));
-    }
-    if crate::semantics::windows::expr_has_window(&plan.scalar) {
-        return Err(generation_error(
-            "42P20",
-            "window functions are not allowed in column generation expressions",
-        ));
-    }
-    if crate::semantics::sets::validation::expression_may_return_set(
-        engine,
-        engine,
-        &plan.scalar,
-        &schema,
-        &[],
-    )? {
-        return Err(generation_error(
-            "0A000",
-            "set-returning functions are not allowed in column generation expressions",
-        ));
-    }
     Ok(())
 }
 

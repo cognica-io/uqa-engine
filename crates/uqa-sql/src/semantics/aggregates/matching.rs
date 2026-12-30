@@ -42,22 +42,17 @@ pub fn exprs_match_with_control(
                 && exprs_match_with_control(left, right, control)?
         }
         (ScalarExpr::Star, ScalarExpr::Star) => true,
-        (ScalarExpr::QualifiedStar(a), ScalarExpr::QualifiedStar(b))
-        | (ScalarExpr::Column(a), ScalarExpr::Column(b)) => a == b,
+        (ScalarExpr::QualifiedStar(a), ScalarExpr::QualifiedStar(b)) => a == b,
         (
-            ScalarExpr::QualifiedColumn {
-                qualifier: aq,
-                column: ac,
-                ..
-            },
-            ScalarExpr::QualifiedColumn {
-                qualifier: bq,
-                column: bc,
-                ..
-            },
-        ) => aq == bq && ac == bc,
-        (ScalarExpr::Column(c), ScalarExpr::QualifiedColumn { column, .. })
-        | (ScalarExpr::QualifiedColumn { column, .. }, ScalarExpr::Column(c)) => c == column,
+            ScalarExpr::Column(a) | ScalarExpr::QualifiedColumn { column: a, .. },
+            ScalarExpr::Column(b) | ScalarExpr::QualifiedColumn { column: b, .. },
+        ) => {
+            a == b
+                && lhs
+                    .reference_qualifier()
+                    .zip(rhs.reference_qualifier())
+                    .is_none_or(|(left, right)| left == right)
+        }
         (ScalarExpr::Literal(a), ScalarExpr::Literal(b)) => super::literals_equal(a, b),
         (ScalarExpr::TypedLiteral { .. }, ScalarExpr::TypedLiteral { .. }) => {
             typed_literals_match(lhs, rhs)
@@ -65,6 +60,9 @@ pub fn exprs_match_with_control(
         (ScalarExpr::Param(a), ScalarExpr::Param(b))
         | (ScalarExpr::Position(a), ScalarExpr::Position(b)) => a == b,
         (ScalarExpr::InternalColumn(a), ScalarExpr::InternalColumn(b)) => a == b,
+        (ScalarExpr::WindowCall { .. }, ScalarExpr::WindowCall { .. }) => {
+            window_calls_match(lhs, rhs, control)?
+        }
         (ScalarExpr::Func { .. }, ScalarExpr::Func { .. }) => {
             function_exprs_match(lhs, rhs, control)?
         }
@@ -215,6 +213,37 @@ fn sequence(
         }
     }
     Ok(true)
+}
+
+fn window_calls_match(
+    lhs: &ScalarExpr,
+    rhs: &ScalarExpr,
+    control: &ProductionControl<'_>,
+) -> Result<bool, SQLError> {
+    let (
+        ScalarExpr::WindowCall {
+            name: left,
+            args: la,
+            spec: ls,
+            filter: lf,
+            modifiers: lm,
+        },
+        ScalarExpr::WindowCall {
+            name: right,
+            args: ra,
+            spec: rs,
+            filter: rf,
+            modifiers: rm,
+        },
+    ) = (lhs, rhs)
+    else {
+        return Ok(false);
+    };
+    Ok(left == right
+        && lm == rm
+        && ls == rs
+        && sequence(la, ra, control)?
+        && optional(lf.as_deref(), rf.as_deref(), control)?)
 }
 
 fn function_exprs_match(

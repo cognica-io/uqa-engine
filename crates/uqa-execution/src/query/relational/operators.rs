@@ -368,7 +368,7 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                     }
                 }
                 let work_mem_bytes = physical_work_mem_bytes(runtime)?;
-                let (output_plan, _output_memory) = prepare_aggregate_operator_projection(
+                let (mut output_plan, _output_memory) = prepare_aggregate_operator_projection(
                     context.catalog,
                     statement,
                     internal_targets,
@@ -381,6 +381,7 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                     evaluator.as_ref(),
                     &control,
                 )?;
+                let aggregate_context = Arc::clone(&type_resolver);
                 operator.attach(|input| {
                     HashAggregate::with_native_executor(
                         input,
@@ -388,7 +389,7 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                         &control,
                         |schema| {
                             PhysicalAggregateExecutor::with_outer_scope(
-                                type_resolver,
+                                aggregate_context,
                                 &output_plan.statement,
                                 params,
                                 input_schema,
@@ -399,18 +400,25 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                         },
                     )
                 })?;
+                let execution = FinalProjectionExecution {
+                    context,
+                    params,
+                    ctes,
+                    runtime,
+                    evaluator,
+                };
+                super::window_output::attach_window_values(
+                    operator,
+                    &mut output_plan.projections,
+                    type_resolver.as_ref(),
+                    &execution,
+                )?;
                 operator.attach(|operator| {
                     attach_final_projection_order(
                         operator,
                         (statement, &output),
                         output_plan.projections,
-                        FinalProjectionExecution {
-                            context,
-                            params,
-                            ctes,
-                            runtime,
-                            evaluator,
-                        },
+                        execution,
                     )
                 })?;
             }

@@ -199,19 +199,29 @@ impl<'a> Lowering<'a> {
         }
     }
 
+    pub(in crate::plan::scalar) async fn call_name_from<W: Work>(
+        &mut self,
+        name: &crate::ast::CallName,
+        work: &mut W,
+    ) -> Result<crate::ast::CallName, W::Error> {
+        Ok(
+            crate::ast::CallName::from(self.text_from(name, work).await?)
+                .with_position(name.position()),
+        )
+    }
+
     pub(in crate::plan::scalar) async fn reference_from<W: Work>(
         &mut self,
         name: &crate::ast::ReferenceName,
         work: &mut W,
     ) -> Result<crate::ast::ReferenceName, W::Error> {
-        Ok(
-            crate::ast::ReferenceName::from(self.text_from(name, work).await?)
-                .with_position(name.position())
-                .with_namespace(match name.namespace() {
-                    Some(namespace) => Some(self.text_from(namespace, work).await?),
-                    None => None,
-                }),
-        )
+        Ok(name.copied(
+            self.text_from(name, work).await?,
+            match name.qualification_text() {
+                Some(text) => Some(self.text_from(text, work).await?),
+                None => None,
+            },
+        ))
     }
 
     pub(in crate::plan::scalar) async fn value_from<W: Work>(

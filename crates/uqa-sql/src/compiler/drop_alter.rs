@@ -158,13 +158,7 @@ fn compile_named_drop(kind: DropKind, stmt: &pg_query::protobuf::DropStmt) -> Re
                         | DropKind::Sequence
                 ) {
                     if parts.len() > 2 {
-                        return Err(SQLError::Routine {
-                            sqlstate: "42601".into(),
-                            message: format!(
-                                "improper qualified name (too many dotted names): {}",
-                                parts.join(".")
-                            ),
-                        });
+                        return Err(SQLError::improper_qualification(parts.join(".")));
                     }
                     names.push(
                         parts
@@ -581,7 +575,9 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                     finalize: cmd.subtype() == AlterTableType::AtDetachPartitionFinalize,
                 }
             }
-            AlterTableType::AtAddColumn => columns::add_column(cmd)?,
+            AlterTableType::AtAddColumn => {
+                super::source::without_source(|| columns::add_column(cmd))?
+            }
             AlterTableType::AtAddConstraint => {
                 let def_inner = cmd
                     .def
@@ -645,7 +641,7 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                             constraint: TableCheck {
                                 catalog_oid: None,
                                 name,
-                                expr: compile_expr(raw)?,
+                                expr: super::source::without_source(|| compile_expr(raw))?,
                                 enforced: constraint.is_enforced,
                                 validated: constraint.initially_valid,
                                 no_inherit: constraint.is_no_inherit,
@@ -781,7 +777,7 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                 if let Some(default) = cmd.def.as_deref() {
                     AlterTableAction::SetDefault {
                         name: cmd.name.clone(),
-                        default: compile_expr(default)?,
+                        default: super::source::without_source(|| compile_expr(default))?,
                     }
                 } else {
                     AlterTableAction::DropDefault {
@@ -795,7 +791,7 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                 })?;
                 AlterTableAction::SetExpression {
                     name: cmd.name.clone(),
-                    expression: compile_expr(expression)?,
+                    expression: super::source::without_source(|| compile_expr(expression))?,
                 }
             }
             AlterTableType::AtDropExpression => AlterTableAction::DropExpression {

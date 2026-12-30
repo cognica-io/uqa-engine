@@ -62,7 +62,7 @@ impl<'a> Input<'a, '_> {
         )?;
         let mut parts = Parts::new(self.control);
         let value = Expr::Func {
-            name: parts.take(name.expect("required function name")),
+            name: parts.take(name.expect("required function name")).into(),
             binding: binding.and_then(|value| parts.take(value)),
             args: parts.take(args.expect("required arguments")),
             distinct,

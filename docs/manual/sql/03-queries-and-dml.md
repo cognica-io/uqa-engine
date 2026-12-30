@@ -397,6 +397,10 @@ GROUP BY DISTINCT GROUPING SETS ((region), (region), ());
 
 ## Window functions
 
+A window sees the rows left after grouping and `HAVING`. For example, `SELECT category, count(*), sum(count(*)) OVER () FROM items GROUP BY category` returns each category's row count and the total count across categories. An aggregate inside the arguments of a window, or in an `ORDER BY` or `DISTINCT ON` expression, can make a query grouped even when the aggregate itself has no output column.
+
+An aggregate cannot read the result of a window function at the same query level. To filter by a window result, compute it in a subquery and use its output column in the outer `WHERE`. A misplaced aggregate reports SQLSTATE `42803`. A misplaced window function reports `42P20`, and a window call inside an ordinary aggregate reports `42803`.
+
 ```sql
 SELECT employee_id, department_id, salary,
        row_number() OVER (

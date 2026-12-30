@@ -20,7 +20,7 @@ fn source(call: bool) -> ScalarExpr {
         let mut binding = FunctionBinding::builtin_by_name("old", None);
         binding.argument_types = vec!["text".into(); 3];
         ScalarExpr::Func {
-            name: "function 한🙂".repeat(400),
+            name: "function 한🙂".repeat(400).into(),
             binding: Some(binding),
             args: items,
             distinct: true,

@@ -57,11 +57,12 @@ pub fn prepare_domain_definition(
             .rsplit('.')
             .next()
             .unwrap_or(definition.name.as_str());
-        if !super::defaults::validate_default_expression(
+        if !super::defaults::validate_default_in(
             context,
             default,
             &definition.base,
             domain,
+            crate::binding::SchemaExpressionKind::Default,
         )? {
             definition.default = None;
         }
@@ -87,8 +88,13 @@ pub fn prepare_domain_default(
         .rsplit('.')
         .next()
         .unwrap_or(&definition.name);
-    if !super::defaults::validate_default_expression(context, expression, &definition.base, domain)?
-    {
+    if !super::defaults::validate_default_in(
+        context,
+        expression,
+        &definition.base,
+        domain,
+        crate::binding::SchemaExpressionKind::Default,
+    )? {
         *expression = Expr::TypedLiteral {
             value: Value::Null,
             ty: definition.base.sql_name(),

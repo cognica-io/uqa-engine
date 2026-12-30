@@ -102,7 +102,7 @@ impl RoutineParameterScope {
                 (!self.names_relation(schema, name)).then_some(position)
             }
             ScalarExpr::QualifiedColumn { qualifier, column } => {
-                if column.namespace().is_some()
+                if column.qualification_text().is_some()
                     || schema.qualified_column_is_ambiguous(qualifier, column)
                 {
                     return None;

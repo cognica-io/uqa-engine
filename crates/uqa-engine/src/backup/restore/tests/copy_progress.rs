@@ -92,3 +92,69 @@ fn restore_copy_data_view_bindings_and_progress_function_grants(#[case] provider
         ("1\tchanged\n3\tthree\n4\tfour\n".into(), [false, true])
     );
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn filtered_copy_restores_rows_and_consumed_defaults(#[case] provider: Provider) {
+    use super::providers::{compare_live_and_restored, Observation};
+    use crate::tests::providers::stored_sequence_position;
+    let last = |db: &crate::Engine| {
+        db.sql("SELECT last_value FROM batch_id_seq", &[])
+            .unwrap()
+            .rows[0]["last_value"]
+            .clone()
+    };
+    let ((before, _), (after, _)) = compare_live_and_restored(
+        provider,
+        |path| {
+            let db = provider.open(path);
+            db.sql("CREATE TABLE batch(id serial,x integer)", &[])
+                .unwrap();
+            assert_eq!(
+                db.copy_from("COPY batch(x) FROM STDIN WHERE x>0", &b"1\n-1\n2\n3\n"[..])
+                    .unwrap(),
+                3
+            );
+            assert_eq!(last(&db), Value::Int(4));
+            (db, ())
+        },
+        |db| {
+            db.sql(
+                "UPDATE batch SET x=5 WHERE x=2; DELETE FROM batch WHERE x=3",
+                &[],
+            )
+            .unwrap();
+            assert_eq!(
+                db.copy_from("COPY batch(x) FROM STDIN WHERE x>0", &b"-3\n4\n-4\n"[..])
+                    .unwrap(),
+                1
+            );
+            assert_eq!(last(db), Value::Int(7));
+        },
+        |db, side| {
+            let mut data = Vec::new();
+            db.copy_to(
+                "COPY (SELECT id,x FROM batch ORDER BY id) TO STDOUT",
+                &mut data,
+            )
+            .unwrap();
+            let stored = stored_sequence_position(db, "batch_id_seq");
+            let state = db.sequence_state("batch_id_seq").unwrap().unwrap().1;
+            assert!(state.called);
+            if side == Observation::Restored {
+                assert_eq!((state.current, state.called, state.log_count), stored);
+                assert_eq!(last(db), Value::Int(stored.0));
+                let next = db.sql("SELECT nextval('batch_id_seq') AS n", &[]).unwrap();
+                assert_eq!(next.rows[0]["n"], Value::Int(stored.0 + state.increment));
+            } else if db.is_persistent() {
+                assert_eq!(stored.0, state.current + state.log_count * state.increment);
+            }
+            (String::from_utf8(data).unwrap(), stored)
+        },
+    );
+    assert_eq!(before, "1\t1\n3\t2\n4\t3\n");
+    assert_eq!(after, "1\t1\n3\t5\n6\t4\n");
+}

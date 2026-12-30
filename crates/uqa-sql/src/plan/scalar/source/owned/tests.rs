@@ -21,7 +21,7 @@ fn owned_native_projection_transfers_original_buffers_without_allocation() {
     let value = "original evaluated value".repeat(4096);
     let value_pointer = value.as_ptr();
     let expression = Expr::Func {
-        name,
+        name: name.into(),
         binding: None,
         args: vec![Expr::Literal(Value::Str(value))],
         distinct: true,

@@ -25,7 +25,7 @@ pub(super) fn bind_local_call(
 ) -> String {
     let control = ProductionControl::uncontrolled();
     let mut call = BindingCall {
-        name,
+        name: name.into(),
         binding: binding.take(),
         arguments: std::mem::take(args),
         distinct: false,
@@ -41,7 +41,7 @@ pub(super) fn bind_local_call(
         .expect("ordinary fixed binding cannot be cancelled or limited");
     *binding = call.binding;
     *args = call.arguments;
-    call.name
+    call.name.into()
 }
 
 pub(in crate::type_resolution) fn bind_call_in_place_with_control(

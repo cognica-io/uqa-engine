@@ -32,6 +32,12 @@ pub trait CopyPrivileges {
     ) -> Result<(), SQLError>;
 }
 pub trait CopyStatements {
+    fn bind_condition(
+        &self,
+        table: &str,
+        qualifier: &str,
+        condition: &uqa_sql::copy::CopyFilter,
+    ) -> Result<uqa_sql::copy::stream::CopyCondition, SQLError>;
     fn begin_copy(
         &self,
         direction: CopyDirection,
@@ -49,6 +55,7 @@ pub trait CopyStatements {
 pub trait CopyProgress {
     fn received(&self, bytes: usize);
     fn inserted(&self, tuples: u64);
+    fn excluded(&self);
     fn sent(&self, bytes: u64, tuples: u64);
 }
 
@@ -96,12 +103,18 @@ pub fn copy_from(
     receive(context, &compile_copy(statement)?, input, |_, _| Ok(()))
 }
 
-fn receive<R: Read>(
+struct CopyInput<'a> {
+    target: BoundCopyRelation,
+    qualifier: &'a str,
+    condition: Option<uqa_sql::copy::stream::CopyCondition>,
+}
+
+/// Finish analysis before requesting an out-of-band stream. A SQL client
+/// without a data channel observes the same relation and predicate errors.
+fn bind_input<'a>(
     context: &CopyExecutionContext<'_>,
-    copy: &CopyStatement,
-    input: &mut R,
-    event: fn(&mut R, CopyEvent) -> Result<(), SQLError>,
-) -> Result<u64, SQLError> {
+    copy: &'a CopyStatement,
+) -> Result<CopyInput<'a>, SQLError> {
     uqa_sql::copy::stream::validate_stream(copy, CopyDirection::From)?;
     let CopyTarget::Relation {
         name: relation,
@@ -114,29 +127,69 @@ fn receive<R: Read>(
             message: "COPY FROM requires a relation target".into(),
         });
     };
-    let BoundCopyRelation {
-        name: canonical,
-        oid,
-        columns,
-        types,
-    } = bind_relation(
+    let target = bind_relation(
         context.catalog,
         relation,
         qualifier,
         requested_columns,
         false,
     )?;
+    let canonical = &target.name;
+    let columns = &target.columns;
+    let condition = copy
+        .condition
+        .as_ref()
+        .map(|expr| {
+            context
+                .statements
+                .bind_condition(canonical, qualifier, expr)
+        })
+        .transpose()?;
     if columns.is_empty() {
         context
             .privileges
-            .ensure_any_column(&canonical, TableACLPrivilege::Insert)?;
+            .ensure_any_column(canonical, TableACLPrivilege::Insert)?;
     } else {
-        for column in &columns {
+        for column in columns {
             context
                 .privileges
-                .ensure_column(&canonical, column, TableACLPrivilege::Insert)?;
+                .ensure_column(canonical, column, TableACLPrivilege::Insert)?;
         }
     }
+    Ok(CopyInput {
+        target,
+        qualifier,
+        condition,
+    })
+}
+
+pub(crate) fn without_stream(
+    context: Option<&CopyExecutionContext<'_>>,
+    copy: &CopyStatement,
+) -> Result<u64, SQLError> {
+    if let (Some(context), CopyDirection::From) = (context, copy.direction) {
+        bind_input(context, copy)?;
+    }
+    Err(uqa_sql::copy::stream_required())
+}
+
+fn receive<R: Read>(
+    context: &CopyExecutionContext<'_>,
+    copy: &CopyStatement,
+    input: &mut R,
+    event: fn(&mut R, CopyEvent) -> Result<(), SQLError>,
+) -> Result<u64, SQLError> {
+    let CopyInput {
+        target:
+            BoundCopyRelation {
+                name: canonical,
+                oid,
+                columns,
+                types,
+            },
+        qualifier,
+        condition,
+    } = bind_input(context, copy)?;
     let memory = MemoryBudget::new(context.memory.work_mem_bytes()?);
     let control = ProductionControl::new(&memory, context.cancellation, context.cancellation);
     let progress = context.statements.begin_copy(copy.direction, oid);
@@ -167,6 +220,7 @@ fn receive<R: Read>(
         )
     };
     let mut rows = CopyRows {
+        condition,
         schema,
         decoder,
         progress: progress.as_deref(),
@@ -176,7 +230,7 @@ fn receive<R: Read>(
         InsertStmt {
             table: canonical,
             target_relation_bound: true,
-            target_qualifier: qualifier.clone(),
+            target_qualifier: qualifier.to_owned(),
             target_alias: None,
             include_descendants: true,
             columns: columns.iter().cloned().map(Into::into).collect(),
@@ -201,6 +255,7 @@ enum Decoder<'a> {
 /// Source of a single COPY mutation. Text enters assignment as unknown input.
 /// Binary fields already have the receiving column's type and memory lease.
 pub struct CopyRows<'a> {
+    pub(crate) condition: Option<uqa_sql::copy::stream::CopyCondition>,
     pub(crate) schema: crate::RowSchema,
     pub(crate) progress: Option<&'a dyn CopyProgress>,
     decoder: Decoder<'a>,

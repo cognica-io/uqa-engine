@@ -52,7 +52,7 @@ fn prepared_outputs_retain_direct_and_explicit_collations_after_aliasing() {
             routines: &NoRoutines,
             scope: &mut SchemaScope::for_analysis(&binding).unwrap(),
             parameters: ParameterTypes::new(&[]),
-            schema_expression: None,
+            schema_expression: crate::binding::preparation::SchemaAnalysis::default(),
         };
         let output = preparation
             .query(&query, None)
@@ -74,7 +74,7 @@ fn assert_dml_collations(reference: &str) {
             routines: &NoRoutines,
             scope: &mut SchemaScope::for_analysis(&binding).unwrap(),
             parameters: ParameterTypes::new(&[]),
-            schema_expression: None,
+            schema_expression: crate::binding::preparation::SchemaAnalysis::default(),
         };
         let outputs = match &plan {
             UnifiedPlan::Command(command) => vec![
@@ -171,7 +171,7 @@ pub(super) fn assert_collation_references(
             routines,
             scope: &mut SchemaScope::for_analysis(&binding).unwrap(),
             parameters: ParameterTypes::new(&[]),
-            schema_expression: None,
+            schema_expression: crate::binding::preparation::SchemaAnalysis::default(),
         };
         let prepared = preparation.query(&query, None);
         let ordinary =
@@ -246,7 +246,7 @@ fn computed_collations_keep_anonymous_record_field_metadata() {
         routines: &NoRoutines,
         scope: &mut SchemaScope::for_analysis(&binding).unwrap(),
         parameters: ParameterTypes::new(&[]),
-        schema_expression: None,
+        schema_expression: crate::binding::preparation::SchemaAnalysis::default(),
     };
     let output = preparation.query(&query, None).unwrap();
     assert_eq!(output.column_collation(0), Some(0));

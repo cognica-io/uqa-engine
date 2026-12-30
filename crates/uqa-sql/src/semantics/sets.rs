@@ -64,7 +64,7 @@ use rewrite::rewrite_set_calls;
 #[derive(Clone)]
 pub struct SetFunctionCall {
     pub placeholder: crate::ast::InternalColumnRef,
-    pub name: String,
+    pub name: crate::ast::CallName,
     pub binding: Option<FunctionBinding>,
     pub args: Vec<ScalarExpr>,
     pub level: usize,

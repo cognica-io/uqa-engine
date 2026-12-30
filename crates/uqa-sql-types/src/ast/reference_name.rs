@@ -27,23 +27,77 @@ pub struct PositionedName<N> {
     namespace: N,
 }
 
-pub type ReferenceName = PositionedName<Option<String>>;
+/// A column may retain a written schema or an unresolved qualification error.
+/// Binding must check whether a column is legal before looking up its range.
+#[derive(Clone, Default)]
+pub enum ColumnQualification {
+    #[default]
+    Local,
+    Schema(String),
+    External(String),
+    Excess(String),
+}
+pub type ReferenceName = PositionedName<ColumnQualification>;
+/// Calls already carry their complete qualified name in a single string.
+pub type CallName = PositionedName<()>;
 
 /// The relation as written in FROM. Its location points to the first token of the range variable, even with an explicit schema or alias.
 pub type TableQualifier = PositionedName<()>;
 
 impl ReferenceName {
-    pub fn with_namespace(mut self, namespace: Option<String>) -> Self {
-        self.namespace = namespace;
+    pub fn take_namespace(&mut self) -> Option<String> {
+        match std::mem::take(&mut self.namespace) {
+            ColumnQualification::Local => None,
+            ColumnQualification::Schema(schema) => Some(schema),
+            _ => unreachable!("only a resolved range can be selected"),
+        }
+    }
+
+    pub fn with_qualification(mut self, qualification: ColumnQualification) -> Self {
+        self.namespace = qualification;
         self
     }
 
-    pub fn namespace(&self) -> Option<&str> {
-        self.namespace.as_deref()
+    pub fn qualification_text(&self) -> Option<&String> {
+        use ColumnQualification as Q;
+        match &self.namespace {
+            Q::Local => None,
+            Q::Schema(text) | Q::External(text) | Q::Excess(text) => Some(text),
+        }
     }
 
-    pub fn take_namespace(&mut self) -> Option<String> {
-        self.namespace.take()
+    /// Reuse the parsed discriminator with storage owned by the new plan.
+    pub fn copied(&self, name: String, qualification: Option<String>) -> Self {
+        use ColumnQualification as Q;
+        let namespace = match (&self.namespace, qualification) {
+            (Q::Local, None) => Q::Local,
+            (Q::Schema(_), Some(text)) => Q::Schema(text),
+            (Q::External(_), Some(text)) => Q::External(text),
+            (Q::Excess(_), Some(text)) => Q::Excess(text),
+            _ => unreachable!("qualification storage matches its source"),
+        };
+        Self {
+            name,
+            position: self.position,
+            namespace,
+        }
+    }
+
+    pub fn namespace(&self) -> Result<Option<&str>, crate::SQLError> {
+        use ColumnQualification as Q;
+        let error = match &self.namespace {
+            Q::Local => return Ok(None),
+            Q::Schema(schema) => return Ok(Some(schema)),
+            Q::External(reference) => crate::SQLError::cross_database(reference),
+            Q::Excess(reference) => crate::SQLError::improper_qualification(reference),
+        };
+        Err(error.at_position(self.position))
+    }
+}
+
+impl TableQualifier {
+    pub fn copied(&self, value: String) -> Self {
+        Self::from(value).with_position(self.position())
     }
 }
 
@@ -191,20 +245,15 @@ impl uqa_core::memory::ObserveAllocations for ReferenceName {
         &'a self,
         observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
     ) -> Result<(), uqa_core::ValueRetentionError> {
-        let Self {
-            name,
-            position: _,
-            namespace,
-        } = self;
-        observer.child(name)?;
-        if let Some(namespace) = namespace {
-            observer.child(namespace)?;
+        observer.child(&self.name)?;
+        if let Some(raw) = self.qualification_text() {
+            observer.child(raw)?;
         }
         Ok(())
     }
 }
 
-impl uqa_core::memory::ObserveAllocations for TableQualifier {
+impl uqa_core::memory::ObserveAllocations for CallName {
     fn observe_allocations<'a>(
         &'a self,
         observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,

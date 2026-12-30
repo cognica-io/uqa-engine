@@ -59,7 +59,7 @@ impl QueryField {
             SetPlacement::Having => Self::Having,
             SetPlacement::Offset => Self::Offset,
             SetPlacement::Limit => Self::Limit,
-            SetPlacement::WindowFrame => Self::WindowFrame,
+            SetPlacement::WindowFrame(_) => Self::WindowFrame,
             SetPlacement::GroupBy
             | SetPlacement::Values
             | SetPlacement::FromFunction
@@ -85,6 +85,8 @@ struct CTERead {
 #[derive(Default)]
 struct References {
     levels: crate::semantics::sets::AggregateReferences,
+    aggregate_position: Option<u32>,
+    variable_position: Option<u32>,
     cte: Option<CTERead>,
 }
 
@@ -135,6 +137,12 @@ struct Call {
     arguments: References,
     direct: References,
     reading_direct: bool,
+    window: Option<WindowInput>,
+}
+
+#[derive(Clone, Copy)]
+struct WindowInput {
+    position: Option<u32>,
 }
 
 impl Call {
@@ -147,9 +155,28 @@ impl Call {
     }
 
     fn owner(&self) -> Result<usize, SQLError> {
-        let level = self.arguments.levels.owner(self.depth)?;
+        if let Some(window) = self.window {
+            return Err(super::error(
+                "42803",
+                "aggregate function calls cannot contain window function calls".into(),
+            )
+            .at_position(window.position));
+        }
+        let level = self
+            .arguments
+            .levels
+            .owner(self.depth)
+            .map_err(|error| error.at_position(self.arguments.aggregate_position))?;
         self.arguments.check_cte(level)?;
-        self.direct.levels.validate_direct(level)?;
+        self.direct.levels.validate_direct(level).map_err(|error| {
+            error.at_position(
+                if self.direct.levels.variable.is_some_and(|read| read > level) {
+                    self.direct.variable_position
+                } else {
+                    self.direct.aggregate_position
+                },
+            )
+        })?;
         self.direct.check_cte(level)?;
         Ok(level)
     }
@@ -170,7 +197,7 @@ impl AggregateLevels {
 
     pub(super) fn enter_query(
         &mut self,
-        plan: &QueryPlan,
+        plan: Option<&QueryPlan>,
         outer: Option<&RowSchema>,
         enclosing_clause: SetPlacement,
         control: &ProductionControl<'_>,
@@ -180,10 +207,11 @@ impl AggregateLevels {
             .last_mut()
             .map_or_else(QueryPosition::default, |parent| {
                 let field = if matches!(parent.field, QueryField::TargetList | QueryField::Having)
-                    && parent
-                        .grouped_outputs
-                        .contains(&AnalysisIdentity::from(plan))
-                {
+                    && plan.is_some_and(|query| {
+                        parent
+                            .grouped_outputs
+                            .contains(&AnalysisIdentity::from(query))
+                    }) {
                     QueryField::GroupedOutput
                 } else {
                     parent.field
@@ -300,6 +328,7 @@ impl AggregateLevels {
             Call {
                 depth: self.queries.len(),
                 reading_direct: direct,
+                window: None,
                 arguments: References::default(),
                 direct: References::default(),
             },
@@ -343,14 +372,43 @@ impl AggregateLevels {
         for call in &mut self.calls {
             control.check()?;
             if let Some(references) = call.references(level) {
-                references.levels.variable = references.levels.variable.max(Some(level));
+                if references.levels.variable.is_none_or(|old| level > old) {
+                    references.levels.variable = Some(level);
+                    references.variable_position = expression.reference_position();
+                }
             }
+        }
+        Ok(())
+    }
+
+    pub(super) fn finish_window(
+        &mut self,
+        position: Option<u32>,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        let (call, enclosing) = self.calls.split_last_mut().expect("selected window call");
+        if let Some(window) = call.window {
+            return Err(
+                super::error("42P20", "window function calls cannot be nested".into())
+                    .at_position(window.position),
+            );
+        }
+        // A window inside a scalar subquery belongs to that query, even
+        // when its arguments only read columns of an outer query.
+        for parent in enclosing
+            .iter_mut()
+            .rev()
+            .take_while(|outer| outer.depth == call.depth)
+        {
+            control.check()?;
+            parent.window.get_or_insert(WindowInput { position });
         }
         Ok(())
     }
 
     pub(super) fn finish_aggregate(
         &mut self,
+        position: Option<u32>,
         clause: SetPlacement,
         control: &ProductionControl<'_>,
     ) -> Result<usize, SQLError> {
@@ -363,12 +421,16 @@ impl AggregateLevels {
             self.queries
                 .get(level)
                 .map_or(clause, |query| query.enclosing_clause)
-                .admit_aggregate()?;
+                .admit_aggregate()
+                .map_err(|error| error.at_position(position))?;
         }
         for parent in enclosing {
             control.check()?;
             if let Some(references) = parent.references(level) {
-                references.levels.aggregate = references.levels.aggregate.max(Some(level));
+                if references.levels.aggregate.is_none_or(|old| level > old) {
+                    references.levels.aggregate = Some(level);
+                    references.aggregate_position = position;
+                }
             }
         }
         Ok(level)

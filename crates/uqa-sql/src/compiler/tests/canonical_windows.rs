@@ -86,17 +86,17 @@ fn canonical_window_comparison_ignores_locations_but_preserves_nested_names() {
 }
 
 #[test]
-fn canonical_window_definitions_reject_recursive_calls_without_crossing_query_scopes() {
+fn canonical_windows_retain_unbound_definition_inputs_without_recursive_expansion() {
     for sql in [
         "SELECT 1 WINDOW w AS (ORDER BY row_number() OVER w)",
         "SELECT row_number() OVER (PARTITION BY row_number() OVER ())",
     ] {
-        let error = compile(sql).unwrap_err();
-        assert_eq!(error.sqlstate(), Some("42P20"), "{sql}: {error}");
-        assert_eq!(
-            error.to_string(),
-            "window functions are not allowed in window definitions"
-        );
+        let mut statement = select(sql);
+        assert_eq!(statement.windows.len(), 1);
+        assert!(statement.windows[0]
+            .spec
+            .expressions_mut()
+            .any(|input| input.contains_window()));
     }
     let statement = select("SELECT 1 WINDOW w AS (ORDER BY (SELECT row_number() OVER ()))");
     assert_eq!(statement.windows.len(), 1);

@@ -248,7 +248,15 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 subqueries,
                 work,
             )
-            .await?;
+            .await
+            .map_err(|error| match expression {
+                ScalarExpr::Column(_)
+                | ScalarExpr::QualifiedColumn { .. }
+                | ScalarExpr::QualifiedStar(_) => {
+                    error.at_position(expression.reference_position())
+                }
+                _ => error,
+            })?;
         if let Some(levels) = self.schema_expression.aggregate_levels() {
             levels.observe(expression, input, &control)?;
         }
@@ -335,14 +343,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 .retain_collation(expression, &mut value, oid)?;
             return Ok(Some(value));
         }
-        if self.schema_expression.schema_expression().is_some() {
-            if let Some((namespace, qualifier)) = expression.reference_range() {
-                if !input.has_range(namespace, qualifier) {
-                    return Err(input.unknown_range(namespace, qualifier, None));
-                }
-            }
-        }
-        self.check_schema_column(expression)?;
+        self.check_schema_column(expression, input)?;
         Ok(None)
     }
 
@@ -806,44 +807,57 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 self.scalar_query_schema(*index, input, subqueries)?;
                 ExpressionType::resolved(Some(ColumnType::Boolean))
             }
-            ScalarExpr::WindowCall {
-                name,
-                args,
-                spec,
-                filter,
-                modifiers,
-            } => {
-                let calls = self.set_calls();
-                let mut arguments =
-                    self.observe_function_arguments(name, args, &[], input, subqueries)?;
-                let selected = self.select_function_arguments(name, None, args, &arguments)?;
-                self.coerce_function_arguments(name, None, args, &mut arguments, &selected)?;
-                let additional =
-                    self.function_modifier_collations(&[], filter.as_deref(), input, subqueries)?;
-                self.reject_set_inputs(calls, || {
-                    crate::semantics::sets::placement::conditional_set_error(
-                        "window function calls cannot contain set-returning function calls",
-                    )
-                })?;
-                self.check_schema_window(name, (args, filter.is_some(), *modifiers), input)?;
-                if self.schema_expression.schema_expression().is_some() {
-                    self.window_specification(spec, input, subqueries)?;
+            ScalarExpr::WindowCall { name, .. } => {
+                if let Some(levels) = self.schema_expression.aggregate_levels() {
+                    levels.enter_call(false, &self.scope.control())?;
                 }
-                super::function_calls::collated_result(
-                    self.observed_call_type(
-                        expression,
-                        &arguments,
-                        &additional,
-                        input,
-                        subqueries,
-                    )?,
-                    &arguments.values,
-                    None,
-                    additional.diagnostics,
-                )
+                let result = self.window_call_expression(expression, input, subqueries);
+                if let Some(levels) = self.schema_expression.aggregate_levels() {
+                    levels.leave_call();
+                }
+                result.map_err(|error| self.call_diagnostic(name, error))?
             }
             _ => ExpressionType::resolved_owned(self.known_type(expression, input, subqueries)?),
         })
+    }
+
+    fn window_call_expression(
+        &mut self,
+        expression: &ScalarExpr,
+        input: &RowSchema,
+        subqueries: &[QueryPlan],
+    ) -> Result<ExpressionType, SQLError> {
+        let ScalarExpr::WindowCall {
+            name,
+            args,
+            spec,
+            filter,
+            modifiers,
+        } = expression
+        else {
+            unreachable!("window expression")
+        };
+        let calls = self.set_calls();
+        let mut arguments = self.observe_function_arguments(name, args, &[], input, subqueries)?;
+        let selected = self.select_function_arguments(name, None, args, &arguments)?;
+        self.coerce_function_arguments(name, None, args, &mut arguments, &selected)?;
+        let additional =
+            self.function_modifier_collations(&[], filter.as_deref(), input, subqueries)?;
+        self.reject_set_inputs(calls, || {
+            crate::semantics::sets::placement::conditional_set_error(
+                "window function calls cannot contain set-returning function calls",
+            )
+        })?;
+        self.place_window(name, (args, filter.is_some(), *modifiers), input)?;
+        if self.schema_expression.schema_expression().is_some() {
+            self.window_specification(spec, input, subqueries)?;
+        }
+        Ok(super::function_calls::collated_result(
+            self.observed_call_type(expression, &arguments, &additional, input, subqueries)?,
+            &arguments.values,
+            None,
+            additional.diagnostics,
+        ))
     }
 
     fn function_expression(
@@ -890,7 +904,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         if let Some(levels) = self.schema_expression.aggregate_levels() {
             levels.leave_call();
         }
-        result
+        result.map_err(|error| self.call_diagnostic(name, error))
     }
 
     // Observe child calls before entering the frame that owns overload selection and result construction. Parent selection scratch must not remain on every recursive argument frame.
@@ -923,7 +937,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             subqueries,
         )?;
         if let Some(mut field) = self.declared_field_selection(binding, args, &arguments, input)? {
-            self.check_schema_function(expression, binding, input)?;
+            self.place_function(expression, binding, input)?;
             field.derivation = field.derivation.combine(additional.diagnostics);
             return Ok(field);
         }
@@ -992,7 +1006,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             self.parameters.retain_call(expression, retained)?;
         }
         let selected_binding = retained_binding.or(binding);
-        self.check_schema_function(expression, selected_binding, input)?;
+        self.place_function(expression, selected_binding, input)?;
         self.check_set_inputs(name, selected_binding, calls)?;
         self.place_set_call(name, selected_binding, calls)?;
         let mut result = arguments.into_collated_result(

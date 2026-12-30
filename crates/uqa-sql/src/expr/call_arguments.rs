@@ -81,7 +81,7 @@ fn variadic_argument_marker(value: Expr) -> Expr {
     let binding = FunctionBinding::dispatched(FunctionDispatch::VariadicArgument);
     Expr::Func {
         order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
-        name: binding.name.to_string(),
+        name: binding.name.to_string().into(),
         binding: Some(binding),
         args: vec![value],
         distinct: false,

@@ -53,7 +53,7 @@ fn legacy_symmetric(parts: &[ScalarExpr]) -> Option<ScalarExpr> {
     };
     let binding = FunctionBinding::dispatched(FunctionDispatch::BetweenSymmetric);
     let expression = ScalarExpr::Func {
-        name: binding.name.to_string(),
+        name: binding.name.to_string().into(),
         binding: Some(binding),
         args: vec![*expr.clone(), *low.clone(), *high.clone()],
         distinct: false,

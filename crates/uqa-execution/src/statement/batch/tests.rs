@@ -62,6 +62,7 @@ impl Inputs {
             planning: self,
             transactions: self,
             row_locks: self,
+            copy: None,
         }
     }
     fn record(&self, event: impl Into<String>) {

@@ -31,6 +31,7 @@ impl Engine {
             planning: self,
             transactions: self,
             row_locks: self,
+            copy: Some(self.copy_execution_context()),
         }
     }
 }

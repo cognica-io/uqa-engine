@@ -83,18 +83,7 @@ pub fn run_case(engine: &Engine, sql: &str) -> serde_json::Value {
             .push(serde_json::json!({"columns": result.columns, "type_oids": types, "rows": rows}));
         Ok(())
     });
-    let error = outcome.err().map(|error| {
-        serde_json::json!({
-            "sqlstate": error.sqlstate(),
-            "message": error.to_string(),
-            "detail": error.detail(),
-            "hint": error.hint(),
-            "position": error.position(),
-            "internal_position": error.internal_position(),
-            "internal_query": error.internal_query(),
-            "context": error.context(),
-        })
-    });
+    let error = outcome.err().as_ref().map(error_fields);
     let notices = engine
         .take_sql_notices()
         .into_iter()
@@ -111,7 +100,21 @@ pub fn run_case(engine: &Engine, sql: &str) -> serde_json::Value {
     serde_json::json!({"error": error, "command_tags": tags, "results": results, "notices": notices})
 }
 
-/// Compare the diagnostic fields the transcript recorded; transcripts captured without `--details` omit DETAIL and HINT.
+/// Capture the same diagnostic fields for SQL statements and streaming COPY input.
+pub(crate) fn error_fields(error: &uqa_sql::SQLError) -> serde_json::Value {
+    serde_json::json!({
+        "sqlstate": error.sqlstate(),
+        "message": error.to_string(),
+        "detail": error.detail(),
+        "hint": error.hint(),
+        "position": error.position(),
+        "internal_position": error.internal_position(),
+        "internal_query": error.internal_query(),
+        "context": error.context(),
+    })
+}
+
+/// Compare the fields recorded in the transcript. Captures without `--details` omit DETAIL and HINT.
 pub(crate) fn error_matches(actual: &serde_json::Value, expected: &serde_json::Value) -> bool {
     match (actual.as_object(), expected.as_object()) {
         (Some(actual), Some(expected)) => expected.iter().all(|(field, value)| {

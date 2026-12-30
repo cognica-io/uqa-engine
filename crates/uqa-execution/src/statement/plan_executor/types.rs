@@ -19,7 +19,7 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
             CommandPlan::CreateDomain(statement) => {
                 crate::schema::domains::create_domain(
                     &inputs.domain_creation_context(),
-                    statement.clone(),
+                    statement.as_ref().clone(),
                 )?;
             }
             CommandPlan::AlterDomain(statement) => {

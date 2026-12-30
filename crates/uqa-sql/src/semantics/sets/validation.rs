@@ -346,17 +346,18 @@ fn validate_set_context(
             {
                 validate(expression)?;
             }
-            reject_set_placement(
-                engine,
-                resolver,
-                spec.frame
-                    .iter()
-                    .flat_map(|frame| [&frame.start, &frame.end])
-                    .filter_map(|bound| frame_bound_expression(bound)),
-                schema,
-                params,
-                SetPlacement::WindowFrame,
-            )?;
+            if let Some(frame) = &spec.frame {
+                reject_set_placement(
+                    engine,
+                    resolver,
+                    [&frame.start, &frame.end]
+                        .into_iter()
+                        .filter_map(frame_bound_expression),
+                    schema,
+                    params,
+                    SetPlacement::WindowFrame(frame.mode),
+                )?;
+            }
         }
         ScalarExpr::Case {
             base,

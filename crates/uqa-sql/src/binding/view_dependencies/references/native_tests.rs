@@ -158,10 +158,10 @@ fn native_call_order_matches_ordinary_roots_across_queries_and_commands() {
             root.visit(&mut |node| match node {
                 ScalarExpr::Func { name, binding, .. } => {
                     assert!(binding.is_none());
-                    ordinary.push((name.clone(), StoredFunctionSite::Expression));
+                    ordinary.push((name.to_string(), StoredFunctionSite::Expression));
                 }
                 ScalarExpr::WindowCall { name, .. } => {
-                    ordinary.push((name.clone(), StoredFunctionSite::Window));
+                    ordinary.push((name.to_string(), StoredFunctionSite::Window));
                 }
                 _ => (),
             });

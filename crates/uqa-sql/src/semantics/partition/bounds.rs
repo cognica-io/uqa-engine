@@ -9,8 +9,6 @@
 use super::key::{key_columns, KeyColumn};
 use super::PartitionContext;
 use crate::ast::{Expr, PartitionBound, PartitionRangeDatum, PartitionSpec, PartitionStrategy};
-use crate::ir::ScalarExpr;
-use crate::schema::SchemaExpressionCatalog;
 use crate::SQLError;
 use uqa_core::Value;
 
@@ -195,15 +193,14 @@ fn transform_value(
     column: &str,
     key: &KeyColumn,
 ) -> Result<Value, SQLError> {
-    let plan = crate::plan::ExpressionPlan::lower(expression.clone());
-    validate_bound_expression(context.schema, &plan.scalar)?;
-    let analyzed = crate::schema::expressions::analyze_schema_expression(
+    let analyzed = crate::schema::expressions::analyze_stored_expression(
         &crate::schema::SchemaBindingContext {
             catalog: context.schema,
             binding,
         },
         expression,
         &crate::RowSchema::default(),
+        Some(crate::binding::SchemaExpressionKind::PartitionBound),
     )?;
     if let Some(source) = &analyzed.ty {
         if !crate::type_resolution::assignment_type_compatible(source, &key.ty) {
@@ -238,84 +235,6 @@ pub(super) fn format_type(
         .resolve_regtype_output(&crate::ast::ColumnType::Regtype, oid)
         .map_err(SQLError::Internal)?
         .unwrap_or_else(|| ty.regtype_name()))
-}
-
-/// Reject what parse analysis disallows in a partition bound, reporting the first violation in analysis order: a call's arguments before the call itself, and a subquery before its body.
-fn validate_bound_expression(
-    catalog: &dyn SchemaExpressionCatalog,
-    expression: &ScalarExpr,
-) -> Result<(), SQLError> {
-    // A bare `*` only appears as the argument of `count(*)`, which parse analysis reports as an aggregate.
-    match expression {
-        ScalarExpr::Column(_)
-        | ScalarExpr::QualifiedColumn { .. }
-        | ScalarExpr::QualifiedStar(_)
-        | ScalarExpr::Position(_)
-        | ScalarExpr::InternalColumn(_) => {
-            return Err(feature_not_supported(
-                "cannot use column reference in partition bound expression",
-            ))
-        }
-        ScalarExpr::ScalarSubquery(_)
-        | ScalarExpr::ArraySubquery(_)
-        | ScalarExpr::Exists { .. }
-        | ScalarExpr::InSubquery { .. }
-        | ScalarExpr::QuantifiedSubquery { .. } => {
-            return Err(feature_not_supported(
-                "cannot use subquery in partition bound",
-            ))
-        }
-        ScalarExpr::Param(index) => {
-            return Err(SQLError::Routine {
-                sqlstate: "42P02".into(),
-                message: format!("there is no parameter ${index}"),
-            })
-        }
-        _ => {}
-    }
-    let mut root = true;
-    expression.try_visit(&mut |node| {
-        if std::mem::take(&mut root) {
-            return Ok(true);
-        }
-        validate_bound_expression(catalog, node)?;
-        Ok::<_, SQLError>(false)
-    })?;
-    match expression {
-        ScalarExpr::WindowCall { .. } => Err(SQLError::Routine {
-            sqlstate: "42P20".into(),
-            message: "window functions are not allowed in partition bound".into(),
-        }),
-        ScalarExpr::Func { .. }
-            if crate::semantics::aggregates::is_aggregate(catalog, expression) =>
-        {
-            Err(SQLError::Routine {
-                sqlstate: "42803".into(),
-                message: "aggregate functions are not allowed in partition bound".into(),
-            })
-        }
-        ScalarExpr::Func { .. }
-            if crate::semantics::sets::validation::expression_may_return_set(
-                catalog,
-                catalog,
-                expression,
-                &crate::RowSchema::default(),
-                &[],
-            )? =>
-        {
-            Err(feature_not_supported(
-                "set-returning functions are not allowed in partition bound",
-            ))
-        }
-        _ => Ok(()),
-    }
-}
-
-fn feature_not_supported(message: &str) -> SQLError {
-    SQLError::Routine {
-        sqlstate: "0A000".into(),
-        message: message.into(),
-    }
 }
 
 fn invalid_table_definition(message: &str) -> SQLError {

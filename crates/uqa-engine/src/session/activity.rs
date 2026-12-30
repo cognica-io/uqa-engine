@@ -61,6 +61,9 @@ impl uqa_execution::copy::CopyProgress for SessionProgress<'_> {
     fn received(&self, bytes: usize) {
         self.update(|progress| progress.received_copy_bytes(bytes));
     }
+    fn excluded(&self) {
+        self.update(CommandProgress::excluded_copy_row);
+    }
     fn inserted(&self, tuples: u64) {
         self.update(|progress| progress.inserted_copy_rows(tuples));
     }

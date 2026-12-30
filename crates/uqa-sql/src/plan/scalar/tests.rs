@@ -29,9 +29,17 @@ fn reference_origins_survive_owned_and_admitted_plan_production() {
         "SELECT t.a",
         "SELECT t.*",
         "/* 한글🙂 */ SELECT t.a",
+        "/* 한글🙂 */ SELECT count(*)",
+        "SELECT row_number() OVER ()",
     ] {
         let source = expression(sql);
-        let expected = u32::try_from(sql[..=sql.rfind(' ').unwrap()].chars().count() + 1).unwrap();
+        let expected = u32::try_from(
+            sql[..=sql.find("SELECT ").unwrap() + "SELECT".len()]
+                .chars()
+                .count()
+                + 1,
+        )
+        .unwrap();
         assert_eq!(source.reference_position(), Some(expected));
         let owned = ExpressionPlan::lower(source.clone());
         assert_eq!(owned.scalar.reference_position(), Some(expected));

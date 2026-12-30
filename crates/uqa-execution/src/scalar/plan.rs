@@ -544,7 +544,7 @@ mod tests {
         let variadic_binding = FunctionBinding::dispatched(FunctionDispatch::VariadicArgument);
         let variadic = Expr::Func {
             order_syntax: uqa_sql::ast::FunctionOrderSyntax::Ordinary,
-            name: variadic_binding.name.to_string(),
+            name: variadic_binding.name.to_string().into(),
             binding: Some(variadic_binding),
             args: vec![Expr::Literal(Value::Int(42))],
             distinct: false,
@@ -554,7 +554,7 @@ mod tests {
         let named_binding = FunctionBinding::dispatched(FunctionDispatch::NamedArgument);
         let named = Expr::Func {
             order_syntax: uqa_sql::ast::FunctionOrderSyntax::Ordinary,
-            name: named_binding.name.to_string(),
+            name: named_binding.name.to_string().into(),
             binding: Some(named_binding),
             args: vec![Expr::Literal(Value::Str("items".into())), variadic],
             distinct: false,

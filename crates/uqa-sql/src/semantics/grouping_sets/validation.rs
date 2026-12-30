@@ -10,7 +10,7 @@ use super::{production::GroupingKey, resolve_grouping_expression_reference_with_
 use crate::catalog::work::{ReferenceWork, Work};
 use crate::plan::QueryBlockPlan;
 use crate::routines::RoutineResolution;
-use crate::semantics::aggregates::{contains_aggregate, has_aggregate, is_aggregate};
+use crate::semantics::aggregates::{is_aggregate, is_aggregate_with_control};
 use crate::{RowSchema, SQLError, SQLParam, ScalarExpr};
 use uqa_core::memory::{ProductionControl, ProductionVec};
 
@@ -71,16 +71,14 @@ pub(crate) async fn validate_grouped_expressions_with_inputs<'a, W: Work + Send>
     let control = input.control;
     control.check()?;
     let aggregates = |name: &str| routines.has_registered_aggregate_function(name);
-    if statement.group_by.is_empty()
-        && statement.grouping_sets.is_empty()
-        && statement.having.is_none()
-        && !has_aggregate(&aggregates, &statement.projections)
-        && !statement
-            .windows
-            .iter()
-            .flat_map(|window| window.spec.expressions())
-            .any(|expression| contains_aggregate(&aggregates, expression))
-    {
+    // Validate the same dependencies that select the aggregate operator,
+    // including aggregates found only in a sort key or window argument.
+    let compute = statement
+        .compute_with_work(control, input.work, &mut |expression| {
+            is_aggregate_with_control(&aggregates, expression, control)
+        })
+        .await?;
+    if !matches!(compute, crate::plan::ComputePlan::Aggregate) {
         return Ok(());
     }
     let mut groups = ProductionVec::new(*control);
@@ -125,7 +123,7 @@ pub(crate) async fn validate_grouped_expressions_with_inputs<'a, W: Work + Send>
                 return Err(SQLError::Routine {
                     sqlstate: "42803".into(),
                     message: control.format(format_args!("column \"{}\" must appear in the GROUP BY clause or be used in an aggregate function", name.as_str()))?.into_parts().0,
-                });
+                }.at_position(part.reference_position()));
             }
             Ok(true)
         })

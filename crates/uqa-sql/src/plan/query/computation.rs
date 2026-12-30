@@ -48,7 +48,7 @@ impl QueryBlockPlan {
         .await
     }
 
-    pub(in crate::plan) async fn compute_with_work<W, O>(
+    pub(crate) async fn compute_with_work<W, O>(
         &self,
         control: &ProductionControl<'_>,
         work: &mut W,
@@ -62,14 +62,18 @@ impl QueryBlockPlan {
         if !self.group_by.is_empty() || !self.grouping_sets.is_empty() || self.having.is_some() {
             return Ok(ComputePlan::Aggregate);
         }
-        for projection in &self.projections {
-            if crate::semantics::aggregates::contains_with_work(
-                &projection.expr,
-                control,
-                work,
-                classify,
-            )
-            .await?
+        // ORDER BY and DISTINCT ON can add entries to the target list even
+        // when no SELECT item references their aggregate or window call.
+        let targets = || {
+            self.projections
+                .iter()
+                .map(|projection| &projection.expr)
+                .chain(self.order_by.iter().map(|term| &term.expr))
+                .chain(&self.distinct_on)
+        };
+        for expression in targets() {
+            if crate::semantics::aggregates::contains_with_work(expression, control, work, classify)
+                .await?
             {
                 return Ok(ComputePlan::Aggregate);
             }
@@ -88,12 +92,8 @@ impl QueryBlockPlan {
                 }
             }
         }
-        for projection in &self.projections {
-            if projection
-                .expr
-                .contains_window_with_work(control, work)
-                .await?
-            {
+        for expression in targets() {
+            if expression.contains_window_with_work(control, work).await? {
                 return Ok(ComputePlan::Window);
             }
         }

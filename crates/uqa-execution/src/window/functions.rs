@@ -26,7 +26,7 @@ pub(super) enum WindowFunction {
     LastValue(PreparedExpression),
     NthValue {
         target: PreparedExpression,
-        position: PreparedExpression,
+        position: Box<PreparedExpression>,
     },
     Aggregate(Box<WindowAggregate>),
 }

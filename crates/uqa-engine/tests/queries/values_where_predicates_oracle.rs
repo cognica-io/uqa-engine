@@ -6,23 +6,7 @@
 
 //! `PostgreSQL` predicates over VALUES lists, lateral and function sources, and unaliased relations in every query position.
 
-use uqa_engine::Engine;
-
-fn open(provider: usize, path: &std::path::Path) -> Engine {
-    match provider {
-        0 => Engine::new(),
-        1 => Engine::open(path).unwrap(),
-        2 => Engine::from_persistent_provider(std::sync::Arc::new(
-            uqa_storage_sqlite::SQLiteKeyValueStorage::open(path).unwrap(),
-        ))
-        .unwrap(),
-        3 => Engine::from_persistent_provider(std::sync::Arc::new(
-            uqa_storage_redb::RedbStorage::open(path).unwrap(),
-        ))
-        .unwrap(),
-        _ => unreachable!(),
-    }
-}
+use crate::open_test_provider;
 
 #[rstest::rstest]
 #[case::memory(0)]
@@ -32,7 +16,7 @@ fn open(provider: usize, path: &std::path::Path) -> Engine {
 fn values_where_predicates_match_postgresql_and_reopen(#[case] provider: usize) {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("values-where-predicates.db");
-    let engine = open(provider, &path);
+    let engine = open_test_provider(provider, &path);
     let transcript =
         include_str!("../../../../tests/parity/pg18/values_where_predicates_oracle.expected.json");
     crate::pg18_oracle::verify(&engine, transcript);
@@ -41,7 +25,7 @@ fn values_where_predicates_match_postgresql_and_reopen(#[case] provider: usize) 
     }
     drop(engine);
     // Stored views and SQL routine bodies keep the predicates on their VALUES, function, unaliased and join-alias sources and their whole-row references across reopening, and the modified rows persist.
-    let engine = open(provider, &path);
+    let engine = open_test_provider(provider, &path);
     let mut restored: serde_json::Value = serde_json::from_str(transcript).unwrap();
     restored["cases"].as_array_mut().unwrap().retain(|case| {
         matches!(

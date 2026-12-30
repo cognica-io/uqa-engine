@@ -384,9 +384,9 @@ fn scalar(
     input.transform_nodes(control, &mut |_, input| {
         let (qualifier, owner) = match &*input {
             ScalarExpr::QualifiedColumn { qualifier, column } => {
-                (qualifier.as_str(), column.namespace())
+                (qualifier.as_str(), column.namespace()?)
             }
-            ScalarExpr::QualifiedStar(name) => (name.as_str(), name.namespace()),
+            ScalarExpr::QualifiedStar(name) => (name.as_str(), name.namespace()?),
             _ => return Ok(input),
         };
         if !needs_slot(entries, qualifier) {
