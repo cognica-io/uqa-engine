@@ -51,7 +51,7 @@ impl Identities {
 
     pub(super) async fn table(
         &mut self,
-        table: NativeConstraintTable<'_>,
+        table: &NativeConstraintTable<'_>,
         input: &mut ReferenceWork<'_, '_, impl CatalogWork + Send>,
     ) -> Result<(), SQLError> {
         for slot in row_slots(table.columns, table.checks, table.keys, table.foreign_keys) {

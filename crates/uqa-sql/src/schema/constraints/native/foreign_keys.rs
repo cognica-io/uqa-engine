@@ -68,7 +68,7 @@ impl<'a> Reference<'a> {
 impl<'a> Catalog<'a> {
     pub(super) async fn foreign_key(
         &self,
-        local: NativeConstraintTable<'a>,
+        local: &NativeConstraintTable<'a>,
         key: Reference<'_>,
         partitions: &Partitions<'_>,
         input: &mut ReferenceWork<'_, '_, impl CatalogWork + Send>,
@@ -79,7 +79,7 @@ impl<'a> Catalog<'a> {
             return Err(invalid("foreign-key relation or column arity"));
         }
         let name = bound_relation_identity_with_work(key.target, input.control, input.work).await?;
-        let target = *self
+        let target = self
             .tables
             .get_from(&*name, input)
             .await?
@@ -199,8 +199,8 @@ impl<'a> Catalog<'a> {
 
     async fn period(
         &self,
-        local: NativeConstraintTable<'a>,
-        target: NativeConstraintTable<'a>,
+        local: &NativeConstraintTable<'a>,
+        target: &NativeConstraintTable<'a>,
         key: &Reference<'_>,
         index: &Index<'_>,
         input: &mut ReferenceWork<'_, '_, impl CatalogWork + Send>,
@@ -249,8 +249,8 @@ impl<'a> Catalog<'a> {
 
     async fn referenced_partitions(
         &self,
-        local: NativeConstraintTable<'a>,
-        target: NativeConstraintTable<'a>,
+        local: &NativeConstraintTable<'a>,
+        target: &NativeConstraintTable<'a>,
         key: &Reference<'_>,
         partitions: &Partitions<'_>,
         input: &mut ReferenceWork<'_, '_, impl CatalogWork + Send>,

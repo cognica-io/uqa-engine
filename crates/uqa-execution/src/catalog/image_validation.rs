@@ -78,52 +78,83 @@ pub fn validate_constraints(
     ))
 }
 
+// Each map cursor carries its traversal stack. Open it in the consuming loop
+// so that a suspended validation retains only the current catalog traversal.
+struct CatalogRows<F>(F);
+
+impl<I: Iterator, F: FnOnce() -> I> IntoIterator for CatalogRows<F> {
+    type Item = I::Item;
+    type IntoIter = I;
+
+    fn into_iter(self) -> I {
+        (self.0)()
+    }
+}
+
+fn constraint_tables(
+    snapshot: &CatalogReadSnapshot,
+) -> impl Iterator<Item = uqa_sql::schema::constraints::native::NativeConstraintTable<'_>> {
+    use uqa_sql::schema::constraints::native::NativeConstraintTable;
+    snapshot
+        .tables
+        .iter()
+        .map(|(name, table)| NativeConstraintTable {
+            name,
+            object_id: table.object_id,
+            columns: &table.columns,
+            checks: &table.checks,
+            keys: &table.keys,
+            foreign_keys: &table.foreign_keys,
+            hierarchy: Some(&table.hierarchy),
+        })
+        .chain(
+            snapshot
+                .definitions
+                .foreign_tables
+                .iter()
+                .map(|(name, table)| NativeConstraintTable {
+                    name,
+                    object_id: table.object_id,
+                    columns: &table.columns,
+                    checks: &table.checks,
+                    keys: &[],
+                    foreign_keys: &[],
+                    hierarchy: None,
+                }),
+        )
+}
+
+fn constraint_domains(
+    snapshot: &CatalogReadSnapshot,
+) -> impl Iterator<Item = &uqa_sql::ast::CreateDomain> {
+    snapshot
+        .definitions
+        .domains
+        .values()
+        .map(|domain| &domain.definition)
+}
+
+fn constraint_triggers(
+    snapshot: &CatalogReadSnapshot,
+) -> impl Iterator<Item = &uqa_sql::catalog::events::StoredTrigger> {
+    snapshot
+        .definitions
+        .triggers
+        .values()
+        .flat_map(uqa_sql::catalog::events::EventDefinitions::values)
+}
+
 async fn validate_constraints_with_work(
     snapshot: &CatalogReadSnapshot,
     memory: &MemoryBudget,
     cancellation: &CancellationToken,
     work: &mut (impl CatalogWork + Send),
 ) -> Result<(), SQLError> {
-    use uqa_sql::schema::constraints::native::NativeConstraintTable;
     uqa_sql::schema::constraints::native::validate_with_work(
-        snapshot
-            .tables
-            .iter()
-            .map(|(name, table)| NativeConstraintTable {
-                name,
-                object_id: table.object_id,
-                columns: &table.columns,
-                checks: &table.checks,
-                keys: &table.keys,
-                foreign_keys: &table.foreign_keys,
-                hierarchy: Some(&table.hierarchy),
-            })
-            .chain(
-                snapshot
-                    .definitions
-                    .foreign_tables
-                    .iter()
-                    .map(|(name, table)| NativeConstraintTable {
-                        name,
-                        object_id: table.object_id,
-                        columns: &table.columns,
-                        checks: &table.checks,
-                        keys: &[],
-                        foreign_keys: &[],
-                        hierarchy: None,
-                    }),
-            ),
-        snapshot.definitions.catalog_indexes.values(),
-        snapshot
-            .definitions
-            .domains
-            .values()
-            .map(|domain| &domain.definition),
-        snapshot
-            .definitions
-            .triggers
-            .values()
-            .flat_map(uqa_sql::catalog::events::EventDefinitions::values),
+        CatalogRows(|| constraint_tables(snapshot)),
+        CatalogRows(|| snapshot.definitions.catalog_indexes.values()),
+        CatalogRows(|| constraint_domains(snapshot)),
+        CatalogRows(|| constraint_triggers(snapshot)),
         memory,
         cancellation,
         work,
