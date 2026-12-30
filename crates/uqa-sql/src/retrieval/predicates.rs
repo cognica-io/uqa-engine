@@ -202,7 +202,7 @@ fn column_bound(part: &ScalarExpr) -> Option<ColumnBound<'_>> {
 
 /// The field of a range whose endpoint is supplied by the caller. Resolution of
 /// the actual endpoint, including NULL and coercions, belongs to predicate lowering.
-pub(crate) fn parameterized_range_column(predicate: &ScalarExpr) -> Option<&ScalarExpr> {
+pub fn parameterized_range_column(predicate: &ScalarExpr) -> Option<&ScalarExpr> {
     let bound = column_bound(predicate)?;
     (bound.operand.contains_parameter() && expr_is_row_independent(bound.operand))
         .then_some(bound.column)

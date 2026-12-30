@@ -96,7 +96,7 @@ use fusion::{
     try_lower_attention_fusion,
 };
 use graph::lower_graph_function;
-pub(crate) use predicates::parameterized_range_column;
+pub use predicates::parameterized_range_column;
 use predicates::{column_name, lower_comparison, lower_document_boolean, lower_function};
 pub use predicates::{conjuncts, Conjunct};
 

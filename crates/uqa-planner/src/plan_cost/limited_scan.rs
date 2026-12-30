@@ -71,7 +71,7 @@ pub(crate) fn choose_scan(
         return Ok(None);
     }
     control.check()?;
-    let Some(mut stats) = statistics.relation_statistics(name) else {
+    let Some(mut stats) = super::scan_statistics(statistics, name, Some(predicate)) else {
         return Ok(None);
     };
     let Some(heap) = statistics.heap_estimate(name, stats.row_count, field)? else {
