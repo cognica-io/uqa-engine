@@ -319,9 +319,7 @@ pub fn index_access_method_oid(name: &str) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::catalog::index::{
-        operator_classes::builtin_operator_classes, operator_families::OPERATOR_FAMILIES,
-    };
+    use crate::catalog::index::operator_families::declared::IndexSupport;
     use std::collections::{BTreeMap, BTreeSet};
 
     #[test]
@@ -342,12 +340,20 @@ mod tests {
             }
         }
         let mut families = BTreeMap::new();
-        for family in OPERATOR_FAMILIES {
+        let support = IndexSupport::default();
+        for family in support.families() {
             assert!(methods.contains(&family.method));
             assert_eq!(families.insert(family.oid, family.method), None);
         }
-        for class in builtin_operator_classes() {
-            assert_eq!(families.get(&class.family), Some(&class.method));
+        let mut classes = BTreeSet::new();
+        for class in support.classes() {
+            assert!(classes.insert(class.identity.oid));
+            assert_eq!(
+                families.get(&class.family),
+                Some(&class.identity.method),
+                "operator class {}",
+                class.identity.name
+            );
         }
         assert_eq!(
             index_access_method_oid(""),

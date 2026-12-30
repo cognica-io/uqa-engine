@@ -8,6 +8,17 @@
 use super::{exec, scalar, Engine, Value};
 
 #[test]
+fn operator_class_totals_include_installed_age_families() {
+    let result = exec(
+        &Engine::new(),
+        "SELECT count(*) AS classes,count(*) FILTER(WHERE opcmethod=403) AS btree FROM pg_opclass",
+    );
+    assert_eq!(result.rows.len(), 1);
+    assert_eq!(result.rows[0]["classes"], Value::Int(182));
+    assert_eq!(result.rows[0]["btree"], Value::Int(46));
+}
+
+#[test]
 fn index_support_uses_declared_overloads_and_hashes_structured_values() {
     let engine = Engine::new();
     exec(&engine, "SET search_path = ag_catalog, pg_catalog");
