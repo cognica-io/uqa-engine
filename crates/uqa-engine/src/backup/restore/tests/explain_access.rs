@@ -110,7 +110,7 @@ fn limited_ranges_bind_the_composite_key_after_restore(#[case] provider: Provide
             let broad = read("parcels.code > $1", "p1001");
             assert_eq!(broad.len(), 9);
             assert!(broad.iter().all(|pair| pair.as_str() >= "p1002/"));
-            assert!(read("code > $1", "p9999").is_empty());
+            assert_eq!(read("code > $1", "p9999"), [] as [String; 0]);
             let before = read("code <= $1", "p1002");
             assert_eq!(before, read("$1 >= code", "p1002"));
             let null = [crate::SQLParam::Scalar(Value::Null)];
