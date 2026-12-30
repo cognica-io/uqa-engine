@@ -259,7 +259,7 @@ fn shared_index_rows_preserve_candidate_order_without_copying_unrelated_payloads
         output = Some(index_candidates(&catalog, "docs", &tree, None).unwrap());
     });
     assert!(allocation.bytes_total < 4096, "{allocation:?}");
-    let output = output.unwrap();
+    let output = output.unwrap().scans;
     assert_eq!(output.len(), 1);
     assert_eq!(output[0].index_name, "public.z_first");
     assert_eq!(output[0].table_name, "docs");

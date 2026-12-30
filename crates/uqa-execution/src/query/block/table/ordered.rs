@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Select an index interval that supplies the query's scalar ordering.
+//! Stream an index interval for a requested order or a bounded range read.
 
 use super::{
     AccessPathPlan, BoundSingleRelation, CTEScope, QueryBlockPlan, SQLError, SQLParam,
@@ -33,7 +33,7 @@ pub(in crate::query::block) fn ordered_read<'a, S: Clone + Send + Sync + 'static
 ) -> Result<Option<OrderedRead<'a>>, SQLError> {
     // A portal can stop pulling at any FETCH boundary even without a SQL LIMIT.
     if (statement.limit.is_none() && !ctes.streams_command_progress())
-        || statement.order_by.len() != 1
+        || statement.order_by.len() > 1
         || !matches!(
             statement.access,
             AccessPathPlan::Row | AccessPathPlan::OperatorTree { .. }
@@ -50,29 +50,33 @@ pub(in crate::query::block) fn ordered_read<'a, S: Clone + Send + Sync + 'static
     {
         return Ok(None);
     }
-    let Some((key, descending)) = crate::query::statement::directional_support::ordered_key(
-        context.ctes.routines,
-        statement,
-        params,
-        ctes,
-        bound.schema,
-        context.ctes.production_resources()?.control(),
-    )?
-    else {
+    let requested = if statement.order_by.is_empty() {
+        // Either direction is valid. The same interval cursor can serve a
+        // broad bound without collecting all matching row identities first.
+        statement
+            .limited_range_column()
+            .and_then(|column| {
+                crate::query::index_candidates::column_position(column, bound.schema)
+            })
+            .and_then(|position| bound.schema.public_name(position))
+            .map(|key| (key, false))
+    } else {
+        crate::query::statement::directional_support::ordered_key(
+            context.ctes.routines,
+            statement,
+            params,
+            ctes,
+            bound.schema,
+            context.ctes.production_resources()?.control(),
+        )?
+    };
+    let Some((key, descending)) = requested else {
         return Ok(None);
     };
     let Some(column) = definition.columns.iter().find(|column| column.name == key) else {
         return Ok(None);
     };
-    let collation = column.collation_oid.unwrap_or(DEFAULT_COLLATION_OID as u32);
-    let compatible = column.ty.is_integer()
-        || matches!(column.ty, ColumnType::Boolean | ColumnType::Bytea)
-        || (matches!(column.ty, ColumnType::Text | ColumnType::Varchar(_))
-            && matches!(
-                builtin_collation_order(collation),
-                Some(BuiltinCollationOrder::Bytes)
-            ));
-    if !compatible {
+    if !value_index_matches_column_order(column) {
         return Ok(None);
     }
     let reads = context.scans.tables;
@@ -125,4 +129,15 @@ pub(in crate::query::block) fn ordered_read<'a, S: Clone + Send + Sync + 'static
         }
         open(predicate)
     })
+}
+
+fn value_index_matches_column_order(column: &uqa_sql::ast::ColumnDef) -> bool {
+    let collation = column.collation_oid.unwrap_or(DEFAULT_COLLATION_OID as u32);
+    column.ty.is_integer()
+        || matches!(column.ty, ColumnType::Boolean | ColumnType::Bytea)
+        || (matches!(column.ty, ColumnType::Text | ColumnType::Varchar(_))
+            && matches!(
+                builtin_collation_order(collation),
+                Some(BuiltinCollationOrder::Bytes)
+            ))
 }

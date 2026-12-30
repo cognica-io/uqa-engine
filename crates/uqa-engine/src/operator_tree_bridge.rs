@@ -17,7 +17,7 @@ use uqa_execution::parallel::ParallelExecutor;
 use uqa_execution::ScalarExpr;
 use uqa_operators::OperatorTree;
 use uqa_planner::retrieval_planning::{
-    estimate_cross_relation_operator_join, estimate_operator_tree_access, query_optimizer,
+    estimate_cross_relation_operator_join, estimate_operator_tree_access, optimize_operator_tree,
 };
 use uqa_sql::ast::OperatorJoinRelations;
 use uqa_sql::SQLParam;
@@ -81,7 +81,7 @@ pub fn optimised_tree_for(
             let Some(tree) = lower_relation_where(engine, table, where_expr, params)? else {
                 return Ok(None);
             };
-            Ok(Some(query_optimizer(engine, table, &tree)?.optimize(tree)))
+            optimize_operator_tree(engine, table, tree).map(Some)
         },
         std::convert::identity,
     )

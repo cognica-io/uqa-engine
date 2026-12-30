@@ -46,18 +46,26 @@ pub fn estimate_equality_candidates(
     }))
 }
 
+/// Index substitution compares posting counts with table size. Only an
+/// intersection can use filter distributions to change the operand order.
+#[derive(Debug, Default)]
+pub(super) struct Candidates {
+    pub scans: Vec<IndexScanCandidate>,
+    pub compare_filters: bool,
+}
+
 pub(super) fn index_candidates(
     catalog: &dyn RetrievalPlanningCatalog,
     table: &str,
     tree: &OperatorTree,
     mut observed_rows: Option<&mut ProductionSmallVec<'_, [usize; 4]>>,
-) -> PlanningResult<Vec<IndexScanCandidate>> {
+) -> PlanningResult<Candidates> {
     if table.is_empty()
         || !catalog
             .has_table(table)
             .map_err(|error| operator_execution_error("resolve index candidate table", error))?
     {
-        return Ok(Vec::new());
+        return Ok(Candidates::default());
     }
     let resolved_table = catalog
         .resolve_table_name(table)
@@ -88,8 +96,12 @@ pub(super) fn index_candidates(
     }
     drop(indexes);
 
-    let mut candidates = Vec::new();
+    let mut candidates = Candidates::default();
+    let mut compare = false;
+    let mut filters = false;
     tree.try_visit(&mut |node| {
+        compare |= matches!(node, OperatorTree::Intersect(terms) if terms.len() > 1);
+        filters |= matches!(node, OperatorTree::Filter { .. });
         let OperatorTree::Filter {
             field,
             predicate,
@@ -107,7 +119,7 @@ pub(super) fn index_candidates(
         let scan_cost = CostEstimator::default()
             .estimate_unary(OperatorKind::IndexScan, cardinality as f64)
             .total();
-        candidates.push(IndexScanCandidate {
+        candidates.scans.push(IndexScanCandidate {
             index_name: index_name.clone(),
             table_name: table.to_string(),
             field: field.clone(),
@@ -119,5 +131,6 @@ pub(super) fn index_candidates(
         }
         Ok::<(), SQLError>(())
     })?;
+    candidates.compare_filters = compare && filters;
     Ok(candidates)
 }

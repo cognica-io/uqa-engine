@@ -40,6 +40,14 @@ fn base_scan_costing_only_collects_column_statistics_for_selectivity() {
     let count = estimator.estimate(&plan("SELECT count(*) FROM items"));
     assert_eq!(count.rows, 1.0);
     assert_eq!(samples.0.get(), 0);
+    for sql in [
+        "SELECT id FROM items WHERE id > $1 LIMIT 5",
+        "SELECT id FROM items WHERE $1 >= id",
+    ] {
+        let cost = estimator.estimate(&plan(sql));
+        assert!(cost.rows > 0.0);
+        assert_eq!(samples.0.get(), 0, "{sql}");
+    }
     let _ = estimator.estimate(&plan("SELECT count(*) FROM items WHERE id > 1"));
     assert!(samples.0.get() > 0);
 }
