@@ -7,13 +7,14 @@
 //! Built-in `pg_opclass` identities in `PostgreSQL` 18.4. B-tree selection and catalog projection read the same B-tree definitions.
 
 use super::builtin_btree_operator_classes;
-use crate::catalog::access_methods::HASH;
+use crate::catalog::{access_methods::HASH, builtin_routines::AGEIndexFamily};
 
 #[derive(Clone, Copy)]
 pub struct BuiltinOperatorClass {
     pub oid: u32,
     pub method: u32,
     pub name: &'static str,
+    pub schema: &'static str,
     pub family: u32,
     pub input: u32,
     pub default: bool,
@@ -23,8 +24,9 @@ pub struct BuiltinOperatorClass {
 pub fn builtin_operator_classes() -> impl Iterator<Item = BuiltinOperatorClass> {
     builtin_btree_operator_classes()
         .iter()
-        .map(|btree| {
-            class(
+        .map(|btree| BuiltinOperatorClass {
+            schema: btree.schema,
+            ..class(
                 btree.oid,
                 crate::catalog::access_methods::BTREE.oid.0,
                 btree.name,
@@ -35,6 +37,22 @@ pub fn builtin_operator_classes() -> impl Iterator<Item = BuiltinOperatorClass> 
             )
         })
         .chain(OTHER_CLASSES.iter().copied())
+        .chain(
+            AGEIndexFamily::OTHER
+                .into_iter()
+                .map(|family| BuiltinOperatorClass {
+                    schema: crate::catalog::AG_CATALOG_SCHEMA,
+                    ..class(
+                        family.class_oid(),
+                        family.method.oid.0,
+                        family.name,
+                        family.family_oid(),
+                        family.input.oid(),
+                        true,
+                        family.key,
+                    )
+                }),
+        )
 }
 
 const fn class(
@@ -50,6 +68,7 @@ const fn class(
         oid,
         method,
         name,
+        schema: crate::catalog::PG_CATALOG_SCHEMA,
         family,
         input,
         default,

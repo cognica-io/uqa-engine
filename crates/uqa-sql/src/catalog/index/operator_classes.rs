@@ -22,8 +22,7 @@ pub use selection::{ClassSelection, DefaultBTreeOperators};
 
 /// Resolve default B-tree capability using the shared class identities. Domains use their base class; generic arrays and records do not require a scalar class for every element or field. UQA vectors and tensors retain their native ordering capability.
 pub fn has_default_btree_operator_class(ty: &ColumnType) -> bool {
-    match ty {
-        ColumnType::Domain { base, .. } => has_default_btree_operator_class(base),
+    match crate::type_resolution::base_type(ty) {
         ColumnType::Vector(_) | ColumnType::Tensor(_) => true,
         _ => default_btree_operator_class(ty).is_some(),
     }
@@ -31,10 +30,8 @@ pub fn has_default_btree_operator_class(ty: &ColumnType) -> bool {
 
 /// A scalar without a B-tree class can still supply equality through its
 /// default hash class. Domains use the base type's operator classes.
-pub fn has_default_hash_operator_class(mut ty: &ColumnType) -> bool {
-    while let ColumnType::Domain { base, .. } = ty {
-        ty = base;
-    }
+pub fn has_default_hash_operator_class(ty: &ColumnType) -> bool {
+    let ty = crate::type_resolution::base_type(ty);
     let oid = crate::catalog::type_metadata::pg_type_oid(ty);
     builtin_operator_classes().any(|class| {
         class.default

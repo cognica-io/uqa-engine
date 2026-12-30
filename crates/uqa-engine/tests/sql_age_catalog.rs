@@ -21,6 +21,8 @@ mod age_default_label_drop;
 mod casts;
 #[path = "sql_age_catalog/catalog_oids.rs"]
 mod catalog_oids;
+#[path = "sql_age_catalog/indexes.rs"]
+mod indexes;
 #[path = "sql_age_catalog/persistence.rs"]
 mod persistence;
 

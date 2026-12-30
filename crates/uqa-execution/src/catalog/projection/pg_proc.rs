@@ -43,7 +43,7 @@ pub fn routine_oid_in_use(
     routines: &uqa_sql::routines::registry::RoutineRegistry,
     oid: i64,
 ) -> Result<bool, SQLError> {
-    if AGEFunction::by_oid(oid).is_some() {
+    if AGEFunction::entry_by_oid(oid).is_some() {
         return Ok(true);
     }
     for function in routines.values().flatten() {
@@ -69,7 +69,7 @@ pub(super) fn visit_routine_signatures(
     catalog: &CatalogReadView,
     mut visit: impl FnMut(i64, i64, String, Vec<i64>),
 ) -> Result<(), SQLError> {
-    for entry in AGEFunction::ALL.map(AGEFunction::entry) {
+    for entry in AGEFunction::entries() {
         visit(
             entry.oid,
             schema_oid(AG_CATALOG_SCHEMA),
@@ -118,11 +118,7 @@ pub(super) fn build_requested_pg_proc(
         .copied()
         .chain(super::builtin_routines::native_foreign_handlers())
         .map(|r| (PG_CATALOG_SCHEMA, r))
-        .chain(
-            AGEFunction::ALL
-                .into_iter()
-                .map(|op| (AG_CATALOG_SCHEMA, op.entry())),
-        )
+        .chain(AGEFunction::entries().map(|entry| (AG_CATALOG_SCHEMA, entry)))
         .filter(|(_, routine)| request.matches_name("proname", routine.name))
         .map(|(schema, routine)| {
             Ok(row([

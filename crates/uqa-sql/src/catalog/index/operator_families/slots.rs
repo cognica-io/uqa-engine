@@ -17,9 +17,9 @@ use crate::{
 };
 
 pub const COMPARISON: i16 = 1;
-const HASH_STANDARD: i16 = 1;
+pub(crate) const HASH_STANDARD: i16 = 1;
 const HASH_EXTENDED: i16 = 2;
-const SORT_SUPPORT: i16 = 2;
+pub(crate) const SORT_SUPPORT: i16 = 2;
 const IN_RANGE: i16 = 3;
 const EQUAL_IMAGE: i16 = 4;
 const SKIP_SUPPORT: i16 = 6;

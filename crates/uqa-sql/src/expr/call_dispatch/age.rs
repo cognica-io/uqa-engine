@@ -60,6 +60,9 @@ pub(super) fn execute(
 ) -> Result<Produced<Value>, SQLError> {
     control.check()?;
     match (operation, arguments) {
+        (AGEFunction::Index(proc), values) => {
+            Ok(control.finish(proc.evaluate(values, control)?, control.empty_reservation())?)
+        }
         (AGEFunction::Operator(row), values) => {
             Ok(control.retain_external_value(row.apply(values, engine, control)?)?)
         }

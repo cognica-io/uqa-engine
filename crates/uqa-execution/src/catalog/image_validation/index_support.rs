@@ -16,13 +16,11 @@ use uqa_sql::catalog::{
         operator_classes::builtin_operator_classes,
         operator_families::{
             declared::{IndexSupport, Member, MemberTarget, StoredIndexSupport, SupportObject},
+            rows::SupportIdentity,
             slots::{function_types, Attachment},
-            FAMILY_OPERATORS, OPERATOR_FAMILIES, SUPPORT_PROCEDURES,
         },
     },
-    oids::schema_oid,
     operators::OperandType,
-    PG_CATALOG_SCHEMA,
 };
 
 fn invalid(id: u32, part: &str) -> SQLError {
@@ -35,8 +33,8 @@ fn family_method(registry: &IndexSupport, oid: u32) -> Option<AccessMethodOID> {
     if let Some(row) = registry.get(&oid) {
         return matches!(row.object, SupportObject::Family(_)).then_some(row.method);
     }
-    OPERATOR_FAMILIES
-        .iter()
+    IndexSupport::default()
+        .families()
         .find(|f| f.oid == oid)
         .map(|f| AccessMethodOID(f.method))
 }
@@ -47,18 +45,17 @@ fn check_named(row: &StoredIndexSupport, catalog: &IndexSupport) -> Result<(), S
     };
     let method = row.method.0;
     let id = row.oid.get();
-    let matches = |oid, am, name: &str| {
-        id == oid
-            || (am == method
-                && i64::from(named.namespace.get()) == schema_oid(PG_CATALOG_SCHEMA)
-                && named.name.as_str() == name)
+    let matches = |identity: SupportIdentity<'_>| {
+        id == identity.oid
+            || (identity.method == method
+                && i64::from(named.namespace.get()) == identity.namespace
+                && named.name.as_str() == identity.name)
     };
+    let builtin = IndexSupport::default();
     let duplicate = if kind.catalog_class() == OPFAMILY_CLASS {
-        OPERATOR_FAMILIES
-            .iter()
-            .any(|f| matches(f.oid, f.method, f.name))
+        builtin.families().any(matches)
     } else {
-        builtin_operator_classes().any(|c| matches(c.oid, c.method, c.name))
+        builtin.classes().any(|class| matches(class.identity))
     };
     if duplicate || !named.owner.is_valid() {
         return Err(invalid(id, "name or owner"));
@@ -171,8 +168,8 @@ pub(super) async fn collect(
         };
         match member.target {
             MemberTarget::Function(function) => {
-                if SUPPORT_PROCEDURES
-                    .iter()
+                if IndexSupport::default()
+                    .support_procedures()
                     .any(|p| same(p.oid, p.family, p.left_type, p.right_type, p.number))
                 {
                     return Err(invalid(id, "duplicate function"));
@@ -185,7 +182,7 @@ pub(super) async fn collect(
             } => {
                 let key = (s.family, operator, sort_family.is_some());
                 if operators.insert(key, ())?.is_some()
-                    || FAMILY_OPERATORS.iter().any(|op| {
+                    || IndexSupport::default().family_operators().any(|op| {
                         same(op.oid, op.family, op.left_type, op.right_type, op.strategy)
                             || (op.family == s.family.get()
                                 && op.operator == operator.get()

@@ -123,10 +123,9 @@ fn visit(
     mut visitor: impl FnMut(i64, &[i64]) -> Result<(), SQLError>,
 ) -> Result<(), SQLError> {
     if schema == uqa_sql::catalog::AG_CATALOG_SCHEMA {
-        for op in uqa_sql::catalog::builtin_routines::AGEFunction::ALL {
+        for entry in uqa_sql::catalog::builtin_routines::AGEFunction::entries() {
             control.check()?;
-            if op.name() == name {
-                let entry = op.entry();
+            if entry.name == name {
                 visitor(entry.oid, entry.argument_types)?;
             }
         }

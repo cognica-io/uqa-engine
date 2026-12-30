@@ -119,7 +119,10 @@ impl BuiltinRoutineCatalogEntry {
     const fn age_implementation(self) -> Option<age::Implementation> {
         match AGEFunction::by_oid(self.oid) {
             Some(function) => Some(function.implementation()),
-            None => None,
+            None => match AGECallback::by_oid(self.oid) {
+                Some(callback) => Some(age::Implementation::C(callback.name())),
+                None => None,
+            },
         }
     }
 
@@ -470,7 +473,8 @@ mod scalar;
 pub(crate) use scalar::{POINT, TO_TSQUERY, TO_TSVECTOR};
 mod age;
 mod scalar_signatures;
-pub use age::{AGECast, AGEFunction, AGELifecycleCommand, AGEOperator};
+pub(crate) use age::{AGECallback, AGEIndexFamily};
+pub use age::{AGECast, AGEFunction, AGEIndexFunction, AGELifecycleCommand, AGEOperator};
 mod sequences;
 pub use sequences::SequenceFunction;
 pub(crate) use sequences::NEXTVAL;

@@ -16,9 +16,13 @@ use std::sync::LazyLock;
 mod casts;
 mod lifecycle;
 mod operators;
+mod support;
 pub use casts::AGECast;
 pub use lifecycle::AGELifecycleCommand;
+pub(crate) use operators::AGEIndexFamily;
 pub use operators::AGEOperator;
+pub(crate) use support::AGECallback;
+pub use support::AGEIndexFunction;
 
 /// AGE's SQL wrappers use a string body in `prosrc`. Only C symbols load the library.
 pub(super) enum Implementation {
@@ -35,6 +39,7 @@ pub enum AGEFunction {
     EmptyMap,
     Cast(AGECast),
     Operator(AGEOperator),
+    Index(AGEIndexFunction),
 }
 
 impl AGEFunction {
@@ -43,6 +48,11 @@ impl AGEFunction {
         Self::GraphID,
         Self::Map,
         Self::EmptyMap,
+        Self::Index(AGEIndexFunction::CompareGraphIDs),
+        Self::Index(AGEIndexFunction::HashGraphID),
+        Self::Index(AGEIndexFunction::CompareValues),
+        Self::Index(AGEIndexFunction::HashValue),
+        Self::Index(AGEIndexFunction::CompareGINKeys),
         Self::Lifecycle(AGELifecycleCommand::CreateGraph),
         Self::Lifecycle(AGELifecycleCommand::DropGraph),
         Self::Lifecycle(AGELifecycleCommand::GraphExists),
@@ -73,6 +83,7 @@ impl AGEFunction {
             Self::Lifecycle(command) => command.name(),
             Self::Cast(cast) => cast.name,
             Self::Operator(row) => row.name(),
+            Self::Index(proc) => proc.name(),
             Self::LabelID => "_label_id",
             Self::GraphID => "_graphid",
             Self::Map | Self::EmptyMap => "agtype_build_map",
@@ -109,6 +120,7 @@ impl AGEFunction {
             Self::Lifecycle(command) => command.result_type(),
             Self::Cast(cast) => cast.target_type(),
             Self::Operator(row) => row.result_type(),
+            Self::Index(_) => ColumnType::Integer,
             Self::LabelID => ag_label_id(),
             Self::GraphID => AGEBaseType::GraphID.column_type(),
             Self::Map | Self::EmptyMap => AGEBaseType::Value.column_type(),
@@ -145,10 +157,25 @@ impl AGEFunction {
         }
     }
 
-    pub(super) fn entry_by_oid(oid: i64) -> Option<&'static BuiltinRoutineCatalogEntry> {
+    fn callables() -> &'static [BuiltinRoutineCatalogEntry] {
         static ENTRIES: LazyLock<[BuiltinRoutineCatalogEntry; AGEFunction::ALL.len()]> =
             LazyLock::new(|| AGEFunction::ALL.map(AGEFunction::entry));
-        Self::index(oid).map(|i| &ENTRIES[i])
+        &*ENTRIES
+    }
+
+    /// Include access method callbacks in the catalog without admitting
+    /// their internal arguments through ordinary SQL expression binding.
+    pub fn entries() -> impl Iterator<Item = BuiltinRoutineCatalogEntry> {
+        Self::callables()
+            .iter()
+            .chain(AGECallback::entries())
+            .copied()
+    }
+
+    pub fn entry_by_oid(oid: i64) -> Option<&'static BuiltinRoutineCatalogEntry> {
+        Self::index(oid)
+            .map(|i| &Self::callables()[i])
+            .or_else(|| AGECallback::entry_by_oid(oid))
     }
 
     pub fn bound(oid: Option<std::num::NonZeroU32>) -> Option<Self> {
@@ -226,6 +253,7 @@ impl AGEFunction {
             Self::Lifecycle(command) => return command.entry(),
             Self::Cast(cast) => cast.arguments(),
             Self::Operator(row) => row.arguments(),
+            Self::Index(proc) => proc.arguments(),
             Self::LabelID => &*NAMES,
             Self::GraphID => &*PARTS,
             Self::Map => &[crate::ast::ExpressionPseudoType::Any as i64],
@@ -237,11 +265,13 @@ impl AGEFunction {
             kind: "f",
             strict: match self {
                 Self::Operator(row) => row.strict(),
+                Self::Index(proc) => proc.strict(),
                 _ => matches!(self, Self::Cast(_)),
             },
             volatility: match self {
                 Self::LabelID => "s",
                 Self::Operator(row) => row.volatility(),
+                Self::Index(proc) => proc.volatility(),
                 _ => "i",
             },
             parallel: "s",

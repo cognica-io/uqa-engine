@@ -8,10 +8,11 @@
 
 use super::{
     declared::{IndexSupport, SupportObject},
-    FamilyOperator, SupportProcedure, FAMILY_OPERATORS, OPERATOR_FAMILIES, SUPPORT_PROCEDURES,
+    FamilyOperator, SupportProcedure, OPERATOR_FAMILIES, SUPPORT_PROCEDURES,
 };
 use crate::catalog::{
-    index::operator_classes::builtin_operator_classes, oids::schema_oid, PG_CATALOG_SCHEMA,
+    builtin_routines::AGEIndexFamily, index::operator_classes::builtin_operator_classes,
+    oids::schema_oid, AG_CATALOG_SCHEMA, PG_CATALOG_SCHEMA,
 };
 use uqa_core::catalog_role::RoleIdentity;
 
@@ -34,12 +35,12 @@ pub struct ClassRow<'a> {
 }
 
 impl<'a> SupportIdentity<'a> {
-    fn builtin(oid: u32, method: u32, name: &'static str) -> Self {
+    fn builtin(oid: u32, method: u32, name: &'static str, schema: &str) -> Self {
         Self {
             oid,
             method,
             name,
-            namespace: schema_oid(PG_CATALOG_SCHEMA),
+            namespace: schema_oid(schema),
             owner: RoleIdentity::BOOTSTRAP,
         }
     }
@@ -59,7 +60,15 @@ impl IndexSupport {
     pub fn families(&self) -> impl Iterator<Item = SupportIdentity<'_>> {
         OPERATOR_FAMILIES
             .iter()
-            .map(|f| SupportIdentity::builtin(f.oid, f.method, f.name))
+            .map(|f| SupportIdentity::builtin(f.oid, f.method, f.name, PG_CATALOG_SCHEMA))
+            .chain(AGEIndexFamily::all().map(|family| {
+                SupportIdentity::builtin(
+                    family.family_oid(),
+                    family.method.oid.0,
+                    family.name,
+                    AG_CATALOG_SCHEMA,
+                )
+            }))
             .chain(self.values().filter_map(|row| {
                 let SupportObject::Family(named) = &row.object else {
                     return None;
@@ -75,7 +84,7 @@ impl IndexSupport {
     pub fn classes(&self) -> impl Iterator<Item = ClassRow<'_>> {
         builtin_operator_classes()
             .map(|c| ClassRow {
-                identity: SupportIdentity::builtin(c.oid, c.method, c.name),
+                identity: SupportIdentity::builtin(c.oid, c.method, c.name, c.schema),
                 family: c.family,
                 input: c.input,
                 default: c.default,
@@ -100,21 +109,19 @@ impl IndexSupport {
     }
 
     pub fn family_operators(&self) -> impl Iterator<Item = FamilyOperator> + '_ {
-        FAMILY_OPERATORS
-            .iter()
-            .copied()
-            .chain(self.values().filter_map(|row| {
-                let SupportObject::Member(m) = row.object else {
-                    return None;
-                };
-                m.operator(row.oid.get(), row.method)
-            }))
+        super::builtin_operators().chain(self.values().filter_map(|row| {
+            let SupportObject::Member(m) = row.object else {
+                return None;
+            };
+            m.operator(row.oid.get(), row.method)
+        }))
     }
 
     pub fn support_procedures(&self) -> impl Iterator<Item = SupportProcedure> + '_ {
         SUPPORT_PROCEDURES
             .iter()
             .copied()
+            .chain(AGEIndexFamily::all().flat_map(AGEIndexFamily::procedures))
             .chain(self.values().filter_map(|row| {
                 let SupportObject::Member(m) = row.object else {
                     return None;

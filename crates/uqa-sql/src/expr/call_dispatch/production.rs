@@ -143,6 +143,7 @@ fn evaluate(
             | AGEFunction::Map
             | AGEFunction::EmptyMap
             | AGEFunction::Cast(_)
+            | AGEFunction::Index(_)
             | AGEFunction::Operator(_)),
         ) = age
         {

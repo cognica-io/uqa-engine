@@ -99,6 +99,12 @@ The PostgreSQL catalogs mirror each graph the way the extension does: `pg_namesp
 SELECT drop_graph('catalog_demo_renamed', true) AS dropped;
 ```
 
+### Operator classes for graph values
+
+A B-tree on `ag_catalog.graphid` uses `ag_catalog.graphid_ops` by default. A B-tree on `ag_catalog.agtype` uses `ag_catalog.agtype_ops_btree`. A unique index tests values with the selected comparator, so a key of `2` prevents insertion of `2.0` into the same `agtype` column. A duplicate raises SQLSTATE `23505`.
+
+The AGE catalog also declares `graphid_ops_hash`, `agtype_ops_hash` and `gin_agtype_ops`. Join `pg_opclass.opcfamily` to `pg_opfamily.oid` to inspect a family. Its operators and support procedures appear under the same family OID in `pg_amop.amopfamily` and `pg_amproc.amprocfamily`.
+
 ## Cypher table function
 
 | Contract part | Definition |

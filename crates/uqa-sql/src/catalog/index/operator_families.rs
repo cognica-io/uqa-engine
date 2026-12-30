@@ -21,8 +21,16 @@ pub(crate) const BTREE_EQUAL_STRATEGY: i16 = 3;
 /// Range, multirange and network `GiST` families use `RTOverlapStrategyNumber` for overlaps.
 pub(crate) const GIST_OVERLAP_STRATEGY: i16 = 3;
 
+fn builtin_operators() -> impl Iterator<Item = FamilyOperator> {
+    use crate::catalog::builtin_routines::AGEIndexFamily;
+    FAMILY_OPERATORS
+        .iter()
+        .copied()
+        .chain(AGEIndexFamily::all().flat_map(AGEIndexFamily::operators))
+}
+
 pub(crate) fn search_operator(family: u32, left: u32, right: u32, strategy: i16) -> Option<u32> {
-    FAMILY_OPERATORS.iter().find_map(|member| {
+    builtin_operators().find_map(|member| {
         (member.family == family
             && member.left_type == left
             && member.right_type == right
