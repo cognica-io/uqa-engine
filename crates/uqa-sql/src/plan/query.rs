@@ -42,17 +42,123 @@ impl QueryBlockPlan {
         crate::retrieval::parameterized_range_column(self.r#where.as_ref()?)
     }
 
+    /// An equality between one range attribute and a constant makes that
+    /// attribute redundant for ordering. Resolve output aliases and ordinals
+    /// before asking this question. A computed or collated key has its own
+    /// ordering and cannot inherit the restriction on the underlying column.
+    pub fn order_key_is_fixed(&self, key: &ScalarExpr) -> bool {
+        use crate::catalog::collations::expression::scalar_clause;
+        use crate::schema::SchemaExpression;
+        use crate::semantics::mutation_inputs::top_level_column;
+        let operand =
+            |value: &ScalarExpr| value.is_literal() || matches!(value, ScalarExpr::Param(_));
+        let key = key.uncollated();
+        let Ok(clause) = scalar_clause(key) else {
+            return false;
+        };
+        let key = clause
+            .as_ref()
+            .map_or(key, |collate| collate.argument.uncollated());
+        if operand(key) {
+            return true;
+        }
+        let Some(
+            source @ SourcePlan::Table {
+                executable_query: None,
+                ..
+            },
+        ) = &self.from
+        else {
+            return false;
+        };
+        let Some(ScalarExpr::Binary { op, lhs, rhs }) = &self.r#where else {
+            return false;
+        };
+        if !self.projects_input() || op.uncollated() != crate::ast::BinaryOp::Equal {
+            return false;
+        }
+        let local = |expr: &ScalarExpr| match expr {
+            ScalarExpr::QualifiedColumn { qualifier, .. } => {
+                Some(qualifier.as_str()) == source.visible_qualifier()
+            }
+            _ => true,
+        };
+        let Some(field) = top_level_column(key).filter(|_| local(key)) else {
+            return false;
+        };
+        let cmp = op
+            .input_collation()
+            .map(crate::catalog::collations::CollationSelection::oid);
+        if clause.as_ref().and_then(|clause| clause.oid) != cmp {
+            return false;
+        }
+        [(lhs, rhs), (rhs, lhs)].into_iter().any(|(column, value)| {
+            if !operand(value.uncollated()) {
+                return false;
+            }
+            let column = column.uncollated();
+            let Ok(bound) = scalar_clause(column) else {
+                return false;
+            };
+            if bound.as_ref().and_then(|collate| collate.oid) != cmp {
+                return false;
+            }
+            let column = bound
+                .as_ref()
+                .map_or(column, |collate| collate.argument.uncollated());
+            local(column) && top_level_column(column) == Some(field)
+        })
+    }
+
+    /// A scalar projection can produce its row without scanning a table.
+    pub fn is_result_projection(&self) -> bool {
+        self.is_plain_projection()
+            && self
+                .from
+                .as_ref()
+                .is_none_or(|source| source.result_input().is_some())
+    }
+
     fn is_unordered_projection(&self) -> bool {
         self.deferred_outer_rewrites.is_empty()
-            && matches!(self.compute, ComputePlan::Project)
+            && self.projects_input()
+            && self.order_by.is_empty()
+            && self.locking.is_empty()
+    }
+
+    /// Whether each target is projected from an input row without grouping,
+    /// window computation or duplicate elimination.
+    pub fn projects_input(&self) -> bool {
+        matches!(self.compute, ComputePlan::Project)
             && self.group_by.is_empty()
             && self.grouping_sets.is_empty()
             && self.having.is_none()
             && self.windows.is_empty()
             && !self.distinct
             && self.distinct_on.is_empty()
+    }
+
+    /// A single reduction directly above the scan, before slicing.
+    pub fn reduces_scan(&self) -> bool {
+        matches!(
+            (&self.compute, self.distinct),
+            (ComputePlan::Project, true) | (ComputePlan::Aggregate, false)
+        ) && self.distinct_on.is_empty()
+            && self.having.is_none()
+            && self.group_by.is_empty()
+            && self.grouping_sets.is_empty()
+            && self.windows.is_empty()
             && self.order_by.is_empty()
-            && self.locking.is_empty()
+            && self.subqueries.is_empty()
+    }
+
+    /// A single DISTINCT output can consume equal values in adjacent runs
+    /// when the physical input proves the order of that expression.
+    pub fn distinct_scan_key(&self) -> Option<&ScalarExpr> {
+        let [key] = self.projections.as_slice() else {
+            return None;
+        };
+        (self.distinct && self.reduces_scan()).then_some(&key.expr)
     }
 
     fn scalar_projection(&self) -> Option<&ScalarExpr> {
@@ -78,6 +184,29 @@ impl QueryBlockPlan {
 }
 
 impl SourcePlan {
+    /// A folded query or view retains the producer and its column aliases
+    /// for resolving outer references, even when it produces just a Result.
+    pub fn result_input(&self) -> Option<(&QueryBlockPlan, &[String])> {
+        let (Self::Table {
+            executable_query: Some(query),
+            column_aliases,
+            ..
+        }
+        | Self::Subquery {
+            body: query,
+            column_aliases,
+            ..
+        }) = self
+        else {
+            return None;
+        };
+        let RelationalPlan::QueryBlock(inner) = &query.root else {
+            return None;
+        };
+        (query.ctes.is_empty() && inner.from.is_none() && inner.is_plain_projection())
+            .then_some((inner, column_aliases))
+    }
+
     /// A range item whose columns were fixed at definition time keeps its catalog identity after a rewrite into another query.
     pub(crate) fn relation_lookup_mode(
         &self,
@@ -392,6 +521,7 @@ impl QueryBlockPlan {
             })
             .collect();
         let mut block = Self {
+            scan_column_aliases: Vec::new(),
             deferred_outer_rewrites: Vec::new(),
             windows,
             projections,

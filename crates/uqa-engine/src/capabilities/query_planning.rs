@@ -73,9 +73,19 @@ pub(crate) fn qualifier_filters_for_stmt(
     ctes: &CTEScope,
 ) -> Result<Option<QualifierFilters>, SQLError> {
     with_context(engine, Some(ctes), |context, scope, control| {
-        uqa_planner::filter_pushdown::qualifier_filters_for_stmt_with_control(
+        let mut filters = uqa_planner::filter_pushdown::qualifier_filters_for_stmt_with_control(
             context, stmt, from, scope, control,
-        )
+        )?;
+        if let Some(local) = filters.as_mut() {
+            uqa_planner::statement_planning::select_join_scans(
+                engine.statement_statistics_context(),
+                from,
+                local,
+                scope.is_visible_cte,
+                control,
+            )?;
+        }
+        Ok(filters)
     })
 }
 

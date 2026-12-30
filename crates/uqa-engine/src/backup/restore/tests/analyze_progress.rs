@@ -109,6 +109,70 @@ fn restore_analyze_view_grants_and_inherited_statistics(#[case] provider: Provid
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn rolled_back_analysis_keeps_the_surviving_physical_measurements(#[case] provider: Provider) {
+    let observe = |db: &crate::Engine| {
+        let active = db
+            .sql("SELECT count(*)::int AS n FROM samples WHERE active", &[])
+            .unwrap();
+        let sizes = db
+            .sql(
+                "SELECT reltuples::int AS n FROM pg_catalog.pg_class
+             WHERE relname IN ('samples','samples_pkey','live_idx') ORDER BY relname",
+                &[],
+            )
+            .unwrap();
+        let mut state = vec![active.rows[0]["n"].clone()];
+        state.extend(sizes.rows.iter().map(|row| row["n"].clone()));
+        state
+    };
+    let expected = |values: [i64; 4]| values.map(Value::Int);
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.drive_statistics_manually();
+            db.sql(
+                "CREATE TABLE samples(id int PRIMARY KEY, active boolean NOT NULL);
+                 CREATE INDEX live_idx ON samples (id) WHERE active;
+                 INSERT INTO samples VALUES (1,true),(2,false),(3,false);
+                 ANALYZE samples",
+                &[],
+            )
+            .unwrap();
+            assert_eq!(observe(db), expected([1, 1, 3, 3]));
+            db.sql(
+                "BEGIN; SAVEPOINT prior; UPDATE samples SET active=true;
+                 ANALYZE samples; ROLLBACK TO prior; COMMIT",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "BEGIN; INSERT INTO samples VALUES (4,true); ANALYZE samples; ROLLBACK",
+                &[],
+            )
+            .unwrap();
+            assert_eq!(observe(db), expected([1, 2, 4, 4]));
+            db.sql(
+                "BEGIN; DROP INDEX live_idx; CREATE INDEX live_idx ON samples (id) WHERE id>0;
+                 ANALYZE samples",
+                &[],
+            )
+            .unwrap();
+            assert_eq!(observe(db), expected([1, 3, 3, 3]));
+            db.sql("ROLLBACK", &[]).unwrap();
+        },
+        observe,
+    );
+    assert_eq!(initial, expected([1, 3, 3, 3]));
+    assert_eq!(changed, expected([1, 2, 3, 3]));
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restore_partial_index_statistics(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,

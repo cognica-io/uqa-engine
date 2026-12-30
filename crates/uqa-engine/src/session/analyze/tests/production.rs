@@ -55,6 +55,7 @@ fn native_distribution_collection_rejects_before_large_output_and_recovers(
     let AnalyzedTable {
         statistics,
         rows,
+        local_rows: _,
         extended,
         maintenance,
     } = engine

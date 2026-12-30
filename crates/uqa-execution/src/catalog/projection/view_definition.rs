@@ -12,6 +12,7 @@ use uqa_core::Value;
 use uqa_sql::catalog::VirtualRelation;
 use uqa_sql::ir::ScalarExpr;
 use uqa_sql::plan::QueryPlan;
+use uqa_sql::schema::SchemaExpression;
 use uqa_sql::{expr::quote_ident, SQLError};
 
 use crate::catalog::{context::CatalogContext, view::StoredView};
@@ -26,6 +27,7 @@ mod query;
 mod references;
 mod rename;
 mod routine_body;
+mod scan_targets;
 mod statements;
 mod subscripts;
 mod types;
@@ -192,6 +194,7 @@ pub(super) fn query_definition(
         standalone: false,
         indent: true,
         routine: None,
+        scan_schema: None,
         aliases: std::cell::OnceCell::new(),
     };
     let mut rendered = deparser.query(
@@ -207,6 +210,9 @@ pub(super) fn query_definition(
 }
 
 struct Deparser<'a> {
+    /// A bound plan exposes collation changes as typed slot relabels. Stored
+    /// SQL instead prints the original COLLATE clause from its definition.
+    scan_schema: Option<&'a crate::RowSchema>,
     output: Option<&'a dyn uqa_sql::expr::EngineHook>,
     catalog: &'a CatalogReadView,
     dynamic: RelationNameResolution,
@@ -232,6 +238,8 @@ struct Column {
     qualifier: String,
     rendered_qualifier: String,
     merged: Option<String>,
+    /// A reference to a folded one-row input renders the producer's expression.
+    result_expression: Option<String>,
     /// Named composite type of the range. A join keeps its field origins
     /// in base but has its own anonymous row type.
     range_relation: Option<String>,
@@ -316,6 +324,17 @@ impl Scope {
         })
     }
 
+    fn whole_row(&self, expression: &ScalarExpr) -> Option<&Column> {
+        match expression {
+            ScalarExpr::Column(name) if !self.resolves(None, name) => self
+                .columns
+                .iter()
+                .chain(&self.outer)
+                .find(|column| column.qualifier == name.as_str()),
+            _ => None,
+        }
+    }
+
     fn column(&self, qualifier: Option<&str>, name: &str) -> String {
         let matches = |column: &&Column| {
             column.name == name && qualifier.is_none_or(|qualifier| column.qualifier == qualifier)
@@ -352,6 +371,9 @@ impl Column {
 }
 
 fn render_column(column: &Column, qualified: bool) -> String {
+    if let Some(expression) = &column.result_expression {
+        return expression.clone();
+    }
     if qualified && !column.rendered_qualifier.is_empty() {
         format!(
             "{}.{}",
@@ -389,6 +411,7 @@ pub fn stored_expression_definition(
         standalone: true,
         indent: true,
         routine: None,
+        scan_schema: None,
         aliases: std::cell::OnceCell::new(),
     };
     let expression = uqa_sql::plan::ExpressionPlan::lower(expression.clone());
@@ -421,6 +444,7 @@ pub fn stored_domain_expression_definition(
         standalone: true,
         indent: true,
         routine: None,
+        scan_schema: None,
         aliases: std::cell::OnceCell::new(),
     };
     let scope = Scope {
@@ -430,6 +454,7 @@ pub fn stored_domain_expression_definition(
             qualifier: String::new(),
             rendered_qualifier: String::new(),
             merged: Some("VALUE".into()),
+            result_expression: None,
             range_relation: None,
             inherits_name: false,
             merged_expression: None,
@@ -466,6 +491,7 @@ pub fn routine_body_definition(
         standalone: false,
         indent: atomic,
         routine: Some(RoutineNamespace::new(def)?),
+        scan_schema: None,
         aliases: std::cell::OnceCell::new(),
     };
     // The body's queries sit below the routine's namespace, so their column references always carry a relation name.
@@ -513,6 +539,8 @@ pub fn routine_body_definition(
 
 /// A resolved table with its separate SQL range name.
 pub(crate) struct ScanSource<'a> {
+    pub schema: &'a crate::RowSchema,
+    pub block: &'a uqa_sql::plan::QueryBlockPlan,
     pub canonical: &'a str,
     pub qualifier: &'a str,
     pub definition: &'a crate::catalog::CatalogTableSnapshot,
@@ -525,36 +553,175 @@ pub(crate) struct ScanExpressions<'a> {
     scope: Scope,
 }
 impl<'a> ScanExpressions<'a> {
+    fn deparser(
+        output: &'a dyn uqa_sql::expr::EngineHook,
+        catalog: &'a CatalogReadView,
+        resolution: &RelationNameResolution,
+    ) -> Deparser<'a> {
+        // An executable scan can still have subqueries in the statement's lookup mode. Only stored definitions always have canonical source names.
+        Deparser {
+            bound: resolution.clone(),
+            ..indented_deparser(Some(output), catalog, resolution, false)
+        }
+    }
+
+    pub(crate) fn result_output(
+        output: &'a dyn uqa_sql::expr::EngineHook,
+        catalog: &'a CatalogReadView,
+        resolution: &RelationNameResolution,
+        block: &uqa_sql::plan::QueryBlockPlan,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<Vec<String>>, SQLError> {
+        let mut expressions = Self {
+            deparser: Self::deparser(output, catalog, resolution),
+            scope: Scope::default(),
+        };
+        if let Some(source) = &block.from {
+            let (input, aliases) = source
+                .result_input()
+                .ok_or_else(|| SQLError::Internal("Result has a physical source".into()))?;
+            let qualifier = source.visible_qualifier().unwrap_or_default();
+            let names = uqa_sql::semantics::projection_columns(&input.projections);
+            let mut columns = sources::source_scope_columns(
+                None,
+                names,
+                (qualifier.into(), qualifier.into()),
+                aliases,
+            );
+            for (column, projection) in columns.iter_mut().zip(&input.projections) {
+                control.check()?;
+                column.result_expression = Some(expressions.target(input, &projection.expr)?);
+            }
+            expressions.scope.columns = columns;
+        }
+        let mut rendered = uqa_core::memory::ProductionVec::new(*control);
+        for projection in &block.projections {
+            control.check()?;
+            if matches!(
+                projection.expr,
+                ScalarExpr::Star | ScalarExpr::QualifiedStar(_)
+            ) {
+                for target in
+                    statements::expand_stars(std::slice::from_ref(projection), &expressions.scope)
+                {
+                    rendered.push_produced(
+                        control.copy_text(&expressions.target(block, &target.expr)?)?,
+                    )?;
+                }
+            } else {
+                rendered.push_produced(
+                    control.copy_text(&expressions.target(block, &projection.expr)?)?,
+                )?;
+            }
+        }
+        Ok(rendered.finish()?)
+    }
+
     pub(crate) fn new(
         output: &'a dyn uqa_sql::expr::EngineHook,
         catalog: &'a CatalogReadView,
         resolution: &RelationNameResolution,
-        source: ScanSource<'_>,
+        source: ScanSource<'a>,
         verbose: bool,
     ) -> Self {
-        // An executable scan can still have subqueries in the statement's lookup mode. Only stored definitions always have canonical source names.
-        let deparser = Deparser {
-            bound: resolution.clone(),
-            ..indented_deparser(Some(output), catalog, resolution, false)
+        let mut deparser = Self::deparser(output, catalog, resolution);
+        deparser.scan_schema = Some(source.schema);
+        let names = match &source.block.from {
+            Some(uqa_sql::plan::SourcePlan::Table {
+                bound_columns: Some(columns),
+                ..
+            }) => columns.clone(),
+            _ => source
+                .definition
+                .columns
+                .iter()
+                .map(|column| column.name.clone())
+                .collect(),
         };
+        let mut columns = sources::source_scope_columns(
+            Some(source.canonical.to_owned()),
+            names,
+            (source.qualifier.to_owned(), source.qualifier.to_owned()),
+            &[],
+        );
+        // Input references use the bound name. Only their SQL rendering sees
+        // the range alias, even if it names a different physical attribute.
+        for (column, alias) in columns.iter_mut().zip(&source.block.scan_column_aliases) {
+            column.rendered_name = Some(alias.clone());
+        }
         let scope = Scope {
-            columns: sources::source_scope_columns(
-                Some(source.canonical.to_owned()),
-                source
-                    .definition
-                    .columns
-                    .iter()
-                    .map(|column| column.name.clone())
-                    .collect(),
-                (source.qualifier.to_owned(), source.qualifier.to_owned()),
-                &[],
-            ),
+            columns,
             qualify: verbose,
             range_table: true,
             ..Scope::default()
         };
         Self { deparser, scope }
     }
+
+    /// An exact coercion of a range variable retains the original input
+    /// slot. A change of type or type modifier still needs a projection.
+    pub(crate) fn target_expression<'e>(&self, expression: &'e ScalarExpr) -> &'e ScalarExpr {
+        let Some(schema) = self.deparser.scan_schema else {
+            return expression;
+        };
+        let expression = expression.uncollated();
+        let mut base = expression;
+        while let ScalarExpr::Cast { expr, .. } = base {
+            base = expr.uncollated();
+        }
+        if std::ptr::eq(base, expression) {
+            return expression;
+        }
+        let Some(source) = crate::order_expression_position(schema, base)
+            .and_then(|index| schema.column_type(index))
+        else {
+            return expression;
+        };
+        let mut current = expression;
+        while let ScalarExpr::Cast { expr, ty, .. } = current {
+            if self.deparser.resolved_type(ty).as_ref() != Some(source) {
+                return expression;
+            }
+            current = expr.uncollated();
+        }
+        base
+    }
+
+    /// Range qualification belongs to scan conditions and sort keys.
+    /// A direct scan has one input, so its targets only need column names.
+    pub(crate) fn into_targets(mut self) -> Self {
+        self.scope.qualify = false;
+        self
+    }
+
+    pub(crate) fn target(
+        &self,
+        statement: &uqa_sql::plan::QueryBlockPlan,
+        expression: &ScalarExpr,
+    ) -> Result<String, SQLError> {
+        if let Some(column) = self.scope.whole_row(expression) {
+            return Ok(format!("{}.*", quote_ident(&column.rendered_qualifier)));
+        }
+        self.deparser
+            .expression(expression, &self.scope, &statement.subqueries)
+    }
+
+    pub(crate) fn input_columns<'s>(
+        &'s self,
+        fields: Option<&'s [String]>,
+    ) -> impl Iterator<Item = String> + 's {
+        let heap = fields.is_none().then_some(&self.scope.columns);
+        fields
+            .into_iter()
+            .flatten()
+            .map(|name| self.scope.column(None, name))
+            .chain(
+                heap.into_iter()
+                    .flatten()
+                    .map(|column| render_column(column, false)),
+            )
+    }
+
     pub(crate) fn condition(
         &self,
         statement: &uqa_sql::plan::QueryBlockPlan,
@@ -567,20 +734,6 @@ impl<'a> ScanExpressions<'a> {
                     .expression(condition, &self.scope, &statement.subqueries)
             })
             .transpose()
-    }
-    pub(crate) fn sort_key(
-        &self,
-        statement: &uqa_sql::plan::QueryBlockPlan,
-        term: &uqa_sql::plan::OrderPlan,
-        expr: &uqa_sql::ScalarExpr,
-    ) -> Result<String, SQLError> {
-        self.deparser.order_expression(
-            expr,
-            term.descending,
-            term.nulls,
-            &self.scope,
-            &statement.subqueries,
-        )
     }
 }
 
@@ -690,6 +843,7 @@ fn indented_deparser<'a>(
         standalone: false,
         indent: true,
         routine: None,
+        scan_schema: None,
         aliases: std::cell::OnceCell::new(),
     }
 }

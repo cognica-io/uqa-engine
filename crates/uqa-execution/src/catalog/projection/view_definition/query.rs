@@ -286,14 +286,7 @@ impl Deparser<'_> {
         subqueries: &[QueryPlan],
     ) -> Result<(), SQLError> {
         for (index, projection) in projections.iter().enumerate() {
-            let whole_row = match &projection.expr {
-                ScalarExpr::Column(name) if !scope.resolves(None, name) => scope
-                    .columns
-                    .iter()
-                    .chain(&scope.outer)
-                    .find(|column| column.qualifier == name.as_str()),
-                _ => None,
-            };
+            let whole_row = scope.whole_row(&projection.expr);
             let mut expression = match (whole_row, &projection.expr) {
                 (Some(column), _) => {
                     let ty = match &column.range_relation {
@@ -451,7 +444,18 @@ impl Deparser<'_> {
         scope: &Scope,
         subqueries: &[QueryPlan],
     ) -> Result<String, SQLError> {
-        let mut rendered = self.expression(expr, scope, subqueries)?;
+        Ok(Self::ordered(
+            self.expression(expr, scope, subqueries)?,
+            descending,
+            nulls,
+        ))
+    }
+
+    pub(super) fn ordered(
+        mut rendered: String,
+        descending: bool,
+        nulls: Option<NullsOrder>,
+    ) -> String {
         if descending {
             rendered.push_str(" DESC");
         }
@@ -460,7 +464,7 @@ impl Deparser<'_> {
             Some(NullsOrder::Last) if descending => rendered.push_str(" NULLS LAST"),
             _ => {}
         }
-        Ok(rendered)
+        rendered
     }
 
     pub fn values(

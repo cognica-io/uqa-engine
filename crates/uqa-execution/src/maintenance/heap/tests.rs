@@ -113,7 +113,8 @@ fn first_heap_pass_prunes_without_entering_a_second_heap_vacuum() {
                 Some((&progress, 1)),
                 &reads
             )
-            .unwrap(),
+            .unwrap()
+            .rows,
             1
         );
         assert_eq!(progress.vacuumed.get(), 1);
@@ -195,7 +196,7 @@ fn a_heap_with_no_visible_rows_reports_physical_block_progress_before_cleanup() 
         directory: None,
         columns: &[],
     };
-    let rows = heap
+    let population = heap
         .collect(
             Arc::new(uqa_storage::document_store::MemoryDocumentStore::new()),
             IndexCleanup::Off,
@@ -204,7 +205,10 @@ fn a_heap_with_no_visible_rows_reports_physical_block_progress_before_cleanup() 
             &reads,
         )
         .unwrap();
-    assert_eq!(rows, 0);
+    assert_eq!(
+        (population.rows, population.pages, population.visible),
+        (0, 2, 0)
+    );
     assert_eq!(*progress.scanned_batches.borrow(), [1, 2]);
     assert_eq!(progress.completed_blocks.get(), Some(2));
     assert_eq!(progress.vacuumed.get(), 2);
@@ -366,7 +370,7 @@ fn check_index_vacuum(blocks: u32, pointers: u16, bytes: usize, remove: bool) {
         &reads,
     );
     work.visit(&items).unwrap();
-    assert_eq!(work.finish().unwrap(), remove);
+    assert_eq!(work.finish(0).unwrap(), (remove, 0));
     let cycles = progress.cycles.into_inner();
     if remove {
         assert_eq!(cycles.iter().sum::<i64>(), i64::from(pointers));

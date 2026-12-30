@@ -8,6 +8,26 @@ use super::*;
 use uqa_core::{memory::MemoryBudget, CancellationToken, Value};
 
 #[test]
+fn local_scan_selection_belongs_to_its_bound_filter() {
+    let mut input = QualifierFilters::from([
+        ("l".into(), vec![ScalarExpr::Column("id".into())]),
+        ("r".into(), vec![ScalarExpr::Column("id".into())]),
+    ]);
+    let previous = input.clone();
+    input.select_sequential_scan("r").unwrap();
+    assert_ne!(previous, input);
+    assert!(!input.uses_sequential_scan("l"));
+    assert!(!input.uses_sequential_scan("absent"));
+    assert!(input.select_sequential_scan("absent").is_err());
+    let copy = input.clone();
+    assert!(copy.uses_sequential_scan("r"));
+    assert_eq!(copy, input);
+    input.push("r", ScalarExpr::Literal(Value::Bool(true)));
+    assert!(!input.uses_sequential_scan("r"));
+    assert!(copy.uses_sequential_scan("r"));
+}
+
+#[test]
 fn qualifier_collections_admit_names_slots_and_payloads_and_retire_exact_storage() {
     let input = QualifierFilters::from([(
         "v".into(),

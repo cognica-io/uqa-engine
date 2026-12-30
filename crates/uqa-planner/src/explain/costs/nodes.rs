@@ -58,15 +58,22 @@ pub(super) fn capture(
             parent: node.parent,
             kind,
             relation,
-            estimate: ExplainPlanEstimate {
-                startup: node.cost.startup,
-                total: node.cost.execution,
-                rows: node.cost.rows,
-                width,
-            },
+            estimate: estimate(node.cost, node.projected_width.or(width)),
         },
         memory,
     )?)
+}
+
+pub(super) fn estimate(
+    cost: crate::plan_cost::PlanCost,
+    width: Option<u64>,
+) -> ExplainPlanEstimate {
+    ExplainPlanEstimate {
+        startup: cost.startup,
+        total: cost.execution,
+        rows: cost.rows,
+        width,
+    }
 }
 
 pub(super) fn output_schema(input: PlanCostInput<'_>) -> Option<&RowSchema> {

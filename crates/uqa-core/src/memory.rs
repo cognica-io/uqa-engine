@@ -194,10 +194,19 @@ impl MemoryBudget {
 }
 
 /// A unique lease: release it only after the associated allocation has been freed.
-#[derive(Debug)]
 pub struct MemoryReservation {
     budget: MemoryBudget,
     bytes: usize,
+}
+
+// A lease describes its own allocation. Traversing its shared allowance
+// would expose unrelated activity in retained schemas and verbose plans.
+impl std::fmt::Debug for MemoryReservation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MemoryReservation")
+            .field("bytes", &self.bytes)
+            .finish_non_exhaustive()
+    }
 }
 
 impl MemoryReservation {

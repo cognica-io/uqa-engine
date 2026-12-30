@@ -118,6 +118,7 @@ pub trait MutationCommandRows {
         &self,
         table: &str,
         doc_id: DocId,
+        fields: &Document,
         metadata: DocumentMetadata,
         update: Option<UpdatePlacement>,
         command: Option<&uqa_storage::mvcc::TupleRetirementCommand>,
@@ -147,7 +148,7 @@ pub trait MutationCommandRows {
     ) -> Result<(), SQLError> {
         let document = document
             .map(|(fields, metadata)| {
-                self.install_tuple(table, doc_id, metadata, None, None)?;
+                self.install_tuple(table, doc_id, &fields, metadata, None, None)?;
                 self.index_command_row(table, fields, metadata)
             })
             .transpose()?;
@@ -201,7 +202,7 @@ impl MutationStagingContext<'_> {
             _ => metadata,
         };
         self.commands
-            .install_tuple(table, id, metadata, update, self.retirements)?;
+            .install_tuple(table, id, &fields, metadata, update, self.retirements)?;
         let rechecks = checks.validate(previous.map(|(id, _, _)| id), update, Some(id))?;
         Ok((
             self.commands.index_command_row(table, fields, metadata)?,

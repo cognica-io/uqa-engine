@@ -5,6 +5,7 @@
 //
 
 use super::*;
+use crate::statistics_maintenance::AttributeBytes;
 use crate::StorageBackendError;
 use uqa_core::{
     image_io::{ImageDecodeWindow, ImageDecoder},
@@ -57,10 +58,22 @@ fn stored_statistics_maintenance_matches_struct_defaults_fields_and_unsigned_val
         analysis_generation: Some(10),
         relation_rows: Some(42),
         relation_pages: Some(u32::MAX),
+        visible_pages: Some(1),
+        visible_at_changes: Some(u64::MAX),
+        heap_writes: u64::MAX,
+        attribute_bytes: AttributeBytes::default(),
+        sampled_writes: u64::MAX - 1,
+        tail_free: Some(u32::MAX),
     };
     check(&serde_json::to_string(&complete).unwrap());
     for json in [
         "{}",
+        r#"{"attribute_bytes":[8,0,512],"heap_writes":2}"#,
+        r#"{"attribute_bytes":[]}"#,
+        r#"{"attribute_bytes":[-1]}"#,
+        r#"{"attribute_bytes":[1.5]}"#,
+        r#"{"attribute_bytes":[true]}"#,
+        r#"{"attribute_bytes":[32],"attribute_bytes":[]}"#,
         "[]",
         "[null]",
         "[null,1,2,3,4,5,6,7]",
@@ -80,6 +93,16 @@ fn stored_statistics_maintenance_matches_struct_defaults_fields_and_unsigned_val
         "[null,1,2,3,4,5,6,7,8]",
         "[null,1,2,3,4,5,6,7,8,9,10]",
         "[null,1,2,3,4,5,6,7,8,9,10,11]",
+        "[null,1,2,3,4,5,6,7,8,9,10,11,12]",
+        "[null,1,2,3,4,5,6,7,8,9,10,11,12,13]",
+        "[null,1,2,3,4,5,6,7,8,9,10,11,12,13,14]",
+        "[null,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]",
+        "[null,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]",
+        r#"{"visible_pages":4294967296}"#,
+        r#"{"visible_at_changes":1,"visible_at_changes":2}"#,
+        r#"{"heap_writes":1,"heap_writes":2}"#,
+        r#"{"sampled_writes":-1}"#,
+        r#"{"tail_free":4294967296}"#,
         r#"{"covered_changes":1,"covered_changes":2}"#,
         r#"{"covered_changes":-1}"#,
         "{\"changes\":null}",

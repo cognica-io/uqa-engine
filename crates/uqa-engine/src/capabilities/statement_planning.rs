@@ -190,9 +190,23 @@ impl Engine {
         }
     }
 }
+fn heap_sample(
+    state: &uqa_storage::statistics_maintenance::StatisticsMaintenance,
+) -> Option<uqa_planner::cardinality::HeapSample> {
+    Some(uqa_planner::cardinality::HeapSample {
+        rows: state.relation_rows()?,
+        pages: state.relation_pages()?,
+        visible: state.visible_pages(),
+    })
+}
+
 impl StatisticsTableState for crate::TableState {}
 
 impl PlannerStatisticsCatalog for Engine {
+    fn cost_routines(&self) -> Option<&dyn uqa_sql::routines::RoutineResolution> {
+        Some(self)
+    }
+
     fn visit_model_source(
         &self,
         target: uqa_sql::catalog::extensions::BoundModelScan,
@@ -203,6 +217,30 @@ impl PlannerStatisticsCatalog for Engine {
             .visit_model_source(target, visit)
     }
 
+    fn index_covers_scan(
+        &self,
+        block: &uqa_sql::plan::QueryBlockPlan,
+        field: &str,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<bool, uqa_sql::SQLError> {
+        let Some(source) = block.from.as_ref() else {
+            return Ok(false);
+        };
+        let scope = super::query_scope::new_for_statement_with_control(self, None, control)?;
+        let Some(projections) =
+            super::query_planning::column_prune_for_stmt(self, block, source, &scope, None)?
+        else {
+            return Ok(false);
+        };
+        uqa_execution::query::block::index_covers_scan(
+            self,
+            block,
+            field,
+            &projections,
+            &scope,
+            control,
+        )
+    }
     fn placed_filters(
         &self,
         block: &uqa_sql::plan::QueryBlockPlan,
@@ -304,27 +342,18 @@ impl PlannerStatisticsCatalog for Engine {
             .measured_relation_size(table)?
             .and_then(|size| size.relation_rows()))
     }
-    fn heap_estimate(
+    fn heap_columns(
         &self,
         table: &str,
-        current: u64,
+    ) -> Result<Option<uqa_planner::cardinality::HeapColumns>, SQLError> {
+        self.scan_statistics_for(table, None)
+    }
+    fn scan_columns(
+        &self,
+        table: &str,
         field: &str,
-    ) -> Result<Option<uqa_planner::cardinality::HeapEstimate>, SQLError> {
-        let Some(state) = self
-            .try_query_table(table)
-            .map_err(|error| storage_error("read heap columns", &error))?
-        else {
-            return Ok(None);
-        };
-        let measured = self
-            .measured_relation_size(table)?
-            .and_then(|size| size.relation_rows().zip(size.relation_pages()));
-        Ok(Some(uqa_planner::cardinality::HeapEstimate::from_columns(
-            &state.columns.snapshot(),
-            current,
-            measured,
-            field,
-        )?))
+    ) -> Result<Option<uqa_planner::cardinality::HeapColumns>, SQLError> {
+        self.scan_statistics_for(table, Some(field))
     }
     fn table_row_count(&self, table: &str) -> Result<u64, SQLError> {
         self.table_row_estimate(table)
@@ -343,6 +372,60 @@ impl PlannerStatisticsCatalog for Engine {
             .map_err(|error| storage_error("read optimizer catalog indexes", &error))
     }
 }
+impl Engine {
+    fn scan_statistics_for(
+        &self,
+        table: &str,
+        field: Option<&str>,
+    ) -> Result<Option<uqa_planner::cardinality::HeapColumns>, SQLError> {
+        let Some(crate::statistics::SampledTable {
+            name,
+            state,
+            mut population,
+        }) = self.sampled_table(table)?
+        else {
+            return Ok(None);
+        };
+        let statistics = state.column_stats.read().clone();
+        let columns = state.columns.snapshot();
+        let index =
+            if let Some(field) = field.filter(|_| statistics.index_statistics().next().is_some()) {
+                self.add_pending_heap_writes(state.object_id(), &mut population)
+                    .map_err(|error| storage_error("read uncommitted heap widths", &error))?;
+                self.physical_index_definitions()
+                    .map_err(|error| storage_error("read selected index statistics", &error))?
+                    .field_scan_index(
+                        &name,
+                        state.object_id(),
+                        &columns,
+                        &uqa_storage::ValueIndexKey::Column(field.to_owned()),
+                    )
+                    .and_then(|owner| {
+                        let (key, fill) = owner.heap_key(&columns)?;
+                        let sample = statistics.index_statistics_for(&owner.identity())?.btree?;
+                        let writes = population.heap_writes();
+                        let average_width = key
+                            .attribute_number
+                            .and_then(|n| population.attribute_bytes().average(n, writes));
+                        Some(uqa_planner::cardinality::ScanIndex {
+                            sample,
+                            fill,
+                            writes,
+                            average_width,
+                        })
+                    })
+            } else {
+                None
+            };
+        Ok(Some(uqa_planner::cardinality::HeapColumns {
+            columns,
+            statistics,
+            index,
+            measured: heap_sample(&population),
+        }))
+    }
+}
+
 impl RetrievalSourceCosting for Engine {
     fn operator_join_access(
         &self,

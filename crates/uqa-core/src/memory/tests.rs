@@ -10,6 +10,24 @@ mod asynchronous;
 mod children;
 
 #[test]
+fn reservation_diagnostics_follow_the_lease_independently_of_other_allocations() {
+    let scope = MemoryBudget::new(128);
+    let child = scope.child(64);
+    let mut lease = child.reserve(8).unwrap();
+    let original = format!("{lease:#?}");
+    let sibling = child.reserve(16).unwrap();
+    let parent = scope.reserve(32).unwrap();
+    assert_eq!(scope.used(), 56);
+    assert_eq!(format!("{lease:#?}"), original);
+    drop((sibling, parent));
+    assert_eq!(scope.used(), 8);
+    assert_eq!(scope.peak(), 56);
+    assert_eq!(format!("{lease:#?}"), original);
+    lease.grow(1).unwrap();
+    assert_ne!(format!("{lease:#?}"), original);
+}
+
+#[test]
 fn zero_byte_output_keeps_its_allowance_identity() {
     let budget = MemoryBudget::new(0);
     let control = ProductionControl::with_budget(&budget);

@@ -49,6 +49,7 @@ struct PreparedIndex {
     name: String,
     table: String,
     method: Option<AccessMethodOID>,
+    btree_fill: Option<uqa_sql::schema::indexes::options::BTreeFillFactor>,
     keys: Vec<IndexKey>,
     definition: super::IndexDefinition,
 }
@@ -131,6 +132,7 @@ impl PreparedIndex {
     fn for_analysis(&self) -> crate::maintenance::analyze::indexes::AnalyzeIndex<'_> {
         crate::maintenance::analyze::indexes::AnalyzeIndex {
             table: &self.table,
+            btree_fill: self.btree_fill,
             keys: &self.keys,
             definition: &self.definition,
         }
@@ -258,13 +260,23 @@ impl PhysicalIndexDefinitions {
             identity
                 .validate(identity.table_object_id)
                 .map_err(|error| StorageBackendError::Other(error.to_string()))?;
+            let method = stored_index_method(&row.index_type).map(|method| method.oid);
+            let btree_fill = (method == Some(BTREE.oid))
+                .then(|| {
+                    uqa_sql::schema::indexes::options::BTreeFillFactor::from_parameters(
+                        &row.parameters_json,
+                    )
+                })
+                .transpose()
+                .map_err(|error| StorageBackendError::backend("physical index options", error))?;
             if indexes
                 .insert(
                     (row.table_name.clone(), identity.physical_key.clone()),
                     PreparedIndex {
                         name: row.relation.name.clone(),
                         table: row.table_name.clone(),
-                        method: stored_index_method(&row.index_type).map(|method| method.oid),
+                        method,
+                        btree_fill,
                         keys: IndexKey::read_stored_uncontrolled(&row.columns_json).map_err(
                             |error| StorageBackendError::backend("physical index keys", error),
                         )?,
@@ -349,6 +361,18 @@ impl PhysicalIndexDefinitions {
             .map(|(owner, _)| owner)
     }
 
+    /// Retain the selected declaration for the planner's physical size estimate.
+    pub fn field_scan_index<'a>(
+        &'a self,
+        table: &'a str,
+        table_id: [u8; 16],
+        columns: &[ColumnDef],
+        field: &ValueIndexKey,
+    ) -> Option<crate::maintenance::analyze::indexes::AnalyzeIndex<'a>> {
+        self.field_binding(table, table_id, columns, field)
+            .map(|(_, binding)| binding.index.for_analysis())
+    }
+
     /// The selected physical index supplies both its statistics owner and its local name.
     fn field_binding<'a>(
         &'a self,
@@ -404,21 +428,26 @@ impl PhysicalIndexDefinitions {
         let Some(selected) = selected else {
             return Ok(None);
         };
+        let mut stored = uqa_core::memory::ProductionVec::new(*control);
+        for key in selected.value_fields(columns) {
+            control.check()?;
+            if let ValueIndexKey::Column(name) = key {
+                stored.push_produced(control.copy_text(&name)?)?;
+            }
+        }
+        let columns = stored.finish()?;
         let mut covers = true;
         for field in fields {
             control.check()?;
-            if !selected
-                .value_fields(columns)
-                .any(|key| matches!(key,ValueIndexKey::Column(name) if &name==field))
-            {
+            if !columns.contains(field) {
                 covers = false;
                 break;
             }
         }
-        let index = selected.index;
         Ok(Some(IndexProjection {
-            name: control.copy_text(&index.name)?,
+            name: control.copy_text(&selected.index.name)?,
             covers,
+            columns,
         }))
     }
 

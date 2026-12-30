@@ -20,6 +20,10 @@ pub trait StatisticsTableState: Send + Sync {}
 
 /// Loaded metadata needed to estimate relational access without depending on a storage provider.
 pub trait PlannerStatisticsCatalog {
+    fn cost_routines(&self) -> Option<&dyn uqa_sql::routines::RoutineResolution> {
+        None
+    }
+
     fn visit_model_source(
         &self,
         _target: uqa_sql::catalog::extensions::BoundModelScan,
@@ -28,6 +32,15 @@ pub trait PlannerStatisticsCatalog {
         Ok(())
     }
 
+    /// Can the selected field index supply every demanded column of this range?
+    fn index_covers_scan(
+        &self,
+        _block: &uqa_sql::plan::QueryBlockPlan,
+        _field: &str,
+        _control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<bool, uqa_sql::SQLError> {
+        Ok(false)
+    }
     fn placed_filters(
         &self,
         _block: &uqa_sql::plan::QueryBlockPlan,
@@ -57,13 +70,21 @@ pub trait PlannerStatisticsCatalog {
     fn measured_relation_rows(&self, _table: &str) -> Result<Option<u64>, SQLError> {
         Ok(None)
     }
-    fn heap_estimate(
+    /// Declaration and published statistics for the same relation generation.
+    fn heap_columns(
         &self,
         _table: &str,
-        _current: u64,
-        _field: &str,
-    ) -> Result<Option<crate::cardinality::HeapEstimate>, SQLError> {
+    ) -> Result<Option<crate::cardinality::HeapColumns>, SQLError> {
         Ok(None)
+    }
+
+    /// Read the table and the index selected for a column from one relation generation.
+    fn scan_columns(
+        &self,
+        table: &str,
+        _field: &str,
+    ) -> Result<Option<crate::cardinality::HeapColumns>, SQLError> {
+        self.heap_columns(table)
     }
     fn table_row_count(&self, table: &str) -> Result<u64, SQLError>;
     fn column_statistics(&self, table: &str) -> Result<ColumnStatistics, SQLError>;
@@ -119,6 +140,10 @@ impl CatalogSourceStatistics<'_, '_> {
 }
 
 impl crate::SourceStatistics for CatalogSourceStatistics<'_, '_> {
+    fn cost_routines(&self) -> Option<&dyn uqa_sql::routines::RoutineResolution> {
+        self.context.catalog.cost_routines()
+    }
+
     fn visit_model_source(
         &self,
         target: uqa_sql::catalog::extensions::BoundModelScan,
@@ -127,6 +152,16 @@ impl crate::SourceStatistics for CatalogSourceStatistics<'_, '_> {
         self.context.catalog.visit_model_source(target, visit)
     }
 
+    fn index_covers_scan(
+        &self,
+        block: &uqa_sql::plan::QueryBlockPlan,
+        field: &str,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<bool, uqa_sql::SQLError> {
+        self.context
+            .catalog
+            .index_covers_scan(block, field, control)
+    }
     fn placed_filters(
         &self,
         block: &uqa_sql::plan::QueryBlockPlan,
@@ -155,17 +190,23 @@ impl crate::SourceStatistics for CatalogSourceStatistics<'_, '_> {
                 None
             })
     }
-    fn heap_estimate(
-        &self,
-        table: &str,
-        current: u64,
-        field: &str,
-    ) -> Result<Option<crate::cardinality::HeapEstimate>, SQLError> {
-        self.context.catalog.heap_estimate(table, current, field)
-    }
-
     fn relation_row_count(&self, table: &str) -> Option<u64> {
         self.with_statistics_table(table, |catalog| hierarchy_row_count(catalog, table))
+    }
+
+    fn heap_columns(
+        &self,
+        table: &str,
+    ) -> Result<Option<crate::cardinality::HeapColumns>, SQLError> {
+        self.context.catalog.heap_columns(table)
+    }
+
+    fn scan_columns(
+        &self,
+        table: &str,
+        field: &str,
+    ) -> Result<Option<crate::cardinality::HeapColumns>, SQLError> {
+        self.context.catalog.scan_columns(table, field)
     }
 
     fn relation_statistics(&self, table: &str) -> Option<crate::RelationStats> {

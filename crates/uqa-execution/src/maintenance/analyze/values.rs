@@ -26,6 +26,38 @@ pub use super::super::scan::{
     ScanProgress as SampleProgress,
 };
 
+/// Physical datum sizes on a new heap version. Keep the catalog attribute
+/// number so that renames and dropped predecessors do not move the totals.
+pub type VersionWidths<'a> = uqa_core::memory::ProductionSmallVec<'a, [(i16, u64); 4]>;
+
+pub fn version_widths<'a>(
+    columns: &[uqa_sql::ast::ColumnDef],
+    fields: &uqa_storage::document_store::Document,
+    control: uqa_core::memory::ProductionControl<'a>,
+) -> Result<VersionWidths<'a>, SQLError> {
+    let mut result = VersionWidths::new(control);
+    for column in columns {
+        control.check()?;
+        let Some(number) = column.attribute_number else {
+            continue;
+        };
+        let ty = uqa_sql::catalog::domain::underlying_type(&column.ty);
+        if !matches!(ty, uqa_sql::ColumnType::Named(_))
+            && uqa_sql::catalog::type_metadata::pg_type_len(ty) > 0
+        {
+            continue;
+        }
+        if let Some(value) = fields.get(column.name.as_str()) {
+            let width =
+                uqa_sql::catalog::pg_typed_value_storage_width_with_control(value, ty, &control)?;
+            if width != 0 {
+                result.push((number, width))?;
+            }
+        }
+    }
+    Ok(result)
+}
+
 #[derive(Default)]
 pub struct ColumnObservationCounts {
     pub nulls: u64,

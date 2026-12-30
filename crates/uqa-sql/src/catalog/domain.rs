@@ -14,6 +14,14 @@ use super::roles::RoleReference;
 mod production;
 pub mod validation;
 
+/// Follow domain storage types to the underlying value, preserving its type modifiers.
+pub fn underlying_type(mut ty: &ColumnType) -> &ColumnType {
+    while let ColumnType::Domain { base, .. } = ty {
+        ty = base;
+    }
+    ty
+}
+
 /// The optimizer can remove a domain coercion only after checking every domain through its base type.
 pub enum CoercionConstraints<'a> {
     Unconstrained(&'a ColumnType),

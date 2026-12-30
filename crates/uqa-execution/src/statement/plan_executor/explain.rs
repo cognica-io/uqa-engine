@@ -257,13 +257,6 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
             settings.costs,
             &control,
         )?;
-        let estimates = if settings.costs {
-            self.context
-                .physical_explain
-                .explained_plan_estimates(body, self.params, &control)?
-        } else {
-            control.finish(Vec::new(), control.empty_reservation())?
-        };
         let shown = if settings.settings {
             self.context.validation.session.explain_settings(&control)?
         } else {
@@ -272,15 +265,26 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
         let (shown, shown_memory) = shown.into_parts();
         let (mut physical, physical_memory) = physical.into_parts();
         if let Some((query, scope)) = query_scope.as_mut() {
-            physical.scan = crate::query::block::relation_scan(
+            crate::query::block::describe_access(
                 &self.context.queries.query_context().source,
                 query,
                 self.params,
                 scope,
-                settings.verbose,
+                settings,
                 &control,
+                &mut physical,
             )?;
         }
+        let estimates = if settings.costs {
+            self.context.physical_explain.explained_plan_estimates(
+                body,
+                self.params,
+                physical.scan.as_mut(),
+                &control,
+            )?
+        } else {
+            control.finish(Vec::new(), control.empty_reservation())?
+        };
         physical.settings = shown;
         let (estimates, estimate_memory) = estimates.into_parts();
         physical.estimate = estimates.first().map(|node| node.estimate);

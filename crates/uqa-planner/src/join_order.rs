@@ -18,6 +18,7 @@
 //! enumerator. Catalog-backed SQL plans can supply unique index keys in
 //! addition to the ordinary hash-join candidate.
 
+use crate::join_graph::MAX_JOIN_RELATIONS;
 use std::collections::BTreeMap;
 use uqa_core::{
     memory::{Produced, ProductionControl},
@@ -105,6 +106,7 @@ pub(crate) struct JoinPredicateRef<'a> {
     pub left_field: &'a str,
     pub right_field: &'a str,
     pub lookup_columns: [Option<u16>; 2],
+    pub heap: Option<crate::join_graph::HeapProbes>,
 }
 
 impl JoinPredicate {
@@ -115,6 +117,7 @@ impl JoinPredicate {
             left_field: &self.left_field,
             right_field: &self.right_field,
             lookup_columns: [None; 2],
+            heap: None,
         }
     }
 }
@@ -204,7 +207,7 @@ impl JoinOrderOptimizer {
                 predicate_lookup.insert((left.min(right), left.max(right)), predicate);
             }
         }
-        let mut sources: [Option<JoinRelation>; 64] = std::array::from_fn(|_| None);
+        let mut sources: [Option<JoinRelation>; MAX_JOIN_RELATIONS] = std::array::from_fn(|_| None);
         for (index, relation) in relations.into_iter().enumerate() {
             sources[index] = Some(relation);
         }
@@ -241,7 +244,7 @@ impl JoinOrderOptimizer {
             .map(|selection| selection.plan)
     }
 
-    fn estimate_predicate_selectivity<'a>(
+    pub(crate) fn estimate_predicate_selectivity<'a>(
         relations: impl ExactSizeIterator<Item = JoinRelationRef<'a>> + Clone,
         left_idx: usize,
         right_idx: usize,

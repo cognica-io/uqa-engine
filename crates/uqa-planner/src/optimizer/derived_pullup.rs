@@ -20,6 +20,8 @@ use uqa_sql::{
 
 mod candidates;
 mod predicates;
+mod range;
+pub(in crate::optimizer) use range::{bind_table_attributes, has_range_projection};
 mod singleton_joins;
 mod transforms;
 
@@ -88,20 +90,9 @@ fn query_block(
     if !candidates::has_candidate(source, &input, &context, control)? {
         return Ok(query);
     }
-    let changed = query.copy_for_rewrite(control)?;
-    let (changed, expanded) =
-        super::derived_projection::owned::expand_stars(changed, Some(&output), control)?;
-    if !expanded || projections(&changed).len() != output.len() {
+    let Some(changed) = named_projection(&query, &input.schema, &output, control)? else {
         return Ok(query);
-    }
-    let (mut changed, qualified) = transforms::qualify(changed, &input.schema, control)?;
-    if !qualified {
-        return Ok(query);
-    }
-    for (index, name) in output.columns().iter().enumerate() {
-        changed =
-            changed.replace_projection_alias(index, Some(control.copy_text(name)?), control)?;
-    }
+    };
     let (mut changed, predicate) = changed.take_where(control)?;
     let mut predicates = Buffer::new(*control);
     if let Some(predicate) = predicate {
@@ -156,6 +147,30 @@ fn query_block(
         })?;
     }
     query.commit_rewrite(changed, control)
+}
+
+/// Qualify references against the original namespace before changing their physical source.
+fn named_projection(
+    query: &MutableQueryPlan,
+    input: &RowSchema,
+    output: &RowSchema,
+    control: &ProductionControl<'_>,
+) -> Result<Option<MutableQueryPlan>, SQLError> {
+    let changed = query.copy_for_rewrite(control)?;
+    let (changed, expanded) =
+        super::derived_projection::owned::expand_stars(changed, Some(output), control)?;
+    if !expanded || projections(&changed).len() != output.len() {
+        return Ok(None);
+    }
+    let (mut changed, qualified) = transforms::qualify(changed, input, control)?;
+    if !qualified {
+        return Ok(None);
+    }
+    for (index, name) in output.columns().iter().enumerate() {
+        changed =
+            changed.replace_projection_alias(index, Some(control.copy_text(name)?), control)?;
+    }
+    Ok(Some(changed))
 }
 
 fn projections(query: &MutableQueryPlan) -> &[uqa_sql::plan::ProjectionPlan] {

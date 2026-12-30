@@ -58,6 +58,7 @@ const fn rank(volatility: FunctionVolatility) -> u8 {
 }
 
 mod production;
+pub use production::evaluation_cost_with_control;
 pub(super) use production::{can_duplicate_with_control, inspect_with_control};
 
 pub(super) fn volatility(

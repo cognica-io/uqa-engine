@@ -6,13 +6,14 @@
 
 //! Assign predicates to contiguous ranges in the winning tree's postorder, preserving their input order at each join.
 
+use crate::join_graph::MAX_JOIN_RELATIONS;
 use crate::JoinPlan;
 use std::ops::Range;
 use uqa_core::memory::{BudgetedVec, MemoryError, MemoryReservation, ProductionControl};
 use uqa_sql::{plan::OwnedScalarExpr, SQLError};
 
 pub(super) struct PredicateGroups {
-    offsets: [usize; 64],
+    offsets: [usize; MAX_JOIN_RELATIONS],
     nodes: usize,
 }
 
@@ -24,7 +25,7 @@ impl PredicateGroups {
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
         let nodes = tree.relations.count_ones() as usize - 1;
-        let mut offsets = [0; 64];
+        let mut offsets = [0; MAX_JOIN_RELATIONS];
         for mask in &mut *masks {
             control.check()?;
             let node = destination(tree, *mask, nodes - 1);

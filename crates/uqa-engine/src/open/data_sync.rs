@@ -238,16 +238,9 @@ impl Engine {
                     &name,
                     table.object_id(),
                 )?;
-                let stats_dirty = (stats.is_empty() && !table.columns.read().is_empty())
-                    || crate::statistics::MaintenanceState::load_for(
-                        catalog.as_ref(),
-                        &name,
-                        table.object_id(),
-                    )?
-                    .invalidates_existing_statistics();
                 *table.column_stats.write() = stats;
                 *table.column_stats_loaded.write() = true;
-                *table.column_stats_dirty.write() = stats_dirty;
+                self.refresh_relation_statistics(catalog.as_ref(), &name, &table)?;
             }
         }
         self.synchronize_partition_identity_watermarks()?;
@@ -391,7 +384,7 @@ impl Engine {
         self.reload_catalog_on_view(
             Some(table_catalog_epoch),
             Some(catalog_registry_epoch),
-            data_base,
+            super::catalog_reload::CatalogSource::Snapshot(data_base),
         )?;
         // Newly restored table handles already include their statistics and
         // physical data snapshot. Do not decode the same statistics twice.

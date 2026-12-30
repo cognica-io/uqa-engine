@@ -25,6 +25,12 @@ impl crate::schema::indexes::registry::statistics::IndexStatisticsPublication fo
 }
 
 impl IndexRegistryPublication for Publication {
+    fn publish_index_measurements(
+        &self,
+        _: &[crate::schema::indexes::registry::BuiltIndex<'_>],
+    ) -> StorageBackendResult<()> {
+        panic!("a retained namespace move preserves index measurements")
+    }
     fn rebuild_index(
         &self,
         _: &uqa_storage::CatalogIndexRow,

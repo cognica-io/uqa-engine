@@ -31,6 +31,8 @@ use uqa_sql::{
 };
 
 mod constants;
+mod scan;
+pub(in crate::query) use scan::{describe_scan, ScanProjection};
 
 type Output<'a> = (&'a str, Cow<'a, ScalarExpr>);
 
@@ -116,24 +118,6 @@ fn with_output_expressions<S: Clone, T>(
     inspect(&output)
 }
 
-/// Present source expressions after resolving aliases, ordinals and stars.
-pub(in crate::query) fn visit_sort_keys<S: Clone>(
-    routines: &dyn RoutineResolution,
-    block: &QueryBlockPlan,
-    params: &[SQLParam],
-    ctes: &CTEScope<S>,
-    control: ProductionControl<'_>,
-    mut visit: impl FnMut(&uqa_sql::plan::OrderPlan, &ScalarExpr) -> Result<(), SQLError>,
-) -> Result<(), SQLError> {
-    with_output_expressions(routines, block, params, ctes, control, |output| {
-        for term in &block.order_by {
-            control.check()?;
-            visit(term, resolve(&term.expr, output, &control)?)?;
-        }
-        Ok(())
-    })
-}
-
 /// Resolve the same output labels, ordinals and expanded stars that feed
 /// ORDER BY before deciding whether a direct scan supplies the requested key.
 pub(in crate::query) fn orders_by_key<S: Clone>(
@@ -156,14 +140,10 @@ pub(in crate::query) fn ordered_key<'a, S: Clone>(
     schema: &'a crate::RowSchema,
     control: ProductionControl<'_>,
 ) -> Result<Option<(&'a str, bool)>, SQLError> {
-    let [term] = block.order_by.as_slice() else {
+    let [term, ..] = block.order_by.as_slice() else {
         return Ok(None);
     };
-    if !matches!(block.compute, uqa_sql::plan::ComputePlan::Project)
-        || block.distinct
-        || !block.group_by.is_empty()
-        || !block.grouping_sets.is_empty()
-    {
+    if !block.projects_input() {
         return Ok(None);
     }
     with_output_expressions(routines, block, params, ctes, control, |output| {
@@ -172,6 +152,30 @@ pub(in crate::query) fn ordered_key<'a, S: Clone>(
         Ok(position
             .and_then(|index| schema.public_name(index))
             .map(|key| (key, term.descending)))
+    })
+}
+
+/// Keep all original targets and their validation even when no physical
+/// ordering work remains after the scan restriction.
+pub(in crate::query) fn scan_order_is_fixed<S: Clone>(
+    routines: &dyn RoutineResolution,
+    block: &QueryBlockPlan,
+    params: &[SQLParam],
+    ctes: &CTEScope<S>,
+    control: ProductionControl<'_>,
+) -> Result<bool, SQLError> {
+    if !block.projects_input()
+        || uqa_sql::semantics::mutation_inputs::point_lookup_input(block.r#where.as_ref()).is_none()
+    {
+        return Ok(false);
+    }
+    with_output_expressions(routines, block, params, ctes, control, |output| {
+        for term in &block.order_by {
+            if !block.order_key_is_fixed(resolve(&term.expr, output, &control)?) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     })
 }
 
@@ -190,14 +194,16 @@ pub(super) fn ordered_support<S: Clone>(
         let mut effective = false;
         for term in &block.order_by {
             let expression = resolve(&term.expr, output, &control)?;
-            if !constants::constant_expression(
-                routines,
-                expression,
-                block.from.as_ref(),
-                params,
-                ctes,
-                control,
-            )? {
+            if !block.order_key_is_fixed(expression)
+                && !constants::constant_expression(
+                    routines,
+                    expression,
+                    block.from.as_ref(),
+                    params,
+                    ctes,
+                    control,
+                )?
+            {
                 effective = true;
                 break;
             }

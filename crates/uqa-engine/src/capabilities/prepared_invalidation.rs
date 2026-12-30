@@ -11,12 +11,18 @@ use uqa_execution::statement::prepared::invalidation::PreparedCatalogChange;
 
 impl MutationCoordinator<'_> {
     pub(crate) fn note_prepared_catalog_change(&self, change: PreparedCatalogChange) {
+        if let Some(frame) = self.session.transactions.lock().last_mut() {
+            frame.prepared_changes.record(change);
+        }
+        self.invalidate_catalog_dependents(change);
+    }
+
+    /// Incoming snapshot changes are already committed. They have no
+    /// transaction-local undo entry, even under a command snapshot.
+    pub(crate) fn invalidate_catalog_dependents(&self, change: PreparedCatalogChange) {
         self.runtime.invalidate_catalog_views();
         if let PreparedCatalogChange::Routine(identity) = change {
             self.session.cumulative.routine_changed(identity);
-        }
-        if let Some(frame) = self.session.transactions.lock().last_mut() {
-            frame.prepared_changes.record(change);
         }
         change.invalidate_with_routines(
             self.session.prepared.write().values_mut(),

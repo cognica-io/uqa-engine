@@ -39,7 +39,7 @@ fn formats_retain_native_plan_data_and_sql_result_identity() {
             Value::Json(text) => {
                 let document: serde_json::Value = serde_json::from_str(text).unwrap();
                 assert_eq!(document.as_array().unwrap().len(), 1);
-                assert_eq!(document[0]["Plan"]["Node Type"], "Select");
+                assert_eq!(document[0]["Plan"]["Node Type"], "Result");
                 assert!(document[0]["Plan"]["UQA Plan"]
                     .as_array()
                     .unwrap()
@@ -48,12 +48,12 @@ fn formats_retain_native_plan_data_and_sql_result_identity() {
             }
             Value::Str(text) if format == ExplainFormat::Xml => {
                 uqa_sql::xml::validate(text, uqa_sql::xml::XmlOption::Document).unwrap();
-                assert!(text.contains("<Node-Type>Select</Node-Type>"));
+                assert!(text.contains("<Node-Type>Result</Node-Type>"));
                 assert!(text.contains("&lt;&amp;"));
             }
             Value::Str(text) if format == ExplainFormat::Yaml => {
                 assert!(text.starts_with("-\n"));
-                assert!(text.contains("\"Node Type\": \"Select\""));
+                assert!(text.contains("\"Node Type\": \"Result\""));
             }
             other => panic!("incorrect {format:?} carrier: {other:?}"),
         }

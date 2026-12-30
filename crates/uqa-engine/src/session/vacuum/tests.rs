@@ -175,7 +175,7 @@ fn vacuum_counts_declared_indexes_through_cleanup_and_cancellation(
             "{result:?}"
         );
     } else {
-        assert_eq!(result.unwrap(), 2);
+        assert_eq!(result.unwrap().rows, 2);
         expected.push((Phase::FinalCleanup as i64, 0, 0));
     }
     assert_eq!(events.into_inner(), expected);
@@ -246,10 +246,10 @@ fn the_first_heap_pass_reports_an_entirely_deleted_table(#[case] provider: Provi
         }
     };
     let observer = ObservedVacuum { publisher, sample };
-    let visible = worker
+    let population = worker
         .collect_vacuum_heap(&name, &table, IndexCleanup::Off, Some(&observer), &reads)
         .unwrap();
-    assert_eq!(visible, 0);
+    assert_eq!((population.rows, population.pages), (0, 1));
     assert_eq!(events.into_inner(), [[1, 0, 0], [1, 1, 0]]);
 }
 
@@ -285,7 +285,8 @@ fn a_writer_after_scan_start_cannot_expand_the_captured_heap() {
             Some(&observer),
             &reads
         )
-        .unwrap(),
+        .unwrap()
+        .rows,
         1
     );
     drop(observer);
@@ -401,7 +402,7 @@ fn index_vacuum_releases_dead_pointers_only_after_every_index_finishes(#[case] p
                 .iter()
                 .all(|&(phase, _, _, _)| phase != Phase::VacuumHeap as i64));
         } else {
-            assert_eq!(run.unwrap(), 1);
+            assert_eq!(run.unwrap().rows, 1);
             assert!(events.contains(&(Phase::VacuumIndexes as i64, 2, 2, 0)));
             assert!(events.contains(&(Phase::VacuumHeap as i64, 0, 0, 1)));
             assert_eq!(slots.map(read), [None; 2]);
@@ -483,7 +484,7 @@ fn vacuum_protects_released_savepoints_and_reads_the_current_committed_rows(
         .unwrap();
     drop(observer);
     assert!(committed.get());
-    assert_eq!(first, 0);
+    assert_eq!(first.rows, 0);
     assert_eq!(read(), Some(header));
     assert!(worker
         .sql("SELECT id FROM moving", &[])
@@ -493,7 +494,7 @@ fn vacuum_protects_released_savepoints_and_reads_the_current_committed_rows(
     let second = worker
         .collect_vacuum_heap(&name, &table, IndexCleanup::On, None, &control)
         .unwrap();
-    assert_eq!(second, 1);
+    assert_eq!(second.rows, 1);
     assert_eq!(read(), Some(header));
     worker.sql("COMMIT", &[]).unwrap();
 }

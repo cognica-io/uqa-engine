@@ -11,6 +11,22 @@ use crate::catalog::access_methods::{stored_index_method, BTREE};
 use crate::{SQLError, ScalarExpr, SubqueryId};
 use uqa_core::catalog_index::CatalogIndexRow;
 
+/// A value-index traversal can supply SQL path keys only for columns whose
+/// declared order agrees with the stored keys.
+pub fn value_index_matches_column_order(column: &ColumnDef) -> bool {
+    use crate::catalog::collations::{
+        builtin_collation_order, BuiltinCollationOrder, DEFAULT_COLLATION_OID,
+    };
+    let collation = column.collation_oid.unwrap_or(DEFAULT_COLLATION_OID as u32);
+    column.ty.is_integer()
+        || matches!(column.ty, ColumnType::Boolean | ColumnType::Bytea)
+        || (matches!(column.ty, ColumnType::Text | ColumnType::Varchar(_))
+            && matches!(
+                builtin_collation_order(collation),
+                Some(BuiltinCollationOrder::Bytes)
+            ))
+}
+
 /// Above this many distinct membership keys the scan uses its ordinary spillable membership filter.
 pub const MAX_MEMBERSHIP_PROBES: usize = 32;
 

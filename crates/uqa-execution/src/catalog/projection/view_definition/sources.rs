@@ -585,6 +585,7 @@ pub(super) fn source_scope_columns(
             qualifier: qualifier.clone(),
             rendered_qualifier: rendered.clone(),
             merged: None,
+            result_expression: None,
             range_relation: base_relation.clone(),
             inherits_name: index >= aliases.len(),
             merged_expression: None,

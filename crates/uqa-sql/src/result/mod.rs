@@ -63,6 +63,8 @@ pub struct ExplainAnalysis {
 pub struct ExplainPhysicalPlan {
     /// Local relation access selected before opening the physical source.
     pub scan: Option<explain::RelationScan>,
+    /// VERBOSE output expressions for a Result without a physical scan.
+    pub result_output: Option<uqa_core::memory::Produced<Vec<String>>>,
     pub nodes: Vec<explain::ExplainValue>,
     pub estimate: Option<explain::ExplainPlanEstimate>,
     /// Query and source costs captured together under their original CTE scopes.

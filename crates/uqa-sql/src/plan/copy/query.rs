@@ -379,6 +379,37 @@ impl<'c> Copying<'c> {
         QueryBlockInput::complete(block).copy_block(self)
     }
 
+    /// Keep a separate rewrite owner for each execution-only list. Stored
+    /// query syntax has neither bound aliases nor outer-row substitutions.
+    fn execution_list<T>(
+        &mut self,
+        name: &'static str,
+        build: impl FnOnce(&mut Self) -> Result<Vec<T>>,
+    ) -> Result<Vec<T>> {
+        self.field(name, |copying| {
+            if copying.purpose == CopyPurpose::Stored {
+                Ok(Vec::new())
+            } else {
+                build(copying)
+            }
+        })
+    }
+
+    fn grouping_targets(
+        &mut self,
+        groups: &[Vec<Option<usize>>],
+    ) -> Result<Vec<Vec<Option<usize>>>> {
+        let mut sets = uqa_core::memory::ProductionVec::new(self.control);
+        sets.reserve(groups.len())?;
+        for references in groups {
+            self.control.check()?;
+            let mut targets = uqa_core::memory::ProductionVec::new(self.control);
+            targets.extend_from_slice(references)?;
+            sets.push_produced(targets.finish()?)?;
+        }
+        Ok(self.take(sets.finish()?))
+    }
+
     fn block_fields_using<'q>(
         &mut self,
         block: &'q QueryBlockPlan,
@@ -396,14 +427,12 @@ impl<'c> Copying<'c> {
             Some(keys) => (keys, &[][..]),
             None => (block.group_by.as_slice(), block.grouping_sets.as_slice()),
         };
-        let deferred_outer_rewrites = self.field("deferred_outer_rewrites", |copying| {
-            if copying.purpose == CopyPurpose::Stored {
-                return Ok(Vec::new());
-            }
-            copying.map(input.deferred_outer_rewrites.iter(), |copying, rewrite| {
-                rewrite.copy_with(copying)
-            })
-        })?;
+        let deferred_outer_rewrites =
+            self.execution_list("deferred_outer_rewrites", |copying| {
+                copying.map(input.deferred_outer_rewrites.iter(), |copying, rewrite| {
+                    rewrite.copy_with(copying)
+                })
+            })?;
         let windows = self.field("windows", |copying| {
             copying.map(output.windows.iter(), Self::window_definition)
         })?;
@@ -419,6 +448,9 @@ impl<'c> Copying<'c> {
                 Ok((columns, copying.take(slots.finish()?)))
             })?;
         Ok(QueryBlockPlan {
+            scan_column_aliases: self.execution_list("scan_column_aliases", |copying| {
+                copying.texts(&input.scan_column_aliases)
+            })?,
             deferred_outer_rewrites,
             windows,
             projections,
@@ -440,17 +472,12 @@ impl<'c> Copying<'c> {
             })?,
             grouping_sets: self.field("grouping_sets", |copying| copying.rows(grouping_sets))?,
             grouping_targets: self.field("grouping_targets", |copying| {
-                let mut sets = uqa_core::memory::ProductionVec::new(copying.control);
-                if group_keys.is_none() {
-                    sets.reserve(block.grouping_targets.len())?;
-                    for references in &block.grouping_targets {
-                        copying.control.check()?;
-                        let mut targets = uqa_core::memory::ProductionVec::new(copying.control);
-                        targets.extend_from_slice(references)?;
-                        sets.push_produced(targets.finish()?)?;
-                    }
-                }
-                Ok(copying.take(sets.finish()?))
+                let sets = if group_keys.is_none() {
+                    block.grouping_targets.as_slice()
+                } else {
+                    &[]
+                };
+                copying.grouping_targets(sets)
             })?,
             group_distinct: block.group_distinct,
             having: self.field("having", |copying| {

@@ -36,6 +36,7 @@ fn captured_index_only_statistics_charge_the_entire_shared_population() {
                 [3; 16],
                 IndexColumnStatistics {
                     rows: 7,
+                    btree: None,
                     columns: ColumnStatistics::default(),
                 },
             ))],

@@ -7,6 +7,7 @@
 //! Persistent column binding for source schemas.
 
 use crate::{RowSchema, SQLError};
+use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 
 pub fn bound_source_schema(
     schema: &RowSchema,
@@ -62,29 +63,76 @@ pub fn bound_source_column_names(
 /// Select a stored declaration's bound columns before copying its public labels.
 pub fn bound_source_column_names_with_control<'a>(
     current: impl IntoIterator<Item = &'a str>,
-    bound: Option<&[String]>,
-    control: &uqa_core::memory::ProductionControl<'_>,
-) -> Result<uqa_core::memory::Produced<Vec<String>>, SQLError> {
-    use uqa_core::memory::ProductionVec;
+    bound: Option<&'a [String]>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Vec<String>>, SQLError> {
     let mut output = ProductionVec::new(*control);
+    visit_bound_source_columns_with_control(current, bound, control, &mut |name| {
+        output.push_produced(control.copy_text(name)?)?;
+        Ok(())
+    })?;
+    Ok(output.finish()?)
+}
+
+/// Validate stored names against the complete declaration before producing any selected output.
+pub fn visit_bound_source_columns_with_control<'a>(
+    current: impl IntoIterator<Item = &'a str>,
+    bound: Option<&'a [String]>,
+    control: &ProductionControl<'_>,
+    visit: &mut impl FnMut(&'a str) -> Result<(), SQLError>,
+) -> Result<(), SQLError> {
+    control.check()?;
     let Some(bound) = bound else {
         for name in current {
-            output.push_produced(control.copy_text(name)?)?;
+            control.check()?;
+            visit(name)?;
         }
-        return Ok(output.finish()?);
+        return Ok(());
     };
-    let mut declared = ProductionVec::new(*control);
+    let mut declared = uqa_core::memory::ProductionMap::new(*control);
     for name in current {
-        declared.push_copy(name)?;
+        declared.insert_copy(name, ())?;
     }
     for name in bound {
         control.check()?;
-        if !declared.contains(&name.as_str()) {
-            return Err(SQLError::UnknownColumn(name.clone()));
+        if declared.get(name.as_str()).is_none() {
+            return Err(SQLError::UnknownColumn(
+                control.copy_text(name)?.into_parts().0,
+            ));
         }
     }
     for name in bound {
-        output.push_produced(control.copy_text(name)?)?;
+        control.check()?;
+        visit(name)?;
     }
-    Ok(output.finish()?)
+    Ok(())
+}
+
+/// Lend the declared fields to a scan. An alias-only lookup retains the mapped prefix while checking every stored column.
+pub fn bound_source_fields_with_control<'a, 'c>(
+    current: impl IntoIterator<Item = &'a str>,
+    bound: Option<&'a [String]>,
+    prefix: Option<usize>,
+    control: &ProductionControl<'c>,
+) -> Result<ProductionVec<'c, &'a str>, SQLError> {
+    let mut names = ProductionVec::new(*control);
+    visit_bound_source_columns_with_control(current, bound, control, &mut |name| {
+        if prefix.is_none_or(|limit| names.len() < limit) {
+            names.push_copy(name)?;
+        }
+        Ok(())
+    })?;
+    Ok(names)
+}
+
+/// A range column alias names the corresponding ordinal of the bound source.
+pub fn range_alias_field<'a>(
+    field: &str,
+    aliases: &[String],
+    fields: &[&'a str],
+) -> Option<&'a str> {
+    aliases
+        .iter()
+        .zip(fields)
+        .find_map(|(alias, physical)| (alias == field).then_some(*physical))
 }

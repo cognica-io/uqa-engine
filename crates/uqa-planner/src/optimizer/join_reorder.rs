@@ -10,6 +10,7 @@ use super::{
     BTreeMap, BTreeSet, BinaryOp, CommandPlan, JoinGraphError, JoinOrderOptimizer, JoinPredicate,
     RelationalPlan, ScalarExpr, ScalarFrameBound, SourcePlan, SourceStatistics,
 };
+use crate::join_graph::MAX_JOIN_RELATIONS;
 
 use uqa_core::memory::{Produced, ProductionControl, ProductionSmallVec, ProductionVec};
 
@@ -26,10 +27,12 @@ mod alternatives;
 mod bindings;
 mod scope;
 mod selection;
+pub(crate) use selection::priced_hash_join;
 mod traversal;
 pub(super) use traversal::{reorder_caller_plan, reorder_owned_plan};
 mod inference;
 mod inputs;
+pub(crate) use inputs::contains_planned_join;
 mod output;
 use inference::{implied_join_predicates, join_predicate};
 #[cfg(test)]
@@ -56,8 +59,9 @@ fn copy_local_conjunction(
 
 #[derive(Debug)]
 struct LocalFilters {
-    estimates: [Option<crate::LocalAccessEstimate>; 64],
+    estimates: [Option<crate::LocalAccessEstimate>; MAX_JOIN_RELATIONS],
     retrieval_sources: u64,
+    heap_costs: bool,
 }
 
 fn estimate_local_filters(
@@ -69,10 +73,19 @@ fn estimate_local_filters(
     control: &ProductionControl<'_>,
 ) -> OptimizerResult<LocalFilters> {
     let estimator = crate::CardinalityEstimator::new();
-    let mut estimates = [None; 64];
+    let mut estimates = [None; MAX_JOIN_RELATIONS];
     let mut retrieval_sources = 0;
     let predicates_by_alias =
         local_predicate_groups(relations, predicates, column_owners, control)?;
+    if let Some(physical) = selection::heap_inputs(
+        relations,
+        relation_tables,
+        &predicates_by_alias,
+        source_statistics,
+        control,
+    )? {
+        return Ok(physical);
+    }
     for (index, (((relation, predicates), table), output)) in relations
         .iter()
         .zip(predicates_by_alias)
@@ -137,5 +150,6 @@ fn estimate_local_filters(
     Ok(LocalFilters {
         estimates,
         retrieval_sources,
+        heap_costs: false,
     })
 }

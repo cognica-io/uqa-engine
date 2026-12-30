@@ -82,6 +82,8 @@ struct TableExtensionsPayload<'a> {
 #[derive(serde::Serialize)]
 struct IndexPayload<'a> {
     rows: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    btree: Option<crate::cardinality::BTreeSample>,
     columns: BTreeMap<&'a str, LocalPayload<'a>>,
 }
 
@@ -149,6 +151,7 @@ pub fn encode_table_extensions(
                 u128::from_be_bytes(*id),
                 IndexPayload {
                     rows: statistics.rows,
+                    btree: statistics.btree,
                     columns,
                 },
             )
@@ -266,9 +269,11 @@ fn read_indexes(raw: Option<&str>, decoder: Decoder<'_>) -> Result<IndexPopulati
             })?;
             let mut row_count = None;
             let mut attributes = None;
+            let mut btree = None;
             decoder.object_fields(record, |field, value| {
                 match field {
                     "rows" => row_count = Some(serde_json::from_str(value)?),
+                    "btree" => btree = Some(serde_json::from_str(value)?),
                     "columns" => attributes = Some(value),
                     _ => {}
                 }
@@ -287,6 +292,7 @@ fn read_indexes(raw: Option<&str>, decoder: Decoder<'_>) -> Result<IndexPopulati
                 id.to_be_bytes(),
                 IndexColumnStatistics {
                     rows,
+                    btree,
                     columns: columns.finish()?,
                 },
                 decoder.control(),

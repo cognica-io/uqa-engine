@@ -22,6 +22,26 @@ fn estimate(sql: &str) -> PlanCost {
 }
 
 #[test]
+fn scalar_work_counts_the_operations_in_each_output_row() {
+    let base = estimate("SELECT id FROM items");
+    for (target, operators) in [
+        ("id, id AS second, 1", 0.0),
+        ("length(id)", 1.0),
+        ("length(lower(id))", 2.0),
+        ("length(id) + length(id)", 3.0),
+        ("length(id), lower(id)", 2.0),
+    ] {
+        let actual = estimate(&format!("SELECT {target} FROM items"));
+        assert_eq!(actual.rows, base.rows);
+        assert_eq!(
+            actual.execution,
+            base.execution + CPU_OPERATOR * operators * base.rows,
+            "{target}"
+        );
+    }
+}
+
+#[test]
 fn base_scan_costing_only_collects_column_statistics_for_selectivity() {
     struct Samples(std::cell::Cell<usize>);
     impl crate::SourceStatistics for Samples {
@@ -60,6 +80,7 @@ fn controlled_plan_costing_admits_constant_casts_before_materialization() {
     for sql in [
         "SELECT id FROM items WHERE id = 'payload'::text",
         "SELECT 1 WHERE 'x' = 'payload'::text",
+        "SELECT v FROM (SELECT 'x'::text AS v) AS q WHERE v = 'payload'::text",
         "SELECT count(*) FROM items HAVING 'x' = 'payload'::text",
         "SELECT a.id FROM items a JOIN items b ON a.id = 'payload'::text",
         "SELECT a.id FROM items a JOIN items b ON a.id = b.id WHERE a.id = 'payload'::text",
@@ -83,13 +104,29 @@ fn controlled_plan_costing_admits_constant_casts_before_materialization() {
                 allocation.bytes_total < 16 * 1024,
                 "{sql}, limit={limit}: {allocation:?}"
             );
-            assert_eq!(
-                result.unwrap().unwrap_err().sqlstate(),
-                Some("53200"),
-                "{sql}"
+            let estimate = result.unwrap();
+            assert!(
+                matches!(&estimate, Err(error) if error.sqlstate() == Some("53200")),
+                "{sql}, limit={limit}: {estimate:?}"
             );
             assert_eq!(budget.used(), 0);
         }
+    }
+}
+
+#[test]
+fn result_qualifications_preserve_whole_rows_and_empty_inputs() {
+    for (query, rows) in [
+        ("SELECT 1 WHERE TRUE", 1.0),
+        ("SELECT 1 WHERE FALSE", 0.0),
+        ("SELECT 1 WHERE NULL", 0.0),
+        ("SELECT 1 WHERE 'x' = 'x'::text", 1.0),
+        (
+            "SELECT v FROM (SELECT 1 AS v WHERE FALSE) AS q WHERE v = 1",
+            0.0,
+        ),
+    ] {
+        assert_eq!(estimate(query).rows, rows, "{query}");
     }
 }
 

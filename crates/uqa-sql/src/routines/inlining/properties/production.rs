@@ -10,7 +10,12 @@ use super::{
     rank, FunctionVolatility, Properties, RoutineInliningContext, RowSchema, SQLError, SQLParam,
     ScalarExpr,
 };
-use crate::{ast::FunctionBinding, ColumnType};
+use crate::{
+    ast::FunctionBinding,
+    catalog::{builtin_routines::BuiltinRoutineCatalogEntry, languages::RoutineLanguage},
+    routines::{RoutineResolution, SQLRoutine},
+    ColumnType,
+};
 use uqa_core::memory::ProductionControl;
 
 pub(in crate::routines::inlining) fn can_duplicate_with_control(
@@ -45,18 +50,107 @@ pub(in crate::routines::inlining) fn inspect_with_control(
         set_returning: false,
         cost: 0.0,
     };
-    let mut failure = None;
-    expression.visit(&mut |node| {
-        if failure.is_some() {
-            return;
+    observe(expression, control, |node| {
+        inspect_node(context, node, parameters, schema, &mut properties, control)
+    })?;
+    Ok(properties)
+}
+
+fn observe(
+    expression: &ScalarExpr,
+    control: &ProductionControl<'_>,
+    mut observe_node: impl FnMut(&ScalarExpr) -> Result<(), SQLError>,
+) -> Result<(), SQLError> {
+    use crate::ir::{
+        children::Scope,
+        observation::{self, Decision},
+    };
+    crate::catalog::work::inline(observation::visit_in(
+        expression,
+        control,
+        &mut (),
+        Scope::Complete,
+        &mut |node| {
+            observe_node(node)?;
+            Ok(Decision::Descend)
+        },
+    ))?;
+    Ok(())
+}
+
+/// Count evaluation in operator units. A projected scalar charges its surviving
+/// operations once per output row. Binding has already selected each overload.
+pub fn evaluation_cost_with_control(
+    expression: &ScalarExpr,
+    routines: Option<&dyn RoutineResolution>,
+    control: &ProductionControl<'_>,
+) -> Result<f64, SQLError> {
+    let mut units = 0.0;
+    observe(expression, control, |node| {
+        units += match node {
+            ScalarExpr::Func { name, binding, .. } => {
+                Call::resolve(routines, name, binding.as_ref(), control)?.units()
+            }
+            ScalarExpr::Cast { .. } => 1.0,
+            _ => operator_units(node),
+        };
+        Ok(())
+    })?;
+    Ok(units)
+}
+
+fn operator_units(node: &ScalarExpr) -> f64 {
+    match node {
+        ScalarExpr::InList { list, .. } if list.len() > 1 => list.len() as f64 * 0.5,
+        ScalarExpr::Binary { .. } | ScalarExpr::UnaryMinus(_) | ScalarExpr::InList { .. } => 1.0,
+        ScalarExpr::Between { .. } => 2.0,
+
+        _ => 0.0,
+    }
+}
+
+enum Call {
+    User(SQLRoutine),
+    Builtin(&'static BuiltinRoutineCatalogEntry),
+    Default(RoutineLanguage),
+}
+
+impl Call {
+    fn resolve(
+        routines: Option<&dyn RoutineResolution>,
+        name: &str,
+        binding: Option<&FunctionBinding>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        if let Some(binding) = binding {
+            if let Some(builtin) = binding.builtin_oid.and_then(|oid| {
+                crate::catalog::builtin_routines::selected_routine_by_oid(i64::from(oid.get()))
+            }) {
+                return Ok(Self::Builtin(builtin));
+            }
+            if let Some(routines) = routines {
+                if let Some(function) = crate::routines::selected_bound_function_with_control(
+                    routines, binding, control,
+                )? {
+                    return Ok(Self::User(function));
+                }
+            }
         }
-        if let Err(error) =
-            inspect_node(context, node, parameters, schema, &mut properties, control)
-        {
-            failure = Some(error);
+        if let Some(routines) = routines {
+            if binding.is_none() && routines.has_untyped_function_with_control(name, control)? {
+                return Ok(Self::Default(RoutineLanguage::SQL));
+            }
         }
-    });
-    failure.map_or(Ok(properties), Err)
+        Ok(Self::Default(RoutineLanguage::Internal))
+    }
+
+    fn units(&self) -> f64 {
+        match self {
+            Self::Builtin(routine) => routine.cost(),
+            Self::User(function) => f64::from(function.def.execution_cost()),
+            Self::Default(language) => f64::from(language.default_cost()),
+        }
+    }
 }
 
 fn inspect_node(
@@ -127,7 +221,6 @@ fn inspect_node(
             volatility = operators::volatility_with_control(
                 context, *op, lhs, rhs, parameters, schema, control,
             )?;
-            properties.cost += 1.0;
         }
         ScalarExpr::Between { expr, low, high } => {
             properties.nonstrict = true;
@@ -142,7 +235,6 @@ fn inspect_node(
                 schema,
                 control,
             )?;
-            properties.cost += 2.0;
         }
         ScalarExpr::InList { expr, list, .. } => {
             properties.nonstrict |= list.len() > 1;
@@ -154,15 +246,10 @@ fn inspect_node(
                 schema,
                 control,
             )?;
-            properties.cost += if list.len() > 1 {
-                list.len() as f64 * 0.5
-            } else {
-                1.0
-            };
         }
-        ScalarExpr::UnaryMinus(_) => properties.cost += 1.0,
         _ => {}
     }
+    properties.cost += operator_units(expression);
     if rank(volatility) > rank(properties.volatility) {
         properties.volatility = volatility;
     }
@@ -184,21 +271,11 @@ fn inspect_call(
     control: &ProductionControl<'_>,
 ) -> Result<FunctionVolatility, SQLError> {
     let arity = arguments.len();
-    let function = binding
-        .filter(|binding| !binding.builtin)
-        .map(|binding| {
-            crate::routines::selected_bound_function_with_control(
-                context.routines,
-                binding,
-                control,
-            )
-        })
-        .transpose()?
-        .flatten();
-    if let Some(function) = function {
+    let call = Call::resolve(Some(context.routines), name, binding, control)?;
+    properties.cost += call.units();
+    if let Call::User(function) = &call {
         properties.nonstrict |= !function.def.strict;
         properties.set_returning |= function.def.returns_set();
-        properties.cost += f64::from(function.def.execution_cost());
         return Ok(function.def.volatility);
     }
     let volatility = match super::super::operators::concatenation_volatility_with_control(
@@ -213,29 +290,14 @@ fn inspect_call(
             control,
         )?,
     };
-    if let Some(routine) = binding.and_then(|bound| bound.builtin_oid).and_then(|oid| {
-        crate::catalog::builtin_routines::bootstrap_routine_by_oid(i64::from(oid.get()))
-    }) {
+    if let Call::Builtin(routine) = call {
         properties.nonstrict |= !routine.strict;
         properties.set_returning |= routine.returns_set();
-        properties.cost += routine.cost();
         return Ok(volatility);
     }
-    use crate::catalog::languages::RoutineLanguage;
     properties.nonstrict |= strictness(name, binding, arity, control)? != Some(true);
     let dispatch = crate::semantics::builtin_function_dispatch_name_with_control(name, control)?;
     properties.set_returning |= crate::semantics::sets::validation::builtin_returns_set(&dispatch);
-    properties.cost += f64::from(
-        if context
-            .routines
-            .has_untyped_function_with_control(name, control)?
-            && binding.is_none_or(|binding| !binding.builtin)
-        {
-            RoutineLanguage::SQL.default_cost()
-        } else {
-            RoutineLanguage::Internal.default_cost()
-        },
-    );
     Ok(volatility)
 }
 

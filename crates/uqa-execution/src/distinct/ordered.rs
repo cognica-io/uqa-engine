@@ -104,10 +104,11 @@ pub(crate) fn with_control<'a>(
     let unique = Box::new(Adjacent {
         sorted,
         key_count,
+        _memory: None,
         resources: control.capture(),
         key_types,
         evaluator,
-        width,
+        first_key: width,
         previous: None,
     });
     let stable = ExternalSort::new_with_control(
@@ -175,11 +176,7 @@ impl PhysicalOperator for Decorate<'_> {
                 .ordinal
                 .checked_add(1)
                 .ok_or_else(|| ExecError::Other("DISTINCT input sequence overflow".into()))?;
-            rows.push(
-                row.project_slots(&self.slots)
-                    .append_values(keys)
-                    .without_lock_origins(),
-            );
+            rows.push(row.project_slots(&self.slots).append_values(keys));
         }
         Ok(Some(Batch::from_physical_rows(self.schema.clone(), rows)))
     }
@@ -188,13 +185,41 @@ impl PhysicalOperator for Decorate<'_> {
     }
 }
 
+/// An ordered projected column is already a comparison key. Keep the
+/// previous value across batches and retire it when the cursor closes.
+pub(crate) fn adjacent_column<'a>(
+    input: &mut OperatorBuild<'a>,
+    key_types: Produced<Vec<SortKeyType>>,
+    evaluator: SharedExpressionEvaluator<'a>,
+    control: &ProductionControl<'_>,
+) -> Result<(), uqa_sql::SQLError> {
+    let slot = input.row_schema().physical_slot(0).ok_or_else(|| {
+        uqa_sql::SQLError::Internal("ordered DISTINCT has no projected column".into())
+    })?;
+    let memory = control.reserve(size_of::<Adjacent>())?;
+    input.wrap(|sorted| {
+        Box::new(Adjacent {
+            sorted,
+            key_count: key_types.len(),
+            _memory: memory,
+            resources: control.capture(),
+            key_types,
+            evaluator,
+            first_key: slot,
+            previous: None,
+        })
+    });
+    Ok(())
+}
+
 struct Adjacent<'a> {
     sorted: Box<dyn PhysicalOperator + 'a>,
+    _memory: Option<MemoryReservation>,
     key_count: usize,
     resources: uqa_core::memory::OwnedProductionControl,
     key_types: Produced<Vec<SortKeyType>>,
     evaluator: SharedExpressionEvaluator<'a>,
-    width: usize,
+    first_key: usize,
     previous: Option<Vec<Value>>,
 }
 
@@ -210,8 +235,7 @@ impl PhysicalOperator for Adjacent<'_> {
         while let Some(batch) = self.sorted.next()? {
             let mut rows = Vec::with_capacity(batch.rows.len());
             for row in batch.rows {
-                // The private relation enumerates every original physical slot before its keys.
-                let values = (self.width..self.width + self.key_count)
+                let values = (self.first_key..self.first_key + self.key_count)
                     .map(|position| row.value(position).unwrap_or(&Value::Null).clone())
                     .collect::<Vec<_>>();
                 if let Some(previous) = &self.previous {
@@ -226,7 +250,7 @@ impl PhysicalOperator for Adjacent<'_> {
                     }
                 }
                 self.previous = Some(values);
-                rows.push(row);
+                rows.push(row.without_lock_origins());
             }
             if !rows.is_empty() {
                 return Ok(Some(Batch::from_physical_rows(batch.schema, rows)));
@@ -275,6 +299,34 @@ impl PhysicalOperator for OrderedDistinct<'_> {
 mod tests {
     use super::*;
     use crate::{PhysicalRow, TableScan};
+
+    #[test]
+    fn adjacent_projected_keys_span_input_batches() {
+        let control = ProductionControl::uncontrolled();
+        let schema = RowSchema::new(vec!["key".into()]);
+        let key = SortKeyType::bound(None, &ScalarExpr::Position(0), &schema);
+        let rows = [Some(1), Some(1), Some(3), Some(3), None, None]
+            .into_iter()
+            .map(|v| {
+                Ok(PhysicalRow::from_values(vec![
+                    v.map_or(Value::Null, Value::Int)
+                ]))
+            });
+        let scan = crate::PhysicalRowIteratorScan::new(schema, Box::new(rows))
+            .with_batch_size(std::num::NonZeroUsize::MIN);
+        let mut grouped = OperatorBuild::build(Box::new(scan), |input| {
+            adjacent_column(
+                input,
+                control.finish(vec![key], None)?,
+                DefaultExpressionEvaluator::shared(Vec::new()),
+                &control,
+            )
+        })
+        .unwrap();
+        let (_, output) = crate::physical::run_to_rows(grouped.as_mut()).unwrap();
+        let keys: Vec<_> = output.iter().map(|row| row["key"].clone()).collect();
+        assert_eq!(keys, [Value::Int(1), Value::Int(3), Value::Null]);
+    }
 
     #[test]
     fn ordered_distinct_preserves_first_rows_and_input_order_across_spill() {

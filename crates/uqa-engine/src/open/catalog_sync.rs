@@ -629,7 +629,11 @@ impl Engine {
             .catalog_registry
             .published
             .load(std::sync::atomic::Ordering::Acquire);
-        let restored = self.reload_catalog_snapshot(Some(tables), Some(registries));
+        let restored = self.reload_catalog_on_view(
+            Some(tables),
+            Some(registries),
+            super::catalog_reload::CatalogSource::Rollback,
+        );
         if let Err(error) = &restored {
             cleanup_errors.push(format!("catalog restore: {error}"));
         } else {

@@ -15,6 +15,8 @@ use uqa_storage::read_control::StorageReadControl;
 pub(super) struct LocalIndexes<'a> {
     pub(super) table: &'a str,
     pub(super) previous: &'a ColumnStatistics,
+    pub(super) state: &'a super::TableState,
+    pub(super) dead: u64,
     pub(super) collect_expressions: bool,
     pub(super) reads: &'a StorageReadControl,
 }
@@ -35,6 +37,10 @@ impl Engine {
             .constraint_execution_context()
             .index_expressions()
             .with_control(control);
+        // Both views retain the same admitted column distributions. The
+        // index iterator borrows one while the other takes its populations.
+        let widths = heap.clone();
+        let declarations = local.state.columns.snapshot();
         let results = definitions.analyze_indexes(local.table).map(|index| {
             let identity = index.identity();
             let observed = index.collect(
@@ -45,10 +51,8 @@ impl Engine {
                 local.collect_expressions,
                 crate::statistics::value_size::accepts,
             )?;
-            let previous = local
-                .previous
-                .index_statistics_for(&identity)
-                .map(|index| &index.columns);
+            let prior = local.previous.index_statistics_for(&identity);
+            let previous = prior.map(|index| &index.columns);
             let preserved = || previous.cloned().unwrap_or_default();
             let projected_rows = |accepted| {
                 if sample_rows == 0 {
@@ -98,7 +102,27 @@ impl Engine {
                     )
                 }
             };
-            Ok((identity, IndexColumnStatistics { rows, columns }))
+            let btree = index
+                .heap_key(&declarations)
+                .map(|(key, fill)| {
+                    uqa_planner::cardinality::BTreeSample::sample(
+                        key,
+                        fill,
+                        &widths,
+                        rows,
+                        local.dead,
+                        prior.and_then(|index| index.btree),
+                    )
+                })
+                .transpose()?;
+            Ok((
+                identity,
+                IndexColumnStatistics {
+                    rows,
+                    btree,
+                    columns,
+                },
+            ))
         });
         heap.with_index_statistics(results, control)
             .map_err(|error| StorageBackendError::backend("ANALYZE index statistics", error))

@@ -34,8 +34,26 @@ use uqa_sql::catalog::backend_progress::analyze::Phase;
 struct AnalyzedTable {
     statistics: ColumnStatistics,
     rows: u64,
+    /// The relation itself, excluding descendant rows.
+    local_rows: Option<u64>,
     extended: Option<ExtendedAnalysis>,
     maintenance: Option<MaintenanceReport>,
+}
+
+/// Keep unsampled columns, replacing the local indexes with those from the new sample.
+fn partial_statistics(
+    table: &TableState,
+    sample: ColumnStatistics,
+    control: ProductionControl<'_>,
+) -> StorageBackendResult<ColumnStatistics> {
+    let existing = table.column_stats.read().clone();
+    if existing.is_empty() {
+        return Ok(sample);
+    }
+    Ok(existing
+        .with_replacements(&sample, control)
+        .map_err(|error| StorageBackendError::backend("ANALYZE partial statistics", error))?
+        .with_indexes_from(&sample))
 }
 
 #[derive(Clone, Copy)]
@@ -59,8 +77,8 @@ impl<'a> AnalyzeScan<'a> {
     fn maintenance(
         self,
         engine: &Engine,
-        table: &TableState,
         rows: u64,
+        dead: u64,
     ) -> StorageBackendResult<Option<MaintenanceReport>> {
         let (command, action) = match self {
             Self::Lazy => return Ok(None),
@@ -73,16 +91,34 @@ impl<'a> AnalyzeScan<'a> {
         if !engine.session.track_counts() {
             return Ok(None);
         }
-        let dead = engine.heap_retirement_count(table, command.reads)?;
         MaintenanceReport::new(command.started, action, rows, dead).map(Some)
     }
 
-    fn collect_index_expressions(self) -> bool {
-        match self {
-            Self::Explicit { all_columns, .. } => all_columns,
-            Self::Automatic(_) => true,
-            Self::Lazy => false,
-        }
+    /// Only a local physical heap supplies entries and retired versions.
+    /// Lazy width refreshes keep the index population from the last command.
+    fn local_indexes(
+        self,
+        engine: &Engine,
+        table: &'a str,
+        state: &'a TableState,
+        previous: &'a ColumnStatistics,
+    ) -> StorageBackendResult<Option<LocalIndexes<'a>>> {
+        let (command, collect_expressions) = match self {
+            Self::Lazy => return Ok(None),
+            Self::Explicit {
+                command,
+                all_columns,
+            } => (command, all_columns),
+            Self::Automatic(command) => (command, true),
+        };
+        Ok(Some(LocalIndexes {
+            table,
+            previous,
+            state,
+            dead: engine.heap_retirement_count(state, command.reads)?,
+            collect_expressions,
+            reads: command.reads,
+        }))
     }
 
     /// The explicit command writes its sample in this transaction. The automatic worker
@@ -193,7 +229,7 @@ impl Engine {
         canonical_table_name: &str,
         table: &Arc<TableState>,
     ) -> StorageBackendResult<()> {
-        self.record_table_change(canonical_table_name, table, None)?;
+        self.record_table_change(canonical_table_name, table, None, &[])?;
         self.note_table_data_changed();
         Ok(())
     }
@@ -204,10 +240,11 @@ impl Engine {
         table_name: &str,
         table: &Arc<TableState>,
         change: HeapChange,
+        widths: &[(i16, u64)],
     ) -> Result<(), uqa_sql::SQLError> {
         self.session
             .record_heap_change(&self.statistics.cumulative, table, change);
-        self.record_table_change(table_name, table, Some(change))
+        self.record_table_change(table_name, table, Some(change), widths)
             .map_err(|err| uqa_sql::SQLError::Internal(format!("invalidate column stats: {err}")))
     }
 
@@ -226,6 +263,7 @@ impl Engine {
         canonical_table_name: &str,
         table: &Arc<TableState>,
         mutation: Option<HeapChange>,
+        widths: &[(i16, u64)],
     ) -> StorageBackendResult<()> {
         let ancestors = self
             .hierarchy_ancestor_tables(canonical_table_name)
@@ -248,7 +286,11 @@ impl Engine {
                     0
                 }
             };
-            self.record_statistics_change(&state, modified_rows)?;
+            // A descendant affects its ancestors' distributions but never
+            // inserts a tuple into their local heaps.
+            let version =
+                written && matches!(mutation, Some(HeapChange::Insert | HeapChange::Update(_)));
+            self.record_statistics_change(&state, modified_rows, version.then_some(widths))?;
             *state.column_stats_dirty.write() = true;
         }
         Ok(())
@@ -309,6 +351,7 @@ impl Engine {
         let AnalyzedTable {
             statistics: stats_out,
             rows: row_count,
+            local_rows,
             extended,
             maintenance: report,
         } = self.collect_table_analyze_statistics(
@@ -332,11 +375,7 @@ impl Engine {
                 .iter()
                 .any(|column| column.statistics_target == Some(0))
         {
-            t.column_stats
-                .read()
-                .with_replacements(&stats_out, control)
-                .map_err(|error| StorageBackendError::backend("ANALYZE partial statistics", error))?
-                .with_indexes_from(&stats_out)
+            partial_statistics(t, stats_out, control)?
         } else {
             stats_out
         };
@@ -362,9 +401,8 @@ impl Engine {
             crate::statistics::value_size::FORMAT_VERSION,
             catalog.and(sampled_at),
         )?;
-        if persist {
-            let pages = self.heap_population_pages(t, &retained)?;
-            maintenance.record_relation_size(t.object_id(), row_count, pages);
+        if let Some(rows) = local_rows.filter(|_| persist) {
+            self.record_local_heap(&mut maintenance, t, &stats_out, rows, None)?;
         }
         if let Some(catalog) = catalog {
             maintenance.save(catalog, canonical_table_name)?;
@@ -373,7 +411,13 @@ impl Engine {
         *t.column_stats.write() = stats_out;
         *t.column_stats_loaded.write() = true;
         *t.column_stats_dirty.write() = false;
-        *t.statistics_maintenance.write() = maintenance;
+        self.publish_analyzed_statistics(
+            canonical_table_name,
+            t,
+            maintenance,
+            persist && local_rows.is_some(),
+            &retained,
+        )?;
         self.clear_pending_statistics_changes(t.object_id());
         self.retain_statistics_sample(t.object_id(), sampled_generations);
         self.publish_maintenance_report(t, report);
@@ -403,14 +447,11 @@ impl Engine {
         let previous = table.column_stats.read().clone();
         let partitioned = table.hierarchy.read().partition_spec.is_some();
         let inherited = partitioned || all_members.len() > 1;
-        let indexes = command
-            .filter(|_| !partitioned)
-            .map(|command| LocalIndexes {
-                table: canonical_table_name,
-                previous: &previous,
-                collect_expressions: scan.collect_index_expressions(),
-                reads: command.reads,
-            });
+        let indexes = if partitioned {
+            None
+        } else {
+            scan.local_indexes(self, canonical_table_name, &table, &previous)?
+        };
         let local = if partitioned {
             None
         } else {
@@ -483,8 +524,9 @@ impl Engine {
         Ok(AnalyzedTable {
             statistics: tagged.with_indexes_from(index_source),
             rows: *rows,
+            local_rows: local.as_ref().map(|(_, count)| *count),
             extended,
-            maintenance: scan.maintenance(self, &table, live)?,
+            maintenance: scan.maintenance(self, live, indexes.map_or(0, |heap| heap.dead))?,
         })
     }
 

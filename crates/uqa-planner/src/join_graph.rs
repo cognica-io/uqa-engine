@@ -14,11 +14,14 @@
 
 use thiserror::Error;
 
+/// Each relation occupies one bit in a join set.
+pub(crate) const MAX_JOIN_RELATIONS: usize = u64::BITS as usize;
+
 #[derive(Debug, Error, Clone, PartialEq)]
 pub enum JoinGraphError {
     #[error("join-order optimization requires at least one relation")]
     EmptyGraph,
-    #[error("JoinGraph supports at most 64 relations; cannot add `{name}` at index {index}")]
+    #[error("JoinGraph supports at most {MAX_JOIN_RELATIONS} relations; cannot add `{name}` at index {index}")]
     TooManyRelations { name: String, index: usize },
     #[error(
         "join edge references relation index {index}, but the graph contains {relation_count} relations"
@@ -55,6 +58,20 @@ pub struct JoinEdge {
     pub lookup_columns: [Option<u16>; 2],
 }
 
+/// A graph owns pricing while enumerating alternatives. A materialized
+/// join retains the chosen edge and its declaration positions only.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Connection {
+    pub edge: JoinEdge,
+    pub heap: Option<HeapProbes>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct HeapProbes {
+    pub costs: [Option<crate::plan_cost::PlanCost>; 2],
+    pub selectivity: f64,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct JoinGraph {
     /// Relation labels in declaration order. The bit index of a
@@ -66,7 +83,7 @@ pub struct JoinGraph {
     pub(crate) access_costs: Vec<f64>,
     /// Connecting edges in predicate order. Costing preserves that order
     /// when multiplying selectivities and selecting the first crossing edge.
-    pub(crate) edges: Vec<JoinEdge>,
+    pub(crate) edges: Vec<Connection>,
 }
 
 impl JoinEdge {
@@ -110,7 +127,7 @@ impl JoinGraph {
         rows: f64,
         access_cost: f64,
     ) -> JoinGraphResult<String> {
-        if index >= 64 {
+        if index >= MAX_JOIN_RELATIONS {
             return Err(JoinGraphError::TooManyRelations { name, index });
         }
         if !rows.is_finite() || rows < 0.0 {
@@ -132,7 +149,7 @@ impl JoinGraph {
         selectivity: f64,
     ) -> JoinGraphResult<()> {
         let edge = Self::validated_edge(self.relation_count(), left_idx, right_idx, selectivity)?;
-        self.edges.push(edge);
+        self.edges.push(Connection { edge, heap: None });
         Ok(())
     }
 
@@ -169,15 +186,18 @@ impl JoinGraph {
     /// graph. An edge is "between" `(s1, s2)` when one endpoint is in
     /// `s1` and the other is in `s2`.
     pub fn edges_between(&self, s1: u64, s2: u64) -> Vec<&JoinEdge> {
-        self.connecting_edges(s1, s2).collect()
+        self.connecting_edges(s1, s2)
+            .map(|link| &link.edge)
+            .collect()
     }
 
     pub(crate) fn connecting_edges(
         &self,
         left: u64,
         right: u64,
-    ) -> impl Iterator<Item = &JoinEdge> {
-        self.edges.iter().filter(move |edge| {
+    ) -> impl Iterator<Item = &Connection> {
+        self.edges.iter().filter(move |link| {
+            let edge = &link.edge;
             #[cfg(test)]
             EDGE_PROBES.set(EDGE_PROBES.get() + 1);
             (edge.left & left != 0 && edge.right & right != 0)
@@ -188,7 +208,7 @@ impl JoinGraph {
     pub fn full_set(&self) -> u64 {
         match self.relations.len() {
             0 => 0,
-            64 => u64::MAX,
+            MAX_JOIN_RELATIONS => u64::MAX,
             count => (1u64 << count) - 1,
         }
     }
@@ -202,7 +222,7 @@ impl JoinGraph {
         let mark = 1u64 << node;
         let mut out: Vec<usize> = Vec::new();
         let mut seen: u64 = 0;
-        for edge in &self.edges {
+        for Connection { edge, .. } in &self.edges {
             let other = if edge.left == mark {
                 edge.right
             } else if edge.right == mark {
@@ -258,19 +278,25 @@ mod tests {
     #[test]
     fn capacity_and_edge_errors_are_returned_without_panicking() {
         let mut graph = JoinGraph::new();
-        for index in 0..64 {
+        for index in 0..MAX_JOIN_RELATIONS {
             graph.add_relation(format!("t{index}"), 1.0).unwrap();
         }
         assert_eq!(graph.full_set(), u64::MAX);
         assert!(matches!(
             graph.add_relation("overflow", 1.0),
-            Err(JoinGraphError::TooManyRelations { index: 64, .. })
+            Err(JoinGraphError::TooManyRelations {
+                index: MAX_JOIN_RELATIONS,
+                ..
+            })
         ));
         assert!(matches!(
-            graph.add_edge(0, 64, 1.0),
-            Err(JoinGraphError::UnknownRelation { index: 64, .. })
+            graph.add_edge(0, MAX_JOIN_RELATIONS, 1.0),
+            Err(JoinGraphError::UnknownRelation {
+                index: MAX_JOIN_RELATIONS,
+                ..
+            })
         ));
-        assert_eq!(graph.neighbors(64).len(), 0);
+        assert_eq!(graph.neighbors(MAX_JOIN_RELATIONS).len(), 0);
     }
 
     #[test]

@@ -205,6 +205,7 @@ impl Deparser<'_> {
                             qualifier: "excluded".into(),
                             rendered_qualifier: "excluded".into(),
                             merged: None,
+                            result_expression: None,
                             merged_expression: None,
                             ..column.clone()
                         })

@@ -13,6 +13,7 @@ mod owned_arguments;
 mod owned_substitution;
 mod preparation;
 mod properties;
+pub use properties::evaluation_cost_with_control;
 mod selection;
 pub use selection::InlineOwnedRoutineExpression;
 mod table;
@@ -282,13 +283,6 @@ fn eligible_definition(definition: &CreateFunction) -> bool {
         &uqa_core::memory::ProductionControl::uncontrolled(),
     )
     .expect("ordinary routine eligibility")
-}
-
-fn is_constant(expression: &ScalarExpr) -> bool {
-    matches!(
-        expression,
-        ScalarExpr::Literal(_) | ScalarExpr::TypedLiteral { .. } | ScalarExpr::RetainedLiteral(_)
-    )
 }
 
 fn is_null_constant(expression: &ScalarExpr) -> bool {

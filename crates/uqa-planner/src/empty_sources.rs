@@ -14,7 +14,7 @@ use uqa_sql::{
 };
 
 /// A folded qualification that cannot admit a row. LIMIT 0 and runtime row counts do not remove scan initialization.
-fn rejects_rows(expression: Option<&ScalarExpr>) -> bool {
+pub(crate) fn rejects_rows(expression: Option<&ScalarExpr>) -> bool {
     matches!(
         expression,
         Some(

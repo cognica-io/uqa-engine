@@ -5,6 +5,7 @@
 //
 
 use super::*;
+use crate::join_graph::MAX_JOIN_RELATIONS;
 use uqa_core::{memory::MemoryBudget, CancellationToken, Value};
 
 fn relation(alias: String) -> RelationMetadata<'static> {
@@ -32,8 +33,71 @@ fn predicate(sql: &str) -> ScalarExpr {
 }
 
 #[test]
+fn join_inputs_preserve_predicate_order_and_skip_hidden_strategies() {
+    use uqa_sql::plan::JoinExecutionStrategy;
+    let sql = "SELECT 1 FROM (a JOIN b ON a.id = b.id)
+               JOIN (c JOIN d ON c.id = d.id) ON b.other = c.other";
+    let UnifiedPlan::Query(query) = UnifiedPlan::lower(uqa_sql::compile(sql).unwrap().remove(0))
+    else {
+        panic!("query")
+    };
+    let RelationalPlan::QueryBlock(block) = query.root else {
+        panic!("block")
+    };
+    let mut source = block.from.unwrap();
+    let control = ProductionControl::uncontrolled();
+    assert!(!contains_planned_join(&source, &control).unwrap());
+    {
+        let SourcePlan::Join {
+            left,
+            right,
+            on: Some(root),
+            ..
+        } = &source
+        else {
+            panic!("join")
+        };
+        let condition = |input: &SourcePlan| match input {
+            SourcePlan::Join { on: Some(on), .. } => std::ptr::from_ref(on),
+            _ => panic!("condition"),
+        };
+        let mut atoms = ProductionSmallVec::new(control);
+        let mut predicates = ProductionVec::new(control);
+        assert!(
+            flatten_reorderable_inner_join(&source, &mut atoms, &mut predicates, &control).unwrap()
+        );
+        assert!(atoms
+            .iter()
+            .filter_map(|atom| atom.visible_qualifier())
+            .eq(["a", "b", "c", "d"]));
+        assert!(predicates.iter().map(|part| std::ptr::from_ref(*part)).eq([
+            condition(left),
+            condition(right),
+            std::ptr::from_ref(root),
+        ]));
+    }
+    let right_join = |source: &mut SourcePlan, name: Option<String>| {
+        let SourcePlan::Join { right, .. } = source else {
+            panic!("root")
+        };
+        let SourcePlan::Join {
+            strategy, alias, ..
+        } = right.as_mut()
+        else {
+            panic!("right")
+        };
+        *strategy = JoinExecutionStrategy::Hash;
+        *alias = name;
+    };
+    right_join(&mut source, None);
+    assert!(contains_planned_join(&source, &control).unwrap());
+    right_join(&mut source, Some("other_scope".into()));
+    assert!(!contains_planned_join(&source, &control).unwrap());
+}
+
+#[test]
 fn join_source_discovery_keeps_the_relation_bound_without_heap_scratch() {
-    for count in [2, 8, 64, 65] {
+    for count in [2, 8, MAX_JOIN_RELATIONS, MAX_JOIN_RELATIONS + 1] {
         let sql = format!(
             "SELECT 1 FROM {}",
             (0..count)
@@ -56,20 +120,20 @@ fn join_source_discovery_keeps_the_relation_bound_without_heap_scratch() {
         let control = ProductionControl::new(&budget, &original, &invoking);
         control.check().unwrap();
         let allocation = allocation_counter::measure(|| {
-            let mut atoms = ProductionSmallVec::<[&SourcePlan; 64]>::new(control);
+            let mut atoms = ProductionSmallVec::<[&SourcePlan; MAX_JOIN_RELATIONS]>::new(control);
             let mut predicates = ProductionVec::new(control);
             assert_eq!(
                 flatten_reorderable_inner_join(&source, &mut atoms, &mut predicates, &control)
                     .unwrap(),
-                count <= 64
+                count <= MAX_JOIN_RELATIONS
             );
-            assert_eq!(atoms.len(), count.min(64));
+            assert_eq!(atoms.len(), count.min(MAX_JOIN_RELATIONS));
             assert!(predicates.is_empty());
         });
         assert_eq!(allocation.bytes_total, 0);
         for token in [&original, &invoking] {
             token.cancel();
-            let mut atoms = ProductionSmallVec::<[&SourcePlan; 64]>::new(control);
+            let mut atoms = ProductionSmallVec::<[&SourcePlan; MAX_JOIN_RELATIONS]>::new(control);
             let mut predicates = ProductionVec::new(control);
             assert_eq!(
                 flatten_reorderable_inner_join(&source, &mut atoms, &mut predicates, &control)
@@ -78,6 +142,12 @@ fn join_source_discovery_keeps_the_relation_bound_without_heap_scratch() {
                 Some("57014")
             );
             assert!(atoms.is_empty() && predicates.is_empty());
+            assert_eq!(
+                contains_planned_join(&source, &control)
+                    .unwrap_err()
+                    .sqlstate(),
+                Some("57014")
+            );
             token.reset();
         }
         assert_eq!(budget.used(), 0);
@@ -86,7 +156,7 @@ fn join_source_discovery_keeps_the_relation_bound_without_heap_scratch() {
 
 #[test]
 fn local_predicate_groups_retain_exact_buffers_and_conjunct_order() {
-    for count in [2, 8, 64] {
+    for count in [2, 8, MAX_JOIN_RELATIONS] {
         let relations: Vec<_> = (0..count).map(|i| relation(format!("a{i}"))).collect();
         let owners = ColumnOwners::new(&relations);
         let predicates: Vec<_> = (0..17 * count)

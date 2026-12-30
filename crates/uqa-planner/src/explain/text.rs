@@ -70,7 +70,7 @@ pub(super) fn select(
     control: ProductionControl<'_>,
 ) -> Result<Produced<String>, SQLError> {
     let mut text = ProductionString::new(control);
-    text.push_str("Select")?;
+    text.push_str(super::block_node_type(plan))?;
     if !plan.projections.is_empty() {
         let _ = write!(text, "\n  projections={}", plan.projections.len());
     }

@@ -449,6 +449,17 @@ impl Engine {
         })?;
         // An identity no document ever had has no earlier records in the namespace its watermark was read in, so a store that keeps the table under that namespace writes without reading what it replaces.
         let unused = inserted.is_unused().then(|| t.document_id_namespace());
+        let reads = change.map(|_| self.query_retention_control()).transpose()?;
+        let widths = reads
+            .as_ref()
+            .map(|reads| {
+                uqa_execution::maintenance::analyze::values::version_widths(
+                    &columns,
+                    &document,
+                    reads.production_control(),
+                )
+            })
+            .transpose()?;
         let mut store = t.document_store.write();
         let stored = uqa_storage::StoredDocument::with_metadata(document, metadata);
         self.with_heap_retirement(&t, retirement, || {
@@ -464,8 +475,8 @@ impl Engine {
         } else {
             crate::table_storage::DocumentCountChange::Added
         };
-        if let Some(change) = change {
-            self.record_heap_mutation(&table_name, &t, change)?;
+        if let Some((change, widths)) = change.zip(widths) {
+            self.record_heap_mutation(&table_name, &t, change, &widths)?;
         }
         self.publish_document_change(&t, documents);
         if existed {

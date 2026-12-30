@@ -263,10 +263,8 @@ fn visit_distribution(visit: &mut dyn FnMut(&'static str, CatalogColumnType)) {
 
 /// Return whether `ty` has `PostgreSQL` 18 scalar ordering operators eligible for `pg_statistic` histogram bounds.
 #[must_use]
-pub fn pg_type_supports_scalar_histogram(mut ty: &ColumnType) -> bool {
-    while let ColumnType::Domain { base, .. } = ty {
-        ty = base;
-    }
+pub fn pg_type_supports_scalar_histogram(ty: &ColumnType) -> bool {
+    let ty = crate::catalog::domain::underlying_type(ty);
     matches!(
         ty,
         ColumnType::Boolean
@@ -337,8 +335,18 @@ fn can_pack_varlena(ty: &ColumnType) -> bool {
     crate::catalog::type_metadata::pg_type_storage(ty) != "p"
 }
 
+// The short header includes itself in its seven-bit length.
+const SHORT_VARLENA_MAX: usize = i8::MAX as usize;
+
+/// A packed datum can follow the previous attribute without alignment padding.
+pub fn pg_uses_short_header(ty: &ColumnType, stored_width: u64) -> bool {
+    stored_width <= SHORT_VARLENA_MAX as u64
+        && crate::catalog::type_metadata::pg_type_len(ty) == -1
+        && can_pack_varlena(ty)
+}
+
 fn pack_varlena(payload: usize, can_pack: bool) -> u64 {
-    let header = if payload <= (i8::MAX as usize - 1) && can_pack {
+    let header = if payload < SHORT_VARLENA_MAX && can_pack {
         1
     } else {
         4
@@ -348,10 +356,8 @@ fn pack_varlena(payload: usize, can_pack: bool) -> u64 {
 
 /// Return the declared `PostgreSQL` 18 fixed storage width in bytes for fixed-length types, or `None` for variable-length types.
 #[must_use]
-pub fn pg_fixed_type_width(mut ty: &ColumnType) -> Option<i32> {
-    while let ColumnType::Domain { base, .. } = ty {
-        ty = base;
-    }
+pub fn pg_fixed_type_width(ty: &ColumnType) -> Option<i32> {
+    let ty = crate::catalog::domain::underlying_type(ty);
     if matches!(ty, ColumnType::Named(_)) {
         return None;
     }
@@ -401,7 +407,7 @@ pub fn pg_expression_width_with_control(
 
 fn typed_width(
     value: &uqa_core::Value,
-    mut ty: &ColumnType,
+    ty: &ColumnType,
     packed: bool,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<u64, crate::SQLError> {
@@ -409,9 +415,7 @@ fn typed_width(
     if matches!(value, uqa_core::Value::Null | uqa_core::Value::Void) {
         return Ok(0);
     }
-    while let ColumnType::Domain { base, .. } = ty {
-        ty = base;
-    }
+    let ty = crate::catalog::domain::underlying_type(ty);
     if matches!(ty, ColumnType::Named(_)) {
         return pg_value_storage_width_with_control(value, control);
     }

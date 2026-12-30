@@ -85,16 +85,18 @@ impl context::PhysicalExplainPlanning for Engine {
         &self,
         body: &uqa_sql::plan::UnifiedPlan,
         params: &[uqa_sql::SQLParam],
+        scan: Option<&mut uqa_sql::result::explain::RelationScan>,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<
         uqa_core::memory::Produced<Vec<uqa_sql::result::explain::ExplainNodeEstimate>>,
         uqa_sql::SQLError,
     > {
-        uqa_planner::explain::estimate_plan(
+        uqa_planner::explain::estimate_plan_for_scan(
             self.statement_statistics_context(),
             &self.statement_planning_context().analysis,
             body,
             params,
+            scan,
             control,
         )
     }

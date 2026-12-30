@@ -479,6 +479,7 @@ struct TransactionFrame {
     /// The index of the rows the transaction changed, which reads at a fixed snapshot take views of; only the outer frame keeps one.
     fixed_identities: Option<uqa_execution::query::document_changes::ChangedIdentities>,
     statistics_changes: statistics::StatisticsChanges,
+    analyzed_heaps: statistics::AnalyzedHeaps,
     relation_writes: uqa_execution::cumulative::relations::RelationWrites,
     /// A committed maintenance transition needs the database worker.
     schedule_statistics: bool,

@@ -168,6 +168,10 @@ impl OptimizerConfig<'_> {
 /// callers without a catalogue still get deterministic DPccp enumeration
 /// from the optimizer's fallback cardinality.
 pub trait SourceStatistics {
+    fn cost_routines(&self) -> Option<&dyn uqa_sql::routines::RoutineResolution> {
+        None
+    }
+
     fn visit_model_source(
         &self,
         _target: uqa_sql::catalog::extensions::BoundModelScan,
@@ -183,14 +187,33 @@ pub trait SourceStatistics {
         self.relation_statistics(table).map(|stats| stats.row_count)
     }
 
+    /// The physical declaration fixes attribute order, even before a column sample is available.
+    fn heap_columns(
+        &self,
+        _table: &str,
+    ) -> Result<Option<crate::cardinality::HeapColumns>, uqa_sql::SQLError> {
+        Ok(None)
+    }
+
+    /// Read the table and the index selected for a column from one relation generation.
+    fn scan_columns(
+        &self,
+        table: &str,
+        _field: &str,
+    ) -> Result<Option<crate::cardinality::HeapColumns>, uqa_sql::SQLError> {
+        self.heap_columns(table)
+    }
+
     /// A physical heap, if the source resolves to one in the current scope.
     fn heap_estimate(
         &self,
-        _table: &str,
-        _current: u64,
-        _field: &str,
+        table: &str,
+        current: u64,
+        field: &str,
     ) -> Result<Option<crate::cardinality::HeapEstimate>, uqa_sql::SQLError> {
-        Ok(None)
+        self.scan_columns(table, field)?
+            .map(|heap| heap.estimate(current, Some(field)))
+            .transpose()
     }
 
     /// Equality semantics and full unique-key access for a physical table attribute.
@@ -200,6 +223,15 @@ pub trait SourceStatistics {
         _field: &str,
     ) -> Option<uqa_sql::catalog::index::lookup::LookupColumn> {
         None
+    }
+    /// Can the selected field index supply every demanded column of this range?
+    fn index_covers_scan(
+        &self,
+        _block: &uqa_sql::plan::QueryBlockPlan,
+        _field: &str,
+        _control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<bool, uqa_sql::SQLError> {
+        Ok(false)
     }
     fn placed_filters(
         &self,

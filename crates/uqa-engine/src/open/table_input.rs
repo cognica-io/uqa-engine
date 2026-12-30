@@ -276,7 +276,7 @@ async fn hydrate(
         statistics: scalars.statistics,
         statistics_loaded: true,
         statistics_dirty: scalars.statistics_dirty,
-        maintenance: StatisticsMaintenance::default(),
+        maintenance: scalars.maintenance,
     };
     Ok((relation, Arc::new(contents.into_state(Some(control))?)))
 }
@@ -311,6 +311,7 @@ struct ScalarState {
     generation: crate::state::TableGeneration,
     statistics: uqa_planner::ColumnStatistics,
     statistics_dirty: bool,
+    maintenance: StatisticsMaintenance,
     next_id: u128,
     maps_integer_keys: bool,
 }
@@ -328,12 +329,11 @@ impl PersistentTableScalars<'_> {
             control,
         } = self;
         let statistics = statistics(catalog, name, object_id, limits, control, input).await?;
+        let maintenance =
+            StatisticsMaintenance::load_for_from(catalog, name, object_id, limits, control, input)
+                .await?;
         let statistics_dirty = (statistics.is_empty() && !columns.is_empty())
-            || StatisticsMaintenance::load_for_from(
-                catalog, name, object_id, limits, control, input,
-            )
-            .await?
-            .invalidates_existing_statistics();
+            || maintenance.invalidates_existing_statistics();
         let mut maximum = documents.begin_max_doc_id_input(limits.maximum_key_bytes, control)?;
         let max_id = loop {
             input.checkpoint().await?;
@@ -393,6 +393,7 @@ impl PersistentTableScalars<'_> {
             )?,
             statistics,
             statistics_dirty,
+            maintenance,
             next_id: identifiers::restored_document_id_watermark(max_id, persisted_next_id),
             maps_integer_keys,
         })

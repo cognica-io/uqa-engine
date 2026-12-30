@@ -80,7 +80,8 @@ impl Copying<'_> {
                 })?,
                 qualifier: self.field("qualifier", |copying| copying.source_name(qualifier))?,
                 alias: self.optional_text(alias.as_deref())?,
-                column_aliases: self.texts(column_aliases)?,
+                column_aliases: self
+                    .field("column_aliases", |copying| copying.texts(column_aliases))?,
                 bound_columns: bound_columns
                     .as_ref()
                     .map(|columns| self.texts(columns))

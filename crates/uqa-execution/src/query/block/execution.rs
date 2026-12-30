@@ -19,6 +19,7 @@ use crate::query::binding::sources::{
     prepare_query_block, validate_block_set_contexts, QueryBlockRewrites, SourceBindings,
 };
 use crate::query::sources::block_source::{build_block_source, BlockSourceAccess};
+use crate::query::statement::directional_support::{describe_scan, ScanProjection};
 use uqa_sql::catalog::index::lookup::SubqueryKeys;
 
 #[expect(
@@ -494,9 +495,36 @@ impl<'a> DirectRange<'a> {
         catalog: &'a crate::catalog::CatalogReadView,
         resolution: &uqa_sql::catalog::resolution::RelationNameResolution,
     ) -> Result<Option<DirectTable<'a>>, SQLError> {
-        let name = self.name;
         let resources = context.ctes.production_resources()?;
-        let control = resources.control();
+        let Some(table) = self.resolved_table(ctes, catalog, resolution, resources.control())?
+        else {
+            return Ok(None);
+        };
+        if ctes.reads_command_overlay()
+            && context.documents.command_overlay_holds(&table.canonical)?
+        {
+            return Ok(None);
+        }
+        if !table.schemaless() && !stmt.subqueries.is_empty() {
+            if let Some(filter) = &stmt.r#where {
+                if SubqueryKeys::first_in_filter(filter, &resources.control())?.is_some()
+                    && !uqa_sql::semantics::contains_retrieval(filter)
+                {
+                    return Ok(None);
+                }
+            }
+        }
+        Ok(Some(table))
+    }
+
+    fn resolved_table<S: Clone + Send + Sync + 'static>(
+        self,
+        ctes: &CTEScope<S>,
+        catalog: &'a crate::catalog::CatalogReadView,
+        resolution: &uqa_sql::catalog::resolution::RelationNameResolution,
+        control: uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Option<DirectTable<'a>>, SQLError> {
+        let name = self.name;
         let Some((identity, definition)) =
             catalog.table_entry_resolved_with_control(resolution, name, &control)?
         else {
@@ -516,44 +544,117 @@ impl<'a> DirectRange<'a> {
             qualifier: self.qualifier,
             canonical: identity.qualified_name_with_control(&control)?,
         };
-        // Only the overlay of the selected table changes this block's storage view.
-        if (ctes.reads_command_overlay()
-            && context.documents.command_overlay_holds(&table.canonical)?)
-            || catalog
-                .hierarchy_scan_tables(resolution, name, self.include_descendants)?
-                .len()
-                > 1
+        if catalog
+            .hierarchy_scan_tables(resolution, name, self.include_descendants)?
+            .len()
+            > 1
         {
             return Ok(None);
-        }
-        if !table.schemaless() && !stmt.subqueries.is_empty() {
-            if let Some(filter) = &stmt.r#where {
-                if SubqueryKeys::first_in_filter(filter, &control)?.is_some()
-                    && !uqa_sql::semantics::contains_retrieval(filter)
-                {
-                    return Ok(None);
-                }
-            }
         }
         Ok(Some(table))
     }
 }
 
-/// Describe a base relation using the executable block and its selected SQL
-/// namespace. Source preparation never opens a result stream.
-pub(crate) fn relation_scan<S: Clone + Send + Sync + 'static>(
+/// Resolve the same physical index as the single-table reader. Visibility
+/// discounts apply only if this declaration can supply the projected row.
+pub fn index_covers_scan<S: Clone + Send + Sync + 'static>(
+    reads: &dyn crate::query::table_read::QueryTableAccess,
+    block: &QueryBlockPlan,
+    field: &str,
+    projections: &uqa_sql::plan::source_projection::ColumnPrune,
+    ctes: &CTEScope<S>,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<bool, SQLError> {
+    let Some(range) = DirectRange::from_block(block, ctes) else {
+        return Ok(false);
+    };
+    let Some(projection) = projections.get(range.qualifier) else {
+        return Ok(false);
+    };
+    let catalog = ctes.catalog_read_view()?;
+    let resolution = ctes.relation_name_resolution()?;
+    let Some(table) = range.resolved_table(ctes, &catalog, &resolution, *control)? else {
+        return Ok(false);
+    };
+    if table.schemaless()
+        || (ctes.reads_command_overlay()
+            && reads
+                .command_overlay_changes(&table.canonical)?
+                .is_some_and(|changes| changes.has_changes()))
+    {
+        return Ok(false);
+    }
+    let mut fields = uqa_core::memory::ProductionVec::new(*control);
+    for column in table
+        .definition
+        .columns
+        .iter()
+        .filter(|column| projection.contains(&column.name))
+    {
+        fields.push_produced(control.copy_text(&column.name)?)?;
+    }
+    let fields = fields.finish()?;
+    let Some(index) = reads.index_projection(
+        &table.canonical,
+        table.definition,
+        crate::query::table_read::ScanIndex::Field(field),
+        &fields,
+        control,
+    )?
+    else {
+        return Ok(false);
+    };
+    Ok(index.covers
+        && super::table::can_project_index(
+            reads,
+            &table.canonical,
+            &reads.table(&table.canonical)?,
+            &fields,
+            ctes.lock_identities.emit,
+        )?)
+}
+
+/// Capture the selected input and its output expressions without executing it.
+pub(crate) fn describe_access<S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'_, S>,
     plan: &uqa_sql::plan::QueryPlan,
     params: &[SQLParam],
     ctes: &mut CTEScope<S>,
-    verbose: bool,
+    settings: &uqa_sql::explain::ExplainSettings,
+    control: &uqa_core::memory::ProductionControl<'_>,
+    physical: &mut uqa_sql::result::ExplainPhysicalPlan,
+) -> Result<(), SQLError> {
+    let uqa_sql::plan::RelationalPlan::QueryBlock(block) = &plan.root else {
+        return Ok(());
+    };
+    if block.is_result_projection() {
+        if settings.verbose {
+            physical.result_output =
+                Some(crate::catalog::projection::ScanExpressions::result_output(
+                    context.ctes.functions,
+                    &ctes.catalog_read_view()?,
+                    &ctes.relation_name_resolution()?,
+                    block,
+                    control,
+                )?);
+        }
+    } else if plan.ctes.is_empty() {
+        physical.scan = relation_scan(context, block, params, ctes, settings, control)?;
+    }
+    Ok(())
+}
+
+/// Describe a base relation using the executable block and its selected SQL
+/// namespace. Source preparation never opens a result stream.
+fn relation_scan<S: Clone + Send + Sync + 'static>(
+    context: &SourceContext<'_, S>,
+    block: &uqa_sql::plan::QueryBlockPlan,
+    params: &[SQLParam],
+    ctes: &mut CTEScope<S>,
+    settings: &uqa_sql::explain::ExplainSettings,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<Option<uqa_sql::result::explain::RelationScan>, SQLError> {
-    use uqa_sql::plan::RelationalPlan;
-    let RelationalPlan::QueryBlock(block) = &plan.root else {
-        return Ok(None);
-    };
-    let Some(range) = DirectRange::from_block(block, ctes).filter(|_| plan.ctes.is_empty()) else {
+    let Some(range) = DirectRange::from_block(block, ctes) else {
         return Ok(None);
     };
     let catalog = ctes.catalog_read_view()?;
@@ -582,7 +683,7 @@ pub(crate) fn relation_scan<S: Clone + Send + Sync + 'static>(
     let schema =
         uqa_sql::binding::query_expression_schema_with_control(&bound.schema, None, control)?;
     let stmt = &bound.block;
-    let Some(access) = selected_access(context, stmt, &local, params, &scope, &schema, control)?
+    let Some(selected) = selected_access(context, stmt, &local, params, &scope, &schema, control)?
     else {
         return Ok(None);
     };
@@ -591,46 +692,65 @@ pub(crate) fn relation_scan<S: Clone + Send + Sync + 'static>(
         &catalog,
         &resolution,
         crate::catalog::projection::ScanSource {
+            schema: &schema,
+            block: stmt,
             canonical: &local.canonical,
             qualifier: local.qualifier,
             definition: local.definition,
         },
-        verbose,
+        settings.verbose,
     );
     let condition = expressions.condition(stmt)?;
-    let mut sort_keys = uqa_core::memory::ProductionVec::new(*control);
-    if !stmt.order_by.is_empty()
-        && matches!(stmt.compute, uqa_sql::plan::ComputePlan::Project)
-        && !stmt.distinct
-        && !matches!(
-            access,
-            uqa_sql::result::explain::ScanAccess::Index { ordered: true, .. }
-        )
-    {
-        crate::query::statement::directional_support::visit_sort_keys(
-            context.ctes.routines,
-            stmt,
-            params,
-            &scope,
-            *control,
-            |term, expr| {
-                let key = expressions.sort_key(stmt, term, expr)?;
-                sort_keys.push_produced(control.copy_text(&key)?)?;
-                Ok(())
-            },
-        )?;
-    }
+    let access = selected.access;
+    let ordered = matches!(
+        access,
+        uqa_sql::result::explain::ScanAccess::Index { ordered: true, .. }
+    );
+    let sort = stmt.projects_input() && stmt.order_by.len() > usize::from(ordered);
+    let description = describe_scan(
+        context.ctes.routines,
+        stmt,
+        params,
+        &scope,
+        *control,
+        ScanProjection {
+            expressions,
+            settings,
+            schema: &schema,
+            sort,
+            ordered,
+            ordered_distinct: selected.ordered_distinct,
+            index_columns: selected
+                .index_columns
+                .as_deref()
+                .filter(|_| access.is_index_only())
+                .map(Vec::as_slice),
+        },
+    )?;
     Ok(Some(uqa_sql::result::explain::RelationScan {
-        sort_keys: sort_keys.finish()?,
+        sort_keys: description.sort_keys,
+        presorted_key: description.presorted_key,
+        reduction: description.reduction,
+        targets: description.targets,
+        layout: description.layout,
         relation: control.copy_text(&local.identity.name)?,
         schema: control.copy_text(&local.identity.schema)?,
         alias: control.copy_text(local.qualifier)?,
         access,
+        index_columns: selected.index_columns,
+        children: None,
         condition: condition
             .as_deref()
             .map(|value| control.copy_text(value))
             .transpose()?,
     }))
+}
+
+struct SelectedAccess {
+    ordered_distinct: bool,
+    access: uqa_sql::result::explain::ScanAccess,
+    /// Costing needs the key even when the scan must read the heap.
+    index_columns: Option<uqa_core::memory::Produced<Vec<String>>>,
 }
 
 fn selected_access<S: Clone + Send + Sync + 'static>(
@@ -641,7 +761,7 @@ fn selected_access<S: Clone + Send + Sync + 'static>(
     ctes: &CTEScope<S>,
     schema: &crate::RowSchema,
     control: &uqa_core::memory::ProductionControl<'_>,
-) -> Result<Option<uqa_sql::result::explain::ScanAccess>, SQLError> {
+) -> Result<Option<SelectedAccess>, SQLError> {
     use super::{context::RetrievalOutput, table, AccessPathPlan, BoundSingleRelation};
     use uqa_sql::result::explain::ScanAccess;
     let table = local.canonical.as_str();
@@ -655,12 +775,9 @@ fn selected_access<S: Clone + Send + Sync + 'static>(
     let bound = BoundSingleRelation { relation, schema };
     let range = table::ordered_read(context, stmt, bound, local.definition, params, ctes)?;
     let tree;
+    let ordered_distinct = range.is_some() && stmt.distinct_scan_key().is_some();
     let (key, ordered, direction, filter) = if let Some(range) = range {
-        let direction = if range.descending {
-            crate::PhysicalScanDirection::Backward
-        } else {
-            crate::PhysicalScanDirection::Forward
-        };
+        let direction = range.direction();
         (
             crate::query::table_read::ScanIndex::Field(range.key),
             true,
@@ -683,7 +800,11 @@ fn selected_access<S: Clone + Send + Sync + 'static>(
             None
         };
         let Some(tree) = &tree else {
-            return Ok(Some(ScanAccess::Sequential));
+            return Ok(Some(SelectedAccess {
+                access: ScanAccess::Sequential,
+                ordered_distinct: false,
+                index_columns: None,
+            }));
         };
         match tree {
             AcceleratedAccess::Equality(probe) => (
@@ -715,7 +836,11 @@ fn selected_access<S: Clone + Send + Sync + 'static>(
         return Ok(None);
     };
     if matches!(stmt.access, AccessPathPlan::Bitmap) {
-        return Ok(Some(ScanAccess::Bitmap { name: index.name }));
+        return Ok(Some(SelectedAccess {
+            access: ScanAccess::Bitmap { name: index.name },
+            ordered_distinct: false,
+            index_columns: None,
+        }));
     }
     let index_only = index.covers
         && table::can_project_index(
@@ -725,10 +850,14 @@ fn selected_access<S: Clone + Send + Sync + 'static>(
             &fields,
             ctes.lock_identities.emit,
         )?;
-    Ok(Some(ScanAccess::Index {
-        name: index.name,
-        index_only,
-        ordered,
-        direction,
+    Ok(Some(SelectedAccess {
+        access: ScanAccess::Index {
+            name: index.name,
+            index_only,
+            ordered,
+            direction,
+        },
+        index_columns: Some(index.columns),
+        ordered_distinct,
     }))
 }

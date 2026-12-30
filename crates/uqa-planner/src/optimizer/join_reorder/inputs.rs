@@ -7,17 +7,18 @@
 //! Borrow join inputs and retain admitted predicate-reference buffers during selection.
 
 use super::{RelationMetadata, ScalarExpr, SourcePlan};
+use crate::join_graph::MAX_JOIN_RELATIONS;
 use uqa_core::memory::{ProductionControl, ProductionSmallVec, ProductionVec};
 
 /// Resolve only demanded column names in the eligible join's at most 64 existing column maps. Unknown and ambiguous names both remain unresolved.
 pub(super) struct ColumnOwners<'a> {
     relations: &'a [RelationMetadata<'a>],
-    aliases: [(&'a str, usize); 64],
+    aliases: [(&'a str, usize); MAX_JOIN_RELATIONS],
 }
 
 impl<'a> ColumnOwners<'a> {
     pub(super) fn new(relations: &'a [RelationMetadata<'a>]) -> Self {
-        let mut aliases = [("", 0); 64];
+        let mut aliases = [("", 0); MAX_JOIN_RELATIONS];
         for (index, relation) in relations.iter().enumerate() {
             aliases[index] = (relation.alias.as_ref(), index);
         }
@@ -50,49 +51,109 @@ impl<'a> ColumnOwners<'a> {
     }
 }
 
-pub(super) fn flatten_reorderable_inner_join<'p>(
-    source: &'p SourcePlan,
-    atoms: &mut ProductionSmallVec<'_, [&'p SourcePlan; 64]>,
-    predicates: &mut ProductionVec<'_, &'p ScalarExpr>,
+enum JoinInput<'a> {
+    Join {
+        strategy: uqa_sql::plan::JoinExecutionStrategy,
+        reorderable: bool,
+    },
+    Atom(&'a SourcePlan),
+    Condition(&'a ScalarExpr),
+}
+
+/// Stop at a scope boundary. Visit each join before its operands and each ON
+/// predicate after both operands, preserving binding and predicate order.
+fn visit_join_inputs<'a>(
+    mut source: &'a SourcePlan,
     control: &ProductionControl<'_>,
+    mut visit: impl FnMut(JoinInput<'a>) -> Result<bool, uqa_sql::SQLError>,
 ) -> Result<bool, uqa_sql::SQLError> {
-    control.check()?;
-    Ok(match source {
-        SourcePlan::Join {
+    enum Pending<'a> {
+        Right(&'a SourcePlan, Option<&'a ScalarExpr>),
+        Condition(&'a ScalarExpr),
+    }
+    let mut pending = ProductionSmallVec::<[Pending<'_>; MAX_JOIN_RELATIONS]>::new(*control);
+    loop {
+        control.check()?;
+        if let SourcePlan::Join {
             left,
             right,
             kind: uqa_sql::ast::JoinKind::Inner | uqa_sql::ast::JoinKind::Cross,
-            on,
-            using: None,
-            natural: false,
             alias: None,
+            on,
+            using,
+            natural,
+            lateral,
             column_aliases,
-            lateral: false,
+            strategy,
             ..
-        } => {
-            if !column_aliases.is_empty()
-                || !flatten_reorderable_inner_join(left, atoms, predicates, control)?
-                || !flatten_reorderable_inner_join(right, atoms, predicates, control)?
+        } = source
+        {
+            if !visit(JoinInput::Join {
+                strategy: *strategy,
+                reorderable: using.is_none() && !natural && !lateral && column_aliases.is_empty(),
+            })? {
+                return Ok(false);
+            }
+            pending.push(Pending::Right(right, on.as_ref()))?;
+            source = left;
+            continue;
+        }
+        if !visit(JoinInput::Atom(source))? {
+            return Ok(false);
+        }
+        loop {
+            match pending.pop() {
+                None => return Ok(true),
+                Some(Pending::Right(right, condition)) => {
+                    if let Some(on) = condition {
+                        pending.push(Pending::Condition(on))?;
+                    }
+                    source = right;
+                    break;
+                }
+                Some(Pending::Condition(on)) => {
+                    if !visit(JoinInput::Condition(on))? {
+                        return Ok(false);
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub(crate) fn contains_planned_join(
+    source: &SourcePlan,
+    control: &ProductionControl<'_>,
+) -> Result<bool, uqa_sql::SQLError> {
+    let all_automatic = visit_join_inputs(source, control, |input| {
+        Ok(match input {
+            JoinInput::Join { strategy, .. } => {
+                strategy == uqa_sql::plan::JoinExecutionStrategy::Auto
+            }
+            _ => true,
+        })
+    })?;
+    Ok(!all_automatic)
+}
+
+pub(super) fn flatten_reorderable_inner_join<'p>(
+    source: &'p SourcePlan,
+    atoms: &mut ProductionSmallVec<'_, [&'p SourcePlan; MAX_JOIN_RELATIONS]>,
+    predicates: &mut ProductionVec<'_, &'p ScalarExpr>,
+    control: &ProductionControl<'_>,
+) -> Result<bool, uqa_sql::SQLError> {
+    visit_join_inputs(source, control, |input| {
+        match input {
+            JoinInput::Join { reorderable, .. } => return Ok(reorderable),
+            JoinInput::Condition(on) => collect_conjuncts(on, predicates, control)?,
+            JoinInput::Atom(atom @ (SourcePlan::Table { .. } | SourcePlan::Function { .. }))
+                if atoms.len() < MAX_JOIN_RELATIONS =>
             {
-                return Ok(false);
+                atoms.push(atom)?;
             }
-            if let Some(on) = on {
-                collect_conjuncts(on, predicates, control)?;
-            }
-            true
+            JoinInput::Atom(_) => return Ok(false),
         }
-        SourcePlan::Table { .. } | SourcePlan::Function { .. } => {
-            if atoms.len() == 64 {
-                return Ok(false);
-            }
-            atoms.push(source)?;
-            true
-        }
-        SourcePlan::RetainedRows(_)
-        | SourcePlan::Join { .. }
-        | SourcePlan::Values { .. }
-        | SourcePlan::FunctionGroup { .. }
-        | SourcePlan::Subquery { .. } => false,
+        Ok(true)
     })
 }
 
@@ -107,7 +168,8 @@ pub(super) fn collect_conjuncts<'p>(
     })
 }
 
-type PredicateGroups<'p, 'c> = [Option<ProductionVec<'c, &'p ScalarExpr>>; 64];
+pub(super) type PredicateGroups<'p, 'c> =
+    [Option<ProductionVec<'c, &'p ScalarExpr>>; MAX_JOIN_RELATIONS];
 
 /// The eligible join's existing 64-relation domain bounds the alias index and bucket headers; only predicate references require growing storage.
 pub(super) fn local_predicate_groups<'p, 'c>(

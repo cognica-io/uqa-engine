@@ -325,6 +325,7 @@ fn prepend(
 
 fn projection_block(projections: Vec<ProjectionPlan>) -> QueryBlockPlan {
     QueryBlockPlan {
+        scan_column_aliases: Vec::new(),
         deferred_outer_rewrites: Vec::new(),
         windows: Vec::new(),
         projections,

@@ -220,7 +220,7 @@ impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
             let header =
                 engine.with_heap_retirement(&state, Some(retired), || Ok(retired.header))?;
             if deleted {
-                engine.record_heap_mutation(table, &state, HeapChange::Delete)?;
+                engine.record_heap_mutation(table, &state, HeapChange::Delete, &[])?;
             }
             Ok(header)
         })
@@ -230,21 +230,22 @@ impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
         &self,
         table: &str,
         doc_id: DocId,
+        fields: &Document,
         metadata: uqa_storage::DocumentMetadata,
         update: Option<uqa_execution::mutation::staging::UpdatePlacement>,
         command: Option<&uqa_storage::mvcc::TupleRetirementCommand>,
     ) -> Result<(), SQLError> {
         let state = self.require_table(table)?;
-        self.storage.install_document(
-            &state,
-            doc_id,
-            metadata,
-            command,
-            &self.query_retention_control()?,
-            || Ok(()),
+        let reads = self.query_retention_control()?;
+        let widths = uqa_execution::maintenance::analyze::values::version_widths(
+            &state.columns.snapshot(),
+            fields,
+            reads.production_control(),
         )?;
+        self.storage
+            .install_document(&state, doc_id, metadata, command, &reads, || Ok(()))?;
         let change = update.map_or(HeapChange::Insert, HeapChange::Update);
-        self.record_heap_mutation(table, &state, change)
+        self.record_heap_mutation(table, &state, change, &widths)
     }
 
     fn index_command_row(

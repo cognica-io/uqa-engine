@@ -266,9 +266,10 @@ impl Engine {
         if self.storage.backend.is_some() {
             self.reload_catalogs_after_rollback(&mut cleanup_errors);
         }
-        self.restore_session_state_preserving_sequences(
+        self.restore_session_after_rollback(
             &rollback_state.session,
             &nontransactional_sequence_values,
+            &crate::statistics::AnalyzedHeaps::retained(&stack),
             backend_aborted,
             &mut cleanup_errors,
         );

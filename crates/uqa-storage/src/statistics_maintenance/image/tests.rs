@@ -20,6 +20,12 @@ fn fixture() -> StatisticsMaintenance {
         analysis_generation: Some(14),
         relation_rows: None,
         relation_pages: None,
+        visible_pages: None,
+        visible_at_changes: None,
+        heap_writes: 0,
+        attribute_bytes: AttributeBytes::default(),
+        sampled_writes: 0,
+        tail_free: None,
     }
 }
 
@@ -89,10 +95,12 @@ fn native_statistics_maintenance_images_match_independent_inline_bytes() {
 
 #[test]
 fn native_statistics_maintenance_images_preserve_absence_and_all_counter_bits() {
+    const ALL_OPTIONAL_FIELDS: u16 = (1 << 10) - 1;
     let memory = MemoryBudget::new(0);
+    let sized = MemoryBudget::new(4096);
     let token = CancellationToken::new();
-    for mask in 0u8..64 {
-        let source = StatisticsMaintenance {
+    for mask in 0..=ALL_OPTIONAL_FIELDS {
+        let mut source = StatisticsMaintenance {
             object_id: (mask & 1 != 0).then_some([0; 16]),
             generation: u64::MAX,
             changes: u64::MAX,
@@ -104,12 +112,32 @@ fn native_statistics_maintenance_images_preserve_absence_and_all_counter_bits() 
             analysis_generation: (mask & 8 != 0).then_some(0),
             relation_rows: (mask & 16 != 0).then_some(u64::MAX),
             relation_pages: (mask & 32 != 0).then_some(u32::MAX),
+            heap_writes: u64::MAX,
+            attribute_bytes: AttributeBytes::default(),
+            sampled_writes: u64::MAX - 1,
+            tail_free: (mask & 256 != 0).then_some(u32::MAX),
+            visible_pages: (mask & 64 != 0).then_some(u32::MAX),
+            visible_at_changes: (mask & 128 != 0).then_some(u64::MAX),
+        };
+        let budget = if mask & 512 != 0 {
+            source.attribute_bytes.record(&[(1, u64::MAX)]);
+            &sized
+        } else {
+            &memory
         };
         let bytes = encode(&source, 7);
+        if mask == ALL_OPTIONAL_FIELDS {
+            assert_eq!(
+                source.image_reader(&token).unwrap().buf.len(),
+                BUFFER_CAPACITY
+            );
+            assert_eq!(bytes.len(), BUFFER_CAPACITY + size_of::<u64>());
+        }
         assert_eq!(
-            StatisticsMaintenance::read_image(&mut bytes.as_slice(), &memory, &token).unwrap(),
+            StatisticsMaintenance::read_image(&mut bytes.as_slice(), budget, &token).unwrap(),
             source
         );
+        assert_eq!(budget.used(), 0);
     }
     let default_bytes = encode(&StatisticsMaintenance::default(), 1);
     assert_eq!(
@@ -220,4 +248,40 @@ fn index_population_survives_a_native_image_without_marking_columns_analyzed() {
     .unwrap();
     assert_eq!(restored.relation_rows(), Some(23));
     assert!(restored.missing(true));
+}
+
+#[test]
+fn version_widths_keep_their_lease_across_image_and_snapshot_boundaries() {
+    let mut source = fixture();
+    source.record_version(&[(1, 6), (3, 126)]).unwrap();
+    let expected = encode(&source, 1);
+    let token = CancellationToken::new();
+    let mut streamed = Vec::new();
+    let mut image = source.image_reader(&token).unwrap();
+    let mut prefix = vec![0; expected.len() - 5];
+    assert_eq!(image.read(&mut prefix).unwrap(), prefix.len());
+    streamed.extend(prefix);
+    assert_eq!(image.write_to(&mut streamed).unwrap(), 5);
+    assert_eq!(streamed, expected);
+    let budget = MemoryBudget::new(4096);
+    let mut restored =
+        StatisticsMaintenance::read_image(&mut expected.as_slice(), &budget, &token).unwrap();
+    assert_eq!(restored, source);
+    assert!(budget.used() > 0);
+    let captured = restored.clone();
+    restored.record_version(&[(1, 9)]).unwrap();
+    assert_eq!(captured, source);
+    assert_eq!(restored.attribute_bytes().values(), &[15, 0, 126]);
+    drop(captured);
+    assert_eq!(budget.used(), 0);
+    let small = MemoryBudget::new(1);
+    assert!(matches!(
+        StatisticsMaintenance::read_image(&mut expected.as_slice(), &small, &token),
+        Err(ImageIoError::Memory(_))
+    ));
+    assert_eq!(small.used(), 0);
+    for cut in expected.len() - 24..expected.len() {
+        assert!(StatisticsMaintenance::read_image(&mut &expected[..cut], &budget, &token).is_err());
+        assert_eq!(budget.used(), 0);
+    }
 }

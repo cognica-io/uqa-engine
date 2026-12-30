@@ -111,6 +111,7 @@ impl Engine {
                         .read()
                         .replace(catalog, table.object_id(), change)?;
                 *table.storage_generation.write() = replacement;
+                self.replace_heap_sample(name, table)?;
                 if matches!(change, HeapReplacement::Truncate { .. }) {
                     self.try_save_table_schema_candidate(
                         name,

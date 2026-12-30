@@ -189,26 +189,39 @@ fn output_target_position_for(
     clause: &str,
     control: &ProductionControl<'_>,
 ) -> Result<Option<OutputTarget>, SQLError> {
-    if let Some(position) = direct_output_position(
+    match_output_target(
         expression,
         output.iter().map(|(label, _)| label.as_str()),
+        statement
+            .projections
+            .iter()
+            .map(|projection| &projection.expr),
         clause,
         control,
-    )? {
+    )
+}
+
+/// Match against the declared or expanded target list. An unexpanded star
+/// cannot supply an expression at the corresponding output position.
+pub(in crate::query) fn match_output_target<'a>(
+    expression: &ScalarExpr,
+    names: impl ExactSizeIterator<Item = &'a str>,
+    expressions: impl ExactSizeIterator<Item = &'a ScalarExpr>,
+    clause: &str,
+    control: &ProductionControl<'_>,
+) -> Result<Option<OutputTarget>, SQLError> {
+    let count = names.len();
+    if let Some(position) = direct_output_position(expression, names, clause, control)? {
         return Ok(Some(OutputTarget {
             position,
             direct: true,
         }));
     }
-    if statement.projections.len() != output.len() {
+    if expressions.len() != count {
         return Ok(None);
     }
-    for (position, projection) in statement.projections.iter().enumerate() {
-        if uqa_sql::semantics::aggregates::exprs_match_with_control(
-            &projection.expr,
-            expression,
-            control,
-        )? {
+    for (position, expr) in expressions.enumerate() {
+        if uqa_sql::semantics::aggregates::exprs_match_with_control(expr, expression, control)? {
             return Ok(Some(OutputTarget {
                 position,
                 direct: false,

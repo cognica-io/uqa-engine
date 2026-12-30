@@ -191,7 +191,7 @@ fn conjuncts(db: &Engine) {
 fn bounded_text_and_conjunct_access(#[case] provider: Provider) {
     let directory = tempfile::tempdir().unwrap();
     let db = provider.open(&directory.path().join("bounds.db"));
-    super::super::pause_automatic_statistics(&db);
+    db.drive_statistics_manually();
     db.sql("CREATE TABLE parents(id text PRIMARY KEY);
             CREATE TABLE parts(id text, part integer, tag text, PRIMARY KEY(id, part));
             INSERT INTO parents VALUES ('k7'),('k9'),('missing');

@@ -18,7 +18,7 @@ projected_struct!(recursive, QueryBlockPlan {
     windows, projections, privilege_columns, from, r#where, compute,
     group_by, grouping_sets, group_distinct, having, order_by, limit,
     with_ties, offset, distinct, distinct_on, subqueries, access, locking,
-} skip { deferred_outer_rewrites } prefixed { privilege_subqueries, grouping_targets });
+} skip { scan_column_aliases, deferred_outer_rewrites } prefixed { privilege_subqueries, grouping_targets });
 projected_struct!(
     inline,
     CTEPlan {

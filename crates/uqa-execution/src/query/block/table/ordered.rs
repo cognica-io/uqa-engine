@@ -11,16 +11,22 @@ use super::{
     SourceContext,
 };
 use crate::query::{index_candidates::IndexCandidates, indexed_filter::OrderedIndexRead};
-use uqa_sql::{
-    ast::ColumnType,
-    catalog::collations::{builtin_collation_order, BuiltinCollationOrder, DEFAULT_COLLATION_OID},
-    retrieval::RetrievalExpr,
-};
+use uqa_sql::{catalog::index::lookup::value_index_matches_column_order, retrieval::RetrievalExpr};
 
 pub(in crate::query::block) struct OrderedRead<'a> {
     pub key: &'a str,
     pub descending: bool,
     pub read: OrderedIndexRead,
+}
+
+impl OrderedRead<'_> {
+    pub(in crate::query::block) fn direction(&self) -> crate::PhysicalScanDirection {
+        if self.descending {
+            crate::PhysicalScanDirection::Backward
+        } else {
+            crate::PhysicalScanDirection::Forward
+        }
+    }
 }
 
 pub(in crate::query::block) fn ordered_read<'a, S: Clone + Send + Sync + 'static>(
@@ -32,8 +38,10 @@ pub(in crate::query::block) fn ordered_read<'a, S: Clone + Send + Sync + 'static
     ctes: &CTEScope<S>,
 ) -> Result<Option<OrderedRead<'a>>, SQLError> {
     // A portal can stop pulling at any FETCH boundary even without a SQL LIMIT.
-    if (statement.limit.is_none() && !ctes.streams_command_progress())
-        || statement.order_by.len() > 1
+    let distinct_key = statement
+        .distinct_scan_key()
+        .filter(|_| statement.access.uses_operator_tree());
+    if (statement.limit.is_none() && distinct_key.is_none() && !ctes.streams_command_progress())
         || !matches!(
             statement.access,
             AccessPathPlan::Row | AccessPathPlan::OperatorTree { .. }
@@ -50,7 +58,11 @@ pub(in crate::query::block) fn ordered_read<'a, S: Clone + Send + Sync + 'static
     {
         return Ok(None);
     }
-    let requested = if statement.order_by.is_empty() {
+    let requested = if let Some(key) = distinct_key {
+        crate::order_expression_position(bound.schema, key)
+            .and_then(|position| bound.schema.public_name(position))
+            .map(|key| (key, false))
+    } else if statement.order_by.is_empty() {
         // Either direction is valid. The same interval cursor can serve a
         // broad bound without collecting all matching row identities first.
         statement
@@ -129,15 +141,4 @@ pub(in crate::query::block) fn ordered_read<'a, S: Clone + Send + Sync + 'static
         }
         open(predicate)
     })
-}
-
-fn value_index_matches_column_order(column: &uqa_sql::ast::ColumnDef) -> bool {
-    let collation = column.collation_oid.unwrap_or(DEFAULT_COLLATION_OID as u32);
-    column.ty.is_integer()
-        || matches!(column.ty, ColumnType::Boolean | ColumnType::Bytea)
-        || (matches!(column.ty, ColumnType::Text | ColumnType::Varchar(_))
-            && matches!(
-                builtin_collation_order(collation),
-                Some(BuiltinCollationOrder::Bytes)
-            ))
 }

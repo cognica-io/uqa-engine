@@ -166,14 +166,18 @@ impl ColumnStats {
 
     /// Negative stadistinct describes a fraction of the current population.
     /// MCV frequencies and null fractions still describe the sampled rows.
-    pub(super) fn equality_for_population(&self, value: Option<&Value>, rows: u64) -> f64 {
-        let distinct = match self.pg_stadistinct {
+    pub(crate) fn distinct_for_population(&self, rows: u64) -> u64 {
+        match self.pg_stadistinct {
             Some(ratio) if ratio < 0.0 => {
                 (f64::from(-ratio) * rows as f64).round_ties_even() as u64
             }
             _ => self.distinct_count,
         }
-        .max(1);
+        .max(1)
+    }
+
+    pub(super) fn equality_for_population(&self, value: Option<&Value>, rows: u64) -> f64 {
+        let distinct = self.distinct_for_population(rows);
         let Some(value) = value else {
             return self.non_null_fraction() / distinct as f64;
         };

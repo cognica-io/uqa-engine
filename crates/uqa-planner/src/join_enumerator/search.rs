@@ -11,6 +11,7 @@ use super::{
     JoinGraph, MAX_DP_RELATIONS,
 };
 use crate::cost_model::{CostEstimator, OperatorKind};
+use crate::join_graph::MAX_JOIN_RELATIONS;
 use uqa_core::{
     memory::{Produced, ProductionControl, ProductionVec},
     ValueRetentionError,
@@ -25,7 +26,7 @@ pub(super) struct Search<'g, 'a> {
     control: ProductionControl<'a>,
     // Graph admission limits the relation domain to 64; these masks need no
     // heap allocation and visit neighbors in their original ascending order.
-    neighbors: [u64; 64],
+    neighbors: [u64; MAX_JOIN_RELATIONS],
 }
 
 impl<'g, 'a> Search<'g, 'a> {
@@ -39,7 +40,7 @@ impl<'g, 'a> Search<'g, 'a> {
             cost,
             decisions: Memo::new(control),
             control,
-            neighbors: [0; 64],
+            neighbors: [0; MAX_JOIN_RELATIONS],
         }
     }
 
@@ -66,7 +67,7 @@ impl<'g, 'a> Search<'g, 'a> {
                 )
                 .map(Some);
         }
-        for edge in &self.graph.edges {
+        for crate::join_graph::Connection { edge, .. } in &self.graph.edges {
             self.control.check()?;
             self.neighbors[edge.left.trailing_zeros() as usize] |= edge.right;
             self.neighbors[edge.right.trailing_zeros() as usize] |= edge.left;
@@ -104,53 +105,95 @@ impl<'g, 'a> Search<'g, 'a> {
         let Some(first) = edges.next() else {
             return Ok(None);
         };
-        let mut cardinality = left.cardinality * right.cardinality;
         let kind = OperatorKind::HashJoinInner;
-        let join_cost = self
-            .cost
-            .estimate_join(kind, left.cardinality, right.cardinality)
-            .total();
         let mut best = Decision {
             relations: left.relations | right.relations,
-            cardinality,
-            cost: join_cost + left.cost + right.cost,
+            cardinality: 0.0,
+            cost: f64::INFINITY,
             left: left.relations,
             right: right.relations,
-            edge: Some(*first),
+            edge: Some(first.edge),
             kind: Some(kind),
         };
-        let mut index_limit = None;
-        let mut costed = [false; 2];
-        for edge in std::iter::once(first).chain(edges) {
+        let mut cardinality = left.cardinality * right.cardinality;
+        let mut selectivity = 1.0;
+        let mut keys = 0;
+        let mut unique = [false; 2];
+        let mut outer_limit = None;
+        for link in std::iter::once(first).chain(edges) {
             self.control.check()?;
+            let edge = &link.edge;
             cardinality *= edge.selectivity;
+            selectivity *= edge.selectivity;
+            keys += 1;
             for (direction, (outer, inner)) in
                 [(left, right), (right, left)].into_iter().enumerate()
             {
-                if costed[direction] || edge.lookup_column(inner.relations).is_none() {
+                if edge.lookup_column(inner.relations).is_none() {
                     continue;
                 }
-                costed[direction] = true;
-                let probe_cost = self
-                    .cost
-                    .estimate_join(
-                        OperatorKind::IndexJoin,
-                        outer.cardinality,
-                        inner.cardinality,
-                    )
-                    .total();
-                let cost = outer.cost + probe_cost;
+                unique[direction] = true;
+                let work = if let Some(heap) = link.heap {
+                    let endpoint = usize::from(inner.relations == edge.right);
+                    let Some(probe) = heap.costs[endpoint] else {
+                        continue;
+                    };
+                    crate::plan_cost::probe_work(outer.cardinality, inner.cardinality, probe)
+                } else {
+                    self.cost
+                        .estimate_join(
+                            OperatorKind::IndexJoin,
+                            outer.cardinality,
+                            inner.cardinality,
+                        )
+                        .total()
+                };
+                let cost = outer.cost + work;
                 if cost < best.cost {
                     best.cost = cost;
                     best.left = outer.relations;
                     best.right = inner.relations;
                     best.edge = Some(*edge);
                     best.kind = Some(OperatorKind::IndexJoin);
-                    index_limit = Some(outer.cardinality);
+                    outer_limit = Some(outer.cardinality);
                 }
             }
         }
-        best.cardinality = index_limit.map_or(cardinality, |outer| cardinality.min(outer));
+        let work = if first.heap.is_some() {
+            let (build, probe, unique) = if left.cardinality < right.cardinality {
+                (left, right, [unique[1], unique[0]])
+            } else {
+                (right, left, unique)
+            };
+            let price = crate::plan_cost::hash_work(
+                build.cardinality,
+                probe.cardinality,
+                cardinality,
+                selectivity,
+                keys,
+                unique,
+            );
+            cardinality = price.rows;
+            price.execution
+        } else {
+            self.cost
+                .estimate_join(kind, left.cardinality, right.cardinality)
+                .total()
+        };
+        let hash = work + left.cost + right.cost;
+        if hash <= best.cost {
+            best = Decision {
+                relations: left.relations | right.relations,
+                cardinality,
+                cost: hash,
+                left: left.relations,
+                right: right.relations,
+                edge: Some(first.edge),
+                kind: Some(kind),
+            };
+        } else if let Some(limit) = outer_limit {
+            best.cardinality = cardinality.min(limit);
+        }
         Ok(Some(best))
     }
 
@@ -227,7 +270,7 @@ impl<'g, 'a> Search<'g, 'a> {
 
     fn disconnected(&mut self) -> Result<u64, ValueRetentionError> {
         let mut remaining = self.graph.full_set();
-        let mut plans = [Decision::EMPTY; 64];
+        let mut plans = [Decision::EMPTY; MAX_JOIN_RELATIONS];
         let mut count = 0;
         while remaining != 0 {
             self.control.check()?;
@@ -296,7 +339,7 @@ impl<'g, 'a> Search<'g, 'a> {
     }
 
     fn greedy(&mut self, n: usize) -> Result<u64, ValueRetentionError> {
-        let mut active = [Decision::EMPTY; 64];
+        let mut active = [Decision::EMPTY; MAX_JOIN_RELATIONS];
         for (index, item) in active[..n].iter_mut().enumerate() {
             *item = self
                 .decisions

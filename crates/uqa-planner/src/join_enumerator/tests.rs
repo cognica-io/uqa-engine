@@ -72,7 +72,7 @@ fn selective_outer_uses_the_unique_inner_key_while_broad_inputs_hash() {
             )
             .unwrap();
         graph.add_edge(inner, outer, 0.0001).unwrap();
-        graph.edges[0].lookup_columns = [Some(3), None];
+        graph.edges[0].edge.lookup_columns = [Some(3), None];
         let plan = enumerate_dpccp(&graph).unwrap();
         if outer_rows == 1.0 {
             assert_eq!(plan.kind, Some(OperatorKind::IndexJoin));
@@ -81,6 +81,51 @@ fn selective_outer_uses_the_unique_inner_key_while_broad_inputs_hash() {
             assert_eq!(plan.cardinality, 1.0);
         } else {
             assert_eq!(plan.kind, Some(OperatorKind::HashJoinInner));
+        }
+    }
+}
+
+#[test]
+fn heap_prices_compare_every_available_unique_key_with_the_hash_build() {
+    for (rows, scan, expect_index) in [(880.0, 18.80, true), (256.0, 4.56, false)] {
+        for reverse in [true, false] {
+            let mut graph = JoinGraph::new();
+            let target = graph.add_relation_with_cost("target", rows, scan).unwrap();
+            let outer = graph.add_relation_with_cost("keys", 1.0, 5.20).unwrap();
+            let endpoint = usize::from(reverse);
+            for (position, cost) in [(0, 16.25), (2, 8.17)] {
+                let (left, right) = if reverse {
+                    (outer, target)
+                } else {
+                    (target, outer)
+                };
+                graph.add_edge(left, right, 1.0 / rows).unwrap();
+                let link = graph.edges.last_mut().unwrap();
+                link.edge.lookup_columns[endpoint] = Some(position);
+                let mut probes = crate::join_graph::HeapProbes {
+                    selectivity: link.edge.selectivity,
+                    ..Default::default()
+                };
+                probes.costs[endpoint] = Some(crate::plan_cost::PlanCost {
+                    rows: 1.0,
+                    relations: 1,
+                    execution: cost,
+                    startup: 0.15,
+                });
+                link.heap = Some(probes);
+            }
+            let plan = enumerate_dpccp(&graph).unwrap();
+            assert_eq!(plan.cardinality, 1.0);
+            if expect_index {
+                assert_eq!(plan.kind, Some(OperatorKind::IndexJoin));
+                assert_eq!(plan.join_edge.unwrap().lookup_column(1 << target), Some(2));
+                assert_eq!(plan.right.as_ref().unwrap().relations, 1 << target);
+                // The first index run and the fractional first probe are
+                // both charged when the expected match count rounds to zero.
+                assert_eq!(format!("{:.2}", plan.cost), "13.39");
+            } else {
+                assert_eq!(plan.kind, Some(OperatorKind::HashJoinInner));
+            }
         }
     }
 }
@@ -218,7 +263,7 @@ fn parallel_join_predicates_cost_both_orientations_in_one_edge_scan() {
             graph.add_edge(0, 1, factor).unwrap();
             cardinality *= factor;
             if select_index && position > 0 {
-                graph.edges[position].lookup_columns[1] = Some(position as u16);
+                graph.edges[position].edge.lookup_columns[1] = Some(position as u16);
             }
         }
         let before = crate::join_graph::EDGE_PROBES.get();

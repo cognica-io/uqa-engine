@@ -142,6 +142,7 @@ fn project(body: Box<QueryPlan>, width: usize) -> QueryPlan {
         relations_bound: body.relations_bound,
         ctes: Vec::new(),
         root: RelationalPlan::QueryBlock(Box::new(QueryBlockPlan {
+            scan_column_aliases: Vec::new(),
             deferred_outer_rewrites: Vec::new(),
             projections: columns
                 .iter()

@@ -22,6 +22,7 @@ fn fixture<'p>(
             .push_copy(PlanCostNode {
                 input: PlanCostInput::Query(query),
                 parent,
+                projected_width: None,
                 cost: PlanCost {
                     rows: index as f64,
                     ..PlanCost::default()

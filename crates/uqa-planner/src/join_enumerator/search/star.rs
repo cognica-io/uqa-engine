@@ -8,6 +8,7 @@
 
 use super::Decision;
 use super::{ProductionVec, Search, ValueRetentionError};
+use crate::join_graph::MAX_JOIN_RELATIONS;
 
 #[derive(Clone, Copy)]
 struct StarState {
@@ -36,7 +37,11 @@ impl Search<'_, '_> {
     pub(super) fn star(&mut self, n: usize) -> Result<bool, ValueRetentionError> {
         if n < 3
             || self.graph.edges.is_empty()
-            || self.graph.edges.iter().any(|edge| edge.left == edge.right)
+            || self
+                .graph
+                .edges
+                .iter()
+                .any(|link| link.edge.left == link.edge.right)
         {
             return Ok(false);
         }
@@ -57,11 +62,11 @@ impl Search<'_, '_> {
             .graph
             .edges
             .iter()
-            .any(|edge| edge.left != centre_mask && edge.right != centre_mask)
+            .any(|link| link.edge.left != centre_mask && link.edge.right != centre_mask)
         {
             return Ok(false);
         }
-        let mut leaves = [0; 64];
+        let mut leaves = [0; MAX_JOIN_RELATIONS];
         let mut count = 0;
         for index in 0..n {
             if index != centre {
@@ -111,7 +116,7 @@ impl Search<'_, '_> {
                 }
             }
         }
-        let mut order = [0; 64];
+        let mut order = [0; MAX_JOIN_RELATIONS];
         let mut length = 0;
         let mut mask = states - 1;
         while mask != 0 {

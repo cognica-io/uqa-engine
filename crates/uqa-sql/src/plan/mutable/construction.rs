@@ -354,6 +354,7 @@ pub(crate) fn empty_projection_query() -> QueryPlan {
 
 pub(crate) fn empty_projection_block() -> QueryBlockPlan {
     QueryBlockPlan {
+        scan_column_aliases: Vec::new(),
         deferred_outer_rewrites: Vec::new(),
         windows: Vec::new(),
         projections: Vec::new(),

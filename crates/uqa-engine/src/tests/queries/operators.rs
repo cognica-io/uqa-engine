@@ -31,6 +31,7 @@ fn bound_projection_order_and_limit_build_with_explicit_runtime_view() {
         uqa_execution::scan::TableScan::from_physical_rows(schema, rows),
     );
     let statement = QueryBlockPlan {
+        scan_column_aliases: Vec::new(),
         deferred_outer_rewrites: Vec::new(),
         privilege_columns: uqa_core::memory::OwnedSet::new(),
         privilege_subqueries: Vec::new(),

@@ -135,6 +135,7 @@ impl Engine {
                 message: format!("savepoint \"{name}\" does not exist"),
             })?;
         let deferred = Self::backend_savepoints_deferred(stack);
+        let heaps = crate::statistics::AnalyzedHeaps::retained(stack);
         let frame = stack.last_mut().ok_or_else(|| SQLError::Routine {
             sqlstate: "25P01".into(),
             message: "ROLLBACK TO SAVEPOINT can only be used in transaction blocks".into(),
@@ -166,9 +167,10 @@ impl Engine {
         if self.storage.backend.is_some() {
             self.reload_catalogs_after_rollback(&mut cleanup_errors);
         }
-        self.restore_session_state_preserving_sequences(
+        self.restore_session_after_rollback(
             &savepoint.session_snapshot,
             &nontransactional_sequence_values,
+            &heaps,
             false,
             &mut cleanup_errors,
         );

@@ -12,6 +12,7 @@ use super::{
     ProductionVec, RelationMetadata, ScalarExpr, SourcePlan, SourceStatistics,
     DEFAULT_JOIN_CARDINALITY,
 };
+use crate::join_graph::MAX_JOIN_RELATIONS;
 
 pub(super) struct SelectedGraph<'a> {
     pub tree: Produced<crate::JoinPlan>,
@@ -27,15 +28,16 @@ pub(super) fn select_graph<'a>(
     statistics: &dyn SourceStatistics,
     control: &ProductionControl<'_>,
 ) -> OptimizerResult<Option<SelectedGraph<'a>>> {
-    let mut atoms = ProductionSmallVec::<[&SourcePlan; 64]>::new(*control);
+    let mut atoms = ProductionSmallVec::<[&SourcePlan; MAX_JOIN_RELATIONS]>::new(*control);
     let mut expressions = ProductionVec::new(*control);
     if !flatten_reorderable_inner_join(source, &mut atoms, &mut expressions, control)?
-        || !(2..=64).contains(&atoms.len())
+        || !(2..=MAX_JOIN_RELATIONS).contains(&atoms.len())
     {
         return Ok(None);
     }
 
-    let Some((mut relation_storage, relation_tables)) = relation_metadata(&atoms, statistics)
+    let Some((mut relation_storage, relation_tables)) =
+        relation_metadata::<MAX_JOIN_RELATIONS>(&atoms, statistics)
     else {
         return Ok(None);
     };
@@ -65,6 +67,7 @@ pub(super) fn select_graph<'a>(
         }
     }
 
+    let relation_metadata = &*relations;
     let original_count = expressions.len();
     let count = original_count
         .checked_add(inferred.len())
@@ -91,6 +94,16 @@ pub(super) fn select_graph<'a>(
                 statistics,
                 local.retrieval_sources,
             );
+            if local.heap_costs {
+                predicate.heap = Some(price_probes(
+                    &predicate,
+                    &column_owners,
+                    relation_metadata,
+                    &relation_tables,
+                    statistics,
+                    Some(&local),
+                )?);
+            }
             graph_predicates
                 .push_copy(predicate)
                 .map_err(uqa_sql::SQLError::from)?;
@@ -108,6 +121,174 @@ pub(super) fn select_graph<'a>(
         masks: masks.finish().map_err(uqa_sql::SQLError::from)?,
         inferred: inferred.finish().map_err(uqa_sql::SQLError::from)?,
         original_count,
+    }))
+}
+
+/// Compare like units throughout the graph. Sources with retrieval work or
+/// predicates outside the heap model retain the operator cost model together.
+pub(super) fn heap_inputs(
+    relations: &[RelationMetadata<'_>],
+    tables: &[Option<&str>],
+    groups: &super::inputs::PredicateGroups<'_, '_>,
+    statistics: &dyn SourceStatistics,
+    control: &ProductionControl<'_>,
+) -> OptimizerResult<Option<super::LocalFilters>> {
+    let mut estimates = [None; MAX_JOIN_RELATIONS];
+    for (slot, relation) in relations.iter().enumerate() {
+        control.check().map_err(uqa_sql::SQLError::from)?;
+        let Some(table) = tables[slot] else {
+            return Ok(None);
+        };
+        let predicate = match groups[slot]
+            .as_deref()
+            .expect("predicate bucket for relation")
+        {
+            [] => None,
+            [term] => Some(*term),
+            _ => return Ok(None),
+        };
+        let Some(path) = crate::plan_cost::heap_join_scan(
+            statistics,
+            table,
+            relation.cardinality as u64,
+            predicate,
+        )?
+        else {
+            return Ok(None);
+        };
+        estimates[slot] = Some(crate::LocalAccessEstimate {
+            output_rows: path.rows,
+            cost: path.execution,
+            paradigm: crate::AccessParadigm::Relational,
+        });
+    }
+    Ok(Some(super::LocalFilters {
+        estimates,
+        retrieval_sources: 0,
+        heap_costs: true,
+    }))
+}
+
+fn price_probes(
+    predicate: &crate::join_order::JoinPredicateRef<'_>,
+    column_owners: &ColumnOwners<'_>,
+    relation_metadata: &[RelationMetadata<'_>],
+    relation_tables: &[Option<&str>],
+    statistics: &dyn SourceStatistics,
+    local: Option<&super::LocalFilters>,
+) -> Result<crate::join_graph::HeapProbes, uqa_sql::SQLError> {
+    let ordinal = |alias| {
+        column_owners
+            .alias_index(alias)
+            .expect("resolved join alias")
+    };
+    let mut probes = crate::join_graph::HeapProbes {
+        selectivity: super::JoinOrderOptimizer::estimate_predicate_selectivity(
+            relation_metadata
+                .iter()
+                .map(RelationMetadata::as_join_relation),
+            ordinal(predicate.left_alias),
+            ordinal(predicate.right_alias),
+            predicate.left_field,
+            predicate.right_field,
+        ),
+        ..Default::default()
+    };
+    for (endpoint, (alias, field)) in [
+        (predicate.left_alias, predicate.left_field),
+        (predicate.right_alias, predicate.right_field),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if predicate.lookup_columns[endpoint].is_some() {
+            let index = ordinal(alias);
+            let table = relation_tables[index].expect("physical join relation");
+            let count = relation_metadata[index].cardinality as u64;
+            if let Some(heap) = statistics.heap_estimate(table, count, field)? {
+                if let Some(local) = local {
+                    let input = [predicate.right_alias, predicate.left_alias][endpoint];
+                    let outer = local.estimates[ordinal(input)].expect("physical join input");
+                    probes.costs[endpoint] = Some(crate::plan_cost::repeated_probe(
+                        heap,
+                        false,
+                        outer.output_rows,
+                    ));
+                }
+                probes.selectivity = probes.selectivity.min(1.0 / (heap.rows as f64).max(1.0));
+            }
+        }
+    }
+    Ok(probes)
+}
+
+/// Reprice a materialized hash join from the same table declarations and
+/// predicate bindings used during enumeration. Prepared plans can outlive a sample.
+pub(crate) fn priced_hash_join(
+    source: &SourcePlan,
+    inputs: [crate::plan_cost::PlanCost; 2],
+    statistics: &dyn SourceStatistics,
+    control: &ProductionControl<'_>,
+) -> Result<Option<crate::plan_cost::PlanCost>, uqa_sql::SQLError> {
+    let SourcePlan::Join {
+        left,
+        right,
+        on: Some(on),
+        strategy: uqa_sql::plan::JoinExecutionStrategy::Hash,
+        ..
+    } = source
+    else {
+        return Ok(None);
+    };
+    let atoms = [left.as_ref(), right.as_ref()];
+    let Some((metadata, tables)) = relation_metadata::<2>(&atoms, statistics) else {
+        return Ok(None);
+    };
+    for table in tables {
+        let Some(table) = table else { return Ok(None) };
+        if statistics.heap_columns(table)?.is_none() {
+            return Ok(None);
+        }
+    }
+    let owners = ColumnOwners::new(&metadata);
+    let mut unique = [false; 2];
+    let mut keys = 0;
+    let mut selectivity = 1.0;
+    let mut supported = true;
+    uqa_sql::semantics::visit_filter_parts_with_control(on, control, &mut |part| {
+        let Some(mut key) = join_predicate(part, &owners) else {
+            supported = false;
+            return Ok(());
+        };
+        key.lookup_columns = lookup_columns(&key, &atoms, &owners, statistics, 0);
+        for (slot, alias) in [key.left_alias, key.right_alias].into_iter().enumerate() {
+            unique[owners.alias_index(alias).expect("resolved join alias")] |=
+                key.lookup_columns[slot].is_some();
+        }
+        selectivity *=
+            price_probes(&key, &owners, &metadata, &tables, statistics, None)?.selectivity;
+        keys += 1;
+        Ok(())
+    })?;
+    if !supported || keys == 0 {
+        return Ok(None);
+    }
+    let build = usize::from(inputs[1].rows <= inputs[0].rows);
+    let probe = 1 - build;
+    let [left, right] = inputs;
+    let work = crate::plan_cost::hash_work(
+        inputs[build].rows,
+        inputs[probe].rows,
+        left.rows * right.rows * selectivity,
+        selectivity,
+        keys,
+        [unique[build], unique[probe]],
+    );
+    Ok(Some(crate::plan_cost::PlanCost {
+        startup: inputs[build].execution + inputs[probe].startup + work.startup,
+        execution: left.execution + right.execution + work.execution,
+        relations: left.relations + right.relations,
+        rows: work.rows,
     }))
 }
 
@@ -148,14 +329,14 @@ fn lookup_columns(
     }
 }
 
-fn relation_metadata<'a>(
+fn relation_metadata<'a, const N: usize>(
     atoms: &[&'a SourcePlan],
     statistics: &dyn SourceStatistics,
-) -> Option<([RelationMetadata<'a>; 64], [Option<&'a str>; 64])> {
-    let mut relation_storage: [RelationMetadata<'_>; 64] =
+) -> Option<([RelationMetadata<'a>; N], [Option<&'a str>; N])> {
+    let mut relation_storage: [RelationMetadata<'_>; N] =
         std::array::from_fn(|_| RelationMetadata::default());
     let relations = &mut relation_storage[..atoms.len()];
-    let mut relation_tables = [None; 64];
+    let mut relation_tables = [None; N];
     for (source_id, atom) in atoms.iter().enumerate() {
         let (qualifier, cardinality, column_stats, access_cost, paradigm) = match atom {
             SourcePlan::RetainedRows(_) => return None,

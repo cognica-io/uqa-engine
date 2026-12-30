@@ -72,6 +72,7 @@ fn direct_registration_retains_one_fresh_peer_catalog_boundary(#[case] provider:
         .unwrap(),
         _ => unreachable!(),
     };
+    engine.drive_statistics_manually();
     engine
         .sql("CREATE TABLE direct_prepared_rows (id integer)", &[])
         .unwrap();
@@ -79,6 +80,7 @@ fn direct_registration_retains_one_fresh_peer_catalog_boundary(#[case] provider:
         .sql("INSERT INTO direct_prepared_rows VALUES (1)", &[])
         .unwrap();
     let peer = engine.new_session().unwrap();
+    peer.drive_statistics_manually();
     peer.sql(
         "ALTER TABLE direct_prepared_rows ADD COLUMN added integer DEFAULT 7",
         &[],
@@ -89,12 +91,22 @@ fn direct_registration_retains_one_fresh_peer_catalog_boundary(#[case] provider:
     let original = engine.session.prepared.read()["saved"].clone();
     assert!(!original.dependencies.relations.is_empty());
     assert!(original.dependency_snapshot.is_some());
-    let result = engine.sql("EXECUTE saved", &[]).unwrap();
-    assert_eq!(result.rows.len(), 1);
-    assert_eq!(result.rows[0]["added"], uqa_core::Value::Int(7));
-    let current = engine.session.prepared.read()["saved"].clone();
+    let execute = || {
+        let result = engine.sql("EXECUTE saved", &[]).unwrap();
+        assert_eq!(result.rows.len(), 1);
+        assert_eq!(result.rows[0]["added"], uqa_core::Value::Int(7));
+        engine.session.prepared.read()["saved"].clone()
+    };
+    let current = execute();
     assert!(original.logical_plan.ptr_eq(&current.logical_plan));
     assert_eq!(original.dependency_snapshot, current.dependency_snapshot);
+
+    // The first sample changes the planning inputs even without another DDL statement.
+    let worker = engine.open_test_maintenance_session();
+    assert!(worker
+        .run_automatic_analyze("public.direct_prepared_rows")
+        .unwrap());
+    assert!(!original.logical_plan.ptr_eq(&execute().logical_plan));
 }
 
 #[rstest::rstest]

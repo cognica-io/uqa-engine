@@ -30,7 +30,7 @@ pub mod text_search;
 pub use metadata_relations::{
     is_histogram_comparable_value, pg_expression_width_with_control, pg_fixed_type_width,
     pg_type_supports_scalar_histogram, pg_typed_value_storage_width,
-    pg_typed_value_storage_width_with_control, pg_value_storage_width,
+    pg_typed_value_storage_width_with_control, pg_uses_short_header, pg_value_storage_width,
     pg_value_storage_width_with_control,
 };
 pub mod backend_activity;

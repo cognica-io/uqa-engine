@@ -42,6 +42,36 @@ impl MutableQueryPlan {
         Ok(self)
     }
 
+    /// The executable inputs now refer to physical columns. Move the
+    /// original aliases and their reservations to the scan's deparse scope.
+    pub fn bind_scan_projection(
+        mut self,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        self.assert_owner(control);
+        control.check()?;
+        let RelationalPlan::QueryBlock(block) = &mut self.query.root else {
+            return Err(SQLError::Internal(
+                "range projection requires a query block".into(),
+            ));
+        };
+        let Some(crate::plan::SourcePlan::Table { column_aliases, .. }) = &mut block.from else {
+            return Err(SQLError::Internal(
+                "range projection requires a table".into(),
+            ));
+        };
+        block.scan_column_aliases = std::mem::take(column_aliases);
+        if let Some(memory) = self.memory.as_mut() {
+            let aliases = super::sources::query_source_memory(memory)
+                .as_mut()
+                .expect("table source")
+                .field_mut("column_aliases")
+                .take();
+            *block_memory(memory).field_mut("scan_column_aliases") = aliases;
+        }
+        self.discard_source_analysis(control)
+    }
+
     /// Drop cached row and source analysis after a structural input rewrite; query syntax and its independently owned fields remain intact.
     pub fn clear_row_analysis(mut self, control: &ProductionControl<'_>) -> Result<Self, SQLError> {
         self.assert_owner(control);

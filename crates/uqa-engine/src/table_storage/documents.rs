@@ -1055,7 +1055,7 @@ impl Engine {
             super::DocumentCountChange::Unchanged
         };
         if retirement.is_some() {
-            self.record_heap_mutation(&table_name, &t, HeapChange::Delete)?;
+            self.record_heap_mutation(&table_name, &t, HeapChange::Delete, &[])?;
         }
         self.publish_document_change(&t, documents);
         if existed {
