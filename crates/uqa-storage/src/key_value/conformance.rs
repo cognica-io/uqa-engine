@@ -152,6 +152,23 @@ pub use occurrences::{
 
 const PREFIX: &[u8] = b"\0uqa-key-value-conformance/v1/";
 
+/// Encode an independently calculated vector population for a byte-exact provider comparison.
+pub fn vector_sum_record(
+    table: &str,
+    field: &str,
+    count: u64,
+    coordinates: Vec<f64>,
+    control: &crate::read_control::StorageReadControl,
+) -> StorageBackendResult<(Vec<u8>, Vec<u8>)> {
+    use crate::vector_index::{SharedUnitSum, UnitVectorSum};
+    let key = super::vector_index::summary::key(table, field)?;
+    let sum = SharedUnitSum::copy_from(&UnitVectorSum { coordinates, count }, control)?;
+    let bytes = sum
+        .encode(control)
+        .map_err(crate::mvcc::VersionError::into_storage_error)?;
+    Ok((key, bytes.into_parts().0))
+}
+
 /// Verify the single-session ordered Key/Value and transaction contract.
 pub fn verify_store(store: &dyn KeyValueStore) -> StorageBackendResult<()> {
     store.delete_prefix(PREFIX)?;
