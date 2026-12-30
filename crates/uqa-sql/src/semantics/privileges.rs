@@ -513,6 +513,10 @@ fn analyze_query_plan(
     universe: &mut SourceLineage,
     required: &mut Required,
 ) -> Result<(), SQLError> {
+    // A forwarding projection has no source or privilege inputs of its own.
+    // Empty lineages cannot match a column, qualifier or star. Keep the outer
+    // scopes and stop at the first lookup or authorization boundary.
+    let plan = plan.scalar_result_query(&ctes.control())?;
     let mut root_ctes = ctes.reborrow()?;
     root_ctes.resolution.set_lookup_mode(
         if plan.relations_bound || ctes.purpose == AnalysisPurpose::StoredDependencies {
