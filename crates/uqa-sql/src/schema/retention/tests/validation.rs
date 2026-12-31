@@ -15,6 +15,10 @@ const HOST_CATALOG: Catalog = Catalog {
 };
 
 impl crate::FunctionTypeResolver for Catalog {
+    fn has_untyped_function(&self, name: &str) -> bool {
+        self.untyped_host == Some(name)
+    }
+
     fn resolve_function_type(
         &self,
         name: &str,
@@ -61,7 +65,8 @@ impl SchemaExpressionCatalog for Catalog {
     }
 
     fn registered_runtime_function_volatility(&self, name: &str) -> Option<FunctionVolatility> {
-        (self.untyped_host == Some(name)).then_some(FunctionVolatility::Immutable)
+        crate::FunctionTypeResolver::has_untyped_function(self, name)
+            .then_some(FunctionVolatility::Immutable)
     }
     fn schema_expression_columns(
         &self,
