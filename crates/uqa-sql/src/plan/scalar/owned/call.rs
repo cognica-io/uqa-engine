@@ -23,13 +23,19 @@ impl OwnedScalarExpr {
         name: Produced<String>,
         control: &ProductionControl<'_>,
     ) -> Result<Self> {
-        self.replace_text_field(name.into_boxed_str(control)?, control, |expression| {
-            let (ScalarExpr::Func { name, .. } | ScalarExpr::WindowCall { name, .. }) = expression
-            else {
-                panic!("call name replacement requires a function or window call")
-            };
-            &mut **name
-        })
+        self.replace_text_field(
+            name.into_boxed_str(control)?,
+            control,
+            |text| text.len(),
+            |expression| {
+                let (ScalarExpr::Func { name, .. } | ScalarExpr::WindowCall { name, .. }) =
+                    expression
+                else {
+                    panic!("call name replacement requires a function or window call")
+                };
+                &mut **name
+            },
+        )
     }
 
     /// Canonicalize a grouping identity's built-in spelling and account for a shorter local name when removing a schema prefix.

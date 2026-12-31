@@ -66,16 +66,18 @@ impl OwnedScalarExpr {
         Ok(self)
     }
 
-    pub(super) fn replace_text_field<T: uqa_core::memory::ObserveAllocations>(
+    /// A string field has one backing allocation. The caller supplies its extent directly so replacement needs no scratch space to traverse the allocation graph.
+    pub(super) fn replace_text_field<T>(
         mut self,
         text: Produced<T>,
         control: &ProductionControl<'_>,
+        allocated_bytes: impl FnOnce(&T) -> usize,
         field: impl FnOnce(&mut ScalarExpr) -> &mut T,
     ) -> Result<Self> {
         self.assert_owner(control);
         control.check()?;
         let old = field(&mut self.expression);
-        let bytes = uqa_core::memory::AllocationUsage::measure(old, control)?.allocated_bytes;
+        let bytes = allocated_bytes(old);
         let (text, lease) = text.into_parts();
         *old = text;
         if let Some(owner) = &mut self.memory {
