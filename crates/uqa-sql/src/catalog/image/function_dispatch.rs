@@ -137,6 +137,7 @@ pub(super) const TEXT_OUTPUT_TAG: u8 = 50;
 pub(super) const DECLARED_CAST_TAG: u8 = 51;
 pub(super) const DECLARED_RANGE_TAG: u8 = 52;
 pub(super) const MODEL_REPORT_TAG: u8 = 53;
+pub(super) const XML_PARSE_TAG: u8 = 56;
 
 operation_tags!(
     crate::catalog::builtin_routines::TextOutputFunction,
@@ -212,6 +213,7 @@ pub(super) fn dispatch_tag(value: FunctionDispatch) -> u8 {
         D::RowDistinct => 20,
         D::ValueIsDistinct => 21,
         D::ValueNullTest { .. } => 22,
+        D::XMLParse { .. } => XML_PARSE_TAG,
         D::BetweenSymmetric => 23,
         D::ToBinInt4 => 24,
         D::ToBinInt8 => 25,

@@ -65,7 +65,7 @@ fn planning_and_serialization_formats_keep_separate_totals_and_final_clock_visib
             for format in [
                 ExplainFormat::Text,
                 ExplainFormat::Json,
-                ExplainFormat::Xml,
+                ExplainFormat::XML,
                 ExplainFormat::Yaml,
             ] {
                 let settings = ExplainSettings {
@@ -111,7 +111,7 @@ fn planning_and_serialization_formats_keep_separate_totals_and_final_clock_visib
                     );
                     assert!(!output.contains("Planning Time:"), "{output}");
                 } else {
-                    let field = if format == ExplainFormat::Xml {
+                    let field = if format == ExplainFormat::XML {
                         "Temp-I-O-Read-Time"
                     } else {
                         "Temp I/O Read Time"

@@ -21,9 +21,9 @@ pub(super) fn cast(
 ) -> Result<Produced<Value>> {
     let mode = match engine.runtime_parameter("xmloption")? {
         Some(setting) if setting.eq_ignore_ascii_case("document") => {
-            crate::xml::XmlOption::Document
+            crate::xml::XMLOption::Document
         }
-        _ => crate::xml::XmlOption::Content,
+        _ => crate::xml::XMLOption::Content,
     };
     let source = source
         .map(|ty| coercion_type_name_with_control(ty, control))

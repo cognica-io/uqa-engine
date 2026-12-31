@@ -148,7 +148,7 @@ fn serialization_renderers_share_measured_fields_and_timing_visibility(#[case] p
                     assert_eq!(text.contains("Serialization: time="), timing, "{text}");
                 }
                 "XML" => {
-                    uqa_sql::xml::validate(&text, uqa_sql::xml::XmlOption::Document).unwrap();
+                    uqa_sql::xml::validate(&text, uqa_sql::xml::XMLOption::Document).unwrap();
                     assert!(text.contains("<Output-Volume>4</Output-Volume>"), "{text}");
                     assert_eq!(text.contains("<Time>"), timing, "{text}");
                 }

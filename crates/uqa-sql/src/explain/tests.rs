@@ -85,7 +85,7 @@ fn stored_explain_statements_keep_legacy_options_and_new_occurrence_order() {
     };
     let settings = options.interpret().unwrap();
     assert!(settings.analyze && settings.verbose);
-    assert_eq!(settings.format, ExplainFormat::Xml);
+    assert_eq!(settings.format, ExplainFormat::XML);
     let plan = crate::plan::UnifiedPlan::lower(restored);
     let encoded = serde_json::to_value(&plan).unwrap();
     let decoded: crate::plan::UnifiedPlan = serde_json::from_value(encoded.clone()).unwrap();

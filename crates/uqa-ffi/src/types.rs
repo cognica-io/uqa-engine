@@ -112,7 +112,7 @@ fn kind(ty: &ColumnType) -> u32 {
         ColumnType::Name => UQA_TYPE_NAME,
         ColumnType::InternalChar => UQA_TYPE_INTERNAL_CHAR,
         ColumnType::RefCursor => UQA_TYPE_REFCURSOR,
-        ColumnType::Xml => crate::abi::UQA_TYPE_XML,
+        ColumnType::XML => crate::abi::UQA_TYPE_XML,
         ColumnType::TSVector => crate::abi::UQA_TYPE_TSVECTOR,
         ColumnType::TSQuery => crate::abi::UQA_TYPE_TSQUERY,
         ColumnType::Regproc => UQA_TYPE_REGPROC,

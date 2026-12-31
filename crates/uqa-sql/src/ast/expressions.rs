@@ -203,6 +203,7 @@ pub enum FunctionCallSyntax {
     Overlaps,
     CollationFor,
     SystemUser,
+    XMLExists,
 }
 
 /// The original public name, preserved for callers and stored ordering metadata.
@@ -229,6 +230,7 @@ impl FunctionCallSyntax {
         Self::Overlaps,
         Self::CollationFor,
         Self::SystemUser,
+        Self::XMLExists,
     ];
 
     pub(crate) fn image_tag(self) -> u8 {

@@ -482,7 +482,7 @@ pub fn cast_value_from_with_control(
             return cast_xml(
                 v,
                 source_ty,
-                crate::xml::XmlOption::Content,
+                crate::xml::XMLOption::Content,
                 control,
                 |_| {},
             )
@@ -539,7 +539,7 @@ fn array_scalar_type_name(ty: &str) -> Option<&str> {
 pub(super) fn cast_xml(
     value: &Value,
     source: Option<&str>,
-    option: crate::xml::XmlOption,
+    option: crate::xml::XMLOption,
     control: &ProductionControl<'_>,
     notice: impl FnMut(crate::SQLNotice),
 ) -> Result<Produced<Value>> {
@@ -551,7 +551,7 @@ pub(super) fn cast_xml(
         .filter(|source| *source != "unknown")
         .map(|source| crate::ColumnType::from_sql_name_with_control(source, control))
         .transpose()?;
-    if declared.as_deref() == Some(&crate::ColumnType::Xml) {
+    if declared.as_deref() == Some(&crate::ColumnType::XML) {
         return Ok(control.copy_value(value)?);
     }
     let source = declared
@@ -566,7 +566,21 @@ pub(super) fn cast_xml(
     ) {
         return Err(undefined_cast(postgres_type_display_name(&source), "xml"));
     }
-    let text = cast_text(value, Some(&source), control)?;
+    parse_xml(value, Some(&source), option, control, notice)
+}
+
+/// SQL/XML converts its argument to text before applying the selected document mode.
+pub(super) fn parse_xml(
+    value: &Value,
+    source: Option<&str>,
+    option: crate::xml::XMLOption,
+    control: &ProductionControl<'_>,
+    notice: impl FnMut(crate::SQLNotice),
+) -> Result<Produced<Value>> {
+    if matches!(value, Value::Null) {
+        return Ok(control.copy_value(value)?);
+    }
+    let text = cast_text(value, source, control)?;
     crate::xml::validate_with_control(&text, option, control, notice)?;
     text_value(text, false, control)
 }

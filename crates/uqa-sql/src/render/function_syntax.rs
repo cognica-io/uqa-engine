@@ -80,6 +80,11 @@ pub fn standard_function_sql<'a, T>(
 ) -> Result<String, SQLError> {
     use crate::ast::FunctionCallSyntax as S;
     match (syntax, arguments) {
+        (S::XMLExists, [path, document]) => Ok(format!(
+            "XMLEXISTS(({}) PASSING ({}))",
+            operand(path)?,
+            operand(document)?
+        )),
         (S::Position, [source, needle]) => Ok(format!(
             "POSITION(({}) IN ({}))",
             operand(needle)?,

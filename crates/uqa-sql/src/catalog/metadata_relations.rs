@@ -438,7 +438,7 @@ fn typed_width(
             | ColumnType::Character(_)
             | ColumnType::Bpchar
             | ColumnType::RefCursor
-            | ColumnType::Xml
+            | ColumnType::XML
             | ColumnType::PgNodeTree,
         )
         | (uqa_core::Value::Json(text), ColumnType::JSON) => Ok(pack_varlena(text.len(), can_pack)),

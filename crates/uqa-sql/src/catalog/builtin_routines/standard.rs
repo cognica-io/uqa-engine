@@ -33,6 +33,7 @@ macro_rules! declarations {
 }
 
 declarations! {
+    XML_EXISTS => (XMLExists, 2614, "xmlexists", &[25, 142], 16, "i", true, "xmlexists"),
     TRIM_TEXT_TEXT => (TrimBoth, 884, "btrim", &[25, 25], 25, "i", true, "btrim"),
     TRIM_TEXT => (TrimBoth, 885, "btrim", &[25], 25, "i", true, "btrim1"),
     TRIM_BYTEA_BYTEA => (TrimBoth, 2015, "btrim", &[17, 17], 17, "i", true, "byteatrim"),

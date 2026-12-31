@@ -10,6 +10,7 @@ use super::super::function_dispatch::OperationTag;
 use super::super::function_dispatch::{
     CATALOG_BINARY_TAG, CONDITIONAL_EXPRESSION_TAG, DECLARED_CAST_TAG, DECLARED_RANGE_TAG,
     FIXED_PROCEDURE_TAG, MODEL_REPORT_TAG, OBJECT_PRIVILEGE_TAG, TEXT_OUTPUT_TAG, TYPE_SUPPORT_TAG,
+    XML_PARSE_TAG,
 };
 use super::{invalid, Fields, Input};
 use crate::{
@@ -143,6 +144,10 @@ impl Fields<'_> {
             19 => D::DistinctNot,
             20 => D::RowDistinct,
             21 => D::ValueIsDistinct,
+            XML_PARSE_TAG => D::XMLParse {
+                document: self.flag().await?,
+                preserve_whitespace: self.flag().await?,
+            },
             22 => D::ValueNullTest {
                 negated: self.flag().await?,
             },

@@ -35,7 +35,7 @@ const TYPES: &[(ColumnType, &str)] = &[
     ),
     (ColumnType::OidVector, "oidvector"),
     (ColumnType::JSON, "json"),
-    (ColumnType::Xml, "xml"),
+    (ColumnType::XML, "xml"),
     (
         ColumnType::TSVector,
         crate::catalog::operators::OperandType::TSVector.catalog_name(),

@@ -106,7 +106,7 @@ pub(in crate::type_resolution) const fn builtin_canonical_type_name(
         ColumnType::Point => crate::catalog::operators::OperandType::Point.catalog_name(),
         ColumnType::JSONPath => crate::catalog::operators::OperandType::JSONPath.catalog_name(),
         ColumnType::JSON => "json",
-        ColumnType::Xml => "xml",
+        ColumnType::XML => "xml",
         ColumnType::JSONB => "jsonb",
         ColumnType::Oid => "oid",
         ColumnType::Bit(_) => "bit",

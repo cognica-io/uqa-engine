@@ -166,7 +166,7 @@ fn datum(value: &Value, ty: &ColumnType, descriptors: &Descriptors) -> Result<Fi
             | ColumnType::Bpchar
             | ColumnType::Character(_)
             | ColumnType::RefCursor
-            | ColumnType::Xml,
+            | ColumnType::XML,
         ) => varlena(value.as_bytes())?,
         (Value::Str(_), ColumnType::JSONPath)
         | (Value::Bytes(_), ColumnType::Bytea)

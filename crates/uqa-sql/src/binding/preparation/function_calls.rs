@@ -531,6 +531,26 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         ))))
     }
 
+    fn coerce_assignment_arguments(
+        &mut self,
+        original_args: &[ScalarExpr],
+        arguments: &mut ObservedFunctionArguments,
+        targets: &[ColumnType],
+    ) -> Result<FunctionResult, SQLError> {
+        let control = self.scope.control();
+        for ((arg, value), target) in original_args.iter().zip(&mut arguments.values).zip(targets) {
+            self.parameters.coerce_unknown(value, target)?;
+            if value.ty.as_deref().is_some_and(|ty| ty != target) {
+                self.parameters.retain_coercion(
+                    arg,
+                    AnalysisType::from_produced(target.clone_with_control(&control)?, &control)?,
+                    crate::ast::CastContext::Assignment,
+                )?;
+            }
+        }
+        Ok(FunctionResult::Unselected)
+    }
+
     fn coerce_dispatched_arguments(
         &mut self,
         binding: &FunctionBinding,
@@ -538,6 +558,14 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         arguments: &mut ObservedFunctionArguments,
     ) -> Result<Option<FunctionResult>, SQLError> {
         use crate::ast::FunctionDispatch;
+        if let Some(targets) = binding
+            .dispatch
+            .and_then(FunctionDispatch::assignment_inputs)
+        {
+            return self
+                .coerce_assignment_arguments(original, arguments, targets)
+                .map(Some);
+        }
         match binding.dispatch {
             Some(dispatch @ (FunctionDispatch::AnyOperator | FunctionDispatch::AllOperator))
                 if self.parameters.stored_literal_syntax =>
@@ -585,6 +613,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         if selection.is_runtime_callback() {
             return Ok(FunctionResult::Selected(None));
         }
+        let dispatch = binding.and_then(|binding| binding.dispatch);
         if let Some(binding) = binding {
             if let Some(result) =
                 self.coerce_dispatched_arguments(binding, original_args, arguments)?
@@ -593,10 +622,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             }
         }
         let types = arguments.types()?;
-        if let Some(operator) = crate::type_resolution::OperatorCall::from_dispatch(
-            name,
-            binding.and_then(|binding| binding.dispatch),
-        )? {
+        if let Some(operator) = crate::type_resolution::OperatorCall::from_dispatch(name, dispatch)?
+        {
             return self.coerce_operator_arguments(operator, &types, arguments);
         }
         if let Some(kind) = binding.and_then(FunctionBinding::conditional_expression) {

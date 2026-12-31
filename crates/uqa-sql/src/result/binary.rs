@@ -173,7 +173,7 @@ impl Encoder<'_, '_> {
                 | ColumnType::Bpchar
                 | ColumnType::Character(_)
                 | ColumnType::JSON
-                | ColumnType::Xml
+                | ColumnType::XML
                 | ColumnType::PgNodeTree
                 | ColumnType::Enum(_),
                 _,

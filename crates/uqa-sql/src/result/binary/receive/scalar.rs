@@ -130,7 +130,7 @@ impl Reader<'_, '_> {
             | ColumnType::RefCursor
             | ColumnType::Enum(_)
             | ColumnType::JSON
-            | ColumnType::Xml
+            | ColumnType::XML
             | ColumnType::JSONB
             | ColumnType::JSONPath
             | ColumnType::PgNodeTree

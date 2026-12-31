@@ -14,16 +14,30 @@ use uqa_core::{
 
 mod control;
 
+// The private bridge constructs every status in native.h.
+#[allow(dead_code)]
+#[repr(C)]
+enum Status {
+    Success,
+    Invalid,
+    Memory,
+    PathCompile,
+    PathEval,
+}
+
 unsafe extern "C" {
-    fn uqa_sql_xml_validate(
+    fn uqa_sql_xml_process(
         input: *const c_char,
         length: usize,
         document: c_int,
         version: *const c_char,
         version_length: usize,
+        path: *const c_char,
+        path_length: usize,
+        exists: *mut c_int,
         detail: *mut *mut c_char,
         notices: *mut *mut c_void,
-    ) -> c_int;
+    ) -> Status;
     fn uqa_sql_xml_free_detail(detail: *mut c_char);
     fn uqa_sql_xml_name_character(character: u32) -> c_int;
     fn uqa_sql_xml_notice_message(notice: *const c_void, level: *mut c_int) -> *const c_char;
@@ -33,6 +47,8 @@ unsafe extern "C" {
 
 pub(super) enum Failure {
     Invalid(Option<String>),
+    PathCompile(Option<String>),
+    PathEval(Option<String>),
     Memory,
     Limit,
     Control(ValueRetentionError),
@@ -60,15 +76,20 @@ pub(super) fn is_name_character(character: char) -> bool {
     unsafe { uqa_sql_xml_name_character(u32::from(character)) != 0 }
 }
 
-pub(super) fn validate(
+pub(super) fn process(
     input: &str,
     document: bool,
     version: &str,
+    path: Option<&str>,
     production: &ProductionControl<'_>,
     mut notice: impl FnMut(crate::SQLNotice),
-) -> Result<(), Failure> {
+) -> Result<bool, Failure> {
     production.check().map_err(Failure::Control)?;
-    if input.len() > c_int::MAX as usize || version.len() > c_int::MAX as usize {
+    let (path, path_length) = path.map_or((std::ptr::null(), 0), |p| (p.as_ptr().cast(), p.len()));
+    if [input.len(), version.len(), path_length]
+        .into_iter()
+        .any(|n| n > c_int::MAX as usize)
+    {
         return Err(Failure::Limit);
     }
     let mut state = control::State::new(*production);
@@ -76,14 +97,20 @@ pub(super) fn validate(
     let _scope = control::Scope::enter(&mut native);
     let mut detail = Detail(std::ptr::null_mut());
     let mut notices = Notices(std::ptr::null_mut());
-    // SAFETY: both byte slices remain live for the call; their explicit lengths bound every read. The bridge retains neither slice and initializes the detail pointer on every return.
+    let mut exists = 0;
+    // SAFETY: the input slices live for this call and include their byte lengths.
+    // The optional path is null for validation. The bridge initializes all outputs,
+    // returns a native.h status and borrows no storage past the call.
     let status = unsafe {
-        uqa_sql_xml_validate(
+        uqa_sql_xml_process(
             input.as_ptr().cast(),
             input.len(),
             c_int::from(document),
             version.as_ptr().cast(),
             version.len(),
+            path,
+            path_length,
+            &raw mut exists,
             &raw mut detail.0,
             &raw mut notices.0,
         )
@@ -109,9 +136,9 @@ pub(super) fn validate(
         current = unsafe { uqa_sql_xml_notice_next(current) };
     }
     match status {
-        0 => Ok(()),
-        2 => Err(Failure::Memory),
-        _ => {
+        Status::Success => Ok(exists != 0),
+        Status::Memory => Err(Failure::Memory),
+        Status::Invalid | Status::PathCompile | Status::PathEval => {
             let text = if detail.0.is_null() {
                 None
             } else {
@@ -121,7 +148,11 @@ pub(super) fn validate(
                 text.truncate(text.trim_end_matches('\n').len());
                 Some(text)
             };
-            Err(Failure::Invalid(text))
+            Err(match status {
+                Status::PathCompile => Failure::PathCompile(text),
+                Status::PathEval => Failure::PathEval(text),
+                _ => Failure::Invalid(text),
+            })
         }
     }
 }

@@ -7,13 +7,13 @@
 use super::*;
 use uqa_core::{memory::MemoryBudget, CancellationToken};
 
-struct XmlDomain<'a> {
+struct XMLDomain<'a> {
     checks: Cell<usize>,
     cancel: Option<&'a CancellationToken>,
     panic_after_check: bool,
 }
 
-impl EngineHook for XmlDomain<'_> {
+impl EngineHook for XMLDomain<'_> {
     fn nextval(&self, _: &str) -> Result<i64, SQLError> {
         unreachable!()
     }
@@ -25,16 +25,16 @@ impl EngineHook for XmlDomain<'_> {
     }
 }
 
-impl DomainCatalog for XmlDomain<'_> {
+impl DomainCatalog for XMLDomain<'_> {
     fn domain_by_oid(&self, oid: u32) -> Option<StoredDomain> {
         let mut domain = Context::new().domain_by_oid(20_004)?;
-        domain.definition.base = ColumnType::Xml;
+        domain.definition.base = ColumnType::XML;
         domain.definition.checks[0].name = Some("xml_check".into());
         (oid == 20_004).then_some(domain)
     }
 }
 
-impl AssignmentContext for XmlDomain<'_> {
+impl AssignmentContext for XMLDomain<'_> {
     fn evaluate_domain_check(
         &self,
         _: &Expr,
@@ -56,7 +56,7 @@ impl AssignmentContext for XmlDomain<'_> {
 
 #[test]
 fn xml_domain_parser_and_retained_result_share_one_allowance() {
-    let context = XmlDomain {
+    let context = XMLDomain {
         checks: Cell::new(0),
         cancel: None,
         panic_after_check: false,
@@ -94,7 +94,7 @@ fn domain_callback_cancellation_releases_input_and_catalog_handoffs() {
     for original_cancels in [false, true] {
         let original = CancellationToken::new();
         let invoking = CancellationToken::new();
-        let context = XmlDomain {
+        let context = XMLDomain {
             checks: Cell::new(0),
             cancel: Some(if original_cancels {
                 &original
@@ -120,7 +120,7 @@ fn domain_callback_cancellation_releases_input_and_catalog_handoffs() {
 
 #[test]
 fn domain_callback_unwind_releases_its_input_without_invalidating_previous_values() {
-    let context = XmlDomain {
+    let context = XMLDomain {
         checks: Cell::new(0),
         cancel: None,
         panic_after_check: true,

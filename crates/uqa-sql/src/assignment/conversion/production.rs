@@ -237,7 +237,7 @@ fn convert_value(
             numeric_value(value, *precision, *scale, control)
         }
         ColumnType::JSON => cast_value_from_with_control(&value, "json", None, control),
-        ColumnType::Xml => cast_value_from_with_control(&value, "xml", None, control),
+        ColumnType::XML => cast_value_from_with_control(&value, "xml", None, control),
         ColumnType::TSVector | ColumnType::TSQuery => {
             cast_value_from_with_control(&value, column_type_name(ty), None, control)
         }

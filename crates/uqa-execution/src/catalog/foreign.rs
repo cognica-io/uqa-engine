@@ -252,7 +252,7 @@ pub fn sql_column_type_to_fdw(column_type: &ColumnType) -> Result<ForeignColumnT
         },
         ColumnType::Text => ForeignColumnType::Text,
         ColumnType::RefCursor => ForeignColumnType::RefCursor,
-        ColumnType::Xml => ForeignColumnType::Xml,
+        ColumnType::XML => ForeignColumnType::XML,
         ColumnType::TSVector => ForeignColumnType::TSVector,
         ColumnType::TSQuery => ForeignColumnType::TSQuery,
         ColumnType::Name => ForeignColumnType::Name,

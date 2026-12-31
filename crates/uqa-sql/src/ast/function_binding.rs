@@ -394,6 +394,11 @@ pub enum FunctionDispatch {
     RowDistinct,
     /// One selected DISTINCT comparison of complete field values; nested ROW constructors remain one record-valued operand.
     ValueIsDistinct,
+    /// XMLPARSE fixes its document mode and whitespace option in the grammar.
+    XMLParse {
+        document: bool,
+        preserve_whitespace: bool,
+    },
     /// The outer NULL test selected by DISTINCT against a bare NULL, without testing individual record fields or requiring equality.
     ValueNullTest {
         negated: bool,
@@ -696,6 +701,14 @@ impl FunctionDispatch {
         )
     }
 
+    /// Grammar constructs whose operands use assignment coercion to a fixed type.
+    pub(crate) const fn assignment_inputs(self) -> Option<&'static [ColumnType]> {
+        match self {
+            Self::XMLParse { .. } => Some(const { &[ColumnType::Text] }),
+            _ => None,
+        }
+    }
+
     /// Whether this expression retains SQL concatenation syntax and operand roles.
     #[must_use]
     pub const fn is_concatenation(self) -> bool {
@@ -737,6 +750,7 @@ impl FunctionDispatch {
             Self::AllOperator => "ALL operator",
             Self::IsDistinct | Self::ValueIsDistinct | Self::RowDistinct => "IS DISTINCT FROM",
             Self::DistinctNot => "IS NOT DISTINCT FROM",
+            Self::XMLParse { .. } => "xmlparse",
             Self::ValueNullTest { negated: false } => "IS NULL",
             Self::ValueNullTest { negated: true } => "IS NOT NULL",
             Self::ObjectPrivilege(function) => function.name(),

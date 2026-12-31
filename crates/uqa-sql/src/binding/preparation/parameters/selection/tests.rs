@@ -513,3 +513,31 @@ fn selected_result_types_share_readers_and_bound_validation_copy_and_retirement(
         .join()
         .unwrap();
 }
+
+#[test]
+fn only_written_casts_consume_a_syntax_site() {
+    use crate::ast::CastContext;
+    for (context, implicit) in [
+        (CastContext::Implicit, true),
+        (CastContext::Assignment, true),
+        (CastContext::Explicit, false),
+    ] {
+        let select = |control: &ProductionControl<'_>| {
+            let (mut constants, identity, expression) = fixture(7, control);
+            let (target, _) = constants.5.remove(&identity).unwrap();
+            constants.5.insert(identity, (target, context)).unwrap();
+            (constants, identity, expression)
+        };
+        let native = MemoryBudget::new(1 << 20);
+        let work = MemoryBudget::new(1 << 20);
+        let token = CancellationToken::new();
+        let control = ProductionControl::new(&native, &token, &token);
+        let (mut constants, identity, expression) = select(&control);
+        let ordinary = constants
+            .apply_node_owned(identity, expression, &control)
+            .unwrap();
+        let (resumed, _) = complete(&mut input(select(&control), &native, &work, &token, &token));
+        assert_eq!(*ordinary, *resumed);
+        assert!(matches!(&*ordinary,ScalarExpr::Cast{implicit:actual,..} if *actual==implicit));
+    }
+}

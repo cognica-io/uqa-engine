@@ -76,7 +76,7 @@ pub enum ColumnType {
     },
     Text,
     RefCursor,
-    Xml,
+    XML,
     TSVector,
     TSQuery,
     Name,

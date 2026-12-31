@@ -107,7 +107,8 @@ pub enum ColumnType {
     #[serde(rename = "Json")]
     JSON,
     /// Native SQL/XML value; its textual carrier retains the original admitted input.
-    Xml,
+    #[serde(rename = "Xml")]
+    XML,
     /// `JSONB` columns store typed JSON values with `PostgreSQL` JSONB operators.
     #[serde(rename = "JsonB")]
     JSONB,

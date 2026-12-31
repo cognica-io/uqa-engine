@@ -641,6 +641,10 @@ impl Binder<'_, '_> {
             super::scalar_type_inner_with_control(expression, schema, params, resolver, &control)
         };
         let dispatch = call.binding.as_ref().and_then(|binding| binding.dispatch);
+        if let Some(inputs) = dispatch.and_then(crate::ast::FunctionDispatch::assignment_inputs) {
+            self.coerce_arguments(&mut call.arguments, inputs)?;
+            return Ok(call.into_expression());
+        }
         if dispatch.is_some_and(crate::ast::FunctionDispatch::is_concatenation) {
             self.coerce_concat_call(&mut call)?;
             return Ok(call.into_expression());

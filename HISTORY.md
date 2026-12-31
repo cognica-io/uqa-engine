@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- `XMLEXISTS` evaluates XPath expressions against XML documents. Views and SQL functions preserve the `PASSING` syntax.
+- SQL `XMLPARSE` accepts document and content expressions. Stored definitions retain the input mode and whitespace option.
 - SQL `pg_identify_object`, `pg_identify_object_as_address` and `pg_get_object_address` expose catalog identities and resolve operator signatures, including overloaded operators in user schemas.
 - `COPY FROM STDIN` accepts a `WHERE` condition on converted input values and defaults. A filtered row still consumes any sequence value allocated for its default.
 - Tables can suspend automatic analysis or set a change threshold and scale factor. Use `default_statistics_target` for a session or `ALTER TABLE ... ALTER COLUMN ... SET STATISTICS` for a column. Column and table settings survive full and incremental backup.

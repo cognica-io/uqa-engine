@@ -65,7 +65,7 @@ text_constructor!(
 text_constructor!(
     uqa_value_create_xml,
     uqa_value_create_xml_n,
-    ColumnType::Xml
+    ColumnType::XML
 );
 
 fn string_field(

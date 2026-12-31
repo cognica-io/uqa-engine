@@ -121,7 +121,7 @@ pub fn run_explain_with_control(
         )?)?;
         match settings.format {
             ExplainFormat::Json => uqa_sql::ColumnType::JSON,
-            ExplainFormat::Xml => uqa_sql::ColumnType::Xml,
+            ExplainFormat::XML => uqa_sql::ColumnType::XML,
             _ => uqa_sql::ColumnType::Text,
         }
     };

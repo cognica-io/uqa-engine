@@ -101,7 +101,7 @@ pub(crate) fn encode<'a>(
             | ColumnType::Character(_)
             | ColumnType::Bpchar
             | ColumnType::RefCursor
-            | ColumnType::Xml
+            | ColumnType::XML
             | ColumnType::PgNodeTree,
         )
         | (Value::Json(text), ColumnType::JSON) => Ok(EncodedDatum::Borrowed(text.as_bytes())),

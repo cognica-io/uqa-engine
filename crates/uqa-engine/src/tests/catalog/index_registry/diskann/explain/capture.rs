@@ -41,7 +41,7 @@ fn check(engine: &Engine) {
     for format in [
         uqa_sql::explain::ExplainFormat::Text,
         uqa_sql::explain::ExplainFormat::Json,
-        uqa_sql::explain::ExplainFormat::Xml,
+        uqa_sql::explain::ExplainFormat::XML,
         uqa_sql::explain::ExplainFormat::Yaml,
     ] {
         let settings = uqa_sql::explain::ExplainSettings {

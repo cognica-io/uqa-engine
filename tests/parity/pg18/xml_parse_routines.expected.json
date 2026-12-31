@@ -1,0 +1,257 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE FUNCTION xmlinteger(int) RETURNS xml LANGUAGE SQL RETURN XMLPARSE(CONTENT $1)",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "arity0"
+    },
+    {
+      "sql": "CREATE FUNCTION xmlconstant() RETURNS xml LANGUAGE SQL RETURN XMLPARSE(CONTENT 42)",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "arity1"
+    },
+    {
+      "sql": "CREATE FUNCTION xmlnamed(i int) RETURNS xml LANGUAGE SQL RETURN XMLPARSE(CONTENT i)",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "arity2"
+    },
+    {
+      "sql": "CREATE FUNCTION xmltext(i text) RETURNS xml LANGUAGE SQL RETURN XMLPARSE(CONTENT i)",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "arity3"
+    },
+    {
+      "sql": "CREATE FUNCTION xmlmath(i int) RETURNS xml LANGUAGE SQL RETURN XMLPARSE(CONTENT i + 1)",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "arity4"
+    },
+    {
+      "sql": "CREATE FUNCTION xmlatomic(i int) RETURNS xml LANGUAGE SQL BEGIN ATOMIC SELECT XMLPARSE(CONTENT i); END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "arity5"
+    },
+    {
+      "sql": "CREATE FUNCTION xmlatomictext(i text) RETURNS xml LANGUAGE SQL BEGIN ATOMIC SELECT XMLPARSE(CONTENT i); END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "arity6"
+    },
+    {
+      "sql": "CREATE FUNCTION xmlintcast(i int) RETURNS xml LANGUAGE SQL RETURN XMLPARSE(CONTENT i::text)",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "arity7"
+    },
+    {
+      "sql": "SELECT proname,pg_get_functiondef(oid) FROM pg_proc WHERE pronamespace='public'::regnamespace ORDER BY proname",
+      "command_tags": [
+        "SELECT 8"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "proname",
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            19,
+            25
+          ],
+          "rows": [
+            [
+              "xmlatomic",
+              "CREATE OR REPLACE FUNCTION public.xmlatomic(i integer)\n RETURNS xml\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT XMLPARSE(CONTENT (i)::text STRIP WHITESPACE) AS \"xmlparse\";\nEND\n"
+            ],
+            [
+              "xmlatomictext",
+              "CREATE OR REPLACE FUNCTION public.xmlatomictext(i text)\n RETURNS xml\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT XMLPARSE(CONTENT i STRIP WHITESPACE) AS \"xmlparse\";\nEND\n"
+            ],
+            [
+              "xmlconstant",
+              "CREATE OR REPLACE FUNCTION public.xmlconstant()\n RETURNS xml\n LANGUAGE sql\nRETURN XMLPARSE(CONTENT (42)::text STRIP WHITESPACE)\n"
+            ],
+            [
+              "xmlintcast",
+              "CREATE OR REPLACE FUNCTION public.xmlintcast(i integer)\n RETURNS xml\n LANGUAGE sql\nRETURN XMLPARSE(CONTENT (i)::text STRIP WHITESPACE)\n"
+            ],
+            [
+              "xmlinteger",
+              "CREATE OR REPLACE FUNCTION public.xmlinteger(integer)\n RETURNS xml\n LANGUAGE sql\nRETURN XMLPARSE(CONTENT ($1)::text STRIP WHITESPACE)\n"
+            ],
+            [
+              "xmlmath",
+              "CREATE OR REPLACE FUNCTION public.xmlmath(i integer)\n RETURNS xml\n LANGUAGE sql\nRETURN XMLPARSE(CONTENT ((i + 1))::text STRIP WHITESPACE)\n"
+            ],
+            [
+              "xmlnamed",
+              "CREATE OR REPLACE FUNCTION public.xmlnamed(i integer)\n RETURNS xml\n LANGUAGE sql\nRETURN XMLPARSE(CONTENT (i)::text STRIP WHITESPACE)\n"
+            ],
+            [
+              "xmltext",
+              "CREATE OR REPLACE FUNCTION public.xmltext(i text)\n RETURNS xml\n LANGUAGE sql\nRETURN XMLPARSE(CONTENT i STRIP WHITESPACE)\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "arity8"
+    },
+    {
+      "sql": "SELECT xmlinteger(1),xmlconstant(),xmlnamed(2),xmltext('text'),xmlmath(3),xmlatomic(4),xmlatomictext('a'),xmlintcast(5)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "xmlinteger",
+            "xmlconstant",
+            "xmlnamed",
+            "xmltext",
+            "xmlmath",
+            "xmlatomic",
+            "xmlatomictext",
+            "xmlintcast"
+          ],
+          "type_oids": [
+            142,
+            142,
+            142,
+            142,
+            142,
+            142,
+            142,
+            142
+          ],
+          "rows": [
+            [
+              "1",
+              "42",
+              "2",
+              "text",
+              "4",
+              "4",
+              "a",
+              "5"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    }
+  ]
+}

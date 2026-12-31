@@ -147,7 +147,7 @@ pub fn pg_type_oid(ty: &ColumnType) -> i64 {
         ColumnType::DoublePrecision => 701,
         ColumnType::Numeric { .. } => 1700,
         ColumnType::JSON => 114,
-        ColumnType::Xml => 142,
+        ColumnType::XML => 142,
         ColumnType::TSVector => OperandType::TSVector as i64,
         ColumnType::TSQuery => OperandType::TSQuery as i64,
         ColumnType::JSONB => 3802,
@@ -465,7 +465,7 @@ pub fn pg_type_storage(ty: &ColumnType) -> &'static str {
         | ColumnType::Bpchar
         | ColumnType::Character(_)
         | ColumnType::JSON
-        | ColumnType::Xml
+        | ColumnType::XML
         | ColumnType::JSONB
         | ColumnType::JSONPath
         | ColumnType::Bytea
@@ -519,7 +519,7 @@ pub fn pg_type_array_oid(ty: &ColumnType) -> i64 {
         ColumnType::DoublePrecision => 1022,
         ColumnType::Numeric { .. } => 1231,
         ColumnType::JSON => 199,
-        ColumnType::Xml => 143,
+        ColumnType::XML => 143,
         ColumnType::TSVector => 3643,
         ColumnType::TSQuery => 3645,
         ColumnType::JSONB => 3807,
@@ -816,7 +816,7 @@ pub fn column_type_name(ty: &ColumnType) -> &str {
         ColumnType::DoublePrecision => "double precision",
         ColumnType::Numeric { .. } => "numeric",
         ColumnType::JSON => "json",
-        ColumnType::Xml => "xml",
+        ColumnType::XML => "xml",
         ColumnType::TSVector => OperandType::TSVector.catalog_name(),
         ColumnType::TSQuery => OperandType::TSQuery.catalog_name(),
         ColumnType::Regconfig => "regconfig",
@@ -923,7 +923,7 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
         ColumnType::CommandId => CID_IO,
         ColumnType::OidVector => PgTypeRoutineOids::new(54, 55, 2420, 2421),
         ColumnType::JSON => PgTypeRoutineOids::new(321, 322, 323, 324),
-        ColumnType::Xml => PgTypeRoutineOids::new(2893, 2894, 2898, 2899),
+        ColumnType::XML => PgTypeRoutineOids::new(2893, 2894, 2898, 2899),
         ColumnType::TSQuery => PgTypeRoutineOids::new(3612, 3613, 3641, 3640),
         ColumnType::TSVector => PgTypeRoutineOids {
             analyze: 3688,

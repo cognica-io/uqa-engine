@@ -1,0 +1,733 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('/root' PASSING '<root/>'), XMLEXISTS('/missing' PASSING '<root/>')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "xmlexists",
+            "xmlexists"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "element"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('false()' PASSING '<root/>'),XMLEXISTS('0' PASSING '<root/>'),XMLEXISTS('\"\"' PASSING '<root/>'),XMLEXISTS('count(/missing)' PASSING '<root/>')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "xmlexists",
+            "xmlexists",
+            "xmlexists",
+            "xmlexists"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "scalar"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('.' PASSING '<r/>'),XMLEXISTS('r' PASSING '<r/>'),XMLEXISTS('/*/@id' PASSING '<r id=\"a\"/>'),XMLEXISTS('/r/text()' PASSING '<r> </r>')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "xmlexists",
+            "xmlexists",
+            "xmlexists",
+            "xmlexists"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "document"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('/r/item[@k=\"한국\"]' PASSING XMLPARSE(DOCUMENT '<r><item k=\"한국\"/></r>')), XMLEXISTS('/r/item[@k=\"x\"]' PASSING BY VALUE '<r/>' BY REF)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "xmlexists",
+            "xmlexists"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "predicate"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('' PASSING NULL), XMLEXISTS(NULL PASSING '<r/>'), pg_catalog.xmlexists(NULL,NULL)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "xmlexists",
+            "xmlexists",
+            "xmlexists"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "strict"
+    },
+    {
+      "sql": "SELECT pg_catalog.xmlexists('/r', '<r/>'::xml), \"xmlexists\"('/r', '<s/>'), pg_typeof(XMLEXISTS('/r' PASSING '<r/>'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "xmlexists",
+            "xmlexists",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            16,
+            16,
+            2206
+          ],
+          "rows": [
+            [
+              "t",
+              "f",
+              "boolean"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "regular"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('' PASSING '<root/>')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "10608",
+        "message": "empty XPath expression",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "no_path"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('' PASSING 'two<a/>')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "10608",
+        "message": "empty XPath expression",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "no_document"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('//*[' PASSING '<r/>')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "10608",
+        "message": "invalid XPath expression",
+        "detail": "Invalid expression",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_path"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('/p:r' PASSING '<r/>')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "10608",
+        "message": "could not create XPath object",
+        "detail": "Undefined namespace prefix",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "namespace"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('bogus()' PASSING '<r/>')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "10608",
+        "message": "could not create XPath object",
+        "detail": "Unregistered function",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "function"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('$n' PASSING '<r/>')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "10608",
+        "message": "could not create XPath object",
+        "detail": "Undefined variable",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "variable"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('.' PASSING XMLPARSE(CONTENT '<a/><b/>'))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2200M",
+        "message": "could not parse XML document",
+        "detail": "line 1: Extra content at the end of the document\n<a/><b/>\n    ^",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "fragment"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('[' PASSING 'two<a/>')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2200M",
+        "message": "could not parse XML document",
+        "detail": "line 1: Start tag expected, '<' not found\ntwo<a/>\n^",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "order"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('/r' PASSING '')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2200M",
+        "message": "could not parse XML document",
+        "detail": "line 1: Document is empty\n\n^",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "empty"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('/r' PASSING ('<r/>'::text))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function pg_catalog.xmlexists(unknown, text) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "text"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('/r' PASSING 42)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function pg_catalog.xmlexists(unknown, integer) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "number"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('/r' PASSING '<r>')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2200N",
+        "message": "invalid XML content",
+        "detail": "line 1: Premature end of data in tag r line 1\n<r>\n   ^",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_xml"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('/r/b' PASSING BY REF (XMLPARSE(DOCUMENT '<r><b/></r>')) BY REF)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "xmlexists"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT proname, prosrc, proisstrict, provolatile, proparallel, prorettype, proargtypes FROM pg_proc WHERE oid='pg_catalog.xmlexists(text,xml)'::regprocedure",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "proname",
+            "prosrc",
+            "proisstrict",
+            "provolatile",
+            "proparallel",
+            "prorettype",
+            "proargtypes"
+          ],
+          "type_oids": [
+            19,
+            25,
+            16,
+            18,
+            18,
+            26,
+            30
+          ],
+          "rows": [
+            [
+              "xmlexists",
+              "xmlexists",
+              "t",
+              "i",
+              "s",
+              "16",
+              "25 142"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "schema"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('/r/@n' PASSING '<!DOCTYPE r [<!ATTLIST r n CDATA \"default\">]><r/>')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "xmlexists"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "dtd_default"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('/r/text()' PASSING '<!DOCTYPE r [<!ENTITY foo \"abc\">]><r>&foo;</r>'), XMLEXISTS('/r[.=\"abc\"]' PASSING '<!DOCTYPE r [<!ENTITY foo \"abc\">]><r>&foo;</r>')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "xmlexists",
+            "xmlexists"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "internal"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('/r[.=\"é\"]' PASSING '<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><r>é</r>')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "xmlexists"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "encoding"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('/r' PASSING '<r xmlns=\"urn:x\"/>'), XMLEXISTS('/*[local-name()=\"r\"]' PASSING '<r xmlns=\"urn:x\"/>')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "xmlexists",
+            "xmlexists"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "namespace_doc"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('/*' PASSING '<p:r/>')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2200M",
+        "message": "could not parse XML document",
+        "detail": "line 1: Namespace prefix p on r is not defined\n<p:r/>\n    ^",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_ns"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('count()' PASSING '<doc/>')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "10608",
+        "message": "could not create XPath object",
+        "detail": "Invalid number of arguments",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "function_arity"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('bad::x' PASSING '<r/>')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "10608",
+        "message": "invalid XPath expression",
+        "detail": "Invalid expression",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "axis"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('1/a' PASSING '<r/>')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "10608",
+        "message": "could not create XPath object",
+        "detail": "Invalid type",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "type"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('''z' PASSING '<r/>')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "10608",
+        "message": "invalid XPath expression",
+        "detail": "Unfinished literal",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "unterminated"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('   ' PASSING '<r/>')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "10608",
+        "message": "invalid XPath expression",
+        "detail": "Invalid expression",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "whitespace"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('/r[text()=\"ab\"]' PASSING '<r>a<![CDATA[b]]></r>')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "xmlexists"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "context"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('/*[1' PASSING '<x/>')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "10608",
+        "message": "invalid XPath expression",
+        "detail": "Invalid predicate",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pred"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('/*[position()=1]' PASSING '<r/>')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "xmlexists"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "index"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('/*' PASSING '<?xml version=\"1.0\"?><p:r/>')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2200M",
+        "message": "could not parse XML document",
+        "detail": "line 1: Namespace prefix p on r is not defined\n<p:r/>\n    ^",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "prefix_after_decl"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('/r[@a=\"yes\"]' PASSING '<!DOCTYPE r [<!ENTITY e \"yes\">]><r a=\"&e;\"/>')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "xmlexists"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "entity_attr"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('/r/text()' PASSING '<!DOCTYPE r [<!ENTITY e SYSTEM \"urn:none\">]><r>&e;</r>')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "xmlexists"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "xml_disabled"
+    }
+  ]
+}

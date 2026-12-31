@@ -87,7 +87,7 @@ fn base_types() -> Vec<ColumnType> {
         Real,
         DoublePrecision,
         JSON,
-        Xml,
+        XML,
         JSONB,
         Bytea,
         InternalChar,

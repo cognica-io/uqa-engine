@@ -132,7 +132,7 @@ impl ColumnType {
             Self::Real => Self::Real,
             Self::DoublePrecision => Self::DoublePrecision,
             Self::JSON => Self::JSON,
-            Self::Xml => Self::Xml,
+            Self::XML => Self::XML,
             Self::TSVector => Self::TSVector,
             Self::TSQuery => Self::TSQuery,
             Self::JSONB => Self::JSONB,

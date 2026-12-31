@@ -26,10 +26,10 @@ fn temporary_fields_keep_totals_and_effective_timing_in_structured_formats() {
             let mut plan = Object::new(control);
             properties(&mut plan, usage, timing).unwrap();
             let plan = plan.finish().unwrap();
-            for format in [ExplainFormat::Json, ExplainFormat::Xml, ExplainFormat::Yaml] {
+            for format in [ExplainFormat::Json, ExplainFormat::XML, ExplainFormat::Yaml] {
                 let rendered =
                     crate::explain::formats::render(&plan, format, None, control).unwrap();
-                let key = if format == ExplainFormat::Xml {
+                let key = if format == ExplainFormat::XML {
                     "Temp-I-O-Read-Time"
                 } else {
                     "Temp I/O Read Time"

@@ -49,10 +49,10 @@ fn verify_input(engine: &Engine, case: &Json) {
     match engine.sql(&sql, &[]) {
         Ok(result) => {
             assert!(case.get("sqlstate").is_none(), "{case}");
-            assert_eq!(result.column_types, vec![Some(ColumnType::Xml)]);
+            assert_eq!(result.column_types, vec![Some(ColumnType::XML)]);
             let value = result.value_at(0, 0).unwrap();
             assert_eq!(value, &Value::Str(input.into()));
-            let output = format_postgres_text(value, &ColumnType::Xml, Some(engine)).unwrap();
+            let output = format_postgres_text(value, &ColumnType::XML, Some(engine)).unwrap();
             assert_eq!(output, case["output"].as_str().unwrap(), "{case}");
         }
         Err(error) => {
@@ -160,8 +160,8 @@ fn xml_types_and_admitted_values_survive_reopen_and_rollback(#[case] provider: P
             result.column_types,
             vec![
                 Some(ColumnType::Integer),
-                Some(ColumnType::Xml),
-                Some(ColumnType::Array(Box::new(ColumnType::Xml)))
+                Some(ColumnType::XML),
+                Some(ColumnType::Array(Box::new(ColumnType::XML)))
             ]
         );
         assert_eq!(result.value_at(0, 1), Some(&Value::Str("text<a/>".into())));

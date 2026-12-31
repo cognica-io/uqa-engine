@@ -578,6 +578,17 @@ impl Deparser<'_> {
             Some(FunctionDispatch::BooleanTest(test)) => {
                 return self.boolean_test(args, test, scope, subqueries);
             }
+            Some(FunctionDispatch::XMLParse {
+                document,
+                preserve_whitespace,
+            }) => {
+                return uqa_sql::xml::parse_expression_sql(
+                    args,
+                    document,
+                    preserve_whitespace,
+                    |value| self.expression(value, scope, subqueries),
+                );
+            }
             Some(FunctionDispatch::ValueNullTest { negated }) => {
                 return self.value_null_test(args, binding, negated, scope, subqueries);
             }

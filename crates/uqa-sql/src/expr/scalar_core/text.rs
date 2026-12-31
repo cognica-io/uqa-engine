@@ -50,6 +50,16 @@ pub(in crate::expr) fn standard(
             function.syntax != S::TrimLeading,
             control,
         ),
+        S::XMLExists => {
+            let path = argument_text(&args[0], control)?;
+            let document = argument_text(&args[1], control)?;
+            let exists = crate::xml::exists(&path, &document, control, |notice| {
+                if let Some(engine) = context.and_then(|context| context.engine) {
+                    engine.sql_notice(notice);
+                }
+            })?;
+            plain(Value::Bool(exists), control)
+        }
         S::Overlay => overlay(args, control),
         S::Position => search(args, collation, control),
         S::Substring => substring(args, control),

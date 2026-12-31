@@ -77,7 +77,7 @@ impl ObserveAllocations for ColumnType {
             | Self::Real
             | Self::DoublePrecision
             | Self::JSON
-            | Self::Xml
+            | Self::XML
             | Self::TSVector
             | Self::TSQuery
             | Self::JSONB

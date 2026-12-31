@@ -111,6 +111,7 @@ pub(super) fn result_type(node: &Node) -> Result<u32, SQLError> {
         "ARRAYEXPR" => "array_typeid",
         "BOOLEXPR" | "BOOLEANTEST" | "NULLTEST" | "DISTINCTEXPR" | "SCALARARRAYOPEXPR"
         | "ROWCOMPAREEXPR" => return Ok(16),
+        "XMLEXPR" => "type",
         "CASEEXPR" => "casetype",
         "COALESCEEXPR" => "coalescetype",
         "MINMAXEXPR" => "minmaxtype",

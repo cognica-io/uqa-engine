@@ -251,7 +251,7 @@ impl ColumnType {
                 Ok(Self::Numeric { precision, scale })
             }
             "json" => Ok(Self::JSON),
-            "xml" => Ok(Self::Xml),
+            "xml" => Ok(Self::XML),
             "tsvector" => Ok(Self::TSVector),
             "tsquery" => Ok(Self::TSQuery),
             "jsonb" => Ok(Self::JSONB),

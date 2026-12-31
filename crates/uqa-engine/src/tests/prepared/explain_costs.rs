@@ -73,7 +73,7 @@ fn costs_visibility_and_fixed_sql_widths_match_postgresql(#[case] provider: Prov
                 }
             }
             "XML" => {
-                uqa_sql::xml::validate(&text, uqa_sql::xml::XmlOption::Document).unwrap();
+                uqa_sql::xml::validate(&text, uqa_sql::xml::XMLOption::Document).unwrap();
                 for key in ["Startup-Cost", "Total-Cost", "Plan-Rows", "Plan-Width"] {
                     assert_eq!(text.contains(&format!("<{key}>")), enabled, "{sql}");
                 }

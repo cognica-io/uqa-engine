@@ -116,6 +116,7 @@ projected_enum!(FunctionDispatch {
     RowDistinct,
     ValueIsDistinct,
     ValueNullTest { negated: required },
+    XMLParse {document:required, preserve_whitespace:required},
     BetweenSymmetric,
     ToBinInt4,
     ToBinInt8,

@@ -32,7 +32,7 @@ projected_enum!(ColumnType {
     DoublePrecision,
     Numeric { precision: optional, scale: optional },
     JSON as "Json",
-    Xml,
+    XML as "Xml",
     JSONB as "JsonB",
     Bytea,
     Bit(value),

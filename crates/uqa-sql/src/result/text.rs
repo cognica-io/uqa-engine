@@ -100,7 +100,7 @@ pub fn format_postgres_text_with_catalog_and_control(
     if let ColumnType::Statistics(kind) = ty {
         return crate::catalog::statistics::data::output(*kind, value, control);
     }
-    if let (ColumnType::Xml, Value::Str(text)) = (ty, value) {
+    if let (ColumnType::XML, Value::Str(text)) = (ty, value) {
         return crate::xml::output_with_control(text, control);
     }
     if matches!(ty, ColumnType::InternalChar) {
