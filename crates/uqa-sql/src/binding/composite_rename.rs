@@ -39,6 +39,7 @@ impl CompositeFieldRename<'_> {
                 alias: None,
                 column_aliases: Vec::new(),
                 include_descendants: true,
+                scan_column_aliases: Vec::new(),
                 bound_columns: None,
             },
             &[],

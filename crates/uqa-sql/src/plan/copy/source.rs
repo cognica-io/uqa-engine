@@ -65,6 +65,7 @@ impl Copying<'_> {
                 qualifier,
                 alias,
                 column_aliases,
+                scan_column_aliases,
                 bound_columns,
                 include_descendants,
             } => SourcePlan::Table {
@@ -80,8 +81,12 @@ impl Copying<'_> {
                 })?,
                 qualifier: self.field("qualifier", |copying| copying.source_name(qualifier))?,
                 alias: self.optional_text(alias.as_deref())?,
-                column_aliases: self
-                    .field("column_aliases", |copying| copying.texts(column_aliases))?,
+                column_aliases: self.texts(column_aliases)?,
+                scan_column_aliases: if self.purpose == CopyPurpose::Stored {
+                    Vec::new()
+                } else {
+                    self.texts(scan_column_aliases)?
+                },
                 bound_columns: bound_columns
                     .as_ref()
                     .map(|columns| self.texts(columns))

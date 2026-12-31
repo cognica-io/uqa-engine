@@ -38,6 +38,7 @@ impl MutableSourcePlan {
                 qualifier: qualifier.into(),
                 alias: alias.map(str::to_owned),
                 column_aliases: Vec::new(),
+                scan_column_aliases: Vec::new(),
                 bound_columns: None,
                 include_descendants,
             },

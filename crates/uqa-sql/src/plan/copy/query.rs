@@ -379,22 +379,6 @@ impl<'c> Copying<'c> {
         QueryBlockInput::complete(block).copy_block(self)
     }
 
-    /// Keep a separate rewrite owner for each execution-only list. Stored
-    /// query syntax has neither bound aliases nor outer-row substitutions.
-    fn execution_list<T>(
-        &mut self,
-        name: &'static str,
-        build: impl FnOnce(&mut Self) -> Result<Vec<T>>,
-    ) -> Result<Vec<T>> {
-        self.field(name, |copying| {
-            if copying.purpose == CopyPurpose::Stored {
-                Ok(Vec::new())
-            } else {
-                build(copying)
-            }
-        })
-    }
-
     fn grouping_targets(
         &mut self,
         groups: &[Vec<Option<usize>>],
@@ -427,12 +411,14 @@ impl<'c> Copying<'c> {
             Some(keys) => (keys, &[][..]),
             None => (block.group_by.as_slice(), block.grouping_sets.as_slice()),
         };
-        let deferred_outer_rewrites =
-            self.execution_list("deferred_outer_rewrites", |copying| {
-                copying.map(input.deferred_outer_rewrites.iter(), |copying, rewrite| {
-                    rewrite.copy_with(copying)
-                })
-            })?;
+        let deferred_outer_rewrites = self.field("deferred_outer_rewrites", |copying| {
+            if copying.purpose == CopyPurpose::Stored {
+                return Ok(Vec::new());
+            }
+            copying.map(input.deferred_outer_rewrites.iter(), |copying, rewrite| {
+                rewrite.copy_with(copying)
+            })
+        })?;
         let windows = self.field("windows", |copying| {
             copying.map(output.windows.iter(), Self::window_definition)
         })?;
@@ -448,9 +434,6 @@ impl<'c> Copying<'c> {
                 Ok((columns, copying.take(slots.finish()?)))
             })?;
         Ok(QueryBlockPlan {
-            scan_column_aliases: self.execution_list("scan_column_aliases", |copying| {
-                copying.texts(&input.scan_column_aliases)
-            })?,
             deferred_outer_rewrites,
             windows,
             projections,

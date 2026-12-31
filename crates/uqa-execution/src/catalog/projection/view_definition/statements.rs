@@ -430,6 +430,7 @@ impl Deparser<'_> {
                 qualifier: target.alias.map_or(local, str::to_string).into(),
                 alias: target.alias.map(str::to_string),
                 column_aliases: Vec::new(),
+                scan_column_aliases: Vec::new(),
                 bound_columns: None,
                 include_descendants: target.include_descendants,
             },

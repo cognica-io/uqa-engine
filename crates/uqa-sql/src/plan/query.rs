@@ -521,7 +521,6 @@ impl QueryBlockPlan {
             })
             .collect();
         let mut block = Self {
-            scan_column_aliases: Vec::new(),
             deferred_outer_rewrites: Vec::new(),
             windows,
             projections,
@@ -707,6 +706,7 @@ impl SourcePlan {
                 bound_columns,
                 include_descendants,
             } => Self::Table {
+                scan_column_aliases: Vec::new(),
                 executable_query: None,
                 name,
                 qualifier,

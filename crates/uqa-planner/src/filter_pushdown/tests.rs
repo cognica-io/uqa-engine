@@ -31,6 +31,7 @@ fn joined_source(kind: JoinKind, on: ScalarExpr) -> SourcePlan {
         comma: false,
         left: Box::new(SourcePlan::Table {
             executable_query: None,
+            scan_column_aliases: Vec::new(),
             bound_columns: None,
             name: "left_table".into(),
             qualifier: "left_table".into(),
@@ -40,6 +41,7 @@ fn joined_source(kind: JoinKind, on: ScalarExpr) -> SourcePlan {
         }),
         right: Box::new(SourcePlan::Table {
             executable_query: None,
+            scan_column_aliases: Vec::new(),
             bound_columns: None,
             name: "right_table".into(),
             qualifier: "right_table".into(),
@@ -60,7 +62,6 @@ fn joined_source(kind: JoinKind, on: ScalarExpr) -> SourcePlan {
 
 fn query_block(filter: ScalarExpr, from: SourcePlan) -> QueryBlockPlan {
     QueryBlockPlan {
-        scan_column_aliases: Vec::new(),
         deferred_outer_rewrites: Vec::new(),
         privilege_columns: uqa_core::memory::OwnedSet::new(),
         privilege_subqueries: Vec::new(),
@@ -124,6 +125,7 @@ fn table_range_aliases_are_the_filter_ownership_names() {
     let scope = fixture.scope();
     let source = SourcePlan::Table {
         executable_query: None,
+        scan_column_aliases: Vec::new(),
         bound_columns: None,
         name: "filter_alias_source".into(),
         qualifier: "filter_alias_source".into(),
@@ -187,6 +189,7 @@ fn unaliased_relations_keep_their_columns_from_the_only_named_relation() {
             comma: false,
             left: Box::new(SourcePlan::Table {
                 executable_query: None,
+                scan_column_aliases: Vec::new(),
                 bound_columns: None,
                 name: "filter_alias_source".into(),
                 qualifier: "filter_alias_source".into(),
@@ -384,6 +387,7 @@ fn outer_join_marks_only_null_extended_qualifiers_as_unsafe_for_pushdown() {
         left: Box::new(nested_outer),
         right: Box::new(SourcePlan::Table {
             executable_query: None,
+            scan_column_aliases: Vec::new(),
             bound_columns: None,
             name: "marker_table".into(),
             qualifier: "marker_table".into(),

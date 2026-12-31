@@ -49,6 +49,7 @@ fn declared_collations_follow_native_foreign_and_bound_source_aliases() {
                 qualifier: table.into(),
                 alias: Some("q".into()),
                 column_aliases: vec!["first".into(), "second".into(), "number".into()],
+                scan_column_aliases: Vec::new(),
                 bound_columns: bound.then(|| vec!["p".into(), "c".into(), "n".into()]),
                 include_descendants: true,
             };

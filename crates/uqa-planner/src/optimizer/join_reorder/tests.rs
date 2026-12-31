@@ -254,6 +254,7 @@ fn reordered_inner_join_source(
             qualifier: String::new().into(),
             alias: None,
             column_aliases: Vec::new(),
+            scan_column_aliases: Vec::new(),
             bound_columns: None,
             include_descendants: true,
         },

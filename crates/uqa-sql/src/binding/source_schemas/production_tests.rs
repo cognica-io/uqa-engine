@@ -207,6 +207,7 @@ mod source_descriptors {
         let wide = "x".repeat(1 << 20);
         let mut source = SourcePlan::Table {
             executable_query: None,
+            scan_column_aliases: Vec::new(),
             bound_columns: None,
             name: "source".into(),
             qualifier: "source".into(),

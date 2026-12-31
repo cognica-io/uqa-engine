@@ -112,6 +112,7 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
 ) -> Result<Option<StreamingLocalTableScan<'a>>, SQLError> {
     control.check()?;
     let SourcePlan::Table {
+        scan_column_aliases: _,
         executable_query: _,
         name,
         qualifier,

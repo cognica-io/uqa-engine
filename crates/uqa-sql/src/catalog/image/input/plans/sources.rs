@@ -41,6 +41,7 @@ macro_rules! input_fields {
                         bound_columns,
                         include_descendants,
                         executable_query: _,
+                        scan_column_aliases: _,
                     } => match position {
                         1 => *name = $read!(self.plan_text(memory))?,
                         2 => *qualifier = $read!(self.plan_text(memory))?.into(),
@@ -169,6 +170,7 @@ macro_rules! input_fields {
                         qualifier: String::new().into(),
                         alias: None,
                         column_aliases: Vec::new(),
+                        scan_column_aliases: Vec::new(),
                         bound_columns: None,
                         include_descendants: false,
                         executable_query: None,

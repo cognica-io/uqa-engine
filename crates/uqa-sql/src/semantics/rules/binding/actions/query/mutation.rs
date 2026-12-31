@@ -85,6 +85,7 @@ impl<'a> RuleMutation<'a> {
             qualifier: self.target_qualifier().into(),
             alias: field!(self, target_alias).clone(),
             column_aliases: Vec::new(),
+            scan_column_aliases: Vec::new(),
             bound_columns: None,
             include_descendants: *field!(self, include_descendants),
         }
