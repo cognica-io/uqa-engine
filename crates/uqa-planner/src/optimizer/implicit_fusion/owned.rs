@@ -123,7 +123,11 @@ fn calibrate(
     if !name.eq_ignore_ascii_case("text_match") {
         return Ok(expression);
     }
-    Ok(expression.replace_call_name(control.copy_text("bayesian_match")?, storage)?)
+    Ok(expression.replace_call_name_with_workspace(
+        control.copy_text("bayesian_match")?,
+        storage,
+        control,
+    )?)
 }
 
 #[cfg(test)]

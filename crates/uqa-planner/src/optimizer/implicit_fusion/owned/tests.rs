@@ -91,7 +91,7 @@ fn calibration_renames_the_call_in_its_existing_argument_storage() {
     };
     let arguments = args.as_ptr();
     let selected_name = binding.name.as_ptr();
-    let original_capacity = name.capacity();
+    let original_bytes = name.len();
     let before = input.reserved_bytes();
     let sibling = budget.reserve(budget.available() - 32).unwrap();
     let output = calibrate(input, &control, &control).unwrap();
@@ -110,7 +110,7 @@ fn calibration_renames_the_call_in_its_existing_argument_storage() {
     assert_eq!(binding.name.as_ptr(), selected_name);
     assert_eq!(
         output.reserved_bytes(),
-        before - original_capacity + name.capacity()
+        before - original_bytes + name.len()
     );
     drop((output, sibling));
     assert_eq!(budget.used(), 0);

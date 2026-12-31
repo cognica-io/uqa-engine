@@ -21,13 +21,16 @@ projected_struct!(MergeTargetColumnBinding {
     domain_dependencies: defaulted
 });
 
-impl<N: Default + Send + 'static> Projected for PositionedName<N> {
+impl<N: Send + 'static, T: Projected> Projected for PositionedName<N, T>
+where
+    Self: From<T>,
+{
     fn read_value<'i, 'a>(
         input: Input<'i>,
         work: &'a mut crate::ast::query_input::projected::Work<'i>,
     ) -> Result<Read<'a, Self>> {
         frame(input.control, async move {
-            let name = input.read::<String>(work).await?;
+            let name = input.read::<T>(work).await?;
             let mut parts = Parts::new(input.control);
             let value = Self::from(parts.take(name));
             finish(parts, value)

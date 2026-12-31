@@ -43,7 +43,7 @@ impl crate::catalog::RecordFunctionView {
         };
         let source = SourcePlan::Function {
             binding: Some(binding),
-            name,
+            name: name.into(),
             output_name: self.routine.name.into(),
             alias: Some(self.alias.into()),
             column_aliases: self.columns.iter().map(|&name| name.into()).collect(),

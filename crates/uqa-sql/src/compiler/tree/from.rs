@@ -115,7 +115,7 @@ fn compile_table_function(call: &Node, column_definitions: &[Node]) -> Result<Ta
         .ok_or_else(|| SQLError::Internal("RangeFunction has an empty name".into()))?;
     let mut expr = compile_expr(call)?;
     let (name, mut args) = match &mut expr {
-        Expr::Func { name, args, .. } => (String::from(std::mem::take(name)), std::mem::take(args)),
+        Expr::Func { name, args, .. } => (std::mem::take(name), std::mem::take(args)),
         other => {
             return Err(SQLError::Unsupported(format!(
                 "RangeFunction body must be a function call, got {other:?}"
@@ -125,12 +125,12 @@ fn compile_table_function(call: &Node, column_definitions: &[Node]) -> Result<Ta
     drop(expr);
     let relations = if crate::registry::is_operator_join_table_function(&name) {
         let left_node = raw_call.args.first().ok_or_else(|| SQLError::BadArity {
-            name: name.clone(),
+            name: name.to_string(),
             expected: "left relation and operand followed by right relation and operand".into(),
             actual: 0,
         })?;
         let right_node = raw_call.args.get(2).ok_or_else(|| SQLError::BadArity {
-            name: name.clone(),
+            name: name.to_string(),
             expected: "left relation and operand followed by right relation and operand".into(),
             actual: raw_call.args.len(),
         })?;
@@ -176,7 +176,11 @@ fn compile_range_function_members(node: &Node) -> Result<Vec<TableFunction>> {
             .iter()
             .map(|argument| {
                 Ok(TableFunction {
-                    name: format!("{}.{unnest}", crate::catalog::PG_CATALOG_SCHEMA),
+                    name: crate::ast::CallName::from(format!(
+                        "{}.{unnest}",
+                        crate::catalog::PG_CATALOG_SCHEMA
+                    ))
+                    .with_position(crate::compiler::source::position(raw_call.location)),
                     binding: None,
                     output_name: unnest.into(),
                     relations: None,

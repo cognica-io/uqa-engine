@@ -33,9 +33,9 @@ impl<T: Node> Node for Box<T> {
     }
 }
 
-impl Node for crate::ast::TableQualifier {
+impl<T: AsRef<str> + Sync> Node for crate::ast::PositionedName<(), T> {
     fn part(&self, position: usize) -> Result<Option<Part<'_>>, SQLError> {
-        (**self).part(position)
+        Ok((position == 0).then_some(Part::Text(self.as_str())))
     }
 }
 

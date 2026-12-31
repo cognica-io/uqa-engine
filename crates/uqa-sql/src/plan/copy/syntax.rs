@@ -291,9 +291,9 @@ owned_copy!(crate::ColumnType => clone_with_control,
     crate::ast::RoutineBodyOrigin => clone_with_control,
     crate::expr::composites::CompositeTypeDescriptor => clone_with_control);
 
-impl SyntaxCopy for crate::ast::CallName {
+impl<T: AsRef<str> + From<String>> SyntaxCopy for crate::ast::PositionedName<(), T> {
     fn copy_syntax(&self, copying: &mut Copying<'_>) -> Result<Self> {
-        Ok(Self::from(copying.text(self.as_str())?).with_position(self.position()))
+        Ok(self.copied(copying.text(self.as_str())?))
     }
 }
 

@@ -117,7 +117,7 @@ impl<'a> Input<'a, '_> {
 }
 
 macro_rules! stored_name {
-    ($name:ty) => {
+    ($name:ty $(, $convert:ident)?) => {
         impl Stored for $name {
             fn read<'a>(
                 input: &mut Input<'a, '_>,
@@ -125,14 +125,17 @@ macro_rules! stored_name {
                 _: &Values<'_>,
             ) -> Result<Native<Self>, InputError> {
                 let mut parts = Parts::new(input.control);
-                let name: String = parts.take(input.text(token)?);
+                let name = input.text(token)?;
+                $(let name = name.$convert(&input.control)?;)?
+                let name = parts.take(name);
                 parts.finish(name.into())
             }
         }
     };
 }
 stored_name!(crate::catalog::languages::RoutineLanguage);
-stored_name!(crate::ast::CallName);
+stored_name!(crate::ast::CallName, into_boxed_str);
+stored_name!(crate::ast::TableQualifier);
 impl Stored for String {
     fn read<'a>(
         input: &mut Input<'a, '_>,

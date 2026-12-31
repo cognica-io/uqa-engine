@@ -142,7 +142,8 @@ async fn function<'s, I: Input<'s>>(
     else {
         unreachable!("single table function")
     };
-    let name = copying.take(input.text(name, copying.control).await?);
+    let name = crate::ast::CallName::from(copying.take(input.text(name, copying.control).await?))
+        .with_position(name.position());
     let binding = field!(copying, "binding", |field| copy_binding(
         binding.as_ref(),
         &mut field,
@@ -228,7 +229,9 @@ async fn copy_functions<'s, I: Input<'s>>(
     for source in source {
         input.checkpoint().await?;
         let mut item = copying.begin_input_field()?;
-        let name = item.take(input.text(&source.name, item.control).await?);
+        let name =
+            crate::ast::CallName::from(item.take(input.text(&source.name, item.control).await?))
+                .with_position(source.name.position());
         let binding = field!(item, "binding", |field| copy_binding(
             source.binding.as_ref(),
             &mut field,

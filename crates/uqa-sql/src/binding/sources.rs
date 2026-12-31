@@ -619,7 +619,8 @@ impl SchemaScope {
             &input,
             params,
             &control,
-        )?
+        )
+        .map_err(|error| error.at_position(name.position()))?
         else {
             return Ok(None);
         };

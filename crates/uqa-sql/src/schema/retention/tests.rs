@@ -104,7 +104,8 @@ fn column_types_charge_domain_names_and_every_boxed_base() {
 #[test]
 fn window_call_retention_charges_the_boxed_specification() {
     let name = spare_text("row_number", 128);
-    let expected = name.capacity() + size_of::<crate::ast::WindowSpec>();
+    // Converting the spelling to a boxed string releases the spare capacity.
+    let expected = name.len() + size_of::<crate::ast::WindowSpec>();
     let expression = Expr::WindowCall {
         name: name.into(),
         args: Vec::new(),

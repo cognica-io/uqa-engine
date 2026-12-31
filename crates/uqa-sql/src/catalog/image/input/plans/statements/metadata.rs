@@ -19,6 +19,7 @@ macro_rules! empty {
     )+ };
 }
 empty! {
+    crate::ast::CallName => crate::ast::CallName::default(),
     crate::ast::TableQualifier => crate::ast::TableQualifier::default(),
     String => String::new(), bool => false, usize => 0, i32 => 0,
     Quantifier => Quantifier::Any,
@@ -66,6 +67,10 @@ macro_rules! leaf {
     };
 }
 leaf!(String, |input, memory, read| read!(input.plan_text(memory)));
+leaf!(crate::ast::CallName, |input, memory, read| read!(
+    input.plan_text(memory)
+)
+.map(Into::into));
 leaf!(crate::ast::TableQualifier, |input, memory, read| read!(
     input.plan_text(memory)
 )

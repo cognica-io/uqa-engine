@@ -13,6 +13,8 @@ fn native_pattern_identity_preserves_shared_expression_storage_bounds() {
     #[cfg(target_pointer_width = "64")]
     {
         assert!(size_of::<crate::ast::FunctionBinding>() <= 104);
+        assert!(size_of::<crate::ast::CallName>() <= size_of::<String>());
+        assert!(size_of::<crate::ast::Expr>() <= 192);
         assert!(size_of::<crate::ScalarExpr>() <= 192);
     }
 }
