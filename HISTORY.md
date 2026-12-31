@@ -28,6 +28,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Large statements fit the original planning memory budget again. Function calls in `FROM` keep the source position used to report routine resolution errors.
 - Restoring a backup with a subquery in a rule condition releases the condition workspace before validating dependencies. Small rules fit the original catalog memory limit again.
+- Direct scans keep column aliases on the table source. Queries without a table no longer reserve space for scan aliases in every query block.
 - The planner uses sampled column widths to estimate heap and index scans. Direct projections in SQL plans carry these widths through aliases, repeated fields and star expansion. `EXPLAIN VERBOSE` lists the output expressions of direct scans in all four formats.
 - Index filters preserve SQL NULL semantics for comparison bounds, including either end of a range.
 - A limited query with a parameterized range can seek to its index bound and stop after the requested rows even without `ORDER BY`.
