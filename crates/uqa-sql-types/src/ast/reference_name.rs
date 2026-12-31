@@ -96,6 +96,16 @@ impl ReferenceName {
     }
 }
 
+impl From<Box<str>> for CallName {
+    fn from(name: Box<str>) -> Self {
+        Self {
+            name,
+            position: None,
+            namespace: (),
+        }
+    }
+}
+
 impl CallName {
     /// Borrow the allocation as a mutable string for interfaces that can change its length. Restore the spelling even when catalog traversal exits early.
     pub fn edit(&mut self) -> impl DerefMut<Target = String> + '_ {

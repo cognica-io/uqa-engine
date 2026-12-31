@@ -23,9 +23,19 @@ impl OwnedScalarExpr {
         name: Produced<String>,
         control: &ProductionControl<'_>,
     ) -> Result<Self> {
+        self.replace_call_name_with_workspace(name, control, control)
+    }
+
+    /// Convert the new spelling under the operation that produced it. A caller-owned result retains its arguments without adopting the operation's temporary allocation lease.
+    pub fn replace_call_name_with_workspace(
+        self,
+        name: Produced<String>,
+        storage: &ProductionControl<'_>,
+        workspace: &ProductionControl<'_>,
+    ) -> Result<Self> {
         self.replace_text_field(
-            name.into_boxed_str(control)?,
-            control,
+            name.into_boxed_str(workspace)?,
+            storage,
             |text| text.len(),
             |expression| {
                 let (ScalarExpr::Func { name, .. } | ScalarExpr::WindowCall { name, .. }) =
@@ -233,7 +243,7 @@ impl OwnedScalarExpr {
             .as_ref()
             .map_or(original_argument_count, Self::child_count);
         let mut lowering = owned_lowering(control);
-        let mut output = call_fields(&mut lowering, name, binding);
+        let mut output = call_fields(&mut lowering, name, binding)?;
         output.set_reference_position(self.expression.reference_position());
         let arguments = children_from(
             &mut lowering,

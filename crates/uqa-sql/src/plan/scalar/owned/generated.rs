@@ -227,7 +227,7 @@ impl OwnedScalarExpr {
     {
         control.check()?;
         let mut lowering = lowering_with_workspace(storage, control);
-        let mut output = call_fields(&mut lowering, name, binding);
+        let mut output = call_fields(&mut lowering, name, binding)?;
         let arguments = children_from(&mut lowering, arguments, work).await?;
         let ScalarExpr::Func { args, .. } = &mut *output else {
             unreachable!()
@@ -241,8 +241,9 @@ pub(super) fn call_fields(
     lowering: &mut Lowering<'_>,
     name: Produced<String>,
     binding: Option<Produced<FunctionBinding>>,
-) -> Pending<ScalarExpr> {
-    Pending::new(ScalarExpr::Func {
+) -> Result<Pending<ScalarExpr>> {
+    let name = name.into_boxed_str(&lowering.production())?;
+    Ok(Pending::new(ScalarExpr::Func {
         name: lowering.take_input(name).into(),
         binding: binding.map(|binding| lowering.take_input(binding)),
         args: Vec::new(),
@@ -250,7 +251,7 @@ pub(super) fn call_fields(
         order_by: Vec::new(),
         order_syntax: FunctionOrderSyntax::Ordinary,
         filter: None,
-    })
+    }))
 }
 
 pub(super) async fn children_from<W: Work>(
