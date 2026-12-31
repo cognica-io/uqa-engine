@@ -84,9 +84,13 @@ fn optimized(sql: &str) -> UnifiedPlan {
 
 fn optimized_with_rows(sql: &str, rows: &[(&str, u64)]) -> UnifiedPlan {
     let mut statements = compile(sql).expect("SQL compiles");
+    optimize_plan_with_rows(UnifiedPlan::lower(statements.remove(0)), rows)
+}
+
+fn optimize_plan_with_rows(plan: UnifiedPlan, rows: &[(&str, u64)]) -> UnifiedPlan {
     let rows = rows.iter().copied().collect::<BTreeMap<_, _>>();
     optimize_with_statistics(
-        UnifiedPlan::lower(statements.remove(0)),
+        plan,
         &OptimizerConfig::new(uqa_execution::scalar::eval_constant_scalar_with_control),
         &|table: &str| {
             rows.get(table).copied().map(|row_count| {
@@ -673,6 +677,56 @@ fn dpccp_reorders_inner_join_source_from_relation_statistics() {
     );
     assert!(on.is_some(), "a-b predicate must remain on the root join");
     assert_eq!(source_predicate_count(source), 2);
+}
+
+#[test]
+fn join_reordering_requires_stable_output_bindings() {
+    use uqa_sql::{plan::AnalyzedSource, RowSchema};
+
+    let sql = "SELECT * FROM a JOIN b ON a.id = b.id JOIN c ON b.id = c.id";
+    let rows = [("a", 1_000_000), ("b", 10_000), ("c", 10)];
+    let unbound = optimized_with_rows(sql, &rows);
+    let Some(SourcePlan::Join { left, .. }) = &query_block(&unbound).from else {
+        panic!("join expected");
+    };
+    assert_eq!(
+        source_aliases(left),
+        BTreeSet::from(["a".into(), "b".into()])
+    );
+
+    let mut input = UnifiedPlan::lower(compile(sql).unwrap().remove(0));
+    let UnifiedPlan::Query(query) = &mut input else {
+        panic!("query expected");
+    };
+    let relation = |name| RowSchema::with_qualified_types(name, vec!["id".into()], vec![None]);
+    let pair = RowSchema::join(&relation("a"), &relation("b"), []);
+    let schema = RowSchema::join(&pair, &relation("c"), []);
+    query.analyzed_output = Some(RowSchema::new(schema.columns().to_vec()));
+    query.analyzed_source = Some(
+        std::sync::Arc::new(AnalyzedSource {
+            schema,
+            children: None,
+        })
+        .into(),
+    );
+    let bound = optimize_plan_with_rows(input, &rows);
+    let block = query_block(&bound);
+    let Some(SourcePlan::Join { left, right, .. }) = &block.from else {
+        panic!("join expected");
+    };
+    let small = BTreeSet::from(["b".into(), "c".into()]);
+    assert!(source_aliases(left) == small || source_aliases(right) == small);
+    let projected = block
+        .projections
+        .iter()
+        .map(|field| {
+            let ScalarExpr::QualifiedColumn { qualifier, .. } = &field.expr else {
+                panic!("expected a bound range column");
+            };
+            qualifier.as_ref()
+        })
+        .collect::<Vec<&str>>();
+    assert_eq!(projected, ["a", "b", "c"]);
 }
 
 #[test]

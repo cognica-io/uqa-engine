@@ -255,6 +255,15 @@ impl<P: PredicateOutput> Context<'_, '_, P> {
         external: &[&ScalarExpr],
         block: Option<&uqa_sql::plan::QueryBlockPlan>,
     ) -> OptimizerResult<MutableSourcePlan> {
+        // Open schemas and ambiguous fields can only be projected from their
+        // original slots. This constraint applies to every join in the range.
+        let reorder = self.reorder_joins
+            && block.is_none_or(|block| {
+                !block
+                    .projections
+                    .iter()
+                    .any(|item| matches!(item.expr, ScalarExpr::Star | ScalarExpr::Position(_)))
+            });
         source.try_map_postorder(
             self.storage,
             self.work,
@@ -265,7 +274,7 @@ impl<P: PredicateOutput> Context<'_, '_, P> {
                     (&[][..], None)
                 }
             },
-            |source, (predicates, block)| self.select_source(source, predicates, block),
+            |source, (predicates, block)| self.select_source(source, predicates, block, reorder),
         )
     }
 
@@ -274,6 +283,7 @@ impl<P: PredicateOutput> Context<'_, '_, P> {
         mut source: MutableSourcePlan,
         external: &[&ScalarExpr],
         block: Option<&uqa_sql::plan::QueryBlockPlan>,
+        reorder: bool,
     ) -> OptimizerResult<MutableSourcePlan> {
         match &*source {
             SourcePlan::Join { .. } => {
@@ -302,7 +312,7 @@ impl<P: PredicateOutput> Context<'_, '_, P> {
             }
             SourcePlan::Table { .. } | SourcePlan::Values { .. } | SourcePlan::RetainedRows(_) => {}
         }
-        if !self.reorder_joins || !matches!(&*source, SourcePlan::Join { .. }) {
+        if !reorder || !matches!(&*source, SourcePlan::Join { .. }) {
             return Ok(source);
         }
         let Some(prepared) =

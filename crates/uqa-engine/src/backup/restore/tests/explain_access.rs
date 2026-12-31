@@ -860,3 +860,42 @@ fn unsampled_index_growth_restores_the_same_split_boundary(#[case] provider: Pro
     assert_eq!(initial, single);
     assert_eq!(changed, split);
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn join_stars_keep_logical_range_order_after_analyze_and_restore(#[case] provider: Provider) {
+    compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE SCHEMA alt;
+                 CREATE TABLE public.t(i int) WITH (autovacuum_enabled=false);
+                 CREATE TABLE alt.t(i int) WITH (autovacuum_enabled=false);
+                 INSERT INTO public.t VALUES (1);
+                 INSERT INTO alt.t VALUES (2)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql("ANALYZE alt.t", &[]).unwrap();
+        },
+        |db| {
+            for (sql, expected) in [
+                ("SELECT * FROM public.t, alt.t FOR UPDATE OF t", &[1, 2][..]),
+                ("SELECT * FROM alt.t, public.t", &[2, 1]),
+                ("SELECT * FROM public.t a CROSS JOIN alt.t b", &[1, 2]),
+                ("SELECT a.i, *, b.i FROM public.t a, alt.t b", &[1, 1, 2, 2]),
+                ("SELECT b.*, a.* FROM public.t a, alt.t b", &[2, 1]),
+            ] {
+                let result = db.sql(sql, &[]).unwrap();
+                assert_eq!(result.columns, vec!["i"; expected.len()], "{sql}");
+                let row = expected.iter().copied().map(Value::Int).collect::<Vec<_>>();
+                assert_eq!(result.positional_rows, Some(vec![row]), "{sql}");
+            }
+        },
+    );
+}

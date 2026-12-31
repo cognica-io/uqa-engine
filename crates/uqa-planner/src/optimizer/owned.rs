@@ -100,6 +100,38 @@ impl<'a, 'scope> Context<'a, 'scope> {
         Ok(query)
     }
 
+    /// Bind the logical SELECT list before a cheaper physical join can exchange
+    /// its operands. Qualified stars already refer to a particular range.
+    fn bind_join_outputs(&self, query: MutableQueryPlan) -> Result<MutableQueryPlan, SQLError> {
+        use super::derived_projection::ProjectionTarget;
+
+        let RelationalPlan::QueryBlock(block) = &query.root else {
+            return Ok(query);
+        };
+        if !self.config.enable_join_reordering
+            || !matches!(block.from, Some(SourcePlan::Join { .. }))
+            || !block
+                .projections
+                .iter()
+                .any(|item| matches!(item.expr, uqa_sql::ScalarExpr::Star))
+        {
+            return Ok(query);
+        }
+
+        let output = query.analyzed_output.clone();
+        let control = &self.config.production;
+        match self.input {
+            PlanInput::Admitted => query
+                .expand(output.as_ref(), control)
+                .map(|(query, _)| query),
+            PlanInput::Caller => {
+                let (mut query, _) = query.finish(&self.scalars().storage)?.into_parts();
+                (&mut query).expand(output.as_ref(), control)?;
+                Ok(MutableQueryPlan::uncontrolled(query))
+            }
+        }
+    }
+
     // Source rewrites invalidate the analyzed layout before live CTEs and constants are planned.
     fn optimize_sources(
         &self,
@@ -111,6 +143,7 @@ impl<'a, 'scope> Context<'a, 'scope> {
             plan.map_queries_with_workspace(storage, &self.config.production, &mut |query| {
                 let query =
                     query.prune_subqueries_with_workspace(storage, &self.config.production)?;
+                let query = self.bind_join_outputs(query)?;
                 // A positional projection still needs its analyzed range until
                 // the scan can bind it against the selected physical owner.
                 let query = if super::derived_pullup::has_range_projection(&query) {
