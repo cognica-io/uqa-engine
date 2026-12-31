@@ -8,47 +8,41 @@ use super::*;
 use uqa_execution::mutation::{dispatch, insert::table::InsertPlanning};
 use uqa_sql::plan::{CommandPlan, RelationalPlan};
 
+// Compile the benchmark generator itself. The test archive embeds the manifest
+// so a runner can execute it after relocation without a source checkout.
+#[path = "../../../../benches/analytical_comparison/fixture.rs"]
+#[expect(
+    dead_code,
+    reason = "the regression exercises data generation without Criterion timing"
+)]
+mod analytical;
+
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
 fn analytical_fixture_single_insert_fits_default_retention(#[case] provider: Provider) {
-    use std::fmt::Write;
-    let fixture: serde_json::Value = serde_json::from_str(include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../benchmarks/analytical/manifest.json"
-    )))
-    .unwrap();
+    let fixture = analytical::Fixture {
+        manifest: serde_json::from_str(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../benchmarks/analytical/manifest.json"
+        )))
+        .unwrap(),
+    };
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("analytical-values.db");
     let engine = provider.open(&path);
+    engine.sql(&fixture.manifest.schema_sql, &[]).unwrap();
     engine
-        .sql(fixture["schema_sql"].as_str().unwrap(), &[])
-        .unwrap();
-    engine.sql("SET work_mem TO '4MB'", &[]).unwrap();
-    let memory = engine.query_retention_control().unwrap().memory().clone();
-    assert_eq!(memory.limit(), 64 << 20);
-    let count = fixture["rows"].as_u64().unwrap();
-    let seed = fixture["seed"].as_u64().unwrap();
-    let mut sql = String::from("INSERT INTO lineitem (id, return_flag, line_status, quantity, extended_price, discount, ship_day) VALUES ");
-    for id in 0..count {
-        if id != 0 {
-            sql.push_str(", ");
-        }
-        let sample = id ^ seed;
-        write!(
-            sql,
-            "({id}, '{}', '{}', {}, {}, {}, {})",
-            ["A", "N", "R"][sample as usize % 3],
-            ["F", "O"][(sample as usize / 3) % 2],
-            1 + sample % 50,
-            10_000 + sample % 90_000,
-            sample % 11,
-            sample % 2_500,
+        .sql(
+            &format!("SET work_mem TO '{}'", fixture.manifest.work_mem),
+            &[],
         )
         .unwrap();
-    }
+    let memory = engine.query_retention_control().unwrap().memory().clone();
+    assert_eq!(memory.limit(), 64 << 20);
+    let sql = fixture.insert_sql();
     engine.sql(&sql, &[]).unwrap();
     let error = engine.sql(&sql, &[]).unwrap_err();
     assert_eq!(error.sqlstate(), Some("23505"), "{provider:?}: {error}");
@@ -73,21 +67,21 @@ fn analytical_fixture_single_insert_fits_default_retention(#[case] provider: Pro
     }
 }
 
-fn assert_analytical_fixture(engine: &Engine, fixture: &serde_json::Value) {
+fn assert_analytical_fixture(engine: &Engine, fixture: &analytical::Fixture) {
     let rows = engine
         .sql(
             "SELECT COUNT(*), MIN(id), MAX(id), CAST(SUM(id) AS BIGINT) FROM lineitem",
             &[],
         )
         .unwrap();
-    for (column, value) in [20_000, 0, 19_999, 199_990_000].into_iter().enumerate() {
+    let count = i64::try_from(fixture.manifest.rows).unwrap();
+    let last = count - 1;
+    for (column, value) in [count, 0, last, count * last / 2].into_iter().enumerate() {
         assert_eq!(rows.value_at(0, column), Some(&Value::Int(value)));
     }
     drop(rows);
     // SQLite 3.51.0 reference, analytical manifest seed 20260802 with 20,000 rows.
-    let rows = engine
-        .sql(fixture["queries"]["q1"].as_str().unwrap(), &[])
-        .unwrap();
+    let rows = engine.sql(&fixture.manifest.queries.q1, &[]).unwrap();
     let expected = [
         ("A", "F", 3285, 82163),
         ("A", "O", 3283, 85338),
@@ -104,13 +98,12 @@ fn assert_analytical_fixture(engine: &Engine, fixture: &serde_json::Value) {
         assert_eq!(rows.value_at(row, 3), Some(&Value::Int(quantity)));
     }
     drop(rows);
-    let rows = engine
-        .sql(fixture["queries"]["q6"].as_str().unwrap(), &[])
-        .unwrap();
+    let rows = engine.sql(&fixture.manifest.queries.q6, &[]).unwrap();
     assert_eq!(rows.value_at(0, 0), Some(&Value::Int(879_578_310)));
     drop(rows);
-    let scan = fixture["queries"]["scan"].as_str().unwrap();
+    let scan = &fixture.manifest.queries.scan;
     let rows = engine.sql(scan, &[]).unwrap();
+    assert_eq!(rows.rows.len(), fixture.expected_scan_rows());
     assert_eq!(rows.rows.len(), 15_602);
     let prices: i64 = (0..rows.rows.len())
         .map(|index| match rows.value_at(index, 1) {
