@@ -48,16 +48,25 @@ fn prepared_input_invalidation_matches_postgresql(
 #[case::sqlite(1)]
 #[case::sqlite_key_value(2)]
 #[case::redb(3)]
-fn prepared_temporal_input_tracks_relation_measurements(#[case] provider: usize) {
+fn prepared_temporal_input_tracks_relation_measurements(
+    #[case] provider: usize,
+    #[values(false, true)] create_in_batch: bool,
+) {
     use uqa_core::Value;
 
     let directory = tempfile::tempdir().unwrap();
     let engine = open(provider, &directory.path().join("statistics.db"));
-    engine.sql("CREATE TABLE stamps(mark timestamptz) WITH (autovacuum_enabled=false);
-                BEGIN;
-                INSERT INTO stamps VALUES(now());
-                PREPARE observed AS SELECT 'now'::timestamptz=mark AS original, 'now'::timestamptz=now() AS current_input FROM stamps",
-                &[]).unwrap();
+    let create = "CREATE TABLE stamps(mark timestamptz) WITH (autovacuum_enabled=false)";
+    let prepare = "BEGIN;
+                   INSERT INTO stamps VALUES(now());
+                   PREPARE observed AS SELECT 'now'::timestamptz=mark AS original,
+                       'now'::timestamptz=now() AS current_input FROM stamps";
+    if create_in_batch {
+        engine.sql(&format!("{create}; {prepare}"), &[]).unwrap();
+    } else {
+        engine.sql(create, &[]).unwrap();
+        engine.sql(prepare, &[]).unwrap();
+    }
     let probe = || {
         let rows = engine.sql("EXECUTE observed", &[]).unwrap().rows;
         assert_eq!(rows.len(), 1);
@@ -68,7 +77,12 @@ fn prepared_temporal_input_tracks_relation_measurements(#[case] provider: usize)
     };
     assert_eq!(probe(), (Value::Bool(true), Value::Bool(true)));
     engine.sql("COMMIT", &[]).unwrap();
-    assert_eq!(probe(), (Value::Bool(true), Value::Bool(false)));
+    // In one SQL message, CREATE belongs to the transaction that
+    // prepares the statement. Its commit invalidates the relation.
+    assert_eq!(
+        probe(),
+        (Value::Bool(!create_in_batch), Value::Bool(create_in_batch))
+    );
     engine.sql("ANALYZE stamps", &[]).unwrap();
     assert_eq!(probe(), (Value::Bool(false), Value::Bool(true)));
     engine.sql("ANALYZE stamps", &[]).unwrap();
