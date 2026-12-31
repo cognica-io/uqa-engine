@@ -425,7 +425,7 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
                 ..
             } => {
                 self.actions
-                    .routine(name, Some(binding), self.control, self.work)
+                    .routine(&mut name.edit(), Some(binding), self.control, self.work)
                     .await?;
                 if let Some(relations) = relations {
                     self.actions.relation(&mut relations.left)?;
@@ -440,7 +440,7 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
                 for function in functions {
                     self.actions
                         .routine(
-                            &mut function.name,
+                            &mut function.name.edit(),
                             Some(&mut function.binding),
                             self.control,
                             self.work,
@@ -604,7 +604,7 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
                 self.bind_call_inputs(args, order_by, filter.as_deref_mut(), visible_ctes)
                     .await?;
                 self.actions
-                    .routine(name, Some(binding), self.control, self.work)
+                    .routine(&mut name.edit(), Some(binding), self.control, self.work)
                     .await?;
             }
             Expr::Row(items) => self.bind_list(items, visible_ctes, true).await?,
@@ -645,7 +645,7 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
                 self.bind_window_call(args, filter.as_deref_mut(), spec, visible_ctes)
                     .await?;
                 self.actions
-                    .routine(name, None, self.control, self.work)
+                    .routine(&mut name.edit(), None, self.control, self.work)
                     .await?;
             }
             Expr::Case {

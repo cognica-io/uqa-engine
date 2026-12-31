@@ -41,6 +41,7 @@ mod overriding;
 mod pattern_operator;
 mod query_input;
 mod ranges;
+pub(crate) use reference_name::PositionedName;
 use uqa_sql_types::ast::reference_name;
 mod referenced_partition;
 mod relation_hierarchy;

@@ -7,18 +7,26 @@
 use super::*;
 use crate::{ast::FunctionVolatility, schema::SchemaExpressionCatalog, SQLError};
 
-struct Catalog;
+struct Catalog {
+    untyped_host: Option<&'static str>,
+}
+const HOST_CATALOG: Catalog = Catalog {
+    untyped_host: Some("generated_twice"),
+};
 
 impl crate::FunctionTypeResolver for Catalog {
     fn resolve_function_type(
         &self,
-        _: &str,
+        name: &str,
         _: Option<&FunctionBinding>,
         _: &[Option<String>],
         _: &[Option<ColumnType>],
         _: bool,
     ) -> std::result::Result<Option<ColumnType>, SQLError> {
-        unreachable!("subqueries are rejected before resolving function types")
+        // Analysis resolves the host before the generated-column policy runs.
+        // The subquery fixture has no callable functions.
+        assert_eq!(self.untyped_host, Some(name));
+        Ok(None)
     }
 }
 
@@ -53,7 +61,7 @@ impl SchemaExpressionCatalog for Catalog {
     }
 
     fn registered_runtime_function_volatility(&self, name: &str) -> Option<FunctionVolatility> {
-        (name == "generated_twice").then_some(FunctionVolatility::Immutable)
+        (self.untyped_host == Some(name)).then_some(FunctionVolatility::Immutable)
     }
     fn schema_expression_columns(
         &self,
@@ -73,7 +81,7 @@ fn virtual_generated_calls_preserve_postgresql_error_fields() {
             let binding = crate::binding::fixture::empty_binding_context();
             let error = crate::schema::generated::prepare_generated_columns(
                 &crate::schema::SchemaBindingContext {
-                    catalog: &Catalog,
+                    catalog: &HOST_CATALOG,
                     binding: &binding,
                 },
                 "t",
@@ -109,7 +117,7 @@ fn stored_generated_calls_require_declared_host_return_types_before_planning() {
         let binding = crate::binding::fixture::empty_binding_context();
         let error = crate::schema::generated::prepare_generated_columns(
             &crate::schema::SchemaBindingContext {
-                catalog: &Catalog,
+                catalog: &HOST_CATALOG,
                 binding: &binding,
             },
             "t",
@@ -146,7 +154,7 @@ fn generated_column_owner_rejects_the_query_shapes_excluded_from_retention() {
         let binding = crate::binding::fixture::empty_binding_context();
         let error = crate::schema::generated::prepare_generated_columns(
             &crate::schema::SchemaBindingContext {
-                catalog: &Catalog,
+                catalog: &Catalog { untyped_host: None },
                 binding: &binding,
             },
             "t",

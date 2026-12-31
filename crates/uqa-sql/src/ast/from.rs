@@ -88,10 +88,9 @@ pub enum FromClause {
     },
     /// `FROM <fn>(<args>) [AS <alias>(<col_aliases>)]` -- e.g.
     /// `generate_series(1, 5)`, `unnest(arr)`, `regexp_split_to_table`,
-    /// `json_each(...)`, `cypher(...) AS (col agtype, ...)`. The engine
-    /// dispatches by name.
+    /// `json_each(...)`, `cypher(...) AS (col agtype, ...)`.
     Function {
-        name: String,
+        name: crate::ast::CallName,
         /// Exact catalog routine identity for a stored expression tree. Parser-produced trees leave this unset and catalog owners bind it before persistence.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         binding: Option<FunctionBinding>,
@@ -152,7 +151,7 @@ const fn default_include_descendants() -> bool {
 /// group.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TableFunction {
-    pub name: String,
+    pub name: crate::ast::CallName,
     /// Exact catalog routine identity for a stored expression tree. Parser-produced trees leave this unset and catalog owners bind it before persistence.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub binding: Option<FunctionBinding>,

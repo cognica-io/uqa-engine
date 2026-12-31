@@ -66,16 +66,16 @@ impl OwnedScalarExpr {
         Ok(self)
     }
 
-    pub(super) fn replace_text_field(
+    pub(super) fn replace_text_field<T: uqa_core::memory::ObserveAllocations>(
         mut self,
-        text: Produced<String>,
+        text: Produced<T>,
         control: &ProductionControl<'_>,
-        field: impl FnOnce(&mut ScalarExpr) -> &mut String,
+        field: impl FnOnce(&mut ScalarExpr) -> &mut T,
     ) -> Result<Self> {
         self.assert_owner(control);
         control.check()?;
         let old = field(&mut self.expression);
-        let bytes = old.capacity();
+        let bytes = uqa_core::memory::AllocationUsage::measure(old, control)?.allocated_bytes;
         let (text, lease) = text.into_parts();
         *old = text;
         if let Some(owner) = &mut self.memory {

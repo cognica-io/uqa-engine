@@ -154,7 +154,7 @@ impl<'a> Walk<'a> {
             } => {
                 if output_name.is_empty() {
                     *output_name = RelationIdentity::parse_reference(name)
-                        .map_or_else(|_| name.clone(), |(_, function)| function);
+                        .map_or_else(|_| name.to_string(), |(_, function)| function);
                 }
                 if let Some(relations) = relations {
                     relations.left = resolve(&relations.left, false)?;
@@ -165,7 +165,7 @@ impl<'a> Walk<'a> {
                 for function in functions {
                     if function.output_name.is_empty() {
                         function.output_name = RelationIdentity::parse_reference(&function.name)
-                            .map_or_else(|_| function.name.clone(), |(_, name)| name);
+                            .map_or_else(|_| function.name.to_string(), |(_, name)| name);
                     }
                     if let Some(relations) = &mut function.relations {
                         relations.left = resolve(&relations.left, false)?;

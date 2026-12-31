@@ -23,15 +23,16 @@ impl OwnedScalarExpr {
         name: Produced<String>,
         control: &ProductionControl<'_>,
     ) -> Result<Self> {
-        self.replace_text_field(name, control, |expression| {
-            let ScalarExpr::Func { name, .. } = expression else {
-                panic!("call name replacement requires a function call")
+        self.replace_text_field(name.into_boxed_str(control)?, control, |expression| {
+            let (ScalarExpr::Func { name, .. } | ScalarExpr::WindowCall { name, .. }) = expression
+            else {
+                panic!("call name replacement requires a function or window call")
             };
-            name
+            &mut **name
         })
     }
 
-    /// Canonicalize a grouping identity's built-in spelling in its existing string buffer. Removing a prefix changes length, never retained capacity.
+    /// Canonicalize a grouping identity's built-in spelling and account for a shorter local name when removing a schema prefix.
     pub(crate) fn canonicalize_call_name(
         mut self,
         control: &ProductionControl<'_>,
@@ -57,8 +58,8 @@ impl OwnedScalarExpr {
             .strip_prefix(crate::catalog::PG_CATALOG_SCHEMA)
             .and_then(|tail| tail.strip_prefix('.'))
         {
-            let prefix_len = name.len() - local.len();
-            name.drain(..prefix_len);
+            let local = control.copy_text(local)?;
+            return self.replace_call_name(local, control);
         }
         control.check()?;
         Ok(self)

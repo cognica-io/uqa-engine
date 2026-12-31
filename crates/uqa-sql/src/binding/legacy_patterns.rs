@@ -13,7 +13,7 @@ use crate::{
 };
 
 type PatternCall<'a, T> = (
-    &'a mut String,
+    &'a mut crate::ast::CallName,
     &'a mut Option<FunctionBinding>,
     &'a mut Vec<T>,
 );
@@ -156,7 +156,7 @@ fn restore_call<T: PatternNode>(
         operator,
         oid: None,
     });
-    restored.name.as_ref().clone_into(name);
+    name.rename(&restored.name);
     FunctionBinding::rebind(binding, restored);
     true
 }

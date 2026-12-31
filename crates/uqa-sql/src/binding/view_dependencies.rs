@@ -287,14 +287,14 @@ pub fn rewrite_query_plan_routine_identity(
     };
     plan.rewrite_scalar_expressions(&mut |expression| {
         if let ScalarExpr::Func { name, binding, .. } = expression {
-            rename(name, binding);
+            rename(&mut name.edit(), binding);
         }
     });
     plan.visit_sources_mut(&mut |source| match source {
-        SourcePlan::Function { name, binding, .. } => rename(name, binding),
+        SourcePlan::Function { name, binding, .. } => rename(&mut name.edit(), binding),
         SourcePlan::FunctionGroup { functions, .. } => {
             for function in functions {
-                rename(&mut function.name, &mut function.binding);
+                rename(&mut function.name.edit(), &mut function.binding);
             }
         }
         _ => {}

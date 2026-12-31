@@ -332,7 +332,7 @@ pub enum JoinExecutionStrategy {
 /// One independently resolved and bound function inside a range-function group.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct TableFunctionPlan {
-    pub name: String,
+    pub name: crate::ast::CallName,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub binding: Option<crate::ast::FunctionBinding>,
     #[serde(default)]
@@ -401,7 +401,7 @@ pub enum SourcePlan {
         internal_column_collations: Vec<Option<u32>>,
     },
     Function {
-        name: String,
+        name: crate::ast::CallName,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         binding: Option<crate::ast::FunctionBinding>,
         #[serde(default)]

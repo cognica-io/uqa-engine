@@ -571,8 +571,10 @@ impl Expr {
                 if let Some(filter) = filter {
                     changed |= filter.upgrade_legacy_serialized_dispatches();
                 }
-                changed |=
-                    super::FunctionBinding::upgrade_legacy_serialized_dispatch(name, binding);
+                changed |= super::FunctionBinding::upgrade_legacy_serialized_dispatch(
+                    &mut name.edit(),
+                    binding,
+                );
                 changed |= super::FunctionBinding::upgrade_legacy_array_slices(
                     binding,
                     args.len(),

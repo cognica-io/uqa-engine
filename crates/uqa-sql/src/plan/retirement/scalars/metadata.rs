@@ -15,6 +15,12 @@ use crate::{
     plan::{CTEPlan, CTESearchPlan, ViewRuleInsertPlan, ViewRuleReturningPlan, ViewRuleUpdatePlan},
 };
 
+impl Retire for crate::ast::CallName {
+    fn retire_step(&mut self, positions: &mut [usize], scalar: &mut Option<Retirement>) -> bool {
+        self.edit().retire_step(positions, scalar)
+    }
+}
+
 impl Retire for String {
     fn retire_step(&mut self, _: &mut [usize], _: &mut Option<Retirement>) -> bool {
         if self.capacity() == 0 {

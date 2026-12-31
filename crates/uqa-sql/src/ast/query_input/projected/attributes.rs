@@ -21,7 +21,9 @@ projected_struct!(MergeTargetColumnBinding {
     domain_dependencies: defaulted
 });
 
-impl<N: Default + Send + 'static> Projected for PositionedName<N> {
+impl<N: Default + Send + 'static, T: From<String> + Send + 'static> Projected
+    for PositionedName<N, T>
+{
     fn read_value<'i, 'a>(
         input: Input<'i>,
         work: &'a mut crate::ast::query_input::projected::Work<'i>,
