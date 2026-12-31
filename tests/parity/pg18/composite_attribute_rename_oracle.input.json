@@ -38,7 +38,7 @@
     },
     {
       "id": "create",
-      "sql": "CREATE TYPE cr_pair AS(a integer,b text); CREATE TYPE cr_other AS(a integer,b text); CREATE TYPE cr_outer AS(v cr_pair,items cr_pair[]); CREATE DOMAIN cr_domain AS cr_pair; CREATE TABLE cr_rows(id integer PRIMARY KEY,v cr_pair,items cr_pair[],nested cr_outer,d cr_domain); INSERT INTO cr_rows VALUES(1,'(1,one)',ARRAY['(2,two)'::cr_pair],ROW('(3,three)'::cr_pair,ARRAY['(4,four)'::cr_pair])::cr_outer,'(5,five)'),(2,NULL,NULL,NULL,NULL)"
+      "sql": "CREATE TYPE cr_pair AS(a integer,b text); CREATE TYPE cr_other AS(a integer,b text); CREATE TYPE cr_outer AS(v cr_pair,items cr_pair[]); CREATE DOMAIN cr_domain AS cr_pair; CREATE TABLE cr_rows(id integer PRIMARY KEY,v cr_pair,items cr_pair[],nested cr_outer,d cr_domain) WITH (autovacuum_enabled=false); INSERT INTO cr_rows VALUES(1,'(1,one)',ARRAY['(2,two)'::cr_pair],ROW('(3,three)'::cr_pair,ARRAY['(4,four)'::cr_pair])::cr_outer,'(5,five)'),(2,NULL,NULL,NULL,NULL)"
     },
     {
       "id": "same",
@@ -222,7 +222,7 @@
     },
     {
       "id": "index_cache_setup",
-      "sql": "CREATE TYPE cr_cached_index AS(a int,b text); CREATE TABLE cr_cached_rows(v cr_cached_index); INSERT INTO cr_cached_rows VALUES('(1,x)'); CREATE INDEX cr_cached_idx ON cr_cached_rows(((v).b))"
+      "sql": "CREATE TYPE cr_cached_index AS(a int,b text); CREATE TABLE cr_cached_rows(v cr_cached_index) WITH (autovacuum_enabled=false); INSERT INTO cr_cached_rows VALUES('(1,x)'); CREATE INDEX cr_cached_idx ON cr_cached_rows(((v).b))"
     },
     {
       "id": "index_cache_prepare",
@@ -254,7 +254,7 @@
     },
     {
       "id": "check_cache_setup",
-      "sql": "CREATE TYPE cr_check_pre AS(a int,b text); CREATE TABLE cr_check_t(v cr_check_pre CHECK ((v).b <> 'bad')); INSERT INTO cr_check_t VALUES('(1,x)'); CREATE FUNCTION cr_check_f(v cr_check_pre) RETURNS text LANGUAGE SQL RETURN (v).b; CREATE VIEW cr_check_v AS SELECT (v).b AS n FROM cr_check_t"
+      "sql": "CREATE TYPE cr_check_pre AS(a int,b text); CREATE TABLE cr_check_t(v cr_check_pre CHECK ((v).b <> 'bad')) WITH (autovacuum_enabled=false); INSERT INTO cr_check_t VALUES('(1,x)'); CREATE FUNCTION cr_check_f(v cr_check_pre) RETURNS text LANGUAGE SQL RETURN (v).b; CREATE VIEW cr_check_v AS SELECT (v).b AS n FROM cr_check_t"
     },
     {
       "id": "check_cache_prepare",

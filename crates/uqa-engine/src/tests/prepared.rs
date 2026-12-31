@@ -100,7 +100,10 @@ fn prepared_inputs_survive_local_and_sibling_data_only_refreshes() {
         use uqa_core::{TemporalValue, Value};
 
         engine
-            .sql("CREATE TABLE prepared_clock_rows (id integer)", &[])
+            .sql(
+                "CREATE TABLE prepared_clock_rows (id integer) WITH (autovacuum_enabled=false)",
+                &[],
+            )
             .unwrap();
         let peer = engine
             .storage
