@@ -33,6 +33,7 @@ mod runs;
 use runs::RunList;
 mod top_k;
 use comparison::compare_records;
+pub(crate) use comparison::SortInput;
 
 /// Maximum number of input runs opened by one merge operation.
 pub const EXTERNAL_SORT_MERGE_FAN_IN: usize = 16;
@@ -61,6 +62,7 @@ pub struct ExternalSort<'a> {
     run_schema: RowSchema,
     ordering: Vec<PhysicalOrder>,
     output: Option<SpillDrain>,
+    groups: Option<Box<comparison::PrefixGroups>>,
     initial_run_count: usize,
     merge_pass_count: usize,
     _memory: Option<MemoryReservation>,
@@ -101,10 +103,11 @@ impl<'a> ExternalSort<'a> {
         evaluator: SharedExpressionEvaluator<'a>,
         keep: Option<usize>,
         work_mem_bytes: usize,
-        domain: SortComparisonDomain,
+        order: impl Into<SortInput>,
         control: &ProductionControl<'_>,
     ) -> Result<Box<Self>, uqa_sql::SQLError> {
-        let (child, (keys, layout)) =
+        let order = order.into();
+        let (child, (keys, layout, groups)) =
             crate::physical::construction::OperatorBuild::run(child, |input| {
                 let keys = PreparedSortKeys::bind_with_control(
                     keys,
@@ -116,14 +119,15 @@ impl<'a> ExternalSort<'a> {
                     input.row_schema(),
                     &keys,
                     evaluator.as_ref(),
-                    domain,
+                    order.domain,
                     control,
                 )?;
+                let groups = order.groups(control)?;
                 layout.memory =
                     control.combine(layout.memory.take(), control.reserve(size_of::<Self>())?);
-                Ok((keys, layout))
+                Ok((keys, layout, groups))
             })?;
-        Ok(Box::new(Self::from_layout(
+        let mut sort = Self::from_layout(
             child,
             keys,
             evaluator,
@@ -131,7 +135,9 @@ impl<'a> ExternalSort<'a> {
             work_mem_bytes,
             layout,
             control,
-        )))
+        );
+        sort.groups = groups;
+        Ok(Box::new(sort))
     }
 
     fn from_layout(
@@ -162,6 +168,7 @@ impl<'a> ExternalSort<'a> {
             run_schema: layout.run_schema,
             ordering: layout.ordering,
             output: None,
+            groups: None,
             initial_run_count: 0,
             merge_pass_count: 0,
         }
@@ -203,61 +210,56 @@ impl<'a> ExternalSort<'a> {
             self.spill_directory.clone(),
         );
 
-        while let Some(batch) = self.child.next()? {
-            for row in batch.rows {
-                let mut key_values = self.capture_keys(&batch.schema, &row)?;
-                let record_sequence = sequence;
-                key_values.push(Value::Bytes(record_sequence.to_be_bytes().to_vec()));
-                let record = DecoratedRow {
-                    row: row
-                        .project_slots(&self.input_slots)
-                        .append_values(key_values),
-                    sequence,
-                };
-                sequence = sequence.checked_add(1).ok_or_else(|| {
-                    ExecError::Other("external sort input sequence overflow".into())
-                })?;
-                if !top_k_heap
-                    && self
-                        .keep
-                        .is_some_and(|keep| keep > 0 && pending.len() == keep)
-                {
-                    top_k::heapify(&mut pending, &self.comparison(), self.input_slots.len())?;
-                    top_k_heap = true;
+        let mut batch = crate::physical::demand::PendingRows::default();
+        while let Some(row) = self.next_input(&mut batch)? {
+            let mut key_values = self.capture_keys(self.child.row_schema(), &row)?;
+            let record_sequence = sequence;
+            key_values.push(Value::Bytes(record_sequence.to_be_bytes().to_vec()));
+            let record = DecoratedRow {
+                row: row
+                    .project_slots(&self.input_slots)
+                    .append_values(key_values),
+                sequence,
+            };
+            sequence = sequence
+                .checked_add(1)
+                .ok_or_else(|| ExecError::Other("external sort input sequence overflow".into()))?;
+            if !top_k_heap
+                && self
+                    .run_limit()
+                    .is_some_and(|keep| keep > 0 && pending.len() == keep)
+            {
+                top_k::heapify(&mut pending, &self.comparison(), self.input_slots.len())?;
+                top_k_heap = true;
+            }
+            if self.retain_top_candidate(&mut pending, &mut pending_size, &record)? {
+                continue;
+            }
+            let mut candidate_size = pending_size;
+            candidate_size.append(&record.row)?;
+            let would_exceed = candidate_size.bytes() > self.work_mem_bytes;
+
+            if would_exceed && !pending.is_empty() {
+                if let Some(run) = self.finish_run(std::mem::take(&mut pending), true, &arena)? {
+                    runs.push(run)?;
                 }
-                if self.retain_top_candidate(&mut pending, &mut pending_size, &record)? {
-                    continue;
-                }
-                let mut candidate_size = pending_size;
+                pending_size = EncodedBatchSizer::new(&self.run_schema)?;
+                top_k_heap = false;
+                candidate_size = pending_size;
                 candidate_size.append(&record.row)?;
-                let would_exceed = candidate_size.bytes() > self.work_mem_bytes;
+            }
 
-                if would_exceed && !pending.is_empty() {
-                    if let Some(run) =
-                        self.finish_run(std::mem::take(&mut pending), true, &arena)?
-                    {
-                        runs.push(run)?;
-                    }
-                    pending_size = EncodedBatchSizer::new(&self.run_schema)?;
-                    top_k_heap = false;
-                    candidate_size = pending_size;
-                    candidate_size.append(&record.row)?;
+            pending.push(record);
+            pending_size = candidate_size;
+
+            // One row is indivisible. Flush it immediately when it alone is
+            // larger than work_mem so no additional row joins it in memory.
+            if pending_size.bytes() > self.work_mem_bytes {
+                if let Some(run) = self.finish_run(std::mem::take(&mut pending), true, &arena)? {
+                    runs.push(run)?;
                 }
-
-                pending.push(record);
-                pending_size = candidate_size;
-
-                // One row is indivisible. Flush it immediately when it alone is
-                // larger than work_mem so no additional row joins it in memory.
-                if pending_size.bytes() > self.work_mem_bytes {
-                    if let Some(run) =
-                        self.finish_run(std::mem::take(&mut pending), true, &arena)?
-                    {
-                        runs.push(run)?;
-                    }
-                    pending_size = EncodedBatchSizer::new(&self.run_schema)?;
-                    top_k_heap = false;
-                }
+                pending_size = EncodedBatchSizer::new(&self.run_schema)?;
+                top_k_heap = false;
             }
         }
 
@@ -282,7 +284,7 @@ impl<'a> ExternalSort<'a> {
                 compare_records(&self.comparison(), self.input_slots.len(), left, right)
             },
         )?;
-        if let Some(keep) = self.keep {
+        if let Some(keep) = self.run_limit() {
             records.truncate(keep);
         }
         if records.is_empty() {
@@ -325,7 +327,7 @@ impl<'a> ExternalSort<'a> {
                 merged.push(merge_group(
                     group,
                     &self.comparison(),
-                    self.keep,
+                    self.run_limit(),
                     self.create_run_buffer(&arena),
                     &self.run_schema,
                     self.input_slots.len(),
@@ -357,11 +359,41 @@ impl<'a> ExternalSort<'a> {
         }
         self.initial_run_count = 0;
         self.merge_pass_count = 0;
+        if let Some(groups) = &mut self.groups {
+            groups.clear();
+            groups.remaining = self.keep;
+        }
         self.child.open()?;
+        self.sort_group()
+    }
 
+    fn sort_group(&mut self) -> ExecResult<Option<SortedRun>> {
+        if self.run_limit() == Some(0) {
+            return Ok(None);
+        }
         let runs = self.build_initial_runs()?;
-        self.initial_run_count = runs.len();
-        self.collapse_runs(runs)
+        self.initial_run_count = self
+            .initial_run_count
+            .checked_add(runs.len())
+            .ok_or_else(|| ExecError::Other("external sort run count overflow".into()))?;
+        let output = self.collapse_runs(runs)?;
+        if let Some((remaining, run)) = self
+            .groups
+            .as_mut()
+            .and_then(|groups| groups.remaining.as_mut())
+            .zip(output.as_ref())
+        {
+            *remaining = remaining.checked_sub(run.buffer.rows()).ok_or_else(|| {
+                ExecError::Other("incremental sort exceeded its row bound".into())
+            })?;
+        }
+        Ok(output)
+    }
+
+    fn run_limit(&self) -> Option<usize> {
+        self.groups
+            .as_ref()
+            .map_or(self.keep, |groups| groups.remaining)
     }
 
     /// Retain the final sorted run as a replayable [`crate::spill::SharedSpill`] without writing a second full copy.
@@ -383,8 +415,8 @@ impl PhysicalOperator for ExternalSort<'_> {
     }
 
     fn supports_batched_consumption(&self) -> bool {
-        // Input evaluation finishes in open; both pull methods read the same already-sorted batches.
-        true
+        // An incremental sort may still need to evaluate the next group.
+        self.groups.is_none()
     }
 
     fn output_ordering(&self) -> &[PhysicalOrder] {
@@ -404,11 +436,18 @@ impl PhysicalOperator for ExternalSort<'_> {
     }
 
     fn next(&mut self) -> ExecResult<Option<Batch>> {
-        let Some(output) = self.output.as_mut() else {
-            return Ok(None);
-        };
         loop {
+            let Some(output) = self.output.as_mut() else {
+                return Ok(None);
+            };
             let Some(batch) = output.next().transpose()? else {
+                self.output = None;
+                if self.groups.as_mut().is_some_and(|groups| groups.advance()) {
+                    if let Some(mut run) = self.sort_group()? {
+                        self.output = Some(run.buffer.drain()?);
+                    }
+                    continue;
+                }
                 return Ok(None);
             };
             validate_run_batch(&batch, &self.run_schema)?;
@@ -429,6 +468,9 @@ impl PhysicalOperator for ExternalSort<'_> {
 
     fn close(&mut self) -> ExecResult<()> {
         self.output = None;
+        if let Some(groups) = &mut self.groups {
+            groups.clear();
+        }
         self.child.close()
     }
 }

@@ -7,10 +7,118 @@
 //! Account for the once-per-statement key producer and per-outer-row index operations.
 
 use super::{
-    Capture, JoinExecutionStrategy, OperatorKind, PlanCost, PlanCostEstimator, PlanCostInput,
-    QueryBlockPlan, SQLError, Scope, SourcePlan,
+    Capture, OperatorKind, PlanCost, PlanCostEstimator, PlanCostInput, QueryBlockPlan, SQLError,
+    Scope, SourcePlan,
 };
 use uqa_sql::catalog::index::lookup::SubqueryKeys;
+
+/// A local equality can consume the full heap or probe the unique key. Both
+/// paths apply the predicate to the rows they fetch.
+pub(crate) struct KeyScan {
+    pub cost: PlanCost,
+    pub sequential: bool,
+}
+
+pub(crate) fn heap_key_scan(
+    statistics: &dyn super::SourceStatistics,
+    table: &str,
+    predicate: &uqa_sql::ScalarExpr,
+    current: u64,
+) -> Result<Option<KeyScan>, SQLError> {
+    let Some((field, true)) = super::limited_scan::comparison(predicate) else {
+        return Ok(None);
+    };
+    if !statistics
+        .lookup_column(table, field)
+        .is_some_and(|column| column.unique)
+        || !statistics
+            .local_access_estimate(table, predicate)
+            .is_some_and(|access| access.paradigm == crate::AccessParadigm::Relational)
+    {
+        return Ok(None);
+    }
+    let Some(heap) = statistics.heap_estimate(table, current, field)? else {
+        return Ok(None);
+    };
+    let mut cost = super::limited_scan::unique_probe(heap, false);
+    let work = super::limited_scan::full_heap_work(heap);
+    let sequential = work < cost.execution;
+    if sequential {
+        cost.execution = work;
+        cost.startup = 0.0;
+    }
+    Ok(Some(KeyScan { cost, sequential }))
+}
+
+pub(crate) fn heap_join_scan(
+    statistics: &dyn super::SourceStatistics,
+    table: &str,
+    current: u64,
+    predicate: Option<&uqa_sql::ScalarExpr>,
+) -> Result<Option<PlanCost>, SQLError> {
+    match predicate {
+        Some(filter) => {
+            Ok(heap_key_scan(statistics, table, filter, current)?.map(|scan| scan.cost))
+        }
+        None => statistics
+            .heap_columns(table)?
+            .map(|heap| super::limited_scan::full_scan(&heap, current, None, false))
+            .transpose(),
+    }
+}
+
+/// Price a unique equality on the inner side of an ordinary inner join.
+/// PostgreSQL uses the inner join's equality selectivity for both estimates
+/// in compute_semi_anti_join_factors. The mean match count is consequently
+/// the inner population. The parameterized path itself returns one row.
+pub(crate) fn probe_work(outer: f64, population: f64, probe: PlanCost) -> f64 {
+    let population = population.max(1.0);
+    let matched = (outer / population).round_ties_even();
+    let missed = outer - matched;
+    let fraction = 2.0 / (population + 1.0);
+    // final_cost_nestloop charges the first partial scan even when the
+    // estimated match count rounds to zero. An indexed miss costs a single
+    // tuple of run work but contributes no tuple to the join.
+    let run = probe.execution - probe.startup;
+    let visits = matched.max(1.0) * fraction + missed / probe.rows;
+    outer * probe.startup + visits * run + matched * probe.rows * fraction * super::CPU_TUPLE
+}
+
+/// Cost a hash join in the same page and tuple units as the participating scans.
+/// As in costsize.c, the build completes before the first output. Each side
+/// hashes its keys. Successful probes compare half a bucket on average and
+/// unmatched probes on a unique build compare five percent of a bucket.
+pub(crate) fn hash_work(
+    build: f64,
+    probe: f64,
+    mut rows: f64,
+    selectivity: f64,
+    keys: usize,
+    [unique_build, unique_probe]: [bool; 2],
+) -> PlanCost {
+    if unique_build {
+        rows = rows.min(probe);
+    }
+    if unique_probe {
+        rows = rows.min(build);
+    }
+    rows = rows.round_ties_even().max(1.0);
+    let hashing = keys as f64 * super::CPU_OPERATOR;
+    let startup = build * (hashing + super::CPU_TUPLE);
+    let bucket = (build * selectivity).round_ties_even().max(1.0);
+    let (matches, comparisons) = if unique_build || build <= 1.0 {
+        let matches = (probe * selectivity).round_ties_even();
+        (matches, 0.5 * matches * bucket + 0.05 * (probe - matches))
+    } else {
+        (rows, 0.5 * probe * bucket)
+    };
+    PlanCost {
+        startup,
+        execution: startup + hashing * (probe + comparisons) + matches * super::CPU_TUPLE,
+        rows,
+        relations: 0,
+    }
+}
 
 impl PlanCostEstimator<'_, '_> {
     pub(super) fn runtime_source<'p>(
@@ -20,11 +128,21 @@ impl PlanCostEstimator<'_, '_> {
         scope: Scope<'p, '_>,
         capture: Option<&Capture<'p, '_>>,
     ) -> Result<Option<(PlanCost, Option<usize>)>, SQLError> {
-        if contains_index_join(source) {
+        if crate::optimizer::contains_planned_join(source, &self.control)? {
             return self
-                .placed_index_join(block, source, scope, capture)
+                .placed_join(block, source, scope, capture)
                 .map(|cost| cost.map(|value| (value, None)));
         }
+        self.subquery_access(block, source, scope, capture)
+    }
+
+    fn subquery_access<'p>(
+        &self,
+        block: &'p QueryBlockPlan,
+        source: &'p SourcePlan,
+        scope: Scope<'p, '_>,
+        capture: Option<&Capture<'p, '_>>,
+    ) -> Result<Option<(PlanCost, Option<usize>)>, SQLError> {
         let SourcePlan::Table {
             name,
             executable_query: None,
@@ -39,7 +157,7 @@ impl PlanCostEstimator<'_, '_> {
         };
         if matches!(block.access, uqa_sql::plan::AccessPathPlan::Sequential) {
             let scan = Capture::node(capture, PlanCostInput::Source(source), || {
-                self.table_path(name, Some(predicate), false)
+                self.table_path(name, Some(predicate), false, capture)
             })?;
             return Ok(Some((scan, None)));
         }
@@ -85,16 +203,30 @@ impl PlanCostEstimator<'_, '_> {
         };
         let mut outer = Capture::node(capture, PlanCostInput::Source(source), || {
             if keys_estimate > uqa_sql::catalog::index::lookup::MAX_MEMBERSHIP_PROBES as f64 {
-                return self.table(name, block.r#where.as_ref());
+                return self.table_path(name, block.r#where.as_ref(), true, capture);
             }
-            let execution = self.unary(OperatorKind::IndexScan, keys_estimate)
-                + self.unary(OperatorKind::Filter, keys_estimate);
-            let mut estimate = PlanCost {
-                rows: keys_estimate,
-                execution,
-                startup: execution,
-                relations: 1,
+            let stats = self.scan_statistics(name, None, capture)?;
+            let probe = if matches!(keys, SubqueryKeys::Scalar(_)) {
+                super::limited_scan::column_probe(
+                    self.statistics,
+                    name,
+                    stats.row_count,
+                    field,
+                    self.index_only(),
+                )?
+            } else {
+                None
             };
+            let mut estimate = probe.unwrap_or_else(|| {
+                let execution = self.unary(OperatorKind::IndexScan, keys_estimate)
+                    + self.unary(OperatorKind::Filter, keys_estimate);
+                PlanCost {
+                    rows: keys_estimate,
+                    execution,
+                    startup: execution,
+                    relations: 1,
+                }
+            });
             for term in terms {
                 if SubqueryKeys::predicate(term) != Some((field, keys)) {
                     self.filter(&mut estimate, Some(term), &super::RelationStats::default())?;
@@ -112,13 +244,44 @@ impl PlanCostEstimator<'_, '_> {
         Ok(Some((outer, Some(keys.slot()))))
     }
 
-    fn placed_index_join<'p>(
+    pub(super) fn join_input(
+        &self,
+        source: &SourcePlan,
+        name: &str,
+        filters: Option<&uqa_sql::plan::source_projection::QualifierFilters>,
+        predicate: Option<&uqa_sql::ScalarExpr>,
+        capture: Option<&Capture<'_, '_>>,
+    ) -> Result<PlanCost, SQLError> {
+        let local = uqa_sql::semantics::source_filters::qualifier_filter_with_control(
+            filters,
+            source.visible_qualifier().expect("table qualifier"),
+            &self.control,
+        )?;
+        if filters.is_some() {
+            if let Some(current) = self.statistics.relation_row_count(name) {
+                if let Some(estimate) =
+                    heap_join_scan(self.statistics, name, current, local.as_deref())?
+                {
+                    return Ok(estimate);
+                }
+            }
+        }
+        self.table_path(name, local.as_deref().or(predicate), true, capture)
+    }
+
+    fn placed_join<'p>(
         &self,
         block: &'p QueryBlockPlan,
         source: &'p SourcePlan,
         scope: Scope<'p, '_>,
         capture: Option<&Capture<'p, '_>>,
     ) -> Result<Option<PlanCost>, SQLError> {
+        if block.r#where.is_none() {
+            let local = uqa_sql::plan::source_projection::QualifierFilters::new();
+            return self
+                .source(source, None, scope, capture, Some(&local))
+                .map(Some);
+        }
         let filters = self
             .statistics
             .placed_filters(block, source, &self.control)?;
@@ -135,20 +298,104 @@ impl PlanCostEstimator<'_, '_> {
         Ok(Some(cost))
     }
 
+    /// As in get_loop_count, the estimated repetition of an index path
+    /// depends on the base inputs supplying its parameters. Earlier joins
+    /// can reduce the number of calls without changing the per-call price.
+    fn parameter_input_rows(
+        &self,
+        outer: &SourcePlan,
+        predicate: Option<&uqa_sql::ScalarExpr>,
+        filters: Option<&uqa_sql::plan::source_projection::QualifierFilters>,
+        fallback: f64,
+    ) -> Result<f64, SQLError> {
+        let Some(predicate) = predicate else {
+            return Ok(fallback);
+        };
+        if !matches!(outer, SourcePlan::Join { .. }) {
+            return Ok(fallback);
+        }
+        let mut rows: Option<f64> = None;
+        uqa_sql::semantics::visit_filter_parts_with_control(
+            predicate,
+            &self.control,
+            &mut |part| {
+                if let uqa_sql::ScalarExpr::Binary {
+                    op: super::BinaryOp::Equal,
+                    lhs,
+                    rhs,
+                } = part
+                {
+                    for expr in [lhs, rhs] {
+                        let Some(alias) = expr.reference_qualifier() else {
+                            continue;
+                        };
+                        let Some(SourcePlan::Table {
+                            name,
+                            executable_query: None,
+                            ..
+                        }) = outer.visible_source(alias)
+                        else {
+                            continue;
+                        };
+                        let Some(current) = self.statistics.relation_row_count(name) else {
+                            continue;
+                        };
+                        let filter =
+                            uqa_sql::semantics::source_filters::qualifier_filter_with_control(
+                                filters,
+                                alias,
+                                &self.control,
+                            )?;
+                        if let Some(path) =
+                            heap_join_scan(self.statistics, name, current, filter.as_deref())?
+                        {
+                            rows = Some(rows.map_or(path.rows, |n| n.min(path.rows)));
+                        }
+                    }
+                }
+                Ok(())
+            },
+        )?;
+        Ok(rows.unwrap_or(fallback))
+    }
+
     pub(super) fn index_join<'p>(
         &self,
         mut outer: PlanCost,
-        inner: &'p SourcePlan,
+        join: &'p SourcePlan,
+        inner_column: u16,
+        filters: Option<&uqa_sql::plan::source_projection::QualifierFilters>,
         capture: Option<&Capture<'p, '_>>,
     ) -> Result<PlanCost, SQLError> {
+        let SourcePlan::Join {
+            left, right, on, ..
+        } = join
+        else {
+            return Err(SQLError::Internal("expected index join".into()));
+        };
+        let inner = right.as_ref();
         let SourcePlan::Table { name, .. } = inner else {
             return Err(SQLError::Internal("index join requires a table".into()));
         };
-        let size = self
-            .statistics
-            .relation_row_count(name)
-            .map_or(super::DEFAULT_ROWS, |rows| rows as f64);
+        let current = self.statistics.relation_row_count(name);
+        let mut population = None;
         let probe = Capture::node(capture, PlanCostInput::Source(inner), || {
+            if let (Some(rows), Some(declaration)) = (current, self.statistics.heap_columns(name)?)
+            {
+                let key = declaration
+                    .columns
+                    .get(usize::from(inner_column))
+                    .ok_or_else(|| {
+                        SQLError::Internal("join key outside inner declaration".into())
+                    })?;
+                if let Some(heap) = self.statistics.heap_estimate(name, rows, &key.name)? {
+                    let loops =
+                        self.parameter_input_rows(left, on.as_ref(), filters, outer.rows)?;
+                    population = Some(heap.rows as f64);
+                    return Ok(super::limited_scan::repeated_probe(heap, false, loops));
+                }
+            }
+            let size = current.map_or(super::DEFAULT_ROWS, |rows| rows as f64);
             let execution = self
                 .costs
                 .estimate_join(OperatorKind::IndexJoin, 1.0, size)
@@ -161,26 +408,11 @@ impl PlanCostEstimator<'_, '_> {
             })
         })?;
         outer.startup += probe.startup.min(outer.rows * probe.execution);
-        outer.execution += outer.rows * probe.execution;
+        outer.execution += match population {
+            Some(rows) => probe_work(outer.rows, rows, probe),
+            None => outer.rows * (probe.execution + super::CPU_TUPLE),
+        };
         outer.relations += probe.relations;
         Ok(outer)
-    }
-}
-
-fn contains_index_join(source: &SourcePlan) -> bool {
-    match source {
-        SourcePlan::Join {
-            left,
-            right,
-            strategy,
-            kind: uqa_sql::ast::JoinKind::Inner | uqa_sql::ast::JoinKind::Cross,
-            alias: None,
-            ..
-        } => {
-            matches!(strategy, JoinExecutionStrategy::IndexNestedLoop { .. })
-                || contains_index_join(left)
-                || contains_index_join(right)
-        }
-        _ => false,
     }
 }

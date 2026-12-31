@@ -170,6 +170,7 @@ impl ObserveAllocations for QueryBlockPlan {
         observer: &mut AllocationObserver<'a, '_>,
     ) -> Result<(), ValueRetentionError> {
         let Self {
+            scan_column_aliases,
             deferred_outer_rewrites,
             windows,
             projections,
@@ -193,6 +194,7 @@ impl ObserveAllocations for QueryBlockPlan {
             access: _,
             locking,
         } = self;
+        observer.child(scan_column_aliases)?;
         observer.child(deferred_outer_rewrites)?;
         observer.child(windows)?;
         observer.child(projections)?;

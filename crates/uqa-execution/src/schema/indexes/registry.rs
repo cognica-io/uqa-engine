@@ -59,6 +59,7 @@ pub trait IndexRegistryPublication: statistics::IndexStatisticsPublication {
         kind: IndexPublicationKind,
     ) -> StorageBackendResult<()>;
     fn publish_indexes(&self, indexes: CatalogIndexes);
+    fn publish_index_measurements(&self, indexes: &[BuiltIndex<'_>]) -> StorageBackendResult<()>;
     fn refresh_index_table(&self, table: &str) -> StorageBackendResult<()>;
     fn rebuild_index(
         &self,
@@ -129,6 +130,12 @@ impl IndexRegistryContext<'_> {
         )
         .map_err(|error| StorageBackendError::backend("constraint index names", error))
     }
+}
+
+/// The table and catalog identity selected by a ready index definition.
+pub struct BuiltIndex<'a> {
+    pub table: &'a str,
+    pub object_id: [u8; 16],
 }
 
 #[derive(Default)]
@@ -276,13 +283,34 @@ impl IndexRegistryChange {
         for table in tables {
             context.refresh(&table, root.filter(|row| row.table_name == table))?;
         }
-        for row in &self.upserts {
-            if index_definition(row)?.state.ready() {
-                builds::rebind(context, row)?;
-            }
-        }
-        Ok(())
+        finish_builds(context, &self.upserts)
     }
+}
+
+/// Explicit and constraint indexes acquire their initial populations only
+/// after all local keys and partition children have been installed.
+fn finish_builds(
+    context: &IndexRegistryContext<'_>,
+    rows: &[CatalogIndexRow],
+) -> StorageBackendResult<()> {
+    let mut built = Vec::new();
+    for row in rows {
+        let definition = index_definition(row)?;
+        if definition.state.ready() {
+            builds::rebind(context, row)?;
+            let binding = definition
+                .catalog
+                .ok_or_else(|| invalid("built index has no identity"))?;
+            built.push(BuiltIndex {
+                table: &row.table_name,
+                object_id: binding.identity.object_id,
+            });
+        }
+    }
+    if !built.is_empty() {
+        context.publication.publish_index_measurements(&built)?;
+    }
+    Ok(())
 }
 
 /// A fully admitted native index generation retained before its owning table changes.

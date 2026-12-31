@@ -155,11 +155,16 @@ pub struct CatalogColumnStatistic {
 pub struct RelationEstimate {
     pub tuples: f64,
     pub pages: u32,
+    pub visible_pages: u32,
 }
 
 impl From<f64> for RelationEstimate {
     fn from(tuples: f64) -> Self {
-        Self { tuples, pages: 0 }
+        Self {
+            tuples,
+            pages: 0,
+            visible_pages: 0,
+        }
     }
 }
 

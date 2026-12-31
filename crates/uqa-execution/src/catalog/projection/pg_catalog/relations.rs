@@ -289,7 +289,10 @@ pub fn pg_class_catalog_row(
         ),
         ("relpages", int_value(i64::from(estimate.pages))),
         ("reltuples", Value::Float(estimate.tuples)),
-        ("relallvisible", int_value(0)),
+        (
+            "relallvisible",
+            int_value(i64::from(estimate.visible_pages)),
+        ),
         ("relallfrozen", int_value(0)),
         ("reltoastrelid", int_value(0)),
         ("relhasindex", bool_value(has_index)),

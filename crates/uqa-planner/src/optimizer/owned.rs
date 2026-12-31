@@ -109,9 +109,15 @@ impl<'a, 'scope> Context<'a, 'scope> {
         let plan = super::derived_pullup::rewrite(plan, self.config, storage)?;
         let plan =
             plan.map_queries_with_workspace(storage, &self.config.production, &mut |query| {
-                let query = query
-                    .prune_subqueries_with_workspace(storage, &self.config.production)?
-                    .discard_source_analysis(storage)?;
+                let query =
+                    query.prune_subqueries_with_workspace(storage, &self.config.production)?;
+                // A positional projection still needs its analyzed range until
+                // the scan can bind it against the selected physical owner.
+                let query = if super::derived_pullup::has_range_projection(&query) {
+                    query
+                } else {
+                    query.discard_source_analysis(storage)?
+                };
                 Ok((query, true))
             })?;
         self.plan(plan)

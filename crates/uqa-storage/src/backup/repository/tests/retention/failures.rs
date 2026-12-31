@@ -85,19 +85,32 @@ fn collection_limits_and_cancellation_release_workspace_before_any_deletion() {
     let temporary = tempfile::tempdir().unwrap();
     let control = control();
     let repository = repository(temporary.path().join("repository"), &control);
-    let (root, _) = capture(
+    let mut units: Vec<_> = (0..1100).map(|key| Unit::record(key, b"data")).collect();
+    let (parent, _) = capture(&repository, None, units.clone(), &control, 8 << 20);
+    let bounded = StorageReadControl::with_limit(128 << 10);
+    let packed = repository.collect_garbage(10, 0, &bounded).unwrap();
+    assert_eq!(packed.workspace_peak_bytes, 0);
+    assert_eq!(bounded.memory().used(), 0);
+
+    // Alternating replacements leave a gap between retained frames in
+    // the parent pack. Collection must spill the disjoint ranges.
+    for replacement in units.iter_mut().step_by(2) {
+        replacement.data = b"changed".to_vec();
+    }
+    let (root, capture_report) = capture(
         &repository,
-        None,
-        (0..1100).map(|key| Unit::record(key, b"data")).collect(),
+        Some(parent.backup()),
+        units.clone(),
         &control,
         8 << 20,
     );
+    assert_eq!(capture_report.image.reused_units, units.len() as u64 / 2);
+    repository.remove_backup(parent.backup(), &control).unwrap();
     let before = objects(&repository);
     assert!(repository.collect_garbage(0, 8 << 20, &control).is_err());
     let tiny = StorageReadControl::with_limit(1);
     assert!(repository.collect_garbage(10, 8 << 20, &tiny).is_err());
     assert_eq!(tiny.memory().used(), 0);
-    let bounded = StorageReadControl::with_limit(128 << 10);
     assert!(matches!(
         repository.collect_garbage(10, 0, &bounded),
         Err(BackupError::Limit { .. })
@@ -119,7 +132,9 @@ fn collection_limits_and_cancellation_release_workspace_before_any_deletion() {
         Err(BackupError::Limit { .. })
     ));
     assert_eq!(bounded.memory().used(), 0);
-    assert_eq!(read(&repository, root, &control).len(), 1100);
+    let restored = read(&repository, root, &control);
+    assert_eq!(restored.len(), units.len());
+    assert!(restored.iter().map(|(unit, _)| unit).eq(&units));
 }
 
 #[test]

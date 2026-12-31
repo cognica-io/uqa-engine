@@ -31,12 +31,19 @@ fn diverge_documents(engine: &Engine) {
     *table.document_store.write() = uqa_storage::StorageHandle::new(Box::new(diverged));
 }
 
+// Building the index on the populated heap measures its single page and
+// selects a sequential scan. Keep the index path observable after reopen.
+fn populate_for_index_scan(engine: &Engine, index: &str) {
+    super::index_columns::create_empty(engine);
+    run(engine, "ALTER TABLE covered SET (autovacuum_enabled=false)");
+    run(engine, index);
+    super::index_columns::populate(engine);
+}
+
 #[test]
 fn a_query_of_indexed_fields_projects_index_entries() {
     let engine = Engine::new();
-    super::index_columns::create_empty(&engine);
-    run(&engine, "CREATE INDEX covered_a ON covered (a) INCLUDE (b)");
-    super::index_columns::populate(&engine);
+    populate_for_index_scan(&engine, "CREATE INDEX covered_a ON covered (a) INCLUDE (b)");
     diverge_documents(&engine);
 
     assert_eq!(
@@ -98,8 +105,7 @@ fn a_query_of_indexed_fields_projects_index_entries() {
 #[test]
 fn every_plain_key_column_of_an_index_is_held() {
     let engine = Engine::new();
-    create(&engine);
-    run(&engine, "CREATE INDEX covered_ac ON covered (a, c)");
+    populate_for_index_scan(&engine, "CREATE INDEX covered_ac ON covered (a, c)");
     diverge_documents(&engine);
     assert_eq!(
         column(
@@ -140,8 +146,7 @@ fn agreed(engine: &Engine, sql: &str) -> Vec<Vec<Value>> {
 }
 
 fn writes_keep_index_entries_equal_to_documents(engine: &Engine) {
-    create(engine);
-    run(
+    populate_for_index_scan(
         engine,
         "CREATE INDEX covered_a ON covered (a) INCLUDE (b, c)",
     );
@@ -221,8 +226,7 @@ fn a_reopened_database_probes_cold_and_restores_carried_postings_on_demand() {
     let path = directory.path().join("reopened.db");
     {
         let engine = Engine::open(&path).unwrap();
-        create(&engine);
-        run(&engine, "CREATE INDEX covered_a ON covered (a) INCLUDE (b)");
+        populate_for_index_scan(&engine, "CREATE INDEX covered_a ON covered (a) INCLUDE (b)");
         run(&engine, "UPDATE covered SET b = 'changed' WHERE id = 15");
     }
     let postings = |field: &str| -> i64 {

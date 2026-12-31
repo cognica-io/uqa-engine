@@ -53,6 +53,7 @@ fn view_source_lists_preserve_postgresql_comma_and_join_syntax() {
             standalone: false,
             indent: true,
             routine: None,
+            scan_schema: None,
             aliases: std::cell::OnceCell::new(),
         };
         let scope = Scope {

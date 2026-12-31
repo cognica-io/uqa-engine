@@ -139,6 +139,7 @@ mod tests {
                     name: "key".into(),
                     table: "t".into(),
                     method: Some(uqa_sql::catalog::access_methods::BTREE.oid),
+                    btree_fill: Some(uqa_sql::schema::indexes::options::BTreeFillFactor::default()),
                     keys: vec![IndexKey::Expression(Box::new(Expr::Column(
                         "expression_input".into(),
                     )))],

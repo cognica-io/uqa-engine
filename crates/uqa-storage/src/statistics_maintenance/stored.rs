@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Stored maintenance fields become inline counters through the borrowed JSON grammar.
+//! Decode maintenance counters and physical attribute sizes through the borrowed JSON grammar.
 
 use super::StatisticsMaintenance;
 use crate::{
@@ -18,7 +18,7 @@ use uqa_core::{
     memory::{Budgeted, ProductionControl},
 };
 
-const FIELDS: [&str; 11] = [
+const FIELDS: [&str; 17] = [
     "object_id",
     "generation",
     "changes",
@@ -30,6 +30,12 @@ const FIELDS: [&str; 11] = [
     "relation_rows",
     "relation_pages",
     "covered_changes",
+    "visible_pages",
+    "visible_at_changes",
+    "heap_writes",
+    "sampled_writes",
+    "tail_free",
+    "attribute_bytes",
 ];
 
 impl StatisticsMaintenance {
@@ -52,7 +58,7 @@ impl StatisticsMaintenance {
             .for_object(object_id))
     }
 
-    /// Consume the admitted stored text without a JSON value tree. Known fields preserve struct defaults, positional input, duplicate rejection and unsigned integer semantics; unknown values use the original ignored-value grammar. No source payload survives the inline result.
+    /// Consume the admitted stored text without a JSON value tree. Known fields preserve struct defaults, positional input, duplicate rejection and unsigned integer semantics; unknown values use the original ignored-value grammar. Only the admitted physical counters survive the input.
     pub async fn from_stored_from(
         json: Budgeted<String>,
         control: &StorageReadControl,
@@ -128,13 +134,30 @@ async fn read(
             6 => state.analyzed_at = optional_number(value)?,
             7 => state.analysis_generation = optional_number(value)?,
             8 => state.relation_rows = optional_number(value)?,
-            9 => {
-                state.relation_pages = optional_number(value)?
-                    .map(u32::try_from)
-                    .transpose()
-                    .map_err(|_| JSONReadError::InvalidJSON)?;
-            }
+            9 => state.relation_pages = optional_pages(value)?,
             10 => state.covered_changes = number(value)?,
+            11 => state.visible_pages = optional_pages(value)?,
+            12 => state.visible_at_changes = optional_number(value)?,
+            13 => state.heap_writes = number(value)?,
+            14 => state.sampled_writes = number(value)?,
+            15 => state.tail_free = optional_pages(value)?,
+            16 => {
+                if value != JSONToken::StartArray {
+                    return Err(JSONReadError::InvalidJSON);
+                }
+                let mut bytes = uqa_core::memory::BudgetedVec::new(control.memory());
+                loop {
+                    let item = next(&mut reader, &mut work).await?;
+                    if item == JSONToken::EndArray {
+                        break;
+                    }
+                    if bytes.len() >= super::AttributeBytes::MAX_LEN {
+                        return Err(JSONReadError::InvalidJSON);
+                    }
+                    bytes.push(number(item)?)?;
+                }
+                state.attribute_bytes = super::AttributeBytes::captured(bytes)?;
+            }
             _ => unreachable!(),
         }
     }
@@ -165,6 +188,13 @@ fn number(value: JSONToken<'_, &[u8]>) -> Result<u64, JSONReadError> {
         return Err(JSONReadError::InvalidJSON);
     }
     serde_json::from_slice(bytes).map_err(|_| JSONReadError::InvalidJSON)
+}
+
+fn optional_pages(value: JSONToken<'_, &[u8]>) -> Result<Option<u32>, JSONReadError> {
+    optional_number(value)?
+        .map(u32::try_from)
+        .transpose()
+        .map_err(|_| JSONReadError::InvalidJSON)
 }
 
 fn optional_number(value: JSONToken<'_, &[u8]>) -> Result<Option<u64>, JSONReadError> {

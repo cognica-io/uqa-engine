@@ -19,7 +19,7 @@ impl ExternalSort<'_> {
         size: &mut EncodedBatchSizer,
         candidate: &DecoratedRow,
     ) -> ExecResult<bool> {
-        let Some(keep) = self.keep.filter(|keep| *keep > 0) else {
+        let Some(keep) = self.run_limit().filter(|keep| *keep > 0) else {
             return Ok(false);
         };
         if heap.len() < keep {

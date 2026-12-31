@@ -14,6 +14,8 @@ mod limited_scan;
 pub mod nodes;
 pub(crate) use limited_scan::choose_scan;
 mod runtime_keys;
+pub(crate) use limited_scan::repeated_probe;
+pub(crate) use runtime_keys::{hash_work, heap_join_scan, heap_key_scan, probe_work};
 mod scope;
 use nodes::{Capture, PlanCostInput};
 use scope::{Definition, Definitions, Namespace, ProducerState};
@@ -34,6 +36,9 @@ use crate::{
 };
 
 const DEFAULT_ROWS: f64 = 1_000.0;
+const DEFAULT_NUM_DISTINCT: f64 = 200.0;
+const CPU_TUPLE: f64 = 0.01;
+const CPU_OPERATOR: f64 = 0.0025;
 
 /// A histogram needs an endpoint. An inequality over an unbound parameter
 /// uses the generic selectivity, so its only input is the population.
@@ -75,6 +80,10 @@ impl PlanCost {
 /// Costs relational operators without evaluating functions or executing query children.
 pub struct PlanCostEstimator<'a, 'c> {
     statistics: &'a dyn SourceStatistics,
+    scan: Option<(
+        &'a uqa_sql::result::explain::RelationScan,
+        &'a uqa_sql::RowSchema,
+    )>,
     costs: CostEstimator,
     cardinality: CardinalityEstimator,
     control: ProductionControl<'c>,
@@ -84,10 +93,22 @@ impl<'a> PlanCostEstimator<'a, 'static> {
     pub fn new(statistics: &'a dyn SourceStatistics) -> Self {
         Self {
             statistics,
+            scan: None,
             costs: CostEstimator::default(),
             cardinality: CardinalityEstimator::new(),
             control: ProductionControl::uncontrolled(),
         }
+    }
+
+    pub(crate) fn with_scan(
+        mut self,
+        scan: Option<(
+            &'a uqa_sql::result::explain::RelationScan,
+            &'a uqa_sql::RowSchema,
+        )>,
+    ) -> Self {
+        self.scan = scan;
+        self
     }
 
     pub fn estimate(&self, plan: &UnifiedPlan) -> PlanCost {
@@ -134,6 +155,7 @@ impl<'a> PlanCostEstimator<'a, '_> {
     fn with_control<'c>(&self, control: &ProductionControl<'c>) -> PlanCostEstimator<'a, 'c> {
         PlanCostEstimator {
             statistics: self.statistics,
+            scan: self.scan,
             costs: self.costs.clone(),
             cardinality: CardinalityEstimator::new(),
             control: *control,
@@ -353,6 +375,33 @@ impl<'a> PlanCostEstimator<'a, '_> {
         Ok(cost)
     }
 
+    fn target_units(
+        &self,
+        block: &QueryBlockPlan,
+        layout: Option<&uqa_sql::result::explain::ScanLayout>,
+    ) -> Result<f64, SQLError> {
+        let evaluation = |expr: &ScalarExpr| {
+            uqa_sql::routines::inlining::evaluation_cost_with_control(
+                expr,
+                self.statistics.cost_routines(),
+                &self.control,
+            )
+        };
+        let mut units = 0.0;
+        for projection in &block.projections {
+            units += evaluation(&projection.expr)?;
+        }
+        if let Some(layout) = layout {
+            for key in layout.extra.iter() {
+                let term = block.order_by.get(key.order).ok_or_else(|| {
+                    SQLError::Internal("EXPLAIN sort target lost its order term".into())
+                })?;
+                units += evaluation(&term.expr)?;
+            }
+        }
+        Ok(units)
+    }
+
     fn block<'p>(
         &self,
         block: &'p QueryBlockPlan,
@@ -361,9 +410,20 @@ impl<'a> PlanCostEstimator<'a, '_> {
     ) -> Result<PlanCost, SQLError> {
         self.control.check()?;
         let mut prepaid = None;
+        let scan = self.scan.map(|(path, _)| path).filter(|_| {
+            Capture::parent(capture) == Some(0)
+                && (block.projects_input() || block.reduces_scan())
+                && block.subqueries.is_empty()
+        });
         let mut cost = match &block.from {
             Some(source) => {
-                if let Some((cost, slot)) = self.runtime_source(block, source, scope, capture)? {
+                if let Some(path) = scan {
+                    Capture::node(capture, PlanCostInput::Source(source), || {
+                        self.physical_scan(source, block.r#where.as_ref(), path, capture)
+                    })?
+                } else if let Some((cost, slot)) =
+                    self.runtime_source(block, source, scope, capture)?
+                {
                     prepaid = slot;
                     cost
                 } else {
@@ -373,9 +433,10 @@ impl<'a> PlanCostEstimator<'a, '_> {
             None => {
                 let mut cost = PlanCost {
                     rows: 1.0,
+                    execution: CPU_TUPLE,
                     ..PlanCost::default()
                 };
-                self.filter(&mut cost, block.r#where.as_ref(), &RelationStats::default())?;
+                self.result_filter(&mut cost, block.r#where.as_ref())?;
                 cost
             }
         };
@@ -385,14 +446,15 @@ impl<'a> PlanCostEstimator<'a, '_> {
         } else {
             self.subqueries(&mut cost, &block.subqueries, scope, capture)?;
         }
+        let reduction = scan.filter(|_| block.reduces_scan());
         match block.compute {
-            ComputePlan::Aggregate => {
+            ComputePlan::Aggregate if reduction.is_none() => {
                 cost.execution += self.unary(OperatorKind::HashAggregate, cost.rows);
                 cost.startup = cost.execution;
                 cost.rows = if block.group_by.is_empty() && block.grouping_sets.is_empty() {
                     1.0
                 } else {
-                    cost.rows.min(200.0) * block.grouping_sets.len().max(1) as f64
+                    cost.rows.min(DEFAULT_NUM_DISTINCT) * block.grouping_sets.len().max(1) as f64
                 };
                 self.filter(&mut cost, block.having.as_ref(), &RelationStats::default())?;
             }
@@ -400,13 +462,32 @@ impl<'a> PlanCostEstimator<'a, '_> {
                 cost.execution += self.unary(OperatorKind::Window, cost.rows);
                 cost.startup = cost.execution;
             }
-            ComputePlan::Project => {}
+            ComputePlan::Project | ComputePlan::Aggregate => {}
         }
-        cost.execution +=
-            self.unary(OperatorKind::Project, cost.rows) * block.projections.len() as f64;
-        if block.distinct || !block.distinct_on.is_empty() {
+        let units = self.target_units(block, scan.and_then(|path| path.layout.as_ref()))?;
+        let mut input = None;
+        if let Some(path) = reduction {
+            input = Some(cost);
+            self.reduce_scan(block, path, units, &mut cost)?;
+        } else {
+            cost.execution += CPU_OPERATOR * units * cost.rows;
+        }
+        if reduction.is_none() && (block.distinct || !block.distinct_on.is_empty()) {
             cost.execution += self.unary(OperatorKind::HashAggregate, cost.rows);
             cost.startup = cost.execution;
+        }
+        if let Some((path, output)) = scan.zip(capture) {
+            let groups = self.prefix_groups(block, path, cost.rows)?;
+            output.scan.set(Some(limited_scan::stages(
+                block, path, input, groups, &mut cost,
+            )));
+            self.finish(
+                &mut cost,
+                false,
+                block.limit.as_ref(),
+                block.offset.as_ref(),
+            );
+            return Ok(cost);
         }
         self.finish(
             &mut cost,
@@ -425,56 +506,25 @@ impl<'a> PlanCostEstimator<'a, '_> {
     }
 
     fn table(&self, table: &str, predicate: Option<&ScalarExpr>) -> Result<PlanCost, SQLError> {
-        self.table_path(table, predicate, true)
+        self.table_path(table, predicate, true, None)
     }
 
-    fn table_path(
+    fn scan_statistics(
         &self,
         table: &str,
         predicate: Option<&ScalarExpr>,
-        allow_index: bool,
-    ) -> Result<PlanCost, SQLError> {
+        capture: Option<&Capture<'_, '_>>,
+    ) -> Result<RelationStats, SQLError> {
         self.control.check()?;
         let stats = scan_statistics(self.statistics, table, predicate)
             .unwrap_or_else(|| RelationStats::new(DEFAULT_ROWS as u64));
-        let mut cost = PlanCost {
-            rows: stats.row_count as f64,
-            execution: self.unary(OperatorKind::TableScan, stats.row_count as f64),
-            relations: 1,
-            startup: 0.0,
-        };
-        if let Some(predicate) = predicate {
-            if literal_false(predicate) {
-                cost.rows = 0.0;
-                cost.execution = 0.0;
-            } else if let Some(access) = allow_index
-                .then(|| self.statistics.local_access_estimate(table, predicate))
-                .flatten()
-            {
-                cost.rows = access.output_rows;
-                cost.execution = access.cost;
-                cost.startup = access.cost;
-            } else {
-                let heap = if allow_index {
-                    None
-                } else {
-                    limited_scan::sequential_work(
-                        table,
-                        predicate,
-                        stats.row_count,
-                        self.statistics,
-                    )?
-                };
-                if let Some(work) = heap {
-                    cost.execution = work;
-                    self.apply_selectivity(&mut cost, predicate, &stats)?;
-                } else {
-                    self.filter(&mut cost, Some(predicate), &stats)?;
-                }
-            }
+        if let Some(capture) = capture {
+            let layout = self
+                .scan
+                .and_then(|(scan, output)| scan.layout.as_ref().map(|layout| (layout, output)));
+            capture.table_widths(self.statistics, layout)?;
         }
-        self.control.check()?;
-        Ok(cost)
+        Ok(stats)
     }
 
     fn source<'p>(
@@ -517,12 +567,7 @@ impl<'a> PlanCostEstimator<'a, '_> {
                         ..PlanCost::default()
                     }
                 } else {
-                    let local = uqa_sql::semantics::source_filters::qualifier_filter_with_control(
-                        filters,
-                        source.visible_qualifier().expect("table qualifier"),
-                        &self.control,
-                    )?;
-                    return self.table(name, local.as_deref().or(predicate));
+                    return self.join_input(source, name, filters, predicate, capture);
                 }
             }
             SourcePlan::Values { rows, .. } => self.values(rows),
@@ -545,13 +590,23 @@ impl<'a> PlanCostEstimator<'a, '_> {
                 ..
             } => {
                 let left = self.source(left, None, scope, capture, filters)?;
-                if matches!(strategy, JoinExecutionStrategy::IndexNestedLoop { .. }) {
-                    let mut indexed = self.index_join(left, right, capture)?;
+                if let JoinExecutionStrategy::IndexNestedLoop { inner_column } = strategy {
+                    let mut indexed =
+                        self.index_join(left, source, *inner_column, filters, capture)?;
                     self.filter(&mut indexed, predicate, &RelationStats::default())?;
                     return Ok(indexed);
                 }
                 let access = crate::optimizer::models::source_access(right);
                 let right = self.source(right, None, scope, capture, filters)?;
+                if let Some(mut joined) = crate::optimizer::priced_hash_join(
+                    source,
+                    [left, right],
+                    self.statistics,
+                    &self.control,
+                )? {
+                    self.filter(&mut joined, predicate, &RelationStats::default())?;
+                    return Ok(joined);
+                }
                 let operator =
                     join_operator(*kind, *strategy, on.as_ref(), using.is_some() || *natural);
                 let selectivity = if let Some(predicate) = on {
@@ -580,9 +635,33 @@ impl<'a> PlanCostEstimator<'a, '_> {
                 startup: 0.0,
             },
         };
-        self.filter(&mut cost, predicate, &RelationStats::default())?;
+        if source.result_input().is_some() {
+            self.result_filter(&mut cost, predicate)?;
+        } else {
+            self.filter(&mut cost, predicate, &RelationStats::default())?;
+        }
         self.control.check()?;
         Ok(cost)
+    }
+
+    /// Cost a Result qualification once. Estimate against its single input
+    /// under the same budget as table filters. A possible row is indivisible.
+    fn result_filter(
+        &self,
+        cost: &mut PlanCost,
+        predicate: Option<&ScalarExpr>,
+    ) -> Result<(), SQLError> {
+        if let Some(condition) = predicate {
+            let units = uqa_sql::routines::inlining::evaluation_cost_with_control(
+                condition,
+                self.statistics.cost_routines(),
+                &self.control,
+            )?;
+            cost.execution += CPU_OPERATOR * units;
+            self.apply_selectivity(cost, condition, &RelationStats::new(1))?;
+            cost.rows = cost.rows.ceil();
+        }
+        Ok(())
     }
 
     fn function_source(&self, source: &SourcePlan) -> PlanCost {
@@ -728,9 +807,6 @@ impl<'a> PlanCostEstimator<'a, '_> {
                 cost.execution = cost.startup + run * cost.rows / input_rows;
             }
         }
-        if limit.is_some() || offset.is_some() {
-            cost.execution += self.unary(OperatorKind::Limit, cost.rows);
-        }
     }
 
     fn command<'p>(
@@ -801,17 +877,6 @@ fn literal_count(expression: &ScalarExpr) -> Option<f64> {
         } if *value >= 0 => Some(*value as f64),
         _ => None,
     }
-}
-
-fn literal_false(expression: &ScalarExpr) -> bool {
-    matches!(
-        expression,
-        ScalarExpr::Literal(Value::Bool(false) | Value::Null)
-            | ScalarExpr::TypedLiteral {
-                value: Value::Bool(false) | Value::Null,
-                ..
-            }
-    )
 }
 
 fn model_cost(access: &SelectedModelAccess) -> PlanCost {

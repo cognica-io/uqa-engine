@@ -69,6 +69,7 @@ pub(in crate::plan::copy::lowering) async fn construct<'s, 'c, I: Input<'s, 'c>>
     )?
     .await?
     .take());
+    block.scan_column_aliases = copying.field("scan_column_aliases", |_| Ok(Vec::new()))?;
     block.deferred_outer_rewrites = copying.field("deferred_outer_rewrites", |copying| {
         copying.map(std::iter::empty(), |_, rewrite| Ok(rewrite))
     })?;

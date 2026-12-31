@@ -6,7 +6,7 @@
 
 use super::{
     invalid, value_error, ColumnStatistics, ColumnStats, IndexColumnStatistics, SQLError,
-    INDEX_MAGIC, MAGIC, TAG_AVG_WIDTH, TAG_CORRELATION, TAG_DISTINCT_COUNT,
+    INDEX_MAGIC, MAGIC, POPULATION_MAGIC, TAG_AVG_WIDTH, TAG_CORRELATION, TAG_DISTINCT_COUNT,
     TAG_DISTRIBUTION_ROW_COUNT, TAG_HISTOGRAM, TAG_INHERITED, TAG_LOCAL_STATS, TAG_MAX_VALUE,
     TAG_MCV_FREQUENCIES, TAG_MCV_VALUES, TAG_MIN_VALUE, TAG_NULL_COUNT, TAG_PG_STADISTINCT,
     TAG_ROW_COUNT,
@@ -264,14 +264,14 @@ pub(super) async fn read_from(
     mut input: AsyncImageInput<'_>,
 ) -> Result<ColumnStatistics, SQLError> {
     let header = input.array::<8>().await?;
-    if header != MAGIC && header != INDEX_MAGIC {
+    if !matches!(header, MAGIC | POPULATION_MAGIC | INDEX_MAGIC) {
         return Err(invalid("version header"));
     }
     let count = input.count().await?;
-    let index_count = if header == INDEX_MAGIC {
-        input.count().await?
-    } else {
+    let index_count = if header == MAGIC {
         0
+    } else {
+        input.count().await?
     };
     let control = ProductionControl::new(input.memory, input.cancellation, input.cancellation);
     let mut table = read_columns(&mut input, count).await?;
@@ -284,9 +284,30 @@ pub(super) async fn read_from(
         }
         previous = Some(identity);
         let rows = u64::from_le_bytes(input.array().await?);
+        let btree = if header == INDEX_MAGIC {
+            match input.array::<1>().await? {
+                [0] => None,
+                [1] => Some(crate::cardinality::BTreeSample {
+                    pages: u32::from_le_bytes(input.array().await?),
+                    levels: u32::from_le_bytes(input.array().await?),
+                    excluded: u64::from_le_bytes(input.array().await?),
+                }),
+                _ => return Err(invalid("B-tree sample tag")),
+            }
+        } else {
+            None
+        };
         let count = input.count().await?;
         let columns = read_columns(&mut input, count).await?;
-        indexes.insert(identity, IndexColumnStatistics { rows, columns }, control)?;
+        indexes.insert(
+            identity,
+            IndexColumnStatistics {
+                rows,
+                btree,
+                columns,
+            },
+            control,
+        )?;
     }
     input.end().await?;
     table.set_index_populations(indexes, control)?;

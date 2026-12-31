@@ -37,6 +37,7 @@ pub trait PhysicalExplainPlanning: Sync {
         &self,
         body: &UnifiedPlan,
         params: &[SQLParam],
+        scan: Option<&mut uqa_sql::result::explain::RelationScan>,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<
         uqa_core::memory::Produced<Vec<uqa_sql::result::explain::ExplainNodeEstimate>>,

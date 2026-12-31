@@ -38,12 +38,7 @@ pub fn validate_assignment_type(
     Ok(())
 }
 
-pub fn parameter_base_type(mut ty: &ColumnType) -> &ColumnType {
-    while let ColumnType::Domain { base, .. } = ty {
-        ty = base;
-    }
-    ty
-}
+pub use crate::catalog::domain::underlying_type as parameter_base_type;
 
 pub fn contains_domain(ty: &ColumnType) -> bool {
     match ty {

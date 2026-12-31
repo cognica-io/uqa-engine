@@ -18,8 +18,8 @@ pub(super) fn fields(
     output: &mut Object<'_, '_>,
     estimate: ExplainPlanEstimate,
 ) -> Result<(), SQLError> {
-    output.insert("Startup Cost", Property::Float(estimate.startup))?;
-    output.insert("Total Cost", Property::Float(estimate.total))?;
+    output.insert("Startup Cost", Property::Cost(estimate.startup))?;
+    output.insert("Total Cost", Property::Cost(estimate.total))?;
     output.insert("Plan Rows", Property::Float(estimate.rows.round()))?;
     if let Some(width) = estimate.width {
         output.insert("Plan Width", Property::Unsigned(width))?;

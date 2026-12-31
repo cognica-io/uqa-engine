@@ -20,7 +20,8 @@ mod input;
 mod tests;
 
 const MAGIC: [u8; 8] = *b"UQACST01";
-const INDEX_MAGIC: [u8; 8] = *b"UQACST02";
+const POPULATION_MAGIC: [u8; 8] = *b"UQACST02";
+const INDEX_MAGIC: [u8; 8] = *b"UQACST03";
 
 const TAG_DISTINCT_COUNT: u16 = 1;
 const TAG_NULL_COUNT: u16 = 2;
@@ -363,6 +364,12 @@ impl<'a, I: Iterator<Item = (&'a String, &'a ColumnStats)>> ColumnStatisticsImag
             };
             self.buf.put_raw(identity);
             self.buf.put_raw(&index.rows.to_le_bytes());
+            self.buf.put_raw(&[u8::from(index.btree.is_some())]);
+            if let Some(tree) = index.btree {
+                self.buf.put_raw(&tree.pages.to_le_bytes());
+                self.buf.put_raw(&tree.levels.to_le_bytes());
+                self.buf.put_raw(&tree.excluded.to_le_bytes());
+            }
             self.buf.put_count(index.columns.len() as u64);
             self.entries = (self.column_entries)(&index.columns);
             return Ok(true);

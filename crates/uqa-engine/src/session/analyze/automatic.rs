@@ -35,24 +35,24 @@ struct AutomaticAnalysis {
     /// The commit sequence the sample read at, where commits are numbered.
     sampled_at: Option<u64>,
     row_count: u64,
+    local_rows: Option<u64>,
     report: Option<super::MaintenanceReport>,
     statistics: uqa_planner::ColumnStatistics,
     extended: Option<uqa_execution::catalog::statistics::analyze::ExtendedAnalysis>,
 }
 
 fn automatic_column(ty: &ColumnType) -> bool {
-    match ty {
-        ColumnType::Domain { base, .. } => automatic_column(base),
+    !matches!(
+        uqa_sql::catalog::domain::underlying_type(ty),
         ColumnType::Bytea
-        | ColumnType::Vector(_)
-        | ColumnType::Tensor(_)
-        | ColumnType::JSON
-        | ColumnType::JSONB
-        | ColumnType::Array(_)
-        | ColumnType::AnyArray
-        | ColumnType::Record => false,
-        _ => true,
-    }
+            | ColumnType::Vector(_)
+            | ColumnType::Tensor(_)
+            | ColumnType::JSON
+            | ColumnType::JSONB
+            | ColumnType::Array(_)
+            | ColumnType::AnyArray
+            | ColumnType::Record
+    )
 }
 
 impl Engine {
@@ -129,6 +129,7 @@ impl Engine {
         let super::AnalyzedTable {
             statistics,
             rows: row_count,
+            local_rows,
             extended,
             maintenance: report,
         } = self.collect_table_analyze_statistics(
@@ -148,6 +149,7 @@ impl Engine {
             data_generations,
             sampled_at,
             row_count,
+            local_rows,
             report,
             statistics,
             extended,
@@ -258,29 +260,23 @@ impl Engine {
                 crate::statistics::value_size::FORMAT_VERSION,
                 analysis.sampled_at,
             )?;
+            let retained = engine.query_retention_control().map_err(|error| {
+                StorageBackendError::backend("automatic ANALYZE resources", error)
+            })?;
+            let control = uqa_core::memory::ProductionControl::new(
+                retained.memory(),
+                retained.cancellation(),
+                &engine.runtime.cancellation,
+            );
+            let merged_statistics =
+                super::partial_statistics(&table, analysis.statistics, control)?;
+            if let Some(rows) = analysis.local_rows {
+                engine.record_local_heap(&mut published, &table, &merged_statistics, rows, None)?;
+            }
             let Some(published) =
                 published.merge_sample(&analysis.maintenance, &current, data_changed, now_ms())?
             else {
                 return Ok(false);
-            };
-            let existing_stats = table.column_stats.read().clone();
-            let merged_statistics = if existing_stats.is_empty() {
-                analysis.statistics
-            } else {
-                let retained = engine.query_retention_control().map_err(|error| {
-                    StorageBackendError::backend("automatic ANALYZE resources", error)
-                })?;
-                let control = uqa_core::memory::ProductionControl::new(
-                    retained.memory(),
-                    retained.cancellation(),
-                    &engine.runtime.cancellation,
-                );
-                existing_stats
-                    .with_replacements(&analysis.statistics, control)
-                    .map_err(|error| {
-                        StorageBackendError::backend("automatic ANALYZE column merge", error)
-                    })?
-                    .with_indexes_from(&analysis.statistics)
             };
             Self::persist_column_stats_rows(catalog, name, table.object_id(), &merged_statistics)?;
             published.save(catalog, name)?;
@@ -289,6 +285,13 @@ impl Engine {
             *table.column_stats.write() = merged_statistics;
             *table.column_stats_loaded.write() = true;
             *table.column_stats_dirty.write() = published.dirty();
+            engine.publish_analyzed_statistics(
+                name,
+                &table,
+                published,
+                analysis.local_rows.is_some(),
+                &retained,
+            )?;
             engine.note_table_data_changed();
             engine.publish_maintenance_report(&table, analysis.report);
             Ok(true)

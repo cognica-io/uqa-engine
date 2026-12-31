@@ -224,6 +224,13 @@ impl IndexRegistryPublication for Engine {
         Ok(())
     }
 
+    fn publish_index_measurements(
+        &self,
+        indexes: &[uqa_execution::schema::indexes::registry::BuiltIndex<'_>],
+    ) -> StorageBackendResult<()> {
+        self.record_built_index_statistics(indexes)
+    }
+
     fn refresh_index_table(&self, table: &str) -> StorageBackendResult<()> {
         self.refresh_value_indexes_for_table(table)
     }

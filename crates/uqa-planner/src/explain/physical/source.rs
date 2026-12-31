@@ -190,22 +190,20 @@ impl Collector<'_, '_, '_> {
         else {
             return Ok(());
         };
-        let columns = uqa_sql::semantics::bound_source_column_names(
-            table
-                .columns
-                .iter()
-                .map(|column| column.name.clone())
-                .collect(),
+        let columns = uqa_sql::semantics::bound_source_fields_with_control(
+            table.columns.iter().map(|column| column.name.as_str()),
             bound_columns.as_deref(),
+            Some(column_aliases.len()),
+            &self.control,
         )?;
         uqa_sql::plan::rewrite_scalar_expression(&mut predicate, &mut |expression| {
             if let ScalarExpr::Column(column) | ScalarExpr::QualifiedColumn { column, .. } =
                 expression
             {
-                if let Some(position) = column_aliases.iter().position(|alias| alias == column) {
-                    if let Some(physical) = columns.get(position) {
-                        column.rename(physical);
-                    }
+                if let Some(physical) =
+                    uqa_sql::semantics::range_alias_field(column, column_aliases, &columns)
+                {
+                    column.rename(physical);
                 }
             }
         });

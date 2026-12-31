@@ -6,7 +6,10 @@
 
 //! Indexed predicate selectivity from MCV and histogram statistics.
 
-use super::{compare_values, value_as_f64, CardinalityEstimator, ColumnStats, Predicate, Value};
+use super::{
+    histogram_range_selectivity, value_as_f64, BinaryOp, CardinalityEstimator, ColumnStats,
+    Predicate, Value,
+};
 
 impl CardinalityEstimator {
     // -----------------------------------------------------------------
@@ -28,17 +31,18 @@ impl CardinalityEstimator {
                 .map(|v| cs.equality_selectivity_for(v))
                 .sum::<f64>()
                 .min(1.0),
-            Predicate::Between { low, high } => self.range_selectivity_for(cs, low, high),
-            // The statistics do not tell an end that is part of a range from one that is not.
-            Predicate::Range { low, high } => {
-                self.range_selectivity_for(cs, low.value(), high.value())
-            }
-            Predicate::GreaterThan(target) | Predicate::GreaterThanOrEqual(target) => {
-                self.gt_selectivity(cs, target)
-            }
-            Predicate::LessThan(target) | Predicate::LessThanOrEqual(target) => {
-                self.lt_selectivity(cs, target)
-            }
+            Predicate::Between { low, high } => interval(cs, low, true, high, true),
+            Predicate::Range { low, high } => interval(
+                cs,
+                low.value(),
+                low.is_inclusive(),
+                high.value(),
+                high.is_inclusive(),
+            ),
+            Predicate::GreaterThan(value) => tail(cs, BinaryOp::Greater, value),
+            Predicate::GreaterThanOrEqual(value) => tail(cs, BinaryOp::GreaterEqual, value),
+            Predicate::LessThan(value) => tail(cs, BinaryOp::Less, value),
+            Predicate::LessThanOrEqual(value) => tail(cs, BinaryOp::LessEqual, value),
             Predicate::IsNull => {
                 let rows = cs.effective_distribution_row_count();
                 if rows > 0 {
@@ -60,99 +64,49 @@ impl CardinalityEstimator {
 
         selectivity.clamp(0.0, 1.0)
     }
+}
 
-    fn histogram_fraction(boundaries: &[Value], low: &Value, high: &Value) -> f64 {
-        if boundaries.len() < 2 {
-            return 0.5;
-        }
-        let n_buckets = (boundaries.len() - 1) as f64;
-        let mut overlapping = 0.0;
-        for i in 0..(boundaries.len() - 1) {
-            let b_low = &boundaries[i];
-            let b_high = &boundaries[i + 1];
-            if compare_values(high, b_low).is_lt() || compare_values(low, b_high).is_gt() {
-                continue;
-            }
-            if compare_values(low, b_low).is_le() && compare_values(high, b_high).is_ge() {
-                overlapping += 1.0;
-                continue;
-            }
-            let (Some(lo_f), Some(hi_f), Some(b_lo_f), Some(b_hi_f)) = (
-                value_as_f64(low),
-                value_as_f64(high),
-                value_as_f64(b_low),
-                value_as_f64(b_high),
-            ) else {
-                overlapping += 1.0;
-                continue;
-            };
-            let b_span = b_hi_f - b_lo_f;
-            if b_span <= 0.0 {
-                overlapping += 1.0;
-                continue;
-            }
-            let clamp_lo = lo_f.max(b_lo_f);
-            let clamp_hi = hi_f.min(b_hi_f);
-            overlapping += (clamp_hi - clamp_lo) / b_span;
-        }
-        (overlapping / n_buckets).clamp(0.0, 1.0)
+fn interval(
+    cs: &ColumnStats,
+    low: &Value,
+    left_closed: bool,
+    high: &Value,
+    right_closed: bool,
+) -> f64 {
+    let left = if left_closed {
+        BinaryOp::GreaterEqual
+    } else {
+        BinaryOp::Greater
+    };
+    let right = if right_closed {
+        BinaryOp::LessEqual
+    } else {
+        BinaryOp::Less
+    };
+    match (estimate(cs, left, low), estimate(cs, right, high)) {
+        (Some(after), Some(before)) => (after + before - cs.non_null_fraction()).max(0.0),
+        _ => 0.25,
     }
+}
 
-    fn range_selectivity_for(&self, cs: &ColumnStats, low: &Value, high: &Value) -> f64 {
-        if !cs.histogram.is_empty() {
-            return Self::histogram_fraction(&cs.histogram, low, high);
-        }
-        if let (Some(min_v), Some(max_v)) = (cs.min_value.as_ref(), cs.max_value.as_ref()) {
-            if let (Some(lo), Some(hi), Some(mn), Some(mx)) = (
-                value_as_f64(low),
-                value_as_f64(high),
-                value_as_f64(min_v),
-                value_as_f64(max_v),
-            ) {
-                let span = mx - mn;
-                if span > 0.0 {
-                    return ((hi - lo) / span).clamp(0.0, 1.0);
-                }
-            }
-        }
-        0.25
-    }
+fn tail(cs: &ColumnStats, op: BinaryOp, value: &Value) -> f64 {
+    estimate(cs, op, value).unwrap_or(super::INEQUALITY_SELECTIVITY)
+}
 
-    fn gt_selectivity(&self, cs: &ColumnStats, target: &Value) -> f64 {
-        if let Some(last) = cs.histogram.last() {
-            return Self::histogram_fraction(&cs.histogram, target, last);
+fn estimate(cs: &ColumnStats, op: BinaryOp, value: &Value) -> Option<f64> {
+    histogram_range_selectivity(cs, op, value, false).or_else(|| {
+        let min = value_as_f64(cs.min_value.as_ref()?)?;
+        let max = value_as_f64(cs.max_value.as_ref()?)?;
+        let v = value_as_f64(value)?;
+        if max <= min {
+            return None;
         }
-        if let (Some(min_v), Some(max_v)) = (cs.min_value.as_ref(), cs.max_value.as_ref()) {
-            if let (Some(t), Some(mn), Some(mx)) = (
-                value_as_f64(target),
-                value_as_f64(min_v),
-                value_as_f64(max_v),
-            ) {
-                let span = mx - mn;
-                if span > 0.0 {
-                    return ((mx - t) / span).max(0.0);
-                }
-            }
-        }
-        super::INEQUALITY_SELECTIVITY
-    }
-
-    fn lt_selectivity(&self, cs: &ColumnStats, target: &Value) -> f64 {
-        if let Some(first) = cs.histogram.first() {
-            return Self::histogram_fraction(&cs.histogram, first, target);
-        }
-        if let (Some(min_v), Some(max_v)) = (cs.min_value.as_ref(), cs.max_value.as_ref()) {
-            if let (Some(t), Some(mn), Some(mx)) = (
-                value_as_f64(target),
-                value_as_f64(min_v),
-                value_as_f64(max_v),
-            ) {
-                let span = mx - mn;
-                if span > 0.0 {
-                    return ((t - mn) / span).max(0.0);
-                }
-            }
-        }
-        super::INEQUALITY_SELECTIVITY
-    }
+        let fraction = ((v - min) / (max - min)).clamp(0.0, 1.0);
+        let mass = if matches!(op, BinaryOp::Greater | BinaryOp::GreaterEqual) {
+            1.0 - fraction
+        } else {
+            fraction
+        };
+        Some(cs.non_null_fraction() * mass)
+    })
 }

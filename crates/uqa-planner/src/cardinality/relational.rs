@@ -91,7 +91,9 @@ impl CardinalityEstimator {
             }
             BinaryOp::Less | BinaryOp::LessEqual | BinaryOp::Greater | BinaryOp::GreaterEqual => {
                 if let (Some(stats), Some(v)) = (col_stats, value) {
-                    if let Some(s) = histogram_range_selectivity(stats, op, v) {
+                    if let Some(s) =
+                        histogram_range_selectivity(stats, op, v, column_of(lhs).is_none())
+                    {
                         return Selectivity(s).clamp();
                     }
                 }
@@ -337,7 +339,9 @@ impl CardinalityEstimator {
             }
             BinaryOp::Less | BinaryOp::LessEqual | BinaryOp::Greater | BinaryOp::GreaterEqual => {
                 if let (Some(column), Some(value)) = (column_stats, value.as_deref()) {
-                    if let Some(selectivity) = histogram_range_selectivity(column, op, value) {
+                    if let Some(selectivity) =
+                        histogram_range_selectivity(column, op, value, scalar_column(lhs).is_none())
+                    {
                         return Ok(Selectivity(selectivity).clamp());
                     }
                 }

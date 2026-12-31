@@ -81,3 +81,84 @@ fn replacing_rows_keeps_exact_origin_metadata_budget() {
         SpillBuffer::encoded_size(&Batch::from_physical_rows(schema, vec![plain])).unwrap()
     );
 }
+
+#[test]
+fn presorted_groups_share_one_limit_across_memory_and_spilled_runs() {
+    use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
+    let expected = [
+        row(1, 3),
+        row(1, 2),
+        row(1, 2),
+        row(2, 9),
+        row(2, 5),
+        row(3, 4),
+        row(3, 1),
+    ];
+    for budget in [1, 4096] {
+        for (keep, reads) in [
+            (Some(0), 0),
+            (Some(1), 4),
+            (Some(3), 4),
+            (Some(4), 6),
+            (Some(5), 6),
+            (Some(6), 7),
+            (Some(10), 7),
+            (None, 7),
+        ] {
+            let control = ProductionControl::uncontrolled();
+            let pulled = AtomicUsize::new(0);
+            let rows = [(1, 2), (1, 3), (1, 2), (2, 5), (2, 9), (3, 1), (3, 4)]
+                .into_iter()
+                .map(|(key, value)| {
+                    pulled.fetch_add(1, AtomicOrdering::Relaxed);
+                    Ok(PhysicalRow::from_values(vec![
+                        Value::Int(key),
+                        Value::Int(value),
+                    ]))
+                });
+            let mut child = crate::PhysicalRowIteratorScan::new(
+                RowSchema::new(vec!["key".into(), "input".into()]),
+                Box::new(rows),
+            );
+            let order = PhysicalOrder {
+                position: 0,
+                descending: false,
+                nulls_first: None,
+                nullable: false,
+            };
+            child.retain_order(
+                control
+                    .finish(vec![order], control.empty_reservation())
+                    .unwrap(),
+                &control,
+            );
+            let terms = [("key", false), ("input", true)].map(|(name, descending)| SortKey {
+                expr: ScalarExpr::Column(name.into()),
+                descending,
+                nulls_first: None,
+            });
+            let keys = terms.each_ref().map(SortKey::as_key_ref);
+            assert!(SortInput::required(&child, &keys[..1]).is_none());
+            let input = SortInput::required(&child, &keys).unwrap();
+            let mut sort = ExternalSort::new_with_control(
+                Box::new(child),
+                keys,
+                Arc::new(Columns),
+                keep,
+                budget,
+                input,
+                &control,
+            )
+            .unwrap();
+            let (_, actual) = run_to_rows(sort.as_mut()).unwrap();
+            let end = keep.unwrap_or(expected.len()).min(expected.len());
+            assert_eq!(actual, expected[..end], "budget {budget}, keep {keep:?}");
+            // The next prefix is inspected once to identify a group boundary.
+            assert_eq!(
+                pulled.load(AtomicOrdering::Relaxed),
+                reads,
+                "budget {budget}, keep {keep:?}"
+            );
+        }
+    }
+}

@@ -11,7 +11,9 @@ use serde::{Deserialize, Serialize};
 
 mod image;
 mod stored;
+mod widths;
 pub use image::StatisticsMaintenanceImageReader;
+pub use widths::AttributeBytes;
 
 /// Resolved maintenance settings for one table. The snapshot owns the
 /// settings and the durable counters continue to advance while disabled.
@@ -78,30 +80,78 @@ pub struct StatisticsMaintenance {
     /// Cumulative changes included in the published sample. Adding the pending
     /// count gives the same total before and after a collection.
     covered_changes: u64,
+    /// All-visible blocks reported by the last relation sample. Changes leave
+    /// that publication intact until the next sample replaces it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    visible_pages: Option<u32>,
+    /// The cumulative change count at VACUUM, independent of ANALYZE resets.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    visible_at_changes: Option<u64>,
+    /// Number of versions inserted or updated in this heap generation. Deletes
+    /// invalidate statistics without consuming another tuple slot.
+    #[serde(skip_serializing_if = "is_default")]
+    heap_writes: u64,
+    /// Heap writes included in the most recent logical page measurement.
+    #[serde(skip_serializing_if = "is_default")]
+    sampled_writes: u64,
+    /// Free bytes on the final logical heap page in that measurement.
+    #[serde(skip_serializing_if = "is_default")]
+    tail_free: Option<u32>,
+    /// Variable length payloads written in this heap generation, by attribute number.
+    #[serde(skip_serializing_if = "is_default")]
+    attribute_bytes: AttributeBytes,
+}
+
+// Omit exactly the sample values that the record decoder supplies by default.
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
+}
+
+/// Relation fields updated in place by ANALYZE. Restoring these fields
+/// does not publish a transaction's column statistics or maintenance counts.
+#[derive(Clone, Copy)]
+pub struct AnalyzedHeap {
+    rows: u64,
+    pages: u32,
+    tail_free: u32,
+    visible: Option<u32>,
 }
 
 impl StatisticsMaintenance {
-    /// Capture the complete inline maintenance record without allocating or recomputing its eligibility or clock state.
+    /// Planner-visible measurements of a single physical relation. Dirty
+    /// counters and worker scheduling do not invalidate the bound input.
+    pub fn same_relation_size(&self, other: &Self) -> bool {
+        self.relation_rows() == other.relation_rows()
+            && self.relation_pages() == other.relation_pages()
+            && self.visible_pages() == other.visible_pages()
+    }
+
+    pub fn analyzed_heap(&self) -> Option<AnalyzedHeap> {
+        Some(AnalyzedHeap {
+            rows: self.relation_rows?,
+            pages: self.relation_pages?,
+            tail_free: self.tail_free?,
+            visible: self.visible_pages,
+        })
+    }
+
+    pub fn retain_analyzed_heap(&mut self, object_id: [u8; 16], heap: AnalyzedHeap) {
+        self.record_heap_sample(
+            object_id,
+            heap.rows,
+            heap.pages,
+            heap.tail_free,
+            heap.visible,
+        );
+    }
+
+    /// Share the captured measurements without allocating or recomputing eligibility or clock state.
     pub fn clone_with_control(
         &self,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<uqa_core::memory::Produced<Self>, uqa_core::ValueRetentionError> {
-        control.finish(
-            Self {
-                object_id: self.object_id,
-                generation: self.generation,
-                changes: self.changes,
-                dirty_since_ms: self.dirty_since_ms,
-                analyzed_rows: self.analyzed_rows,
-                statistics_format: self.statistics_format,
-                analyzed_at: self.analyzed_at,
-                analysis_generation: self.analysis_generation,
-                relation_rows: self.relation_rows,
-                relation_pages: self.relation_pages,
-                covered_changes: self.covered_changes,
-            },
-            control.empty_reservation(),
-        )
+        let memory = control.reserve(self.attribute_bytes.retained_bytes())?;
+        control.finish(self.clone(), memory)
     }
 
     pub const KEY_PREFIX: &'static str = "uqa.statistics.maintenance.v1:";
@@ -143,15 +193,112 @@ impl StatisticsMaintenance {
         self.relation_rows
     }
 
-    pub fn record_relation_rows(&mut self, object_id: [u8; 16], rows: u64) {
+    /// A heap swap preserves column distributions, but retires the previous
+    /// allocation, tuple estimate and visibility together.
+    pub fn replace_heap(&mut self, object_id: [u8; 16]) {
+        self.heap_writes = 0;
+        self.sampled_writes = 0;
+        self.attribute_bytes = AttributeBytes::default();
+        self.refresh_population(object_id, None);
+    }
+
+    // Replacing a sample does not replace the physical heap or its write history.
+    fn refresh_population(&mut self, object_id: [u8; 16], rows: Option<u64>) {
         self.object_id = Some(object_id);
-        self.relation_rows = Some(rows);
+        self.relation_rows = rows;
         self.relation_pages = None;
+        self.tail_free = None;
+        self.visible_pages = None;
+        self.visible_at_changes = None;
+    }
+
+    pub fn record_relation_rows(&mut self, object_id: [u8; 16], rows: u64) {
+        self.refresh_population(object_id, Some(rows));
     }
 
     pub fn record_relation_size(&mut self, object_id: [u8; 16], rows: u64, pages: u32) {
-        self.record_relation_rows(object_id, rows);
-        self.relation_pages = Some(pages);
+        let unchanged = self.object_id == Some(object_id)
+            && self.relation_rows == Some(rows)
+            && self.relation_pages == Some(pages)
+            && self
+                .visible_at_changes
+                .is_some_and(|total| u128::from(total) == self.total_changes());
+        if !unchanged {
+            self.record_relation_rows(object_id, rows);
+            self.relation_pages = Some(pages);
+        }
+    }
+
+    /// A heap pass measures visibility even when the population did not change.
+    pub fn record_vacuum(&mut self, object_id: [u8; 16], rows: u64, pages: u32, visible: u32) {
+        self.record_relation_size(object_id, rows, pages);
+        self.visible_pages = Some(visible.min(pages));
+        self.visible_at_changes = u64::try_from(self.total_changes()).ok();
+    }
+
+    pub fn record_heap_writes(&mut self, count: u64) -> StorageBackendResult<()> {
+        self.heap_writes = self.heap_writes.checked_add(count).ok_or_else(|| {
+            crate::StorageBackendError::Other("heap version count overflow".into())
+        })?;
+        Ok(())
+    }
+
+    pub fn attribute_bytes(&self) -> &AttributeBytes {
+        &self.attribute_bytes
+    }
+
+    pub fn heap_writes(&self) -> u64 {
+        self.heap_writes
+    }
+
+    pub fn record_version(&mut self, fields: &[(i16, u64)]) -> StorageBackendResult<()> {
+        self.record_heap_writes(1)?;
+        self.attribute_bytes.record(fields);
+        Ok(())
+    }
+
+    pub fn record_versions(
+        &mut self,
+        writes: u64,
+        bytes: &AttributeBytes,
+    ) -> StorageBackendResult<()> {
+        self.record_heap_writes(writes)?;
+        self.attribute_bytes.extend(bytes);
+        Ok(())
+    }
+
+    /// The write count and the sample use the same transaction snapshot.
+    pub fn heap_growth(&self) -> Option<(u32, u32, u64)> {
+        Some((
+            self.relation_pages?,
+            self.tail_free?,
+            self.heap_writes.checked_sub(self.sampled_writes)?,
+        ))
+    }
+
+    /// Record the layout with the population it describes. The change count
+    /// used for scheduling automatic analysis has its own publication clock.
+    pub fn record_heap_sample(
+        &mut self,
+        object_id: [u8; 16],
+        rows: u64,
+        pages: u32,
+        tail_free: u32,
+        visible: Option<u32>,
+    ) {
+        if let Some(visible) = visible {
+            self.record_vacuum(object_id, rows, pages, visible);
+        } else {
+            self.record_relation_size(object_id, rows, pages);
+        }
+        self.tail_free = Some(tail_free);
+        self.sampled_writes = self.heap_writes;
+    }
+
+    pub fn visible_pages(&self) -> u32 {
+        self.visible_pages
+            .unwrap_or_default()
+            .min(self.relation_pages.unwrap_or_default())
     }
 
     pub fn relation_pages(&self) -> Option<u32> {
@@ -323,7 +470,7 @@ impl StatisticsMaintenance {
         Ok(())
     }
 
-    /// Encode the fixed-size state under the same budget and cancellation control as its record.
+    /// Encode the maintenance state under the same budget and cancellation control as its record.
     pub fn encode(
         &self,
         control: &crate::read_control::StorageReadControl,
@@ -375,10 +522,36 @@ impl StatisticsMaintenance {
         };
         let changes = u64::try_from(u128::from(sample.changes) + additional)
             .map_err(|_| VersionError::InvalidEncoding("statistics change count overflow"))?;
+        let Some(new_writes) = after.heap_writes.checked_sub(before.heap_writes) else {
+            return Ok(None);
+        };
+        let heap_writes = current
+            .heap_writes
+            .checked_add(new_writes)
+            .ok_or(VersionError::InvalidEncoding("heap version count overflow"))?;
+        let Some(attribute_bytes) = AttributeBytes::rebase(
+            &before.attribute_bytes,
+            &after.attribute_bytes,
+            &current.attribute_bytes,
+        ) else {
+            return Ok(None);
+        };
         let population = if published
-            || (after.relation_rows, after.relation_pages)
-                != (before.relation_rows, before.relation_pages)
-        {
+            || (
+                after.relation_rows,
+                after.relation_pages,
+                after.visible_pages,
+                after.visible_at_changes,
+                after.sampled_writes,
+                after.tail_free,
+            ) != (
+                before.relation_rows,
+                before.relation_pages,
+                before.visible_pages,
+                before.visible_at_changes,
+                before.sampled_writes,
+                before.tail_free,
+            ) {
             after
         } else {
             current
@@ -414,6 +587,12 @@ impl StatisticsMaintenance {
             statistics_format: sample.statistics_format,
             relation_rows: population.relation_rows,
             relation_pages: population.relation_pages,
+            heap_writes,
+            attribute_bytes,
+            sampled_writes: population.sampled_writes,
+            tail_free: population.tail_free,
+            visible_pages: population.visible_pages,
+            visible_at_changes: population.visible_at_changes,
             analyzed_at: sample.analyzed_at,
             analysis_generation,
         }))

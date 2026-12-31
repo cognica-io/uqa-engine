@@ -151,6 +151,7 @@ fn execute_lateral_relational_root_output<S: Clone + Send + Sync + 'static>(
             let order_plan =
                 (!order_by.is_empty() || limit.is_some() || offset.is_some()).then(|| {
                     QueryBlockPlan {
+                        scan_column_aliases: Vec::new(),
                         deferred_outer_rewrites: Vec::new(),
                         privilege_columns: uqa_core::memory::OwnedSet::new(),
                         privilege_subqueries: Vec::new(),

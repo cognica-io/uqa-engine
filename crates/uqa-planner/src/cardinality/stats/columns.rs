@@ -97,6 +97,22 @@ impl ColumnStatistics {
         self.len() == 0
     }
 
+    /// A tree-wide distribution alone cannot describe a parent's heap.
+    pub(crate) fn local(&self, name: &str) -> Option<&ColumnStats> {
+        let stats = self.get(name)?;
+        if stats.inherited == Some(true) {
+            stats.local_stats.as_deref()
+        } else {
+            Some(stats)
+        }
+    }
+
+    pub(crate) fn local_average_width(&self, name: &str) -> Option<u64> {
+        u64::try_from(self.local(name)?.avg_width?)
+            .ok()
+            .filter(|width| *width > 0)
+    }
+
     pub fn get(&self, name: &str) -> Option<&ColumnStats> {
         match &self.0 {
             Columns::Empty => None,

@@ -34,6 +34,7 @@ pub fn rename_view_column_query(
         standalone: false,
         indent: true,
         routine: None,
+        scan_schema: None,
         aliases: std::cell::OnceCell::new(),
     };
     deparser.rename_query(query, &Scope::default(), &Rename { table, from, to })

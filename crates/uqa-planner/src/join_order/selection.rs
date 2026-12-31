@@ -9,6 +9,7 @@ use super::{
     JoinPredicateRef, JoinRelationRef, Produced, ProductionControl,
 };
 use crate::join_enumerator::enumerate_dpccp_with_control;
+use crate::join_graph::MAX_JOIN_RELATIONS;
 use uqa_core::memory::ProductionVec;
 
 pub(super) struct Selection<'a> {
@@ -19,14 +20,14 @@ pub(super) struct Selection<'a> {
 /// Relation identifiers have the graph's fixed 64-entry domain. Borrowed
 /// names and sorted slots need neither heap storage nor copied statistics.
 pub(super) struct Aliases<'a> {
-    entries: [(&'a str, usize); 64],
+    entries: [(&'a str, usize); MAX_JOIN_RELATIONS],
     len: usize,
 }
 
 impl<'a> Aliases<'a> {
     fn new() -> Self {
         Self {
-            entries: [("", 0); 64],
+            entries: [("", 0); MAX_JOIN_RELATIONS],
             len: 0,
         }
     }
@@ -93,17 +94,25 @@ impl JoinOrderOptimizer {
                 control.check()?;
                 let left = aliases.index(predicate.left_alias)?;
                 let right = aliases.index(predicate.right_alias)?;
-                let selectivity = Self::estimate_predicate_selectivity(
-                    relations.clone(),
-                    left,
-                    right,
-                    predicate.left_field,
-                    predicate.right_field,
+                let selectivity = predicate.heap.map_or_else(
+                    || {
+                        Self::estimate_predicate_selectivity(
+                            relations.clone(),
+                            left,
+                            right,
+                            predicate.left_field,
+                            predicate.right_field,
+                        )
+                    },
+                    |heap| heap.selectivity,
                 );
                 let mut edge =
                     JoinGraph::validated_edge(relations.len(), left, right, selectivity)?;
                 edge.lookup_columns = predicate.lookup_columns;
-                edges.push_copy(edge)?;
+                edges.push_copy(crate::join_graph::Connection {
+                    edge,
+                    heap: predicate.heap,
+                })?;
             }
         }
 

@@ -10,6 +10,100 @@ use uqa_operators::{EdgePatternIR, VertexPatternIR};
 
 mod memory;
 
+#[test]
+fn histogram_bounds_share_strict_and_inclusive_mass_with_index_predicates() {
+    use uqa_core::RangeEnd;
+    let column = ColumnStats {
+        row_count: 96,
+        distinct_count: 96,
+        histogram: (1..=96).map(Value::Int).collect(),
+        ..ColumnStats::default()
+    };
+    let estimator = CardinalityEstimator::new()
+        .with_column_stats(BTreeMap::from([("k".to_owned(), column.clone())]));
+    for (bound, op, predicate, expected) in [
+        (
+            1,
+            BinaryOp::Greater,
+            Predicate::GreaterThan(Value::Int(1)),
+            95,
+        ),
+        (
+            1,
+            BinaryOp::LessEqual,
+            Predicate::LessThanOrEqual(Value::Int(1)),
+            1,
+        ),
+        (
+            96,
+            BinaryOp::GreaterEqual,
+            Predicate::GreaterThanOrEqual(Value::Int(96)),
+            1,
+        ),
+        (96, BinaryOp::Less, Predicate::LessThan(Value::Int(96)), 95),
+        (
+            96,
+            BinaryOp::Greater,
+            Predicate::GreaterThan(Value::Int(96)),
+            0,
+        ),
+        (1, BinaryOp::Less, Predicate::LessThan(Value::Int(1)), 0),
+    ] {
+        let value = Value::Int(bound);
+        let estimate = histogram_range_selectivity(&column, op, &value, false).unwrap();
+        assert_eq!((estimate * 96.0).round_ties_even(), f64::from(expected));
+        assert_eq!(
+            estimate,
+            estimator.filter_selectivity("k", &predicate, 96.0)
+        );
+        assert_eq!(
+            Some(estimate),
+            histogram_range_selectivity(
+                &column,
+                op.comparison().unwrap().commuted().binary(),
+                &value,
+                true
+            )
+        );
+    }
+    let interval =
+        |low, high| estimator.filter_selectivity("k", &Predicate::Range { low, high }, 96.0);
+    assert_eq!(
+        interval(
+            RangeEnd::Inclusive(Value::Int(1)),
+            RangeEnd::Inclusive(Value::Int(96))
+        ),
+        1.0
+    );
+    assert_eq!(
+        (interval(
+            RangeEnd::Exclusive(Value::Int(1)),
+            RangeEnd::Exclusive(Value::Int(96))
+        ) * 96.0)
+            .round_ties_even(),
+        94.0
+    );
+}
+
+#[test]
+fn histogram_interpolation_accounts_for_nulls_and_frequent_values_once() {
+    let column = ColumnStats {
+        row_count: 100,
+        null_count: 20,
+        distinct_count: 22,
+        mcv_values: vec![Value::Int(4)],
+        mcv_frequencies: vec![0.2],
+        histogram: vec![Value::Int(0), Value::Int(10), Value::Int(20)],
+        ..ColumnStats::default()
+    };
+    let below =
+        histogram_range_selectivity(&column, BinaryOp::LessEqual, &Value::Int(15), false).unwrap();
+    let above =
+        histogram_range_selectivity(&column, BinaryOp::Greater, &Value::Int(15), false).unwrap();
+    assert!((below - 0.65).abs() < 1e-12);
+    assert!((above - 0.15).abs() < 1e-12);
+}
+
 fn col(name: &str) -> Expr {
     Expr::Column(name.into())
 }

@@ -11,22 +11,75 @@ use uqa_core::memory::{Produced, ProductionControl, ProductionString};
 use uqa_sql::{
     expr::quote_ident_with_control,
     plan::{ComputePlan, RelationalPlan, UnifiedPlan},
-    result::explain::{RelationScan, ScanAccess},
+    result::explain::{RelationScan, ScanAccess, ScanReduction},
     SQLError,
 };
 
 const SORT_KEY: &str = "Sort Key";
+const GROUP_KEY: &str = "Group Key";
+const PRESORTED_KEY: &str = "Presorted Key";
+pub(super) const OUTPUT: &str = "Output";
+
+pub(super) fn text_list(
+    text: &mut ProductionString<'_>,
+    depth: usize,
+    label: &str,
+    values: &[String],
+) -> Result<(), SQLError> {
+    if values.is_empty() {
+        return Ok(());
+    }
+    indent(text, depth)?;
+    text.push_str(label)?;
+    text.push_str(": ")?;
+    for (index, value) in values.iter().enumerate() {
+        if index != 0 {
+            text.push_str(", ")?;
+        }
+        text.push_str(value)?;
+    }
+    Ok(())
+}
+
+fn list<'a>(
+    plan: &mut Object<'a, '_>,
+    label: &'static str,
+    values: &'a [String],
+    control: ProductionControl<'_>,
+) -> Result<(), SQLError> {
+    if values.is_empty() {
+        return Ok(());
+    }
+    plan.insert(
+        label,
+        array(
+            control,
+            values.iter().map(|value| Ok(Property::Text(value))),
+        )?,
+    )
+}
+
+fn scan_output(scan: &RelationScan) -> &[String] {
+    scan.targets.as_ref().map_or(&[], |targets| {
+        targets.input.as_ref().unwrap_or(&targets.output).as_slice()
+    })
+}
 
 pub(super) enum Parent {
     Operation(&'static str),
-    Sort,
+    Limit,
+    LockRows,
+    Sort { incremental: bool },
 }
 
 impl Parent {
     fn label(&self) -> &'static str {
         match self {
             Self::Operation(name) => name,
-            Self::Sort => "Sort",
+            Self::Limit => "Limit",
+            Self::LockRows => "LockRows",
+            Self::Sort { incremental: false } => "Sort",
+            Self::Sort { incremental: true } => "Incremental Sort",
         }
     }
 
@@ -36,16 +89,23 @@ impl Parent {
         scan: &RelationScan,
         depth: usize,
     ) -> Result<(), SQLError> {
-        output.push_str(self.label())?;
-        if matches!(self, Self::Sort) {
-            indent(output, depth)?;
-            output.push_str(SORT_KEY)?;
-            output.push_str(": ")?;
-            for (i, key) in scan.sort_keys.iter().enumerate() {
-                if i != 0 {
-                    output.push_str(", ")?;
-                }
-                output.push_str(key)?;
+        let hashed = matches!(self, Self::Operation(_))
+            && matches!(scan.reduction, Some(ScanReduction::Hashed(_)));
+        output.push_str(if hashed {
+            "HashAggregate"
+        } else {
+            self.label()
+        })?;
+        if let Some(targets) = &scan.targets {
+            text_list(output, depth, OUTPUT, &targets.output)?;
+        }
+        if let (Self::Operation(_), Some(ScanReduction::Hashed(keys))) = (self, &scan.reduction) {
+            text_list(output, depth, GROUP_KEY, keys)?;
+        }
+        if matches!(self, Self::Sort { .. }) {
+            text_list(output, depth, SORT_KEY, &scan.sort_keys)?;
+            if let Some(key) = &scan.presorted_key {
+                text_list(output, depth, PRESORTED_KEY, std::slice::from_ref(&**key))?;
             }
         }
         Ok(())
@@ -58,14 +118,28 @@ impl Parent {
         control: ProductionControl<'c>,
     ) -> Result<(), SQLError> {
         plan.insert("Node Type", Property::Text(self.label()))?;
-        if matches!(self, Self::Sort) {
-            plan.insert(
-                SORT_KEY,
-                array(
-                    control,
-                    scan.sort_keys.iter().map(|key| Ok(Property::Text(key))),
-                )?,
-            )?;
+        if let Some(targets) = &scan.targets {
+            list(plan, OUTPUT, &targets.output, control)?;
+        }
+        if let (Self::Operation(_), Some(reduction)) = (self, &scan.reduction) {
+            let strategy = match reduction {
+                ScanReduction::Plain => Some("Plain"),
+                ScanReduction::Hashed(keys) => {
+                    list(plan, GROUP_KEY, keys, control)?;
+                    Some("Hashed")
+                }
+                ScanReduction::Unique => None,
+            };
+            if let Some(strategy) = strategy {
+                plan.insert("Strategy", Property::Text(strategy))?;
+                plan.insert("Partial Mode", Property::Text("Simple"))?;
+            }
+        }
+        if matches!(self, Self::Sort { .. }) {
+            list(plan, SORT_KEY, &scan.sort_keys, control)?;
+            if let Some(key) = &scan.presorted_key {
+                list(plan, PRESORTED_KEY, std::slice::from_ref(&**key), control)?;
+            }
         }
         Ok(())
     }
@@ -82,17 +156,22 @@ pub(super) fn parents(body: &UnifiedPlan, scan: &RelationScan) -> impl Iterator<
         UnifiedPlan::Command(_) => None,
     };
     let wrappers = block.map_or([None, None, None, None], |(block, node)| {
-        let projection = matches!(block.compute, ComputePlan::Project)
-            && block.group_by.is_empty()
-            && block.grouping_sets.is_empty()
-            && (block.order_by.is_empty()
-                || !scan.sort_keys.is_empty()
-                || matches!(scan.access, ScanAccess::Index { ordered: true, .. }))
-            && !block.distinct;
+        let projection = block.projects_input();
+        let node = match block.compute {
+            ComputePlan::Window => "WindowAgg",
+            ComputePlan::Aggregate => "Aggregate",
+            ComputePlan::Project if matches!(scan.reduction, Some(ScanReduction::Unique)) => {
+                "Unique"
+            }
+            ComputePlan::Project if block.distinct || !block.group_by.is_empty() => "Aggregate",
+            ComputePlan::Project => node,
+        };
         [
-            (block.limit.is_some() || block.offset.is_some()).then_some(Parent::Operation("Limit")),
-            (!block.locking.is_empty()).then_some(Parent::Operation("LockRows")),
-            (!scan.sort_keys.is_empty()).then_some(Parent::Sort),
+            (block.limit.is_some() || block.offset.is_some()).then_some(Parent::Limit),
+            (!block.locking.is_empty()).then_some(Parent::LockRows),
+            (!scan.sort_keys.is_empty()).then_some(Parent::Sort {
+                incremental: scan.presorted_key.is_some(),
+            }),
             (!projection).then_some(Parent::Operation(node)),
         ]
     });
@@ -100,11 +179,20 @@ pub(super) fn parents(body: &UnifiedPlan, scan: &RelationScan) -> impl Iterator<
 }
 
 pub(super) fn text(
+    body: &UnifiedPlan,
     scan: &RelationScan,
     verbose: bool,
     control: ProductionControl<'_>,
 ) -> Result<Produced<String>, SQLError> {
     let mut text = ProductionString::new(control);
+    for (depth, parent) in parents(body, scan).enumerate() {
+        parent.write_text(&mut text, scan, depth)?;
+        text.push_str("\n")?;
+        for _ in 0..depth {
+            text.push_str("      ")?;
+        }
+        text.push_str("  ->  ")?;
+    }
     text.push_str(scan.access.label())?;
     if let ScanAccess::Index {
         name, direction, ..
@@ -133,23 +221,28 @@ pub(super) fn text(
 pub(super) fn node<'a, 'c>(
     plan: &mut Object<'a, 'c>,
     body: &UnifiedPlan,
-    scan: Option<&'a RelationScan>,
+    physical: &'a uqa_sql::result::ExplainPhysicalPlan,
     verbose: bool,
     control: ProductionControl<'c>,
 ) -> Result<(), SQLError> {
-    let Some(scan) = scan else {
+    let Some(scan) = &physical.scan else {
         let operator = match body {
             UnifiedPlan::Query(query) => super::query_node_type(query),
             UnifiedPlan::Command(command) => command.name(),
         };
-        return plan.insert("Node Type", Property::Text(operator));
+        plan.insert("Node Type", Property::Text(operator))?;
+        if let Some(targets) = &physical.result_output {
+            list(plan, OUTPUT, targets, control)?;
+        }
+        return Ok(());
     };
     let mut parents = parents(body, scan);
     let Some(root) = parents.next() else {
         return fields(plan, scan, verbose, control);
     };
     root.fields(plan, scan, control)?;
-    children(plan, scan, verbose, &mut parents, control)
+    let estimates = scan.children.as_deref().map_or(&[][..], Vec::as_slice);
+    children(plan, scan, verbose, &mut parents, estimates, control)
 }
 
 fn children<'a, 'c>(
@@ -157,12 +250,19 @@ fn children<'a, 'c>(
     scan: &'a RelationScan,
     verbose: bool,
     parents: &mut impl Iterator<Item = Parent>,
+    estimates: &[uqa_sql::result::explain::ExplainPlanEstimate],
     control: ProductionControl<'c>,
 ) -> Result<(), SQLError> {
     let mut child = Object::new(control);
+    let next = if let Some((estimate, remaining)) = estimates.split_first() {
+        super::estimates::fields(&mut child, *estimate)?;
+        remaining
+    } else {
+        estimates
+    };
     if let Some(parent) = parents.next() {
         parent.fields(&mut child, scan, control)?;
-        children(&mut child, scan, verbose, parents, control)?;
+        children(&mut child, scan, verbose, parents, next, control)?;
     } else {
         fields(&mut child, scan, verbose, control)?;
     }
@@ -189,6 +289,7 @@ fn fields<'a, 'c>(
         plan.insert("Schema", Property::Text(&scan.schema))?;
     }
     plan.insert("Alias", Property::Text(&scan.alias))?;
+    list(plan, OUTPUT, scan_output(scan), control)?;
     if let Some(condition) = &scan.condition {
         plan.insert(scan.access.condition_label(), Property::Text(condition))?;
     }
@@ -219,6 +320,7 @@ pub(super) fn append_details(
     depth: usize,
     control: ProductionControl<'_>,
 ) -> Result<(), SQLError> {
+    text_list(text, depth, OUTPUT, scan_output(scan))?;
     if let Some(condition) = &scan.condition {
         indent(text, depth)?;
         text.push_str(scan.access.condition_label())?;

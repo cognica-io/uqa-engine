@@ -268,6 +268,8 @@ fn captured_table_statistics_images_keep_distributions_and_maintenance_after_ret
     assert_eq!(restored_maintenance, *expected_maintenance);
     assert_column_statistics(&restored, &expected);
     drop(restored);
+    assert!(memory.used() > 0);
+    drop(restored_maintenance);
     assert_eq!(memory.used(), 0);
 }
 

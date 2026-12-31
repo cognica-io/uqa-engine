@@ -36,6 +36,12 @@ fn captured_statistics_maintenance_keeps_all_inline_state_without_payload_alloca
         analysis_generation: Some(14),
         relation_rows: Some(15),
         relation_pages: Some(u32::MAX),
+        heap_writes: 17,
+        attribute_bytes: AttributeBytes::default(),
+        sampled_writes: 16,
+        tail_free: Some(125),
+        visible_pages: Some(1),
+        visible_at_changes: Some(u64::MAX),
     };
     let memory = uqa_core::memory::MemoryBudget::new(0);
     let cancellation = uqa_core::CancellationToken::new();
@@ -403,4 +409,127 @@ fn concurrent_statistics_merge_keeps_pages_and_rows_of_the_same_sample() {
     };
     assert_eq!(population(&baseline), (Some(120), Some(8)));
     assert_eq!(population(&rewritten), (Some(90), Some(1)));
+}
+
+#[test]
+fn vacuum_visibility_follows_the_sample_and_not_the_analysis_counter_reset() {
+    let id = [81; 16];
+    let mut state = StatisticsMaintenance::default();
+    state.record_changes(id, 17, None, 1).unwrap();
+    state.record_vacuum(id, 17, 3, 2);
+    let before = state.clone();
+    state.analyzed(id, 17, 1, None).unwrap();
+    state.record_relation_size(id, 17, 3);
+    assert_eq!(state.visible_pages(), 2);
+    let mut writes = before.clone();
+    writes.record_changes(id, 1, None, 2).unwrap();
+    for (local, committed) in [(&state, &writes), (&writes, &state)] {
+        let mut merged = StatisticsMaintenance::merge(&before, local, committed)
+            .unwrap()
+            .unwrap();
+        assert_eq!(merged.visible_pages(), 2);
+        merged.analyzed(id, 17, 1, None).unwrap();
+        merged.record_relation_size(id, 17, 3);
+        assert_eq!(merged.visible_pages(), 0);
+        merged.record_vacuum(id, 17, 3, 3);
+        merged.record_relation_size(id, 17, 3);
+        assert_eq!(merged.visible_pages(), 3);
+        merged.record_relation_rows(id, 0);
+        assert_eq!(merged.visible_pages(), 0);
+    }
+}
+
+#[test]
+fn rebase_preserves_writes_after_a_heap_sample() {
+    let id = [3; 16];
+    let mut before = StatisticsMaintenance::default();
+    before.record_heap_writes(8).unwrap();
+    before.record_heap_sample(id, 8, 1, 200, None);
+    let mut writer = before.clone();
+    writer.record_changes(id, 4, Some(8), 1).unwrap();
+    writer.record_heap_writes(3).unwrap();
+    let mut analysis = before.clone();
+    analysis.analyzed(id, 8, 1, None).unwrap();
+    analysis.record_heap_sample(id, 8, 2, 490, None);
+    for (a, b) in [(&writer, &analysis), (&analysis, &writer)] {
+        let mut merged = StatisticsMaintenance::merge(&before, a, b)
+            .unwrap()
+            .unwrap();
+        assert_eq!(merged.heap_growth(), Some((2, 490, 3)));
+        merged.record_heap_sample(id, 9, 3, 23, None);
+        assert_eq!(merged.heap_growth(), Some((3, 23, 0)));
+        assert!(merged.record_heap_writes(u64::MAX).is_err());
+        assert_eq!(merged.heap_growth(), Some((3, 23, 0)));
+        merged.replace_heap(id);
+        assert_eq!(merged.heap_growth(), None);
+        assert_eq!(merged.relation_rows(), None);
+        assert_eq!(merged.relation_pages(), None);
+        assert_eq!(merged.visible_pages(), 0);
+    }
+}
+
+#[test]
+fn a_vacuum_can_publish_different_visibility_at_the_same_population() {
+    let id = [82; 16];
+    let mut before = StatisticsMaintenance::default();
+    before.record_relation_size(id, 6, 2);
+    let mut after = before.clone();
+    after.record_vacuum(id, 6, 2, 1);
+    let merged = StatisticsMaintenance::merge(&before, &after, &before)
+        .unwrap()
+        .unwrap();
+    assert_eq!(merged, after);
+}
+
+#[test]
+fn concurrent_versions_add_only_their_own_heap_attributes() {
+    let mut base = StatisticsMaintenance::default();
+    let id = [17; 16];
+    base.record_changes(id, 1, None, 1).unwrap();
+    base.record_version(&[(1, 4), (3, 12)]).unwrap();
+    let mut left = base.clone();
+    let mut right = base.clone();
+    left.record_changes(id, 1, None, 2).unwrap();
+    left.record_version(&[(1, 6), (3, 18)]).unwrap();
+    right.record_changes(id, 1, None, 3).unwrap();
+    right.record_version(&[(1, 5), (3, 3)]).unwrap();
+    for (a, b) in [(&left, &right), (&right, &left)] {
+        let mut merged = StatisticsMaintenance::merge(&base, a, b).unwrap().unwrap();
+        assert_eq!(merged.heap_writes(), 3);
+        assert_eq!(merged.attribute_bytes().values(), &[15, 0, 33]);
+        assert_eq!(
+            merged.attribute_bytes().average(3, merged.heap_writes()),
+            Some(11)
+        );
+        assert_eq!(
+            merged.attribute_bytes().average(2, merged.heap_writes()),
+            None
+        );
+        merged.replace_heap(id);
+        assert_eq!(merged.heap_writes(), 0);
+        assert!(merged.attribute_bytes().values().is_empty());
+    }
+    assert_eq!(base.attribute_bytes().values(), &[4, 0, 12]);
+}
+
+#[test]
+fn capture_admits_shared_width_counters_before_publication() {
+    use uqa_core::memory::{MemoryBudget, ProductionControl};
+    let token = uqa_core::CancellationToken::new();
+    let mut state = StatisticsMaintenance::default();
+    state.record_version(&[(2, 44)]).unwrap();
+    let needed = state.attribute_bytes().retained_bytes();
+    let small = MemoryBudget::new(needed - 1);
+    let refused = ProductionControl::new(&small, &token, &token);
+    assert!(state.clone_with_control(&refused).is_err());
+    assert_eq!(small.used(), 0);
+    let memory = MemoryBudget::new(needed);
+    let control = ProductionControl::new(&memory, &token, &token);
+    let captured = state.clone_with_control(&control).unwrap();
+    assert_eq!(captured.reserved_bytes(), needed);
+    assert!(captured.reserved_bytes() >= 2 * size_of::<u64>());
+    state.record_version(&[(2, 18)]).unwrap();
+    assert_eq!(captured.attribute_bytes().values(), &[0, 44]);
+    drop(captured);
+    assert_eq!(memory.used(), 0);
 }

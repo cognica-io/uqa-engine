@@ -48,6 +48,7 @@ impl QueryPlan {
         let offset = copying.optional_scalar(offset.as_deref())?;
         let subqueries = copying.map(subqueries.iter(), Copying::query)?;
         let block = QueryBlockPlan {
+            scan_column_aliases: Vec::new(),
             deferred_outer_rewrites: Vec::new(),
             privilege_columns: OwnedSet::new(),
             privilege_subqueries: Vec::new(),

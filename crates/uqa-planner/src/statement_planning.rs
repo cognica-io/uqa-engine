@@ -48,8 +48,18 @@ pub fn estimate_plan_nodes_with_control<'p>(
     plan: &'p UnifiedPlan,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<crate::plan_cost::nodes::PlanCostTree<'p>, SQLError> {
+    estimate_scan_nodes(context, plan, None, control)
+}
+
+pub(crate) fn estimate_scan_nodes<'p>(
+    context: StatementStatisticsContext<'_>,
+    plan: &'p UnifiedPlan,
+    scan: Option<(&uqa_sql::result::explain::RelationScan, &uqa_sql::RowSchema)>,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<crate::plan_cost::nodes::PlanCostTree<'p>, SQLError> {
     let tree = with_statistics(context, *control, |statistics| {
         crate::plan_cost::PlanCostEstimator::new(statistics)
+            .with_scan(scan)
             .estimate_nodes_with_control(plan, control)
     })?;
     for node in tree.nodes.iter() {
@@ -57,6 +67,50 @@ pub fn estimate_plan_nodes_with_control<'p>(
         validate_cost(node.cost)?;
     }
     Ok(tree)
+}
+
+/// Place the selected local access on its source predicate. Shadowing by a
+/// CTE or a retained query prevents consulting an unrelated physical table.
+pub fn select_join_scans(
+    context: StatementStatisticsContext<'_>,
+    source: &uqa_sql::plan::SourcePlan,
+    filters: &mut uqa_sql::plan::source_projection::QualifierFilters,
+    visible_cte: &dyn Fn(&str) -> bool,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<(), SQLError> {
+    use crate::SourceStatistics;
+    use uqa_sql::plan::SourcePlan;
+    if !matches!(source, SourcePlan::Join { .. }) {
+        return Ok(());
+    }
+    with_statistics(context, *control, |statistics| {
+        uqa_sql::semantics::visit_source_qualifiers_with_control(source, control, &mut |alias| {
+            let Some([filter]) = filters.get(alias) else {
+                return Ok(());
+            };
+            let Some(SourcePlan::Table {
+                name,
+                executable_query: None,
+                column_aliases,
+                bound_columns: None,
+                ..
+            }) = source.visible_source(alias)
+            else {
+                return Ok(());
+            };
+            if !column_aliases.is_empty() || visible_cte(name) {
+                return Ok(());
+            }
+            if let Some(rows) = statistics.relation_row_count(name) {
+                if crate::plan_cost::heap_key_scan(statistics, name, filter, rows)?
+                    .is_some_and(|scan| scan.sequential)
+                {
+                    filters.select_sequential_scan(alias)?;
+                }
+            }
+            Ok(())
+        })
+    })
 }
 
 fn with_statistics<T>(

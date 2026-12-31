@@ -897,7 +897,7 @@ impl ComparisonOperator {
 
     /// The same comparison after exchanging its operands.
     #[must_use]
-    pub(crate) const fn commuted(self) -> Self {
+    pub const fn commuted(self) -> Self {
         match self {
             Self::Less => Self::Greater,
             Self::LessEqual => Self::GreaterEqual,

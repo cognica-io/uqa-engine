@@ -291,9 +291,9 @@ impl Engine {
         let (columns, constraints) = Self::decode_table_definition(&schema, Some(names))?;
         let column_stats =
             Self::load_column_stats_from_catalog(catalog, &table_name, schema.object_id)?;
+        let maintenance = MaintenanceState::load_for(catalog, &table_name, schema.object_id)?;
         let column_stats_dirty = (column_stats.is_empty() && !columns.is_empty())
-            || MaintenanceState::load_for(catalog, &table_name, schema.object_id)?
-                .invalidates_existing_statistics();
+            || maintenance.invalidates_existing_statistics();
         let max_id = docs.max_doc_id()?;
         let persisted_next_id = if columns.iter().any(|column| {
             column
@@ -338,7 +338,7 @@ impl Engine {
             statistics: column_stats,
             statistics_loaded: true,
             statistics_dirty: column_stats_dirty,
-            maintenance: MaintenanceState::default(),
+            maintenance,
         };
         Ok(Arc::new(contents.into_state(None)?))
     }

@@ -14,6 +14,7 @@ pub(super) enum Property<'a> {
     OwnedText(Produced<String>),
     Unsigned(u64),
     Float(f64),
+    Cost(f64),
     Object(Produced<Vec<(&'a str, Self)>>),
     Array(Produced<Vec<Self>>),
     Captured(&'a ExplainValue),
@@ -93,6 +94,8 @@ impl<'a> View<'a> {
                 Property::Text(text) => Kind::Text(text),
                 Property::OwnedText(text) => Kind::Text(text),
                 Property::Unsigned(value) => Kind::Number(Number::Unsigned(*value)),
+                Property::Cost(value) if value.is_finite() => Kind::Number(Number::Cost(*value)),
+                Property::Cost(_) => Kind::Null,
                 Property::Float(value) => {
                     if value.is_finite() {
                         Kind::Number(Number::Float(*value))
@@ -162,6 +165,7 @@ impl<'a> Iterator for Elements<'a> {
 pub(super) enum Number {
     Unsigned(u64),
     Float(f64),
+    Cost(f64),
 }
 
 impl std::fmt::Display for Number {
@@ -169,6 +173,7 @@ impl std::fmt::Display for Number {
         match self {
             Self::Unsigned(value) => write!(output, "{value}"),
             Self::Float(value) => write!(output, "{value:?}"),
+            Self::Cost(value) => write!(output, "{value:.2}"),
         }
     }
 }

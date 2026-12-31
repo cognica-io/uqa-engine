@@ -12,6 +12,7 @@ use uqa_core::memory::{MemoryError, OwnedMap};
 #[derive(Clone)]
 pub struct IndexColumnStatistics {
     pub rows: u64,
+    pub btree: Option<crate::cardinality::BTreeSample>,
     pub columns: ColumnStatistics,
 }
 
@@ -48,6 +49,12 @@ impl IndexPopulations {
         control: ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         control.check()?;
+        if statistics
+            .btree
+            .is_some_and(|tree| tree.pages == 0 || tree.levels == 0 || tree.levels > tree.pages)
+        {
+            return Err(SQLError::Internal("invalid B-tree sample".into()));
+        }
         if statistics.columns.2.is_some() || self.entries.contains_key(&identity) {
             return Err(SQLError::Internal(
                 "duplicate or nested ANALYZE index population".into(),

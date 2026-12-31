@@ -25,7 +25,7 @@ mod estimates;
 mod executions;
 mod formats;
 mod measurements;
-pub use costs::estimate_plan;
+pub use costs::{estimate_plan, estimate_plan_for_scan};
 mod physical;
 mod planning;
 mod properties;
@@ -179,19 +179,7 @@ fn plan_text(
 ) -> Result<Produced<String>, SQLError> {
     let base = match body {
         UnifiedPlan::Query(query) => match &physical.scan {
-            Some(scan) => {
-                let mut output = ProductionString::new(control);
-                for (depth, parent) in scans::parents(body, scan).enumerate() {
-                    parent.write_text(&mut output, scan, depth)?;
-                    output.push_str("\n")?;
-                    for _ in 0..depth {
-                        output.push_str("      ")?;
-                    }
-                    output.push_str("  ->  ")?;
-                }
-                output.push_str(&scans::text(scan, settings.verbose, control)?)?;
-                output.finish()?
-            }
+            Some(scan) => scans::text(body, scan, settings.verbose, control)?,
             None => text::query(query, control)?,
         },
         UnifiedPlan::Command(command) => {
@@ -199,9 +187,6 @@ fn plan_text(
         }
     };
     let mut text = ProductionString::from_produced(base, control)?;
-    if settings.verbose {
-        let _ = write!(text, "\n  verbose=true\n  physical_plan={body:#?}");
-    }
     if let (UnifiedPlan::Query(query), Some(scan)) = (body, &physical.scan) {
         let depth = scans::parents(body, scan).count();
         if settings.format == uqa_sql::explain::ExplainFormat::Text {
@@ -216,6 +201,14 @@ fn plan_text(
             text.push_str("\nUQA Plan:\n")?;
             text.push_str(&text::query(query, control)?)?;
         }
+    }
+    if let Some(targets) = &physical.result_output {
+        if settings.format == uqa_sql::explain::ExplainFormat::Text {
+            scans::text_list(&mut text, 0, scans::OUTPUT, targets)?;
+        }
+    }
+    if settings.verbose {
+        let _ = write!(text, "\n  verbose=true\n  physical_plan={body:#?}");
     }
     if settings.format != uqa_sql::explain::ExplainFormat::Text {
         return Ok(text.finish()?);
@@ -277,9 +270,17 @@ fn plan_text(
     Ok(text.finish()?)
 }
 
+fn block_node_type(block: &uqa_sql::plan::QueryBlockPlan) -> &'static str {
+    if block.is_result_projection() {
+        "Result"
+    } else {
+        "Select"
+    }
+}
+
 fn query_node_type(query: &QueryPlan) -> &'static str {
-    match query.root {
-        RelationalPlan::QueryBlock(_) => "Select",
+    match &query.root {
+        RelationalPlan::QueryBlock(block) => block_node_type(block),
         RelationalPlan::SetOp { .. } => "SetOp",
         RelationalPlan::Values { .. } => "Values",
     }
@@ -295,13 +296,7 @@ fn structured_plan<'a>(
 ) -> Result<properties::Property<'a>, SQLError> {
     use properties::{array, object, Object, Property as P};
     let mut plan = Object::new(control);
-    scans::node(
-        &mut plan,
-        body,
-        physical.scan.as_ref(),
-        settings.verbose,
-        control,
-    )?;
+    scans::node(&mut plan, body, physical, settings.verbose, control)?;
     plan.insert("UQA Plan", P::Lines(text))?;
     if let Some(estimate) = physical.estimate.filter(|_| settings.costs) {
         estimates::fields(&mut plan, estimate)?;

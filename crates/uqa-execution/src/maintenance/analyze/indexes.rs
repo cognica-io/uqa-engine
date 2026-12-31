@@ -25,6 +25,7 @@ use uqa_storage::{document_store::Document, read_control::StorageReadControl};
 pub struct AnalyzeIndex<'a> {
     pub(crate) table: &'a str,
     pub(crate) keys: &'a [IndexKey],
+    pub(crate) btree_fill: Option<uqa_sql::schema::indexes::options::BTreeFillFactor>,
     pub(crate) definition: &'a IndexDefinition,
 }
 
@@ -38,12 +39,47 @@ pub enum IndexObservations {
     },
 }
 
+/// An index keeps its catalog identity across REINDEX. The original file
+/// uses the index OID and each replacement carries its own file number.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct IndexStorageIdentity {
+    object: [u8; 16],
+    file: Option<std::num::NonZeroU32>,
+}
+
 impl AnalyzeIndex<'_> {
+    pub fn storage_identity(&self) -> IndexStorageIdentity {
+        IndexStorageIdentity {
+            object: self.identity(),
+            file: self.definition.file_node,
+        }
+    }
+
     fn binding(&self) -> &uqa_sql::catalog::index::IndexCatalogIdentity {
         self.definition
             .catalog
             .as_ref()
             .expect("prepared physical index identity")
+    }
+
+    /// An unfiltered, single column B-tree has the heap's version population.
+    pub fn heap_key<'a>(
+        &self,
+        columns: &'a [uqa_sql::ast::ColumnDef],
+    ) -> Option<(
+        &'a uqa_sql::ast::ColumnDef,
+        uqa_sql::schema::indexes::options::BTreeFillFactor,
+    )> {
+        let [key] = self.keys else { return None };
+        if self.definition.predicate.is_some() || !self.definition.included_columns.is_empty() {
+            return None;
+        }
+        let fill = self.btree_fill?;
+        let name = key.column()?;
+        columns
+            .iter()
+            .find(|column| column.name == name)
+            .map(|column| (column, fill))
     }
 
     pub fn identity(&self) -> [u8; 16] {

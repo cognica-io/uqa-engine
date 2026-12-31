@@ -7,9 +7,10 @@
 //! An indexed heap can release dead line pointers after every index has completed its bulk deletion.
 
 use super::{
-    IndexCleanup, Phase, PhysicalIndexDefinitions, StorageBackendResult, StorageReadControl,
-    VacuumHeap, VacuumProgress,
+    visibility::TupleVisibility, IndexCleanup, Phase, PhysicalIndexDefinitions,
+    StorageBackendError, StorageBackendResult, StorageReadControl, VacuumHeap, VacuumProgress,
 };
+use crate::maintenance::scan::HeapBlockVisits;
 use uqa_core::{
     memory::{BudgetedVec, MemoryError},
     TupleLocation,
@@ -31,6 +32,8 @@ pub(super) struct DeadItems<'a, 'heap> {
     pages: i64,
     indexed: bool,
     completed_cycle: bool,
+    current_rows: u64,
+    not_visible: HeapBlockVisits<'a>,
 }
 
 impl<'a, 'heap> DeadItems<'a, 'heap> {
@@ -53,6 +56,8 @@ impl<'a, 'heap> DeadItems<'a, 'heap> {
             pages: 0,
             indexed: indexes.local_indexes(heap.name).next().is_some(),
             completed_cycle: false,
+            current_rows: 0,
+            not_visible: HeapBlockVisits::new(heap.blocks, reads.production_control()),
         }
     }
 
@@ -67,8 +72,19 @@ impl<'a, 'heap> DeadItems<'a, 'heap> {
                 let Some(visibility) = self.heap.visibility else {
                     continue;
                 };
-                if !visibility.removable(location, record, self.reads)? {
-                    continue;
+                match visibility.classify(location, record, self.reads)? {
+                    TupleVisibility::Current { visible_to_all } => {
+                        self.current_rows += 1;
+                        if !visible_to_all {
+                            self.not_visible.observe_position(Some(location))?;
+                        }
+                        continue;
+                    }
+                    TupleVisibility::Retained => {
+                        self.not_visible.observe_position(Some(location))?;
+                        continue;
+                    }
+                    TupleVisibility::Removable => {}
                 }
                 if self.indexed
                     && !self.directory.prune_record(
@@ -79,17 +95,12 @@ impl<'a, 'heap> DeadItems<'a, 'heap> {
                         self.reads,
                     )?
                 {
+                    self.not_visible.observe_position(Some(location))?;
                     continue;
                 }
             }
             if !self.indexed {
-                self.directory.prune_record(
-                    self.heap.namespace,
-                    location,
-                    record,
-                    HeapPrune::Free,
-                    self.reads,
-                )?;
+                self.free(location, record)?;
                 continue;
             }
             match self.locations.reserve(1) {
@@ -135,9 +146,33 @@ impl<'a, 'heap> DeadItems<'a, 'heap> {
         self.locations.capacity() * size_of::<TupleLocation>()
     }
 
-    pub(super) fn finish(mut self) -> StorageBackendResult<bool> {
+    pub(super) fn finish(mut self, rows: u64) -> StorageBackendResult<(bool, u32)> {
         self.cycle(false)?;
-        Ok(self.completed_cycle)
+        // Rows without installed origins carry no proof of visibility.
+        let visible = if self.heap.visibility.is_some() && self.current_rows == rows {
+            u32::try_from(self.not_visible.remaining())
+                .map_err(|error| StorageBackendError::backend("VACUUM all-visible blocks", error))?
+        } else {
+            0
+        };
+        Ok((self.completed_cycle, visible))
+    }
+
+    fn free(
+        &mut self,
+        location: TupleLocation,
+        record: TupleVersionRecord,
+    ) -> StorageBackendResult<()> {
+        if !self.directory.prune_record(
+            self.heap.namespace,
+            location,
+            record,
+            HeapPrune::Free,
+            self.reads,
+        )? {
+            self.not_visible.observe_position(Some(location))?;
+        }
+        Ok(())
     }
 
     fn cycle(&mut self, full: bool) -> StorageBackendResult<()> {
@@ -163,7 +198,8 @@ impl<'a, 'heap> DeadItems<'a, 'heap> {
                 progress.phase(Phase::VacuumHeap, 0);
             }
             let mut previous_block = None;
-            for &location in self.locations.iter() {
+            for index in 0..self.locations.len() {
+                let location = self.locations[index];
                 self.reads.check()?;
                 if previous_block != Some(location.block()) {
                     previous_block = Some(location.block());
@@ -171,13 +207,13 @@ impl<'a, 'heap> DeadItems<'a, 'heap> {
                         progress.vacuuming_block(location.block());
                     }
                 }
-                self.directory.prune_record(
-                    self.heap.namespace,
-                    location,
-                    TupleVersionRecord::Dead,
-                    HeapPrune::Free,
-                    self.reads,
-                )?;
+                self.free(location, TupleVersionRecord::Dead)?;
+            }
+        } else {
+            // A skipped index pass leaves LP_DEAD entries on their blocks.
+            for &location in self.locations.iter() {
+                self.reads.check()?;
+                self.not_visible.observe_position(Some(location))?;
             }
         }
         self.locations = BudgetedVec::new(self.reads.memory());

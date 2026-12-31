@@ -6,8 +6,9 @@
 
 //! Explain the native cost model using SQL-owned output types without evaluating rows.
 
+#[cfg(test)]
 use crate::cardinality::type_width;
-use crate::statement_planning::{estimate_plan_nodes_with_control, StatementStatisticsContext};
+use crate::statement_planning::{estimate_scan_nodes, StatementStatisticsContext};
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 use uqa_sql::{
     binding::statements::StatementAnalysisContext,
@@ -25,9 +26,21 @@ pub fn estimate_plan(
     params: &[SQLParam],
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<ExplainNodeEstimate>>, SQLError> {
+    estimate_plan_for_scan(statistics, analysis, body, params, None, control)
+}
+
+/// Retain each direct scan boundary while its resolved physical input and
+/// statement statistics still describe the same execution.
+pub fn estimate_plan_for_scan(
+    statistics: StatementStatisticsContext<'_>,
+    analysis: &StatementAnalysisContext<'_>,
+    body: &UnifiedPlan,
+    params: &[SQLParam],
+    scan: Option<&mut uqa_sql::result::explain::RelationScan>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Vec<ExplainNodeEstimate>>, SQLError> {
     control.check()?;
-    let tree = estimate_plan_nodes_with_control(statistics, body, control)?;
-    let mut width = None;
+    let mut result = None;
     analysis.scopes.with_scope(&mut |scope| {
         control.check()?;
         let binding = scope.binding_context()?;
@@ -46,15 +59,20 @@ pub fn estimate_plan(
                 &binding,
             )?,
         };
-        width = Some(
-            schema
-                .as_ref()
-                .map_or(Ok(0), |schema| row_width(schema, control))?,
-        );
+        result = Some(schema);
         Ok(())
     })?;
-    let root_width =
-        width.ok_or_else(|| SQLError::Internal("EXPLAIN result analysis did not run".into()))?;
+    let schema =
+        result.ok_or_else(|| SQLError::Internal("EXPLAIN result analysis did not run".into()))?;
+    let tree = estimate_scan_nodes(
+        statistics,
+        body,
+        scan.as_deref().zip(schema.as_ref()),
+        control,
+    )?;
+    let root_width = schema
+        .as_ref()
+        .map_or(Ok(0), |schema| row_width(schema, control))?;
     let mut output = ProductionVec::new(*control);
     for (index, node) in tree.nodes.iter().enumerate() {
         let width = if index == 0 {
@@ -66,6 +84,38 @@ pub fn estimate_plan(
         };
         output.push_produced(nodes::capture(node, width, *control)?)?;
     }
+    if let (Some(scan), Some(stages)) = (scan, tree.scan) {
+        let mut parents = super::scans::parents(body, scan);
+        if parents.next().is_some() {
+            let mut children = ProductionVec::new(*control);
+            let width = output.first().and_then(|node| node.estimate.width);
+            for parent in parents {
+                use super::scans::Parent;
+                let cost = match parent {
+                    Parent::Sort { .. } => stages.sorted,
+                    Parent::LockRows => stages.locked,
+                    Parent::Operation(_) => stages.operation,
+                    Parent::Limit => None,
+                }
+                .ok_or_else(|| SQLError::Internal("missing physical scan estimate".into()))?;
+                children.push_copy(nodes::estimate(cost, width))?;
+            }
+            let scan_width = tree
+                .nodes
+                .iter()
+                .find(|node| {
+                    node.parent == Some(0)
+                        && matches!(
+                            node.input,
+                            crate::plan_cost::nodes::PlanCostInput::Source(_)
+                        )
+                })
+                .and_then(|node| node.projected_width)
+                .or(width);
+            children.push_copy(nodes::estimate(stages.input, scan_width))?;
+            scan.children = Some(children.finish()?);
+        }
+    }
     Ok(output.finish()?)
 }
 
@@ -73,14 +123,10 @@ fn row_width(
     schema: &uqa_sql::RowSchema,
     control: &ProductionControl<'_>,
 ) -> Result<u64, SQLError> {
-    let mut bytes = 0_u64;
-    for ty in schema.column_types() {
-        control.check()?;
-        bytes = bytes
-            .checked_add(ty.as_ref().map_or(32, type_width))
-            .ok_or_else(|| SQLError::Internal("EXPLAIN estimated row width overflow".into()))?;
-    }
-    Ok(bytes)
+    crate::cardinality::projected_width(
+        schema.column_types().iter().map(|ty| (None, ty.as_ref())),
+        control,
+    )
 }
 
 #[cfg(test)]

@@ -363,6 +363,7 @@ fn postgresql_18_partial_sample_prunes_insignificant_mcvs_while_full_sample_keep
         &sparse[0],
         uqa_sql::ast::BinaryOp::Less,
         &Value::Int(1001),
+        false,
     )
     .unwrap();
     assert!(

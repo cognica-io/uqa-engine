@@ -43,8 +43,16 @@ pub struct VacuumHeap<'a> {
     pub columns: &'a [ColumnDef],
 }
 
+/// Population observed by a single VACUUM scan, after index cleanup.
+#[derive(Debug)]
+pub struct VacuumPopulation {
+    pub rows: u64,
+    pub pages: u32,
+    pub visible: u32,
+}
+
 impl VacuumHeap<'_> {
-    /// Return the live row count for the final statistics publication.
+    /// Return the live row count and page visibility from the same snapshot.
     pub fn collect(
         mut self,
         documents: Arc<dyn DocumentStore>,
@@ -52,7 +60,7 @@ impl VacuumHeap<'_> {
         indexes: impl FnOnce() -> StorageBackendResult<Arc<PhysicalIndexDefinitions>>,
         progress: Option<(&dyn VacuumProgress, i64)>,
         reads: &StorageReadControl,
-    ) -> StorageBackendResult<u64> {
+    ) -> StorageBackendResult<VacuumPopulation> {
         let sample = progress.map(|(observer, blocks)| RelationProgress {
             observer,
             blocks,
@@ -89,7 +97,10 @@ impl VacuumHeap<'_> {
                 .map(|_| &mut consume as &mut super::scan::HeapBatch<'_>),
         )
         .map_err(|error| StorageBackendError::backend("VACUUM heap scan", error))?;
-        let bulk_deleted = dead.map(DeadItems::finish).transpose()?.unwrap_or(false);
+        let (bulk_deleted, visible) = dead
+            .map(|items| items.finish(rows))
+            .transpose()?
+            .unwrap_or_default();
         let heap_reclaimed = if let Some(backend) = self.backend {
             // Prune during the first heap pass. A second heap pass consumes dead
             // item identifiers after an index bulk deletion.
@@ -123,7 +134,13 @@ impl VacuumHeap<'_> {
         if let Some(progress) = progress {
             progress.phase(Phase::FinalCleanup, 0);
         }
-        Ok(rows)
+        let pages = u32::try_from(self.blocks)
+            .map_err(|error| StorageBackendError::backend("VACUUM heap pages", error))?;
+        Ok(VacuumPopulation {
+            rows,
+            pages,
+            visible,
+        })
     }
 
     fn visit_indexes(

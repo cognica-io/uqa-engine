@@ -36,6 +36,7 @@ pub(super) fn join_predicate<'p>(
         left_field,
         right_field,
         lookup_columns: [None; 2],
+        heap: None,
     })
 }
 

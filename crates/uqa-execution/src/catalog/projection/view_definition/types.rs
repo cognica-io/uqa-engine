@@ -351,6 +351,7 @@ mod tests {
             standalone: false,
             indent: true,
             routine: None,
+            scan_schema: None,
             aliases: std::cell::OnceCell::new(),
         };
         // Exact constructor forms independently captured from PostgreSQL 18.4.

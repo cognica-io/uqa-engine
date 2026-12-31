@@ -10,6 +10,13 @@ use super::{Engine, StorageBackendResult};
 use crate::state::{DurableCatalogSnapshot, PersistentTableRegistrySnapshot};
 use std::sync::atomic::Ordering;
 
+pub(super) enum CatalogSource<'a> {
+    Snapshot(Option<&'a uqa_storage::key_value::KeyValueReadRevision>),
+    /// The rollback owner restores in-place measurements and publishes undo
+    /// events after rebuilding the registry.
+    Rollback,
+}
+
 struct CatalogReload<'a> {
     engine: &'a Engine,
     tables: Option<PersistentTableRegistrySnapshot<'a>>,
@@ -38,7 +45,25 @@ impl<'a> CatalogReload<'a> {
         })
     }
 
-    fn commit(mut self) {
+    fn commit(mut self, source: CatalogSource<'_>) {
+        // A complete reload replaces the table handles, unlike an incremental
+        // refresh. Compare their retained sizes after all fallible work succeeds.
+        if let (CatalogSource::Snapshot(_), Some(tables)) = (source, &self.tables) {
+            for (name, prior) in tables.tables() {
+                let Some(table) = self.engine.storage.tables.read().get(name).cloned() else {
+                    continue;
+                };
+                if !std::sync::Arc::ptr_eq(prior, &table)
+                    && prior.object_id() == table.object_id()
+                    && !prior
+                        .statistics_maintenance
+                        .read()
+                        .same_relation_size(&table.statistics_maintenance.read())
+                {
+                    self.engine.invalidate_relation_measurement(&table);
+                }
+            }
+        }
         self.committed = true;
     }
 }
@@ -79,14 +104,14 @@ impl Engine {
         table_epoch: Option<u64>,
         registry_epoch: Option<u64>,
     ) -> StorageBackendResult<()> {
-        self.reload_catalog_on_view(table_epoch, registry_epoch, None)
+        self.reload_catalog_on_view(table_epoch, registry_epoch, CatalogSource::Snapshot(None))
     }
 
     pub(super) fn reload_catalog_on_view(
         &self,
         table_epoch: Option<u64>,
         registry_epoch: Option<u64>,
-        previous: Option<&uqa_storage::key_value::KeyValueReadRevision>,
+        source: CatalogSource<'_>,
     ) -> StorageBackendResult<()> {
         let reload = CatalogReload::begin(self)?;
         if let (Some(_), Some(catalog)) = (registry_epoch, &self.storage.catalog) {
@@ -100,8 +125,8 @@ impl Engine {
         if let Some(epoch) = registry_epoch {
             self.reload_catalog_registries(epoch)?;
         }
-        if let (Some(view), Some(tables), Some(catalog)) =
-            (previous, &reload.tables, &self.storage.catalog)
+        if let (CatalogSource::Snapshot(Some(view)), Some(tables), Some(catalog)) =
+            (&source, &reload.tables, &self.storage.catalog)
         {
             for (name, prior) in tables.tables() {
                 let table = self.storage.tables.read().get(name).cloned();
@@ -110,7 +135,7 @@ impl Engine {
                 }
             }
         }
-        reload.commit();
+        reload.commit(source);
         Ok(())
     }
 }

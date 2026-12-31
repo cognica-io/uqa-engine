@@ -26,8 +26,35 @@ use uqa_sql::ast::{BinaryOp, Expr};
 pub mod analyze;
 mod ast_helpers;
 mod index_pages;
-pub(crate) use index_pages::type_width;
-pub use index_pages::{btree_pages, HeapEstimate};
+pub use index_pages::{btree_pages, BTreeSample, HeapEstimate, HeapLayout};
+pub(crate) use index_pages::{projected_width, type_width};
+
+/// Heap population at the last statistics publication.
+#[derive(Clone, Copy, Debug)]
+pub struct HeapSample {
+    pub rows: u64,
+    pub pages: u32,
+    pub visible: u32,
+}
+
+/// Shared declarations and the published sample. Reading widths does not request a fresh analysis.
+pub struct HeapColumns {
+    pub columns:
+        uqa_sql::catalog::table_definition::SharedTableDefinition<Vec<uqa_sql::ast::ColumnDef>>,
+    pub statistics: ColumnStatistics,
+    /// The population published with the relation's physical statistics.
+    pub measured: Option<HeapSample>,
+    /// Physical owner of the chosen column accelerator, if sampled.
+    pub index: Option<ScanIndex>,
+}
+
+/// Population at the last publication and physical growth observed since the build.
+pub struct ScanIndex {
+    pub sample: BTreeSample,
+    pub fill: uqa_sql::schema::indexes::options::BTreeFillFactor,
+    pub writes: u64,
+    pub average_width: Option<u64>,
+}
 mod config;
 mod cross_paradigm;
 mod entropy;
@@ -52,9 +79,7 @@ pub use stats::{
     Selectivity, GRAPH_AVG_DEGREE_DEFAULT, JACCARD_JOIN_SELECTIVITY,
 };
 
-use ast_helpers::{
-    column_of, compare_values, histogram_range_selectivity, literal_of, value_as_f64,
-};
+use ast_helpers::{column_of, histogram_range_selectivity, literal_of, value_as_f64};
 use rpq_complexity::rpq_label_count;
 use sampling_rng::XorShiftRng;
 

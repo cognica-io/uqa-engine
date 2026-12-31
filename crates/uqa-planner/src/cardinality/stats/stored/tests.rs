@@ -717,6 +717,11 @@ fn index_extensions_restore_without_heap_columns_under_both_readers() {
                 identity,
                 IndexColumnStatistics {
                     rows: 0,
+                    btree: Some(crate::cardinality::BTreeSample {
+                        pages: 5,
+                        levels: 2,
+                        excluded: 11,
+                    }),
                     columns: [(
                         IndexColumnStatistics::attribute_key(2),
                         ColumnStats {
@@ -748,6 +753,14 @@ fn index_extensions_restore_without_heap_columns_under_both_readers() {
     for result in [&ordinary, &controlled] {
         let index = result.index_statistics_for(&identity).unwrap();
         assert_eq!(index.rows, 0);
+        assert_eq!(
+            index.btree,
+            Some(crate::cardinality::BTreeSample {
+                pages: 5,
+                levels: 2,
+                excluded: 11
+            })
+        );
         let stats = index.attribute(2).unwrap();
         assert_eq!(stats.effective_distribution_row_count(), 3);
         assert_eq!(

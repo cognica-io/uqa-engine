@@ -153,6 +153,14 @@ impl<'a> ExplainObject<'a> {
     }
 }
 
+/// The immediate reduction on a single relation's projected values.
+#[derive(Debug)]
+pub enum ScanReduction {
+    Plain,
+    Hashed(Produced<Vec<String>>),
+    Unique,
+}
+
 /// Selected base access of a query over a local table.
 #[derive(Debug)]
 pub struct RelationScan {
@@ -160,9 +168,47 @@ pub struct RelationScan {
     pub relation: Produced<String>,
     pub alias: Produced<String>,
     pub access: ScanAccess,
+    /// The selected index's bound columns, including non-covering reads.
+    pub index_columns: Option<Produced<Vec<String>>>,
+    /// Estimates below the root in outer-to-inner order. The final entry
+    /// describes the base access before sorting, row marks and slicing.
+    pub children: Option<Produced<Vec<ExplainPlanEstimate>>>,
     pub condition: Option<Produced<String>>,
     /// Resolved sort keys when the selected traversal cannot provide the order.
     pub sort_keys: Produced<Vec<String>>,
+    /// A single-field cursor can provide the leading key of a longer ordering.
+    pub presorted_key: Option<Produced<String>>,
+    pub reduction: Option<ScanReduction>,
+    /// Bound result and sort positions for costing, independent of VERBOSE.
+    pub layout: Option<ScanLayout>,
+    /// Target expressions are retained only for VERBOSE.
+    pub targets: Option<ScanTargets>,
+}
+
+/// Direct fields retain their source position. Computations use the analyzed result type.
+#[derive(Debug)]
+pub struct ScanLayout {
+    pub output: Produced<Vec<Option<usize>>>,
+    /// Source slots required by the aggregate arguments, excluding any
+    /// fields used only to qualify the scan.
+    pub aggregate_input: Option<Produced<Vec<usize>>>,
+    pub extra: Produced<Vec<ScanSortTarget>>,
+}
+
+/// A distinct ORDER BY expression outside the visible result.
+#[derive(Debug)]
+pub struct ScanSortTarget {
+    pub order: usize,
+    pub column: Option<usize>,
+    pub ty: Option<crate::ColumnType>,
+}
+
+#[derive(Debug)]
+pub struct ScanTargets {
+    /// Query expressions, including any extra sort keys and lock identities.
+    pub output: Produced<Vec<String>>,
+    /// The scan's own columns when a separate operation projects the output.
+    pub input: Option<Produced<Vec<String>>>,
 }
 
 #[derive(Debug)]
@@ -180,6 +226,17 @@ pub enum ScanAccess {
 }
 
 impl ScanAccess {
+    #[must_use]
+    pub const fn is_index_only(&self) -> bool {
+        matches!(
+            self,
+            Self::Index {
+                index_only: true,
+                ..
+            }
+        )
+    }
+
     pub const INDEX_CONDITION: &'static str = "Index Cond";
     pub const BITMAP_INDEX: &'static str = "Bitmap Index Scan";
 

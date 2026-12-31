@@ -7,8 +7,7 @@
 //! Selected routine preparation keeps arguments, specialization, and diagnostics independently owned until body substitution completes.
 
 use super::{
-    is_constant, is_null_constant, owned_arguments, owned_substitution, properties,
-    RoutineInliningContext,
+    is_null_constant, owned_arguments, owned_substitution, properties, RoutineInliningContext,
 };
 use crate::catalog::languages::RoutineLanguage;
 use crate::{
@@ -192,7 +191,7 @@ impl RoutineInliningContext<'_> {
         let value = if definition.strict && arguments.iter().any(is_null_constant) {
             control.finish(Value::Null, control.empty_reservation())?
         } else if definition.volatility == FunctionVolatility::Immutable
-            && arguments.iter().all(is_constant)
+            && arguments.iter().all(ScalarExpr::is_literal)
         {
             let arguments =
                 owned_arguments::OwnedArguments::copy_from(arguments_for_evaluation, control)?;

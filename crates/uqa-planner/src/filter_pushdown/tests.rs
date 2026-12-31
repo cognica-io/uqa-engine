@@ -60,6 +60,7 @@ fn joined_source(kind: JoinKind, on: ScalarExpr) -> SourcePlan {
 
 fn query_block(filter: ScalarExpr, from: SourcePlan) -> QueryBlockPlan {
     QueryBlockPlan {
+        scan_column_aliases: Vec::new(),
         deferred_outer_rewrites: Vec::new(),
         privilege_columns: uqa_core::memory::OwnedSet::new(),
         privilege_subqueries: Vec::new(),

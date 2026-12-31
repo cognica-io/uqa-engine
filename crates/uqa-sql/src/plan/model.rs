@@ -210,6 +210,9 @@ pub enum RelationalPlan {
 /// into explicit parent/child nodes.
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct QueryBlockPlan {
+    /// Positional aliases consumed during physical scan binding. Retain the range namespace for EXPLAIN, including prepared execution.
+    #[serde(skip)]
+    pub scan_column_aliases: Vec<String>,
     /// Transient outer-column substitutions whose local namespace is supplied by a runtime row descriptor. Stored syntax never retains an execution's view rewrite.
     #[serde(skip)]
     pub deferred_outer_rewrites: Vec<crate::semantics::view_rewrite::DeferredOuterRewrite>,
@@ -258,6 +261,9 @@ impl std::fmt::Debug for QueryBlockPlan {
             .field("windows", &self.windows)
             .field("projections", &self.projections)
             .field("privilege_columns", &self.privilege_columns);
+        if !self.scan_column_aliases.is_empty() {
+            block.field("scan_column_aliases", &self.scan_column_aliases);
+        }
         if !self.privilege_subqueries.is_empty() {
             block.field("privilege_subqueries", &self.privilege_subqueries);
         }

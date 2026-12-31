@@ -158,13 +158,7 @@ impl Engine {
         uqa_execution::schema::indexes::registry::lifecycle::register(
             &context,
             catalog_index_row(&relation, index_type, &table, columns, options, &definition)?,
-        )?;
-        self.advance_command_visibility()
-            .map_err(|error| StorageBackendError::backend("index statistics visibility", error))?;
-        if definition.state.ready() {
-            self.record_built_index_statistics(&relation)?;
-        }
-        Ok(())
+        )
     }
 
     pub fn drop_catalog_index(&self, name: &str) -> StorageBackendResult<Option<CatalogIndexRow>> {

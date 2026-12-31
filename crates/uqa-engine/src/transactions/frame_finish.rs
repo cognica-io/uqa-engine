@@ -372,6 +372,7 @@ impl Engine {
         nested: bool,
         finish_error: SQLError,
     ) -> SQLError {
+        let heaps = crate::statistics::AnalyzedHeaps::retained(stack);
         let nontransactional_sequence_values = stack
             .first()
             .map(|frame| {
@@ -420,11 +421,12 @@ impl Engine {
             self.reload_catalogs_after_rollback(&mut cleanup_errors);
         }
         if session_snapshot.is_some() {
-            if let Err(error) = self.persist_nontransactional_sequence_values_after_rollback(
+            if let Err(error) = self.restore_nontransactional_catalog(
                 &nontransactional_sequence_values,
+                &heaps,
                 true,
             ) {
-                cleanup_errors.push(format!("sequence value restore: {error}"));
+                cleanup_errors.push(format!("nontransactional catalog restore: {error}"));
             }
         }
         if let Some(snapshot) = session_snapshot.as_ref() {
@@ -635,6 +637,7 @@ impl Engine {
         let frame = stack
             .last()
             .ok_or_else(|| SQLError::Internal("ROLLBACK without an open transaction".into()))?;
+        let heaps = crate::statistics::AnalyzedHeaps::retained(stack);
         let nontransactional_sequence_values = frame
             .nontransactional_sequence_values
             .read()
@@ -663,11 +666,12 @@ impl Engine {
         if self.storage.backend.is_some() {
             self.reload_catalogs_after_rollback(&mut cleanup_errors);
         }
-        if let Err(error) = self.persist_nontransactional_sequence_values_after_rollback(
+        if let Err(error) = self.restore_nontransactional_catalog(
             &nontransactional_sequence_values,
+            &heaps,
             storage_savepoint.is_none(),
         ) {
-            cleanup_errors.push(format!("sequence value restore: {error}"));
+            cleanup_errors.push(format!("nontransactional catalog restore: {error}"));
         }
         self.restore_session_state(&session_snapshot);
         frame.prepared_changes.undo_with_routines(
@@ -717,33 +721,33 @@ impl Engine {
         }
     }
 
-    pub(super) fn persist_nontransactional_sequence_values_after_rollback(
+    fn restore_nontransactional_catalog(
         &self,
         values: &NontransactionalSequenceValues,
+        heaps: &crate::statistics::AnalyzedHeaps,
         outer: bool,
     ) -> StorageBackendResult<()> {
-        if self.storage.catalog.is_none() {
-            return Ok(());
-        }
+        let Some(catalog) = self.storage.catalog.as_deref() else {
+            return heaps.restore(self, None);
+        };
         let persistent =
             uqa_execution::catalog::sequence::session::recovery::PersistentSequenceValues::select(
                 &self.durable.sequences.read(),
                 values,
             );
-        if persistent.is_empty() {
+        if persistent.is_empty() && heaps.is_empty() {
             return Ok(());
         }
-        let persist = |catalog: &dyn uqa_storage::CatalogFacade| persistent.persist(catalog);
+        let persist = |catalog: &dyn uqa_storage::CatalogFacade| {
+            persistent.persist(catalog)?;
+            heaps.restore(self, Some(catalog))
+        };
         if !outer {
-            return persist(self.storage.catalog.as_deref().ok_or_else(|| {
-                StorageBackendError::Other(
-                    "persistent sequence values require a catalog after rollback".into(),
-                )
-            })?);
+            return persist(catalog);
         }
         let provider = self.storage.provider.as_ref().ok_or_else(|| {
             StorageBackendError::Other(
-                "nontransactional sequence values require an independent session".into(),
+                "nontransactional catalog recovery requires an independent session".into(),
             )
         })?;
         let session = provider.open_session()?;
@@ -753,7 +757,7 @@ impl Engine {
             Err(error) => match session.backend.rollback_transaction() {
                 Ok(()) => Err(error),
                 Err(rollback_error) => Err(StorageBackendError::Other(format!(
-                    "restore nontransactional sequence values failed: {error}; rollback also failed: {rollback_error}"
+                    "restore nontransactional catalog data failed: {error}; rollback also failed: {rollback_error}"
                 ))),
             },
         }
@@ -775,17 +779,16 @@ impl Engine {
         )
     }
 
-    pub(super) fn restore_session_state_preserving_sequences(
+    pub(super) fn restore_session_after_rollback(
         &self,
         snapshot: &SessionStateSnapshot,
         values: &NontransactionalSequenceValues,
+        heaps: &crate::statistics::AnalyzedHeaps,
         outer: bool,
         cleanup_errors: &mut Vec<String>,
     ) {
-        if let Err(error) =
-            self.persist_nontransactional_sequence_values_after_rollback(values, outer)
-        {
-            cleanup_errors.push(format!("sequence value restore: {error}"));
+        if let Err(error) = self.restore_nontransactional_catalog(values, heaps, outer) {
+            cleanup_errors.push(format!("nontransactional catalog restore: {error}"));
         }
         self.restore_session_state(snapshot);
         if let Err(error) = self.apply_nontransactional_sequence_values(values) {

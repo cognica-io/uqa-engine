@@ -75,6 +75,10 @@ impl<'a> HeapBlockVisits<'a> {
         Ok((self.count != previous).then_some(self.count))
     }
 
+    pub(super) fn remaining(&self) -> i64 {
+        self.total - self.count
+    }
+
     pub(super) fn complete(&self) -> bool {
         self.count >= self.total
     }

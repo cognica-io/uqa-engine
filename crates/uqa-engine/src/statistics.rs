@@ -19,10 +19,15 @@ use std::sync::{mpsc, Arc};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use parking_lot::Mutex;
+use uqa_execution::catalog::index::physical::PhysicalIndexDefinitions;
+use uqa_execution::maintenance::analyze::indexes::IndexStorageIdentity;
+use uqa_planner::{cardinality::BTreeSample, ColumnStatistics};
+use uqa_storage::statistics_maintenance::AnalyzedHeap;
 use uqa_storage::{StorageBackendError, StorageBackendResult};
 
 use crate::{Engine, TableState};
 
+use uqa_storage::statistics_maintenance::AttributeBytes;
 pub(crate) use uqa_storage::statistics_maintenance::StatisticsMaintenance as MaintenanceState;
 
 impl TableState {
@@ -44,16 +49,27 @@ pub(crate) struct StatisticsDelta {
     name: String,
     object_id: [u8; 16],
     modified_rows: u64,
+    #[serde(default)]
+    heap_writes: u64,
+    #[serde(default)]
+    attribute_bytes: AttributeBytes,
     previous_rows: Option<u64>,
     policy: uqa_storage::statistics_maintenance::AnalyzePolicy,
 }
 
 impl StatisticsDelta {
-    fn new(name: String, table: &TableState, modified_rows: u64) -> Self {
+    fn new(
+        name: String,
+        table: &TableState,
+        modified_rows: u64,
+        change: &StatisticsChange,
+    ) -> Self {
         Self {
             name,
             object_id: table.object_id(),
             modified_rows,
+            heap_writes: change.heap_writes,
+            attribute_bytes: change.attribute_bytes.clone(),
             previous_rows: table
                 .column_stats
                 .read()
@@ -74,8 +90,13 @@ impl StatisticsDelta {
             .read()
             .iter()
             .filter_map(|(relation, table)| {
-                let count = changes.get(&table.object_id())?.modified_rows?;
-                Some(Self::new(relation.qualified_name(), table, count))
+                let change = changes.get(&table.object_id())?;
+                Some(Self::new(
+                    relation.qualified_name(),
+                    table,
+                    change.modified_rows?,
+                    change,
+                ))
             })
             .collect()
     }
@@ -89,6 +110,7 @@ impl StatisticsDelta {
         let schedule =
             self.modified_rows != 0 && !state.defers_with(self.policy, self.modified_rows);
         state.record_changes(self.object_id, self.modified_rows, self.previous_rows, now)?;
+        state.record_versions(self.heap_writes, &self.attribute_bytes)?;
         state.save(catalog, &self.name)?;
         Ok(schedule)
     }
@@ -100,14 +122,26 @@ type SampledDataGenerations = Arc<[(String, Option<u64>)]>;
 pub(crate) struct StatisticsChange {
     /// A descriptor or heap rewrite invalidates the old sample with zero modified rows. No pending update leaves the published sample intact.
     modified_rows: Option<u64>,
+    heap_writes: u64,
+    attribute_bytes: AttributeBytes,
+    /// A physical sample taken in this frame also consumed its ancestors'
+    /// versions. The analysis schedule can remain dirty across an index build.
+    sampled_heap: bool,
     reset: bool,
     /// Data generations observed before the sample entered its publication transaction.
     sampled_generations: Option<SampledDataGenerations>,
 }
 
 impl StatisticsChange {
-    fn record(&mut self, rows: u64) {
+    fn record(&mut self, rows: u64, heap_writes: u64) {
+        self.heap_writes = self.heap_writes.saturating_add(heap_writes);
         self.modified_rows = Some(self.modified_rows.unwrap_or_default().saturating_add(rows));
+    }
+
+    fn sample_heap(&mut self) {
+        self.heap_writes = 0;
+        self.attribute_bytes = AttributeBytes::default();
+        self.sampled_heap = true;
     }
 
     /// A generation change is evidence of an uncounted write only when there is no delta after the sample. The same transaction's writes change the data generation too.
@@ -125,6 +159,7 @@ impl uqa_core::memory::ObserveAllocations for StatisticsChange {
         &'a self,
         observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
     ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.attribute_bytes)?;
         observer.child(&self.sampled_generations)
     }
 }
@@ -162,11 +197,179 @@ pub(crate) fn now_ms() -> u64 {
         })
 }
 
+/// In-place `pg_class` measurements are scoped to the physical heap. A
+/// transactional rewrite, drop or name reuse cannot move them to another heap.
+#[derive(Clone, Default)]
+pub(crate) struct AnalyzedHeaps(Arc<BTreeMap<[u8; 16], RelationMeasurements>>);
+
+type IndexMeasurement = (u64, Option<BTreeSample>);
+
+#[derive(Clone)]
+struct RelationMeasurements {
+    heap: AnalyzedHeap,
+    indexes: BTreeMap<IndexStorageIdentity, IndexMeasurement>,
+}
+
+impl RelationMeasurements {
+    fn restore_indexes(
+        &self,
+        engine: &Engine,
+        name: &str,
+        table: &TableState,
+    ) -> StorageBackendResult<Option<ColumnStatistics>> {
+        if self.indexes.is_empty() {
+            return Ok(None);
+        }
+        let previous = table.column_stats.read().clone();
+        let physical = engine.physical_index_definitions()?;
+        let mut changes = physical
+            .analyze_indexes(name)
+            .filter_map(|index| {
+                let sample = self.indexes.get(&index.storage_identity())?;
+                let id = index.identity();
+                let current = previous.index_statistics_for(&id)?;
+                (*sample != (current.rows, current.btree)).then_some((id, sample))
+            })
+            .peekable();
+        if changes.peek().is_none() {
+            return Ok(None);
+        }
+        let reads = engine.query_retention_control().map_err(|error| {
+            StorageBackendError::backend("restore index statistics resources", error)
+        })?;
+        let mut updates =
+            uqa_core::memory::ProductionSmallVec::<[([u8; 16], &IndexMeasurement); 4]>::new(
+                reads.production_control(),
+            );
+        for change in changes {
+            updates.push(change).map_err(|error| {
+                StorageBackendError::backend(
+                    "restore index measurements",
+                    uqa_sql::SQLError::from(error),
+                )
+            })?;
+        }
+        updates.sort_unstable_by_key(|item| item.0);
+        let indexes = previous.index_statistics().map(|(id, value)| {
+            let mut index = value.clone();
+            if let Ok(position) = updates.binary_search_by_key(id, |item| item.0) {
+                (index.rows, index.btree) = *updates[position].1;
+            }
+            Ok((*id, index))
+        });
+        previous
+            .clone()
+            .with_index_statistics(indexes, reads.production_control())
+            .map(Some)
+            .map_err(|error| StorageBackendError::backend("restore index measurements", error))
+    }
+}
+
+impl AnalyzedHeaps {
+    fn record(
+        &mut self,
+        name: &str,
+        table: &TableState,
+        heap: AnalyzedHeap,
+        physical: &PhysicalIndexDefinitions,
+    ) {
+        let samples = Arc::make_mut(&mut self.0)
+            .entry(table.storage_generation())
+            .or_insert_with(|| RelationMeasurements {
+                heap,
+                indexes: BTreeMap::new(),
+            });
+        samples.heap = heap;
+        // Savepoint rollback can bring back any earlier file. A replacement's
+        // sample must never overwrite the measurements of the original file.
+        let columns = table.column_stats.read();
+        samples
+            .indexes
+            .extend(physical.analyze_indexes(name).filter_map(|index| {
+                let value = columns.index_statistics_for(&index.identity())?;
+                Some((index.storage_identity(), (value.rows, value.btree)))
+            }));
+    }
+
+    pub(crate) fn retained(stack: &[crate::TransactionFrame]) -> Self {
+        stack
+            .first()
+            .map(|root| root.analyzed_heaps.clone())
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// The catalog and table registry now describe the surviving generations.
+    /// Restore the heap and surviving index measurements. Distributions
+    /// and change counters belong to the restored snapshot.
+    pub(crate) fn restore(
+        &self,
+        engine: &Engine,
+        catalog: Option<&dyn uqa_storage::CatalogFacade>,
+    ) -> StorageBackendResult<()> {
+        if self.is_empty() {
+            return Ok(());
+        }
+        for (relation, table) in engine.storage.tables.read().iter() {
+            let Some(sample) = self.0.get(&table.storage_generation()) else {
+                continue;
+            };
+            let id = table.object_id();
+            let heap = sample.heap;
+            let name = relation.qualified_name();
+            let indexes = sample.restore_indexes(engine, &name, table)?;
+            if let Some(catalog) = catalog
+                .filter(|_| table.persistence != uqa_sql::ast::RelationPersistence::Temporary)
+            {
+                let mut state = MaintenanceState::load_for(catalog, &name, id)?;
+                state.retain_analyzed_heap(id, heap);
+                state.save(catalog, &name)?;
+                if let Some(stats) = &indexes {
+                    Engine::persist_statistics_extensions(catalog, &name, id, stats)?;
+                }
+                *table.statistics_maintenance.write() = state;
+            } else {
+                table
+                    .statistics_maintenance
+                    .write()
+                    .retain_analyzed_heap(id, heap);
+            }
+            if let Some(stats) = indexes {
+                *table.column_stats.write() = stats;
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Publication {
+    LocalDefinition,
+    CommittedSnapshot,
+}
+
+pub(crate) struct SampledTable {
+    pub(crate) name: String,
+    pub(crate) state: Arc<TableState>,
+    pub(crate) population: MaintenanceState,
+}
+
 impl Engine {
     pub(crate) fn measured_relation_size(
         &self,
         table: &str,
     ) -> Result<Option<MaintenanceState>, uqa_sql::SQLError> {
+        Ok(self.sampled_table(table)?.map(|sample| sample.population))
+    }
+
+    /// Resolve a single relation generation for its declaration and last published population.
+    pub(crate) fn sampled_table(
+        &self,
+        table: &str,
+    ) -> Result<Option<SampledTable>, uqa_sql::SQLError> {
         let failure =
             |error| uqa_execution::storage_errors::storage_error("read relation sample", &error);
         let Some(name) = self.try_resolve_query_table_name(table).map_err(failure)? else {
@@ -175,38 +378,187 @@ impl Engine {
         let Some(state) = self.try_query_table(&name).map_err(failure)? else {
             return Ok(None);
         };
-        if let Some(catalog) = self
+        let population = if let Some(catalog) = self
             .storage
             .catalog
             .as_deref()
             .filter(|_| state.persistence != uqa_sql::ast::RelationPersistence::Temporary)
         {
-            return MaintenanceState::load_for(catalog, &name, state.object_id())
-                .map(Some)
-                .map_err(failure);
-        }
-        let population = state.statistics_maintenance.read().clone();
-        Ok(Some(population))
+            MaintenanceState::load_for(catalog, &name, state.object_id()).map_err(failure)?
+        } else {
+            state.statistics_maintenance.read().clone()
+        };
+        Ok(Some(SampledTable {
+            name,
+            state,
+            population,
+        }))
     }
 
-    pub(crate) fn heap_population_pages(
+    /// A sample sees the current transaction's heap versions even before
+    /// their statistics deltas reach the catalog at commit.
+    pub(crate) fn add_pending_heap_writes(
         &self,
-        state: &TableState,
+        object: [u8; 16],
+        target: &mut MaintenanceState,
+    ) -> StorageBackendResult<()> {
+        let stack = self.session.transactions.lock();
+        for change in stack
+            .iter()
+            .rev()
+            .filter_map(|frame| frame.statistics_changes.get(&object))
+        {
+            target.record_versions(change.heap_writes, &change.attribute_bytes)?;
+            if change.sampled_heap {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn record_local_heap(
+        &self,
+        maintenance: &mut MaintenanceState,
+        table: &TableState,
+        stats: &uqa_planner::ColumnStatistics,
+        rows: u64,
+        visibility: Option<(u32, u32)>,
+    ) -> StorageBackendResult<()> {
+        let object = table.object_id();
+        self.add_pending_heap_writes(object, maintenance)?;
+        let layout = uqa_planner::cardinality::HeapLayout::sample(
+            &table.columns.snapshot(),
+            stats,
+            rows,
+            maintenance.heap_growth(),
+        )
+        .map_err(|error| StorageBackendError::backend("sample local heap", error))?;
+        maintenance.record_heap_sample(
+            object,
+            rows,
+            layout.pages,
+            layout.tail_free,
+            visibility.map(|(pages, visible)| layout.visible_pages(pages, visible)),
+        );
+        Ok(())
+    }
+
+    pub(crate) fn invalidate_relation_measurement(&self, table: &TableState) {
+        use uqa_execution::statement::prepared::invalidation::PreparedCatalogChange;
+        self.mutation_coordinator()
+            .invalidate_catalog_dependents(PreparedCatalogChange::Relation(
+                table.relation_oids().relation,
+            ));
+    }
+
+    pub(crate) fn refresh_relation_statistics(
+        &self,
+        catalog: &dyn uqa_storage::CatalogFacade,
+        name: &str,
+        table: &TableState,
+    ) -> StorageBackendResult<()> {
+        let next = MaintenanceState::load_for(catalog, name, table.object_id())?;
+        let dirty = (table.column_stats.read().is_empty() && !table.columns.read().is_empty())
+            || next.invalidates_existing_statistics();
+        let control = self
+            .query_retention_control()
+            .map_err(|error| StorageBackendError::backend("refresh relation statistics", error))?;
+        self.update_relation_statistics(
+            table,
+            &control,
+            |_| Ok(next),
+            Publication::CommittedSnapshot,
+        )?;
+        *table.column_stats_dirty.write() = dirty;
+        Ok(())
+    }
+
+    pub(crate) fn publish_analyzed_statistics(
+        &self,
+        name: &str,
+        table: &TableState,
+        next: MaintenanceState,
+        sampled_local_heap: bool,
         control: &uqa_storage::read_control::StorageReadControl,
-    ) -> StorageBackendResult<u32> {
-        u32::try_from(self.table_heap_blocks(state, control)?)
-            .map_err(|error| StorageBackendError::backend("heap relation pages", error))
+    ) -> StorageBackendResult<()> {
+        let sample = sampled_local_heap.then(|| next.analyzed_heap()).flatten();
+        self.update_relation_statistics(
+            table,
+            control,
+            |_| Ok(next),
+            Publication::LocalDefinition,
+        )?;
+        // A partial index can change size without a change to the heap.
+        if let Some(heap) = sample {
+            let physical = self.physical_index_definitions()?;
+            if let Some(root) = self.session.transactions.lock().first_mut() {
+                root.analyzed_heaps.record(name, table, heap, &physical);
+            }
+        }
+        Ok(())
+    }
+
+    /// A change in `pg_class` measurements invalidates plans bound to that
+    /// relation. Worker scheduling and row modification counters do not.
+    fn update_relation_statistics(
+        &self,
+        table: &TableState,
+        control: &uqa_storage::read_control::StorageReadControl,
+        apply: impl FnOnce(&MaintenanceState) -> StorageBackendResult<MaintenanceState>,
+        publication: Publication,
+    ) -> StorageBackendResult<()> {
+        {
+            let mut current = table.statistics_maintenance.write_with_control(control)?;
+            let next = apply(&current)?;
+            let changed = !current.same_relation_size(&next);
+            *current = next;
+            if !changed {
+                return Ok(());
+            }
+        }
+        match publication {
+            Publication::LocalDefinition => self.note_prepared_table_change(table),
+            Publication::CommittedSnapshot => self.invalidate_relation_measurement(table),
+        }
+        Ok(())
     }
 
     /// Publish a measured heap population independently of column statistics and the automatic analysis schedule.
     pub(crate) fn record_relation_population(
         &self,
         name: &str,
-        state: &TableState,
+        table: &TableState,
         rows: u64,
+        visibility: Option<(u32, u32)>,
         control: &uqa_storage::read_control::StorageReadControl,
     ) -> StorageBackendResult<()> {
-        let pages = self.heap_population_pages(state, control)?;
+        let stats = table.column_stats.read().clone();
+        self.publish_relation_population(name, table, control, |maintenance| {
+            self.record_local_heap(maintenance, table, &stats, rows, visibility)
+        })
+    }
+
+    pub(crate) fn replace_heap_sample(
+        &self,
+        name: &str,
+        table: &TableState,
+    ) -> StorageBackendResult<()> {
+        let control = self
+            .query_retention_control()
+            .map_err(|error| StorageBackendError::backend("replace heap statistics", error))?;
+        self.publish_relation_population(name, table, &control, |maintenance| {
+            maintenance.replace_heap(table.object_id());
+            Ok(())
+        })
+    }
+
+    fn publish_relation_population(
+        &self,
+        name: &str,
+        state: &TableState,
+        control: &uqa_storage::read_control::StorageReadControl,
+        apply: impl FnOnce(&mut MaintenanceState) -> StorageBackendResult<()>,
+    ) -> StorageBackendResult<()> {
         let object = state.object_id();
         if let Some(catalog) = self
             .storage
@@ -215,14 +567,32 @@ impl Engine {
             .filter(|_| state.persistence != uqa_sql::ast::RelationPersistence::Temporary)
         {
             let mut maintenance = MaintenanceState::load_for(catalog, name, object)?;
-            maintenance.record_relation_size(object, rows, pages);
+            apply(&mut maintenance)?;
             maintenance.save(catalog, name)?;
-            *state.statistics_maintenance.write_with_control(control)? = maintenance;
+            self.update_relation_statistics(
+                state,
+                control,
+                |_| Ok(maintenance),
+                Publication::LocalDefinition,
+            )?;
         } else {
-            state
-                .statistics_maintenance
-                .write_with_control(control)?
-                .record_relation_size(object, rows, pages);
+            self.update_relation_statistics(
+                state,
+                control,
+                |current| {
+                    let mut next = current.clone();
+                    apply(&mut next)?;
+                    Ok(next)
+                },
+                Publication::LocalDefinition,
+            )?;
+        }
+        if let Some(frame) = self.session.transactions.lock().last_mut() {
+            frame
+                .statistics_changes
+                .entry(object)
+                .or_default()
+                .sample_heap();
         }
         Ok(())
     }
@@ -250,6 +620,7 @@ impl Engine {
         &self,
         table: &TableState,
         modified_rows: u64,
+        version: Option<&[(i16, u64)]>,
     ) -> StorageBackendResult<()> {
         if self.storage.catalog.is_none()
             || table.persistence == uqa_sql::ast::RelationPersistence::Temporary
@@ -260,30 +631,38 @@ impl Engine {
                 .values()
                 .next()
                 .map(|stats| stats.row_count);
-            return table.statistics_maintenance.write().record_changes(
+            let mut maintenance = table.statistics_maintenance.write();
+            maintenance.record_changes(
                 table.object_id(),
                 modified_rows,
                 previous_rows,
                 now_ms(),
-            );
+            )?;
+            if let Some(widths) = version {
+                maintenance.record_version(widths)?;
+            }
+            return Ok(());
         }
+        let record = |change: &mut StatisticsChange| {
+            change.record(modified_rows, u64::from(version.is_some()));
+            if let Some(widths) = version {
+                change.attribute_bytes.record(widths);
+            }
+        };
         let mut stack = self.session.transactions.lock();
         if let Some(frame) = stack.last_mut() {
-            let change = frame
-                .statistics_changes
-                .entry(table.object_id())
-                .or_default();
-            change.record(modified_rows);
+            record(
+                frame
+                    .statistics_changes
+                    .entry(table.object_id())
+                    .or_default(),
+            );
             return Ok(());
         }
         drop(stack);
-        let changes = BTreeMap::from([(
-            table.object_id(),
-            StatisticsChange {
-                modified_rows: Some(modified_rows),
-                ..StatisticsChange::default()
-            },
-        )]);
+        let mut change = StatisticsChange::default();
+        record(&mut change);
+        let changes = BTreeMap::from([(table.object_id(), change)]);
         if self.persist_statistics_changes(&changes)? {
             self.start_automatic_statistics();
         }
@@ -341,8 +720,9 @@ impl Engine {
                 }
                 continue;
             };
-            schedule |= StatisticsDelta::new(relation.qualified_name(), table, modified_rows)
-                .publish(catalog, now)?;
+            schedule |=
+                StatisticsDelta::new(relation.qualified_name(), table, modified_rows, change)
+                    .publish(catalog, now)?;
         }
         Ok(schedule)
     }
@@ -367,8 +747,12 @@ impl Engine {
             if change.reset {
                 *previous = change;
             } else {
+                if change.sampled_heap {
+                    previous.sample_heap();
+                }
                 if let Some(rows) = change.modified_rows {
-                    previous.record(rows);
+                    previous.record(rows, change.heap_writes);
+                    previous.attribute_bytes.extend(&change.attribute_bytes);
                 }
                 if change.sampled_generations.is_some() {
                     previous.sampled_generations = change.sampled_generations;
@@ -400,9 +784,9 @@ impl Engine {
             frame.statistics_changes.insert(
                 object_id,
                 StatisticsChange {
-                    modified_rows: None,
                     reset: true,
-                    sampled_generations: None,
+                    sampled_heap: true,
+                    ..StatisticsChange::default()
                 },
             );
         }

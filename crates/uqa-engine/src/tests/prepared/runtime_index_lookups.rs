@@ -55,8 +55,31 @@ fn check_lookup_before_analyze(engine: &Engine) {
     }
 }
 
-fn check_selective_plans(engine: &Engine) {
-    for (query, relation_count, indexed_joins) in [
+fn check_join_probe_costs(engine: &Engine) {
+    let direct = explain(engine, "SELECT v FROM b WHERE id='b77'");
+    let joined = explain(
+        engine,
+        "SELECT r.v FROM public.a AS l JOIN public.b AS r ON l.b_id=r.id WHERE l.id='a77'",
+    );
+    let relation = |doc: &Json, name: &str| {
+        let node = doc["Node Estimates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|node| node["Relation Name"] == name)
+            .unwrap_or_else(|| panic!("missing {name}: {doc}"));
+        ["Startup Cost", "Total Cost", "Plan Rows"].map(|key| node[key].as_f64().unwrap())
+    };
+    let probe = relation(&joined, "public.b");
+    assert_eq!(probe, relation(&direct, "b"));
+    let outer = relation(&joined, "public.a");
+    assert_eq!(probe[2], 1.0);
+    assert_eq!(outer[2], 1.0);
+    assert!(probe[0] < probe[1]);
+}
+
+fn check_selective_plans(engine: &Engine, analyzed: bool) {
+    for (query, relation_count, join_count) in [
         (SCALAR, 2, 0),
         (MEMBERSHIP, 2, 0),
         (JOIN, 2, 1),
@@ -98,19 +121,35 @@ fn check_selective_plans(engine: &Engine) {
             .filter(|node| node["Node Type"] == "Relation")
             .collect::<Vec<_>>();
         assert_eq!(relations.len(), relation_count, "{query}: {relations:?}");
+        // With measured two-page inputs PostgreSQL hashes the filtered relation
+        // and reads its peer once. A third table can still use a parameterized
+        // index scan on the hash result.
+        let scanned = match (analyzed, join_count) {
+            (true, 1) => Some("b"),
+            (true, 2) => Some("a"),
+            _ => None,
+        };
         for node in relations {
             let rows = node["Plan Rows"].as_f64().unwrap();
             let cost = node["Total Cost"].as_f64().unwrap();
-            assert!(rows <= 1.0 && cost < 64.0, "{query}: {node}");
+            if scanned.is_some_and(|name| node["Relation Name"] == name) {
+                assert_eq!(rows, 256.0, "{query}: {node}");
+                assert_eq!(node["Total Cost"], 4.56, "{query}: {node}");
+            } else {
+                assert!(rows <= 1.0 && cost < 64.0, "{query}: {node}");
+            }
         }
-        let operators = &document["Plan"]["UQA Plan"];
-        assert_eq!(
-            operators.to_string().matches("IndexNestedLoop").count(),
-            indexed_joins,
-            "{query}: {operators}"
-        );
+        if analyzed && join_count == 1 {
+            let plan = &document["Plan"];
+            assert_eq!(plan["Startup Cost"], 5.21, "{query}: {plan}");
+            assert_eq!(plan["Total Cost"], 10.46, "{query}: {plan}");
+        } else if analyzed && join_count == 2 {
+            let plan = &document["Plan"];
+            assert_eq!(plan["Startup Cost"], 5.36, "{query}: {plan}");
+            assert_eq!(plan["Total Cost"], 10.68, "{query}: {plan}");
+        }
         let executed = document["Node Executions"].as_array().unwrap();
-        if indexed_joins == 0 {
+        if join_count == 0 {
             assert!(
                 executed
                     .iter()
@@ -124,10 +163,17 @@ fn check_selective_plans(engine: &Engine) {
             .filter(|op| op["Node Type"] == "Relation Scan")
             .collect();
         assert_eq!(scans.len(), relation_count, "{query}: {scans:?}");
+        let mut rows = Vec::new();
         for scan in scans {
-            assert_eq!(scan["Actual Rows"].as_f64(), Some(1.0), "{query}: {scan}");
-            assert_eq!(scan["Actual Loops"].as_f64(), Some(1.0), "{query}: {scan}");
+            rows.push(scan["Actual Rows"].as_u64().unwrap());
+            assert_eq!(scan["Actual Loops"], 1, "{query}: {scan}");
         }
+        rows.sort_unstable();
+        let mut expected = vec![1; relation_count];
+        if scanned.is_some() {
+            expected[relation_count - 1] = 256;
+        }
+        assert_eq!(rows, expected, "{query}: {executed:?}");
     }
 }
 
@@ -182,14 +228,14 @@ fn analyzed_subquery_keys_share_the_indexed_columns_equality_domain() {
 fn selective_runtime_keys_bound_relation_access(#[case] provider: Provider) {
     let directory = tempfile::tempdir().unwrap();
     let engine = provider.open(&directory.path().join("runtime-keys.db"));
-    super::pause_automatic_statistics(&engine);
+    engine.drive_statistics_manually();
     engine
         .sql(
             "CREATE TABLE a (id text PRIMARY KEY, b_id text NOT NULL);
-        CREATE TABLE b (id text PRIMARY KEY, v text NOT NULL);
+        CREATE TABLE b (v text NOT NULL, id text PRIMARY KEY);
         CREATE TABLE s (id text PRIMARY KEY, a_id text NOT NULL);
         INSERT INTO a SELECT 'a' || i, 'b' || i FROM generate_series(1,256) AS g(i);
-        INSERT INTO b SELECT 'b' || i, 'v' || i FROM generate_series(1,256) AS g(i);
+        INSERT INTO b (id,v) SELECT 'b' || i, 'v' || i FROM generate_series(1,256) AS g(i);
         INSERT INTO s SELECT 's' || i, 'a' || i FROM generate_series(1,256) AS g(i)",
             &[],
         )
@@ -201,9 +247,10 @@ fn selective_runtime_keys_bound_relation_access(#[case] provider: Provider) {
         &[],
     ).unwrap();
     check_lookup_before_analyze(&engine);
-    check_selective_plans(&engine);
+    check_join_probe_costs(&engine);
+    check_selective_plans(&engine, false);
     engine.sql("ANALYZE a; ANALYZE b; ANALYZE s", &[]).unwrap();
-    check_selective_plans(&engine);
+    check_selective_plans(&engine, true);
     engine
         .sql(
             "CREATE TABLE int_target(k bigint PRIMARY KEY);

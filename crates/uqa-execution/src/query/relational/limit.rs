@@ -66,6 +66,25 @@ impl OrderedSlice<'_> {
         Ok((offset, limit, with_ties))
     }
 
+    fn fixed_order<S: Clone + 'static>(
+        &self,
+        context: RelationalContext<'_, S>,
+        params: &[SQLParam],
+        ctes: &CTEScope<S>,
+        control: ProductionControl<'_>,
+    ) -> Result<bool, SQLError> {
+        let Some(statement) = self.count else {
+            return Ok(false);
+        };
+        crate::query::statement::directional_support::scan_order_is_fixed(
+            context.catalog,
+            statement,
+            params,
+            ctes,
+            control,
+        )
+    }
+
     pub(super) fn keys(&self) -> impl Iterator<Item = SortKeyRef<'_>> {
         self.order.terms.iter().enumerate().map(|(index, term)| {
             let mut key = SortKeyRef::from(term);
@@ -161,23 +180,28 @@ pub(super) fn attach_projected_slice<'a, S: Clone + 'static>(
                 &control,
             )?;
             let keep = ordered_keep(limit, offset)?;
-            let already_ordered = presorted || input_satisfies_ordering(&**operator, &keys);
-            if !already_ordered {
-                // A locking query must keep the complete sorted candidate stream: SKIP LOCKED skips rows, and a tuple-local recheck can drop a changed candidate, in which case PostgreSQL 18 surfaces the next candidate in sort order instead of returning fewer rows.
-                let work_mem = physical_work_mem_bytes(runtime)?;
-                operator.attach(|input| {
-                    Ok(ExternalSort::new_with_control(
-                        input,
-                        keys.iter().copied(),
-                        Arc::clone(&evaluator),
-                        keep.filter(|_| selection.locks.is_none() && !with_ties),
-                        work_mem,
-                        crate::relational::SortComparisonDomain::SQLOrdering,
-                        &control,
-                    )?)
-                })?;
-                if ctes.scans_backwards() {
-                    operator.wrap(crate::prepare_backward_scan);
+            match crate::external_sort::SortInput::required(&**operator, &keys) {
+                None => {}
+                Some(_)
+                    if presorted || selection.fixed_order(context, params, ctes, control)? => {}
+                Some(order) => {
+                    // A locking query must keep the complete sorted candidate stream: SKIP LOCKED skips rows, and a tuple-local recheck can drop a changed candidate, in which case PostgreSQL 18 surfaces the next candidate in sort order instead of returning fewer rows.
+                    let work_mem = physical_work_mem_bytes(runtime)?;
+                    operator.attach(|input| {
+                        let sort = ExternalSort::new_with_control(
+                            input,
+                            keys.iter().copied(),
+                            Arc::clone(&evaluator),
+                            keep.filter(|_| selection.locks.is_none() && !with_ties),
+                            work_mem,
+                            order,
+                            &control,
+                        )?;
+                        Ok(sort)
+                    })?;
+                    if ctes.scans_backwards() {
+                        operator.wrap(crate::prepare_backward_scan);
+                    }
                 }
             }
             if with_ties {
@@ -189,14 +213,7 @@ pub(super) fn attach_projected_slice<'a, S: Clone + 'static>(
             let max_rows = if with_ties {
                 None
             } else {
-                limit
-                    .map(|limit| {
-                        offset
-                            .unwrap_or(0)
-                            .checked_add(limit)
-                            .ok_or_else(|| SQLError::TypeMismatch("OFFSET + LIMIT overflow".into()))
-                    })
-                    .transpose()?
+                requested_rows(limit, offset)?
             };
             operator.attach(|input| {
                 super::attach_lock_rows(
@@ -237,18 +254,6 @@ pub(super) fn attach_projected_slice<'a, S: Clone + 'static>(
         }
         Ok(())
     })
-}
-
-fn input_satisfies_ordering(
-    operator: &dyn crate::PhysicalOperator,
-    keys: &[SortKeyRef<'_>],
-) -> bool {
-    let actual = operator.output_ordering();
-    actual.len() >= keys.len()
-        && actual.iter().zip(keys).all(|(actual, key)| {
-            key.physical_order(operator.row_schema())
-                .is_some_and(|required| actual.satisfies(&required))
-        })
 }
 
 pub fn resolved_sort_keys(
@@ -328,13 +333,20 @@ impl<'a> From<&'a uqa_sql::plan::OrderPlan> for SortKeyRef<'a> {
     }
 }
 
-fn ordered_keep(limit: Option<u64>, offset: Option<u64>) -> Result<Option<usize>, SQLError> {
+fn requested_rows(limit: Option<u64>, offset: Option<u64>) -> Result<Option<u64>, SQLError> {
     limit
-        .map(|limit| {
-            let keep = offset
+        .map(|count| {
+            offset
                 .unwrap_or(0)
-                .checked_add(limit)
-                .ok_or_else(|| SQLError::TypeMismatch("OFFSET + LIMIT overflow".into()))?;
+                .checked_add(count)
+                .ok_or_else(|| SQLError::TypeMismatch("OFFSET + LIMIT overflow".into()))
+        })
+        .transpose()
+}
+
+fn ordered_keep(limit: Option<u64>, offset: Option<u64>) -> Result<Option<usize>, SQLError> {
+    requested_rows(limit, offset)?
+        .map(|keep| {
             usize::try_from(keep).map_err(|_| {
                 SQLError::TypeMismatch(format!(
                     "OFFSET + LIMIT {keep} exceeds the platform row-count range"

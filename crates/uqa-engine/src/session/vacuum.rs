@@ -13,7 +13,7 @@ use uqa_execution::{
     catalog::activity::CommandProgress,
     maintenance::{
         cluster,
-        heap::{HeapRetirementView, HeapVisibility, VacuumHeap, VacuumProgress},
+        heap::{HeapRetirementView, HeapVisibility, VacuumHeap, VacuumPopulation, VacuumProgress},
         rewrite,
         scan::ScanProgress,
     },
@@ -135,7 +135,7 @@ impl Engine {
         let started = std::time::Instant::now();
         let progress =
             SessionVacuumProgress::begin(&self.session, table.relation_oids().relation, &reads)?;
-        let rows = self.collect_vacuum_heap(
+        let population = self.collect_vacuum_heap(
             name,
             &table,
             options.index_cleanup,
@@ -146,7 +146,14 @@ impl Engine {
         )?;
         self.prepare_storage_maintenance_writer()?;
         let dead = self.reclaim_heap_retirements(&table, &reads)?;
-        self.record_relation_population(name, &table, rows, &reads)?;
+        let rows = population.rows;
+        self.record_relation_population(
+            name,
+            &table,
+            rows,
+            Some((population.pages, population.visible)),
+            &reads,
+        )?;
         if self.session.track_counts() {
             use uqa_execution::cumulative::relations::{MaintenanceAction, MaintenanceReport};
             let report = MaintenanceReport::new(started, MaintenanceAction::Vacuum, rows, dead)?;
@@ -231,7 +238,7 @@ impl Engine {
         index_cleanup: IndexCleanup,
         progress: Option<&dyn VacuumProgress>,
         reads: &StorageReadControl,
-    ) -> StorageBackendResult<u64> {
+    ) -> StorageBackendResult<VacuumPopulation> {
         let backend = self
             .storage
             .backend

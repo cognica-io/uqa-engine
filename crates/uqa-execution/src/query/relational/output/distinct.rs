@@ -138,6 +138,22 @@ pub(super) fn attach<'a, S: Clone + 'static>(
     }
     support.require_implementation("DISTINCT")?;
     let evaluator = context.evaluator(params, ctes)?;
+    if statement.distinct_scan_key().is_some()
+        && columns.len() == 1
+        && keys.len() == 1
+        && support.ordering
+        && operator
+            .output_ordering()
+            .first()
+            .is_some_and(|key| key.position == 0)
+    {
+        return crate::distinct::ordered::adjacent_column(
+            operator,
+            types.finish()?,
+            evaluator,
+            &control,
+        );
+    }
     if !support.hashing || (ordered && support.ordering) {
         let keys = keys.finish()?;
         let types = types.finish()?;

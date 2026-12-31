@@ -403,14 +403,7 @@ impl Engine {
                 table.column_stats.restore(&stats.into());
                 *table.column_stats_loaded.write() = true;
             }
-            let dirty = (table.column_stats.read().is_empty() && !table.columns.read().is_empty())
-                || crate::statistics::MaintenanceState::load_for(
-                    catalog.as_ref(),
-                    &name,
-                    table.object_id(),
-                )?
-                .invalidates_existing_statistics();
-            *table.column_stats_dirty.write() = dirty;
+            self.refresh_relation_statistics(catalog.as_ref(), &name, &table)?;
         }
         if partition_watermarks_changed {
             self.synchronize_partition_identity_watermarks()?;

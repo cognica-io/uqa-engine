@@ -45,6 +45,7 @@ pub fn query_references(
         standalone: false,
         indent: true,
         routine: None,
+        scan_schema: None,
         aliases: std::cell::OnceCell::new(),
     };
     let mut references = QueryReferences::default();

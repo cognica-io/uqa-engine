@@ -52,6 +52,7 @@ fn retained_literals_keep_the_original_sql_rendering() {
                 standalone: false,
                 indent: false,
                 routine: None,
+                scan_schema: None,
                 aliases: std::cell::OnceCell::new(),
             };
             assert_eq!(
@@ -194,6 +195,7 @@ fn generated_distinct_expressions_keep_postgresql_boolean_syntax() {
             standalone: false,
             indent: false,
             routine: None,
+            scan_schema: None,
             aliases: std::cell::OnceCell::new(),
         };
         for (expression, compact, readable) in &cases {
@@ -260,6 +262,7 @@ fn retained_collation_metadata_preserves_projection_column_names() {
             standalone: false,
             indent: false,
             routine: None,
+            scan_schema: None,
             aliases: std::cell::OnceCell::new(),
         };
         let scope = Scope {

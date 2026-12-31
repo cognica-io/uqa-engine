@@ -119,6 +119,9 @@ pub trait QueryTableAccess:
 pub struct IndexProjection {
     pub name: uqa_core::memory::Produced<String>,
     pub covers: bool,
+    /// Physical key and INCLUDE columns in index order. A scan may read a
+    /// complete index tuple even if the caller only needs a row count.
+    pub columns: uqa_core::memory::Produced<Vec<String>>,
 }
 
 /// An optimizer-selected index identifies one binding. A plain field probe

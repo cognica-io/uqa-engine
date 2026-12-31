@@ -304,7 +304,9 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
                 ctes.recheck_docs_for_scan(origin_qualifier, storage_name)
             });
         // A filter that names its rows by identity, or by an integer primary key whose values are the identities, reads only those rows, from storage or from the changes above it, instead of scanning the table.
-        let mut candidates = if recheck_pins.is_none() {
+        let seek_keys = recheck_pins.is_none()
+            && !filters.is_some_and(|local| local.uses_sequential_scan(qualifier));
+        let mut candidates = if seek_keys {
             predicate_expression.as_ref().and_then(|filter| {
                 crate::query::key_candidates::key_selection(
                     filter,
@@ -328,7 +330,7 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
             .map(|selected| selected.with_source(source))
         })
         .transpose()?;
-        if candidates.is_none() && recheck_pins.is_none() {
+        if candidates.is_none() && seek_keys {
             if let Some(filter) = &predicate_expression {
                 candidates = crate::query::index_candidates::IndexCandidates {
                     reads: context.tables,
@@ -361,10 +363,7 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
         };
         let table_oid =
             include_table_oid.then(|| Value::Int(i64::from(table_snapshot.catalog_oids.relation)));
-        let runtime_key = if table_names.len() == 1
-            && candidates.is_none()
-            && recheck_pins.is_none()
-        {
+        let runtime_key = if table_names.len() == 1 && candidates.is_none() && seek_keys {
             match (runtime, predicate_expression.as_deref()) {
                 (Some(runtime), Some(_)) => runtime
                     .bind(

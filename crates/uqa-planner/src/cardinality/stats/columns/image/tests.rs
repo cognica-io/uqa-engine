@@ -443,6 +443,7 @@ fn index_images_preserve_object_identity_empty_populations_and_distribution_valu
                     [9; 16],
                     IndexColumnStatistics {
                         rows: 0,
+                        btree: None,
                         columns: [(
                             IndexColumnStatistics::attribute_key(2),
                             fixture()["x"].clone(),
@@ -455,6 +456,11 @@ fn index_images_preserve_object_identity_empty_populations_and_distribution_valu
                     [3; 16],
                     IndexColumnStatistics {
                         rows: 19,
+                        btree: Some(crate::cardinality::BTreeSample {
+                            pages: 5,
+                            levels: 2,
+                            excluded: 11,
+                        }),
                         columns: ColumnStatistics::default(),
                     },
                 )),
@@ -470,6 +476,14 @@ fn index_images_preserve_object_identity_empty_populations_and_distribution_valu
     let copy = ColumnStatistics::read_image(&mut bytes.as_slice(), &budget, &token).unwrap();
     assert_eq!(copy.index_statistics().count(), 2);
     assert_eq!(copy.index_statistics_for(&[3; 16]).unwrap().rows, 19);
+    assert_eq!(
+        copy.index_statistics_for(&[3; 16]).unwrap().btree,
+        Some(crate::cardinality::BTreeSample {
+            pages: 5,
+            levels: 2,
+            excluded: 11
+        })
+    );
     let index = copy.index_statistics_for(&[9; 16]).unwrap();
     assert_eq!(index.rows, 0);
     assert_eq!(

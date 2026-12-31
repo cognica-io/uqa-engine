@@ -45,6 +45,10 @@ impl<'a> JoinStatistics<'a> {
 }
 
 impl SourceStatistics for JoinStatistics<'_> {
+    fn cost_routines(&self) -> Option<&dyn uqa_sql::routines::RoutineResolution> {
+        self.parent.cost_routines()
+    }
+
     fn visit_model_source(
         &self,
         target: uqa_sql::catalog::extensions::BoundModelScan,
@@ -68,6 +72,40 @@ impl SourceStatistics for JoinStatistics<'_> {
         predicate: &ScalarExpr,
     ) -> Option<LocalAccessEstimate> {
         self.parent.local_access_estimate(name, predicate)
+    }
+    fn heap_columns(
+        &self,
+        name: &str,
+    ) -> Result<Option<crate::cardinality::HeapColumns>, uqa_sql::SQLError> {
+        if self.shadows(name) {
+            return Ok(None);
+        }
+        self.parent.heap_columns(name)
+    }
+
+    fn scan_columns(
+        &self,
+        name: &str,
+        field: &str,
+    ) -> Result<Option<crate::cardinality::HeapColumns>, uqa_sql::SQLError> {
+        if self.shadows(name) {
+            return Ok(None);
+        }
+        self.parent.scan_columns(name, field)
+    }
+
+    fn index_covers_scan(
+        &self,
+        block: &uqa_sql::plan::QueryBlockPlan,
+        field: &str,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<bool, uqa_sql::SQLError> {
+        if let Some(SourcePlan::Table { name, .. }) = &block.from {
+            if self.shadows(name) {
+                return Ok(false);
+            }
+        }
+        self.parent.index_covers_scan(block, field, control)
     }
     fn heap_estimate(
         &self,

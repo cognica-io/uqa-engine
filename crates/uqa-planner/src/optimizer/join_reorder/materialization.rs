@@ -11,6 +11,7 @@ use super::{
     selection::{select_graph, SelectedGraph},
     OptimizerResult, SourceStatistics,
 };
+use crate::join_graph::MAX_JOIN_RELATIONS;
 use crate::{JoinExecutionStrategy, JoinPlan, OperatorKind};
 use std::ops::Range;
 use uqa_core::memory::{MemoryReservation, Produced, ProductionControl};
@@ -160,7 +161,7 @@ impl PreparedJoin {
 }
 
 struct Sources {
-    atoms: [Option<MutableSourcePlan>; 64],
+    atoms: [Option<MutableSourcePlan>; MAX_JOIN_RELATIONS],
     shells: [Option<MutableJoinShell>; 63],
     atom_count: usize,
     shell_count: usize,

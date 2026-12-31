@@ -185,7 +185,33 @@ impl Deparser<'_> {
         scope: &Scope,
         subqueries: &[QueryPlan],
     ) -> Result<String, SQLError> {
-        let name = match clause.oid {
+        if let Some(schema) = self.scan_schema {
+            use uqa_sql::schema::SchemaExpression;
+            let arg = clause.argument.uncollated();
+            if let Some(ty) = crate::order_expression_position(schema, arg)
+                .and_then(|slot| schema.column_type(slot))
+            {
+                if clause
+                    .oid
+                    .is_some_and(|id| Some(id) == schema.input_collation(arg))
+                {
+                    return self.expression(arg, scope, subqueries);
+                }
+                return self.cast(arg, &ty.catalog_name(), scope, subqueries);
+            }
+        }
+        let name = self.collation_name(&clause)?;
+        Ok(self.parenthesize(format!(
+            "{} COLLATE {name}",
+            self.operand(clause.argument, Grouping::Nested, false, scope, subqueries)?
+        )))
+    }
+
+    pub(super) fn collation_name(
+        &self,
+        clause: &uqa_sql::catalog::collations::expression::Clause<'_, ScalarExpr>,
+    ) -> Result<String, SQLError> {
+        Ok(match clause.oid {
             Some(oid) => crate::catalog::projection::regtypes::format_expression_collation(
                 self.catalog,
                 &self.dynamic,
@@ -193,11 +219,7 @@ impl Deparser<'_> {
             )
             .ok_or_else(|| SQLError::Internal("unknown collation identity".into()))?,
             None => clause.name.to_string(),
-        };
-        Ok(self.parenthesize(format!(
-            "{} COLLATE {name}",
-            self.operand(clause.argument, Grouping::Nested, false, scope, subqueries)?
-        )))
+        })
     }
 
     fn boolean_expression(

@@ -530,6 +530,15 @@ pub enum ScalarFrameBound {
 }
 
 impl ScalarExpr {
+    /// Literal inputs keep their identity when the value moves to retained storage.
+    #[must_use]
+    pub const fn is_literal(&self) -> bool {
+        matches!(
+            self,
+            Self::Literal(_) | Self::TypedLiteral { .. } | Self::RetainedLiteral(_)
+        )
+    }
+
     /// A row constructor compared directly with a subquery consumes its individual SELECT outputs.
     #[must_use]
     pub fn row_subquery_operands(&self, right: &Self) -> Option<(&[Self], SubqueryId)> {

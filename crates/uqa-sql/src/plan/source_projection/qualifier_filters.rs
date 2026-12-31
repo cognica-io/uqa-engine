@@ -22,6 +22,7 @@ impl Terms {
     }
 }
 struct Predicates {
+    sequential: bool,
     terms: Terms,
     // The vector and its expressions retire before their scalar payload reservation.
     memory: Option<MemoryReservation>,
@@ -29,6 +30,7 @@ struct Predicates {
 impl Predicates {
     fn new(control: &ProductionControl<'_>) -> Self {
         Self {
+            sequential: false,
             terms: control.budget().map_or_else(
                 || Terms::Ordinary(Vec::new()),
                 |budget| Terms::Controlled(BudgetedVec::new(budget)),
@@ -55,6 +57,7 @@ impl Predicates {
             Terms::Controlled(values) => values.push(predicate)?,
         }
         self.memory = control.combine(self.memory.take(), memory);
+        self.sequential = false;
         Ok(())
     }
 }
@@ -82,6 +85,20 @@ impl QualifierFilters {
         self.entries
             .iter()
             .map(|(name, entry)| (name, entry.terms.as_slice()))
+    }
+    /// Stream the heap for an admitted local filter instead of collecting candidate keys.
+    pub fn select_sequential_scan(&mut self, qualifier: &str) -> Result<(), SQLError> {
+        let entry = self
+            .entries
+            .get_mut(qualifier)
+            .ok_or_else(|| SQLError::Internal("missing scan predicate".into()))?;
+        entry.sequential = true;
+        Ok(())
+    }
+    pub fn uses_sequential_scan(&self, qualifier: &str) -> bool {
+        self.entries
+            .get(qualifier)
+            .is_some_and(|entry| entry.sequential)
     }
     pub fn push_owned(
         &mut self,
@@ -114,6 +131,7 @@ impl QualifierFilters {
             for predicate in predicates {
                 entry.push(predicate.copy_for_rewrite(control)?, control)?;
             }
+            entry.sequential = self.uses_sequential_scan(qualifier);
             output
                 .entries
                 .insert_with_control(qualifier, entry, control)?;
@@ -135,6 +153,10 @@ impl std::fmt::Debug for QualifierFilters {
 impl PartialEq for QualifierFilters {
     fn eq(&self, other: &Self) -> bool {
         self.iter().eq(other.iter())
+            && self
+                .entries
+                .keys()
+                .all(|name| self.uses_sequential_scan(name) == other.uses_sequential_scan(name))
     }
 }
 impl std::ops::Index<&str> for QualifierFilters {
@@ -156,7 +178,7 @@ impl FromIterator<(String, Vec<ScalarExpr>)> for QualifierFilters {
                 name,
                 Predicates {
                     terms: Terms::Ordinary(terms),
-                    memory: None,
+                    ..Predicates::new(&ProductionControl::uncontrolled())
                 },
             );
         }

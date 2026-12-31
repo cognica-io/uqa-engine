@@ -145,6 +145,11 @@ impl<P: PredicateOutput> Context<'_, '_, P> {
         &mut self,
         mut query: MutableQueryPlan,
     ) -> OptimizerResult<MutableQueryPlan> {
+        query = crate::optimizer::derived_pullup::bind_table_attributes(
+            query,
+            self.statistics,
+            self.work,
+        )?;
         let RelationalPlan::QueryBlock(block) = &query.root else {
             return Ok(query);
         };

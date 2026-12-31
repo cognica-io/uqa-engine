@@ -112,8 +112,14 @@ fn estimates_use_native_statistics_without_invoking_the_query(#[case] provider: 
     };
     let directory = tempfile::tempdir().unwrap();
     let engine = provider.open(&directory.path().join("explain-cost-statistics.db"));
+    engine.drive_statistics_manually();
     engine.sql("CREATE TABLE cost_items (id integer); INSERT INTO cost_items SELECT generate_series(1,100)", &[]).unwrap();
-    let scan = json(&engine, "EXPLAIN (FORMAT JSON) SELECT id FROM cost_items");
+    let estimate = "EXPLAIN (FORMAT JSON) SELECT id FROM cost_items";
+    // PostgreSQL 18.4 estimates a fresh integer heap from its physical width.
+    let fresh = json(&engine, estimate);
+    assert_eq!(fresh[0]["Plan"]["Plan Rows"].as_f64(), Some(2550.0));
+    engine.sql("ANALYZE cost_items", &[]).unwrap();
+    let scan = json(&engine, estimate);
     let limited = json(
         &engine,
         "EXPLAIN (FORMAT JSON) SELECT id FROM cost_items LIMIT 4 OFFSET 2",
