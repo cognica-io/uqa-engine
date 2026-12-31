@@ -25,7 +25,7 @@ ARCHIVE_SHA256 = "98087fd181d9070724f3fbc65c7377db03038eb92bd882374daff449401388
 SOURCES = {
     "buf.c", "chvalid.c", "dict.c", "encoding.c", "entities.c", "error.c",
     "globals.c", "hash.c", "list.c", "parser.c", "parserInternals.c", "SAX2.c",
-    "threads.c", "tree.c", "uri.c", "valid.c", "xmlIO.c", "xmlmemory.c", "xmlstring.c",
+    "threads.c", "timsort.h", "tree.c", "uri.c", "valid.c", "xmlIO.c", "xmlmemory.c", "xmlstring.c", "xpath.c",
     "CMakeLists.txt", "Copyright", "VERSION", "config.h.cmake.in", "libxml.h",
     "libxml2-config.cmake.cmake.in", "libxml-2.0.pc.in", "xml2-config.in",
     "win32/libxml2.rc", "codegen/charset.inc", "codegen/escape.inc", "codegen/ranges.inc",
