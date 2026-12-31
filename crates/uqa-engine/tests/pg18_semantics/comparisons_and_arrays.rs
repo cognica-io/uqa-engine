@@ -532,3 +532,23 @@ fn text_search_predicates_match_postgresql(
 ) {
     crate::verify_with_reopen(provider, transcript, crate::reopen_at_marker());
 }
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn xml_expressions_match_postgresql(
+    #[case] provider: usize,
+    #[values(
+        include_str!("../../../../tests/parity/pg18/xml_parse.expected.json"),
+        include_str!("../../../../tests/parity/pg18/xml_parse_storage.expected.json"),
+        include_str!("../../../../tests/parity/pg18/xml_parse_coercion.expected.json"),
+        include_str!("../../../../tests/parity/pg18/xml_parse_routines.expected.json"),
+        include_str!("../../../../tests/parity/pg18/xml_exists.expected.json"),
+        include_str!("../../../../tests/parity/pg18/xml_exists_definitions.expected.json")
+    )]
+    transcript: &str,
+) {
+    crate::verify_with_reopen(provider, transcript, crate::reopen_at_marker());
+}

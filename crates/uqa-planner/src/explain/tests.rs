@@ -17,7 +17,7 @@ fn formats_retain_native_plan_data_and_sql_result_identity() {
     for (format, ty) in [
         (ExplainFormat::Text, uqa_sql::ColumnType::Text),
         (ExplainFormat::Json, uqa_sql::ColumnType::JSON),
-        (ExplainFormat::Xml, uqa_sql::ColumnType::Xml),
+        (ExplainFormat::XML, uqa_sql::ColumnType::XML),
         (ExplainFormat::Yaml, uqa_sql::ColumnType::Text),
     ] {
         let settings = ExplainSettings {
@@ -46,8 +46,8 @@ fn formats_retain_native_plan_data_and_sql_result_identity() {
                     .iter()
                     .any(|line| line.as_str().unwrap().contains("physical_plan=")));
             }
-            Value::Str(text) if format == ExplainFormat::Xml => {
-                uqa_sql::xml::validate(text, uqa_sql::xml::XmlOption::Document).unwrap();
+            Value::Str(text) if format == ExplainFormat::XML => {
+                uqa_sql::xml::validate(text, uqa_sql::xml::XMLOption::Document).unwrap();
                 assert!(text.contains("<Node-Type>Result</Node-Type>"));
                 assert!(text.contains("&lt;&amp;"));
             }
@@ -74,7 +74,7 @@ fn controlled_formats_reject_large_borrowed_diagnostics_before_copying_the_paylo
     for format in [
         ExplainFormat::Text,
         ExplainFormat::Json,
-        ExplainFormat::Xml,
+        ExplainFormat::XML,
         ExplainFormat::Yaml,
     ] {
         let budget = MemoryBudget::new(64 * 1024);
@@ -109,7 +109,7 @@ fn controlled_formats_observe_both_cancellation_owners_and_release_scratch() {
     for format in [
         ExplainFormat::Text,
         ExplainFormat::Json,
-        ExplainFormat::Xml,
+        ExplainFormat::XML,
         ExplainFormat::Yaml,
     ] {
         for cancel_original in [true, false] {

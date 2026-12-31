@@ -165,7 +165,7 @@ impl fmt::Display for TypeName<'_> {
             } => write!(f, "numeric({precision},{scale})"),
             ColumnType::Numeric { .. } => f.write_str("numeric"),
             ColumnType::JSON => f.write_str("json"),
-            ColumnType::Xml => f.write_str("xml"),
+            ColumnType::XML => f.write_str("xml"),
             ColumnType::TSVector => f.write_str("tsvector"),
             ColumnType::TSQuery => f.write_str("tsquery"),
             ColumnType::JSONB => f.write_str("jsonb"),

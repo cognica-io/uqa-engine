@@ -59,7 +59,7 @@ fn same_catalog_value_type(source: &ColumnType, target: &ColumnType) -> bool {
         }
         (ColumnType::Composite(source), ColumnType::Composite(target)) => source.oid == target.oid,
         (ColumnType::InternalChar, ColumnType::InternalChar)
-        | (ColumnType::Xml, ColumnType::Xml)
+        | (ColumnType::XML, ColumnType::XML)
         | (ColumnType::TSQuery, ColumnType::TSQuery)
         | (ColumnType::TSVector, ColumnType::TSVector)
         | (ColumnType::PgNodeTree, ColumnType::PgNodeTree) => true,
@@ -184,7 +184,7 @@ pub(crate) fn type_requires_catalog_resolution(ty: &ColumnType) -> bool {
         ColumnType::Regrole
         // An empty query emits a notice through the session input hook.
         | ColumnType::TSQuery
-        | ColumnType::Xml
+        | ColumnType::XML
         | ColumnType::Regclass
         | ColumnType::Regtype
         | ColumnType::Regproc

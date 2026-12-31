@@ -1014,3 +1014,129 @@ fn restored_set_operation_page_retains_row_marks(#[case] provider: Provider) {
         );
     }
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_xml_parse_options_are_independent_of_session_mode(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql("CREATE TABLE letters(id integer PRIMARY KEY, body text,
+                          mark xml DEFAULT XMLPARSE(CONTENT 'ok' PRESERVE WHITESPACE));
+                        INSERT INTO letters(id,body) VALUES (1,'<x/>'),(2,'<old/>'),(3,'<same/>');
+                        CREATE VIEW rendered AS SELECT id, XMLPARSE(DOCUMENT body) AS item,mark FROM letters;
+                        CREATE FUNCTION decorate(text) RETURNS xml LANGUAGE SQL RETURN XMLPARSE(CONTENT $1)",
+                       &[]).unwrap();
+        },
+        |engine| {
+            engine.sql("DELETE FROM letters WHERE id=2;
+                        UPDATE letters SET body='<new/>' WHERE id=1;
+                        INSERT INTO letters(id,body) VALUES(4,'<added/>');
+                        ALTER TABLE letters RENAME COLUMN body TO entry;
+                        CREATE OR REPLACE VIEW rendered AS
+                           SELECT id, XMLPARSE(CONTENT entry PRESERVE WHITESPACE) AS item,mark FROM letters;
+                        UPDATE letters SET entry='first<a/>second' WHERE id=4",
+                       &[]).unwrap();
+        },
+        |engine| {
+            engine.sql("SET xmloption TO DOCUMENT", &[]).unwrap();
+            let rows=engine.sql("SELECT id,item::text AS item,mark::text AS mark,decorate('x<b/>')::text AS extra FROM rendered ORDER BY id",&[]).unwrap().rows;
+            let definition = engine
+                .sql("SELECT pg_get_viewdef('rendered'::regclass) AS body", &[])
+                .unwrap()
+                .rows;
+            (rows, definition)
+        },
+    );
+    for ((rows, definition), mode, expected) in [
+        (
+            initial,
+            "XMLPARSE(DOCUMENT body STRIP WHITESPACE)",
+            [(1, "<x/>"), (2, "<old/>"), (3, "<same/>")],
+        ),
+        (
+            changed,
+            "XMLPARSE(CONTENT entry PRESERVE WHITESPACE)",
+            [(1, "<new/>"), (3, "<same/>"), (4, "first<a/>second")],
+        ),
+    ] {
+        assert_eq!(rows.len(), expected.len());
+        for (row, (id, xml)) in rows.iter().zip(expected) {
+            assert_eq!(row["id"], Value::Int(id));
+            assert_eq!(row["item"], Value::Str(xml.into()));
+            assert_eq!(row["mark"], Value::Str("ok".into()));
+            assert_eq!(row["extra"], Value::Str("x<b/>".into()));
+        }
+        assert!(matches!(&definition[0]["body"],Value::Str(sql) if sql.contains(mode)));
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_xml_exists_uses_the_stored_path_and_current_document(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql(
+                "CREATE TABLE library(id integer PRIMARY KEY, body xml);
+                 INSERT INTO library VALUES (1, '<a/>'), (2, '<b/>'), (3, '<same/>');
+                 CREATE VIEW selected AS SELECT id, XMLEXISTS('/a' PASSING body) AS matched FROM library;
+                 CREATE FUNCTION picked(xml) RETURNS boolean LANGUAGE SQL RETURN XMLEXISTS('/b' PASSING $1)",
+                &[],
+            ).unwrap();
+        },
+        |engine| {
+            engine.sql(
+                "DELETE FROM library WHERE id=2;
+                 UPDATE library SET body='<b/>' WHERE id=1;
+                 INSERT INTO library VALUES (4, '<a/>');
+                 ALTER TABLE library RENAME COLUMN body TO doc;
+                 CREATE OR REPLACE FUNCTION picked(xml) RETURNS boolean LANGUAGE SQL RETURN XMLEXISTS('/a' PASSING $1)",
+                &[],
+            ).unwrap();
+        },
+        |engine| {
+            let rows = engine
+                .sql("SELECT * FROM selected ORDER BY id", &[])
+                .unwrap()
+                .rows;
+            let functions = engine
+                .sql("SELECT picked('<a/>') AS a,picked('<b/>') AS b", &[])
+                .unwrap()
+                .rows;
+            let definition = engine
+                .sql(
+                    "SELECT pg_get_viewdef('selected'::regclass) AS definition",
+                    &[],
+                )
+                .unwrap()
+                .rows;
+            (rows, functions, definition)
+        },
+    );
+    for ((rows, functions, definition), ids, matches, field, a) in [
+        (initial, [1, 2, 3], [true, false, false], "body", false),
+        (changed, [1, 3, 4], [false, false, true], "doc", true),
+    ] {
+        assert_eq!(rows.len(), ids.len());
+        for ((row, id), matched) in rows.iter().zip(ids).zip(matches) {
+            assert_eq!(row["id"], Value::Int(id));
+            assert_eq!(row["matched"], Value::Bool(matched));
+        }
+        assert_eq!(functions[0]["a"], Value::Bool(a));
+        assert_eq!(functions[0]["b"], Value::Bool(!a));
+        let Value::Str(sql) = &definition[0]["definition"] else {
+            panic!("missing view definition")
+        };
+        assert!(
+            sql.contains(&format!("XMLEXISTS(('/a'::text) PASSING ({field}))")),
+            "{sql}"
+        );
+    }
+}

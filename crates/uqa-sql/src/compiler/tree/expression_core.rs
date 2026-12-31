@@ -109,6 +109,9 @@ pub(in crate::compiler) fn compile_expr(node: &Node) -> Result<Expr> {
         NodeEnum::MergeSupportFunc(_) => {
             Ok(dispatched_call(FunctionDispatch::MergeAction, Vec::new()))
         }
+        NodeEnum::XmlExpr(x) if x.op() == pg_query::protobuf::XmlExprOp::IsXmlparse => {
+            compile_xml_parse(x)
+        }
         NodeEnum::BoolExpr(b) => compile_bool_expr(b),
         NodeEnum::BooleanTest(test) => compile_boolean_test(test),
         NodeEnum::NullTest(n) => compile_null_test(n),
@@ -492,4 +495,30 @@ pub(in crate::compiler) fn compile_case_expr(c: &pg_query::protobuf::CaseExpr) -
         when,
         else_branch,
     })
+}
+
+fn compile_xml_parse(x: &pg_query::protobuf::XmlExpr) -> Result<Expr> {
+    use pg_query::protobuf::XmlOptionType;
+    let [text, preserve] = x.args.as_slice() else {
+        return Err(SQLError::Internal(
+            "missing XMLPARSE input or whitespace option".into(),
+        ));
+    };
+    let Expr::Literal(Value::Bool(preserve_whitespace), ..) = compile_expr(preserve)? else {
+        return Err(SQLError::Internal(
+            "invalid XMLPARSE whitespace option".into(),
+        ));
+    };
+    let document = match x.xmloption() {
+        XmlOptionType::XmloptionDocument => true,
+        XmlOptionType::XmloptionContent => false,
+        _ => return Err(SQLError::Internal("invalid XMLPARSE document mode".into())),
+    };
+    Ok(dispatched_call(
+        FunctionDispatch::XMLParse {
+            document,
+            preserve_whitespace,
+        },
+        vec![compile_expr(text)?],
+    ))
 }

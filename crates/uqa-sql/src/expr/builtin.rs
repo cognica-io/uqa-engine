@@ -261,6 +261,7 @@ pub fn bound_scalar_function_strictness(
     }
     if let Some(dispatch) = binding.dispatch {
         return match dispatch {
+            FunctionDispatch::XMLParse { .. } => Some(true),
             FunctionDispatch::ModelReport(_) => Some(false),
             FunctionDispatch::CatalogRecord(operation) => Some(operation.entry().strict),
             FunctionDispatch::Backend(function) => Some(function.entry().strict),
@@ -360,6 +361,9 @@ pub(super) fn eval_dispatched_builtin_with_control(
         return result;
     }
     match dispatch {
+        FunctionDispatch::XMLParse { document, .. } => {
+            eval_xml_parse(document, evaluated, context, control)
+        }
         FunctionDispatch::MergeAction => {
             crate::semantics::runtime_scalars::merge_action_value_with_control(
                 evaluated.len(),
@@ -430,6 +434,28 @@ pub(super) fn eval_dispatched_builtin_with_control(
             dispatch.label()
         ))),
     }
+}
+
+fn eval_xml_parse(
+    document: bool,
+    evaluated: &[Value],
+    context: &EvalContext<'_>,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<uqa_core::memory::Produced<Value>> {
+    let [input] = evaluated else {
+        return Err(SQLError::Internal("invalid XMLPARSE arguments".into()));
+    };
+    super::casting::parse_xml(
+        input,
+        None,
+        crate::xml::XMLOption::explicit(document),
+        control,
+        |notice| {
+            if let Some(engine) = context.engine {
+                engine.sql_notice(notice);
+            }
+        },
+    )
 }
 
 fn eval_bound_value_operation(

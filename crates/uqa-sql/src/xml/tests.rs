@@ -16,9 +16,9 @@ fn input_and_output_match_postgresql_18() {
     let mut differences = Vec::new();
     for case in reference["cases"].as_array().unwrap() {
         let mode = if case["mode"] == "document" {
-            XmlOption::Document
+            XMLOption::Document
         } else {
-            XmlOption::Content
+            XMLOption::Content
         };
         let input = case["input"].as_str().unwrap();
         let mut notices = Vec::new();

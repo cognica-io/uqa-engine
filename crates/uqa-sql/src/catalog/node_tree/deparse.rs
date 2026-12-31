@@ -157,6 +157,7 @@ impl Renderer<'_> {
             "BOOLEXPR" => self.boolean(node, outer),
             "BOOLEANTEST" => self.boolean_test(node, outer),
             "NULLTEST" => self.null_test(node, outer),
+            "XMLEXPR" if node.integer("op")? == super::XML_PARSE_OPERATION => self.xml_parse(node),
             "COALESCEEXPR" | "MINMAXEXPR" => {
                 let name = match node.kind.as_str() {
                     "COALESCEEXPR" => "COALESCE",
@@ -273,6 +274,35 @@ impl Renderer<'_> {
         ))
     }
 
+    fn xml_parse(&self, node: &Node) -> Result<String, SQLError> {
+        let [argument, space] = list(node, "args")? else {
+            return Err(invalid("invalid XMLPARSE input"));
+        };
+        let document = match node.integer("xmloption")? {
+            0 => true,
+            1 => false,
+            _ => return Err(invalid("invalid XMLPARSE document mode")),
+        };
+        let option = space.as_node()?;
+        if option.kind != "CONST"
+            || option.integer("consttype")?
+                != crate::catalog::type_metadata::pg_type_oid(&crate::ColumnType::Boolean)
+            || option.boolean("constisnull")?
+            || !option.boolean("constbyval")?
+        {
+            return Err(invalid("invalid XMLPARSE whitespace option"));
+        }
+        let Field::Datum { length: 1, bytes } = option.field("constvalue")? else {
+            return Err(invalid("invalid XMLPARSE whitespace datum"));
+        };
+        crate::xml::parse_expression_sql(
+            std::slice::from_ref(argument),
+            document,
+            boolean_datum(bytes)?,
+            |source| self.field(source, self.pretty),
+        )
+    }
+
     fn constant(&self, node: &Node) -> Result<String, SQLError> {
         self.constant_labeled(node, true)
     }
@@ -304,11 +334,7 @@ impl Renderer<'_> {
             oid if oid == crate::ast::ExpressionPseudoType::Unknown as i64 => {
                 self.constant_literal(values::unknown_text(node)?, node, false)
             }
-            16 => match bytes.first() {
-                Some(0) => Ok("false".into()),
-                Some(1) => Ok("true".into()),
-                _ => Err(invalid("invalid boolean Datum")),
-            },
+            16 => Ok(boolean_datum(bytes)?.to_string()),
             20 | 21 | 23 | 26 | 28 => {
                 let value = match oid {
                     21 => i64::from(i16::from_le_bytes(prefix(bytes)?)),
@@ -403,6 +429,14 @@ fn atom<'a>(node: &'a Node, name: &str) -> Result<&'a str, SQLError> {
     match node.field(name)? {
         Field::Atom(value) | Field::String(value) => Ok(value),
         _ => Err(invalid(format!("expected token in {name}"))),
+    }
+}
+
+fn boolean_datum(bytes: &[u8]) -> Result<bool, SQLError> {
+    match bytes.first() {
+        Some(0) => Ok(false),
+        Some(1) => Ok(true),
+        _ => Err(invalid("invalid boolean Datum")),
     }
 }
 

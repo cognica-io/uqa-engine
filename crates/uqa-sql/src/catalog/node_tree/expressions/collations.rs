@@ -183,7 +183,7 @@ fn result_field(kind: &str) -> Result<Option<&'static str>, SQLError> {
         "FIELDSELECT" => Some("resultcollid"),
         "CASEEXPR" => Some("casecollid"),
         "SUBSCRIPTINGREF" => Some("refcollid"),
-        "ROWEXPR" | "ROWCOMPAREEXPR" => None,
+        "ROWEXPR" | "ROWCOMPAREEXPR" | "XMLEXPR" => None,
         "OPEXPR" | "NULLIFEXPR" | "DISTINCTEXPR" => Some("opcollid"),
         "FUNCEXPR" => Some("funccollid"),
         "AGGREF" => Some("aggcollid"),

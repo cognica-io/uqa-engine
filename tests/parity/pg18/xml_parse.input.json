@@ -1,0 +1,120 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "parse0",
+      "sql": "SELECT XMLPARSE(DOCUMENT '<r/>'),XMLPARSE(CONTENT '<r/> <s/>'),XMLPARSE(DOCUMENT NULL),pg_typeof(XMLPARSE(CONTENT 't'))"
+    },
+    {
+      "id": "parse1",
+      "sql": "SELECT xmlparse(document '<a>   <x/>   </a>' strip whitespace),xmlparse(content '   ' strip whitespace)"
+    },
+    {
+      "id": "parse2",
+      "sql": "SELECT xmlparse(document 1)"
+    },
+    {
+      "id": "parse3",
+      "sql": "SELECT xmlparse(content '<x/>'::xml)"
+    },
+    {
+      "id": "parse4",
+      "sql": "SELECT xmlparse(document '<r/><s/>')"
+    },
+    {
+      "id": "parse5",
+      "sql": "SET xmloption TO DOCUMENT"
+    },
+    {
+      "id": "parse6",
+      "sql": "SELECT xmlparse(content 'hello <x/> world'), xmlparse(content 'x<y/>' strip whitespace)"
+    },
+    {
+      "id": "parse7",
+      "sql": "SET xmloption TO CONTENT"
+    },
+    {
+      "id": "parse8",
+      "sql": "SELECT xmlparse(document '<r>')"
+    },
+    {
+      "id": "parse9",
+      "sql": "SELECT XMLPARSE(CONTENT 'a' || '<a/>')"
+    },
+    {
+      "id": "parse10",
+      "sql": "SELECT XMLPARSE(CONTENT 23), XMLPARSE(CONTENT true), XMLPARSE(CONTENT NULL::integer)"
+    },
+    {
+      "id": "parse11",
+      "sql": "CREATE TABLE docs(id integer, source text, item xml)"
+    },
+    {
+      "id": "parse12",
+      "sql": "INSERT INTO docs VALUES (1,'<a>hello</a>','<b/>'),(2,'<x/>','<z/>'),(3,NULL,NULL)"
+    },
+    {
+      "id": "parse13",
+      "sql": "CREATE VIEW parsed_docs AS SELECT id, XMLPARSE(DOCUMENT source) AS doc, XMLPARSE(CONTENT source PRESERVE WHITESPACE) AS part, XMLPARSE(CONTENT item) AS item FROM docs"
+    },
+    {
+      "id": "parse14",
+      "sql": "SELECT * FROM parsed_docs ORDER BY id"
+    },
+    {
+      "id": "parse15",
+      "sql": "SELECT pg_get_viewdef('parsed_docs'::regclass)"
+    },
+    {
+      "id": "parse16",
+      "sql": "CREATE VIEW xml_constants AS SELECT XMLPARSE(DOCUMENT '<x/>') AS d, XMLPARSE(CONTENT 'a' STRIP WHITESPACE) AS c, XMLPARSE(CONTENT 42) AS k"
+    },
+    {
+      "id": "parse17",
+      "sql": "SELECT pg_get_viewdef('xml_constants'::regclass)"
+    },
+    {
+      "id": "parse18",
+      "sql": "CREATE FUNCTION parsed(text) RETURNS xml LANGUAGE SQL RETURN XMLPARSE(CONTENT $1)"
+    },
+    {
+      "id": "parse19",
+      "sql": "SELECT pg_get_functiondef('parsed(text)'::regprocedure),parsed('a<b/>')"
+    },
+    {
+      "id": "parse20",
+      "sql": "ALTER TABLE docs RENAME COLUMN source TO body"
+    },
+    {
+      "id": "parse21",
+      "sql": "SELECT pg_get_viewdef('parsed_docs'::regclass)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM parsed_docs ORDER BY id"
+    },
+    {
+      "id": "parse23",
+      "sql": "SELECT pg_get_viewdef('parsed_docs'::regclass),pg_get_functiondef('parsed(text)'::regprocedure),parsed('again')"
+    },
+    {
+      "id": "parse24",
+      "sql": "CREATE SCHEMA names"
+    },
+    {
+      "id": "parse25",
+      "sql": "CREATE FUNCTION names.xmlparse(text) RETURNS text LANGUAGE SQL RETURN 'hidden'::text"
+    },
+    {
+      "id": "parse26",
+      "sql": "SET search_path=names,pg_catalog,public"
+    },
+    {
+      "id": "parse27",
+      "sql": "SELECT names.xmlparse('text'), XMLPARSE(CONTENT 'text')"
+    }
+  ]
+}

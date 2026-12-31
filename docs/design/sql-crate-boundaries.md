@@ -233,6 +233,16 @@ SQL owns AGE routine signatures, casts, operator selection and the mapping from 
 
 Core owns the graph scalar and arithmetic operations shared by SQL and Cypher. SQL selects the cast from the source type and declared target before handing the value to Core. Equal storage representations can denote distinct values, including a graph string and the numeric text of a graph ID. A resolved composite uses the field types of its registered row, including rows from the graph catalogs. Full and incremental restore both resolve the stored type and procedure identities against those same declarations.
 
+### XML input expressions
+
+The parser supplies the XML input mode and whitespace option separately from the expression. SQL carries both options through the bound operation and its stored image. Casts obtain their mode from the session. XMLPARSE already owns a mode, so a later change to `xmloption` cannot alter its interpretation. Both operations invoke the same validating parser after text conversion. The operation retains its original XML text, and deparsing obtains both options from the stored operation. The expression and catalog representations therefore reconstruct the same explicit mode after rename, reopen and restore.
+
+### XPath existence tests
+
+The parser records the call form and the SQL catalog resolves the procedure signature. The ordinary call and the SQL form evaluate the same two arguments in the same order and use the same strict procedure. For non-null arguments, the operation parses a document and evaluates the compiled XPath expression with the document node as context. An XPath node set contributes its cardinality and each scalar contributes one item. A positive cardinality is therefore equivalent to the existence test, including for a scalar whose Boolean value is false.
+
+The XML document, compiled expression and evaluation result belong to a single invocation. The XML allocator charges the invoking operation and releases those resources on each exit path. Stored call syntax and the selected procedure are independent of that temporary state. With the same catalog and rows, a full restore and an incremental restore evaluate the same expression and reproduce the same stored definition.
+
 ## Enforcement
 
 Run `bash scripts/install-git-hooks.sh` in a checkout to install the repository's versioned pre-commit hook. The hook runs `python3 scripts/check-workspace-dependencies.py --staged` on every commit. It builds Cargo metadata from the index's manifests, lockfile, and target paths, so an unstaged manifest or policy edit cannot change what is checked. Runtime, build, and platform-specific dependencies are checked; development-only dependencies are excluded from the runtime graph. The common storage and graph crates additionally forbid provider dependencies in all dependency kinds, including test and benchmark dependencies. SQLite graph conformance tests and the vector persistence benchmark live in `uqa-storage-sqlite`, so provider publication does not introduce a dependency cycle through those consumers.

@@ -135,7 +135,7 @@ fn scalar(
             | ColumnType::Name
             | ColumnType::RefCursor
             | ColumnType::Uuid
-            | ColumnType::Xml
+            | ColumnType::XML
             | ColumnType::PgNodeTree
             | ColumnType::ACLItem
             | ColumnType::InternalChar

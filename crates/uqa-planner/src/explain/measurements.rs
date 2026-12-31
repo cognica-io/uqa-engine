@@ -95,10 +95,10 @@ mod tests {
                 let mut object = Object::new(control);
                 properties(&mut object, metrics, timing).unwrap();
                 let object = object.finish().unwrap();
-                for format in [ExplainFormat::Json, ExplainFormat::Xml, ExplainFormat::Yaml] {
+                for format in [ExplainFormat::Json, ExplainFormat::XML, ExplainFormat::Yaml] {
                     let text =
                         super::super::formats::render(&object, format, None, control).unwrap();
-                    let key = if format == ExplainFormat::Xml {
+                    let key = if format == ExplainFormat::XML {
                         "Actual-Startup-Time"
                     } else {
                         "Actual Startup Time"

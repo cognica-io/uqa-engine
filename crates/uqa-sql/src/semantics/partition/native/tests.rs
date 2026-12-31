@@ -267,7 +267,7 @@ fn native_partition_bindings_reject_invalid_key_scopes() {
             // Native declarations already carry the catalog-resolved XML identity.
             if ty == "xml" {
                 for table in &mut input {
-                    table.columns[0].ty = ColumnType::Xml;
+                    table.columns[0].ty = ColumnType::XML;
                 }
             }
             rejected(&input);

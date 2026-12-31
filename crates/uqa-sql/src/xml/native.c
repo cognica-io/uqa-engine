@@ -10,6 +10,7 @@
 #include <libxml/chvalid.h>
 #include <libxml/tree.h>
 #include <libxml/xmlerror.h>
+#include <libxml/xpath.h>
 #include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -28,6 +29,7 @@ struct xml_error {
     xmlParserCtxt *parser;
     uqa_sql_xml_notice *notices;
     uqa_sql_xml_notice *last_notice;
+    int strict;
 };
 
 struct xml_source {
@@ -79,6 +81,17 @@ static void format_error(struct xml_error *failure, const xmlError *error) {
         }
     }
     const char *message = error->message == NULL ? "(no message provided)" : error->message;
+    /* The SQL diagnostic reports the XPath error class without the optional
+     * symbol name that newer libxml2 versions attach to lookup failures. */
+    switch (error->code) {
+        case XML_XPATH_UNDEF_VARIABLE_ERROR:
+        case XML_XPATH_UNKNOWN_FUNC_ERROR:
+        case XML_XPATH_UNDEF_PREFIX_ERROR:
+            append_detail(failure, message, strcspn(message, ":\n"));
+            return;
+        default:
+            break;
+    }
     size_t length = strlen(message);
     while (length != 0 && message[length - 1] == '\n') {
         length--;
@@ -87,7 +100,8 @@ static void format_error(struct xml_error *failure, const xmlError *error) {
     const xmlChar *window;
     int size = 80;
     int offset;
-    if (xmlCtxtGetInputWindow(failure->parser, -1, &window, &size, &offset) == 0) {
+    if (error->domain != XML_FROM_XPATH &&
+        xmlCtxtGetInputWindow(failure->parser, -1, &window, &size, &offset) == 0) {
         append_detail(failure, "\n", 1);
         append_detail(failure, (const char *)window, (size_t)size);
         append_detail(failure, "\n", 1);
@@ -104,9 +118,11 @@ static void record_error(void *context, const xmlError *error) {
         failure->out_of_memory = 1;
         return;
     }
-    if ((error->domain != XML_FROM_NONE && error->domain != XML_FROM_PARSER &&
-         error->domain != XML_FROM_MEMORY && error->domain != XML_FROM_IO) ||
-        error->code == XML_WAR_UNDECLARED_ENTITY ||
+    if (!failure->strict && error->domain != XML_FROM_NONE && error->domain != XML_FROM_PARSER &&
+        error->domain != XML_FROM_MEMORY && error->domain != XML_FROM_IO) {
+        return;
+    }
+    if (error->code == XML_WAR_UNDECLARED_ENTITY ||
         (error->code == XML_ERR_NOT_WELL_BALANCED && failure->length != 0)) {
         return;
     }
@@ -114,7 +130,8 @@ static void record_error(void *context, const xmlError *error) {
         format_error(failure, error);
         return;
     }
-    struct xml_error warning = {NULL, 0, 0, failure->parser, NULL, NULL};
+    struct xml_error warning = {0};
+    warning.parser = failure->parser;
     format_error(&warning, error);
     uqa_sql_xml_notice *notice = warning.out_of_memory ? NULL : xmlMalloc(sizeof(*notice));
     if (notice == NULL) {
@@ -147,31 +164,75 @@ static xmlParserErrors empty_external_resource(void *context, const char *url,
     return *output == NULL ? XML_ERR_NO_MEMORY : XML_ERR_OK;
 }
 
-int uqa_sql_xml_validate(const char *input, size_t length, int document,
-                         const char *version, size_t version_length,
-                         char **detail, uqa_sql_xml_notice **notices) {
+static uqa_sql_xml_status evaluate_path(xmlDoc *tree, const char *path, size_t length,
+                                        struct xml_error *failure, int *exists) {
+    xmlXPathContext *context = xmlXPathNewContext(tree);
+    if (context == NULL) return UQA_XML_MEMORY;
+    xmlXPathSetErrorHandler(context, record_error, failure);
+    uqa_sql_xml_status status = UQA_XML_MEMORY;
+    xmlXPathCompExpr *expression = NULL;
+    xmlXPathObject *value = NULL;
+    xmlChar *source = NULL;
+    if (length > INT_MAX || uqa_sql_xml_check() != 0) goto cleanup;
+    source = xmlStrndup((const xmlChar *)path, (int)length);
+    if (source == NULL) goto cleanup;
+    if (xmlXPathSetContextNode((xmlNode *)tree, context) != 0) {
+        status = UQA_XML_PATH_EVAL;
+        goto cleanup;
+    }
+    expression = xmlXPathCtxtCompile(context, source);
+    if (expression == NULL) {
+        status = UQA_XML_PATH_COMPILE;
+        goto cleanup;
+    }
+    if (uqa_sql_xml_check() != 0) goto cleanup;
+    value = xmlXPathCompiledEval(expression, context);
+    if (value == NULL) {
+        status = UQA_XML_PATH_EVAL;
+        goto cleanup;
+    }
+    /* Every scalar is one item, including false(), zero and an empty string. */
+    *exists = value->type != XPATH_NODESET || !xmlXPathNodeSetIsEmpty(value->nodesetval);
+    status = UQA_XML_OK;
+cleanup:
+    xmlXPathFreeObject(value);
+    xmlXPathFreeCompExpr(expression);
+    xmlFree(source);
+    xmlXPathFreeContext(context);
+    return status;
+}
+
+uqa_sql_xml_status uqa_sql_xml_process(const char *input, size_t length, int document,
+                                        const char *version, size_t version_length,
+                                        const char *path, size_t path_length, int *exists,
+                                        char **detail, uqa_sql_xml_notice **notices) {
     xmlParserCtxt *context = xmlNewParserCtxt();
-    struct xml_error failure = {NULL, 0, 0, context, NULL, NULL};
+    struct xml_error failure = {0};
+    failure.parser = context;
+    failure.strict = path != NULL;
     xmlDoc *tree = NULL;
     xmlNode *nodes = NULL;
     struct xml_source input_source = {input, length, 0};
-    int result = 0;
+    uqa_sql_xml_status result = UQA_XML_OK;
+    *exists = 0;
     *detail = NULL;
     *notices = NULL;
     if (context == NULL) {
-        return 2;
+        return UQA_XML_MEMORY;
     }
     xmlCtxtSetErrorHandler(context, record_error, &failure);
     xmlCtxtSetResourceLoader(context, empty_external_resource, NULL);
-    xmlCtxtSetOptions(context, XML_PARSE_NOENT | XML_PARSE_DTDATTR);
+    /* Input validation expands entities and applies DTD defaults. XPath
+     * queries the stored document without either transformation. */
+    int options = path == NULL ? XML_PARSE_NOENT | XML_PARSE_DTDATTR : 0;
+    xmlCtxtSetOptions(context, options);
     if (document) {
         if (length > INT_MAX) {
-            result = 2;
+            result = UQA_XML_MEMORY;
         } else {
-            tree = xmlCtxtReadIO(context, read_input, NULL, &input_source, NULL, "UTF-8",
-                                XML_PARSE_NOENT | XML_PARSE_DTDATTR);
+            tree = xmlCtxtReadIO(context, read_input, NULL, &input_source, NULL, "UTF-8", options);
             if (tree == NULL) {
-                result = 1;
+                result = UQA_XML_INVALID;
             }
         }
     } else {
@@ -180,28 +241,32 @@ int uqa_sql_xml_validate(const char *input, size_t length, int document,
         tree = parsed_version == NULL ? NULL : xmlNewDoc(parsed_version);
         xmlFree(parsed_version);
         if (tree == NULL) {
-            result = 2;
+            result = UQA_XML_MEMORY;
         } else {
             xmlParserInput *source = xmlNewInputFromIO(NULL, read_input, NULL, &input_source, 0);
             if (source == NULL) {
-                result = 2;
+                result = UQA_XML_MEMORY;
             } else {
                 nodes = xmlCtxtParseContent(context, source, (xmlNode *)tree, 0);
             }
         }
     }
-    if (result == 0 && (xmlCtxtGetStatus(context) &
-         (XML_STATUS_NOT_WELL_FORMED | XML_STATUS_CATASTROPHIC_ERROR)) != 0) {
-        result = 1;
+    if (result == UQA_XML_OK &&
+        ((xmlCtxtGetStatus(context) & (XML_STATUS_NOT_WELL_FORMED | XML_STATUS_CATASTROPHIC_ERROR)) != 0 ||
+         (failure.strict && failure.detail != NULL))) {
+        result = UQA_XML_INVALID;
+    }
+    if (result == UQA_XML_OK && path != NULL && !failure.out_of_memory) {
+        result = evaluate_path(tree, path, path_length, &failure, exists);
     }
     if (failure.out_of_memory) {
-        result = 2;
+        result = UQA_XML_MEMORY;
     }
     xmlFreeNodeList(nodes);
     xmlFreeDoc(tree);
     xmlFreeParserCtxt(context);
     *notices = failure.notices;
-    if (result == 0) {
+    if (result == UQA_XML_OK) {
         xmlFree(failure.detail);
     } else {
         *detail = failure.detail;

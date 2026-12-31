@@ -1,0 +1,76 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "write0",
+      "sql": "CREATE TABLE src(id integer, raw text, item xml DEFAULT XMLPARSE(CONTENT 'alpha' PRESERVE WHITESPACE), doc xml GENERATED ALWAYS AS (XMLPARSE(DOCUMENT raw)) STORED)"
+    },
+    {
+      "id": "write1",
+      "sql": "SELECT pg_get_expr(adbin,adrelid) FROM pg_attrdef WHERE adrelid='src'::regclass ORDER BY adnum"
+    },
+    {
+      "id": "write2",
+      "sql": "INSERT INTO src(id,raw) VALUES (1,'<one/>'),(2,'<two></two>'),(3,NULL)"
+    },
+    {
+      "id": "write3",
+      "sql": "SELECT id,item,doc FROM src ORDER BY id"
+    },
+    {
+      "id": "write4",
+      "sql": "CREATE TABLE sink(id integer, entry xml)"
+    },
+    {
+      "id": "write5",
+      "sql": "CREATE RULE save AS ON INSERT TO src DO ALSO INSERT INTO sink VALUES (NEW.id,XMLPARSE(DOCUMENT NEW.raw))"
+    },
+    {
+      "id": "write6",
+      "sql": "SELECT pg_get_ruledef(oid) FROM pg_rewrite WHERE ev_class='src'::regclass AND rulename='save'"
+    },
+    {
+      "id": "write7",
+      "sql": "INSERT INTO src(id,raw) VALUES (4,'<four/>')"
+    },
+    {
+      "id": "write8",
+      "sql": "SELECT id,entry FROM sink ORDER BY id"
+    },
+    {
+      "id": "write9",
+      "sql": "ALTER TABLE src RENAME COLUMN raw TO payload"
+    },
+    {
+      "id": "write10",
+      "sql": "SELECT pg_get_expr(adbin,adrelid) FROM pg_attrdef WHERE adrelid='src'::regclass ORDER BY adnum"
+    },
+    {
+      "id": "write11",
+      "sql": "SELECT pg_get_ruledef(oid) FROM pg_rewrite WHERE ev_class='src'::regclass AND rulename='save'"
+    },
+    {
+      "id": "reopen",
+      "sql": "INSERT INTO src(id,payload) VALUES (5,'<five/>')"
+    },
+    {
+      "id": "write13",
+      "sql": "SELECT id,entry FROM sink ORDER BY id"
+    },
+    {
+      "id": "write14",
+      "sql": "SELECT id,item,doc FROM src ORDER BY id"
+    },
+    {
+      "id": "write15",
+      "sql": "SELECT pg_get_expr(adbin,adrelid) FROM pg_attrdef WHERE adrelid='src'::regclass ORDER BY adnum"
+    },
+    {
+      "id": "write16",
+      "sql": "SELECT adbin::text FROM pg_attrdef WHERE adrelid='src'::regclass ORDER BY adnum"
+    }
+  ]
+}

@@ -61,6 +61,14 @@ impl Encoder<'_> {
             };
         }
         match binding.and_then(|binding| binding.dispatch) {
+            Some(FunctionDispatch::XMLParse {
+                document,
+                preserve_whitespace,
+            }) => {
+                return self
+                    .xml_parse(args, document, preserve_whitespace)
+                    .map(Some);
+            }
             Some(
                 dispatch @ (FunctionDispatch::Pattern { .. }
                 | FunctionDispatch::JSONExtract { .. }
@@ -97,20 +105,8 @@ impl Encoder<'_> {
             Some(dispatch @ (FunctionDispatch::DistinctNot | FunctionDispatch::RowDistinct)) => {
                 return self.distinct_boolean(dispatch, args).map(Some);
             }
-            Some(FunctionDispatch::IsDistinct | FunctionDispatch::ValueIsDistinct) => {
-                let [lhs, rhs] = args else {
-                    return Err(SQLError::Internal("invalid distinct operands".into()));
-                };
-                if binding
-                    .is_some_and(|binding| binding.dispatch == Some(FunctionDispatch::IsDistinct))
-                {
-                    if let Some(value) = self.row_distinct(lhs, rhs)? {
-                        return Ok(Some(value));
-                    }
-                }
-                let mut value = self.scalar_binary(BinaryOp::Equal, lhs, rhs)?;
-                value.node.kind = "DISTINCTEXPR".into();
-                return Ok(Some(value));
+            Some(dispatch @ (FunctionDispatch::IsDistinct | FunctionDispatch::ValueIsDistinct)) => {
+                return self.distinct_expression(dispatch, args).map(Some);
             }
             Some(_) => return Ok(None),
             None => {}
@@ -135,6 +131,24 @@ impl Encoder<'_> {
             return self.named_binary_operator(symbol, args).map(Some);
         }
         Ok(None)
+    }
+
+    fn distinct_expression(
+        &self,
+        dispatch: FunctionDispatch,
+        args: &[Expr],
+    ) -> Result<TypedNode, SQLError> {
+        let [lhs, rhs] = args else {
+            return Err(SQLError::Internal("invalid distinct operands".into()));
+        };
+        if dispatch == FunctionDispatch::IsDistinct {
+            if let Some(value) = self.row_distinct(lhs, rhs)? {
+                return Ok(value);
+            }
+        }
+        let mut value = self.scalar_binary(BinaryOp::Equal, lhs, rhs)?;
+        value.node.kind = "DISTINCTEXPR".into();
+        Ok(value)
     }
 
     fn distinct_boolean(
@@ -204,6 +218,41 @@ impl Encoder<'_> {
             rhs,
             binding.dispatch == Some(FunctionDispatch::AnyOperator),
         )
+    }
+
+    fn xml_parse(
+        &self,
+        args: &[Expr],
+        document: bool,
+        preserve_whitespace: bool,
+    ) -> Result<TypedNode, SQLError> {
+        let [input] = args else {
+            return Err(SQLError::Internal("invalid XMLPARSE input".into()));
+        };
+        let argument = Self::coerce_assignment(self.encode(input, None)?, &ColumnType::Text)?;
+        let whitespace = values::constant(&Value::Bool(preserve_whitespace), &ColumnType::Boolean)?;
+        let ty = ColumnType::XML;
+        Ok(TypedNode {
+            node: Node::new(
+                "XMLEXPR",
+                [
+                    ("op", crate::catalog::node_tree::XML_PARSE_OPERATION.into()),
+                    ("name", Field::Null),
+                    ("named_args", Field::Null),
+                    ("arg_names", Field::Null),
+                    (
+                        "args",
+                        Field::List(vec![argument.node.into(), whitespace.into()]),
+                    ),
+                    ("xmloption", i64::from(!document).into()),
+                    ("indent", false.into()),
+                    ("type", pg_type_oid(&ty).into()),
+                    ("typmod", pg_type_modifier(&ty).into()),
+                    ("location", (-1).into()),
+                ],
+            ),
+            ty: Some(ty),
+        })
     }
 
     fn boolean_test(

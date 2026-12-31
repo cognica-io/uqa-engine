@@ -1,0 +1,395 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT XMLPARSE(CONTENT true), XMLPARSE(CONTENT 45), XMLPARSE(CONTENT date '2023-02-25'), XMLPARSE(CONTENT 'x'::character(5))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "xmlparse",
+            "xmlparse",
+            "xmlparse",
+            "xmlparse"
+          ],
+          "type_oids": [
+            142,
+            142,
+            142,
+            142
+          ],
+          "rows": [
+            [
+              "true",
+              "45",
+              "2023-02-25",
+              "x"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "coerce0"
+    },
+    {
+      "sql": "CREATE TABLE items(n int, q xml,t text,v varchar(6), c char(5), d date, flag boolean)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "coerce1"
+    },
+    {
+      "sql": "INSERT INTO items VALUES(3,'<p/>','test','hello','ok','2024-09-12',true)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "coerce2"
+    },
+    {
+      "sql": "CREATE VIEW convert AS SELECT XMLPARSE(CONTENT n) AS n, XMLPARSE(CONTENT q) AS q,XMLPARSE(CONTENT t) AS t,XMLPARSE(CONTENT v) AS v, XMLPARSE(CONTENT c) AS c, XMLPARSE(CONTENT d) AS d, XMLPARSE(CONTENT flag) AS flag FROM items",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "coerce3"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('convert'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT XMLPARSE(CONTENT (n)::text STRIP WHITESPACE) AS n,\n    XMLPARSE(CONTENT (q)::text STRIP WHITESPACE) AS q,\n    XMLPARSE(CONTENT t STRIP WHITESPACE) AS t,\n    XMLPARSE(CONTENT (v)::text STRIP WHITESPACE) AS v,\n    XMLPARSE(CONTENT (c)::text STRIP WHITESPACE) AS c,\n    XMLPARSE(CONTENT (d)::text STRIP WHITESPACE) AS d,\n    XMLPARSE(CONTENT (flag)::text STRIP WHITESPACE) AS flag\n   FROM items;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "coerce4"
+    },
+    {
+      "sql": "SELECT * FROM convert",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "n",
+            "q",
+            "t",
+            "v",
+            "c",
+            "d",
+            "flag"
+          ],
+          "type_oids": [
+            142,
+            142,
+            142,
+            142,
+            142,
+            142,
+            142
+          ],
+          "rows": [
+            [
+              "3",
+              "<p/>",
+              "test",
+              "hello",
+              "ok",
+              "2024-09-12",
+              "true"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "coerce5"
+    },
+    {
+      "sql": "CREATE TABLE computed(i int, phrase xml GENERATED ALWAYS AS (XMLPARSE(CONTENT i)) STORED)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "coerce6"
+    },
+    {
+      "sql": "SELECT pg_get_expr(adbin,adrelid),adbin::text FROM pg_attrdef WHERE adrelid='computed'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_expr",
+            "adbin"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "XMLPARSE(CONTENT (i)::text STRIP WHITESPACE)",
+              "{XMLEXPR :op 3 :name <> :named_args <> :arg_names <> :args ({COERCEVIAIO :arg {VAR :varno 1 :varattno 1 :vartype 23 :vartypmod -1 :varcollid 0 :varnullingrels (b) :varlevelsup 0 :varreturningtype 0 :varnosyn 1 :varattnosyn 1 :location -1} :resulttype 25 :resultcollid 100 :coerceformat 2 :location -1} {CONST :consttype 16 :consttypmod -1 :constcollid 0 :constlen 1 :constbyval true :constisnull false :location -1 :constvalue 1 [ 0 0 0 0 0 0 0 0 ]}) :xmloption 1 :indent false :type 142 :typmod -1 :location -1}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "coerce7"
+    },
+    {
+      "sql": "CREATE VIEW existing AS SELECT XMLPARSE(CONTENT t::text) AS t, XMLPARSE(CONTENT (n::text)) AS n, XMLPARSE(CONTENT '<p/>'::xml) AS x FROM items",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "coerce8"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('existing'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT XMLPARSE(CONTENT t STRIP WHITESPACE) AS t,\n    XMLPARSE(CONTENT (n)::text STRIP WHITESPACE) AS n,\n    XMLPARSE(CONTENT ('<p/>'::xml)::text STRIP WHITESPACE) AS x\n   FROM items;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "coerce9"
+    },
+    {
+      "sql": "SELECT * FROM existing",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "t",
+            "n",
+            "x"
+          ],
+          "type_oids": [
+            142,
+            142,
+            142
+          ],
+          "rows": [
+            [
+              "test",
+              "3",
+              "<p/>"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "coerce10"
+    },
+    {
+      "sql": "CREATE FUNCTION show_value(int) RETURNS xml LANGUAGE SQL RETURN XMLPARSE(CONTENT $1)",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "coerce11"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('show_value(int)'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.show_value(integer)\n RETURNS xml\n LANGUAGE sql\nRETURN XMLPARSE(CONTENT ($1)::text STRIP WHITESPACE)\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "coerce12"
+    },
+    {
+      "sql": "SELECT show_value(62)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "show_value"
+          ],
+          "type_oids": [
+            142
+          ],
+          "rows": [
+            [
+              "62"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "coerce13"
+    },
+    {
+      "sql": "SELECT * FROM convert",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "n",
+            "q",
+            "t",
+            "v",
+            "c",
+            "d",
+            "flag"
+          ],
+          "type_oids": [
+            142,
+            142,
+            142,
+            142,
+            142,
+            142,
+            142
+          ],
+          "rows": [
+            [
+              "3",
+              "<p/>",
+              "test",
+              "hello",
+              "ok",
+              "2024-09-12",
+              "true"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    }
+  ]
+}

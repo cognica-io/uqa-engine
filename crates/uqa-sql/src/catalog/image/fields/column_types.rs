@@ -41,7 +41,7 @@ impl<'a> Fields<'a> {
             ColumnType::Real => self.scalar([TypeTag::Real as u8]),
             ColumnType::DoublePrecision => self.scalar([TypeTag::DoublePrecision as u8]),
             ColumnType::JSON => self.scalar([TypeTag::JSON as u8]),
-            ColumnType::Xml => self.scalar([TypeTag::Xml as u8]),
+            ColumnType::XML => self.scalar([TypeTag::XML as u8]),
             ColumnType::TSVector => self.scalar([TypeTag::TSVector as u8]),
             ColumnType::TSQuery => self.scalar([TypeTag::TSQuery as u8]),
             ColumnType::JSONB => self.scalar([TypeTag::JSONB as u8]),

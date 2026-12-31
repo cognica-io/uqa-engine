@@ -46,7 +46,7 @@ impl AnalyzedSchemaExpression {
             cast_catalog_entry_with_control(source, ty, control)?.map(|entry| entry.method);
         Ok(matches!(method, Some(CastMethod::Binary))
             || (matches!(method, Some(CastMethod::Function { .. }))
-                && matches!(ty, ColumnType::Xml)))
+                && matches!(ty, ColumnType::XML)))
     }
 }
 

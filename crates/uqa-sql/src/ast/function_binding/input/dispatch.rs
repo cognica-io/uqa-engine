@@ -40,6 +40,7 @@ impl<'a> Input<'a, '_> {
                 | "JsonExtract"
                 | "CollationFor"
                 | "PatternEscape"
+                | "XMLParse"
                 | "ValueNullTest"
                 | "Collate"
                 | "Concat"
@@ -97,6 +98,14 @@ impl<'a> Input<'a, '_> {
                 type_oid,
             }),
             "JsonPath" | "JsonExtract" => self.json_dispatch(tag, token),
+            "XMLParse" => {
+                let [document, preserve_whitespace] =
+                    self.binary_options(token, ["document", "preserve_whitespace"])?;
+                Ok(D::XMLParse {
+                    document,
+                    preserve_whitespace,
+                })
+            }
             "CollationFor" => self.collation_dispatch(token),
             "PatternEscape" | "ValueNullTest" => {
                 let mut flag = false;
@@ -234,17 +243,26 @@ impl<'a> Input<'a, '_> {
         Ok(dispatch(operation.ok_or_else(invalid)?, type_oid))
     }
 
+    fn binary_options(
+        &mut self,
+        token: JSONToken<'a>,
+        names: [&str; 2],
+    ) -> Result<[bool; 2], InputError> {
+        let mut flags = [false; 2];
+        self.fields(token, &names, 3, |_, index, token| {
+            flags[index] = boolean(token)?;
+            Ok(())
+        })?;
+        Ok(flags)
+    }
+
     fn json_dispatch(
         &mut self,
         tag: &str,
         token: JSONToken<'a>,
     ) -> Result<FunctionDispatch, InputError> {
-        let mut flags = [false; 2];
         let second = if tag == "JsonPath" { "jsonb" } else { "path" };
-        self.fields(token, &["as_text", second], 3, |_, index, token| {
-            flags[index] = boolean(token)?;
-            Ok(())
-        })?;
+        let flags = self.binary_options(token, ["as_text", second])?;
         Ok(if tag == "JsonPath" {
             FunctionDispatch::JSONExtractPath {
                 as_text: flags[0],

@@ -1,0 +1,48 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "arity0",
+      "sql": "CREATE FUNCTION xmlinteger(int) RETURNS xml LANGUAGE SQL RETURN XMLPARSE(CONTENT $1)"
+    },
+    {
+      "id": "arity1",
+      "sql": "CREATE FUNCTION xmlconstant() RETURNS xml LANGUAGE SQL RETURN XMLPARSE(CONTENT 42)"
+    },
+    {
+      "id": "arity2",
+      "sql": "CREATE FUNCTION xmlnamed(i int) RETURNS xml LANGUAGE SQL RETURN XMLPARSE(CONTENT i)"
+    },
+    {
+      "id": "arity3",
+      "sql": "CREATE FUNCTION xmltext(i text) RETURNS xml LANGUAGE SQL RETURN XMLPARSE(CONTENT i)"
+    },
+    {
+      "id": "arity4",
+      "sql": "CREATE FUNCTION xmlmath(i int) RETURNS xml LANGUAGE SQL RETURN XMLPARSE(CONTENT i + 1)"
+    },
+    {
+      "id": "arity5",
+      "sql": "CREATE FUNCTION xmlatomic(i int) RETURNS xml LANGUAGE SQL BEGIN ATOMIC SELECT XMLPARSE(CONTENT i); END"
+    },
+    {
+      "id": "arity6",
+      "sql": "CREATE FUNCTION xmlatomictext(i text) RETURNS xml LANGUAGE SQL BEGIN ATOMIC SELECT XMLPARSE(CONTENT i); END"
+    },
+    {
+      "id": "arity7",
+      "sql": "CREATE FUNCTION xmlintcast(i int) RETURNS xml LANGUAGE SQL RETURN XMLPARSE(CONTENT i::text)"
+    },
+    {
+      "id": "arity8",
+      "sql": "SELECT proname,pg_get_functiondef(oid) FROM pg_proc WHERE pronamespace='public'::regnamespace ORDER BY proname"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT xmlinteger(1),xmlconstant(),xmlnamed(2),xmltext('text'),xmlmath(3),xmlatomic(4),xmlatomictext('a'),xmlintcast(5)"
+    }
+  ]
+}

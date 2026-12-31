@@ -177,7 +177,8 @@ fn xml_configuration(target: &str) -> cmake::Config {
             "LIBXML2_WITH_THREADS",
             if emscripten { "OFF" } else { "ON" },
         )
-        .define("LIBXML2_WITH_VALID", "ON");
+        .define("LIBXML2_WITH_VALID", "ON")
+        .define("LIBXML2_WITH_XPATH", "ON");
     for feature in [
         "CATALOG",
         "DEBUG",
@@ -200,7 +201,6 @@ fn xml_configuration(target: &str) -> cmake::Config {
         "TESTS",
         "TLS",
         "XINCLUDE",
-        "XPATH",
         "ZLIB",
         "C14N",
         "HISTORY",

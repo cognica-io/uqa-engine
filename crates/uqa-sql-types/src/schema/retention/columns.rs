@@ -131,7 +131,7 @@ impl ColumnType {
                     scale: _,
                 }
                 | ColumnType::JSON
-                | ColumnType::Xml
+                | ColumnType::XML
                 | ColumnType::TSVector
                 | ColumnType::TSQuery
                 | ColumnType::JSONB

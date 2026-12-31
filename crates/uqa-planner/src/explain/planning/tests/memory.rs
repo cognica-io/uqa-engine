@@ -67,7 +67,7 @@ fn memory_fields_match_postgresql_option_visibility_in_every_format() {
             format: match format.as_str().unwrap() {
                 "TEXT" => ExplainFormat::Text,
                 "JSON" => ExplainFormat::Json,
-                "XML" => ExplainFormat::Xml,
+                "XML" => ExplainFormat::XML,
                 "YAML" => ExplainFormat::Yaml,
                 other => panic!("unknown reference format: {other}"),
             },
@@ -109,7 +109,7 @@ fn memory_fields_match_postgresql_option_visibility_in_every_format() {
                     "{output}"
                 );
             }
-            ExplainFormat::Xml => {
+            ExplainFormat::XML => {
                 assert_eq!(
                     output.contains("<Memory-Used>2</Memory-Used>"),
                     expected,
@@ -179,7 +179,7 @@ fn planning_memory_properties_release_admission_on_failure_and_cancellation() {
     for format in [
         ExplainFormat::Text,
         ExplainFormat::Json,
-        ExplainFormat::Xml,
+        ExplainFormat::XML,
         ExplainFormat::Yaml,
     ] {
         let settings = ExplainSettings {

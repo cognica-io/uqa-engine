@@ -1,0 +1,68 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "coerce0",
+      "sql": "SELECT XMLPARSE(CONTENT true), XMLPARSE(CONTENT 45), XMLPARSE(CONTENT date '2023-02-25'), XMLPARSE(CONTENT 'x'::character(5))"
+    },
+    {
+      "id": "coerce1",
+      "sql": "CREATE TABLE items(n int, q xml,t text,v varchar(6), c char(5), d date, flag boolean)"
+    },
+    {
+      "id": "coerce2",
+      "sql": "INSERT INTO items VALUES(3,'<p/>','test','hello','ok','2024-09-12',true)"
+    },
+    {
+      "id": "coerce3",
+      "sql": "CREATE VIEW convert AS SELECT XMLPARSE(CONTENT n) AS n, XMLPARSE(CONTENT q) AS q,XMLPARSE(CONTENT t) AS t,XMLPARSE(CONTENT v) AS v, XMLPARSE(CONTENT c) AS c, XMLPARSE(CONTENT d) AS d, XMLPARSE(CONTENT flag) AS flag FROM items"
+    },
+    {
+      "id": "coerce4",
+      "sql": "SELECT pg_get_viewdef('convert'::regclass)"
+    },
+    {
+      "id": "coerce5",
+      "sql": "SELECT * FROM convert"
+    },
+    {
+      "id": "coerce6",
+      "sql": "CREATE TABLE computed(i int, phrase xml GENERATED ALWAYS AS (XMLPARSE(CONTENT i)) STORED)"
+    },
+    {
+      "id": "coerce7",
+      "sql": "SELECT pg_get_expr(adbin,adrelid),adbin::text FROM pg_attrdef WHERE adrelid='computed'::regclass"
+    },
+    {
+      "id": "coerce8",
+      "sql": "CREATE VIEW existing AS SELECT XMLPARSE(CONTENT t::text) AS t, XMLPARSE(CONTENT (n::text)) AS n, XMLPARSE(CONTENT '<p/>'::xml) AS x FROM items"
+    },
+    {
+      "id": "coerce9",
+      "sql": "SELECT pg_get_viewdef('existing'::regclass)"
+    },
+    {
+      "id": "coerce10",
+      "sql": "SELECT * FROM existing"
+    },
+    {
+      "id": "coerce11",
+      "sql": "CREATE FUNCTION show_value(int) RETURNS xml LANGUAGE SQL RETURN XMLPARSE(CONTENT $1)"
+    },
+    {
+      "id": "coerce12",
+      "sql": "SELECT pg_get_functiondef('show_value(int)'::regprocedure)"
+    },
+    {
+      "id": "coerce13",
+      "sql": "SELECT show_value(62)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM convert"
+    }
+  ]
+}

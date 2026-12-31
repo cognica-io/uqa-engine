@@ -153,6 +153,7 @@ pub(super) const DECLARATIONS: &[Declaration] = &[
     ),
     declaration!(Signatures, standard::SUBSTRING_TEXT_INT_INT, standard::SUBSTRING_TEXT_INT, standard::SUBSTRING_BIT_INT_INT, standard::SUBSTRING_BIT_INT, standard::SUBSTRING_BYTEA_INT_INT, standard::SUBSTRING_BYTEA_INT, standard::SUBSTRING_PATTERN => FunctionDispatch::RegexSubstring, standard::SUBSTRING_SIMILAR => FunctionDispatch::SimilarSubstring),
     declaration!(Signatures, standard::SYSTEM_USER),
+    declaration!(Signatures, standard::XML_EXISTS),
     declaration!(
         Signatures,
         standard::TIME_ZONE_INTERVAL_TIMESTAMPTZ,

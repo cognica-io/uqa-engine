@@ -78,7 +78,7 @@ impl Fields<'_> {
             TypeTag::Real => ColumnType::Real,
             TypeTag::DoublePrecision => ColumnType::DoublePrecision,
             TypeTag::JSON => ColumnType::JSON,
-            TypeTag::Xml => ColumnType::Xml,
+            TypeTag::XML => ColumnType::XML,
             TypeTag::TSVector => ColumnType::TSVector,
             TypeTag::TSQuery => ColumnType::TSQuery,
             TypeTag::JSONB => ColumnType::JSONB,

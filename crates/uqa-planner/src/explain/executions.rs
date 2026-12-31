@@ -115,11 +115,11 @@ mod tests {
                 };
                 for io_timing in [false, true] {
                     let property = structured(&nodes, &settings, io_timing, control).unwrap();
-                    for format in [ExplainFormat::Json, ExplainFormat::Xml, ExplainFormat::Yaml] {
+                    for format in [ExplainFormat::Json, ExplainFormat::XML, ExplainFormat::Yaml] {
                         let rendered =
                             super::super::formats::render(&property, format, None, control)
                                 .unwrap();
-                        let (blocks, clock) = if format == ExplainFormat::Xml {
+                        let (blocks, clock) = if format == ExplainFormat::XML {
                             ("Temp-Read-Blocks", "Temp-I-O-Read-Time")
                         } else {
                             ("Temp Read Blocks", "Temp I/O Read Time")
@@ -184,10 +184,10 @@ mod tests {
                 ..ExplainSettings::default()
             };
             let property = structured(&nodes, &settings, false, control).unwrap();
-            for format in [ExplainFormat::Json, ExplainFormat::Xml, ExplainFormat::Yaml] {
+            for format in [ExplainFormat::Json, ExplainFormat::XML, ExplainFormat::Yaml] {
                 let rendered =
                     super::super::formats::render(&property, format, None, control).unwrap();
-                let label = if format == ExplainFormat::Xml {
+                let label = if format == ExplainFormat::XML {
                     "Actual-Total-Time"
                 } else {
                     "Actual Total Time"

@@ -55,7 +55,9 @@ impl InputConstants {
             expression = OwnedScalarExpr::cast(
                 expression,
                 work.type_name(&target, control).await?,
-                context == crate::ast::CastContext::Implicit,
+                // An assignment admits more conversions than an implicit
+                // context. Both produce a cast introduced by analysis.
+                context != crate::ast::CastContext::Explicit,
                 control,
             )?;
             target.retire_from(control, work).await?;

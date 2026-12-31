@@ -133,6 +133,18 @@ pub(super) fn render_expr_in(
             filter,
             ..
         } => {
+            if let Some(crate::ast::FunctionDispatch::XMLParse {
+                document,
+                preserve_whitespace,
+            }) = binding.as_ref().and_then(|b| b.dispatch)
+            {
+                return crate::xml::parse_expression_sql(
+                    args,
+                    document,
+                    preserve_whitespace,
+                    render_expr,
+                );
+            }
             let spelling = order_syntax.rendering(binding.as_ref());
             if spelling.is_sql_syntax() {
                 return crate::render::standard_function_sql(

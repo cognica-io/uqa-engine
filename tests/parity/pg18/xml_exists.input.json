@@ -1,0 +1,152 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "element",
+      "sql": "SELECT XMLEXISTS('/root' PASSING '<root/>'), XMLEXISTS('/missing' PASSING '<root/>')"
+    },
+    {
+      "id": "scalar",
+      "sql": "SELECT XMLEXISTS('false()' PASSING '<root/>'),XMLEXISTS('0' PASSING '<root/>'),XMLEXISTS('\"\"' PASSING '<root/>'),XMLEXISTS('count(/missing)' PASSING '<root/>')"
+    },
+    {
+      "id": "document",
+      "sql": "SELECT XMLEXISTS('.' PASSING '<r/>'),XMLEXISTS('r' PASSING '<r/>'),XMLEXISTS('/*/@id' PASSING '<r id=\"a\"/>'),XMLEXISTS('/r/text()' PASSING '<r> </r>')"
+    },
+    {
+      "id": "predicate",
+      "sql": "SELECT XMLEXISTS('/r/item[@k=\"한국\"]' PASSING XMLPARSE(DOCUMENT '<r><item k=\"한국\"/></r>')), XMLEXISTS('/r/item[@k=\"x\"]' PASSING BY VALUE '<r/>' BY REF)"
+    },
+    {
+      "id": "strict",
+      "sql": "SELECT XMLEXISTS('' PASSING NULL), XMLEXISTS(NULL PASSING '<r/>'), pg_catalog.xmlexists(NULL,NULL)"
+    },
+    {
+      "id": "regular",
+      "sql": "SELECT pg_catalog.xmlexists('/r', '<r/>'::xml), \"xmlexists\"('/r', '<s/>'), pg_typeof(XMLEXISTS('/r' PASSING '<r/>'))"
+    },
+    {
+      "id": "no_path",
+      "sql": "SELECT XMLEXISTS('' PASSING '<root/>')"
+    },
+    {
+      "id": "no_document",
+      "sql": "SELECT XMLEXISTS('' PASSING 'two<a/>')"
+    },
+    {
+      "id": "bad_path",
+      "sql": "SELECT XMLEXISTS('//*[' PASSING '<r/>')"
+    },
+    {
+      "id": "namespace",
+      "sql": "SELECT XMLEXISTS('/p:r' PASSING '<r/>')"
+    },
+    {
+      "id": "function",
+      "sql": "SELECT XMLEXISTS('bogus()' PASSING '<r/>')"
+    },
+    {
+      "id": "variable",
+      "sql": "SELECT XMLEXISTS('$n' PASSING '<r/>')"
+    },
+    {
+      "id": "fragment",
+      "sql": "SELECT XMLEXISTS('.' PASSING XMLPARSE(CONTENT '<a/><b/>'))"
+    },
+    {
+      "id": "order",
+      "sql": "SELECT XMLEXISTS('[' PASSING 'two<a/>')"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT XMLEXISTS('/r' PASSING '')"
+    },
+    {
+      "id": "text",
+      "sql": "SELECT XMLEXISTS('/r' PASSING ('<r/>'::text))"
+    },
+    {
+      "id": "number",
+      "sql": "SELECT XMLEXISTS('/r' PASSING 42)"
+    },
+    {
+      "id": "bad_xml",
+      "sql": "SELECT XMLEXISTS('/r' PASSING '<r>')"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT XMLEXISTS('/r/b' PASSING BY REF (XMLPARSE(DOCUMENT '<r><b/></r>')) BY REF)"
+    },
+    {
+      "id": "schema",
+      "sql": "SELECT proname, prosrc, proisstrict, provolatile, proparallel, prorettype, proargtypes FROM pg_proc WHERE oid='pg_catalog.xmlexists(text,xml)'::regprocedure"
+    },
+    {
+      "id": "dtd_default",
+      "sql": "SELECT XMLEXISTS('/r/@n' PASSING '<!DOCTYPE r [<!ATTLIST r n CDATA \"default\">]><r/>')"
+    },
+    {
+      "id": "internal",
+      "sql": "SELECT XMLEXISTS('/r/text()' PASSING '<!DOCTYPE r [<!ENTITY foo \"abc\">]><r>&foo;</r>'), XMLEXISTS('/r[.=\"abc\"]' PASSING '<!DOCTYPE r [<!ENTITY foo \"abc\">]><r>&foo;</r>')"
+    },
+    {
+      "id": "encoding",
+      "sql": "SELECT XMLEXISTS('/r[.=\"é\"]' PASSING '<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><r>é</r>')"
+    },
+    {
+      "id": "namespace_doc",
+      "sql": "SELECT XMLEXISTS('/r' PASSING '<r xmlns=\"urn:x\"/>'), XMLEXISTS('/*[local-name()=\"r\"]' PASSING '<r xmlns=\"urn:x\"/>')"
+    },
+    {
+      "id": "bad_ns",
+      "sql": "SELECT XMLEXISTS('/*' PASSING '<p:r/>')"
+    },
+    {
+      "id": "function_arity",
+      "sql": "SELECT XMLEXISTS('count()' PASSING '<doc/>')"
+    },
+    {
+      "id": "axis",
+      "sql": "SELECT XMLEXISTS('bad::x' PASSING '<r/>')"
+    },
+    {
+      "id": "type",
+      "sql": "SELECT XMLEXISTS('1/a' PASSING '<r/>')"
+    },
+    {
+      "id": "unterminated",
+      "sql": "SELECT XMLEXISTS('''z' PASSING '<r/>')"
+    },
+    {
+      "id": "whitespace",
+      "sql": "SELECT XMLEXISTS('   ' PASSING '<r/>')"
+    },
+    {
+      "id": "context",
+      "sql": "SELECT XMLEXISTS('/r[text()=\"ab\"]' PASSING '<r>a<![CDATA[b]]></r>')"
+    },
+    {
+      "id": "pred",
+      "sql": "SELECT XMLEXISTS('/*[1' PASSING '<x/>')"
+    },
+    {
+      "id": "index",
+      "sql": "SELECT XMLEXISTS('/*[position()=1]' PASSING '<r/>')"
+    },
+    {
+      "id": "prefix_after_decl",
+      "sql": "SELECT XMLEXISTS('/*' PASSING '<?xml version=\"1.0\"?><p:r/>')"
+    },
+    {
+      "id": "entity_attr",
+      "sql": "SELECT XMLEXISTS('/r[@a=\"yes\"]' PASSING '<!DOCTYPE r [<!ENTITY e \"yes\">]><r a=\"&e;\"/>')"
+    },
+    {
+      "id": "xml_disabled",
+      "sql": "SELECT XMLEXISTS('/r/text()' PASSING '<!DOCTYPE r [<!ENTITY e SYSTEM \"urn:none\">]><r>&e;</r>')"
+    }
+  ]
+}

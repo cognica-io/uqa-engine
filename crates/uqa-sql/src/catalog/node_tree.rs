@@ -261,3 +261,8 @@ pub(super) fn invalid(message: impl Into<String>) -> SQLError {
 
 #[cfg(test)]
 pub(in crate::catalog) mod tests;
+
+// PostgreSQL stores the zero-based XmlExprOp value. The protobuf
+// declaration reserves its first variant for absent values.
+const XML_PARSE_OPERATION: i64 = pg_query::protobuf::XmlExprOp::IsXmlparse as i64
+    - pg_query::protobuf::XmlExprOp::IsXmlconcat as i64;

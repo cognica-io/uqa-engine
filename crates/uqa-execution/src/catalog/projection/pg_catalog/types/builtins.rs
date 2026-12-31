@@ -33,7 +33,7 @@ pub(super) const CATALOG_TYPES: &[(ColumnType, &str, bool, &str)] = &[
     (ColumnType::LogSequenceNumber, "U", false, "b"),
     (ColumnType::OidVector, "A", false, "b"),
     (ColumnType::JSON, "U", false, "b"),
-    (ColumnType::Xml, "U", false, "b"),
+    (ColumnType::XML, "U", false, "b"),
     (ColumnType::TSVector, "U", false, "b"),
     (ColumnType::TSQuery, "U", false, "b"),
     (ColumnType::PgNodeTree, "Z", false, "b"),

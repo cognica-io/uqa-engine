@@ -87,7 +87,7 @@ impl ExplainOptions {
 pub enum ExplainFormat {
     #[default]
     Text,
-    Xml,
+    XML,
     Json,
     Yaml,
 }
@@ -167,7 +167,7 @@ impl ExplainOptions {
                     match &option.value {
                         Some(
                             ExplainOptionValue::String(value) | ExplainOptionValue::Float(value),
-                        ) if value == "xml" => ColumnType::Xml,
+                        ) if value == "xml" => ColumnType::XML,
                         Some(
                             ExplainOptionValue::String(value) | ExplainOptionValue::Float(value),
                         ) if value == "json" => ColumnType::JSON,
@@ -223,7 +223,7 @@ impl ExplainOptions {
                 "format" => {
                     settings.format = match option.text()?.as_ref() {
                         "text" => ExplainFormat::Text,
-                        "xml" => ExplainFormat::Xml,
+                        "xml" => ExplainFormat::XML,
                         "json" => ExplainFormat::Json,
                         "yaml" => ExplainFormat::Yaml,
                         value => return Err(unrecognized_value(option, value)),

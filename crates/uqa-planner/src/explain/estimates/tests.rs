@@ -50,7 +50,7 @@ fn node_estimates_keep_parentage_numeric_fields_and_unknown_width_in_every_forma
         for format in [
             ExplainFormat::Text,
             ExplainFormat::Json,
-            ExplainFormat::Xml,
+            ExplainFormat::XML,
             ExplainFormat::Yaml,
         ] {
             let settings = ExplainSettings {
@@ -78,8 +78,8 @@ fn node_estimates_keep_parentage_numeric_fields_and_unknown_width_in_every_forma
                         assert!(nodes[1].get("Plan Width").is_none());
                     }
                 }
-                Value::Str(text) if format == ExplainFormat::Xml => {
-                    uqa_sql::xml::validate(text, uqa_sql::xml::XmlOption::Document).unwrap();
+                Value::Str(text) if format == ExplainFormat::XML => {
+                    uqa_sql::xml::validate(text, uqa_sql::xml::XMLOption::Document).unwrap();
                     assert_eq!(text.contains("<Node-Estimates>"), costs);
                     assert_eq!(text.contains("<Total-Cost>2.50</Total-Cost>"), costs);
                     assert_eq!(text.contains("&lt;quoted"), costs);
@@ -122,7 +122,7 @@ fn node_estimate_rendering_admits_large_names_and_costs_false_skips_the_payload(
     for format in [
         ExplainFormat::Text,
         ExplainFormat::Json,
-        ExplainFormat::Xml,
+        ExplainFormat::XML,
         ExplainFormat::Yaml,
     ] {
         let memory = MemoryBudget::new(64 * 1024);

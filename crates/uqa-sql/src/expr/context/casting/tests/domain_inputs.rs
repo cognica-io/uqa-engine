@@ -112,7 +112,7 @@ fn controlled_domain_array_input_retains_bounds_and_one_constraint_read_per_elem
 #[test]
 fn catalog_input_admits_large_text_before_constructing_a_native_datum() {
     let text = format!("<root>{}</root>", "x".repeat(4 << 20));
-    let target = ColumnType::Xml;
+    let target = ColumnType::XML;
     let budget = MemoryBudget::new(4096);
     let original = CancellationToken::new();
     let invoking = CancellationToken::new();

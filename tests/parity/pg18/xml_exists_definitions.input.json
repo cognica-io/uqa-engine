@@ -1,0 +1,92 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE documents(id integer PRIMARY KEY, src text, path text)"
+    },
+    {
+      "id": "rows",
+      "sql": "INSERT INTO documents VALUES(1,'<x/>','/x'), (2,'<y/>','/x'),(3,NULL,'/x'),(4,'<y/>',NULL)"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW selections AS SELECT id, XMLEXISTS(path PASSING XMLPARSE(DOCUMENT src PRESERVE WHITESPACE)) AS present, pg_catalog.xmlexists(path,src::xml) AS direct FROM documents"
+    },
+    {
+      "id": "sql_view",
+      "sql": "CREATE VIEW xml_constants AS SELECT XMLEXISTS('/x' PASSING BY VALUE '<x/>' BY VALUE) AS standard, pg_catalog.xmlexists('/y','<y/>') AS ordinary"
+    },
+    {
+      "id": "stored",
+      "sql": "SELECT pg_get_viewdef('selections'::regclass),pg_get_viewdef('xml_constants'::regclass)"
+    },
+    {
+      "id": "select",
+      "sql": "SELECT * FROM selections ORDER BY id"
+    },
+    {
+      "id": "routine",
+      "sql": "CREATE FUNCTION has_item(text,xml) RETURNS boolean LANGUAGE SQL RETURN XMLEXISTS($1 PASSING $2)"
+    },
+    {
+      "id": "body",
+      "sql": "SELECT pg_get_function_sqlbody('has_item(text,xml)'::regprocedure)"
+    },
+    {
+      "id": "invoke",
+      "sql": "SELECT has_item(path,XMLPARSE(DOCUMENT src)) FROM documents ORDER BY id"
+    },
+    {
+      "id": "namespace",
+      "sql": "CREATE SCHEMA shadow"
+    },
+    {
+      "id": "local",
+      "sql": "CREATE FUNCTION shadow.xmlexists(text,xml) RETURNS boolean LANGUAGE SQL RETURN false"
+    },
+    {
+      "id": "search_path",
+      "sql": "SET search_path TO shadow, public, pg_catalog"
+    },
+    {
+      "id": "shadow",
+      "sql": "SELECT XMLEXISTS('/x' PASSING '<x/>'),\"xmlexists\"('/x','<x/>'),pg_catalog.xmlexists('/x','<x/>'),shadow.xmlexists('/x','<x/>')"
+    },
+    {
+      "id": "hidden",
+      "sql": "SELECT pg_get_viewdef('selections'::regclass),pg_get_viewdef('xml_constants'::regclass)"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER TABLE documents RENAME COLUMN src TO body"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM selections ORDER BY id"
+    },
+    {
+      "id": "definition",
+      "sql": "SELECT pg_get_viewdef('selections'::regclass),pg_get_viewdef('xml_constants'::regclass)"
+    },
+    {
+      "id": "call",
+      "sql": "SELECT has_item(path,XMLPARSE(DOCUMENT body)) FROM documents ORDER BY id"
+    },
+    {
+      "id": "constants",
+      "sql": "SELECT * FROM xml_constants"
+    },
+    {
+      "id": "syntax",
+      "sql": "SELECT pg_get_function_sqlbody('has_item(text,xml)'::regprocedure)"
+    }
+  ]
+}

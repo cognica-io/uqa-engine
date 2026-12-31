@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::xml::{validate_with_control, XmlOption};
+use crate::xml::{validate_with_control, XMLOption};
 use std::cell::RefCell;
 use uqa_core::{memory::MemoryBudget, CancellationToken};
 
@@ -56,34 +56,45 @@ fn every_native_allocation_failure_releases_the_parser_and_retained_diagnostics(
     let token = CancellationToken::new();
     let control = ProductionControl::new(&budget, &token, &token);
     for (input, option) in [
-        ("<a/>text<b/>", XmlOption::Content),
+        ("<a/>text<b/>", XMLOption::Content),
         (
             "<!DOCTYPE a [<!ENTITY e 'value'>]><a x='attribute'>&e;</a>",
-            XmlOption::Document,
+            XMLOption::Document,
         ),
-        ("<?xml version='1.1'?><a/>", XmlOption::Document),
-        ("<a><b></a>", XmlOption::Document),
+        ("<?xml version='1.1'?><a/>", XMLOption::Document),
+        ("<a><b></a>", XMLOption::Document),
     ] {
-        FAULT.with_borrow_mut(|fault| *fault = Fault::default());
-        let _ = validate_with_control(input, option, &control, |_| {});
-        let calls = FAULT.with_borrow(|fault| fault.calls);
-        assert!(calls > 10);
-        assert_eq!(budget.used(), 0);
-        for fail_at in 1..=calls {
-            FAULT.with_borrow_mut(|fault| {
-                *fault = Fault {
-                    fail_at: Some(fail_at),
-                    ..Fault::default()
-                }
-            });
-            let error = validate_with_control(input, option, &control, |_| {}).unwrap_err();
-            assert_eq!(
-                error.sqlstate(),
-                Some("53200"),
-                "allocation {fail_at}: {error}"
-            );
-            assert_eq!(budget.used(), 0, "allocation {fail_at}");
-        }
+        verify_failures(&budget, || {
+            validate_with_control(input, option, &control, |_| {})
+        });
+    }
+    for path in ["/doc/item[@a='1']", "false()", "//[", "/missing:item"] {
+        verify_failures(&budget, || {
+            crate::xml::exists(path, "<doc><item a='1'/></doc>", &control, |_| {}).map(|_| ())
+        });
+    }
+}
+
+fn verify_failures(budget: &MemoryBudget, check: impl Fn() -> Result<(), crate::SQLError>) {
+    FAULT.with_borrow_mut(|fault| *fault = Fault::default());
+    let _ = check();
+    let calls = FAULT.with_borrow(|fault| fault.calls);
+    assert!(calls > 10);
+    assert_eq!(budget.used(), 0);
+    for fail_at in 1..=calls {
+        FAULT.with_borrow_mut(|fault| {
+            *fault = Fault {
+                fail_at: Some(fail_at),
+                ..Fault::default()
+            }
+        });
+        let error = check().unwrap_err();
+        assert_eq!(
+            error.sqlstate(),
+            Some("53200"),
+            "allocation {fail_at}: {error}"
+        );
+        assert_eq!(budget.used(), 0, "allocation {fail_at}");
     }
 }
 
@@ -108,7 +119,7 @@ fn native_parsing_stops_for_each_cancellation_owner_during_bounded_input_reads()
         });
         let error = validate_with_control(
             &input,
-            XmlOption::Document,
+            XMLOption::Document,
             &ProductionControl::new(&budget, &original, &invoking),
             |_| {},
         )
@@ -127,7 +138,7 @@ fn native_quota_failure_and_notice_unwind_leave_no_allocation_or_thread_scope() 
         let input = format!("<a>{}</a>", "payload ".repeat(32_000));
         let error = validate_with_control(
             &input,
-            XmlOption::Content,
+            XMLOption::Content,
             &ProductionControl::new(&budget, &token, &token),
             |_| {},
         )
@@ -140,13 +151,13 @@ fn native_quota_failure_and_notice_unwind_leave_no_allocation_or_thread_scope() 
     let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         validate_with_control(
             "<?xml version='1.1'?><a/>",
-            XmlOption::Document,
+            XMLOption::Document,
             &control,
             |_| {
                 let nested = MemoryBudget::new(1 << 20);
                 validate_with_control(
                     "<inner/>",
-                    XmlOption::Document,
+                    XMLOption::Document,
                     &ProductionControl::new(&nested, &token, &token),
                     |_| {},
                 )
@@ -158,7 +169,7 @@ fn native_quota_failure_and_notice_unwind_leave_no_allocation_or_thread_scope() 
     }));
     assert!(failure.is_err());
     assert_eq!(budget.used(), 0);
-    validate_with_control("<a/>", XmlOption::Document, &control, |_| {}).unwrap();
+    validate_with_control("<a/>", XMLOption::Document, &control, |_| {}).unwrap();
     assert_eq!(budget.used(), 0);
 }
 
@@ -172,7 +183,7 @@ fn concurrent_native_parsers_keep_independent_allowances_and_faults() {
                 for _ in 0..16 {
                     let result = validate_with_control(
                         "<a>text</a>",
-                        XmlOption::Document,
+                        XMLOption::Document,
                         &ProductionControl::new(&budget, &token, &token),
                         |_| {},
                     );

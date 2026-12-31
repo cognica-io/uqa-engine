@@ -92,7 +92,8 @@ projected_enum!(FunctionCallSyntax {
     TimeZone,
     Overlaps,
     CollationFor,
-    SystemUser
+    SystemUser,
+    XMLExists
 });
 
 projected_enum!(BinaryOp {

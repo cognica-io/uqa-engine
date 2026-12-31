@@ -117,6 +117,22 @@ fn native_dispatch_images_preserve_every_fixed_operation_tag() {
 }
 
 #[test]
+fn xml_parse_modes_preserve_their_operation_and_both_flags() {
+    use FunctionDispatch as D;
+    for document in [false, true] {
+        for preserve_whitespace in [false, true] {
+            assert_dispatch(
+                D::XMLParse {
+                    document,
+                    preserve_whitespace,
+                },
+                &[56, u8::from(document), u8::from(preserve_whitespace)],
+            );
+        }
+    }
+}
+
+#[test]
 fn native_type_support_images_preserve_operation_tags_and_type_identity() {
     use crate::ast::TypeSupportOperation as S;
     let operations = [

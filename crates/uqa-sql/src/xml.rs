@@ -15,20 +15,52 @@ mod parser;
 
 /// SQL/XML input mode selected by the invoking session's `xmloption`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum XmlOption {
+pub enum XMLOption {
     Content,
     Document,
 }
 
+impl XMLOption {
+    pub(crate) const fn explicit(document: bool) -> Self {
+        if document {
+            Self::Document
+        } else {
+            Self::Content
+        }
+    }
+}
+
+/// Render the two options retained by the parser for stored XMLPARSE expressions.
+pub fn parse_expression_sql<'a, T>(
+    arguments: &'a [T],
+    document: bool,
+    preserve_whitespace: bool,
+    render: impl FnOnce(&'a T) -> Result<String, SQLError>,
+) -> Result<String, SQLError> {
+    let [input] = arguments else {
+        return Err(SQLError::Internal("invalid XMLPARSE input".into()));
+    };
+    let mode = if document { "DOCUMENT" } else { "CONTENT" };
+    let space = if preserve_whitespace {
+        "PRESERVE"
+    } else {
+        "STRIP"
+    };
+    Ok(format!(
+        "XMLPARSE({mode} {} {space} WHITESPACE)",
+        render(input)?
+    ))
+}
+
 /// Validate a UTF-8 XML datum without rewriting its stored spelling. Parser contexts own their error and external-resource handlers; no process-global callbacks are replaced.
-pub fn validate(input: &str, option: XmlOption) -> Result<(), SQLError> {
+pub fn validate(input: &str, option: XMLOption) -> Result<(), SQLError> {
     validate_with_notices(input, option, |_| {})
 }
 
 /// Validate with the invoking operation's notice sink. Notices are forwarded after the native parser has released its context, including when input ultimately fails.
 pub fn validate_with_notices(
     input: &str,
-    option: XmlOption,
+    option: XMLOption,
     notice: impl FnMut(crate::SQLNotice),
 ) -> Result<(), SQLError> {
     validate_with_control(input, option, &ProductionControl::uncontrolled(), notice)
@@ -37,12 +69,12 @@ pub fn validate_with_notices(
 /// Validate while charging native parser allocations and checking both cancellation owners between bounded input reads and allocations.
 pub fn validate_with_control(
     input: &str,
-    option: XmlOption,
+    option: XMLOption,
     control: &ProductionControl<'_>,
     notice: impl FnMut(crate::SQLNotice),
 ) -> Result<(), SQLError> {
     control.check()?;
-    let declaration = if option == XmlOption::Content {
+    let declaration = if option == XMLOption::Content {
         declaration::parse(input, control).map_err(|failure| match failure {
             declaration::Failure::Invalid(detail) => error(option, true, Some(detail.into())),
             declaration::Failure::Control(error) => error.into(),
@@ -51,16 +83,53 @@ pub fn validate_with_control(
         declaration::Declaration::default()
     };
     let body = &input[declaration.length..];
-    let document = option == XmlOption::Document || declaration::has_doctype(body, control)?;
-    parser::validate(
+    let document = option == XMLOption::Document || declaration::has_doctype(body, control)?;
+    parser::process(
         if document { input } else { body },
         document,
         declaration.version.unwrap_or("1.0"),
+        None,
         control,
         notice,
     )
-    .map_err(|failure| match failure {
-        parser::Failure::Invalid(detail) => error(option, false, detail),
+    .map(|_| ())
+    .map_err(|failure| operation_error(failure, Some(option)))
+}
+
+/// Evaluate the `XPath` expression on a document. A scalar is a single item.
+pub(crate) fn exists(
+    path: &str,
+    document: &str,
+    control: &ProductionControl<'_>,
+    notice: impl FnMut(crate::SQLNotice),
+) -> Result<bool, SQLError> {
+    control.check()?;
+    if path.is_empty() {
+        return Err(xpath_error("empty XPath expression", None));
+    }
+    // Stored XML is UTF-8. Skip its encoding declaration and let the
+    // document parser diagnose malformed declarations in the original input.
+    let body = match declaration::parse(document, control) {
+        Ok(declaration) => &document[declaration.length..],
+        Err(declaration::Failure::Invalid(_)) => document,
+        Err(declaration::Failure::Control(error)) => return Err(error.into()),
+    };
+    parser::process(body, true, "", Some(path), control, notice)
+        .map_err(|failure| operation_error(failure, None))
+}
+
+fn xpath_error(message: &str, detail: Option<String>) -> SQLError {
+    diagnostic("10608", message, detail)
+}
+
+fn operation_error(failure: parser::Failure, validation: Option<XMLOption>) -> SQLError {
+    match failure {
+        parser::Failure::Invalid(detail) => match validation {
+            Some(option) => error(option, false, detail),
+            None => diagnostic("2200M", "could not parse XML document", detail),
+        },
+        parser::Failure::PathCompile(detail) => xpath_error("invalid XPath expression", detail),
+        parser::Failure::PathEval(detail) => xpath_error("could not create XPath object", detail),
         parser::Failure::Memory => SQLError::Routine {
             sqlstate: "53200".into(),
             message: "out of memory while parsing XML".into(),
@@ -70,15 +139,19 @@ pub fn validate_with_control(
             message: "XML input is too large".into(),
         },
         parser::Failure::Control(error) => error.into(),
-    })
+    }
 }
 
-fn error(option: XmlOption, declaration: bool, detail: Option<String>) -> SQLError {
+fn error(option: XMLOption, declaration: bool, detail: Option<String>) -> SQLError {
     let (sqlstate, message) = match (option, declaration) {
-        (XmlOption::Content, true) => ("2200N", "invalid XML content: invalid XML declaration"),
-        (XmlOption::Content, false) => ("2200N", "invalid XML content"),
-        (XmlOption::Document, _) => ("2200M", "invalid XML document"),
+        (XMLOption::Content, true) => ("2200N", "invalid XML content: invalid XML declaration"),
+        (XMLOption::Content, false) => ("2200N", "invalid XML content"),
+        (XMLOption::Document, _) => ("2200M", "invalid XML document"),
     };
+    diagnostic(sqlstate, message, detail)
+}
+
+fn diagnostic(sqlstate: &str, message: &str, detail: Option<String>) -> SQLError {
     SQLError::Diagnostic {
         sqlstate: sqlstate.into(),
         message: message.into(),

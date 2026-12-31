@@ -193,7 +193,7 @@ pub(super) async fn equality_operator_available_with_work<W: crate::ast::ColumnT
                     ColumnType::Shell(_)
                         | ColumnType::Void
                         | ColumnType::JSON
-                        | ColumnType::Xml
+                        | ColumnType::XML
                         | ColumnType::RefCursor
                 ))
             }
@@ -209,7 +209,7 @@ fn ordering_operator_available(ty: &ColumnType) -> bool {
         ColumnType::Shell(_)
         | ColumnType::Void
         | ColumnType::JSON
-        | ColumnType::Xml
+        | ColumnType::XML
         | ColumnType::RefCursor
         | ColumnType::Xid
         | ColumnType::CommandId

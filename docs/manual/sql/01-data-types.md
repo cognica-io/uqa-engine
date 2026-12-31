@@ -382,6 +382,22 @@ Object key order and formatting are not an application contract for JSONB. Use J
 
 ## XML
 
+`XMLPARSE(DOCUMENT expression)` requires a single XML document. `XMLPARSE(CONTENT expression)` accepts an XML fragment. The explicit choice applies independently of the session's `xmloption`. Both forms accept `PRESERVE WHITESPACE` and `STRIP WHITESPACE`. Stored expressions retain the option, which defaults to `STRIP WHITESPACE`.
+
+```sql execute
+SELECT XMLPARSE(DOCUMENT '<root><item/></root>') AS doc,
+       XMLPARSE(CONTENT 'before <item/> after' PRESERVE WHITESPACE) AS part;
+```
+
+Use `XMLEXISTS(path PASSING document)` to test whether an XPath 1.0 expression returns any items. A node selection returns false for an empty set. An XPath scalar counts as one item, so even `false()` and `0` return true. A null argument produces SQL NULL. The second argument must be an XML document with a single root element.
+
+```sql execute
+SELECT XMLEXISTS('/order/item' PASSING XMLPARSE(DOCUMENT '<order><item/></order>')) AS has_item,
+       XMLEXISTS('/order/item' PASSING XMLPARSE(DOCUMENT '<order/>')) AS missing_item;
+```
+
+The optional `BY REF` and `BY VALUE` clauses have the same effect. A stored definition prints the standard form with `PASSING` when the expression used that syntax. A regular function call such as `pg_catalog.xmlexists('/r', '<r/>'::xml)` retains function-call syntax.
+
 `CAST(text AS xml)` and `'literal'::xml` read XML using the current `xmloption` setting. `SET xmloption TO CONTENT` accepts XML content, including empty text, text mixed with elements and multiple top-level elements. `SET xmloption TO DOCUMENT` requires one XML document. A content input with a document type declaration is parsed as a document. Input is UTF-8; external entities and document type references do not read files or fetch network resources.
 
 The result has XML type OID 142; XML arrays have OID 143. Stored values retain the admitted bytes. XML-to-TEXT casts preserve those bytes, while PostgreSQL text result serialization removes the encoding declaration and an unnecessary default version declaration. Array-to-text output serializes each element through its own SQL output function. XML has no equality or ordering operators.

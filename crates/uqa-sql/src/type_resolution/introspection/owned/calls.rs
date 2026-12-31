@@ -57,6 +57,14 @@ impl OwnedBinder<'_> {
     fn bind_call_types(&self, mut call: OwnedBindingCall) -> Result<OwnedScalarExpr, SQLError> {
         let control = &self.context.control;
         let dispatch = call.binding().and_then(|binding| binding.dispatch);
+        if let Some(inputs) = dispatch.and_then(FunctionDispatch::assignment_inputs) {
+            for (index, target) in inputs.iter().enumerate() {
+                call = call.map_argument(index, control, |argument| {
+                    self.operand_cast(argument, target)
+                })?;
+            }
+            return Ok(call.into_expression());
+        }
         if dispatch.is_some_and(FunctionDispatch::is_concatenation) {
             return Ok(self.coerce_concat_call(call)?.into_expression());
         }

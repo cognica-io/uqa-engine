@@ -63,7 +63,7 @@ pub(crate) fn requires_domain_array_input(target: &ColumnType) -> bool {
 pub(crate) fn requires_catalog_constant_input(target: &ColumnType) -> bool {
     requires_domain_array_input(target)
         || match target {
-            ColumnType::Xml
+            ColumnType::XML
             | ColumnType::TSQuery
             | ColumnType::Base(_)
             | ColumnType::Composite(_)
@@ -557,7 +557,7 @@ fn cast_defined_type(
         return crate::tsvector::query::cast(value, source, control, |n| engine.sql_notice(n))
             .map(Some);
     }
-    if matches!(target, ColumnType::Xml) {
+    if matches!(target, ColumnType::XML) {
         return xml::cast(value, source_name, source, engine, control).map(Some);
     }
     if let Some(value) = ranges::cast(engine, value, source, target, control)? {
@@ -745,7 +745,7 @@ fn requires_catalog_array_cast(ty: &ColumnType) -> bool {
     match ty {
         ColumnType::Domain { .. }
         | ColumnType::Base(_)
-        | ColumnType::Xml
+        | ColumnType::XML
         | ColumnType::TSQuery
         | ColumnType::Regtype
         | ColumnType::Regclass

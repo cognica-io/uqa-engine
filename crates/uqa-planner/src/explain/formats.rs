@@ -31,7 +31,7 @@ pub(super) fn render(
             writer.json(View::Native(query), 1)?;
             writer.output.push_str("\n]")?;
         }
-        ExplainFormat::Xml => {
+        ExplainFormat::XML => {
             writer
                 .output
                 .push_str("<explain xmlns=\"http://www.postgresql.org/2009/explain\">\n")?;

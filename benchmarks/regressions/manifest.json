@@ -22984,6 +22984,19 @@
       ]
     },
     {
+      "package": "uqa-sql",
+      "kind": "lib",
+      "test": "every_native_allocation_failure_releases_the_parser_and_retained_diagnostics",
+      "cases": 1,
+      "source": "crates/uqa-sql/src/xml/parser/control/tests.rs",
+      "capability": "XML parser and XPath evaluation memory admission",
+      "workload": "Reject each allocation during document and fragment parsing, XPath compilation, evaluation and diagnostic construction.",
+      "invariant": "Each refusal reports 53200 and returns the memory allowance to its initial value.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
       "package": "uqa-engine",
       "kind": "test",
       "test": "collation_case_mapping_matches_postgresql_and_reopen",

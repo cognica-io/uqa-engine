@@ -293,7 +293,7 @@ impl UQAValue {
             ScalarAccess::Float32 => matches!(ty, ColumnType::Real),
             ScalarAccess::Numeric => matches!(ty, ColumnType::Numeric { .. }),
             ScalarAccess::Void => matches!(ty, ColumnType::Void),
-            ScalarAccess::Xml => matches!(ty, ColumnType::Xml),
+            ScalarAccess::XML => matches!(ty, ColumnType::XML),
             ScalarAccess::Xid => matches!(ty, ColumnType::Xid),
             ScalarAccess::InternalChar => matches!(ty, ColumnType::InternalChar),
             ScalarAccess::Oid => oid_access(),
@@ -313,7 +313,7 @@ impl UQAValue {
                     | ColumnType::Character(_)
                     | ColumnType::Name
                     | ColumnType::RefCursor
-                    | ColumnType::Xml
+                    | ColumnType::XML
                     | ColumnType::TSVector
                     | ColumnType::TSQuery
                     | ColumnType::Inet
@@ -537,7 +537,7 @@ enum ScalarAccess {
     Float,
     Numeric,
     Void,
-    Xml,
+    XML,
     Oid,
     Xid,
     InternalChar,
@@ -583,7 +583,7 @@ scalar_getter!(uqa_value_get_bytes, UQABytesView, Bytes, Value::Bytes(value) => 
 scalar_getter!(uqa_value_get_extension, crate::UQAExtensionValueView, Extension, Value::Extension(value) => value.into());
 scalar_getter!(uqa_value_get_json, UQAStringView, Json, Value::Json(value) => value.as_str().into());
 scalar_getter!(uqa_value_get_jsonb, UQAStringView, JsonB, Value::JsonB(value) => value.as_str().into());
-scalar_getter!(uqa_value_get_xml, UQAStringView, Xml, Value::Str(value) => value.as_str().into());
+scalar_getter!(uqa_value_get_xml, UQAStringView, XML, Value::Str(value) => value.as_str().into());
 
 pub struct UQABuffer {
     text: Option<Produced<String>>,

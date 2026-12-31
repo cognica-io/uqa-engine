@@ -102,6 +102,7 @@ syntax_enum!(crate::ast::FunctionDispatch {
     RowDistinct,
     ValueIsDistinct,
     ValueNullTest { negated },
+    XMLParse {document, preserve_whitespace},
     BetweenSymmetric,
     ToBinInt4,
     ToBinInt8,

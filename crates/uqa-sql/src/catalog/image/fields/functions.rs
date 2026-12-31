@@ -28,6 +28,11 @@ impl<'a> Fields<'a> {
         self.scalar(type_oid.to_le_bytes());
     }
 
+    fn operation_flags(&mut self, first: bool, second: bool) {
+        self.flag(first);
+        self.flag(second);
+    }
+
     fn dispatch_payload(&mut self, value: FunctionDispatch) {
         use FunctionDispatch as D;
         match value {
@@ -59,14 +64,12 @@ impl<'a> Fields<'a> {
             D::TypeOf { type_oid } => self.scalar(type_oid.to_le_bytes()),
             D::ArraySlicesWithBounds(bounds) => self.scalar(bounds.stored_masks()),
             D::ValueNullTest { negated } => self.flag(negated),
-            D::JSONExtractPath { as_text, jsonb } => {
-                self.flag(as_text);
-                self.flag(jsonb);
-            }
-            D::JSONExtract { as_text, path } => {
-                self.flag(as_text);
-                self.flag(path);
-            }
+            D::XMLParse {
+                document,
+                preserve_whitespace,
+            } => self.operation_flags(document, preserve_whitespace),
+            D::JSONExtractPath { as_text, jsonb } => self.operation_flags(as_text, jsonb),
+            D::JSONExtract { as_text, path } => self.operation_flags(as_text, path),
             D::Range {
                 operation,
                 subtype,

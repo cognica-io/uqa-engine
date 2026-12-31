@@ -1,0 +1,534 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE documents(id integer PRIMARY KEY, src text, path text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "INSERT INTO documents VALUES(1,'<x/>','/x'), (2,'<y/>','/x'),(3,NULL,'/x'),(4,'<y/>',NULL)",
+      "command_tags": [
+        "INSERT 0 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rows"
+    },
+    {
+      "sql": "CREATE VIEW selections AS SELECT id, XMLEXISTS(path PASSING XMLPARSE(DOCUMENT src PRESERVE WHITESPACE)) AS present, pg_catalog.xmlexists(path,src::xml) AS direct FROM documents",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "view"
+    },
+    {
+      "sql": "CREATE VIEW xml_constants AS SELECT XMLEXISTS('/x' PASSING BY VALUE '<x/>' BY VALUE) AS standard, pg_catalog.xmlexists('/y','<y/>') AS ordinary",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sql_view"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('selections'::regclass),pg_get_viewdef('xml_constants'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef",
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              " SELECT id,\n    XMLEXISTS((path) PASSING (XMLPARSE(DOCUMENT src PRESERVE WHITESPACE))) AS present,\n    \"xmlexists\"(path, (src)::xml) AS direct\n   FROM documents;",
+              " SELECT XMLEXISTS(('/x'::text) PASSING ('<x/>'::xml)) AS standard,\n    \"xmlexists\"('/y'::text, '<y/>'::xml) AS ordinary;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored"
+    },
+    {
+      "sql": "SELECT * FROM selections ORDER BY id",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "present",
+            "direct"
+          ],
+          "type_oids": [
+            23,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "t",
+              "t"
+            ],
+            [
+              "2",
+              "f",
+              "f"
+            ],
+            [
+              "3",
+              null,
+              null
+            ],
+            [
+              "4",
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "select"
+    },
+    {
+      "sql": "CREATE FUNCTION has_item(text,xml) RETURNS boolean LANGUAGE SQL RETURN XMLEXISTS($1 PASSING $2)",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "routine"
+    },
+    {
+      "sql": "SELECT pg_get_function_sqlbody('has_item(text,xml)'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_function_sqlbody"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "RETURN XMLEXISTS(($1) PASSING ($2))"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "body"
+    },
+    {
+      "sql": "SELECT has_item(path,XMLPARSE(DOCUMENT src)) FROM documents ORDER BY id",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "has_item"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ],
+            [
+              "f"
+            ],
+            [
+              null
+            ],
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "invoke"
+    },
+    {
+      "sql": "CREATE SCHEMA shadow",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "namespace"
+    },
+    {
+      "sql": "CREATE FUNCTION shadow.xmlexists(text,xml) RETURNS boolean LANGUAGE SQL RETURN false",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "local"
+    },
+    {
+      "sql": "SET search_path TO shadow, public, pg_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "search_path"
+    },
+    {
+      "sql": "SELECT XMLEXISTS('/x' PASSING '<x/>'),\"xmlexists\"('/x','<x/>'),pg_catalog.xmlexists('/x','<x/>'),shadow.xmlexists('/x','<x/>')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "xmlexists",
+            "xmlexists",
+            "xmlexists",
+            "xmlexists"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f",
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shadow"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('selections'::regclass),pg_get_viewdef('xml_constants'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef",
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              " SELECT id,\n    XMLEXISTS((path) PASSING (XMLPARSE(DOCUMENT src PRESERVE WHITESPACE))) AS present,\n    pg_catalog.\"xmlexists\"(path, (src)::xml) AS direct\n   FROM documents;",
+              " SELECT XMLEXISTS(('/x'::text) PASSING ('<x/>'::xml)) AS standard,\n    pg_catalog.\"xmlexists\"('/y'::text, '<y/>'::xml) AS ordinary;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "hidden"
+    },
+    {
+      "sql": "RESET search_path",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "ALTER TABLE documents RENAME COLUMN src TO body",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rename"
+    },
+    {
+      "sql": "SELECT * FROM selections ORDER BY id",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "present",
+            "direct"
+          ],
+          "type_oids": [
+            23,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "t",
+              "t"
+            ],
+            [
+              "2",
+              "f",
+              "f"
+            ],
+            [
+              "3",
+              null,
+              null
+            ],
+            [
+              "4",
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('selections'::regclass),pg_get_viewdef('xml_constants'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef",
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              " SELECT id,\n    XMLEXISTS((path) PASSING (XMLPARSE(DOCUMENT body PRESERVE WHITESPACE))) AS present,\n    \"xmlexists\"(path, (body)::xml) AS direct\n   FROM documents;",
+              " SELECT XMLEXISTS(('/x'::text) PASSING ('<x/>'::xml)) AS standard,\n    \"xmlexists\"('/y'::text, '<y/>'::xml) AS ordinary;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "definition"
+    },
+    {
+      "sql": "SELECT has_item(path,XMLPARSE(DOCUMENT body)) FROM documents ORDER BY id",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "has_item"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ],
+            [
+              "f"
+            ],
+            [
+              null
+            ],
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "call"
+    },
+    {
+      "sql": "SELECT * FROM xml_constants",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "standard",
+            "ordinary"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "constants"
+    },
+    {
+      "sql": "SELECT pg_get_function_sqlbody('has_item(text,xml)'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_function_sqlbody"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "RETURN XMLEXISTS(($1) PASSING ($2))"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "syntax"
+    }
+  ]
+}
