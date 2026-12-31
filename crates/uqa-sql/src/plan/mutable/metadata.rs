@@ -42,8 +42,8 @@ impl MutableQueryPlan {
         Ok(self)
     }
 
-    /// The executable inputs now refer to physical columns. Move the
-    /// original aliases and their reservations to the scan's deparse scope.
+    /// Physical inputs and their SQL spelling belong to the same table
+    /// source. Binding moves the names without changing their owner.
     pub fn bind_scan_projection(
         mut self,
         control: &ProductionControl<'_>,
@@ -55,20 +55,17 @@ impl MutableQueryPlan {
                 "range projection requires a query block".into(),
             ));
         };
-        let Some(crate::plan::SourcePlan::Table { column_aliases, .. }) = &mut block.from else {
+        let Some(crate::plan::SourcePlan::Table {
+            column_aliases,
+            scan_column_aliases,
+            ..
+        }) = &mut block.from
+        else {
             return Err(SQLError::Internal(
                 "range projection requires a table".into(),
             ));
         };
-        block.scan_column_aliases = std::mem::take(column_aliases);
-        if let Some(memory) = self.memory.as_mut() {
-            let aliases = super::sources::query_source_memory(memory)
-                .as_mut()
-                .expect("table source")
-                .field_mut("column_aliases")
-                .take();
-            *block_memory(memory).field_mut("scan_column_aliases") = aliases;
-        }
+        *scan_column_aliases = std::mem::take(column_aliases);
         self.discard_source_analysis(control)
     }
 

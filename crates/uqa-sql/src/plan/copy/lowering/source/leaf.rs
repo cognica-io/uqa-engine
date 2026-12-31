@@ -58,6 +58,7 @@ pub(in crate::plan::copy::lowering) async fn construct<'s, I: Input<'s>>(
             }),
             alias: text::optional_text(alias.as_deref(), copying, input).await?,
             column_aliases: text::texts(column_aliases, copying, input).await?,
+            scan_column_aliases: Vec::new(),
             bound_columns: match bound_columns {
                 Some(columns) => Some(text::texts(columns, copying, input).await?),
                 None => None,

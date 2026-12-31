@@ -18,6 +18,13 @@ fn schema(db: &Engine) {
     );
 }
 
+// A single heap page makes a sequential read cheaper than a hash probe.
+// Keep filler rows outside every predicate, including the collision pair.
+fn populate_hash_probes(db: &Engine) {
+    execute(db, "INSERT INTO buckets SELECT -i, repeat('q', 1500) || i, NULL FROM generate_series(1,96) AS g(i)");
+    execute(db, "ANALYZE buckets");
+}
+
 fn install(db: &Engine) {
     execute(
         db,
@@ -99,6 +106,7 @@ fn scalar_and_index_hashes_share_postgresql_type_support() {
         "INSERT INTO buckets VALUES (11,'133665',10),(12,'27472',11)",
     );
     execute(&db, "CREATE INDEX h_native ON buckets USING hash(k)");
+    populate_hash_probes(&db);
     execute(&db,"CREATE FUNCTION public.hashtext(text) RETURNS integer LANGUAGE SQL IMMUTABLE AS $$SELECT 42$$");
     execute(&db, "SET search_path=public,pg_catalog");
     let rows = execute(
@@ -248,6 +256,7 @@ fn hash_index_matches_logical_values_across_rebuilds_and_collisions(
             let db = provider.open(path);
             schema(&db);
             install(&db);
+            populate_hash_probes(&db);
             (db, ())
         },
         |db| {
@@ -261,6 +270,7 @@ fn hash_index_matches_logical_values_across_rebuilds_and_collisions(
             execute(db, "INSERT INTO buckets VALUES (5,'x',19)");
             execute(db, "DROP INDEX h_expr");
             execute(db, "CREATE INDEX h_new ON buckets USING hash(id)");
+            execute(db, "ANALYZE buckets");
             execute(
                 db,
                 "ALTER OPERATOR CLASS collision_ops USING hash RENAME TO other_ops",

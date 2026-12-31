@@ -91,10 +91,9 @@ fn persistent_table_hydration_preserves_native_state_and_runtime_writes(
     );
     assert!(*table.column_stats_loaded.read());
     assert!(!table.column_stats.read().is_empty());
-    assert_eq!(
-        *table.statistics_maintenance.read(),
-        StatisticsMaintenance::default()
-    );
+    let expected = old.statistics_maintenance.read().clone();
+    assert_eq!(expected.relation_rows(), Some(2));
+    assert_eq!(*table.statistics_maintenance.read(), expected);
     drop(old);
     engine.storage.tables = Arc::new(registry);
     let held = control
@@ -118,41 +117,50 @@ fn persistent_table_hydration_preserves_native_state_and_runtime_writes(
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
-fn persistent_table_hydration_preserves_dirty_statistics_short_circuit(#[case] provider: Provider) {
+fn persistent_table_hydration_loads_heap_measurements_independently_of_column_statistics(
+    #[case] provider: Provider,
+) {
     let directory = tempfile::tempdir().unwrap();
     let engine = provider.open(&directory.path().join("dirty.db"));
     engine
         .sql(
-            "CREATE TABLE kept(id integer); INSERT INTO kept VALUES(1)",
+            "CREATE TABLE kept(id integer) WITH (autovacuum_enabled=false); INSERT INTO kept VALUES(1); CREATE INDEX kept_id ON kept(id)",
             &[],
         )
         .unwrap();
     let catalog = engine.storage.catalog.as_ref().unwrap();
     let key = format!("{}public.kept", StatisticsMaintenance::KEY_PREFIX);
-    catalog
-        .set_metadata(&key, "invalid maintenance JSON")
-        .unwrap();
+    // An index build measures the heap even before its first column sample.
     let control = StorageReadControl::with_limit(8 << 20);
     let mut hydration = input(&engine, &control);
     let tables = finish(&mut hydration).unwrap();
     let table = tables.read()[&uqa_core::RelationIdentity::new("public", "kept")].clone();
+    assert!(table.column_stats.read().is_empty());
     assert!(*table.column_stats_dirty.read());
-    assert_eq!(
-        *table.statistics_maintenance.read(),
-        StatisticsMaintenance::default()
-    );
+    let saved = StatisticsMaintenance::load_for(catalog.as_ref(), "public.kept", table.object_id())
+        .unwrap();
+    assert_eq!(saved.relation_rows(), Some(1));
+    assert_eq!(*table.statistics_maintenance.read(), saved);
     drop((table, tables, hydration));
     assert_eq!(control.memory().used(), 0);
-    catalog.delete_metadata(&key).unwrap();
-    engine.sql("ANALYZE kept", &[]).unwrap();
-    catalog
-        .set_metadata(&key, "invalid maintenance JSON")
-        .unwrap();
-    let mut hydration = input(&engine, &control);
-    assert!(finish(&mut hydration).is_err());
-    assert!(hydration.advance(1).is_err());
-    drop(hydration);
-    assert_eq!(control.memory().used(), 0);
+
+    for analyzed in [false, true] {
+        if analyzed {
+            engine.sql("ANALYZE kept", &[]).unwrap();
+        }
+        catalog
+            .set_metadata(&key, "invalid maintenance JSON")
+            .unwrap();
+        let mut hydration = input(&engine, &control);
+        assert!(matches!(
+            finish(&mut hydration),
+            Err(StorageBackendError::Serde(_))
+        ));
+        assert!(hydration.advance(1).is_err());
+        drop(hydration);
+        assert_eq!(control.memory().used(), 0);
+        catalog.delete_metadata(&key).unwrap();
+    }
 }
 
 #[test]

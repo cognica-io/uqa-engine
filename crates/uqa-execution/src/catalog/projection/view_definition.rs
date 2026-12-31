@@ -626,18 +626,22 @@ impl<'a> ScanExpressions<'a> {
     ) -> Self {
         let mut deparser = Self::deparser(output, catalog, resolution);
         deparser.scan_schema = Some(source.schema);
-        let names = match &source.block.from {
+        let (bound_columns, aliases) = match &source.block.from {
             Some(uqa_sql::plan::SourcePlan::Table {
-                bound_columns: Some(columns),
+                bound_columns,
+                scan_column_aliases,
                 ..
-            }) => columns.clone(),
-            _ => source
+            }) => (bound_columns.as_ref(), scan_column_aliases.as_slice()),
+            _ => (None, &[][..]),
+        };
+        let names = bound_columns.cloned().unwrap_or_else(|| {
+            source
                 .definition
                 .columns
                 .iter()
                 .map(|column| column.name.clone())
-                .collect(),
-        };
+                .collect()
+        });
         let mut columns = sources::source_scope_columns(
             Some(source.canonical.to_owned()),
             names,
@@ -646,7 +650,7 @@ impl<'a> ScanExpressions<'a> {
         );
         // Input references use the bound name. Only their SQL rendering sees
         // the range alias, even if it names a different physical attribute.
-        for (column, alias) in columns.iter_mut().zip(&source.block.scan_column_aliases) {
+        for (column, alias) in columns.iter_mut().zip(aliases) {
             column.rendered_name = Some(alias.clone());
         }
         let scope = Scope {

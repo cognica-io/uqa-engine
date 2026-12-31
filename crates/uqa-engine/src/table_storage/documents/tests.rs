@@ -118,6 +118,9 @@ fn command_payload_rejection_preserves_the_previous_row_and_cached_exact_key() {
             &[],
         )
         .unwrap();
+    // The primary key owns its index statistics throughout the command.
+    let control = engine.query_retention_control().unwrap();
+    let baseline = control.memory().used();
     engine
         .mutation_coordinator()
         .begin_command_mutation_overlay();
@@ -135,8 +138,8 @@ fn command_payload_rejection_preserves_the_previous_row_and_cached_exact_key() {
             .unwrap()
     };
     assert_eq!(lookup(10), Some(1));
-    let control = engine.query_retention_control().unwrap();
     let before = control.memory().used();
+    assert!(before > baseline);
     let full = control
         .memory()
         .reserve(control.memory().limit() - before - 4096)
@@ -161,9 +164,11 @@ fn command_payload_rejection_preserves_the_previous_row_and_cached_exact_key() {
         retained.get_field(1, "value").unwrap(),
         Some(Value::Int(10))
     );
-    assert!(control.memory().used() > 0);
+    assert!(control.memory().used() > baseline);
     assert!(control.memory().used() < with_cache);
     drop(retained);
+    assert_eq!(control.memory().used(), baseline);
+    engine.sql("DROP TABLE charged_command", &[]).unwrap();
     assert_eq!(control.memory().used(), 0);
 }
 

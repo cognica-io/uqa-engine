@@ -137,6 +137,7 @@ fn table_range_aliases_replace_physical_correlation_names() {
     };
     let source = SourcePlan::Table {
         executable_query: None,
+        scan_column_aliases: Vec::new(),
         bound_columns: None,
         name: "correlation_alias_source".into(),
         qualifier: "correlation_alias_source".into(),

@@ -38,43 +38,22 @@ fn values(rows: impl Iterator<Item = String>) -> String {
     rows.collect::<Vec<_>>().join(",")
 }
 
-#[test]
-fn engine_uses_dpccp_source_order_and_preserves_join_results() {
+#[rstest::rstest]
+#[case::compact(200, 20, 0)]
+#[case::wide(400, 150, 1500)]
+fn engine_uses_dpccp_source_order_and_preserves_join_results(
+    #[case] a_rows: usize,
+    #[case] b_rows: usize,
+    #[case] width: usize,
+) {
     let engine = Engine::new();
-    engine
-        .sql("CREATE TABLE dp_a (id INTEGER PRIMARY KEY)", &[])
-        .unwrap();
-    engine
-        .sql(
-            "CREATE TABLE dp_b (id INTEGER PRIMARY KEY, a_id INTEGER)",
-            &[],
-        )
-        .unwrap();
-    engine
-        .sql(
-            "CREATE TABLE dp_c (id INTEGER PRIMARY KEY, b_id INTEGER)",
-            &[],
-        )
-        .unwrap();
-
-    engine
-        .sql(
-            &format!(
-                "INSERT INTO dp_a (id) VALUES {}",
-                values((1..=200).map(|id| format!("({id})")))
-            ),
-            &[],
-        )
-        .unwrap();
-    engine
-        .sql(
-            &format!(
-                "INSERT INTO dp_b (id, a_id) VALUES {}",
-                values((1..=20).map(|id| format!("({id}, {id})")))
-            ),
-            &[],
-        )
-        .unwrap();
+    engine.sql(&format!(
+        "CREATE TABLE dp_a (id INTEGER PRIMARY KEY, payload text);
+         CREATE TABLE dp_b (id INTEGER PRIMARY KEY, a_id INTEGER, payload text);
+         CREATE TABLE dp_c (id INTEGER PRIMARY KEY, b_id INTEGER);
+         INSERT INTO dp_a SELECT i, repeat('a', {width}) FROM generate_series(1, {a_rows}) AS g(i);
+         INSERT INTO dp_b SELECT i, i, repeat('b', {width}) FROM generate_series(1, {b_rows}) AS g(i)"
+    ), &[]).unwrap();
     engine
         .sql(
             "INSERT INTO dp_c (id, b_id) VALUES (1, 1), (2, 2), (3, 2)",
@@ -104,15 +83,16 @@ fn engine_uses_dpccp_source_order_and_preserves_join_results() {
     let b_pos = plan.find("name: \"dp_b\"").expect("b scan in plan");
     let c_pos = plan.find("name: \"dp_c\"").expect("c scan in plan");
     let a_pos = plan.find("name: \"dp_a\"").expect("a scan in plan");
-    assert!(
-        c_pos < b_pos && b_pos < a_pos,
-        "the three-row c relation drives lookups into b and then a: {plan}"
-    );
-    assert_eq!(
-        plan.matches("strategy: IndexNestedLoop").count(),
-        2,
-        "both inner primary-key lookups must retain their executable strategy: {plan}"
-    );
+    let lookups = plan.matches("strategy: IndexNestedLoop").count();
+    if width == 0 {
+        // With both inputs on a single page, hash the small inner range.
+        assert!(b_pos < c_pos && c_pos < a_pos, "{plan}");
+        assert_eq!(plan.matches("strategy: Hash").count(), 1, "{plan}");
+        assert_eq!(lookups, 1, "{plan}");
+    } else {
+        assert!(c_pos < b_pos && b_pos < a_pos, "{plan}");
+        assert_eq!(lookups, 2, "{plan}");
+    }
 
     let result = engine.sql(query, &[]).unwrap();
     let ids = result

@@ -126,6 +126,7 @@ impl Collector<'_, '_, '_> {
         path: &str,
     ) -> Result<(), SQLError> {
         let SourcePlan::Table {
+            scan_column_aliases: _,
             executable_query,
             name,
             qualifier,

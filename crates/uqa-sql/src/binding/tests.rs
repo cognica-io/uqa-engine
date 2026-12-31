@@ -276,6 +276,7 @@ fn joined_catalog_query() -> QueryPlan {
         comma: false,
         left: Box::new(SourcePlan::Table {
             executable_query: None,
+            scan_column_aliases: Vec::new(),
             bound_columns: None,
             name: "documents".into(),
             qualifier: "documents".into(),
@@ -285,6 +286,7 @@ fn joined_catalog_query() -> QueryPlan {
         }),
         right: Box::new(SourcePlan::Table {
             executable_query: None,
+            scan_column_aliases: Vec::new(),
             bound_columns: None,
             name: "rankings".into(),
             qualifier: "rankings".into(),
@@ -313,7 +315,6 @@ fn joined_catalog_query() -> QueryPlan {
         relations_bound: false,
         ctes: Vec::new(),
         root: RelationalPlan::QueryBlock(Box::new(QueryBlockPlan {
-            scan_column_aliases: Vec::new(),
             deferred_outer_rewrites: Vec::new(),
             privilege_columns: uqa_core::memory::OwnedSet::new(),
             privilege_subqueries: Vec::new(),

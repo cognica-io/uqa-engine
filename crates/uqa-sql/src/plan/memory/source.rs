@@ -47,6 +47,7 @@ impl ObserveAllocations for SourcePlan {
                 qualifier,
                 alias,
                 column_aliases,
+                scan_column_aliases,
                 bound_columns,
                 include_descendants: _,
             } => {
@@ -55,6 +56,7 @@ impl ObserveAllocations for SourcePlan {
                 observer.child(qualifier)?;
                 observer.child(alias)?;
                 observer.child(column_aliases)?;
+                observer.child(scan_column_aliases)?;
                 observer.child(bound_columns)?;
             }
             Self::Join {

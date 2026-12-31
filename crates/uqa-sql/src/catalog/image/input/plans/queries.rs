@@ -143,7 +143,6 @@ macro_rules! input_fields {
                             Vec::new()
                         };
                         RelationalPlan::QueryBlock(Box::new(QueryBlockPlan {
-                            scan_column_aliases: Vec::new(),
                             deferred_outer_rewrites: Vec::new(),
                             windows: Vec::new(),
                             projections: Vec::new(),

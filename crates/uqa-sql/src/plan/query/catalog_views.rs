@@ -170,6 +170,7 @@ fn join_catalog(
             qualifier: right_alias.into(),
             alias: Some(right_alias.into()),
             column_aliases: Vec::new(),
+            scan_column_aliases: Vec::new(),
             bound_columns: Some(
                 relation
                     .schema()

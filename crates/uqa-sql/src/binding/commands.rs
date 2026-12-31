@@ -89,6 +89,7 @@ impl SchemaScope {
             .ok_or_else(|| SQLError::Internal("non-DML command in a WITH definition".into()))?;
         let source = SourcePlan::Table {
             executable_query: None,
+            scan_column_aliases: Vec::new(),
             bound_columns: None,
             name: table.to_string(),
             qualifier: command.target_qualifier().unwrap_or(table).into(),

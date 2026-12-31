@@ -332,6 +332,50 @@ fn privilege_column_removal_releases_copied_and_added_dependencies() {
 }
 
 #[test]
+fn scan_aliases_move_with_the_table_and_stay_out_of_stored_plans() {
+    fn aliases(plan: &QueryPlan) -> (&[String], &[String]) {
+        let RelationalPlan::QueryBlock(block) = &plan.root else {
+            panic!("query block")
+        };
+        let Some(SourcePlan::Table {
+            column_aliases,
+            scan_column_aliases,
+            ..
+        }) = &block.from
+        else {
+            panic!("table")
+        };
+        (column_aliases, scan_column_aliases)
+    }
+
+    let UnifiedPlan::Query(query) = UnifiedPlan::lower(
+        crate::compile("SELECT 1 FROM parcels AS p(route, destination)")
+            .unwrap()
+            .remove(0),
+    ) else {
+        panic!("query")
+    };
+    let budget = MemoryBudget::new(1 << 20);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    let source = query.copy_for_rewrite(&control).unwrap();
+    let names = aliases(&source).0.as_ptr();
+    let bound = source.bind_scan_projection(&control).unwrap();
+    assert!(aliases(&bound).0.is_empty());
+    assert_eq!(aliases(&bound).1.as_ptr(), names);
+    let executable = bound.copy_for_rewrite(&control).unwrap();
+    let stored =
+        crate::plan::copy::capture_stored_with_control::<QueryPlan>(&bound, &control).unwrap();
+    drop(bound);
+    assert_eq!(aliases(&executable).1, ["route", "destination"]);
+    assert_eq!(aliases(&query).0, aliases(&executable).1);
+    assert!(aliases(&stored).0.is_empty());
+    assert!(aliases(&stored).1.is_empty());
+    drop((executable, stored));
+    assert_eq!(budget.used(), 0);
+}
+
+#[test]
 fn discarded_analysis_replacements_retire_nested_sources_and_release_their_budget() {
     let mut statement = "SELECT 1 AS a".to_owned();
     for _ in 0..12 {

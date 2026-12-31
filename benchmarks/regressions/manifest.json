@@ -65962,12 +65962,12 @@
     {
       "package": "uqa-engine",
       "kind": "lib",
-      "test": "persistent_table_hydration_preserves_dirty_statistics_short_circuit",
+      "test": "persistent_table_hydration_loads_heap_measurements_independently_of_column_statistics",
       "cases": 3,
       "source": "crates/uqa-engine/src/open/table_input/tests.rs",
       "capability": "Retained persistent table reconstruction",
-      "workload": "Load a table with malformed maintenance metadata before and after stored statistics exist on all persistent providers.",
-      "invariant": "Missing statistics with declared columns skip maintenance decoding; otherwise malformed metadata fails and retires the complete candidate.",
+      "workload": "Load an indexed heap before its first column sample and corrupt its maintenance metadata before and after ANALYZE on all persistent providers.",
+      "invariant": "The heap retains its measured population without column samples. Malformed metadata fails and retires the complete candidate in both states.",
       "case_names": [
         "case_1_sqlite_native",
         "case_2_sqlite_kv",

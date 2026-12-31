@@ -50,6 +50,7 @@ pub(super) fn bound_command_query(command: CommandPlan) -> Option<QueryPlan> {
         CommandPlan::Merge(plan) => {
             let target = SourcePlan::Table {
                 executable_query: None,
+                scan_column_aliases: Vec::new(),
                 bound_columns: None,
                 name: plan.target,
                 qualifier: plan.target_qualifier.into(),
