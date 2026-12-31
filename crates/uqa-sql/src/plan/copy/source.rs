@@ -5,7 +5,7 @@
 //
 
 use super::{CopyPurpose, Copying, Result};
-use crate::ast::{FunctionBinding, OperatorJoinRelations};
+use crate::ast::{FunctionBinding, OperatorJoinRelations, PositionedName};
 use crate::plan::{SourcePlan, TableFunctionPlan};
 
 impl Copying<'_> {
@@ -28,16 +28,16 @@ impl Copying<'_> {
         })
     }
 
-    fn source_name(
+    fn source_name<T: AsRef<str> + From<String>>(
         &mut self,
-        name: &crate::ast::TableQualifier,
-    ) -> Result<crate::ast::TableQualifier> {
+        name: &PositionedName<(), T>,
+    ) -> Result<PositionedName<(), T>> {
         let position = if self.purpose == CopyPurpose::Stored {
             None
         } else {
             name.position()
         };
-        Ok(crate::ast::TableQualifier::from(self.text(name)?).with_position(position))
+        Ok(PositionedName::<(), T>::from(self.text(name.as_str())?).with_position(position))
     }
 
     pub(super) fn source(&mut self, source: &SourcePlan) -> Result<SourcePlan> {
@@ -158,7 +158,7 @@ impl Copying<'_> {
                 ordinality,
                 column_types,
             } => SourcePlan::Function {
-                name: self.text(name)?,
+                name: self.source_name(name)?,
                 binding: self.field("binding", |copying| {
                     copying.function_binding(binding.as_ref())
                 })?,
@@ -235,7 +235,7 @@ impl Copying<'_> {
 
     fn table_function(&mut self, function: &TableFunctionPlan) -> Result<TableFunctionPlan> {
         Ok(TableFunctionPlan {
-            name: self.text(&function.name)?,
+            name: self.source_name(&function.name)?,
             binding: self.field("binding", |copying| {
                 copying.function_binding(function.binding.as_ref())
             })?,

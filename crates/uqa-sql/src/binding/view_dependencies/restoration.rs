@@ -27,7 +27,7 @@ pub fn upgrade_legacy_view_dispatches(plan: &mut QueryPlan) -> bool {
         else {
             return;
         };
-        changed |= FunctionBinding::upgrade_legacy_serialized_dispatch(name, binding);
+        changed |= FunctionBinding::upgrade_legacy_serialized_dispatch(&mut name.edit(), binding);
         changed |= FunctionBinding::upgrade_legacy_array_slices(binding, args.len(), |index| {
             matches!(
                 args[index],

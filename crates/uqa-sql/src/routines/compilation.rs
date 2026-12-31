@@ -358,7 +358,10 @@ pub fn lower_sql_routine_statement(
             else {
                 return;
             };
-            crate::ast::FunctionBinding::upgrade_legacy_serialized_dispatch(name, binding);
+            crate::ast::FunctionBinding::upgrade_legacy_serialized_dispatch(
+                &mut name.edit(),
+                binding,
+            );
             crate::ast::FunctionBinding::upgrade_legacy_array_slices(
                 binding,
                 args.len(),

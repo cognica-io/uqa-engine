@@ -122,7 +122,7 @@ macro_rules! input_fields {
                         ordinality,
                         column_types,
                     } => match position {
-                        1 => *name = $read!(self.plan_text(memory))?,
+                        1 => *name = $read!(self.plan_text(memory))?.into(),
                         2 => *binding = $read!(self.plan_binding(memory))?,
                         3 => *output_name = $read!(self.plan_text(memory))?,
                         4 => *relations = $read!(self.plan_relations(memory))?,
@@ -191,7 +191,7 @@ macro_rules! input_fields {
                     }
                     2 => empty_source(),
                     3 => SourcePlan::Function {
-                        name: String::new(),
+                        name: crate::ast::CallName::default(),
                         binding: None,
                         output_name: String::new(),
                         relations: None,

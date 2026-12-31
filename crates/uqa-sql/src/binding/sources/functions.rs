@@ -25,7 +25,7 @@ mod tests;
 
 #[derive(Clone, Copy)]
 struct FunctionSource<'a> {
-    name: &'a str,
+    name: &'a crate::ast::CallName,
     binding: Option<&'a FunctionBinding>,
     output_name: &'a str,
     relations: &'a Option<OperatorJoinRelations>,
@@ -114,8 +114,9 @@ impl SchemaScope {
             params,
             type_resolver: &type_resolver,
         };
-        let selected =
-            self.bind_function_call(routines, source, &context, operator_inputs.as_ref())?;
+        let selected = self
+            .bind_function_call(routines, source, &context, operator_inputs.as_ref())
+            .map_err(|error| error.at_position(name.position()))?;
         let (binding, user_function) = match &selected {
             Some(SelectedTableFunction::Builtin(binding)) => (Some(&**binding), None),
             Some(SelectedTableFunction::User(user)) => (Some(&*user.binding), Some(user)),

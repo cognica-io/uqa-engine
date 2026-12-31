@@ -259,7 +259,7 @@ problem: None,
                         let column_aliases = $read!(input.plan_texts(memory))?;
                         let column_types = $read!(input.plan_texts(memory))?;
                         Ok(Pending::new(TableFunctionPlan {
-                            name,
+                            name: name.into(),
                             binding,
                             output_name,
                             relations,

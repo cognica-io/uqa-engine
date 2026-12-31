@@ -107,6 +107,62 @@ fn difference<T: Projected + DeserializeOwned + Serialize + std::fmt::Debug>(
 }
 
 #[test]
+fn stored_call_names_charge_only_the_decoded_spelling_in_both_readers() {
+    use super::super::{Input as StoredInput, Values};
+    use crate::ast::CallName;
+
+    let expected = "ab\"cd";
+    let encoded = serde_json::to_string(expected).unwrap();
+    let token = CancellationToken::new();
+    let memory = MemoryBudget::new(1 << 16);
+    let values = Values {
+        memory: &memory,
+        original: &token,
+        invoking: &token,
+    };
+    let original = MemoryBudget::new(1 << 16);
+    let source = JsonDocument::read_with_control(
+        encoded.as_bytes(),
+        &ProductionControl::new(&original, &token, &token),
+        protocol(),
+    )
+    .unwrap();
+    for projected in [false, true] {
+        let name: Produced<CallName> = if projected {
+            inline(
+                Input {
+                    value: source.root(),
+                    control: values.control(),
+                    protocol: protocol(),
+                    buffered: false,
+                }
+                .run::<CallName, _>(&mut ())
+                .unwrap(),
+            )
+            .unwrap()
+            .into()
+        } else {
+            let mut input = StoredInput::new(&encoded, values.control());
+            let first = input.next().unwrap();
+            let name = input.stored::<CallName>(first, &values).unwrap();
+            input.end().unwrap();
+            name.into()
+        };
+        assert_eq!(name.as_str(), expected);
+        assert_eq!(
+            name.reserved_bytes(),
+            expected.len(),
+            "projected={projected}"
+        );
+        assert_eq!(memory.used(), expected.len());
+        drop(name);
+        assert_eq!(memory.used(), 0);
+    }
+    drop(source);
+    assert_eq!(original.used(), 0);
+}
+
+#[test]
 fn stored_index_sort_flags_accept_legacy_and_collated_positional_fields() {
     let mut statement =
         serde_json::to_value(crate::compile("CREATE INDEX i ON t (a)").unwrap().remove(0)).unwrap();

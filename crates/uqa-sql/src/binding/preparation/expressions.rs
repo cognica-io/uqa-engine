@@ -1053,7 +1053,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
 
     pub(super) fn call(
         &mut self,
-        name: &str,
+        name: &crate::ast::CallName,
         binding: Option<&FunctionBinding>,
         args: &[ScalarExpr],
         input: &RowSchema,
@@ -1092,9 +1092,12 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 explicit_variadic: arguments.variadic,
             },
             &self.scope.control(),
-        )?;
+        )
+        .map_err(|error| error.at_position(name.position()))?;
         let chosen = selected.as_deref().or(binding);
-        let signature = self.select_function_arguments(name, chosen, args, &arguments)?;
+        let signature = self
+            .select_function_arguments(name, chosen, args, &arguments)
+            .map_err(|error| error.at_position(name.position()))?;
         self.coerce_function_arguments(name, chosen, args, &mut arguments, &signature)?;
         let collation = arguments.input_collation(args.len(), None, false)?;
         selected

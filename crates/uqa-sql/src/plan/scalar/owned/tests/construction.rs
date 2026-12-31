@@ -7,6 +7,24 @@
 use super::*;
 
 #[test]
+fn generated_calls_release_unused_name_capacity() {
+    let budget = MemoryBudget::new(1 << 16);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    let spelling = "public.f";
+    let mut buffer = uqa_core::memory::ProductionString::new(control);
+    buffer.reserve(2 * spelling.len()).unwrap();
+    buffer.push_str(spelling).unwrap();
+    let input = buffer.finish().unwrap();
+    assert!(input.capacity() > spelling.len());
+    let output = OwnedScalarExpr::call(input, None, std::iter::empty(), &control).unwrap();
+    assert_eq!(output.reserved_bytes(), spelling.len());
+    assert_eq!(budget.used(), spelling.len());
+    drop(output);
+    assert_eq!(budget.used(), 0);
+}
+
+#[test]
 fn typed_null_admits_only_its_type_name_and_freezes_without_copying() {
     for name in ["boolean".to_owned(), "t".repeat(1 << 20)] {
         let budget = MemoryBudget::new(name.len() + 37);

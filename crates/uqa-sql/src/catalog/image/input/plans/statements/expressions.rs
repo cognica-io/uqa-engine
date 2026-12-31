@@ -68,7 +68,7 @@ macro_rules! expression_fields {
                 filter,
                 modifiers,
             } => {
-                $select!(index; &mut **name, args, spec, filter, modifiers; $($args),*)
+                $select!(index; name, args, spec, filter, modifiers; $($args),*)
             }
             Expr::QuantifiedSubquery { expr, body, operator, quantifier, test } => {
                 $select!(index; quantifier, operator, test, expr, body; $($args),*)

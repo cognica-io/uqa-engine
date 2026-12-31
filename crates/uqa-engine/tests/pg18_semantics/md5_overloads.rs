@@ -194,10 +194,12 @@ fn procedure_shadowing_is_rejected_after_builtin_candidate_selection() {
         let error = eng.sql(sql, &[]).unwrap_err();
         assert_eq!(error.sqlstate(), Some("42809"), "{sql}: {error}");
         assert_eq!(error.to_string(), format!("{signature} is a procedure"));
-        let uqa_sql::SQLError::Diagnostic { detail, hint, .. } = error else {
+        let expected = u32::try_from(sql.find("md5").unwrap() + 1).unwrap();
+        assert_eq!(error.position(), Some(expected), "{sql}");
+        let uqa_sql::SQLError::Diagnostic { detail, hint, .. } = error.primary() else {
             panic!("expected separate PostgreSQL diagnostic fields: {sql}");
         };
-        assert_eq!(detail, None);
+        assert!(detail.is_none());
         assert_eq!(hint.as_deref(), Some("To call a procedure, use CALL."));
     }
 

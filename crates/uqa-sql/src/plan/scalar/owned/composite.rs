@@ -54,7 +54,7 @@ impl OwnedScalarExpr {
         name: Produced<String>,
         control: &ProductionControl<'_>,
     ) -> Result<Self> {
-        self.replace_text_field(name, control, |expression| {
+        self.replace_text_field(name, control, String::capacity, |expression| {
             expression
                 .written_type_name_mut()
                 .expect("selected type name requires a typed constructor")

@@ -40,16 +40,20 @@ fn engine_with_pages(indexed: bool) -> Engine {
     eng
 }
 
-fn expect_type_mismatch(result: Result<uqa_sql::SQLResult, SQLError>, needle: &str) {
-    match result {
-        Err(SQLError::TypeMismatch(message)) => {
-            assert!(
-                message.contains(needle),
-                "expected `{needle}` in `{message}`"
-            );
-        }
-        other => panic!("expected TypeMismatch containing `{needle}`, got {other:?}"),
-    }
+fn expect_type_mismatch(
+    result: Result<uqa_sql::SQLResult, SQLError>,
+    needle: &str,
+    position: Option<u32>,
+) {
+    let error = result.expect_err("invalid field must fail");
+    let SQLError::TypeMismatch(message) = error.primary() else {
+        panic!("expected TypeMismatch containing {needle:?}, got {error:?}");
+    };
+    assert!(
+        message.contains(needle),
+        "expected {needle:?} in {message:?}"
+    );
+    assert_eq!(error.position(), position);
 }
 
 fn expect_text_index_required(
@@ -114,6 +118,7 @@ fn unknown_column_is_rejected() {
             &fusion_param(),
         ),
         "does not exist",
+        None,
     );
 }
 
@@ -127,6 +132,7 @@ fn expression_fields_are_rejected_with_guidance() {
             &fusion_param(),
         ),
         "must be column references",
+        Some(28),
     );
 }
 
@@ -150,6 +156,7 @@ fn join_expression_fields_are_rejected() {
             &fusion_param(),
         ),
         "must be column references",
+        Some(69),
     );
     expect_text_index_required(
         eng.sql(
@@ -172,6 +179,7 @@ fn all_pseudo_field_requires_some_indexed_column() {
             &fusion_param(),
         ),
         "no text-indexed columns",
+        None,
     );
 }
 

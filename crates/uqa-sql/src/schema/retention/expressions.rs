@@ -72,7 +72,7 @@ impl<'a> Walker<'a> {
                 order_by,
                 filter,
             } => {
-                self.text(name)?;
+                self.charge(name.len())?;
                 if let Some(binding) = binding {
                     self.node(Node::Binding(binding))?;
                 }
@@ -118,7 +118,7 @@ impl<'a> Walker<'a> {
                 filter,
                 modifiers: _,
             } => {
-                self.text(name)?;
+                self.charge(name.len())?;
                 self.children(args, Node::Expr)?;
                 self.optional_boxed_expr(filter.as_deref())?;
                 self.charge(size_of::<WindowSpec>())?;

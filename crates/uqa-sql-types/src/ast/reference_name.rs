@@ -17,8 +17,8 @@ use std::{
 /// A reference's name and optional one-based character position. Identity, ordering, hashing, debug rendering and serialization depend only on the name; serialized expressions never retain an earlier client's SQL position.
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 #[serde(transparent)]
-pub struct PositionedName<N> {
-    name: String,
+pub struct PositionedName<N, T = String> {
+    name: T,
     #[serde(skip)]
     position: Option<u32>,
     // Keep the written qualification through both ordinary column and
@@ -39,7 +39,8 @@ pub enum ColumnQualification {
 }
 pub type ReferenceName = PositionedName<ColumnQualification>;
 /// Calls already carry their complete qualified name in a single string.
-pub type CallName = PositionedName<()>;
+/// A fixed-length spelling leaves space for the diagnostic origin in the size of a String. The largest call variant determines the size of every syntax and scalar expression, including literals.
+pub type CallName = PositionedName<(), Box<str>>;
 
 /// The relation as written in FROM. Its location points to the first token of the range variable, even with an explicit schema or alias.
 pub type TableQualifier = PositionedName<()>;
@@ -95,13 +96,54 @@ impl ReferenceName {
     }
 }
 
-impl TableQualifier {
+impl From<Box<str>> for CallName {
+    fn from(name: Box<str>) -> Self {
+        Self {
+            name,
+            position: None,
+            namespace: (),
+        }
+    }
+}
+
+impl CallName {
+    /// Borrow the allocation as a mutable string for interfaces that can change its length. Restore the spelling even when catalog traversal exits early.
+    pub fn edit(&mut self) -> impl DerefMut<Target = String> + '_ {
+        struct Edit<'a> {
+            slot: &'a mut Box<str>,
+            spelling: String,
+        }
+        impl Deref for Edit<'_> {
+            type Target = String;
+            fn deref(&self) -> &String {
+                &self.spelling
+            }
+        }
+        impl DerefMut for Edit<'_> {
+            fn deref_mut(&mut self) -> &mut String {
+                &mut self.spelling
+            }
+        }
+        impl Drop for Edit<'_> {
+            fn drop(&mut self) {
+                *self.slot = std::mem::take(&mut self.spelling).into_boxed_str();
+            }
+        }
+        let text = std::mem::take(&mut self.name).into_string();
+        Edit {
+            slot: &mut self.name,
+            spelling: text,
+        }
+    }
+}
+
+impl<T: AsRef<str> + From<String>> PositionedName<(), T> {
     pub fn copied(&self, value: String) -> Self {
         Self::from(value).with_position(self.position())
     }
 }
 
-impl<N> PositionedName<N> {
+impl<N, T: AsRef<str>> PositionedName<N, T> {
     #[must_use]
     pub fn with_position(mut self, position: Option<u32>) -> Self {
         self.position = position.filter(|position| *position != 0);
@@ -119,124 +161,127 @@ impl<N> PositionedName<N> {
 
     #[must_use]
     pub fn as_str(&self) -> &str {
-        &self.name
+        self.name.as_ref()
     }
 
     /// Replace a bound name while preserving the reference's original source position.
-    pub fn rename(&mut self, name: &str) {
-        name.clone_into(&mut self.name);
+    pub fn rename(&mut self, name: &str)
+    where
+        T: for<'a> From<&'a str>,
+    {
+        self.name = name.into();
     }
 }
 
-impl<N: Default> From<String> for PositionedName<N> {
+impl<N: Default, T: From<String>> From<String> for PositionedName<N, T> {
     fn from(name: String) -> Self {
         Self {
-            name,
+            name: name.into(),
             position: None,
             namespace: N::default(),
         }
     }
 }
-impl<N: Default> From<&str> for PositionedName<N> {
+impl<N: Default, T: From<String>> From<&str> for PositionedName<N, T> {
     fn from(name: &str) -> Self {
         name.to_owned().into()
     }
 }
-impl<N: Default> From<&String> for PositionedName<N> {
+impl<N: Default, T: From<String>> From<&String> for PositionedName<N, T> {
     fn from(name: &String) -> Self {
         name.clone().into()
     }
 }
-impl<N: Clone> From<&PositionedName<N>> for PositionedName<N> {
-    fn from(name: &PositionedName<N>) -> Self {
+impl<N: Clone, T: Clone> From<&PositionedName<N, T>> for PositionedName<N, T> {
+    fn from(name: &PositionedName<N, T>) -> Self {
         name.clone()
     }
 }
-impl<N> From<PositionedName<N>> for String {
-    fn from(name: PositionedName<N>) -> Self {
-        name.name
+impl<N, T: Into<String>> From<PositionedName<N, T>> for String {
+    fn from(name: PositionedName<N, T>) -> Self {
+        name.name.into()
     }
 }
-impl<N> From<&PositionedName<N>> for String {
-    fn from(name: &PositionedName<N>) -> Self {
-        name.name.clone()
+impl<N, T: AsRef<str>> From<&PositionedName<N, T>> for String {
+    fn from(name: &PositionedName<N, T>) -> Self {
+        name.as_str().to_owned()
     }
 }
-impl<N> Deref for PositionedName<N> {
-    type Target = String;
-    fn deref(&self) -> &String {
+impl<N, T: AsRef<str>> Deref for PositionedName<N, T> {
+    type Target = T;
+    fn deref(&self) -> &T {
         &self.name
     }
 }
-impl<N> DerefMut for PositionedName<N> {
-    fn deref_mut(&mut self) -> &mut String {
+impl<N, T: AsRef<str>> DerefMut for PositionedName<N, T> {
+    fn deref_mut(&mut self) -> &mut T {
         &mut self.name
     }
 }
-impl<N> AsRef<str> for PositionedName<N> {
+impl<N, T: AsRef<str>> AsRef<str> for PositionedName<N, T> {
     fn as_ref(&self) -> &str {
-        &self.name
+        self.as_str()
     }
 }
-impl<N> Borrow<str> for PositionedName<N> {
+impl<N, T: AsRef<str>> Borrow<str> for PositionedName<N, T> {
     fn borrow(&self) -> &str {
-        &self.name
+        self.as_str()
     }
 }
-impl<N> fmt::Display for PositionedName<N> {
+impl<N, T: AsRef<str>> fmt::Display for PositionedName<N, T> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.name.fmt(formatter)
+        self.as_str().fmt(formatter)
     }
 }
-impl<N> fmt::Debug for PositionedName<N> {
+impl<N, T: AsRef<str>> fmt::Debug for PositionedName<N, T> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Debug::fmt(&self.name, formatter)
+        fmt::Debug::fmt(self.as_str(), formatter)
     }
 }
-impl<N> PartialEq for PositionedName<N> {
+impl<N, T: AsRef<str>> PartialEq for PositionedName<N, T> {
     fn eq(&self, other: &Self) -> bool {
-        self.name == other.name
+        self.as_str() == other.as_str()
     }
 }
-impl<N> Eq for PositionedName<N> {}
-impl<N> PartialOrd for PositionedName<N> {
+impl<N, T: AsRef<str>> Eq for PositionedName<N, T> {}
+impl<N, T: AsRef<str>> PartialOrd for PositionedName<N, T> {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
-impl<N> Ord for PositionedName<N> {
+impl<N, T: AsRef<str>> Ord for PositionedName<N, T> {
     fn cmp(&self, other: &Self) -> Ordering {
-        self.name.cmp(&other.name)
+        self.as_str().cmp(other.as_str())
     }
 }
-impl<N> Hash for PositionedName<N> {
+impl<N, T: AsRef<str>> Hash for PositionedName<N, T> {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        self.name.hash(state);
+        self.as_str().hash(state);
     }
 }
-impl<N> PartialEq<String> for PositionedName<N> {
+impl<N, T: AsRef<str>> PartialEq<String> for PositionedName<N, T> {
     fn eq(&self, other: &String) -> bool {
-        self.name == *other
+        self.as_str() == other
     }
 }
-impl<N> PartialEq<PositionedName<N>> for String {
-    fn eq(&self, other: &PositionedName<N>) -> bool {
-        *self == other.name
+impl<N, T: AsRef<str>> PartialEq<PositionedName<N, T>> for String {
+    fn eq(&self, other: &PositionedName<N, T>) -> bool {
+        self == other.as_str()
     }
 }
-impl<N> PartialEq<str> for PositionedName<N> {
+impl<N, T: AsRef<str>> PartialEq<str> for PositionedName<N, T> {
     fn eq(&self, other: &str) -> bool {
-        self.name == other
+        self.as_str() == other
     }
 }
-impl<N> PartialEq<&str> for PositionedName<N> {
+impl<N, T: AsRef<str>> PartialEq<&str> for PositionedName<N, T> {
     fn eq(&self, other: &&str) -> bool {
-        self.name == *other
+        self.as_str() == *other
     }
 }
-impl<N> PartialEq<PositionedName<N>> for str {
-    fn eq(&self, other: &PositionedName<N>) -> bool {
-        self == other.name
+impl<N, T: AsRef<str>> PartialEq<PositionedName<N, T>> for str {
+    fn eq(&self, other: &PositionedName<N, T>) -> bool {
+        self == other.as_str()
     }
 }
 
@@ -253,7 +298,9 @@ impl uqa_core::memory::ObserveAllocations for ReferenceName {
     }
 }
 
-impl uqa_core::memory::ObserveAllocations for CallName {
+impl<T: uqa_core::memory::ObserveAllocations> uqa_core::memory::ObserveAllocations
+    for PositionedName<(), T>
+{
     fn observe_allocations<'a>(
         &'a self,
         observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
@@ -264,8 +311,24 @@ impl uqa_core::memory::ObserveAllocations for CallName {
 
 #[cfg(test)]
 mod tests {
-    use super::ReferenceName;
+    use super::{CallName, ReferenceName};
     use std::collections::{BTreeSet, HashSet};
+
+    #[test]
+    fn call_edits_preserve_position_without_serializing_it() {
+        let mut name = CallName::from("δοκιμή").with_position(Some(4));
+        let before = name.as_ptr();
+        assert_eq!(name.edit().as_ptr(), before);
+        assert_eq!(name.as_ptr(), before);
+        name.edit().insert_str(0, "schema.");
+        assert_eq!(name, "schema.δοκιμή");
+        assert_eq!(name.position(), Some(4));
+        let encoded = serde_json::to_string(&name).unwrap();
+        let stored: CallName = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(stored, name);
+        assert_eq!(stored.position(), None);
+        assert_eq!(String::from(stored), "schema.δοκιμή");
+    }
 
     #[test]
     fn diagnostic_origin_is_not_name_identity_or_persistent_state() {

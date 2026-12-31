@@ -363,13 +363,15 @@ impl Field for String {
         Ok(input.copying.take(value))
     }
 }
-impl Field for ast::CallName {
+impl<T: AsRef<str> + From<String> + Send + Sync> Field for ast::PositionedName<(), T> {
     fn fits(&self, window: &mut Window) -> bool {
-        String::fits(self, window)
+        window.text(self.as_str())
     }
     async fn copy_from<'s>(&'s self, input: &mut Input<'s>) -> Result<Self> {
-        let text = String::copy_from(self, input).await?;
-        Ok(Self::from(text).with_position(self.position()))
+        let text =
+            crate::catalog::work::copy_text(&mut input.work, self.as_str(), &input.copying.control)
+                .await?;
+        Ok(self.copied(input.copying.take(text)))
     }
 }
 impl Field for ast::ReferenceName {

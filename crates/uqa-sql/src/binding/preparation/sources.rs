@@ -301,7 +301,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     /// Analyze a function in FROM. Its own result may be a set, but no input of it may, as `transformRangeFunction` requires.
     fn source_function(
         &mut self,
-        name: &str,
+        name: &crate::ast::CallName,
         binding: Option<&FunctionBinding>,
         relations: Option<&OperatorJoinRelations>,
         args: &[ScalarExpr],
@@ -318,7 +318,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
 
     fn source_function_inputs(
         &mut self,
-        name: &str,
+        name: &crate::ast::CallName,
         binding: Option<&FunctionBinding>,
         relations: Option<&OperatorJoinRelations>,
         args: &[ScalarExpr],
