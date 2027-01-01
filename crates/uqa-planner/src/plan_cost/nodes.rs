@@ -39,6 +39,59 @@ pub struct PlanCostTree<'a> {
     pub nodes: Produced<Vec<PlanCostNode<'a>>>,
 }
 
+impl PlanCostTree<'_> {
+    /// Join inputs use the same preorder as the captured sources beneath the
+    /// query root. A scan may display its whole tuple while its parent needs
+    /// only a subset of those attributes for the join.
+    pub(crate) fn project_join_inputs(
+        mut self,
+        catalog: &dyn crate::SourceStatistics,
+        inputs: &[uqa_sql::result::explain::JoinInput],
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        let missing = || SQLError::Internal("join projection has no matching cost node".into());
+        let [_, sources @ ..] = self.nodes.as_slice() else {
+            return Err(missing());
+        };
+        if inputs.len() != sources.len() {
+            return Err(missing());
+        }
+        let mut heaps = ProductionVec::new(*control);
+        heaps.reserve(inputs.len())?;
+        for node in sources {
+            control.check()?;
+            let columns = match node.input {
+                PlanCostInput::Source(SourcePlan::Table { name, .. }) => {
+                    catalog.heap_columns(name)?
+                }
+                PlanCostInput::Source(SourcePlan::Join { .. }) => None,
+                _ => return Err(missing()),
+            };
+            heaps.push_produced(control.finish(columns, control.empty_reservation())?)?;
+        }
+        let mut widths = ProductionVec::new(*control);
+        widths.reserve(inputs.len())?;
+        for input in inputs {
+            let fields = input.layout.iter().map(|field| {
+                let heap = heaps.get(field.source).and_then(Option::as_ref);
+                let column = heap.and_then(|heap| heap.columns.get(field.attribute));
+                let width = heap
+                    .zip(column)
+                    .and_then(|(heap, column)| heap.statistics.local_average_width(&column.name));
+                (width, column.map(|column| &column.ty))
+            });
+            widths.push_copy(crate::cardinality::projected_width(fields, control)?)?;
+        }
+        let (mut nodes, memory) = self.nodes.into_parts();
+        nodes[0].projected_width = widths.first().copied();
+        for (node, width) in nodes[1..].iter_mut().zip(widths.iter()) {
+            node.projected_width = Some(*width);
+        }
+        self.nodes = control.finish(nodes, memory)?;
+        Ok(self)
+    }
+}
+
 /// Physical work at each boundary before a parent consumes its input.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ScanStages {

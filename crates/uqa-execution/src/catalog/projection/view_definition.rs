@@ -257,6 +257,8 @@ struct Column {
     reason = "each flag is a separate field of ruleutils.c's deparse context"
 )]
 struct Scope {
+    /// Executable scalar input slots at this query level. Nested scopes own their own numbering.
+    initializers: usize,
     columns: Vec<Column>,
     outer: Vec<Column>,
     ctes: BTreeMap<String, Vec<String>>,
@@ -565,6 +567,79 @@ impl<'a> ScanExpressions<'a> {
         }
     }
 
+    pub(crate) fn joined(
+        output: &'a dyn uqa_sql::expr::EngineHook,
+        catalog: &'a CatalogReadView,
+        resolution: &RelationNameResolution,
+        schema: &'a uqa_sql::RowSchema,
+        source: &uqa_sql::plan::SourcePlan,
+    ) -> Result<Self, SQLError> {
+        let mut deparser = Self::deparser(output, catalog, resolution);
+        deparser.scan_schema = Some(schema);
+        let mut scope = Scope {
+            qualify: true,
+            range_table: true,
+            ..Scope::default()
+        };
+        scope.columns = deparser.source_columns(source, &scope)?;
+        Ok(Self { deparser, scope })
+    }
+
+    /// Within a scan, only references to another input (the parameters
+    /// of a nested loop) keep their range name in non-verbose output.
+    fn scan_scope(&self, qualifier: &str, verbose: bool) -> Scope {
+        let (columns, outer) = self
+            .scope
+            .columns
+            .iter()
+            .cloned()
+            .partition(|column| column.qualifier == qualifier);
+        Scope {
+            columns,
+            outer,
+            qualify: verbose,
+            range_table: true,
+            ..Scope::default()
+        }
+    }
+
+    pub(crate) fn local_predicate(
+        &self,
+        block: &uqa_sql::plan::QueryBlockPlan,
+        qualifier: &str,
+        term: &ScalarExpr,
+        verbose: bool,
+        probe: bool,
+    ) -> Result<String, SQLError> {
+        let scope = self.scan_scope(qualifier, verbose);
+        if probe {
+            if let ScalarExpr::Binary { op, lhs, rhs } = term {
+                if op.uncollated() == uqa_sql::ast::BinaryOp::Equal && lhs.is_literal() {
+                    return self
+                        .deparser
+                        .binary(*op, rhs, lhs, &scope, &block.subqueries);
+                }
+            }
+        }
+        self.deparser.expression(term, &scope, &block.subqueries)
+    }
+
+    pub(crate) fn joined_column(&self, qualifier: &str, name: &str) -> String {
+        self.scope.column(Some(qualifier), name)
+    }
+
+    pub(crate) fn join_condition(
+        &self,
+        op: uqa_sql::ast::BinaryOp,
+        first: &ScalarExpr,
+        second: &ScalarExpr,
+        unqualified: Option<&str>,
+    ) -> Result<String, SQLError> {
+        let scan = unqualified.map(|name| self.scan_scope(name, false));
+        self.deparser
+            .binary(op, first, second, scan.as_ref().unwrap_or(&self.scope), &[])
+    }
+
     pub(crate) fn result_output(
         output: &'a dyn uqa_sql::expr::EngineHook,
         catalog: &'a CatalogReadView,
@@ -691,10 +766,10 @@ impl<'a> ScanExpressions<'a> {
         base
     }
 
-    /// Range qualification belongs to scan conditions and sort keys.
-    /// A direct scan has one input, so its targets only need column names.
-    pub(crate) fn into_targets(mut self) -> Self {
-        self.scope.qualify = false;
+    /// A standalone range prints bare targets. A statement with initialization
+    /// plans keeps each source's range visible in verbose target lists.
+    pub(crate) fn into_targets(mut self, qualify: bool) -> Self {
+        self.scope.qualify &= qualify;
         self
     }
 
@@ -724,6 +799,10 @@ impl<'a> ScanExpressions<'a> {
                     .flatten()
                     .map(|column| render_column(column, false)),
             )
+    }
+
+    pub(crate) fn initialize_scalars(&mut self, count: usize) {
+        self.scope.initializers = count;
     }
 
     pub(crate) fn condition(

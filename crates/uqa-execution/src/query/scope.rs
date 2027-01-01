@@ -44,12 +44,15 @@ use subqueries::ScalarSubqueryCacheEntry;
 type SourceOuterRewrites =
     Arc<uqa_core::memory::Produced<Vec<uqa_sql::semantics::view_rewrite::DeferredOuterRewrite>>>;
 
+use super::measurement;
+
 type ScalarSubqueryCache = parking_lot::Mutex<BTreeMap<(u64, usize), ScalarSubqueryCacheEntry>>;
 
 #[derive(Clone, Default)]
 struct ScalarSubqueryArena {
     plans: uqa_sql::plan::RetainedQueryArena,
     cache_id: u64,
+    measurements: Option<measurement::ScalarMeasurements>,
 }
 
 #[derive(Clone)]
@@ -139,8 +142,23 @@ impl<S: Clone> CTEScope<S> {
             .fetch_add(1, Ordering::Relaxed);
         std::mem::replace(
             &mut self.subquery_arena,
-            ScalarSubqueryArena { plans, cache_id },
+            ScalarSubqueryArena {
+                plans,
+                cache_id,
+                measurements: None,
+            },
         )
+    }
+
+    pub(crate) fn measure_scalar_inputs(
+        &mut self,
+        measurements: Option<measurement::ScalarMeasurements>,
+    ) {
+        self.subquery_arena.measurements = measurements;
+    }
+
+    pub(crate) fn scalar_measurements(&self) -> Option<&measurement::ScalarMeasurements> {
+        self.subquery_arena.measurements.as_ref()
     }
 
     pub fn cached_subquery(&self, slot: usize) -> Option<ScalarSubqueryCacheEntry> {

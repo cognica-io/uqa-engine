@@ -23,6 +23,7 @@ use uqa_sql::semantics::{join_using_predicate_owned, resolve_join_using_with_res
 mod tests;
 
 pub(super) struct LateralBinding<'a> {
+    pub(super) measured_slot: Option<usize>,
     pub(super) join: &'a SourcePlan,
     pub(super) right: &'a SourcePlan,
     pub(super) input_schema: RowSchema,
@@ -162,6 +163,7 @@ pub(super) fn build_lateral_join<'a, S: Clone + Send + Sync + 'static>(
             })
             .transpose()?;
             let source = QueryLateralSource {
+                measured_slot: binding.measured_slot,
                 index_key: match strategy {
                     uqa_sql::plan::JoinExecutionStrategy::IndexNestedLoop { inner_column } => {
                         Some(super::lateral_source::IndexKey::bind(

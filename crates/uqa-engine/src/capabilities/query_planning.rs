@@ -77,8 +77,9 @@ pub(crate) fn qualifier_filters_for_stmt(
             context, stmt, from, scope, control,
         )?;
         if let Some(local) = filters.as_mut() {
-            uqa_planner::statement_planning::select_join_scans(
+            uqa_planner::statement_planning::select_source_scans(
                 engine.statement_statistics_context(),
+                stmt,
                 from,
                 local,
                 scope.is_visible_cte,

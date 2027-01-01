@@ -8,7 +8,6 @@
 
 use super::{
     context::{FilterPushdownContext, FilterPushdownScope},
-    qualifier_filter_elision_safe,
     source_columns::SourceColumns,
 };
 use crate::scratch::Buffer;
@@ -60,7 +59,7 @@ pub fn qualifier_filters_for_stmt_with_control(
                     control,
                 )?;
             }
-        } else if qualifier_filter_elision_safe(from) {
+        } else if matches!(part, ScalarExpr::Or(_)) && all_inputs_visible(from, control)? {
             derived_disjuncts(
                 context,
                 part,
@@ -322,19 +321,29 @@ pub fn final_filter_after_qualifier_pushdown_with_control(
     let Some(filter) = stmt.r#where.as_ref() else {
         return Ok(None);
     };
-    if !qualifier_filter_elision_safe(from) {
+    let mut guaranteed = ProductionVec::new(*control);
+    let visibility = join_guarantees(from, control, &mut |on| {
+        visit_filter_parts_with_control(on, control, &mut |part| {
+            guaranteed.push_copy(part)?;
+            Ok(())
+        })
+    })?;
+    if visibility == Visibility::Aliased {
         return Ok(Some(filter.copy_for_rewrite(control)?));
     }
     let columns = SourceColumns::new_with_control(scope, from, control)?;
-    let mut guaranteed = ProductionVec::new(*control);
-    collect_guaranteed(from, control, &mut guaranteed)?;
     let mut residual = crate::scratch::Buffer::new(*control);
     visit_filter_parts_with_control(filter, control, &mut |part| {
-        let pushed = filters.is_some()
-            && qualifier_for_part(context, part, &columns, &stmt.subqueries, control)?.is_some();
-        let by_join =
-            !expr_contains_volatile_function_with_control(context.volatility, part, control)?
-                && guaranteed.contains(&part);
+        // Placement excludes nullable inputs. A filter on another range
+        // does not establish this conjunct, even when both names resolve.
+        let pushed = if let Some(filters) = filters {
+            qualifier_for_part(context, part, &columns, &stmt.subqueries, control)?
+                .is_some_and(|owner| filters.get(owner).is_some())
+        } else {
+            false
+        };
+        let by_join = guaranteed.contains(&part)
+            && !expr_contains_volatile_function_with_control(context.volatility, part, control)?;
         if !pushed && !by_join {
             residual.push(part.copy_for_rewrite(control)?)?;
         }
@@ -342,28 +351,58 @@ pub fn final_filter_after_qualifier_pushdown_with_control(
     })?;
     combine_owned(residual, true, control)
 }
-fn collect_guaranteed<'a>(
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Visibility {
+    All,
+    Preserved,
+    Aliased,
+}
+
+pub(super) fn all_inputs_visible(
+    source: &SourcePlan,
+    control: &ProductionControl<'_>,
+) -> Result<bool, SQLError> {
+    Ok(join_guarantees(source, control, &mut |_| Ok(()))? == Visibility::All)
+}
+
+/// An outer ON clause is not true of every output row. Only the preserved
+/// subtree can pass its own inner-join guarantees on to the parent.
+fn join_guarantees<'a>(
     source: &'a SourcePlan,
     control: &ProductionControl<'_>,
-    filters: &mut ProductionVec<'_, &'a ScalarExpr>,
-) -> Result<(), SQLError> {
-    control.check()?;
-    if let SourcePlan::Join {
-        left,
-        right,
-        kind: uqa_sql::ast::JoinKind::Inner | uqa_sql::ast::JoinKind::Cross,
-        on,
-        ..
-    } = source
-    {
-        collect_guaranteed(left, control, filters)?;
-        collect_guaranteed(right, control, filters)?;
-        if let Some(on) = on {
-            visit_filter_parts_with_control(on, control, &mut |part| {
-                filters.push_copy(part)?;
-                Ok(())
-            })?;
-        }
+    on_predicate: &mut dyn FnMut(&'a ScalarExpr) -> Result<(), SQLError>,
+) -> Result<Visibility, SQLError> {
+    if !matches!(source, SourcePlan::Join { .. }) {
+        return Ok(Visibility::All);
     }
-    Ok(())
+    let mut visibility = Visibility::All;
+    let mut stack = uqa_core::memory::ProductionSmallVec::<[(&SourcePlan, bool); 8]>::new(*control);
+    stack.push((source, false))?;
+    while let Some((node, nullable)) = stack.pop() {
+        control.check()?;
+        let SourcePlan::Join {
+            left,
+            right,
+            kind,
+            alias,
+            on,
+            ..
+        } = node
+        else {
+            continue;
+        };
+        if alias.is_some() {
+            return Ok(Visibility::Aliased);
+        }
+        let (left_null, right_null) = kind.input_nullability(nullable);
+        if left_null || right_null {
+            visibility = Visibility::Preserved;
+        } else if let Some(on) = on {
+            on_predicate(on)?;
+        }
+        stack.push((right, right_null))?;
+        stack.push((left, left_null))?;
+    }
+    Ok(visibility)
 }

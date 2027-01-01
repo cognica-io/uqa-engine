@@ -212,7 +212,17 @@ impl Sources {
         };
         let strategy = match (tree.join_edge, tree.kind) {
             (None, _) => JoinExecutionStrategy::Auto,
-            (Some(_), Some(OperatorKind::HashJoinInner)) => JoinExecutionStrategy::Hash,
+            (Some(_), Some(OperatorKind::HashJoinInner)) => {
+                crate::plan_cost::hash_strategy(left.cardinality, right.cardinality)
+            }
+            (Some(edge), Some(OperatorKind::NestedLoopJoin)) => JoinExecutionStrategy::NestedLoop {
+                unique_column: edge.lookup_column(right.relations),
+            },
+            (Some(edge), Some(OperatorKind::SortMergeJoin)) => JoinExecutionStrategy::Merge {
+                ordered_column: edge
+                    .lookup_column(right.relations)
+                    .expect("selected ordered key"),
+            },
             (Some(edge), Some(OperatorKind::IndexJoin)) => JoinExecutionStrategy::IndexNestedLoop {
                 inner_column: edge
                     .lookup_column(right.relations)

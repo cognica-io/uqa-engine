@@ -5,6 +5,8 @@
 //
 
 mod conjuncts;
+mod initialization;
+mod joined;
 
 use crate::{tests::providers::Provider, Engine};
 use serde_json::Value as Json;
@@ -18,17 +20,10 @@ const CHAIN: &str =
     "SELECT b.v FROM s JOIN a ON a.id = s.a_id JOIN b ON b.id = a.b_id WHERE s.id = 's77'";
 
 fn explain(engine: &Engine, query: &str) -> Json {
-    let result = engine
-        .sql(
-            &format!("EXPLAIN (ANALYZE, TIMING FALSE, FORMAT JSON) {query}"),
-            &[],
-        )
-        .unwrap_or_else(|err| panic!("{query}: {err}"));
-    let Some(Value::Json(text)) = result.value_at(0, 0) else {
-        panic!("missing JSON plan for {query}");
-    };
-    let document: Json = serde_json::from_str(text).unwrap();
-    document[0].clone()
+    super::explain_document(
+        engine,
+        &format!("EXPLAIN (ANALYZE, TIMING FALSE, FORMAT JSON) {query}"),
+    )
 }
 
 fn check_lookup_before_analyze(engine: &Engine) {
@@ -78,32 +73,73 @@ fn check_join_probe_costs(engine: &Engine) {
     assert!(probe[0] < probe[1]);
 }
 
+fn check_access(document: &Json, indexed: bool, costs: [f64; 2]) {
+    let executed = document["Node Executions"].as_array().unwrap();
+    let mut probes = executed
+        .iter()
+        .filter(|node| node["Node Type"] == "Index Scan");
+    if indexed {
+        let probe = probes
+            .next()
+            .unwrap_or_else(|| panic!("no index scan: {executed:?}"));
+        assert_eq!(probe["Actual Rows"], 1, "{executed:?}");
+        assert_eq!(probe["Actual Loops"], 1, "{executed:?}");
+    }
+    assert!(probes.next().is_none(), "{executed:?}");
+    let plan = &document["Plan"];
+    assert_eq!(plan["Startup Cost"].as_f64(), Some(costs[0]), "{plan}");
+    assert_eq!(plan["Total Cost"].as_f64(), Some(costs[1]), "{plan}");
+}
+
+fn seed(engine: &Engine) {
+    // Compare the same snapshots before and after explicit ANALYZE.
+    // In memory, planning can collect statistics without a background worker.
+    engine
+        .sql(
+            "CREATE TABLE a (id text PRIMARY KEY, b_id text NOT NULL) WITH (autovacuum_enabled=false);
+        CREATE TABLE b (v text NOT NULL, id text PRIMARY KEY) WITH (autovacuum_enabled=false);
+        CREATE TABLE s (id text PRIMARY KEY, a_id text NOT NULL) WITH (autovacuum_enabled=false);
+        INSERT INTO a SELECT 'a' || i, 'b' || i FROM generate_series(1,256) AS g(i);
+        INSERT INTO b (id,v) SELECT 'b' || i, 'v' || i FROM generate_series(1,256) AS g(i);
+        INSERT INTO s SELECT 's' || i, 'a' || i FROM generate_series(1,256) AS g(i)",
+            &[],
+        )
+        .unwrap();
+}
+
 fn check_selective_plans(engine: &Engine, analyzed: bool) {
-    for (query, relation_count, join_count) in [
-        (SCALAR, 2, 0),
-        (MEMBERSHIP, 2, 0),
-        (JOIN, 2, 1),
-        (CHAIN, 3, 2),
-        ("EXECUTE lookup_chain('s77')", 3, 2),
+    initialization::check_plans(engine, analyzed);
+    joined::check_plans(engine, analyzed);
+    // PostgreSQL 18.4 prices each residual comparison on all 256 rows of a
+    // sequential path, and only on matching rows of a unique probe.
+    let single = [[8.32, 16.34], [5.20, 10.40]];
+    let residual = [[8.32, 16.34], [5.20, 11.04]];
+    let two_inputs = [[8.33, 16.35], [5.21, 11.05]];
+    for (query, relation_count, join_count, scalar) in [
+        (SCALAR, 2, 0, Some(single)),
+        (MEMBERSHIP, 2, 1, None),
+        (JOIN, 2, 1, None),
+        (CHAIN, 3, 2, None),
+        ("EXECUTE lookup_chain('s77')", 3, 2, None),
         (
             "SELECT v FROM b WHERE id=(SELECT b_id FROM a WHERE id='a77')",
-            2,
-            0,
+            2,0,Some(single),
         ),
         (
             "SELECT v FROM b WHERE id=(SELECT b_id FROM a WHERE id='a77') AND v <> 'absent'",
-            2,
-            0,
+            2,0,Some(residual),
         ),
         (
             "SELECT v FROM b WHERE v=(SELECT 'v77'::text) AND id=(SELECT b_id FROM a WHERE id='a77')",
-            2,
-            0,
+            2,0,Some(two_inputs),
+        ),
+        (
+            "SELECT v FROM b WHERE id=(SELECT b_id FROM a WHERE id='a77') AND v=(SELECT 'v77'::text)",
+            2,0,Some(two_inputs),
         ),
         (
             "SELECT v FROM b WHERE id IN (SELECT b_id FROM a WHERE id='a77') AND v=(SELECT 'v77'::text)",
-            2,
-            0,
+            2,0,None,
         ),
     ] {
         let result = engine.sql(query, &[]).unwrap();
@@ -149,7 +185,9 @@ fn check_selective_plans(engine: &Engine, analyzed: bool) {
             assert_eq!(plan["Total Cost"], 10.68, "{query}: {plan}");
         }
         let executed = document["Node Executions"].as_array().unwrap();
-        if join_count == 0 {
+        if let Some(costs) = scalar {
+            check_access(&document, !analyzed, costs[usize::from(analyzed)]);
+        } else if join_count == 0 {
             assert!(
                 executed
                     .iter()
@@ -186,7 +224,11 @@ fn analyzed_subquery_keys_share_the_indexed_columns_equality_domain() {
     let engine = Engine::new();
     engine.sql("CREATE TABLE a(id text PRIMARY KEY, b_id text); CREATE TABLE b(id text PRIMARY KEY, v text)", &[]).unwrap();
     let control = uqa_core::memory::ProductionControl::uncontrolled();
-    for sql in [SCALAR, MEMBERSHIP] {
+    // A non-unique filter must retain the set and its original equality domain.
+    for sql in [
+        SCALAR,
+        "SELECT b.v FROM b WHERE b.id IN (SELECT a.b_id FROM a WHERE a.b_id='b77')",
+    ] {
         let input = UnifiedPlan::lower(uqa_sql::compile(sql).unwrap().remove(0));
         let executable = engine.plan_for_execution(input, &[]).unwrap();
         let UnifiedPlan::Query(query) = executable.as_ref() else {
@@ -228,19 +270,7 @@ fn analyzed_subquery_keys_share_the_indexed_columns_equality_domain() {
 fn selective_runtime_keys_bound_relation_access(#[case] provider: Provider) {
     let directory = tempfile::tempdir().unwrap();
     let engine = provider.open(&directory.path().join("runtime-keys.db"));
-    engine.drive_statistics_manually();
-    engine
-        .sql(
-            "CREATE TABLE a (id text PRIMARY KEY, b_id text NOT NULL);
-        CREATE TABLE b (v text NOT NULL, id text PRIMARY KEY);
-        CREATE TABLE s (id text PRIMARY KEY, a_id text NOT NULL);
-        INSERT INTO a SELECT 'a' || i, 'b' || i FROM generate_series(1,256) AS g(i);
-        INSERT INTO b (id,v) SELECT 'b' || i, 'v' || i FROM generate_series(1,256) AS g(i);
-        INSERT INTO s SELECT 's' || i, 'a' || i FROM generate_series(1,256) AS g(i)",
-            &[],
-        )
-        .unwrap();
-
+    seed(&engine);
     engine.sql(
         "SET plan_cache_mode=force_generic_plan;
          PREPARE lookup_chain(text) AS SELECT b.v FROM s JOIN a ON a.id=s.a_id JOIN b ON b.id=a.b_id WHERE s.id=$1",
@@ -253,26 +283,58 @@ fn selective_runtime_keys_bound_relation_access(#[case] provider: Provider) {
     check_selective_plans(&engine, true);
     engine
         .sql(
-            "CREATE TABLE int_target(k bigint PRIMARY KEY);
-        INSERT INTO int_target SELECT i FROM generate_series(-1,254) AS g(i);
-        ANALYZE int_target",
+            "CREATE TABLE int_target(k bigint PRIMARY KEY) WITH (autovacuum_enabled=false);
+         INSERT INTO int_target SELECT i FROM generate_series(-1,254) AS g(i)",
             &[],
         )
         .unwrap();
-    for value in [-1, 77] {
-        let sql = format!("SELECT k FROM int_target WHERE k=(SELECT {value}::bigint)");
-        assert_eq!(
-            engine.sql(&sql, &[]).unwrap().value_at(0, 0),
-            Some(&Value::Int(value))
-        );
-        let doc = explain(&engine, &sql);
-        let nodes = doc["Node Executions"].as_array().unwrap();
-        assert!(
-            nodes.iter().any(|node| node["Node Type"] == "Index Scan"
-                && node["Actual Rows"].as_f64() == Some(1.0)),
-            "{sql}: {doc}"
-        );
-    }
+    let check_integer = |indexed, costs| {
+        for value in [-1, 77] {
+            let sql = format!("SELECT k FROM int_target WHERE k=(SELECT {value}::bigint)");
+            assert_eq!(
+                engine.sql(&sql, &[]).unwrap().value_at(0, 0),
+                Some(&Value::Int(value))
+            );
+            let report = explain(&engine, &sql);
+            check_access(&report, indexed, costs);
+            if indexed {
+                assert_eq!(report["Plan"]["Node Type"], "Index Only Scan", "{sql}");
+                let node = report["Node Executions"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|node| node.get("Index-only Rows").is_some())
+                    .unwrap_or_else(|| panic!("missing projection for {sql}: {report}"));
+                assert_eq!(node["Index-only Rows"], 1, "{sql}");
+                assert_eq!(node["Heap Fetches"], 0, "{sql}");
+            } else {
+                assert_eq!(report["Plan"]["Node Type"], "Seq Scan", "{sql}");
+            }
+        }
+    };
+    check_integer(true, [0.17, 8.18]);
+    engine.sql("ANALYZE int_target", &[]).unwrap();
+    check_integer(false, [0.01, 5.21]);
+    engine
+        .sql(
+            "INSERT INTO int_target SELECT i FROM generate_series(255,1022) AS g(i);
+         ANALYZE int_target",
+            &[],
+        )
+        .unwrap();
+    check_integer(true, [0.29, 8.30]);
+    engine.sql("SET enable_indexonlyscan=off", &[]).unwrap();
+    let ordinary = explain(
+        &engine,
+        "SELECT k FROM int_target WHERE k=(SELECT -1::bigint)",
+    );
+    assert_eq!(ordinary["Plan"]["Node Type"], "Index Scan");
+    assert!(ordinary["Node Executions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|node| node.get("Index-only Rows").is_none()));
+    engine.sql("RESET enable_indexonlyscan", &[]).unwrap();
     let broad = explain(&engine, "SELECT count(*) FROM a JOIN b ON b.id=a.b_id");
     assert!(
         broad["Plan"]["UQA Plan"]

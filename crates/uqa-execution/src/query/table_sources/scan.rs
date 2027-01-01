@@ -35,7 +35,7 @@ type StreamingLocalTableScan<'a> = (Box<dyn crate::PhysicalOperator + 'a>, bool)
 
 #[derive(Clone, Copy)]
 pub(in crate::query) enum ScanColumns<'a> {
-    Query(Option<&'a ColumnPrune>),
+    Query(Option<&'a ColumnPrune>, Option<u16>),
     /// Policies bind to every declared column under its original name, independently of the query's projection.
     PolicyRow {
         requested: Option<&'a SourceProjection>,
@@ -46,7 +46,7 @@ pub(in crate::query) enum ScanColumns<'a> {
 impl<'a> ScanColumns<'a> {
     fn requested(self, qualifier: &str) -> Option<&'a SourceProjection> {
         match self {
-            Self::Query(prune) => prune.and_then(|prune| prune.get(qualifier)),
+            Self::Query(prune, _) => prune.and_then(|prune| prune.get(qualifier)),
             Self::PolicyRow { requested, .. } => requested,
         }
     }
@@ -84,7 +84,7 @@ pub fn try_streaming_local_table_scan_with_control<'a, S: Clone>(
         context,
         source,
         ctes,
-        ScanColumns::Query(prune),
+        ScanColumns::Query(prune, None),
         filters,
         params,
         None,
@@ -161,7 +161,7 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
     let wanted = demand.requested(qualifier);
     let policy_row = matches!(demand, ScanColumns::PolicyRow { .. });
     let lock_qualifier = match demand {
-        ScanColumns::Query(_) => qualifier,
+        ScanColumns::Query(..) => qualifier,
         ScanColumns::PolicyRow { lock_qualifier, .. } => lock_qualifier,
     };
     let metadata = wanted.map(SourceProjection::metadata).unwrap_or_default();
@@ -375,11 +375,39 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
                         &|name, field| visible_names.get(name).copied().unwrap_or(name) == field,
                         control,
                     )?
-                    .map(|probe| (probe, runtime.diagnostics, runtime.reads)),
+                    .map(|(field, probe)| (field, probe, runtime.diagnostics, runtime.reads)),
                 _ => None,
             }
         } else {
             None
+        };
+        let index_only = if let Some((field, _, _, reads)) = &runtime_key {
+            crate::query::table_read::field_projection(
+                *reads,
+                table_name,
+                table_snapshot,
+                field,
+                &columns,
+                ctes,
+                control,
+            )?
+            .is_some_and(|(_, covered)| covered)
+        } else {
+            false
+        };
+        let ordered = match demand {
+            ScanColumns::Query(_, Some(column))
+                if table_names.len() == 1
+                    && seek_keys
+                    && candidates.is_none()
+                    && runtime_key.is_none()
+                    && !command_changes.as_ref().is_some_and(
+                        crate::query::document_changes::DocumentChanges::has_changes,
+                    ) =>
+            {
+                Some(column)
+            }
+            _ => None,
         };
         let name = control.copy_text(table_name)?;
         let copied_columns = crate::query::copy_names(&columns, control)?;
@@ -412,7 +440,7 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
         )?;
         let batch_bytes = context.runtime.work_mem_bytes()?;
         let read_control = context.tables.index_read_control()?;
-        if let Some((probe, diagnostics, tables)) = runtime_key {
+        if let Some((_, probe, diagnostics, tables)) = runtime_key {
             let resources = control.capture();
             let operator =
                 crate::query::deferred::DeferredOperator::from_bound_schema_with_control(
@@ -426,26 +454,36 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
                         } else {
                             "Table Scan"
                         };
+                        let covering = index_only && config.candidates.is_some();
                         let control = resources.control();
                         let input =
                             LocalTableRowSource::from_produced(control.finish(config, memory)?)
                                 .with_scan_statistics(tables)?
                                 .with_read_control(read_control)
                                 .with_scan_batch_bytes(batch_bytes);
-                        diagnostics.observe(
-                            crate::TableScan::boxed_with_control(
+
+                        let build = move |observation| -> Result<
+                            Box<dyn crate::PhysicalOperator + '_>,
+                            SQLError,
+                        > {
+                            let input = input.with_candidate_projection(covering, observation);
+                            Ok(crate::TableScan::boxed_with_control(
                                 input.into_boxed(&control)?,
                                 &control,
-                            )?,
-                            access,
-                        )
+                            )?)
+                        };
+                        if covering {
+                            diagnostics.observe_index_projection(access, build)
+                        } else {
+                            diagnostics.observe(build(None)?, access)
+                        }
                     },
                     control,
                 )?;
             return Ok(Some((operator, filter_pushed)));
         }
         let source = LocalTableRowSource::from_produced(config)
-            .with_scan_statistics(context.tables)?
+            .with_access(context.tables, ordered)?
             .with_read_control(read_control)
             .with_scan_batch_bytes(batch_bytes);
         sources.push_produced(control.finish(source, control.empty_reservation())?)?;

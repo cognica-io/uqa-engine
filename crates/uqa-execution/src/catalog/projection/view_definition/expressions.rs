@@ -131,6 +131,10 @@ impl Deparser<'_> {
             ScalarExpr::ArraySubquery(id) => {
                 Ok(format!("ARRAY({})", self.subquery(*id, scope, subqueries)?))
             }
+            ScalarExpr::ScalarSubquery(id) if *id < scope.initializers => Ok(format!(
+                "({}).col1",
+                uqa_sql::result::explain::InitPlan(*id)
+            )),
             ScalarExpr::ScalarSubquery(id) => {
                 Ok(format!("({})", self.subquery(*id, scope, subqueries)?))
             }
@@ -336,7 +340,7 @@ impl Deparser<'_> {
         })
     }
 
-    fn binary(
+    pub(super) fn binary(
         &self,
         op: BinaryOp,
         lhs: &ScalarExpr,

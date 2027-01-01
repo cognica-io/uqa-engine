@@ -10,6 +10,7 @@ use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 use uqa_sql::{result::explain::ExplainValue, SQLError};
 
 pub(super) enum Property<'a> {
+    Bool(bool),
     Text(&'a str),
     OwnedText(Produced<String>),
     Unsigned(u64),
@@ -91,6 +92,7 @@ impl<'a> View<'a> {
         match self {
             Self::Text(text) => Kind::Text(text),
             Self::Native(value) => match value {
+                Property::Bool(value) => Kind::Bool(*value),
                 Property::Text(text) => Kind::Text(text),
                 Property::OwnedText(text) => Kind::Text(text),
                 Property::Unsigned(value) => Kind::Number(Number::Unsigned(*value)),

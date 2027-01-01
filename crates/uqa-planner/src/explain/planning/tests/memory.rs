@@ -123,12 +123,12 @@ fn memory_fields_match_postgresql_option_visibility_in_every_format() {
             }
             ExplainFormat::Yaml => {
                 assert_eq!(
-                    output.contains("\"Memory Used\": 2"),
+                    output.contains("Memory Used: 2"),
                     expected,
                     "{case}: {output}"
                 );
                 assert_eq!(
-                    output.contains("\"Memory Allocated\": 4"),
+                    output.contains("Memory Allocated: 4"),
                     expected,
                     "{case}: {output}"
                 );

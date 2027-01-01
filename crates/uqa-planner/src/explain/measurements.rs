@@ -43,23 +43,34 @@ pub(super) fn append_text(
     metrics: ExplainNodeMetrics,
     timing: bool,
 ) -> Result<(), SQLError> {
+    append_at(text, metrics, timing, 0)
+}
+
+pub(super) fn append_at(
+    text: &mut ProductionString<'_>,
+    metrics: ExplainNodeMetrics,
+    timing: bool,
+    depth: usize,
+) -> Result<(), SQLError> {
+    use super::scans::indent;
     if metrics.loops == 0 {
-        text.push_str("\n  (never executed)")?;
+        indent(text, depth)?;
+        text.push_str("(never executed)")?;
     }
     let rows = if metrics.loops == 0 {
         0.0
     } else {
         metrics.rows as f64 / metrics.loops as f64
     };
-    let _ = write!(
-        text,
-        "\n  actual_rows={rows:.2}\n  actual_loops={}",
-        metrics.loops
-    );
+    indent(text, depth)?;
+    let _ = write!(text, "actual_rows={rows:.2}");
+    indent(text, depth)?;
+    let _ = write!(text, "actual_loops={}", metrics.loops);
     if timing {
+        indent(text, depth)?;
         let _ = write!(
             text,
-            "\n  actual_time_ms={:.3}..{:.3}",
+            "actual_time_ms={:.3}..{:.3}",
             milliseconds(metrics.startup, metrics.loops),
             milliseconds(metrics.total, metrics.loops)
         );

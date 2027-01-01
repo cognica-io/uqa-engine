@@ -3,7 +3,7 @@
 //
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
-//! Physical assembly for lateral, hash, and nested-loop joins.
+//! Physical assembly for lateral, hash, merge and nested-loop joins.
 
 /// Build the physical operator for a join source.
 use super::{
@@ -31,7 +31,7 @@ pub(super) fn build_join_source_operator<'a, S: Clone + Send + Sync + 'static>(
     ctes: &mut CTEScope<S>,
     prune: Option<&ColumnPrune>,
     filters: Option<&QualifierFilters>,
-    recheck_path: Option<Vec<u8>>,
+    path: super::source_operator::SourcePath<'_>,
     bindings: Option<&SourceBindings<'_>>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
     let resources = context.ctes.production_resources()?;
@@ -57,16 +57,28 @@ pub(super) fn build_join_source_operator<'a, S: Clone + Send + Sync + 'static>(
             } else {
                 (prune, filters)
             };
-            let left_recheck_path = recheck_path.as_ref().map(|path| {
-                let mut path = path.clone();
-                path.push(0);
-                path
-            });
-            let right_recheck_path = recheck_path.as_ref().map(|path| {
-                let mut path = path.clone();
-                path.push(1);
-                path
-            });
+            let strategy = &crate::query::block::resolve_join_strategy(*strategy, |attribute| {
+                crate::query::block::unique_right_key(right, attribute, ctes, &control)
+            })?;
+            let single_match = matches!(
+                strategy,
+                JoinExecutionStrategy::NestedLoop {
+                    unique_column: Some(_)
+                }
+            );
+            let left_path = path.child(false)?;
+            let right_path = path.child(true)?;
+            let right_path = match strategy {
+                JoinExecutionStrategy::Merge { ordered_column }
+                    if right_path.recheck().is_none() =>
+                {
+                    super::source_operator::SourcePath::Ordered {
+                        column: *ordered_column,
+                        slot: right_path.slot(),
+                    }
+                }
+                _ => right_path,
+            };
             let left_filters = filters
                 .map(|filters| {
                     context
@@ -86,7 +98,7 @@ pub(super) fn build_join_source_operator<'a, S: Clone + Send + Sync + 'static>(
                     ctes,
                     prune,
                     left_filter_ref,
-                    left_recheck_path,
+                    left_path,
                     bindings
                         .and_then(|bindings| bindings.join_child(false))
                         .as_ref(),
@@ -128,10 +140,11 @@ pub(super) fn build_join_source_operator<'a, S: Clone + Send + Sync + 'static>(
                     .as_ref()
                     .map_or(right, |binding| &binding.source);
                 let implicit_lateral_function = match right.as_ref() {
-                    SourcePlan::Function { name, .. } => {
-                        let identity = name.to_ascii_lowercase();
-                        let lower = uqa_sql::semantics::builtin_function_dispatch_name(&identity);
-                        !uqa_sql::registry::is_operator_join_table_function(&lower)
+                    SourcePlan::Function {
+                        relations, binding, ..
+                    } => {
+                        relations.is_none()
+                            || binding.as_ref().is_some_and(|binding| !binding.builtin)
                     }
                     SourcePlan::FunctionGroup { .. } => true,
                     _ => false,
@@ -197,7 +210,8 @@ pub(super) fn build_join_source_operator<'a, S: Clone + Send + Sync + 'static>(
                                 right,
                                 input_schema,
                                 filters: right_filter_ref,
-                                recheck_path: right_recheck_path.as_deref(),
+                                recheck_path: right_path.recheck(),
+                                measured_slot: right_path.slot(),
                             },
                         )
                     });
@@ -219,7 +233,7 @@ pub(super) fn build_join_source_operator<'a, S: Clone + Send + Sync + 'static>(
                         ctes,
                         prune,
                         right_filter_ref,
-                        right_recheck_path,
+                        right_path,
                         bindings
                             .and_then(|bindings| bindings.join_child(true))
                             .as_ref(),
@@ -234,7 +248,7 @@ pub(super) fn build_join_source_operator<'a, S: Clone + Send + Sync + 'static>(
                         resolved_using,
                         effective_on,
                         evaluator,
-                        hash_plan,
+                        key_plan,
                         left_nulls,
                         right_nulls,
                         work_mem,
@@ -275,17 +289,21 @@ pub(super) fn build_join_source_operator<'a, S: Clone + Send + Sync + 'static>(
                             evaluator.bind_type_introspection_owned(predicate, &schema, &control)
                         })
                         .transpose()?;
-                    let hash_plan = super::join_keys::join_keys(
-                        *kind,
-                        effective_on.as_deref(),
-                        &left_schema,
-                        &right_schema,
-                        params,
-                        context.types,
-                        context.volatility,
-                        &control,
-                    )?;
-                    let hash_plan = if hash_plan.is_some()
+                    let key_plan = if matches!(strategy, JoinExecutionStrategy::NestedLoop { .. }) {
+                        None
+                    } else {
+                        super::join_keys::join_keys(
+                            *kind,
+                            effective_on.as_deref(),
+                            &left_schema,
+                            &right_schema,
+                            params,
+                            context.types,
+                            context.volatility,
+                            &control,
+                        )?
+                    };
+                    let key_plan = if key_plan.is_some()
                         && matches!(strategy, uqa_sql::plan::JoinExecutionStrategy::Auto)
                         && context
                             .planning
@@ -293,7 +311,7 @@ pub(super) fn build_join_source_operator<'a, S: Clone + Send + Sync + 'static>(
                     {
                         None
                     } else {
-                        hash_plan
+                        key_plan
                     };
                     // Both descriptors already contain every NULL-extended attribute; no duplicate named NULL rows are needed for physical construction.
                     let left_nulls = uqa_sql::ResultRow::new();
@@ -306,14 +324,31 @@ pub(super) fn build_join_source_operator<'a, S: Clone + Send + Sync + 'static>(
                         resolved_using,
                         effective_on,
                         evaluator,
-                        hash_plan,
+                        key_plan,
                         left_nulls,
                         right_nulls,
                         work_mem,
                     ))
                 })?;
                 left_operator.attach(|left_operator| {
-                    let joined: Box<dyn PhysicalOperator + 'a> = match (strategy, hash_plan) {
+                    if let (JoinExecutionStrategy::Merge { .. }, Some(keys)) = (strategy, &key_plan)
+                    {
+                        if let Some(key) =
+                            keys.merge_key(*kind, left_operator.as_ref(), right_operator.as_ref())
+                        {
+                            return key.build(
+                                left_operator,
+                                right_operator,
+                                *kind,
+                                evaluator,
+                                work_mem,
+                                context.scans.runtime.diagnostics,
+                                path.slot(),
+                                &control,
+                            );
+                        }
+                    }
+                    let joined: Box<dyn PhysicalOperator + 'a> = match (strategy, key_plan) {
                         (_, Some(keys)) => {
                             drop(effective_on);
                             HashJoin::with_owned_expressions(
@@ -330,6 +365,8 @@ pub(super) fn build_join_source_operator<'a, S: Clone + Send + Sync + 'static>(
                                 params,
                                 &control,
                             )?
+                            .with_strategy(*strategy)
+                            .observe_build(context.scans.runtime.diagnostics, path.slot())
                             .with_hash_collations(keys.collations)
                             .into_boxed(&control)?
                         }
@@ -344,6 +381,7 @@ pub(super) fn build_join_source_operator<'a, S: Clone + Send + Sync + 'static>(
                             work_mem,
                             &control,
                         )?
+                        .with_single_match(single_match)
                         .into_boxed(&control)?,
                     };
                     Ok(joined)

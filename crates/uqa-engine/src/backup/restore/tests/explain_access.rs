@@ -193,9 +193,13 @@ fn analyzed_text_widths_choose_the_restored_heap_path(#[case] provider: Provider
 }
 
 fn explain_parcels(db: &Engine, query: &str, costs: bool) -> serde_json::Value {
+    explain_json(db, query, &format!("COSTS {costs}"))
+}
+
+fn explain_json(db: &Engine, query: &str, options: &str) -> serde_json::Value {
     let raw = db
         .sql(
-            &format!("EXPLAIN (VERBOSE, COSTS {costs}, FORMAT JSON) {query}"),
+            &format!("EXPLAIN (VERBOSE, {options}, FORMAT JSON) {query}"),
             &[],
         )
         .unwrap();
@@ -351,7 +355,7 @@ fn check_scan_targets(db: &Engine, swapped: &str) {
     assert_eq!(text[1].trim(), "Output: route, id");
     for (format, expected) in [
         ("XML", ["<Output>", "<Item>route</Item>", "<Item>id</Item>"]),
-        ("YAML", [r#""Output":"#, r#"- "route""#, r#"- "id""#]),
+        ("YAML", ["Output:", r#"- "route""#, r#"- "id""#]),
     ] {
         let raw = explain(swapped, format);
         let Some(Value::Str(text)) = raw.value_at(0, 0) else {
@@ -899,3 +903,70 @@ fn join_stars_keep_logical_range_order_after_analyze_and_restore(#[case] provide
         },
     );
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_statistics_and_keys_select_the_same_join_inputs(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE links(id text PRIMARY KEY, ref text) WITH (autovacuum_enabled=false);
+                 CREATE TABLE items(id text PRIMARY KEY, payload text) WITH (autovacuum_enabled=false);
+                 INSERT INTO links VALUES ('stable','a'),('moved','b'),('lost','c'),('empty',NULL);
+                 INSERT INTO items VALUES ('a','base'),('b','old'),('c','gone');
+                 CREATE VIEW matches AS SELECT i.payload FROM items AS i WHERE i.id IN (SELECT l.ref FROM links AS l WHERE l.id='moved')",
+                &[]).unwrap();
+        },
+        |db| {
+            db.sql(
+                "DELETE FROM items WHERE id='c';
+                 INSERT INTO items VALUES ('d','new');
+                 UPDATE links SET ref='d' WHERE id='moved';
+                 ANALYZE items; ANALYZE links",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let plans=["SELECT i.payload FROM links AS l JOIN items AS i ON l.ref=i.id WHERE l.id='moved'",
+                "SELECT i.payload FROM items AS i WHERE i.id IN (SELECT l.ref FROM links AS l WHERE l.id='moved')",
+                "SELECT i.payload FROM links AS l LEFT JOIN items AS i ON l.ref=i.id WHERE l.id='lost'"]
+                .map(|query| {
+                    let mut plan=explain_parcels(db,query,true);
+                    plan.as_object_mut().unwrap().remove("UQA Plan");
+                    plan
+                });
+            let payload = |sql: &str| db.sql(sql, &[]).unwrap().value_at(0, 0).cloned();
+            let values=["stable","moved","lost","empty"].map(|name|payload(&format!(
+                "SELECT i.payload FROM links l LEFT JOIN items i ON l.ref=i.id WHERE l.id='{name}'")));
+            (plans, values, payload("SELECT payload FROM matches"))
+        },
+    );
+    for (plans, values, view) in [&initial, &changed] {
+        assert_eq!(values[0], Some(Value::Str("base".into())));
+        assert_eq!(&values[1], view);
+        assert_eq!(values[3], Some(Value::Null));
+        assert_eq!(plans[0], plans[1]);
+    }
+    assert_eq!(initial.0[0]["Node Type"], "Nested Loop");
+    assert_eq!(initial.0[0]["Plans"][1]["Index Name"], "items_pkey");
+    assert_eq!(initial.1[1], Some(Value::Str("old".into())));
+    assert_eq!(initial.1[2], Some(Value::Str("gone".into())));
+    for plan in &changed.0 {
+        assert_eq!(plan["Node Type"], "Nested Loop", "{plan}");
+        assert_eq!(plan["Plans"][1]["Relation Name"], "items");
+        assert_eq!(plan["Plans"][1]["Node Type"], "Seq Scan");
+        assert_eq!(plan["Total Cost"], 2.12);
+    }
+    assert_eq!(changed.0[0]["Join Filter"], "(i.id = l.ref)");
+    assert_eq!(changed.0[2]["Join Type"], "Left");
+    assert_eq!(changed.0[2]["Join Filter"], "(l.ref = i.id)");
+    assert_eq!(changed.1[1], Some(Value::Str("new".into())));
+    assert_eq!(changed.1[2], Some(Value::Null));
+}
+
+mod merge;

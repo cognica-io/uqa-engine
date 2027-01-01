@@ -42,9 +42,12 @@ impl HashJoinState {
         build_left: bool,
         kind: JoinKind,
     ) -> ExecResult<Self> {
-        let matched_build = matches!(kind, JoinKind::Right | JoinKind::Full)
-            .then(|| MatchFlags::new(build_rows.len(), "join"))
-            .transpose()?;
+        let matched_build = matches!(
+            kind.probe_kind(build_left),
+            JoinKind::Right | JoinKind::Full
+        )
+        .then(|| MatchFlags::new(build_rows.len(), "join"))
+        .transpose()?;
         Ok(Self {
             build_rows,
             index: match index {
@@ -63,11 +66,6 @@ impl HashJoinState {
 
 impl HashJoin<'_> {
     fn next_probe_row(&mut self, state: &mut HashJoinState, demanded: bool) -> ExecResult<bool> {
-        if !state.build_left {
-            if let Some(batch) = self.prefetched_left.take() {
-                self.probe_pending.retain_batch(batch);
-            }
-        }
         let input = if state.build_left {
             self.right.as_mut()
         } else {
@@ -117,7 +115,11 @@ impl HashJoin<'_> {
                     state.unmatched_position += 1;
                     if !flags.is_marked(position)? {
                         return state.build_rows.with_row(position, |row| {
-                            Ok(Some(PhysicalRow::concat(&self.left_nulls, row)))
+                            Ok(Some(if state.build_left {
+                                PhysicalRow::concat(row, &self.right_nulls)
+                            } else {
+                                PhysicalRow::concat(&self.left_nulls, row)
+                            }))
                         });
                     }
                 }
@@ -166,11 +168,17 @@ impl HashJoin<'_> {
             let probe = state.probe.take().ok_or_else(|| {
                 ExecError::Other("hash join exhausted candidates without a probe".into())
             })?;
-            if !state.matched_probe && matches!(self.kind, JoinKind::Left | JoinKind::Full) {
-                return Ok(Some(PhysicalRow::concat_left_owned(
-                    probe,
-                    &self.right_nulls,
-                )));
+            if !state.matched_probe
+                && matches!(
+                    self.kind.probe_kind(state.build_left),
+                    JoinKind::Left | JoinKind::Full
+                )
+            {
+                return Ok(Some(if state.build_left {
+                    PhysicalRow::concat_right_owned(&self.left_nulls, probe)
+                } else {
+                    PhysicalRow::concat_left_owned(probe, &self.right_nulls)
+                }));
             }
         }
     }

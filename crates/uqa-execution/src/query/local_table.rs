@@ -19,7 +19,23 @@ mod row_source;
 
 pub type SharedLockOrigin = (crate::RowLockName, crate::RowLockName);
 
+struct CandidateProjection {
+    observation: Option<super::diagnostics::executions::IndexProjection>,
+}
+
+enum CandidateCursor {
+    Selected {
+        cursor: Box<super::SelectedIdCursor>,
+        _memory: Option<uqa_core::memory::MemoryReservation>,
+    },
+    Ordered {
+        cursor: Box<dyn uqa_storage::btree_index::OrderedIndexCursor>,
+        order: crate::PhysicalOrder,
+    },
+}
+
 pub struct LocalTableRowSource {
+    candidate_projection: Option<CandidateProjection>,
     generated: crate::query::generated::GeneratedCatalog,
     statistics: crate::cumulative::access::RelationScan,
     scan_batch_bytes: usize,
@@ -45,7 +61,7 @@ pub struct LocalTableRowSource {
     recheck_cursor: usize,
     /// The only identities the scan's filter admits, in ascending order, and the position of the next of them.
     candidates: Option<super::SelectedIds>,
-    candidate_cursor: Option<super::SelectedIdCursor>,
+    candidate_cursor: Option<CandidateCursor>,
     command_changes: Option<super::document_changes::DocumentChanges>,
     command_change_after: Option<uqa_core::DocId>,
     /// The next changes of the command scan after `command_change_after`, read a page at a time.
@@ -165,9 +181,45 @@ pub struct LocalTableScanConfig {
 
 impl LocalTableRowSource {
     pub(crate) fn with_scan_statistics(
-        mut self,
+        self,
         tables: &dyn super::table_read::QueryTableAccess,
     ) -> Result<Self, uqa_sql::SQLError> {
+        self.with_access(tables, None)
+    }
+
+    pub(super) fn with_access(
+        mut self,
+        tables: &dyn super::table_read::QueryTableAccess,
+        ordered: Option<u16>,
+    ) -> Result<Self, uqa_sql::SQLError> {
+        let column =
+            ordered.and_then(|attribute| self.column_definitions.get(usize::from(attribute)));
+        if let Some(column) = column.filter(|column| {
+            column.not_null
+                && column.not_null_validated
+                && uqa_sql::catalog::index::lookup::value_index_matches_column_order(column)
+        }) {
+            if let Some(position) = self.columns.iter().position(|field| field == &column.name) {
+                if let Some(read) = tables.ordered_value_index(
+                    &self.table_name,
+                    &column.name,
+                    &uqa_core::Predicate::IsNotNull,
+                    false,
+                )? {
+                    self.candidate_cursor = Some(CandidateCursor::Ordered {
+                        cursor: read.cursor,
+                        order: crate::PhysicalOrder {
+                            position,
+                            descending: false,
+                            nullable: false,
+                            nulls_first: None,
+                        },
+                    });
+                    self.statistics = tables.scan_statistics(self.table.as_ref(), read.source)?;
+                    return Ok(self);
+                }
+            }
+        }
         let source = self
             .candidates
             .as_ref()
@@ -190,6 +242,7 @@ impl LocalTableRowSource {
             shared_page_rows: 1,
             cancellation: config.cancellation,
             read_control: None,
+            candidate_projection: None,
             statistics: crate::cumulative::access::RelationScan::default(),
             serializable: crate::serializable::SerializableScan::new(config.serializable),
             table_name: config.table_name,
@@ -222,6 +275,15 @@ impl LocalTableRowSource {
     /// Bound an ordered shared or borrowed projection batch without combining independently bounded child batches. The current row may exceed the allowance.
     pub fn with_scan_batch_bytes(mut self, bytes: usize) -> Self {
         self.scan_batch_bytes = bytes;
+        self
+    }
+
+    pub(in crate::query) fn with_candidate_projection(
+        mut self,
+        covering: bool,
+        observation: Option<super::diagnostics::executions::IndexProjection>,
+    ) -> Self {
+        self.candidate_projection = covering.then_some(CandidateProjection { observation });
         self
     }
 

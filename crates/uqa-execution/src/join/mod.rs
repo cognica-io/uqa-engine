@@ -10,6 +10,7 @@ use crate::RowSchemaExecution;
 mod canonical_index;
 mod direct_index;
 mod iteration;
+pub(crate) mod merge;
 mod nested_loop;
 mod output;
 use output::JoinOutput;
@@ -42,21 +43,31 @@ pub use nested_loop::NestedLoopJoin;
 
 const DEFAULT_JOIN_WORK_MEM_BYTES: usize = 64 * 1024 * 1024;
 
-/// One probe batch establishes whether a join needs its other input, without draining the probe or retaining more than its ordinary batch allowance.
-fn next_nonempty_batch(
-    input: &mut dyn PhysicalOperator,
-    demanded: bool,
-) -> ExecResult<Option<Batch>> {
-    while let Some(batch) = if demanded {
-        input.next_with_demand(crate::physical::demand::ONE)?
-    } else {
-        input.next()?
-    } {
-        if !batch.rows.is_empty() {
-            return Ok(Some(batch));
+/// A preserved build side cannot be skipped when its probe is empty.
+/// A planned probe asks only for the first tuple before the hash build.
+/// Unbounded operators without a planned order retain their batch contract.
+#[derive(Clone, Copy)]
+enum ProbeStart {
+    AfterBuild,
+    FirstRow,
+    FirstBatch,
+}
+
+impl ProbeStart {
+    fn for_join(kind: JoinKind, build_left: bool, planned: bool) -> Self {
+        if matches!(
+            kind.probe_kind(build_left),
+            JoinKind::Right | JoinKind::Full
+        ) {
+            Self::AfterBuild
+        } else if planned {
+            Self::FirstRow
+        } else if build_left {
+            Self::AfterBuild
+        } else {
+            Self::FirstBatch
         }
     }
-    Ok(None)
 }
 
 /// Equality join backed by a canonical SQL-key hash table. SQL NULL keys never
@@ -83,13 +94,14 @@ pub struct HashJoin<'a> {
     schema: RowSchema,
     estimated_cardinality: Option<u64>,
     build_left: bool,
+    build_observation: Option<(&'a crate::query::diagnostics::QueryDiagnostics, usize)>,
     work_mem_bytes: usize,
     output: JoinOutput,
     streaming_unique: Option<UniqueHashJoinState>,
     streaming: Option<HashJoinState>,
     probe_pending: crate::physical::demand::PendingRows,
     initialized: bool,
-    prefetched_left: Option<Batch>,
+    probe_start: ProbeStart,
     right_input_spilled: SpillState,
     hash_index_spilled: SpillState,
     memory: Option<uqa_core::memory::MemoryReservation>,
@@ -292,18 +304,27 @@ impl<'a> HashJoin<'a> {
         self.hash_index_spilled.is_spilled()
     }
 
-    pub fn builds_left_input(&self) -> bool {
-        self.build_left
+    /// An explicit choice was priced against filtered inputs. Before a scan
+    /// opens, the operator's cardinality may still be the entire table.
+    pub(crate) fn with_strategy(mut self, strategy: uqa_sql::plan::JoinExecutionStrategy) -> Self {
+        if let Some(left) = strategy.hash_build_left() {
+            self.build_left = left;
+            self.probe_start = ProbeStart::for_join(self.kind, left, true);
+        }
+        self
     }
 
-    fn next_left_batch(
-        &mut self,
-        demand: Option<std::num::NonZeroUsize>,
-    ) -> ExecResult<Option<Batch>> {
-        if let Some(batch) = self.prefetched_left.take() {
-            self.probe_pending.retain_batch(batch);
-        }
-        self.probe_pending.pull(self.left.as_mut(), demand)
+    pub(crate) fn observe_build(
+        mut self,
+        diagnostics: &'a crate::query::diagnostics::QueryDiagnostics,
+        slot: Option<usize>,
+    ) -> Self {
+        self.build_observation = slot.map(|slot| (diagnostics, slot));
+        self
+    }
+
+    pub fn builds_left_input(&self) -> bool {
+        self.build_left
     }
 
     fn key_positions(&self, left: bool) -> Option<&[usize]> {
@@ -352,7 +373,7 @@ impl<'a> HashJoin<'a> {
         Ok(index)
     }
 
-    fn build_side(&mut self, build_left: bool, state_budget: usize) -> ExecResult<()> {
+    fn build_side(&mut self, build_left: bool, state_budget: usize) -> ExecResult<u64> {
         let row_budget = state_budget / 2;
         let hash_budget = state_budget - row_budget;
         let simple_inner = matches!(self.kind, JoinKind::Inner) && self.predicate.is_none();
@@ -370,6 +391,7 @@ impl<'a> HashJoin<'a> {
             &mut self.right
         };
         let mut rows = HybridRowStore::new(build.row_schema().clone(), row_budget);
+        let mut null_keys = 0;
         build.open()?;
         while let Some(batch) = if build_left {
             self.left.next()?
@@ -387,11 +409,15 @@ impl<'a> HashJoin<'a> {
                             self.key_context(),
                         )? {
                             index.insert(hash, rows.len());
+                        } else {
+                            null_keys += 1;
                         }
                     }
                     JoinHashIndex::Encoded(index) => {
                         if let Some(key) = self.key_for_side(build_left, &row, &batch.schema)? {
                             index.insert(key, rows.len())?;
+                        } else {
+                            null_keys += 1;
                         }
                     }
                 }
@@ -401,8 +427,14 @@ impl<'a> HashJoin<'a> {
         if !build_left {
             self.right_input_spilled = rows.has_spilled().into();
         }
-        if rows.len() == 0 && matches!(self.kind, JoinKind::Inner) {
-            return Ok(());
+        let probe_kind = self.kind.probe_kind(build_left);
+        let retained = if matches!(probe_kind, JoinKind::Full | JoinKind::Right) {
+            rows.len()
+        } else {
+            rows.len() - null_keys
+        };
+        if retained == 0 && matches!(probe_kind, JoinKind::Inner | JoinKind::Right) {
+            return Ok(0);
         }
 
         if matches!(&index, JoinHashIndex::Direct(direct) if rows.has_spilled() || !direct.is_available())
@@ -428,11 +460,6 @@ impl<'a> HashJoin<'a> {
         if let JoinHashIndex::Encoded(index) = &index {
             self.hash_index_spilled = index.has_spilled().into();
         }
-        if build_left {
-            self.right.open()?;
-        } else if matches!(self.kind, JoinKind::Right | JoinKind::Full) {
-            self.left.open()?;
-        }
         if unique {
             self.streaming_unique = Some(UniqueHashJoinState {
                 build_rows: rows,
@@ -442,7 +469,7 @@ impl<'a> HashJoin<'a> {
         } else {
             self.streaming = Some(HashJoinState::new(rows, index, build_left, self.kind)?);
         }
-        Ok(())
+        Ok(retained)
     }
 
     fn key(
@@ -501,11 +528,12 @@ impl<'a> HashJoin<'a> {
         demand: Option<std::num::NonZeroUsize>,
     ) -> ExecResult<Option<Batch>> {
         loop {
-            let next = if state.build_left {
-                self.probe_pending.pull(self.right.as_mut(), demand)?
+            let probe = if state.build_left {
+                self.right.as_mut()
             } else {
-                self.next_left_batch(demand)?
+                self.left.as_mut()
             };
+            let next = self.probe_pending.pull(probe, demand)?;
             let Some(batch) = next else {
                 return Ok(None);
             };
@@ -571,19 +599,40 @@ impl HashJoin<'_> {
             .map(|key| self.evaluator.expression_type(key, self.right.row_schema()))
             .collect::<Result<_, _>>()?;
         self.streaming_unique = None;
-        self.prefetched_left = None;
         self.output.spilled = false;
         self.right_input_spilled = SpillState::InMemory;
         self.hash_index_spilled = SpillState::InMemory;
 
-        if !self.build_left && !matches!(self.kind, JoinKind::Right | JoinKind::Full) {
-            self.left.open()?;
-            self.prefetched_left = next_nonempty_batch(self.left.as_mut(), demanded)?;
-            if self.prefetched_left.is_none() {
+        let defer = matches!(self.probe_start, ProbeStart::AfterBuild);
+        if !defer {
+            let probe = if self.build_left {
+                self.right.as_mut()
+            } else {
+                self.left.as_mut()
+            };
+            probe.open()?;
+            let single = demanded || matches!(self.probe_start, ProbeStart::FirstRow);
+            if !self.probe_pending.prefetch(probe, single)? {
                 return Ok(());
             }
         }
-        self.build_side(self.build_left, self.work_mem_bytes / 2)
+        let observation = self.build_observation;
+        let mut build = || self.build_side(self.build_left, self.work_mem_bytes / 2);
+        match observation {
+            Some((diagnostics, slot)) => diagnostics.measure_hash_build(slot, build)?,
+            None => {
+                build()?;
+            }
+        }
+        if defer && (self.streaming.is_some() || self.streaming_unique.is_some()) {
+            let probe = if self.build_left {
+                self.right.as_mut()
+            } else {
+                self.left.as_mut()
+            };
+            probe.open()?;
+        }
+        Ok(())
     }
 
     fn pull(&mut self, demand: Option<std::num::NonZeroUsize>) -> ExecResult<Option<Batch>> {
@@ -622,7 +671,6 @@ impl PhysicalOperator for HashJoin<'_> {
         self.streaming_unique = None;
         self.streaming = None;
         self.probe_pending.clear();
-        self.prefetched_left = None;
         self.initialized = false;
         self.output.spilled = false;
         self.right_input_spilled = SpillState::InMemory;
@@ -645,7 +693,6 @@ impl PhysicalOperator for HashJoin<'_> {
         self.streaming_unique = None;
         self.streaming = None;
         self.probe_pending.clear();
-        self.prefetched_left = None;
         let left = self.left.close();
         let right = self.right.close();
         crate::physical::with_cleanup(left, right, "close right hash-join input")

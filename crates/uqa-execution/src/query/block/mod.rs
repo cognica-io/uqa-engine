@@ -59,6 +59,7 @@ pub struct BoundSingleRelation<'a> {
 
 pub(crate) use execution::describe_access;
 pub use execution::{execute_query_block_output, index_covers_scan};
+pub(in crate::query) use execution::{resolve_join_strategy, unique_right_key};
 
 fn run_select_without_from_output<'a, S: Clone + 'static>(
     context: &SourceContext<'a, S>,

@@ -43,6 +43,7 @@ pub(super) fn build_table_source_operator<'a, S: Clone + Send + Sync + 'static>(
     ctes: &mut CTEScope<S>,
     prune: Option<&ColumnPrune>,
     filters: Option<&QualifierFilters>,
+    ordered: Option<u16>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
     match from {
         SourcePlan::Table {
@@ -657,7 +658,7 @@ pub(super) fn build_table_source_operator<'a, S: Clone + Send + Sync + 'static>(
                 context.scans,
                 from,
                 ctes,
-                crate::query::table_sources::scan::ScanColumns::Query(prune),
+                crate::query::table_sources::scan::ScanColumns::Query(prune, ordered),
                 filters,
                 params,
                 runtime.as_ref(),

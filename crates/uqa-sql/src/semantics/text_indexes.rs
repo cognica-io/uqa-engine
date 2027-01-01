@@ -32,21 +32,9 @@ fn walk_text_match_fields(
 ) -> Result<(), SQLError> {
     match expr {
         ScalarExpr::Func {
-            name,
-            args,
-            filter,
-            binding,
-            ..
+            name, args, filter, ..
         } => {
-            let kind = if let Some(binding) = binding {
-                if binding.builtin && binding.operator_oid().is_none() {
-                    registry::lookup(&binding.name)
-                } else {
-                    None
-                }
-            } else {
-                registry::lookup(name)
-            };
+            let kind = registry::operator_call(expr);
             match kind {
                 Some(
                     FunctionKind::TextMatch

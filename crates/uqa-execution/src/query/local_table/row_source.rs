@@ -65,7 +65,7 @@ impl LocalTableRowSource {
             return self.next_pinned_physical_rows_batch(max_rows);
         }
         self.statistics.begin();
-        if self.after.is_none() && self.candidates.is_none() {
+        if self.after.is_none() && self.candidates.is_none() && self.candidate_cursor.is_none() {
             self.candidates = crate::query::SelectedIds::heap(
                 self.table.as_ref(),
                 self.command_changes.as_ref(),
@@ -76,7 +76,7 @@ impl LocalTableRowSource {
                 self.serializable.observe_relation()?;
             }
         }
-        if self.candidates.is_some() {
+        if self.candidates.is_some() || self.candidate_cursor.is_some() {
             return self.next_candidate_physical_rows_batch(max_rows);
         }
         self.serializable.observe_relation()?;
@@ -350,10 +350,18 @@ impl crate::RowSource for LocalTableRowSource {
         &self.schema
     }
 
+    fn output_ordering(&self) -> &[crate::PhysicalOrder] {
+        match &self.candidate_cursor {
+            Some(super::CandidateCursor::Ordered { order, .. }) => std::slice::from_ref(order),
+            _ => &[],
+        }
+    }
+
     fn supports_batched_consumption(&self) -> bool {
         // Ordinary stored-column scans evaluate predicates in row order. Generated fields and command/candidate partition projection retain singleton scheduling until their cross-stage error order is established.
         self.command_changes.is_none()
             && self.candidates.is_none()
+            && self.candidate_cursor.is_none()
             && !crate::query::generated::projection_contains_virtual_generated_column(
                 &self.column_definitions,
                 &self.columns,

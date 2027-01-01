@@ -90,7 +90,7 @@ fn costs_visibility_and_fixed_sql_widths_match_postgresql(#[case] provider: Prov
                 }
                 if enabled {
                     assert!(
-                        text.contains(&format!("\"Plan Width\": {}", case["width"])),
+                        text.contains(&format!("Plan Width: {}", case["width"])),
                         "{sql}: {text}"
                     );
                 }

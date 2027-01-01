@@ -26,10 +26,76 @@ impl QueryDiagnostics {
         input: Box<dyn PhysicalOperator + 'a>,
         kind: &'static str,
     ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
+        self.observe_source(input, kind, None)
+    }
+
+    pub(crate) fn observe_source<'a>(
+        &'a self,
+        input: Box<dyn PhysicalOperator + 'a>,
+        label: &'static str,
+        slot: Option<usize>,
+    ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
+        self.observe_input(
+            input,
+            label,
+            slot.map(uqa_sql::result::explain::MeasuredInput::Source),
+        )
+    }
+
+    pub(crate) fn observe_join_sort<'a>(
+        &'a self,
+        input: Box<dyn PhysicalOperator + 'a>,
+        slot: Option<usize>,
+    ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
+        self.observe_input(
+            input,
+            "Sort",
+            slot.map(uqa_sql::result::explain::MeasuredInput::Preparation),
+        )
+    }
+
+    fn observe_input<'a>(
+        &'a self,
+        input: Box<dyn PhysicalOperator + 'a>,
+        label: &'static str,
+        slot: Option<uqa_sql::result::explain::MeasuredInput>,
+    ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
+        let kind = slot.map_or_else(
+            || super::ExecutionKind::Operator(label),
+            |slot| super::ExecutionKind::JoinInput(label, slot),
+        );
         let (input, instance) = OperatorBuild::run(input, |_| {
             self.instance(kind, size_of::<ObservedOperator<'_>>())
         })?;
         Ok(observed(input, instance))
+    }
+
+    /// Hash construction consumes its entire input before the table is ready.
+    /// An empty probe can skip the build, in which case no loop is recorded.
+    pub(crate) fn measure_hash_build(
+        &self,
+        slot: usize,
+        build: impl FnOnce() -> ExecResult<u64>,
+    ) -> ExecResult<()> {
+        let kind = super::ExecutionKind::JoinInput(
+            "Hash",
+            uqa_sql::result::explain::MeasuredInput::Preparation(slot),
+        );
+        let Some(instance) = self.instance(kind, 0)? else {
+            return build().map(|_| ());
+        };
+        instance.perform(
+            &mut (),
+            |(), step| {
+                let rows = build()?;
+                if let Some(step) = step {
+                    step.ready(rows)?;
+                }
+                Ok(())
+            },
+            |_, step| Event::Consume(step),
+            None,
+        )
     }
 
     /// Admit the instance before constructing a deferred index reader so the

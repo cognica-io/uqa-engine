@@ -41,6 +41,7 @@ pub struct NestedLoopJoin<'a> {
     right_position: u64,
     unmatched_position: u64,
     matched_left: bool,
+    single_match: bool,
     left_finished: bool,
     right_state: RightInputState,
     right_input_spilled: SpillState,
@@ -165,11 +166,19 @@ impl<'a> NestedLoopJoin<'a> {
             right_position: 0,
             unmatched_position: 0,
             matched_left: false,
+            single_match: false,
             left_finished: false,
             right_state: RightInputState::Unopened,
             right_input_spilled: SpillState::InMemory,
             memory: None,
         })
+    }
+
+    /// A unique equality needs only the first successful match. Keep the
+    /// scanned prefix for later outer rows, including repeated keys.
+    pub(crate) fn with_single_match(mut self, single_match: bool) -> Self {
+        self.single_match = single_match;
+        self
     }
 
     pub fn into_boxed(mut self, control: &ProductionControl<'_>) -> Result<Box<Self>, SQLError> {

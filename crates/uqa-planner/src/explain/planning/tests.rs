@@ -30,6 +30,18 @@ fn usage(reads: u64) -> IOUsage {
     }
 }
 
+fn assert_json_totals(output: &str, buffers: bool) {
+    let doc: serde_json::Value = serde_json::from_str(output).unwrap();
+    assert_eq!(doc[0].get("Planning").is_some(), buffers, "{output}");
+    if buffers {
+        assert_eq!(doc[0]["Planning"]["Temp Read Blocks"], 3);
+        assert_eq!(doc[0]["Plan"]["Temp Read Blocks"], 11);
+        assert_eq!(doc[0]["Serialization"]["Temp Read Blocks"], 5);
+    }
+    assert!(doc[0].get("Planning Time").is_none());
+    assert!(doc[0]["Serialization"].get("Time").is_none());
+}
+
 #[test]
 fn planning_and_serialization_formats_keep_separate_totals_and_final_clock_visibility() {
     let body = UnifiedPlan::lower(uqa_sql::compile("SELECT 1").unwrap().remove(0));
@@ -49,6 +61,8 @@ fn planning_and_serialization_formats_keep_separate_totals_and_final_clock_visib
             io_timing,
             vector_searches: BudgetedVec::new(&budget),
             node_executions: BudgetedVec::new(&budget),
+            initializers: None,
+            join_metrics: None,
             elapsed: Duration::from_millis(15),
             root: ExplainNodeMetrics {
                 loops: 2,
@@ -118,15 +132,7 @@ fn planning_and_serialization_formats_keep_separate_totals_and_final_clock_visib
                     };
                     assert_eq!(output.contains(field), buffers && io_timing, "{output}");
                     if format == ExplainFormat::Json {
-                        let doc: serde_json::Value = serde_json::from_str(&output).unwrap();
-                        assert_eq!(doc[0].get("Planning").is_some(), buffers, "{output}");
-                        if buffers {
-                            assert_eq!(doc[0]["Planning"]["Temp Read Blocks"], 3);
-                            assert_eq!(doc[0]["Plan"]["Temp Read Blocks"], 11);
-                            assert_eq!(doc[0]["Serialization"]["Temp Read Blocks"], 5);
-                        }
-                        assert!(doc[0].get("Planning Time").is_none());
-                        assert!(doc[0]["Serialization"].get("Time").is_none());
+                        assert_json_totals(&output, buffers);
                     }
                 }
             }

@@ -49,8 +49,8 @@
       "cases": 4,
       "source": "crates/uqa-engine/src/tests/prepared/runtime_index_lookups.rs",
       "capability": "Indexed selection with keys from other relations",
-      "workload": "Before and after explicit ANALYZE, read one payload from 256-row tables using qualified and unqualified scalar equality, positive membership, a two-table join and a three-table join. Join all rows as a hash-join control.",
-      "invariant": "Each selective relation scan emits one row in one loop, uses a bounded cost estimate, and returns the expected payload. Positive membership and scalar equality execute an index scan. Selective joins use one or two index nested loops and the unrestricted join chooses a hash join.",
+      "workload": "Before and after explicit ANALYZE, read one payload from 256-row tables using qualified and unqualified scalar equality, positive membership, a two-table join and a three-table join. Grow the integer key population from 256 to 1,024 rows and refresh its sample. Join all rows as a hash-join control.",
+      "invariant": "Each selective relation scan emits one row in one loop, uses a bounded cost estimate, and returns the expected payload. The scalar input keeps its own scan, target, condition and width under the parent key. Scalar equality uses a probe before analysis, a sequential scan for the small measured heap and a probe again after growth. A positive membership with a proven singleton source follows the same physical join and per-input work bounds as a direct equality. The join keeps its probe and build direction, measured scan and parameterized third input. The unrestricted join chooses a hash join.",
       "case_names": [
         "case_1_memory",
         "case_2_sqlite_native",

@@ -202,7 +202,7 @@ pub(super) fn validate_scalar_function(
         crate::scalar_type_with_resolver(expression, schema, params, resolver)?;
         return Ok(());
     }
-    if crate::registry::is_registered(&lower)
+    if crate::registry::operator_call(expression).is_some()
         || crate::semantics::is_builtin_aggregate(expression)
         || routines.has_registered_aggregate_function(&identity)
         || builtin_scalar_function(&lower, args.len())
@@ -317,7 +317,7 @@ fn resolve_modified_call(
         if routines.has_registered_aggregate_function(name) {
             Kind::Aggregate
         } else if routines.has_registered_scalar_function(name)
-            || crate::registry::is_registered(&lower)
+            || crate::registry::operator_kind(name, binding).is_some()
             || builtin_scalar_function(&lower, types.len())
         {
             Kind::Ordinary

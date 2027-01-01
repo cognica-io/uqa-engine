@@ -838,7 +838,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             unreachable!("window expression")
         };
         let calls = self.set_calls();
-        let mut arguments = self.observe_function_arguments(name, args, &[], input, subqueries)?;
+        let mut arguments =
+            self.observe_function_arguments(name, None, args, &[], input, subqueries)?;
         let selected = self.select_function_arguments(name, None, args, &arguments)?;
         self.coerce_function_arguments(name, None, args, &mut arguments, &selected)?;
         let additional =
@@ -890,7 +891,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             levels.enter_call(within_group, &self.scope.control())?;
         }
         let result = self
-            .observe_function_arguments(name, args, ordered, input, subqueries)
+            .observe_function_arguments(name, binding, args, ordered, input, subqueries)
             .and_then(|arguments| {
                 self.finish_function_expression(
                     expression,
@@ -1059,7 +1060,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         input: &RowSchema,
         subqueries: &[QueryPlan],
     ) -> Result<Option<uqa_core::memory::Produced<FunctionBinding>>, SQLError> {
-        let mut arguments = self.observe_function_arguments(name, args, &[], input, subqueries)?;
+        let mut arguments =
+            self.observe_function_arguments(name, binding, args, &[], input, subqueries)?;
         let types = arguments.types()?;
         if let Some(model) = crate::catalog::extensions::ModelSignature::resolve(
             self.routines,

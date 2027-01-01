@@ -458,7 +458,9 @@ pub fn visit_where_doc_ids<S: Clone + Send + Sync + 'static>(
         entries
     } else {
         match filter {
-            ScalarExpr::Func { name, args, .. } if uqa_sql::registry::is_registered(name) => {
+            ScalarExpr::Func { name, args, .. }
+                if uqa_sql::registry::operator_call(filter).is_some() =>
+            {
                 context
                     .relation_retrieval
                     .function(table, table, name, args, params, output)?
@@ -554,9 +556,13 @@ fn execute_mixed_where_expr<S: Clone + Send + Sync + 'static>(
             table,
             execute_mixed_where_expr(context, relation, inner, params, ctes, output)?,
         ),
-        ScalarExpr::Func { name, args, .. } if uqa_sql::registry::is_registered(name) => context
-            .relation_retrieval
-            .function(table, signal_table, name, args, params, output),
+        ScalarExpr::Func { name, args, .. }
+            if uqa_sql::registry::operator_call(filter).is_some() =>
+        {
+            context
+                .relation_retrieval
+                .function(table, signal_table, name, args, params, output)
+        }
         other => filter_table_rows(context, table, qualifier, other, params, ctes),
     }
 }

@@ -10,6 +10,17 @@ use crate::{Batch, OwnedPhysicalRow, RowSchema};
 use uqa_sql::SQLError;
 
 pub trait QueryRowConsumer {
+    /// Source slots belong to this block only. Parameterized scans may create
+    /// multiple physical instances for a single input.
+    fn join_children(&self) -> &[[usize; 2]] {
+        &[]
+    }
+
+    /// Collect the independently executed inputs of the query producing these rows.
+    fn scalar_measurements(&self) -> Option<super::measurement::ScalarMeasurements> {
+        None
+    }
+
     fn begin(&self, columns: &[String], schema: &RowSchema) -> Result<(), SQLError>;
 
     /// Physical consumers may forward a retrieval score to a later projection.

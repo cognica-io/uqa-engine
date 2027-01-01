@@ -44,50 +44,73 @@ impl crate::ExpressionEvaluator for TestEvaluator {
 }
 
 #[test]
-fn hash_full_join_preserves_unmatched_rows() {
-    let left = TableScan::from_rows(
-        vec!["l.id".into()],
-        vec![
-            row(&[("l.id", Value::Int(1))]),
-            row(&[("l.id", Value::Int(2))]),
-        ],
-    );
-    let right = TableScan::from_rows(
-        vec!["r.id".into()],
-        vec![
-            row(&[("r.id", Value::Int(2))]),
-            row(&[("r.id", Value::Int(3))]),
-        ],
-    );
-    let mut join = HashJoin::new(
-        Box::new(left),
-        Box::new(right),
-        JoinKind::Full,
-        vec![ScalarExpr::Column("l.id".into())],
-        vec![ScalarExpr::Column("r.id".into())],
-        evaluator(),
-        row(&[("l.id", Value::Null)]),
-        row(&[("r.id", Value::Null)]),
-    );
-    assert_eq!(
-        join.left_key_positions.as_deref().map(Vec::as_slice),
-        Some([0].as_slice())
-    );
-    assert_eq!(
-        join.right_key_positions.as_deref().map(Vec::as_slice),
-        Some([0].as_slice())
-    );
-    let (_, rows) = run_to_rows(&mut join).unwrap();
-    assert_eq!(rows.len(), 3);
-    assert!(rows
-        .iter()
-        .any(|row| row["l.id"] == Value::Int(1) && row["r.id"] == Value::Null));
-    assert!(rows
-        .iter()
-        .any(|row| row["l.id"] == Value::Int(2) && row["r.id"] == Value::Int(2)));
-    assert!(rows
-        .iter()
-        .any(|row| row["l.id"] == Value::Null && row["r.id"] == Value::Int(3)));
+fn hash_outer_joins_preserve_unmatched_rows_on_either_build_side() {
+    use uqa_sql::plan::JoinExecutionStrategy;
+    for strategy in [
+        JoinExecutionStrategy::Hash,
+        JoinExecutionStrategy::HashBuildLeft,
+    ] {
+        for kind in [JoinKind::Left, JoinKind::Right, JoinKind::Full] {
+            for bytes in [1, 64 * 1024] {
+                let left = TableScan::from_rows(
+                    vec!["l.id".into()],
+                    vec![
+                        row(&[("l.id", Value::Int(1))]),
+                        row(&[("l.id", Value::Int(2))]),
+                    ],
+                );
+                let right = TableScan::from_rows(
+                    vec!["r.id".into()],
+                    vec![
+                        row(&[("r.id", Value::Int(2))]),
+                        row(&[("r.id", Value::Int(3))]),
+                    ],
+                );
+                let mut join = HashJoin::new_with_work_mem(
+                    Box::new(left),
+                    Box::new(right),
+                    kind,
+                    vec![ScalarExpr::Column("l.id".into())],
+                    vec![ScalarExpr::Column("r.id".into())],
+                    evaluator(),
+                    row(&[("l.id", Value::Null)]),
+                    row(&[("r.id", Value::Null)]),
+                    bytes,
+                )
+                .with_strategy(strategy);
+                assert_eq!(
+                    join.builds_left_input(),
+                    strategy == JoinExecutionStrategy::HashBuildLeft
+                );
+                assert_eq!(
+                    join.left_key_positions.as_deref().map(Vec::as_slice),
+                    Some([0].as_slice())
+                );
+                assert_eq!(
+                    join.right_key_positions.as_deref().map(Vec::as_slice),
+                    Some([0].as_slice())
+                );
+                let (_, rows) = run_to_rows(&mut join).unwrap();
+                let unmatched_left = kind != JoinKind::Right;
+                let unmatched_right = kind != JoinKind::Left;
+                assert_eq!(
+                    rows.len(),
+                    1 + usize::from(unmatched_left) + usize::from(unmatched_right)
+                );
+                for (l, r, expected) in [
+                    (Value::Int(1), Value::Null, unmatched_left),
+                    (Value::Int(2), Value::Int(2), true),
+                    (Value::Null, Value::Int(3), unmatched_right),
+                ] {
+                    assert_eq!(
+                        rows.iter().any(|row| row["l.id"] == l && row["r.id"] == r),
+                        expected,
+                        "{kind:?}, {strategy:?}, {bytes} bytes: {rows:?}"
+                    );
+                }
+            }
+        }
+    }
 }
 
 #[test]

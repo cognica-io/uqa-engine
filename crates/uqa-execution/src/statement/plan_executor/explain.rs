@@ -279,7 +279,7 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
             self.context.physical_explain.explained_plan_estimates(
                 body,
                 self.params,
-                physical.scan.as_mut(),
+                &mut physical,
                 &control,
             )?
         } else {
@@ -306,7 +306,7 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
             ),
         )?;
         let analysis = if settings.analyze {
-            Some(self.analyze_explained(body, destination, settings, &retained)?)
+            Some(self.analyze_explained(body, destination, settings, &retained, &physical)?)
         } else {
             None
         };
@@ -319,6 +319,7 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
         destination: Option<&CommandPlan>,
         settings: &ExplainSettings,
         retained: &uqa_storage::read_control::StorageReadControl,
+        physical: &uqa_sql::result::ExplainPhysicalPlan,
     ) -> Result<uqa_sql::result::ExplainAnalysis, SQLError> {
         let diagnostics = self.context.diagnostics.diagnostics_scope(
             Some(settings.timing),
@@ -328,8 +329,29 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
             },
         )?;
         let started = std::time::Instant::now();
-        let measurement =
+        let mut measurement =
             crate::query::measurement::QueryMeasurement::new(settings.timing, retained.memory());
+        let initializers = physical
+            .scan
+            .as_ref()
+            .and_then(|scan| scan.initialization.as_ref());
+        if let Some(inputs) = physical
+            .join_inputs
+            .as_ref()
+            .filter(|_| destination.is_none())
+        {
+            measurement.track_join_inputs(inputs, &retained.production_control())?;
+        }
+        if let Some(inputs) = initializers.filter(|_| destination.is_none()) {
+            measurement.initializers = Some(crate::query::measurement::ScalarMeasurements {
+                slots: uqa_sql::result::explain::InitPlanMetrics::new(
+                    inputs.plans.len(),
+                    &retained.production_control(),
+                )?,
+                timing: settings.timing,
+                memory: retained.memory().clone(),
+            });
+        }
         let mut executor = UnifiedPlanExecutor::new_nested(self.context.clone(), self.params);
         executor
             .privilege_subject
@@ -353,9 +375,14 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
             io: measurement.io(),
             io_timing: diagnostics.io_timing,
             vector_searches: diagnostics.vector_searches,
+            join_metrics: measurement
+                .join_metrics(&diagnostics.nodes, &retained.production_control())?,
             node_executions: diagnostics.nodes,
             elapsed: started.elapsed(),
             root: measurement.metrics(),
+            initializers: measurement
+                .initializers
+                .map(|measurements| measurements.slots),
             affected_rows,
             serialization,
         })

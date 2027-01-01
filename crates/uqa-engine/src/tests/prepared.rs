@@ -21,6 +21,26 @@ mod explain_options;
 mod explain_serialization;
 mod runtime_index_lookups;
 
+fn explain_text(result: &uqa_sql::SQLResult) -> String {
+    (0..result.rows.len())
+        .map(|row| match result.value_at(row, 0) {
+            Some(uqa_core::Value::Str(text) | uqa_core::Value::Json(text)) => text.as_str(),
+            other => panic!("EXPLAIN output: {other:?}"),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn explain_document(engine: &Engine, sql: &str) -> serde_json::Value {
+    let result = engine
+        .sql(sql, &[])
+        .unwrap_or_else(|error| panic!("{sql}: {error}"));
+    let Some(uqa_core::Value::Json(text)) = result.value_at(0, 0) else {
+        panic!("JSON EXPLAIN result");
+    };
+    serde_json::from_str::<serde_json::Value>(text).unwrap()[0].clone()
+}
+
 #[test]
 fn prepared_temporal_constants_keep_the_preparation_clock() {
     use std::sync::atomic::Ordering;

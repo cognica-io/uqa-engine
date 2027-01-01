@@ -11,15 +11,7 @@ use uqa_core::Value;
 
 const SPILL: &str = "SELECT n FROM generate_series(1,4096) AS input(n) ORDER BY n DESC";
 
-fn document(engine: &Engine, sql: &str) -> Json {
-    let result = engine
-        .sql(sql, &[])
-        .unwrap_or_else(|error| panic!("{sql}: {error}"));
-    let Some(Value::Json(text)) = result.value_at(0, 0) else {
-        panic!("JSON EXPLAIN result");
-    };
-    serde_json::from_str::<Json>(text).unwrap()[0].clone()
-}
+use super::explain_document as document;
 
 fn explain(engine: &Engine, body: &str) -> Json {
     document(
@@ -203,13 +195,7 @@ fn every_format_obeys_buffers_without_using_operator_timing(#[case] provider: Pr
             let result = engine
                 .sql(&sql, &[])
                 .unwrap_or_else(|error| panic!("{sql}: {error}"));
-            let output = (0..result.rows.len())
-                .map(|row| match result.value_at(row, 0).unwrap() {
-                    Value::Json(text) | Value::Str(text) => text.as_str(),
-                    other => panic!("{other:?}"),
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
+            let output = super::explain_text(&result);
             let (blocks, timing) = match format {
                 "TEXT" => ("Buffers: temp", "I/O Timings: temp"),
                 "XML" => ("Temp-Read-Blocks", "Temp-I-O-Read-Time"),

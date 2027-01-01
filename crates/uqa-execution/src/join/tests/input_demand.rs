@@ -255,6 +255,51 @@ fn nested_loop_consumes_only_the_requested_prefix_even_when_it_spills() {
 }
 
 #[test]
+fn a_unique_nested_loop_reuses_the_prefix_and_stops_after_the_first_match() {
+    for bytes in [1, 64 * 1024] {
+        for (outer, reads) in [([2, 1, 2], 2), ([1, 4, 2], 3)] {
+            let calls = Arc::new(AtomicUsize::new(0));
+            let observed = Arc::clone(&calls);
+            let right = crate::PhysicalRowIteratorScan::new(
+                RowSchema::new(vec!["r.k".into()]),
+                Box::new((1..=3).map(move |value| {
+                    observed.fetch_add(1, Ordering::Relaxed);
+                    Ok(PhysicalRow::from_values(vec![Value::Int(value)]))
+                })),
+            );
+            let left = TableScan::from_rows(
+                vec!["l.k".into()],
+                outer.map(|k| row(&[("l.k", Value::Int(k))])).into(),
+            );
+            let mut join = NestedLoopJoin::new_with_work_mem(
+                Box::new(left),
+                Box::new(right),
+                JoinKind::Left,
+                Some(ScalarExpr::Binary {
+                    op: uqa_sql::ast::BinaryOp::Equal,
+                    lhs: Box::new(ScalarExpr::Column("l.k".into())),
+                    rhs: Box::new(ScalarExpr::Column("r.k".into())),
+                }),
+                evaluator(),
+                ResultRow::new(),
+                ResultRow::new(),
+                bytes,
+            )
+            .with_single_match(true);
+            let (_, result) = run_to_rows(&mut join).unwrap();
+            assert_eq!(calls.load(Ordering::Relaxed), reads);
+            assert_eq!(
+                result,
+                outer.map(|k| row(&[
+                    ("l.k", Value::Int(k)),
+                    ("r.k", if k > 3 { Value::Null } else { Value::Int(k) }),
+                ]))
+            );
+        }
+    }
+}
+
+#[test]
 fn nested_loop_replays_each_consumed_right_prefix_without_repeating_its_effects() {
     for bytes in [1, 64 * 1024] {
         let calls = Arc::new(AtomicUsize::new(0));

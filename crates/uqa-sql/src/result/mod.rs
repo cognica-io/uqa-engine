@@ -54,6 +54,8 @@ pub struct ExplainAnalysis {
     pub node_executions: uqa_core::memory::BudgetedVec<explain::ExplainNodeExecution>,
     pub elapsed: std::time::Duration,
     pub root: explain::ExplainNodeMetrics,
+    pub initializers: Option<explain::InitPlanMetrics>,
+    pub join_metrics: Option<uqa_core::memory::Produced<Vec<explain::JoinMetrics>>>,
     pub affected_rows: u64,
     pub serialization: explain::ExplainSerializationMetrics,
 }
@@ -63,6 +65,8 @@ pub struct ExplainAnalysis {
 pub struct ExplainPhysicalPlan {
     /// Local relation access selected before opening the physical source.
     pub scan: Option<explain::RelationScan>,
+    /// Each physical join and relation referenced by the query block.
+    pub join_inputs: Option<uqa_core::memory::Produced<Vec<explain::JoinInput>>>,
     /// VERBOSE output expressions for a Result without a physical scan.
     pub result_output: Option<uqa_core::memory::Produced<Vec<String>>>,
     pub nodes: Vec<explain::ExplainValue>,

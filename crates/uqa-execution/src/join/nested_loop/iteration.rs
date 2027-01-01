@@ -25,7 +25,10 @@ impl NestedLoopJoin<'_> {
                 self.right_state = RightInputState::Open;
                 self.right.open()?;
             }
-            let Some(row) = self.right_pending.next_row(self.right.as_mut(), demanded)? else {
+            let Some(row) = self
+                .right_pending
+                .next_row(self.right.as_mut(), demanded || self.single_match)?
+            else {
                 self.right_state = RightInputState::Exhausted;
                 self.right.close()?;
                 return Ok(false);
@@ -112,6 +115,9 @@ impl NestedLoopJoin<'_> {
                 })?;
             if let Some(joined) = joined {
                 self.matched_left = true;
+                if self.single_match {
+                    self.current_left = None;
+                }
                 if let Some(flags) = self.matched_right.as_mut() {
                     flags.mark(position)?;
                 }

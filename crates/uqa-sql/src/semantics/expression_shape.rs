@@ -77,7 +77,7 @@ pub fn qualify_unqualified_columns(expr: &ScalarExpr, qualifier: &str) -> Scalar
 /// yield NULL, so set-complement `NOT` would be unsound for it.
 pub fn expr_is_null_free(expr: &ScalarExpr) -> bool {
     match expr {
-        ScalarExpr::Func { name, .. } => crate::registry::is_registered(name),
+        ScalarExpr::Func { .. } => crate::registry::operator_call(expr).is_some(),
         ScalarExpr::IsNull { .. } => true,
         ScalarExpr::Exists { .. } => true,
         ScalarExpr::Literal(v) => !matches!(v, uqa_core::Value::Null),

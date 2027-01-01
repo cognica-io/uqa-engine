@@ -11,11 +11,16 @@ use uqa_sql::catalog::extensions::{models::SelectedModelAccess, BoundModelScan, 
 use uqa_sql::SQLError;
 
 mod limited_scan;
+mod merge;
+pub(crate) use merge::merge_path;
 pub mod nodes;
 pub(crate) use limited_scan::choose_scan;
 mod runtime_keys;
 pub(crate) use limited_scan::repeated_probe;
-pub(crate) use runtime_keys::{hash_work, heap_join_scan, heap_key_scan, probe_work};
+pub(crate) use runtime_keys::{
+    hash_alternative, hash_strategy, hash_work, heap_join_scan, heap_key_scan, nested_scan_work,
+    prefer_nested_scan, probe_work, runtime_key,
+};
 mod scope;
 use nodes::{Capture, PlanCostInput};
 use scope::{Definition, Definitions, Namespace, ProducerState};
@@ -39,6 +44,8 @@ const DEFAULT_ROWS: f64 = 1_000.0;
 const DEFAULT_NUM_DISTINCT: f64 = 200.0;
 const CPU_TUPLE: f64 = 0.01;
 const CPU_OPERATOR: f64 = 0.0025;
+// PostgreSQL pathnode.c compares paths within this factor on secondary criteria.
+const STD_FUZZ_FACTOR: f64 = 1.01;
 
 /// A histogram needs an endpoint. An inequality over an unbound parameter
 /// uses the generic selectivity, so its only input is the population.
@@ -69,6 +76,17 @@ impl PlanCost {
     /// Charge the per-relation planner work in the same units as scalar evaluation.
     pub fn including_planning(self, costs: &CostEstimator) -> f64 {
         self.execution + 1_000.0 * costs.coefficients.filter_per_row * (self.relations + 1) as f64
+    }
+
+    pub(crate) fn full_sort_estimate(estimate: &mut uqa_sql::result::explain::ExplainPlanEstimate) {
+        let mut path = Self {
+            execution: estimate.total,
+            rows: estimate.rows,
+            ..Self::default()
+        };
+        limited_scan::sort_cost(&mut path, 0.0);
+        estimate.startup = path.startup;
+        estimate.total = path.execution;
     }
 
     fn add_child(&mut self, child: Self) {
@@ -540,6 +558,22 @@ impl<'a> PlanCostEstimator<'a, '_> {
         })
     }
 
+    fn join_selectivity(&self, on: Option<&ScalarExpr>, using: bool) -> Result<f64, SQLError> {
+        Ok(if let Some(predicate) = on {
+            self.cardinality
+                .scalar_selectivity_with_control(
+                    predicate,
+                    &RelationStats::default(),
+                    &self.control,
+                )?
+                .raw()
+        } else if using {
+            self.cardinality.default_selectivity
+        } else {
+            1.0
+        })
+    }
+
     fn source_cost<'p>(
         &self,
         source: &'p SourcePlan,
@@ -596,9 +630,18 @@ impl<'a> PlanCostEstimator<'a, '_> {
                     self.filter(&mut indexed, predicate, &RelationStats::default())?;
                     return Ok(indexed);
                 }
+                if matches!(strategy, JoinExecutionStrategy::Merge { .. }) {
+                    if let Some((ordered, mut joined)) =
+                        crate::optimizer::priced_merge(source, left, self.statistics)?
+                    {
+                        Capture::node(capture, PlanCostInput::Source(right), || Ok(ordered))?;
+                        self.filter(&mut joined, predicate, &RelationStats::default())?;
+                        return Ok(joined);
+                    }
+                }
                 let access = crate::optimizer::models::source_access(right);
                 let right = self.source(right, None, scope, capture, filters)?;
-                if let Some(mut joined) = crate::optimizer::priced_hash_join(
+                if let Some(mut joined) = crate::optimizer::priced_heap_join(
                     source,
                     [left, right],
                     self.statistics,
@@ -609,19 +652,8 @@ impl<'a> PlanCostEstimator<'a, '_> {
                 }
                 let operator =
                     join_operator(*kind, *strategy, on.as_ref(), using.is_some() || *natural);
-                let selectivity = if let Some(predicate) = on {
-                    self.cardinality
-                        .scalar_selectivity_with_control(
-                            predicate,
-                            &RelationStats::default(),
-                            &self.control,
-                        )?
-                        .raw()
-                } else if using.is_some() || *natural {
-                    self.cardinality.default_selectivity
-                } else {
-                    1.0
-                };
+                let selectivity =
+                    self.join_selectivity(on.as_ref(), using.is_some() || *natural)?;
                 let rescan = lateral.then(|| {
                     access.map_or(right.execution, |(_, choice)| choice.costs.rescan.get())
                 });
@@ -896,10 +928,11 @@ fn join_operator(
 ) -> OperatorKind {
     if kind == JoinKind::Cross {
         OperatorKind::CrossJoin
-    } else if keys
-        || on.is_some_and(has_equality)
-        || matches!(strategy, JoinExecutionStrategy::Hash)
-    {
+    } else if matches!(strategy, JoinExecutionStrategy::Merge { .. }) {
+        OperatorKind::SortMergeJoin
+    } else if matches!(strategy, JoinExecutionStrategy::NestedLoop { .. }) {
+        OperatorKind::NestedLoopJoin
+    } else if keys || on.is_some_and(has_equality) || strategy.hash_build_left().is_some() {
         if kind == JoinKind::Inner {
             OperatorKind::HashJoinInner
         } else {

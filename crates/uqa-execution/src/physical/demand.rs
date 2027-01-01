@@ -36,16 +36,24 @@ impl PendingRows {
         input: &mut dyn PhysicalOperator,
         demanded: bool,
     ) -> ExecResult<Option<PhysicalRow>> {
-        loop {
-            if let Some(row) = self.rows.next() {
-                return Ok(Some(row));
-            }
+        self.prefetch(input, demanded)?;
+        Ok(self.rows.next())
+    }
+
+    /// Observe whether an input has a tuple without consuming the first row.
+    /// An operator that supplies a full batch keeps all its rows here.
+    pub(crate) fn prefetch(
+        &mut self,
+        input: &mut dyn PhysicalOperator,
+        demanded: bool,
+    ) -> ExecResult<bool> {
+        while self.is_empty() {
             let batch = if demanded {
                 input.next_with_demand(ONE)?
             } else {
                 input.next()?
             };
-            let Some(batch) = batch else { return Ok(None) };
+            let Some(batch) = batch else { return Ok(false) };
             if &batch.schema != input.row_schema() {
                 return Err(ExecError::Other(
                     "demanded input changed its row schema".into(),
@@ -53,6 +61,7 @@ impl PendingRows {
             }
             self.retain_batch(batch);
         }
+        Ok(true)
     }
 
     /// A materialized child may return a larger batch, but no parent expression observes its unused rows until a later pull.

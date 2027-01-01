@@ -1,0 +1,255 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+//! The child relationships, estimates and execution counts below follow
+//! `PostgreSQL` 18.4 with the same analyzed and unsampled input heaps.
+
+use super::{Engine, Json, Value, CHAIN, JOIN, MEMBERSHIP};
+use crate::tests::prepared::{explain_document, explain_text};
+
+const LEFT: &str = "SELECT a.id,b.v FROM a LEFT JOIN b ON a.b_id=b.id WHERE a.id='a77'";
+const ALIASED: &str =
+    "SELECT z.v FROM public.b AS z WHERE z.id IN (SELECT x.b_id FROM public.a AS x WHERE x.id='a77')";
+
+fn observed(node: &Json, count: Option<(u64, u64)>, timing: bool) {
+    assert_eq!(
+        node.get("Actual Rows").and_then(Json::as_u64),
+        count.map(|n| n.0),
+        "{node}"
+    );
+    assert_eq!(
+        node.get("Actual Loops").and_then(Json::as_u64),
+        count.map(|n| n.1),
+        "{node}"
+    );
+    for field in ["Actual Startup Time", "Actual Total Time"] {
+        assert_eq!(
+            node.get(field).is_some(),
+            timing && count.is_some(),
+            "{node}"
+        );
+    }
+}
+
+pub(super) fn check_plans(db: &Engine, sampled: bool) {
+    for (query, left, input, target) in [
+        (JOIN, false, "a", "b"),
+        (LEFT, true, "a", "b"),
+        (MEMBERSHIP, false, "a", "b"),
+        (ALIASED, false, "x", "z"),
+    ] {
+        for execute in [false, true] {
+            let sql = format!("EXPLAIN (VERBOSE, ANALYZE {execute}, FORMAT JSON) {query}");
+            let doc = explain_document(db, &sql);
+            let plan = &doc["Plan"];
+            let probe = &plan["Plans"][0];
+            let inner = &plan["Plans"][1];
+            let width = if sampled { 4 } else { 32 };
+            assert_eq!(
+                plan["Node Type"],
+                if sampled { "Hash Join" } else { "Nested Loop" },
+                "{sql}"
+            );
+            let kind = match (left, sampled) {
+                (true, true) => "Right",
+                (true, false) => "Left",
+                _ => "Inner",
+            };
+            assert_eq!(plan["Join Type"], kind, "{sql}");
+            assert_eq!(plan["Inner Unique"], true, "{sql}");
+            assert_eq!(
+                plan["Plan Width"],
+                if left { 2 * width } else { width },
+                "{sql}"
+            );
+            assert_eq!(probe["Parent Relationship"], "Outer", "{sql}");
+            assert_eq!(inner["Parent Relationship"], "Inner", "{sql}");
+            observed(plan, execute.then_some((1, 1)), true);
+            observed(inner, execute.then_some((1, 1)), true);
+            observed(
+                probe,
+                execute.then_some((if sampled { 256 } else { 1 }, 1)),
+                true,
+            );
+            let equality = format!("({target}.id = {input}.b_id)");
+            let predicate = format!("({input}.id = 'a77'::text)");
+            let (selected, other) = if sampled {
+                let hashed = &inner["Plans"][0];
+                assert_eq!(plan["Hash Cond"], equality, "{sql}");
+                assert_eq!(inner["Node Type"], "Hash");
+                assert_eq!(inner["Output"], hashed["Output"]);
+                assert_eq!(inner["Startup Cost"], hashed["Total Cost"]);
+                assert_eq!(hashed["Parent Relationship"], "Outer");
+                assert_eq!(hashed["Filter"], predicate);
+                assert_eq!(hashed["Node Type"], "Seq Scan");
+                assert_eq!(probe["Node Type"], "Seq Scan");
+                observed(hashed, execute.then_some((1, 1)), true);
+                (hashed, probe)
+            } else {
+                assert_eq!(inner["Index Name"], "b_pkey", "{sql}");
+                assert_eq!(inner["Index Cond"], equality);
+                assert_eq!(probe["Index Name"], "a_pkey");
+                assert_eq!(probe["Index Cond"], predicate);
+                (probe, inner)
+            };
+            assert_eq!(selected["Alias"], input);
+            assert_eq!(other["Alias"], target);
+            assert_eq!(
+                selected["Plan Width"],
+                if left { 2 * width } else { width },
+                "{sql}"
+            );
+            assert_eq!(other["Plan Width"], 2 * width);
+        }
+    }
+
+    let doc = explain_document(
+        db,
+        &format!("EXPLAIN (ANALYZE, VERBOSE, TIMING OFF, FORMAT JSON) {CHAIN}"),
+    );
+    let root = &doc["Plan"];
+    let pair = &root["Plans"][0];
+    assert_eq!(root["Node Type"], "Nested Loop");
+    assert_eq!(
+        pair["Node Type"],
+        if sampled { "Hash Join" } else { "Nested Loop" }
+    );
+    assert_eq!(pair["Output"], serde_json::json!(["a.b_id"]));
+    assert_eq!(root["Plans"][1]["Index Cond"], "(b.id = a.b_id)");
+    for node in [pair, &root["Plans"][1]] {
+        observed(node, Some((1, 1)), false);
+    }
+}
+
+#[test]
+fn joins_keep_the_same_inputs_in_all_formats_and_skip_unneeded_children() {
+    let db = Engine::new();
+    super::seed(&db);
+    for sampled in [false, true] {
+        if sampled {
+            db.sql("ANALYZE a; ANALYZE b", &[]).unwrap();
+        }
+        for (format, role) in [
+            ("TEXT", "->  "),
+            ("JSON", "\"Parent Relationship\": \"Inner\""),
+            ("XML", "<Parent-Relationship>Inner</Parent-Relationship>"),
+            ("YAML", "Parent Relationship: \"Inner\""),
+        ] {
+            let query = format!("EXPLAIN (VERBOSE, COSTS OFF, FORMAT {format}) {ALIASED}");
+            let result = explain_text(&db.sql(&query, &[]).unwrap());
+            for part in [
+                role,
+                "z.v",
+                "(z.id = x.b_id)",
+                "(x.id = 'a77'::text)",
+                if sampled { "Hash Join" } else { "Nested Loop" },
+            ] {
+                assert!(result.contains(part), "{format} lacks {part}");
+            }
+        }
+        for (query, outer) in [(JOIN, false), (LEFT, true), (MEMBERSHIP, false)] {
+            let missing = query.replace("'a77'", "'missing'");
+            let sql = format!("EXPLAIN (ANALYZE, TIMING OFF, COSTS OFF, FORMAT JSON) {missing}");
+            let doc = explain_document(&db, &sql);
+            let root = &doc["Plan"];
+            observed(root, Some((0, 1)), false);
+            assert_eq!(root["Inner Unique"], true, "{sql}");
+            let probe = &root["Plans"][0];
+            let build = &root["Plans"][1];
+            for node in [root, probe, build] {
+                assert!(node.get("Total Cost").is_none() && node.get("Output").is_none());
+            }
+            if sampled {
+                let scan = &build["Plans"][0];
+                observed(scan, Some((0, 1)), false);
+                observed(build, Some((0, 1)), false);
+                observed(probe, Some(if outer { (0, 0) } else { (1, 1) }), false);
+                assert_eq!(scan["Filter"], "(id = 'missing'::text)");
+            } else {
+                observed(probe, Some((0, 1)), false);
+                observed(build, Some((0, 0)), false);
+                assert_eq!(probe["Index Cond"], "(id = 'missing'::text)");
+                assert_eq!(build["Index Cond"], "(id = a.b_id)");
+            }
+        }
+    }
+    db.sql("DELETE FROM b WHERE id='b77'", &[]).unwrap();
+    let result = db.sql(LEFT, &[]).unwrap();
+    assert_eq!(result.rows.len(), 1);
+    assert_eq!(result.value_at(0, 0), Some(&Value::Str("a77".into())));
+    assert_eq!(result.value_at(0, 1), Some(&Value::Null));
+}
+
+#[test]
+fn a_sequential_inner_scan_stops_only_on_a_proven_unique_match() {
+    let db = Engine::new();
+    db.sql(
+        "CREATE TABLE links(id text PRIMARY KEY, ref text) WITH (autovacuum_enabled=false);
+         CREATE TABLE items(id text PRIMARY KEY, payload text) WITH (autovacuum_enabled=false);
+         INSERT INTO links VALUES ('stable','a'),('moved','b'),('lost','c'),('empty',NULL);
+         INSERT INTO items VALUES ('a','one'),('b','two'),('c','three');
+         ANALYZE links; ANALYZE items",
+        &[],
+    )
+    .unwrap();
+    for kind in ["JOIN", "LEFT JOIN"] {
+        for condition in ["l.ref=i.id", "i.id=l.ref"] {
+            for (name, reads, matched) in [
+                ("stable", 1, true),
+                ("moved", 2, true),
+                ("empty", 3, false),
+                ("absent", 0, false),
+            ] {
+                let sql=format!("EXPLAIN (ANALYZE, VERBOSE, TIMING OFF, FORMAT JSON) SELECT i.payload FROM links l {kind} items i ON {condition} WHERE l.id='{name}'");
+                let doc = explain_document(&db, &sql);
+                let root = &doc["Plan"];
+                assert_eq!(root["Node Type"], "Nested Loop", "{sql}: {root}");
+                assert_eq!(root["Total Cost"], 2.12, "{sql}: {root}");
+                assert_eq!(root["Inner Unique"], true);
+                assert_eq!(
+                    root["Join Filter"],
+                    if kind == "LEFT JOIN" && condition == "l.ref=i.id" {
+                        "(l.ref = i.id)"
+                    } else {
+                        "(i.id = l.ref)"
+                    }
+                );
+                assert!(root.get("Hash Cond").is_none());
+                let left = reads != 0;
+                observed(
+                    root,
+                    Some((u64::from(matched || (left && kind == "LEFT JOIN")), 1)),
+                    false,
+                );
+                observed(&root["Plans"][0], Some((u64::from(left), 1)), false);
+                let inner = &root["Plans"][1];
+                assert_eq!(inner["Node Type"], "Seq Scan");
+                observed(inner, Some((reads, u64::from(left))), false);
+            }
+        }
+    }
+    db.sql("ALTER TABLE items DROP CONSTRAINT items_pkey; INSERT INTO items VALUES ('b','other'); ANALYZE items",&[]).unwrap();
+    for kind in ["JOIN", "LEFT JOIN"] {
+        let sql = format!(
+            "SELECT i.payload FROM links l {kind} items i ON l.ref=i.id WHERE l.id='moved'"
+        );
+        let doc = explain_document(
+            &db,
+            &format!("EXPLAIN (ANALYZE, VERBOSE, TIMING OFF, FORMAT JSON) {sql}"),
+        );
+        let root = &doc["Plan"];
+        assert_eq!(root["Node Type"], "Nested Loop", "{root}");
+        assert_eq!(root["Inner Unique"], false);
+        assert_eq!(root["Total Cost"], 2.14);
+        observed(root, Some((2, 1)), false);
+        observed(&root["Plans"][1], Some((4, 1)), false);
+        let rows = db.sql(&sql, &[]).unwrap();
+        assert_eq!(rows.rows.len(), 2);
+        for value in ["two", "other"] {
+            assert!((0..2).any(|index| rows.value_at(index, 0) == Some(&Value::Str(value.into()))));
+        }
+    }
+}

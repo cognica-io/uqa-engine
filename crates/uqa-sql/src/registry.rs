@@ -12,9 +12,6 @@
 //! dispatches the actual operator construction once the call signature
 //! is bound to its arguments.
 
-use std::collections::BTreeMap;
-use std::sync::OnceLock;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FunctionKind {
     /// `text_match(field, query_string)` - BM25 text retrieval.
@@ -114,87 +111,149 @@ pub enum FunctionKind {
     Model,
 }
 
-fn registry() -> &'static BTreeMap<&'static str, FunctionKind> {
-    static R: OnceLock<BTreeMap<&'static str, FunctionKind>> = OnceLock::new();
-    R.get_or_init(|| {
-        let mut m = BTreeMap::new();
-        m.insert("text_match", FunctionKind::TextMatch);
-        m.insert("fts_match", FunctionKind::FTSMatch);
-        m.insert("bayesian_match", FunctionKind::BayesianMatch);
-        m.insert(
-            "bayesian_match_with_prior",
-            FunctionKind::BayesianMatchWithPrior,
-        );
-        m.insert("knn_match", FunctionKind::KNNMatch);
-        m.insert("fuse_log_odds", FunctionKind::FuseLogOdds);
-        m.insert("pool_positive_evidence", FunctionKind::PositiveEvidencePool);
-        m.insert(
-            "fuse_bayesian_evidence",
-            FunctionKind::BayesianEvidenceFusion,
-        );
-        m.insert("graph_pagerank", FunctionKind::GraphPageRank);
-        m.insert("pagerank", FunctionKind::GraphPageRank);
-        m.insert("graph_hits", FunctionKind::GraphHITS);
-        m.insert("hits", FunctionKind::GraphHITS);
-        m.insert("graph_betweenness", FunctionKind::GraphBetweenness);
-        m.insert("betweenness", FunctionKind::GraphBetweenness);
-        m.insert("graph_traverse", FunctionKind::GraphTraverse);
-        m.insert("graph_neighbors", FunctionKind::GraphNeighbors);
-        m.insert("multi_field_match", FunctionKind::MultiFieldMatch);
-        m.insert("staged_retrieval", FunctionKind::StagedRetrieval);
-        m.insert("deep_predict", FunctionKind::DeepPredict);
-        m.insert("uqa_highlight", FunctionKind::UQAHighlight);
-        m.insert("uqa_facets", FunctionKind::UQAFacets);
-        m.insert("traverse_match", FunctionKind::TraverseMatch);
-        m.insert("temporal_traverse", FunctionKind::TemporalTraverse);
-        m.insert("rpq", FunctionKind::RPQ);
-        m.insert("graph_create", FunctionKind::GraphCreate);
-        m.insert("graph_drop", FunctionKind::GraphDrop);
-        m.insert("graph_edges", FunctionKind::GraphEdges);
-        m.insert("attention", FunctionKind::AttentionFusion);
-        m.insert("fuse_attention", FunctionKind::AttentionFusion);
-        m.insert("fuse_multihead", FunctionKind::AttentionFusion);
-        m.insert("learned_fusion", FunctionKind::LearnedFusion);
-        m.insert("fuse_learned", FunctionKind::LearnedFusion);
-        m.insert(
-            "calibrated_vector_match",
-            FunctionKind::CalibratedVectorMatch,
-        );
-        m.insert("sparse_threshold", FunctionKind::SparseThreshold);
-        m.insert("score_bm25", FunctionKind::ScoreBM25);
-        m.insert("score_bayesian_bm25", FunctionKind::ScoreBayesianBM25);
-        m.insert("deep_learn", FunctionKind::DeepLearn);
-        m.insert("convolve", FunctionKind::Convolve);
-        m.insert("pool", FunctionKind::Pool);
-        m.insert("flatten", FunctionKind::Flatten);
-        m.insert("dense", FunctionKind::Dense);
-        m.insert("softmax", FunctionKind::Softmax);
-        m.insert("layer", FunctionKind::Layer);
-        m.insert("model", FunctionKind::Model);
-        m
-    })
+impl FunctionKind {
+    /// Posting-list operations available in a relation predicate.
+    #[must_use]
+    pub fn is_retrieval(self) -> bool {
+        matches!(
+            self,
+            Self::TextMatch
+                | Self::BayesianMatch
+                | Self::FTSMatch
+                | Self::BayesianMatchWithPrior
+                | Self::CalibratedVectorMatch
+                | Self::KNNMatch
+                | Self::FuseLogOdds
+                | Self::PositiveEvidencePool
+                | Self::BayesianEvidenceFusion
+                | Self::MultiFieldMatch
+                | Self::StagedRetrieval
+                | Self::AttentionFusion
+                | Self::LearnedFusion
+                | Self::SparseThreshold
+                | Self::GraphPageRank
+                | Self::GraphHITS
+                | Self::GraphBetweenness
+                | Self::GraphTraverse
+                | Self::TraverseMatch
+                | Self::GraphNeighbors
+                | Self::GraphEdges
+                | Self::TemporalTraverse
+                | Self::RPQ
+                | Self::DeepPredict
+        )
+    }
 }
 
+// A lexical table keeps lookup allocation free, including the first call.
+const REGISTRY: &[(&str, FunctionKind)] = &[
+    ("attention", FunctionKind::AttentionFusion),
+    ("bayesian_match", FunctionKind::BayesianMatch),
+    (
+        "bayesian_match_with_prior",
+        FunctionKind::BayesianMatchWithPrior,
+    ),
+    ("betweenness", FunctionKind::GraphBetweenness),
+    (
+        "calibrated_vector_match",
+        FunctionKind::CalibratedVectorMatch,
+    ),
+    ("convolve", FunctionKind::Convolve),
+    ("deep_learn", FunctionKind::DeepLearn),
+    ("deep_predict", FunctionKind::DeepPredict),
+    ("dense", FunctionKind::Dense),
+    ("flatten", FunctionKind::Flatten),
+    ("fts_match", FunctionKind::FTSMatch),
+    ("fuse_attention", FunctionKind::AttentionFusion),
+    (
+        "fuse_bayesian_evidence",
+        FunctionKind::BayesianEvidenceFusion,
+    ),
+    ("fuse_learned", FunctionKind::LearnedFusion),
+    ("fuse_log_odds", FunctionKind::FuseLogOdds),
+    ("fuse_multihead", FunctionKind::AttentionFusion),
+    ("graph_betweenness", FunctionKind::GraphBetweenness),
+    ("graph_create", FunctionKind::GraphCreate),
+    ("graph_drop", FunctionKind::GraphDrop),
+    ("graph_edges", FunctionKind::GraphEdges),
+    ("graph_hits", FunctionKind::GraphHITS),
+    ("graph_neighbors", FunctionKind::GraphNeighbors),
+    ("graph_pagerank", FunctionKind::GraphPageRank),
+    ("graph_traverse", FunctionKind::GraphTraverse),
+    ("hits", FunctionKind::GraphHITS),
+    ("knn_match", FunctionKind::KNNMatch),
+    ("layer", FunctionKind::Layer),
+    ("learned_fusion", FunctionKind::LearnedFusion),
+    ("model", FunctionKind::Model),
+    ("multi_field_match", FunctionKind::MultiFieldMatch),
+    ("pagerank", FunctionKind::GraphPageRank),
+    ("pool", FunctionKind::Pool),
+    ("pool_positive_evidence", FunctionKind::PositiveEvidencePool),
+    ("rpq", FunctionKind::RPQ),
+    ("score_bayesian_bm25", FunctionKind::ScoreBayesianBM25),
+    ("score_bm25", FunctionKind::ScoreBM25),
+    ("softmax", FunctionKind::Softmax),
+    ("sparse_threshold", FunctionKind::SparseThreshold),
+    ("staged_retrieval", FunctionKind::StagedRetrieval),
+    ("temporal_traverse", FunctionKind::TemporalTraverse),
+    ("text_match", FunctionKind::TextMatch),
+    ("traverse_match", FunctionKind::TraverseMatch),
+    ("uqa_facets", FunctionKind::UQAFacets),
+    ("uqa_highlight", FunctionKind::UQAHighlight),
+];
+
 pub fn lookup(name: &str) -> Option<FunctionKind> {
-    if name.bytes().any(|byte| byte.is_ascii_uppercase()) {
-        registry().get(name.to_ascii_lowercase().as_str()).copied()
-    } else {
-        registry().get(name).copied()
+    REGISTRY
+        .binary_search_by(|(registered, _)| {
+            registered
+                .bytes()
+                .cmp(name.bytes().map(|byte| byte.to_ascii_lowercase()))
+        })
+        .ok()
+        .map(|index| REGISTRY[index].1)
+}
+
+/// A selected routine owns the call, including when its spelling coincides with a search operator.
+#[must_use]
+pub fn operator_kind(
+    name: &str,
+    binding: Option<&crate::ast::FunctionBinding>,
+) -> Option<FunctionKind> {
+    if binding.is_some() {
+        return None;
     }
+    lookup(&crate::semantics::builtin_function_dispatch_name(name))
+}
+
+/// Decide whether arguments are field identifiers before observing their types. Visible routine candidates need the ordinary SQL types for overload selection.
+pub(crate) fn field_operator(
+    routines: &dyn crate::routines::RoutineResolution,
+    name: &str,
+    binding: Option<&crate::ast::FunctionBinding>,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<Option<FunctionKind>, crate::SQLError> {
+    if binding.is_some() {
+        return Ok(None);
+    }
+    let local = crate::semantics::builtin_function_dispatch_name_with_control(name, control)?;
+    let Some(kind) = lookup(&local) else {
+        return Ok(None);
+    };
+    if routines.has_visible_sql_functions_with_control(name, control)?
+        || routines.has_untyped_function_with_control(name, control)?
+    {
+        return Ok(None);
+    }
+    Ok(Some(kind))
 }
 
 /// Resolve a call left to the operator registry. A selected SQL routine already owns its dispatch, even if it shares a registry name.
 #[must_use]
 pub fn operator_call(expr: &crate::ScalarExpr) -> Option<FunctionKind> {
-    let crate::ScalarExpr::Func {
-        name,
-        binding: None,
-        ..
-    } = expr
-    else {
+    let crate::ScalarExpr::Func { name, binding, .. } = expr else {
         return None;
     };
-    lookup(&crate::semantics::builtin_function_dispatch_name(name))
+    operator_kind(name, binding.as_ref())
 }
 
 pub fn is_registered(name: &str) -> bool {
@@ -227,12 +286,21 @@ pub fn registered_names() -> Vec<&'static str> {
 
 /// Borrow registered names in the same lexical order without constructing a name buffer.
 pub fn registered_names_iter() -> impl ExactSizeIterator<Item = &'static str> {
-    registry().keys().copied()
+    REGISTRY.iter().map(|&(name, _)| name)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn registry_is_strictly_ordered_and_every_name_resolves() {
+        assert!(REGISTRY.windows(2).all(|pair| pair[0].0 < pair[1].0));
+        for &(name, kind) in REGISTRY {
+            assert_eq!(lookup(name), Some(kind));
+            assert_eq!(lookup(&name.to_ascii_uppercase()), Some(kind));
+        }
+    }
 
     #[test]
     fn known_names_resolve() {

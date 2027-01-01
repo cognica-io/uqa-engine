@@ -8,15 +8,7 @@ use crate::tests::providers::Provider;
 use serde_json::Value as Json;
 use uqa_core::Value;
 
-fn text(result: &uqa_sql::SQLResult) -> String {
-    (0..result.rows.len())
-        .map(|row| match result.value_at(row, 0) {
-            Some(Value::Str(text) | Value::Json(text)) => text.as_str(),
-            other => panic!("EXPLAIN output: {other:?}"),
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
+use super::explain_text as text;
 
 fn memory(output: &str, format: &str) -> Option<(u64, u64)> {
     if format == "JSON" {

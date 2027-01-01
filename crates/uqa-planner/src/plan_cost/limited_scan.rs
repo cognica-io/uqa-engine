@@ -8,7 +8,7 @@
 
 use super::{
     literal_count, BinaryOp, CardinalityEstimator, PlanCost, ProductionControl, QueryBlockPlan,
-    SQLError, ScalarExpr, SourcePlan, SourceStatistics, CPU_OPERATOR, CPU_TUPLE,
+    SQLError, ScalarExpr, SourcePlan, SourceStatistics, CPU_OPERATOR, CPU_TUPLE, STD_FUZZ_FACTOR,
 };
 use crate::cardinality::{scalar_column, HeapEstimate, INEQUALITY_SELECTIVITY};
 use uqa_sql::plan::AccessPathPlan;
@@ -545,7 +545,6 @@ fn distinct_path(
 ) -> Option<AccessPathPlan> {
     // PostgreSQL pathnode.c add_path keeps the stronger path keys when both
     // costs compare equal, before fractional path selection for LIMIT.
-    const STD_FUZZ_FACTOR: f64 = 1.01;
     let sequential = PlanCost {
         rows: index.rows,
         execution: full_heap_work(heap),

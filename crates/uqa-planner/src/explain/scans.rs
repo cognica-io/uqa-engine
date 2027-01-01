@@ -15,6 +15,8 @@ use uqa_sql::{
     SQLError,
 };
 
+pub(super) mod joined;
+
 const SORT_KEY: &str = "Sort Key";
 const GROUP_KEY: &str = "Group Key";
 const PRESORTED_KEY: &str = "Presorted Key";
@@ -193,6 +195,16 @@ pub(super) fn text(
         }
         text.push_str("  ->  ")?;
     }
+    scan_text(&mut text, scan, verbose, control)?;
+    Ok(text.finish()?)
+}
+
+fn scan_text(
+    text: &mut ProductionString<'_>,
+    scan: &RelationScan,
+    verbose: bool,
+    control: ProductionControl<'_>,
+) -> Result<(), SQLError> {
     text.push_str(scan.access.label())?;
     if let ScanAccess::Index {
         name, direction, ..
@@ -215,16 +227,21 @@ pub(super) fn text(
         text.push_str(" ")?;
         text.push_str(&quote_ident_with_control(&scan.alias, &control)?)?;
     }
-    Ok(text.finish()?)
+    Ok(())
 }
 
 pub(super) fn node<'a, 'c>(
     plan: &mut Object<'a, 'c>,
     body: &UnifiedPlan,
     physical: &'a uqa_sql::result::ExplainPhysicalPlan,
-    verbose: bool,
+    settings: &uqa_sql::explain::ExplainSettings,
+    analysis: Option<&uqa_sql::result::ExplainAnalysis>,
     control: ProductionControl<'c>,
 ) -> Result<(), SQLError> {
+    let verbose = settings.verbose;
+    if let Some(inputs) = &physical.join_inputs {
+        return joined::structured(plan, inputs, physical, settings, analysis, control);
+    }
     let Some(scan) = &physical.scan else {
         let operator = match body {
             UnifiedPlan::Query(query) => super::query_node_type(query),
@@ -238,7 +255,42 @@ pub(super) fn node<'a, 'c>(
     };
     let mut parents = parents(body, scan);
     let Some(root) = parents.next() else {
-        return fields(plan, scan, verbose, control);
+        fields(plan, scan, verbose, control)?;
+        if let Some(input) = &scan.initialization {
+            let plans = input.plans.iter().enumerate().map(|(slot, init)| {
+                use uqa_sql::result::explain::InitPlan;
+                let mut child = Object::new(control);
+                if let Some(inner) = &init.scan {
+                    fields(&mut child, inner, verbose, control)?;
+                } else {
+                    child.insert("Node Type", Property::Text("Result"))?;
+                    if let Some(output) = &init.result_output {
+                        list(&mut child, OUTPUT, output, control)?;
+                    }
+                }
+                child.insert(
+                    "Parent Relationship",
+                    Property::Text(InitPlan::RELATIONSHIP),
+                )?;
+                child.insert(
+                    "Subplan Name",
+                    Property::OwnedText(control.format(format_args!("{}", InitPlan(slot)))?),
+                )?;
+                if let Some(estimates) = &input.estimates {
+                    super::estimates::fields(&mut child, estimates[slot])?;
+                }
+                if let Some(metrics) = analysis.and_then(|report| report.initializers.as_ref()) {
+                    super::measurements::properties(
+                        &mut child,
+                        metrics.metrics(InitPlan(slot))?,
+                        settings.timing,
+                    )?;
+                }
+                child.finish()
+            });
+            plan.insert("Plans", array(control, plans)?)?;
+        }
+        return Ok(());
     };
     root.fields(plan, scan, control)?;
     let estimates = scan.children.as_deref().map_or(&[][..], Vec::as_slice);
@@ -293,6 +345,9 @@ fn fields<'a, 'c>(
     if let Some(condition) = &scan.condition {
         plan.insert(scan.access.condition_label(), Property::Text(condition))?;
     }
+    if let Some(filter) = &scan.filter {
+        plan.insert("Filter", Property::Text(filter))?;
+    }
     if let ScanAccess::Bitmap { name } = &scan.access {
         let mut index = Object::new(control);
         index.insert("Node Type", Property::Text(ScanAccess::BITMAP_INDEX))?;
@@ -306,7 +361,7 @@ fn fields<'a, 'c>(
     Ok(())
 }
 
-fn indent(text: &mut ProductionString<'_>, depth: usize) -> Result<(), SQLError> {
+pub(super) fn indent(text: &mut ProductionString<'_>, depth: usize) -> Result<(), SQLError> {
     text.push_str("\n  ")?;
     for _ in 0..depth {
         text.push_str("      ")?;
@@ -318,6 +373,46 @@ pub(super) fn append_details(
     text: &mut ProductionString<'_>,
     scan: &RelationScan,
     depth: usize,
+    settings: &uqa_sql::explain::ExplainSettings,
+    analysis: Option<&uqa_sql::result::ExplainAnalysis>,
+    control: ProductionControl<'_>,
+) -> Result<(), SQLError> {
+    append_scan_details(text, scan, depth, control)?;
+    if let Some(initialization) = &scan.initialization {
+        for (slot, init) in initialization.plans.iter().enumerate() {
+            indent(text, depth)?;
+            text.push_str(
+                &control.format(format_args!("{}", uqa_sql::result::explain::InitPlan(slot)))?,
+            )?;
+            indent(text, depth + 1)?;
+            text.push_str("->  ")?;
+            if let Some(inner) = &init.scan {
+                scan_text(text, inner, settings.verbose, control)?;
+                append_scan_details(text, inner, depth + 2, control)?;
+            } else {
+                text.push_str("Result")?;
+                if let Some(targets) = &init.result_output {
+                    text_list(text, depth + 2, OUTPUT, targets)?;
+                }
+            }
+            if let Some(metrics) = analysis.and_then(|report| report.initializers.as_ref()) {
+                let input = uqa_sql::result::explain::InitPlan(slot);
+                super::measurements::append_at(
+                    text,
+                    metrics.metrics(input)?,
+                    settings.timing,
+                    depth + 2,
+                )?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn append_scan_details(
+    text: &mut ProductionString<'_>,
+    scan: &RelationScan,
+    depth: usize,
     control: ProductionControl<'_>,
 ) -> Result<(), SQLError> {
     text_list(text, depth, OUTPUT, scan_output(scan))?;
@@ -326,6 +421,11 @@ pub(super) fn append_details(
         text.push_str(scan.access.condition_label())?;
         text.push_str(": ")?;
         text.push_str(condition)?;
+    }
+    if let Some(filter) = &scan.filter {
+        indent(text, depth)?;
+        text.push_str("Filter: ")?;
+        text.push_str(filter)?;
     }
     if let ScanAccess::Bitmap { name } = &scan.access {
         indent(text, depth)?;

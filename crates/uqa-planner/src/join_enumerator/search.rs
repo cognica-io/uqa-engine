@@ -133,45 +133,19 @@ impl<'g, 'a> Search<'g, 'a> {
                     continue;
                 }
                 unique[direction] = true;
-                let work = if let Some(heap) = link.heap {
-                    let endpoint = usize::from(inner.relations == edge.right);
-                    let Some(probe) = heap.costs[endpoint] else {
-                        continue;
-                    };
-                    crate::plan_cost::probe_work(outer.cardinality, inner.cardinality, probe)
-                } else {
-                    self.cost
-                        .estimate_join(
-                            OperatorKind::IndexJoin,
-                            outer.cardinality,
-                            inner.cardinality,
-                        )
-                        .total()
-                };
-                let cost = outer.cost + work;
-                if cost < best.cost {
-                    best.cost = cost;
-                    best.left = outer.relations;
-                    best.right = inner.relations;
-                    best.edge = Some(*edge);
-                    best.kind = Some(OperatorKind::IndexJoin);
+                if let Some(indexed) = self.index_probe(link, outer, inner, best) {
+                    best = indexed;
                     outer_limit = Some(outer.cardinality);
                 }
             }
         }
         let work = if first.heap.is_some() {
-            let (build, probe, unique) = if left.cardinality < right.cardinality {
-                (left, right, [unique[1], unique[0]])
-            } else {
-                (right, left, unique)
-            };
-            let price = crate::plan_cost::hash_work(
-                build.cardinality,
-                probe.cardinality,
+            let (_, price) = crate::plan_cost::hash_alternative(
+                [left.cardinality, right.cardinality],
+                [unique[1], unique[0]],
                 cardinality,
                 selectivity,
                 keys,
-                unique,
             );
             cardinality = price.rows;
             price.execution
@@ -181,6 +155,32 @@ impl<'g, 'a> Search<'g, 'a> {
                 .total()
         };
         let hash = work + left.cost + right.cost;
+        if keys == 1 && first.heap.is_some() {
+            if left.relations.is_power_of_two() && right.relations.is_power_of_two() {
+                if let Some((endpoint, cost)) = first.heap.and_then(|heap| heap.merge) {
+                    let inputs = [first.edge.left, first.edge.right];
+                    if cost < best.cost {
+                        best.cost = cost;
+                        best.left = inputs[1 - endpoint];
+                        best.right = inputs[endpoint];
+                        best.edge = Some(first.edge);
+                        best.kind = Some(OperatorKind::SortMergeJoin);
+                        outer_limit = Some(1.0);
+                    }
+                }
+            }
+            if let Some(nested) = Self::nested_scan(
+                left,
+                right,
+                first.edge,
+                cardinality,
+                selectivity,
+                hash,
+                best,
+            ) {
+                return Ok(Some(nested));
+            }
+        }
         if hash <= best.cost {
             best = Decision {
                 relations: left.relations | right.relations,
@@ -195,6 +195,74 @@ impl<'g, 'a> Search<'g, 'a> {
             best.cardinality = cardinality.min(limit);
         }
         Ok(Some(best))
+    }
+
+    fn index_probe(
+        &self,
+        link: &crate::join_graph::Connection,
+        outer: Decision,
+        inner: Decision,
+        current: Decision,
+    ) -> Option<Decision> {
+        let work = if let Some(heap) = link.heap {
+            let endpoint = usize::from(inner.relations == link.edge.right);
+            let probe = heap.costs[endpoint]?;
+            crate::plan_cost::probe_work(outer.cardinality, inner.cardinality, probe)
+        } else {
+            self.cost
+                .estimate_join(
+                    OperatorKind::IndexJoin,
+                    outer.cardinality,
+                    inner.cardinality,
+                )
+                .total()
+        };
+        let cost = outer.cost + work;
+        (cost < current.cost).then_some(Decision {
+            cost,
+            left: outer.relations,
+            right: inner.relations,
+            edge: Some(link.edge),
+            kind: Some(OperatorKind::IndexJoin),
+            ..current
+        })
+    }
+
+    fn nested_scan(
+        left: Decision,
+        right: Decision,
+        edge: crate::join_graph::JoinEdge,
+        cardinality: f64,
+        selectivity: f64,
+        hash: f64,
+        best: Decision,
+    ) -> Option<Decision> {
+        for (outer, inner) in [(left, right), (right, left)] {
+            if outer.cardinality > 1.0 || !inner.relations.is_power_of_two() {
+                continue;
+            }
+            let single_match = edge.lookup_column(inner.relations).is_some();
+            let cost = outer.cost
+                + inner.cost
+                + crate::plan_cost::nested_scan_work(
+                    outer.cardinality,
+                    inner.cardinality,
+                    selectivity,
+                    1,
+                    single_match,
+                );
+            if crate::plan_cost::prefer_nested_scan(cost, hash, best.cost) {
+                return Some(Decision {
+                    cardinality,
+                    cost,
+                    left: outer.relations,
+                    right: inner.relations,
+                    kind: Some(OperatorKind::NestedLoopJoin),
+                    ..best
+                });
+            }
+        }
+        None
     }
 
     fn enumerate(&mut self, n: usize) -> Result<(), ValueRetentionError> {

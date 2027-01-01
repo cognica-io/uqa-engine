@@ -80,6 +80,7 @@ mod tests {
     fn node_buffers_keep_operation_totals_and_independent_clock_visibility() {
         let nodes = [
             ExplainNodeExecution {
+                join_input: None,
                 projection: None,
                 kind: "Spilled Scan",
                 io: uqa_core::io_usage::IOUsage {
@@ -99,6 +100,7 @@ mod tests {
                 },
             },
             ExplainNodeExecution {
+                join_input: None,
                 projection: None,
                 kind: "Empty Scan",
                 io: uqa_core::io_usage::IOUsage::default(),
@@ -160,6 +162,7 @@ mod tests {
     fn every_format_reports_the_same_instance_cycles_and_timing_visibility() {
         let nodes = [
             ExplainNodeExecution {
+                join_input: None,
                 projection: None,
                 kind: "Relation Scan",
                 io: uqa_core::io_usage::IOUsage::default(),
@@ -171,6 +174,7 @@ mod tests {
                 },
             },
             ExplainNodeExecution {
+                join_input: None,
                 projection: None,
                 kind: "Unpulled Scan",
                 io: uqa_core::io_usage::IOUsage::default(),

@@ -22,12 +22,22 @@ mod io_tests;
 #[cfg(test)]
 mod tests;
 
+/// Measurements are attached only to the scalar arena owned by EXPLAIN's direct row consumer. A nested query may reuse the same slot numbers.
+#[derive(Clone)]
+pub struct ScalarMeasurements {
+    pub(crate) slots: uqa_sql::result::explain::InitPlanMetrics,
+    pub(crate) timing: bool,
+    pub(crate) memory: MemoryBudget,
+}
+
 pub struct QueryMeasurement {
     clock: Option<fn() -> Instant>,
     running: Cell<Option<Running>>,
     completed: Cell<ExplainNodeMetrics>,
     io: Cell<IOUsage>,
     parent: IOContext,
+    pub(crate) initializers: Option<ScalarMeasurements>,
+    pub(crate) join_children: Option<uqa_core::memory::Produced<Vec<[usize; 2]>>>,
     memory: MemoryBudget,
 }
 
@@ -54,8 +64,83 @@ impl QueryMeasurement {
             completed: Cell::new(ExplainNodeMetrics::default()),
             io: Cell::new(IOUsage::default()),
             parent: IOContext::current(),
+            initializers: None,
+            join_children: None,
             memory: memory.clone(),
         }
+    }
+
+    pub(crate) fn track_join_inputs(
+        &mut self,
+        inputs: &[uqa_sql::result::explain::JoinInput],
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        use uqa_sql::result::explain::JoinAccess;
+        let mut slots = uqa_core::memory::ProductionVec::new(*control);
+        slots.reserve(inputs.len())?;
+        for input in inputs {
+            slots.push_copy(match &input.access {
+                JoinAccess::Relation(_) => [0; 2],
+                JoinAccess::Join {
+                    strategy,
+                    outer,
+                    inner,
+                    ..
+                } => {
+                    if strategy.inner_is_left() {
+                        [*inner, *outer]
+                    } else {
+                        [*outer, *inner]
+                    }
+                }
+            })?;
+        }
+        self.join_children = Some(slots.finish()?);
+        Ok(())
+    }
+
+    pub(crate) fn join_metrics(
+        &self,
+        nodes: &[uqa_sql::result::explain::ExplainNodeExecution],
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<
+        Option<uqa_core::memory::Produced<Vec<uqa_sql::result::explain::JoinMetrics>>>,
+        SQLError,
+    > {
+        let Some(slots) = &self.join_children else {
+            return Ok(None);
+        };
+        let mut totals = uqa_core::memory::ProductionVec::new(*control);
+        totals.reserve(slots.len())?;
+        for _ in slots.iter() {
+            totals.push_copy(uqa_sql::result::explain::JoinMetrics::default())?;
+        }
+        for node in nodes {
+            control.check()?;
+            if let Some(input) = node.join_input {
+                use uqa_sql::result::explain::MeasuredInput;
+                let missing = || SQLError::Internal("unexpected join input slot".into());
+                let total = match input {
+                    MeasuredInput::Source(slot) => {
+                        &mut totals
+                            .as_mut_slice()
+                            .get_mut(slot)
+                            .ok_or_else(missing)?
+                            .source
+                    }
+                    MeasuredInput::Preparation(slot) => {
+                        &mut totals
+                            .as_mut_slice()
+                            .get_mut(slot)
+                            .ok_or_else(missing)?
+                            .preparation
+                    }
+                };
+                super::diagnostics::executions::accumulate(total, node.metrics)
+                    .map_err(crate::physical::physical_exec_error)?;
+            }
+        }
+        Ok(Some(totals.finish()?))
     }
 
     pub(crate) fn metrics(&self) -> ExplainNodeMetrics {

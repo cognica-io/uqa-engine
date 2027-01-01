@@ -133,6 +133,7 @@ pub(super) fn heap_inputs(
     statistics: &dyn SourceStatistics,
     control: &ProductionControl<'_>,
 ) -> OptimizerResult<Option<super::LocalFilters>> {
+    let mut singleton_inputs = 0;
     let mut estimates = [None; MAX_JOIN_RELATIONS];
     for (slot, relation) in relations.iter().enumerate() {
         control.check().map_err(uqa_sql::SQLError::from)?;
@@ -156,6 +157,10 @@ pub(super) fn heap_inputs(
         else {
             return Ok(None);
         };
+        if predicate.is_some() {
+            // heap_join_scan admitted only an equality on a unique key.
+            singleton_inputs |= 1_u64 << slot;
+        }
         estimates[slot] = Some(crate::LocalAccessEstimate {
             output_rows: path.rows,
             cost: path.execution,
@@ -165,6 +170,7 @@ pub(super) fn heap_inputs(
     Ok(Some(super::LocalFilters {
         estimates,
         retrieval_sources: 0,
+        singleton_inputs,
         heap_costs: true,
     }))
 }
@@ -208,7 +214,27 @@ fn price_probes(
             if let Some(heap) = statistics.heap_estimate(table, count, field)? {
                 if let Some(local) = local {
                     let input = [predicate.right_alias, predicate.left_alias][endpoint];
-                    let outer = local.estimates[ordinal(input)].expect("physical join input");
+                    let other = ordinal(input);
+                    let outer = local.estimates[other].expect("physical join input");
+                    if local.singleton_inputs & (1_u64 << index) == 0
+                        && local.singleton_inputs & (1_u64 << other) != 0
+                    {
+                        let partner = relation_tables[other].expect("physical join relation");
+                        let partner_key = [predicate.right_field, predicate.left_field][endpoint];
+                        let single = crate::plan_cost::PlanCost {
+                            rows: outer.output_rows,
+                            execution: outer.cost,
+                            relations: 1,
+                            ..Default::default()
+                        };
+                        probes.merge = crate::plan_cost::merge_path(
+                            statistics,
+                            (table, field, count),
+                            (partner, partner_key),
+                            single,
+                        )?
+                        .map(|path| (endpoint, path.join.execution));
+                    }
                     probes.costs[endpoint] = Some(crate::plan_cost::repeated_probe(
                         heap,
                         false,
@@ -222,9 +248,156 @@ fn price_probes(
     Ok(probes)
 }
 
-/// Reprice a materialized hash join from the same table declarations and
+/// A left join preserves its first input. Keep the operands in their SQL
+/// positions and compare the existing heap paths without admitting the
+/// outer join into the inner-join reordering graph.
+pub(super) fn preserved_lookup(
+    source: &SourcePlan,
+    predicates: &[&ScalarExpr],
+    statistics: &dyn SourceStatistics,
+    control: &ProductionControl<'_>,
+) -> OptimizerResult<Option<uqa_sql::plan::JoinExecutionStrategy>> {
+    use uqa_sql::plan::JoinExecutionStrategy;
+    let SourcePlan::Join {
+        left,
+        right,
+        kind: uqa_sql::ast::JoinKind::Left,
+        on: Some(on),
+        using: None,
+        natural: false,
+        alias: None,
+        column_aliases,
+        lateral: false,
+        ..
+    } = source
+    else {
+        return Ok(None);
+    };
+    if !column_aliases.is_empty() {
+        return Ok(None);
+    }
+    let atoms = [left.as_ref(), right.as_ref()];
+    let Some((relations, tables)) = relation_metadata::<2>(&atoms, statistics) else {
+        return Ok(None);
+    };
+    let owners = ColumnOwners::new(&relations);
+    let Some(mut key) = join_predicate(on, &owners) else {
+        return Ok(None);
+    };
+    key.lookup_columns = lookup_columns(&key, &atoms, &owners, statistics, 0);
+    let inner = usize::from(key.right_alias == relations[1].alias.as_ref());
+    let unique_column = key.lookup_columns[inner];
+    let groups = super::local_predicate_groups(&relations, predicates, &owners, control)?;
+    // A condition above the nullable input cannot be pushed below the join.
+    if groups[0]
+        .as_ref()
+        .is_none_or(|group| group.len() != predicates.len())
+    {
+        return Ok(None);
+    }
+    let Some(local) = heap_inputs(&relations, &tables, &groups, statistics, control)? else {
+        return Ok(None);
+    };
+    let probes = price_probes(&key, &owners, &relations, &tables, statistics, Some(&local))?;
+    let [Some(left), Some(right)] = [local.estimates[0], local.estimates[1]] else {
+        return Ok(None);
+    };
+    let outer = left.output_rows;
+    let population = right.output_rows;
+    let (hash, work) = crate::plan_cost::hash_alternative(
+        [outer, population],
+        [
+            key.lookup_columns[1 - inner].is_some(),
+            unique_column.is_some(),
+        ],
+        outer * population * probes.selectivity,
+        probes.selectivity,
+        1,
+    );
+    let inputs = left.cost + right.cost;
+    let hashed = inputs + work.execution;
+    let index = unique_column
+        .zip(probes.costs[inner])
+        .map(|(inner_column, probe)| {
+            (
+                inner_column,
+                left.cost + crate::plan_cost::probe_work(outer, population, probe),
+            )
+        });
+    let merge = probes
+        .merge
+        .filter(|(side, _)| *side == inner)
+        .map_or(f64::INFINITY, |(_, cost)| cost);
+    if outer <= 1.0 {
+        let scanned = inputs
+            + crate::plan_cost::nested_scan_work(
+                outer,
+                population,
+                probes.selectivity,
+                1,
+                unique_column.is_some(),
+            );
+        if crate::plan_cost::prefer_nested_scan(
+            scanned,
+            hashed.min(merge),
+            index.map_or(f64::INFINITY, |(_, cost)| cost),
+        ) {
+            return Ok(Some(JoinExecutionStrategy::NestedLoop { unique_column }));
+        }
+    }
+    if let Some(ordered_column) = unique_column {
+        if merge < hashed && merge < index.map_or(f64::INFINITY, |(_, cost)| cost) {
+            return Ok(Some(JoinExecutionStrategy::Merge { ordered_column }));
+        }
+    }
+    Ok(Some(match index {
+        Some((inner_column, cost)) if cost < hashed => {
+            JoinExecutionStrategy::IndexNestedLoop { inner_column }
+        }
+        _ => hash,
+    }))
+}
+
+/// Recover both bound fields from the same edge as the enumerator. Only
+/// the merge parent discounts unread rows, never the physical scan child.
+pub(crate) fn priced_merge(
+    join: &SourcePlan,
+    left_cost: crate::plan_cost::PlanCost,
+    statistics: &dyn SourceStatistics,
+) -> Result<Option<(crate::plan_cost::PlanCost, crate::plan_cost::PlanCost)>, uqa_sql::SQLError> {
+    let SourcePlan::Join {
+        left,
+        right,
+        on: Some(on),
+        ..
+    } = join
+    else {
+        return Ok(None);
+    };
+    let atoms = [left.as_ref(), right.as_ref()];
+    let Some((relations, [Some(singleton), Some(ordered)])) =
+        relation_metadata::<2>(&atoms, statistics)
+    else {
+        return Ok(None);
+    };
+    let owners = ColumnOwners::new(&relations);
+    let Some(key) = join_predicate(on, &owners) else {
+        return Ok(None);
+    };
+    let side = usize::from(key.right_alias == relations[1].alias.as_ref());
+    let fields = [key.left_field, key.right_field];
+    Ok(crate::plan_cost::merge_path(
+        statistics,
+        (ordered, fields[side], relations[1].cardinality as u64),
+        (singleton, fields[1 - side]),
+        left_cost,
+    )?
+    .map(|path| (path.ordered, path.join)))
+}
+
+/// Reprice a materialized heap join from the same table declarations and
 /// predicate bindings used during enumeration. Prepared plans can outlive a sample.
-pub(crate) fn priced_hash_join(
+pub(crate) fn priced_heap_join(
     source: &SourcePlan,
     inputs: [crate::plan_cost::PlanCost; 2],
     statistics: &dyn SourceStatistics,
@@ -234,11 +407,21 @@ pub(crate) fn priced_hash_join(
         left,
         right,
         on: Some(on),
-        strategy: uqa_sql::plan::JoinExecutionStrategy::Hash,
+        kind,
+        strategy,
         ..
     } = source
     else {
         return Ok(None);
+    };
+    let scan = matches!(
+        strategy,
+        uqa_sql::plan::JoinExecutionStrategy::NestedLoop { .. }
+    );
+    let build_left = match strategy.hash_build_left() {
+        Some(side) => side,
+        None if scan => false,
+        None => return Ok(None),
     };
     let atoms = [left.as_ref(), right.as_ref()];
     let Some((metadata, tables)) = relation_metadata::<2>(&atoms, statistics) else {
@@ -273,7 +456,7 @@ pub(crate) fn priced_hash_join(
     if !supported || keys == 0 {
         return Ok(None);
     }
-    let build = usize::from(inputs[1].rows <= inputs[0].rows);
+    let build = usize::from(!build_left);
     let probe = 1 - build;
     let [left, right] = inputs;
     let work = crate::plan_cost::hash_work(
@@ -284,11 +467,27 @@ pub(crate) fn priced_hash_join(
         keys,
         [unique[build], unique[probe]],
     );
+    let (startup, execution) = if scan {
+        (
+            left.startup + right.startup,
+            crate::plan_cost::nested_scan_work(left.rows, right.rows, selectivity, keys, unique[1]),
+        )
+    } else {
+        (
+            inputs[build].execution + inputs[probe].startup + work.startup,
+            work.execution,
+        )
+    };
     Ok(Some(crate::plan_cost::PlanCost {
-        startup: inputs[build].execution + inputs[probe].startup + work.startup,
-        execution: left.execution + right.execution + work.execution,
+        startup,
+        execution: left.execution + right.execution + execution,
         relations: left.relations + right.relations,
-        rows: work.rows,
+        rows: match kind {
+            uqa_sql::ast::JoinKind::Left => work.rows.max(left.rows),
+            uqa_sql::ast::JoinKind::Right => work.rows.max(right.rows),
+            uqa_sql::ast::JoinKind::Full => work.rows.max(left.rows.max(right.rows)),
+            _ => work.rows,
+        },
     }))
 }
 

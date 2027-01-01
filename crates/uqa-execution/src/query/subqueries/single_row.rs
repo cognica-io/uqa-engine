@@ -145,6 +145,30 @@ impl<S: Clone + Send + Sync + 'static> SubqueryContext<'_, S> {
         self.map_single_row(plan, outer, params, observe)
     }
 
+    /// The cache invokes an independent input on first demand. Observe the physical row before scalar conversion so a NULL value and an empty input remain distinguishable.
+    pub(super) fn execute_scalar_input(
+        &self,
+        slot: usize,
+        plan: &QueryPlan,
+        params: &[SQLParam],
+    ) -> Result<Option<OwnedPhysicalRow>, SQLError> {
+        let Some(owner) = self.ctes.scalar_measurements() else {
+            return self.execute_single_row_subquery(plan, PhysicalOuterRow::Absent, params);
+        };
+        let measurement =
+            crate::query::measurement::QueryMeasurement::new(owner.timing, &owner.memory);
+        let result = measurement.run(|| {
+            self.map_single_row(plan, PhysicalOuterRow::Absent, params, |row| {
+                measurement.output(1, || Ok(row))
+            })
+        })?;
+        owner.slots.record(
+            uqa_sql::result::explain::InitPlan(slot),
+            measurement.metrics(),
+        )?;
+        Ok(result)
+    }
+
     pub(super) fn execute_single_row_subquery(
         &self,
         plan: &QueryPlan,

@@ -85,9 +85,9 @@ fn node_estimates_keep_parentage_numeric_fields_and_unknown_width_in_every_forma
                     assert_eq!(text.contains("&lt;quoted"), costs);
                 }
                 Value::Str(text) if format == ExplainFormat::Yaml => {
-                    assert_eq!(text.contains("\"Node Estimates\""), costs);
-                    assert_eq!(text.contains("\"Total Cost\": 2.50"), costs);
-                    assert_eq!(text.contains("\"Parent Node ID\": 0"), costs);
+                    assert_eq!(text.contains("Node Estimates:"), costs);
+                    assert_eq!(text.contains("Total Cost: 2.50"), costs);
+                    assert_eq!(text.contains("Parent Node ID: 0"), costs);
                 }
                 Value::Str(_) if format == ExplainFormat::Text => {
                     let lines = result

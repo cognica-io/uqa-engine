@@ -76,23 +76,29 @@ fn join_inputs_preserve_predicate_order_and_skip_hidden_strategies() {
             std::ptr::from_ref(root),
         ]));
     }
-    let right_join = |source: &mut SourcePlan, name: Option<String>| {
+    let right_join = |source: &mut SourcePlan, join_kind, name: Option<String>| {
         let SourcePlan::Join { right, .. } = source else {
             panic!("root")
         };
         let SourcePlan::Join {
-            strategy, alias, ..
+            kind,
+            strategy,
+            alias,
+            ..
         } = right.as_mut()
         else {
             panic!("right")
         };
+        *kind = join_kind;
         *strategy = JoinExecutionStrategy::Hash;
         *alias = name;
     };
-    right_join(&mut source, None);
-    assert!(contains_planned_join(&source, &control).unwrap());
-    right_join(&mut source, Some("other_scope".into()));
-    assert!(!contains_planned_join(&source, &control).unwrap());
+    for kind in [uqa_sql::ast::JoinKind::Inner, uqa_sql::ast::JoinKind::Left] {
+        right_join(&mut source, kind, None);
+        assert!(contains_planned_join(&source, &control).unwrap());
+        right_join(&mut source, kind, Some("other_scope".into()));
+        assert!(!contains_planned_join(&source, &control).unwrap());
+    }
 }
 
 #[test]

@@ -26,17 +26,17 @@ pub fn estimate_plan(
     params: &[SQLParam],
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<ExplainNodeEstimate>>, SQLError> {
-    estimate_plan_for_scan(statistics, analysis, body, params, None, control)
+    estimate_physical_plan(statistics, analysis, body, params, None, control)
 }
 
 /// Retain each direct scan boundary while its resolved physical input and
 /// statement statistics still describe the same execution.
-pub fn estimate_plan_for_scan(
+pub fn estimate_physical_plan(
     statistics: StatementStatisticsContext<'_>,
     analysis: &StatementAnalysisContext<'_>,
     body: &UnifiedPlan,
     params: &[SQLParam],
-    scan: Option<&mut uqa_sql::result::explain::RelationScan>,
+    physical: Option<&mut uqa_sql::result::ExplainPhysicalPlan>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<ExplainNodeEstimate>>, SQLError> {
     control.check()?;
@@ -67,7 +67,14 @@ pub fn estimate_plan_for_scan(
     let tree = estimate_scan_nodes(
         statistics,
         body,
-        scan.as_deref().zip(schema.as_ref()),
+        physical
+            .as_deref()
+            .and_then(|p| p.scan.as_ref())
+            .zip(schema.as_ref()),
+        physical
+            .as_deref()
+            .and_then(|p| p.join_inputs.as_deref())
+            .map(Vec::as_slice),
         control,
     )?;
     let root_width = schema
@@ -83,6 +90,10 @@ pub fn estimate_plan_for_scan(
                 .transpose()?
         };
         output.push_produced(nodes::capture(node, width, *control)?)?;
+    }
+    let mut scan = physical.and_then(|p| p.scan.as_mut());
+    if let Some(initialization) = scan.as_deref_mut().and_then(|s| s.initialization.as_mut()) {
+        initialization.estimates = Some(initializer_estimates(body, &tree, &output, *control)?);
     }
     if let (Some(scan), Some(stages)) = (scan, tree.scan) {
         let mut parents = super::scans::parents(body, scan);
@@ -117,6 +128,37 @@ pub fn estimate_plan_for_scan(
         }
     }
     Ok(output.finish()?)
+}
+
+/// The key-producing subquery can be costed before its siblings. Match the
+/// borrowed query identity inside this traversal, independent of display order.
+fn initializer_estimates(
+    body: &UnifiedPlan,
+    tree: &crate::plan_cost::nodes::PlanCostTree<'_>,
+    estimates: &[ExplainNodeEstimate],
+    control: ProductionControl<'_>,
+) -> Result<Produced<Vec<ExplainPlanEstimate>>, SQLError> {
+    use crate::plan_cost::nodes::PlanCostInput;
+    let UnifiedPlan::Query(query) = body else {
+        return Err(SQLError::Internal("missing initializer owner".into()));
+    };
+    let uqa_sql::plan::RelationalPlan::QueryBlock(block) = &query.root else {
+        return Err(SQLError::Internal("missing initializer block".into()));
+    };
+    let mut by_query = uqa_core::memory::ProductionMap::new(control);
+    for (node, estimate) in tree.nodes.iter().zip(estimates) {
+        if let (Some(0), PlanCostInput::Query(input)) = (node.parent, node.input) {
+            by_query.insert_copy(std::ptr::from_ref(input), estimate.estimate)?;
+        }
+    }
+    let mut children = ProductionVec::new(control);
+    for input in &block.subqueries {
+        let estimate = by_query
+            .get(&std::ptr::from_ref(input))
+            .ok_or_else(|| SQLError::Internal("missing scalar input estimate".into()))?;
+        children.push_copy(*estimate)?;
+    }
+    Ok(children.finish()?)
 }
 
 fn row_width(

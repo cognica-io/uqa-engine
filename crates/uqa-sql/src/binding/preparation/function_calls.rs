@@ -245,6 +245,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     pub(super) fn observe_function_arguments(
         &mut self,
         name: &str,
+        binding: Option<&FunctionBinding>,
         args: &[ScalarExpr],
         ordered: &[crate::ScalarOrder],
         input: &RowSchema,
@@ -257,8 +258,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         values.reserve(arguments.len() + ordered.len(), &control)?;
         let mut names = ProductionVec::new(control);
         names.reserve(arguments.len() + ordered.len())?;
+        let operator = crate::registry::field_operator(self.routines, name, binding, &control)?;
         for (index, argument) in arguments.iter().enumerate() {
-            let value = if crate::semantics::is_semantic_field_argument(name, args, index)? {
+            let value = if crate::semantics::is_operator_field_argument(operator, args, index)? {
                 ExpressionType::resolved(Some(ColumnType::Text))
             } else {
                 self.expression(argument.value, input, subqueries)?

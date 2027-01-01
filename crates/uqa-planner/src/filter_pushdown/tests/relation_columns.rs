@@ -170,3 +170,46 @@ fn aliased_and_nested_joins_expose_only_their_visible_relations() {
     );
     assert_eq!(residual, Some(parts[0].clone()));
 }
+
+#[test]
+fn only_pushed_terms_of_preserved_ranges_disappear_above_an_outer_join() {
+    for (join, owner, slot) in [("LEFT", "l", 0), ("RIGHT", "r", 1)] {
+        let sql = format!("SELECT * FROM (VALUES (1)) l(x) {join} JOIN (VALUES (2)) r(y) ON l.x = r.y WHERE l.x > 0 AND r.y > 0");
+        // Both strict predicates reject a null-extended row. Lowering has
+        // reduced this outer join to an inner join before placement.
+        let (parts, filters, residual) = placement(&sql);
+        assert_eq!(
+            filters,
+            placed(&[("l", parts[0].clone()), ("r", parts[1].clone())]),
+            "{sql}"
+        );
+        assert_eq!(residual, None, "{sql}");
+
+        let sql = format!("SELECT * FROM (VALUES (1)) l(x) {join} JOIN (VALUES (2)) r(y) ON l.x = r.y WHERE l.x IS NULL AND r.y IS NULL");
+        let (parts, placed_filters, residual) = placement(&sql);
+        assert_eq!(
+            placed_filters,
+            placed(&[(owner, parts[slot].clone())]),
+            "{sql}"
+        );
+        assert_eq!(residual, Some(parts[1 - slot].clone()), "{sql}");
+    }
+    let sql="SELECT * FROM (VALUES (1)) l(x) FULL JOIN (VALUES (2)) r(y) ON l.x = r.y WHERE l.x IS NULL AND r.y IS NULL";
+    let (_, filters, residual) = placement(sql);
+    assert_eq!(filters, None);
+    assert_eq!(residual, query_block_of(sql).r#where);
+}
+
+#[test]
+fn an_inner_equality_is_guaranteed_only_in_the_preserved_subtree() {
+    for (join, kept) in [("LEFT", false), ("RIGHT", true)] {
+        let sql=format!("SELECT * FROM ((VALUES (1)) a(x) JOIN (VALUES (2)) b(y) ON a.x=b.y) {join} JOIN (VALUES (3)) c(z) ON a.x=c.z WHERE a.x=b.y");
+        assert_eq!(placement(&sql).2, None, "{sql}");
+
+        // A null-safe equality allows an unmatched right row to survive.
+        // The nullable side therefore retains its WHERE condition.
+        let sql=format!("SELECT * FROM ((VALUES (1)) a(x) JOIN (VALUES (2)) b(y) ON a.x IS NOT DISTINCT FROM b.y) {join} JOIN (VALUES (3)) c(z) ON a.x=c.z WHERE a.x IS NOT DISTINCT FROM b.y");
+        let (parts, _, residual) = placement(&sql);
+        assert_eq!(residual, kept.then(|| parts[0].clone()), "{sql}");
+    }
+}
