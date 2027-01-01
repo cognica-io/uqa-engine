@@ -7,7 +7,7 @@
 use super::{compare_full_and_incremental_restores, Engine, Provider, Value};
 
 fn read(db: &Engine) -> [Vec<Value>; 7] {
-    [
+    let queries = [
         "SELECT id FROM queue q WHERE q.owner='a' AND q.seq<=3 ORDER BY seq,id LIMIT 2",
         "SELECT id FROM queue WHERE 2<=seq AND 'a'=owner ORDER BY seq DESC,id LIMIT 2",
         "SELECT id FROM queue WHERE owner='a' AND seq BETWEEN 1 AND 2 ORDER BY seq,id",
@@ -15,13 +15,22 @@ fn read(db: &Engine) -> [Vec<Value>; 7] {
         "SELECT count(*) FROM queue WHERE state='open'",
         "SELECT id FROM queue WHERE state='open' ORDER BY seq,id LIMIT 1",
         "SELECT id FROM queue WHERE state='open' LIMIT 1",
-    ]
-    .map(|query| {
-        let result = db.sql(query, &[]).unwrap();
-        (0..result.rows.len())
-            .map(|i| result.value_at(i, 0).unwrap().clone())
-            .collect()
-    })
+    ];
+    let run = |session: &Engine| {
+        queries.map(|query| {
+            let result = session.sql(query, &[]).unwrap();
+            (0..result.rows.len())
+                .map(|i| result.value_at(i, 0).unwrap().clone())
+                .collect::<Vec<_>>()
+        })
+    };
+    let results = run(db);
+    // Retaining even a single identity would exceed this session's limit.
+    // Both ordered and reordered snapshots must remain readable.
+    let reader = db.new_session().unwrap();
+    reader.set_query_memory_limit(Some(1));
+    assert_eq!(run(&reader), results);
+    results
 }
 
 #[rstest::rstest]

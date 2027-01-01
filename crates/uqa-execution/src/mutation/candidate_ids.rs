@@ -22,6 +22,12 @@ const ID_PAGE_SIZE: usize = 128;
 // Provider decode scratch and the visible-page merge have a fixed bound independent of relation size.
 const ID_PAGE_MEMORY: usize = 64 * 1024;
 
+/// Reading identity pages and checking their tuple order require provider
+/// scratch even when all retained candidates must spill to disk.
+pub(crate) fn identity_page_control(cancellation: &CancellationToken) -> StorageReadControl {
+    StorageReadControl::new(&MemoryBudget::new(ID_PAGE_MEMORY), cancellation)
+}
+
 pub(crate) struct CandidateIds {
     rows: SpillBuffer,
     schema: RowSchema,
@@ -65,8 +71,7 @@ impl CandidateIds {
         source: &dyn DocumentStore,
         changes: &DocumentChanges,
     ) -> Result<(), SQLError> {
-        let control =
-            StorageReadControl::new(&MemoryBudget::new(ID_PAGE_MEMORY), &self.cancellation);
+        let control = identity_page_control(&self.cancellation);
         VisibleDocumentIds {
             source,
             changes,
@@ -192,7 +197,7 @@ pub(crate) fn visit_identity_pages(
     ) -> Result<uqa_core::memory::BudgetedVec<DocId>, SQLError>,
     visit: &mut dyn FnMut(DocId) -> Result<(), SQLError>,
 ) -> Result<(), SQLError> {
-    let control = StorageReadControl::new(&MemoryBudget::new(ID_PAGE_MEMORY), cancellation);
+    let control = identity_page_control(cancellation);
     let mut after = None;
     loop {
         cancellation.check()?;
