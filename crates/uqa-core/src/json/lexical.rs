@@ -8,6 +8,9 @@
 
 use super::{work::Work, JSONReader, JSONStringError, JSONStringPolicy, JsonSyntaxKind};
 
+/// Maximum uninterrupted span of input while lexing a token.
+pub(super) const CHECKPOINT_BYTES: usize = 4096;
+
 const HIGH_SURROGATE: std::ops::RangeInclusive<u16> = 0xD800..=0xDBFF;
 const LOW_SURROGATE: std::ops::RangeInclusive<u16> = 0xDC00..=0xDFFF;
 
@@ -22,7 +25,11 @@ impl<'a> JSONReader<'a, '_> {
             self.line_start = self.position + 1;
         }
         self.position += 1;
-        if self.position.is_multiple_of(4096) {
+        self.check_progress(work).await
+    }
+
+    async fn check_progress<W: Work>(&self, work: &mut W) -> Result<(), W::Error> {
+        if self.position.is_multiple_of(CHECKPOINT_BYTES) {
             self.check()?;
             work.checkpoint().await?;
         }
@@ -59,6 +66,27 @@ impl<'a> JSONReader<'a, '_> {
         Ok(())
     }
 
+    /// Ordinary string bytes cannot contain a newline or change the escape
+    /// state. Stop at exactly the same input boundaries as single-byte reads,
+    /// including when the boundary splits a multibyte UTF-8 character.
+    async fn string_marker<W: Work>(&mut self, work: &mut W) -> Result<Option<u8>, W::Error> {
+        while self.position < self.input.len() {
+            let bytes = &self.input[self.position..];
+            let remaining = CHECKPOINT_BYTES - self.position % CHECKPOINT_BYTES;
+            let chunk = &bytes[..bytes.len().min(remaining)];
+            if let Some(index) = chunk
+                .iter()
+                .position(|&byte| matches!(byte, 0..=31 | b'"' | b'\\'))
+            {
+                self.position += index;
+                return Ok(Some(chunk[index]));
+            }
+            self.position += chunk.len();
+            self.check_progress(work).await?;
+        }
+        Ok(None)
+    }
+
     pub(super) async fn string<W: Work>(
         &mut self,
         work: &mut W,
@@ -66,7 +94,7 @@ impl<'a> JSONReader<'a, '_> {
     ) -> Result<&'a [u8], W::Error> {
         let start = self.position;
         self.advance(work).await?;
-        while let Some(byte) = self.peek() {
+        while let Some(byte) = self.string_marker(work).await? {
             if ignored_escapes && byte <= 31 {
                 self.string_error = Some(JSONStringError::Control(self.position));
                 return Err(self.reject(JsonSyntaxKind::ControlCharacter, false).into());
@@ -147,7 +175,7 @@ impl<'a> JSONReader<'a, '_> {
                     self.string_error = Some(JSONStringError::Control(self.position - 1));
                     return Err(self.reject(JsonSyntaxKind::ControlCharacter, false).into());
                 }
-                _ => {}
+                _ => unreachable!("a string marker is a quote, escape or control byte"),
             }
         }
         Err(self.reject(JsonSyntaxKind::EndOfString, false).into())
@@ -257,7 +285,7 @@ async fn invalid_utf8<W: Work>(mut bytes: &[u8], work: &mut W) -> Result<Option<
     let mut offset = 0;
     while !bytes.is_empty() {
         work.checkpoint().await?;
-        let length = bytes.len().min(4096);
+        let length = bytes.len().min(CHECKPOINT_BYTES);
         let consumed = match std::str::from_utf8(&bytes[..length]) {
             Ok(_) => length,
             Err(error) if error.error_len().is_none() && length < bytes.len() => {
@@ -278,7 +306,7 @@ async fn decoded_suffix_length<W: Work>(bytes: &[u8], work: &mut W) -> Result<us
     let mut length = 0;
     while offset < bytes.len() {
         work.checkpoint().await?;
-        let window_end = offset.saturating_add(4096).min(bytes.len());
+        let window_end = offset.saturating_add(CHECKPOINT_BYTES).min(bytes.len());
         while offset < window_end {
             let byte = bytes[offset];
             offset += 1;
