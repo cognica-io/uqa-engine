@@ -20,6 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Arrow export, Arrow IPC and Parquet output use Apache Arrow Rust 59. The Parquet writer no longer pulls in the Thrift runtime affected by CVE-2026-58389.
 - Restoring full and incremental backups to native SQLite now commits rows in bounded batches. The restored database stays unavailable until verification and publication finish.
 - The `uqa-core` decoder API now capitalizes `JSON` in `JSONScalarProtocol`, `JSONValueDecoder` and `JSONReadError::InvalidJSON`. Update affected Rust imports and error patterns.
 - Index builds that spill to disk can reuse key blocks during comparisons and keep the sort order in the remaining `work_mem`. This reduces reads from encrypted temporary files while preserving which duplicate key a unique index reports.
