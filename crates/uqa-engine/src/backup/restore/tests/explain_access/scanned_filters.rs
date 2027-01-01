@@ -16,20 +16,21 @@ fn read(db: &Engine) -> [Vec<Value>; 7] {
         "SELECT id FROM queue WHERE state='open' ORDER BY seq,id LIMIT 1",
         "SELECT id FROM queue WHERE state='open' LIMIT 1",
     ];
-    let run = |session: &Engine| {
+    let run = || {
         queries.map(|query| {
-            let result = session.sql(query, &[]).unwrap();
+            let result = db.sql(query, &[]).unwrap();
             (0..result.rows.len())
                 .map(|i| result.value_at(i, 0).unwrap().clone())
                 .collect::<Vec<_>>()
         })
     };
-    let results = run(db);
+    let results = run();
     // Retaining even a single identity would exceed this session's limit.
     // Both ordered and reordered snapshots must remain readable.
-    let reader = db.new_session().unwrap();
-    reader.set_query_memory_limit(Some(1));
-    assert_eq!(run(&reader), results);
+    db.set_query_memory_limit(Some(1));
+    let spilled = run();
+    db.set_query_memory_limit(None);
+    assert_eq!(spilled, results);
     results
 }
 
