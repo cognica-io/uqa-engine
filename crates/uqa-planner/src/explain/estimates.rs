@@ -14,13 +14,23 @@ use uqa_sql::{
     SQLError,
 };
 
+/// Keep fractional cardinalities in cost calculations. A positive estimate
+/// represents at least one planned tuple. Preserve exact empty inputs.
+pub(super) fn plan_rows(rows: f64) -> f64 {
+    if rows > 0.0 {
+        rows.round_ties_even().max(1.0)
+    } else {
+        rows
+    }
+}
+
 pub(super) fn fields(
     output: &mut Object<'_, '_>,
     estimate: ExplainPlanEstimate,
 ) -> Result<(), SQLError> {
     output.insert("Startup Cost", Property::Cost(estimate.startup))?;
     output.insert("Total Cost", Property::Cost(estimate.total))?;
-    output.insert("Plan Rows", Property::Float(estimate.rows.round()))?;
+    output.insert("Plan Rows", Property::Float(plan_rows(estimate.rows)))?;
     if let Some(width) = estimate.width {
         output.insert("Plan Width", Property::Unsigned(width))?;
     }
@@ -87,7 +97,9 @@ pub(super) fn append_text(
         let _ = write!(
             text,
             " cost={:.2}..{:.2} rows={:.0}",
-            estimate.startup, estimate.total, estimate.rows
+            estimate.startup,
+            estimate.total,
+            plan_rows(estimate.rows)
         );
         if let Some(width) = estimate.width {
             let _ = write!(text, " width={width}");

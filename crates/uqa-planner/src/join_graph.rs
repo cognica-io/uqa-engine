@@ -69,6 +69,8 @@ pub(crate) struct Connection {
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct HeapProbes {
     pub costs: [Option<crate::plan_cost::PlanCost>; 2],
+    /// Endpoint ordered by a unique key and total cost including its singleton partner.
+    pub merge: Option<(usize, f64)>,
     pub selectivity: f64,
 }
 

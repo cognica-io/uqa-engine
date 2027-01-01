@@ -54,8 +54,27 @@ pub struct ExplainAnalysis {
     pub node_executions: uqa_core::memory::BudgetedVec<explain::ExplainNodeExecution>,
     pub elapsed: std::time::Duration,
     pub root: explain::ExplainNodeMetrics,
+    pub initializers: Option<explain::InitPlanMetrics>,
+    pub join_metrics: Option<uqa_core::memory::Produced<Vec<explain::JoinMetrics>>>,
     pub affected_rows: u64,
     pub serialization: explain::ExplainSerializationMetrics,
+}
+
+impl ExplainAnalysis {
+    /// The direct table reader of the explained statement. Nested queries have their own readers.
+    pub fn direct_scan(&self) -> Option<&explain::ExplainNodeExecution> {
+        self.node_executions
+            .iter()
+            .find(|node| node.plan_input == Some(explain::MeasuredInput::Direct))
+    }
+
+    /// A scan filter belongs to its scan even when a Limit or Sort wraps the input.
+    pub fn output_metrics(&self) -> explain::ExplainNodeMetrics {
+        explain::ExplainNodeMetrics {
+            rows_removed_by_filter: None,
+            ..self.root
+        }
+    }
 }
 
 /// Structured physical-plan output captured before execution. Method-specific properties are rendered by the owning planner; execution only carries this diagnostic result to the renderer.
@@ -63,6 +82,8 @@ pub struct ExplainAnalysis {
 pub struct ExplainPhysicalPlan {
     /// Local relation access selected before opening the physical source.
     pub scan: Option<explain::RelationScan>,
+    /// Each physical join and relation referenced by the query block.
+    pub join_inputs: Option<uqa_core::memory::Produced<Vec<explain::JoinInput>>>,
     /// VERBOSE output expressions for a Result without a physical scan.
     pub result_output: Option<uqa_core::memory::Produced<Vec<String>>>,
     pub nodes: Vec<explain::ExplainValue>,

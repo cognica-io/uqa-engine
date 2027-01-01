@@ -18,20 +18,7 @@ pub(crate) fn owning_key<'a>(
     index: &CatalogIndexRow,
     definition: &IndexDefinition,
 ) -> Result<Option<&'a uqa_sql::ast::TableKeyConstraint>, uqa_sql::SQLError> {
-    let Some(owner) = definition.relationships.owning_constraint else {
-        return Ok(None);
-    };
-    table
-        .keys
-        .iter()
-        .find(|key| key.catalog_identity.is_some_and(|id| id.object_id == owner))
-        .map(Some)
-        .ok_or_else(|| {
-            uqa_sql::SQLError::Internal(format!(
-                "index `{}` has no owning constraint",
-                index.relation.qualified_name()
-            ))
-        })
+    uqa_sql::catalog::index::lookup::owning_key(&table.keys, index, definition)
 }
 
 pub fn index_references_column(

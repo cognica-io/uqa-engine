@@ -20,7 +20,7 @@ import subprocess
 import sys
 import tempfile
 
-from c_consumer_execution import consumer_environment
+from c_consumer_execution import consumer_environment, run_cases
 
 ROOT = Path(__file__).resolve().parents[1]
 PROVIDERS = ("memory", "sqlite_native", "sqlite_kv", "redb")
@@ -181,12 +181,12 @@ def generate_consumers(source: Path, prefix: Path, manifest: dict) -> list[tuple
     return records
 
 
-def execute(executable: Path, category: str, scenario: str, work: Path, prefix: Path) -> int:
+def installed_cases(executable: Path, category: str, scenario: str, work: Path,
+                    prefix: Path) -> list[tuple[str, list[str], dict[str, str]]]:
     if category in {"identity", "interop"}:
         env = dict(os.environ, PATH=str(prefix / "bin") + os.pathsep + os.environ.get("PATH", ""))
-        subprocess.run([str(executable)], env=env, check=True)
-        return 1
-    executions = 0
+        return [(executable.stem, [str(executable)], env)]
+    cases = []
     for provider in PROVIDERS:
         if category == "example" and scenario == "storage_transactions" and provider == "memory":
             continue
@@ -196,17 +196,15 @@ def execute(executable: Path, category: str, scenario: str, work: Path, prefix: 
         command = [str(executable)]
         if category == "example" and provider != "memory":
             command += [provider.replace("_", "-"), str(Path(env["UQA_TEST_DATABASE_DIR"]) / "database.uqa")]
-        subprocess.run(command, env=env, check=True)
-        executions += 1
-        print(f"Installed consumer passed: {executable.stem}, {provider}", flush=True)
-    return executions
+        cases.append((f"{executable.stem}, {provider}", command, env))
+    return cases
 
 
-def pkg_config(prefix: Path, manifest: dict, work: Path) -> int:
+def pkg_config(prefix: Path, manifest: dict, work: Path) -> list[tuple[str, list[str], dict[str, str]]]:
     env = dict(os.environ, PKG_CONFIG_PATH=str(prefix / "lib/pkgconfig"))
     tool = os.environ.get("PKG_CONFIG", "pkg-config")
     windows = sys.platform == "win32"
-    executions = 0
+    cases = []
     for standard, compiler, language in (("c11", "cc", "c"), ("c++17", "c++", "c++")):
         for package, shared in (("uqa", True), ("uqa-static", False)):
             command = [tool, *(["--msvc-syntax"] if windows else [])]
@@ -228,8 +226,8 @@ def pkg_config(prefix: Path, manifest: dict, work: Path) -> int:
                 command = [compiler, f"-std={standard}", "-Wall", "-Wextra", "-Werror", "-pedantic",
                            *cflags, str(source), *libraries, f"-Wl,-rpath,{prefix / 'lib'}", "-o", str(binary)]
             subprocess.run(command, check=True)
-            executions += execute(binary, "identity", "", work, prefix)
-    return executions
+            cases.extend(installed_cases(binary, "identity", "", work, prefix))
+    return cases
 
 
 def main() -> None:
@@ -237,7 +235,11 @@ def main() -> None:
     parser.add_argument("--prefix", required=True, type=Path)
     parser.add_argument("--allow-unknown-revision", action="store_true", help="Local development artifacts only")
     parser.add_argument("--symbols-only", action="store_true")
+    parser.add_argument("--jobs", type=int, default=os.environ.get("RUST_TEST_THREADS", "1"),
+                        help="Concurrent consumers, defaults to RUST_TEST_THREADS or one")
     args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
     prefix = args.prefix.resolve(strict=True)
     manifest = json.loads((prefix / "share/uqa/uqa-build.json").read_bytes())
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
@@ -254,13 +256,14 @@ def main() -> None:
         subprocess.run(["cmake", "-S", str(source), "-B", str(build), f"-DCMAKE_PREFIX_PATH={prefix}",
                         "-DCMAKE_BUILD_TYPE=Release"], check=True)
         subprocess.run(["cmake", "--build", str(build), "--config", "Release", "--parallel", "2"], check=True)
-        executions = 0
+        cases = []
         for name, category, scenario in records:
             binary = build / (name + (".exe" if sys.platform == "win32" else ""))
             if not binary.is_file():
                 binary = build / "Release" / binary.name
-            executions += execute(binary, category, scenario, work, prefix)
-        executions += pkg_config(prefix, manifest, work)
+            cases.extend(installed_cases(binary, category, scenario, work, prefix))
+        cases.extend(pkg_config(prefix, manifest, work))
+        executions = run_cases(cases, args.jobs)
     print(f"Verified installed CMake/pkg-config consumers: {executions} executions", flush=True)
 
 

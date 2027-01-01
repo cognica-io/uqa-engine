@@ -40,6 +40,7 @@ fn empty_pulls_count_one_loop_and_repeated_closure_is_inert() {
     assert_eq!(
         cycle.finish(),
         NodeMetrics {
+            rows_removed_by_filter: None,
             loops: 1,
             rows: 0,
             startup: Duration::from_millis(5),
@@ -73,6 +74,7 @@ fn source_time_excludes_downstream_work_and_keeps_first_output_time() {
     assert_eq!(
         cycle.finish(),
         NodeMetrics {
+            rows_removed_by_filter: None,
             loops: 1,
             rows: 2,
             startup: Duration::from_millis(8),
@@ -144,6 +146,7 @@ fn empty_intermediate_batches_do_not_claim_the_first_output_time() {
     assert_eq!(
         cycle.finish(),
         NodeMetrics {
+            rows_removed_by_filter: None,
             loops: 1,
             rows: 1,
             startup: Duration::from_millis(10),

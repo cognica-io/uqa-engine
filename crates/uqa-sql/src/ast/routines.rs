@@ -439,6 +439,17 @@ impl CreateFunction {
             .count()
     }
 
+    /// Whether this function can compete for a positional call before its
+    /// argument types are known. Procedures cannot shadow scalar operators.
+    pub fn accepts_function_arity(&self, count: usize) -> bool {
+        !self.is_procedure
+            && count >= self.required_call_arity()
+            && (count <= self.call_arity()
+                || self
+                    .call_params()
+                    .any(|p| p.mode == FunctionParamMode::Variadic))
+    }
+
     fn is_call_param(&self, param: &FunctionParam) -> bool {
         match param.mode {
             FunctionParamMode::In | FunctionParamMode::InOut | FunctionParamMode::Variadic => true,

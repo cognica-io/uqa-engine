@@ -35,6 +35,8 @@ pub struct ExplainNodeEstimate {
 pub struct ExplainNodeMetrics {
     pub rows: u64,
     pub loops: u64,
+    /// Rejected rows across all loops, when the physical source has a filter.
+    pub rows_removed_by_filter: Option<u64>,
     pub startup: std::time::Duration,
     pub total: std::time::Duration,
 }
@@ -49,6 +51,8 @@ pub struct IndexProjectionMetrics {
 /// One physical source or pipeline instance observed by the invocation. Its display index is independent of the cost tree.
 #[derive(Debug, Clone, Copy)]
 pub struct ExplainNodeExecution {
+    /// Logical input slot of this operator in the explained block, if any.
+    pub plan_input: Option<MeasuredInput>,
     pub kind: &'static str,
     pub io: uqa_core::io_usage::IOUsage,
     pub metrics: ExplainNodeMetrics,
@@ -161,6 +165,57 @@ pub enum ScanReduction {
     Unique,
 }
 
+/// A direct scan, a join input or the hash table or sort preparing an input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MeasuredInput {
+    Direct,
+    Source(usize),
+    Preparation(usize),
+}
+
+#[derive(Default, Debug, Clone, Copy)]
+pub struct JoinMetrics {
+    pub source: ExplainNodeMetrics,
+    pub preparation: ExplainNodeMetrics,
+    /// Method used by an executed merge input sort.
+    pub sort_method: Option<SortMethod>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SortMethod {
+    Heap,
+    ExternalMerge,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct JoinField {
+    pub source: usize,
+    pub attribute: usize,
+}
+
+/// A source in logical preorder. Physical child order can differ from SQL
+/// order when the join builds its hash table from the left input.
+#[derive(Debug)]
+pub struct JoinInput {
+    pub layout: Produced<Vec<JoinField>>,
+    pub access: JoinAccess,
+}
+
+#[derive(Debug)]
+pub enum JoinAccess {
+    Relation(std::sync::Arc<Produced<RelationScan>>),
+    Join {
+        kind: crate::ast::JoinKind,
+        strategy: crate::plan::JoinExecutionStrategy,
+        outer: usize,
+        inner: usize,
+        inner_unique: bool,
+        sort_key: Option<Produced<String>>,
+        condition: Option<Produced<String>>,
+        output: Option<Produced<Vec<String>>>,
+    },
+}
+
 /// Selected base access of a query over a local table.
 #[derive(Debug)]
 pub struct RelationScan {
@@ -174,6 +229,10 @@ pub struct RelationScan {
     /// describes the base access before sorting, row marks and slicing.
     pub children: Option<Produced<Vec<ExplainPlanEstimate>>>,
     pub condition: Option<Produced<String>>,
+    /// Predicates evaluated after an index probe.
+    pub filter: Option<Produced<String>>,
+    /// Independent scalar inputs in the executable block's slot order.
+    pub initialization: Option<ScanInitialization>,
     /// Resolved sort keys when the selected traversal cannot provide the order.
     pub sort_keys: Produced<Vec<String>>,
     /// A single-field cursor can provide the leading key of a longer ordering.
@@ -183,6 +242,66 @@ pub struct RelationScan {
     pub layout: Option<ScanLayout>,
     /// Target expressions are retained only for VERBOSE.
     pub targets: Option<ScanTargets>,
+}
+
+/// The result of evaluating an independent scalar input, indexed by the enclosing block's slot. An untouched slot has zero loops. A zero-row input still completes one loop.
+#[derive(Clone)]
+pub struct InitPlanMetrics(std::sync::Arc<Produced<Vec<std::sync::OnceLock<ExplainNodeMetrics>>>>);
+
+impl InitPlanMetrics {
+    pub fn new(count: usize, control: &ProductionControl<'_>) -> Result<Self, SQLError> {
+        let mut slots = ProductionVec::new(*control);
+        slots.reserve(count)?;
+        for _ in 0..count {
+            slots.push_produced(
+                control.finish(std::sync::OnceLock::new(), control.empty_reservation())?,
+            )?;
+        }
+        Ok(Self(slots.finish()?.into_shared(control)?))
+    }
+
+    fn slot(&self, input: InitPlan) -> Result<&std::sync::OnceLock<ExplainNodeMetrics>, SQLError> {
+        self.0.get(input.0).ok_or_else(|| {
+            SQLError::Internal("scalar input outside the measured query block".into())
+        })
+    }
+
+    pub fn record(&self, input: InitPlan, metrics: ExplainNodeMetrics) -> Result<(), SQLError> {
+        self.slot(input)?
+            .set(metrics)
+            .map_err(|_| SQLError::Internal("scalar input measured more than once".into()))
+    }
+
+    pub fn metrics(&self, input: InitPlan) -> Result<ExplainNodeMetrics, SQLError> {
+        Ok(self.slot(input)?.get().copied().unwrap_or_default())
+    }
+}
+
+/// A scalar input has either a local table access or a Result target list.
+#[derive(Debug)]
+pub struct ScanInitializer {
+    pub scan: Option<RelationScan>,
+    pub result_output: Option<Produced<Vec<String>>>,
+}
+
+#[derive(Debug)]
+pub struct ScanInitialization {
+    pub plans: Produced<Vec<ScanInitializer>>,
+    pub estimates: Option<Produced<Vec<ExplainPlanEstimate>>>,
+}
+
+/// The plan name and a reference to its output use the same one-based ordinal.
+#[derive(Clone, Copy, Debug)]
+pub struct InitPlan(pub crate::ir::SubqueryId);
+
+impl InitPlan {
+    pub const RELATIONSHIP: &'static str = "InitPlan";
+}
+
+impl std::fmt::Display for InitPlan {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} {}", Self::RELATIONSHIP, self.0 + 1)
+    }
 }
 
 /// Direct fields retain their source position. Computations use the analyzed result type.
@@ -226,6 +345,11 @@ pub enum ScanAccess {
 }
 
 impl ScanAccess {
+    #[must_use]
+    pub const fn is_ordered(&self) -> bool {
+        matches!(self, Self::Index { ordered: true, .. })
+    }
+
     #[must_use]
     pub const fn is_index_only(&self) -> bool {
         matches!(

@@ -15,6 +15,7 @@ pub(in crate::query) enum BlockSourceAccess<'s, 'p> {
     /// A materialized block checks SELECT after resolving its locks. Its planner may have removed the input.
     Query {
         bindings: Option<&'s SourceBindings<'p>>,
+        join_children: &'s [crate::query::measurement::JoinSlot],
         outer: Option<&'s RowSchema>,
         membership_only: bool,
     },
@@ -83,13 +84,22 @@ pub(in crate::query) fn build_block_source<'a, S: Clone + Send + Sync + 'static>
             columns.as_ref(),
             filters.as_ref(),
         )?,
-        _ => super::build_join_operator_with_bound_sources(
+        _ => super::build_join_operator_with_ctes_at_path(
             context,
             from,
             params,
             &mut scope,
             columns.as_ref(),
             filters.as_ref(),
+            match access {
+                BlockSourceAccess::Query { join_children, .. } if !join_children.is_empty() => {
+                    super::source_operator::SourcePath::Explained {
+                        slot: 0,
+                        children: join_children,
+                    }
+                }
+                _ => super::source_operator::SourcePath::Plain,
+            },
             bindings,
         )?,
     };

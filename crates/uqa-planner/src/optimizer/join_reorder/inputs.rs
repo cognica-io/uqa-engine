@@ -130,6 +130,13 @@ pub(crate) fn contains_planned_join(
             JoinInput::Join { strategy, .. } => {
                 strategy == uqa_sql::plan::JoinExecutionStrategy::Auto
             }
+            // A non-reorderable join can still have a selected strategy in this scope.
+            // A range alias hides the whole subtree from the surrounding query.
+            JoinInput::Atom(SourcePlan::Join {
+                strategy,
+                alias: None,
+                ..
+            }) => *strategy == uqa_sql::plan::JoinExecutionStrategy::Auto,
             _ => true,
         })
     })?;

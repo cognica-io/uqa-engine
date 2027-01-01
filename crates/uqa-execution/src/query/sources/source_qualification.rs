@@ -45,6 +45,18 @@ pub(super) fn attach_qualifier_filter<'a, S: Clone + 'static>(
     params: &'a [SQLParam],
     ctes: &CTEScope<S>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
+    attach_observed_filter(operator, qualifier, filters, context, params, ctes, None)
+}
+
+pub(super) fn attach_observed_filter<'a, S: Clone + 'static>(
+    operator: Box<dyn PhysicalOperator + 'a>,
+    qualifier: &str,
+    filters: Option<&QualifierFilters>,
+    context: &SourceContext<'a, S>,
+    params: &'a [SQLParam],
+    ctes: &CTEScope<S>,
+    observation: Option<&crate::query::measurement::ScanObservation>,
+) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
     crate::physical::construction::OperatorBuild::build(operator, |operator| {
         let resources = context.ctes.production_resources()?;
         let control = resources.control();
@@ -52,6 +64,7 @@ pub(super) fn attach_qualifier_filter<'a, S: Clone + 'static>(
             let evaluator = context.relational.evaluator(params, ctes)?;
             operator.attach(|input| {
                 crate::Filter::with_owned_predicate(input, predicate, evaluator, &control)?
+                    .observe_filter(observation)
                     .into_boxed(&control)
             })?;
         }

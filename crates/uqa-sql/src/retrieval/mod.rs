@@ -152,7 +152,9 @@ pub fn lower_where(expr: &ScalarExpr, constants: &RetrievalConstants<'_>) -> Opt
         ScalarExpr::Not(inner) if crate::semantics::expr_is_null_free(inner) => Some(
             RetrievalExpr::Complement(Box::new(lower_where(inner, constants)?)),
         ),
-        ScalarExpr::Func { name, args, .. } => lower_function(name, args, constants),
+        ScalarExpr::Func { name, args, .. } if crate::registry::operator_call(expr).is_some() => {
+            lower_function(name, args, constants)
+        }
         ScalarExpr::Binary { op, lhs, rhs } => lower_comparison(*op, lhs, rhs, constants),
         ScalarExpr::IsNull { expr, negated } => {
             let field = predicates::filter_field(expr, constants)?;

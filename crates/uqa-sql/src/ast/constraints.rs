@@ -141,6 +141,18 @@ impl ColumnDef {
             .chain(self.check.iter())
     }
 
+    /// A validated constraint proves a scalar IS NOT NULL restriction. A row
+    /// value can contain null attributes even when its own datum is present.
+    pub fn proves_is_not_null(&self, include_descendants: bool) -> bool {
+        self.not_null
+            && self.not_null_validated
+            && !(include_descendants && self.not_null_no_inherit)
+            && !matches!(
+                crate::type_resolution::base_type(&self.ty),
+                ColumnType::Record | ColumnType::Composite(_)
+            )
+    }
+
     /// A nullable column without a default, generation expression, identity or constraint.
     #[must_use]
     pub fn nullable(name: impl Into<String>, ty: ColumnType) -> Self {

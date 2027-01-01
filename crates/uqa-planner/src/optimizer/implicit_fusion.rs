@@ -144,8 +144,8 @@ fn contains_implicit_hybrid_fusion(
 }
 
 fn classify_signal(expression: &ScalarExpr) -> Option<(RetrievalSignalKind, Option<&str>)> {
+    use uqa_sql::registry::FunctionKind;
     let ScalarExpr::Func {
-        name,
         args,
         distinct,
         order_by,
@@ -159,16 +159,11 @@ fn classify_signal(expression: &ScalarExpr) -> Option<(RetrievalSignalKind, Opti
         return None;
     }
 
-    let kind =
-        if name.eq_ignore_ascii_case("text_match") || name.eq_ignore_ascii_case("bayesian_match") {
-            RetrievalSignalKind::Text
-        } else if name.eq_ignore_ascii_case("knn_match")
-            || name.eq_ignore_ascii_case("calibrated_vector_match")
-        {
-            RetrievalSignalKind::Vector
-        } else {
-            return None;
-        };
+    let kind = match uqa_sql::registry::operator_call(expression)? {
+        FunctionKind::TextMatch | FunctionKind::BayesianMatch => RetrievalSignalKind::Text,
+        FunctionKind::KNNMatch | FunctionKind::CalibratedVectorMatch => RetrievalSignalKind::Vector,
+        _ => return None,
+    };
     let qualifier = match args.first()? {
         ScalarExpr::Column(_)
         | ScalarExpr::Literal(_)
@@ -180,96 +175,18 @@ fn classify_signal(expression: &ScalarExpr) -> Option<(RetrievalSignalKind, Opti
     Some((kind, qualifier))
 }
 
-fn is_explicit_fusion_name(name: &str) -> bool {
-    [
-        "pool_positive_evidence",
-        "fuse_log_odds",
-        "fuse_bayesian_evidence",
-        "attention",
-        "fuse_attention",
-        "fuse_multihead",
-        "learned_fusion",
-        "fuse_learned",
-    ]
-    .iter()
-    .any(|candidate| name.eq_ignore_ascii_case(candidate))
-}
-
 fn contains_explicit_fusion(expression: &ScalarExpr) -> bool {
-    match expression {
-        ScalarExpr::Func {
-            name,
-            args,
-            order_by,
-            filter,
-            ..
-        } => {
-            is_explicit_fusion_name(name)
-                || args.iter().any(contains_explicit_fusion)
-                || order_by
-                    .iter()
-                    .any(|order| contains_explicit_fusion(&order.expr))
-                || filter.as_deref().is_some_and(contains_explicit_fusion)
-        }
-        ScalarExpr::Array(items)
-        | ScalarExpr::Row(items)
-        | ScalarExpr::CompositeRow { items, .. }
-        | ScalarExpr::And(items)
-        | ScalarExpr::Or(items) => items.iter().any(contains_explicit_fusion),
-        ScalarExpr::Binary { lhs, rhs, .. } => {
-            contains_explicit_fusion(lhs) || contains_explicit_fusion(rhs)
-        }
-        ScalarExpr::UnaryMinus(inner)
-        | ScalarExpr::Not(inner)
-        | ScalarExpr::IsNull { expr: inner, .. }
-        | ScalarExpr::Cast { expr: inner, .. }
-        | ScalarExpr::Collated { expr: inner, .. } => contains_explicit_fusion(inner),
-        ScalarExpr::Between { expr, low, high } => {
-            contains_explicit_fusion(expr)
-                || contains_explicit_fusion(low)
-                || contains_explicit_fusion(high)
-        }
-        ScalarExpr::InList { expr, list, .. } => {
-            contains_explicit_fusion(expr) || list.iter().any(contains_explicit_fusion)
-        }
-        ScalarExpr::WindowCall {
-            args, spec, filter, ..
-        } => {
-            args.iter().any(contains_explicit_fusion)
-                || filter.as_deref().is_some_and(contains_explicit_fusion)
-                || spec.partition_by.iter().any(contains_explicit_fusion)
-                || spec
-                    .order_by
-                    .iter()
-                    .any(|order| contains_explicit_fusion(&order.expr))
-        }
-        ScalarExpr::Case {
-            base,
-            when,
-            else_branch,
-        } => {
-            base.as_deref().is_some_and(contains_explicit_fusion)
-                || when.iter().any(|(condition, result)| {
-                    contains_explicit_fusion(condition) || contains_explicit_fusion(result)
-                })
-                || else_branch.as_deref().is_some_and(contains_explicit_fusion)
-        }
-        ScalarExpr::InSubquery { expr, .. } | ScalarExpr::QuantifiedSubquery { expr, .. } => {
-            contains_explicit_fusion(expr)
-        }
-        ScalarExpr::Default
-        | ScalarExpr::Star
-        | ScalarExpr::QualifiedStar(_)
-        | ScalarExpr::Column(_)
-        | ScalarExpr::Position(_)
-        | ScalarExpr::InternalColumn(_)
-        | ScalarExpr::QualifiedColumn { .. }
-        | ScalarExpr::Literal(_)
-        | ScalarExpr::TypedLiteral { .. }
-        | ScalarExpr::RetainedLiteral(_)
-        | ScalarExpr::Param(_)
-        | ScalarExpr::ScalarSubquery(_)
-        | ScalarExpr::ArraySubquery(_)
-        | ScalarExpr::Exists { .. } => false,
-    }
+    use uqa_sql::registry::FunctionKind;
+    expression.any_node(|node| {
+        matches!(
+            uqa_sql::registry::operator_call(node),
+            Some(
+                FunctionKind::PositiveEvidencePool
+                    | FunctionKind::FuseLogOdds
+                    | FunctionKind::BayesianEvidenceFusion
+                    | FunctionKind::AttentionFusion
+                    | FunctionKind::LearnedFusion
+            )
+        )
+    })
 }

@@ -6,7 +6,7 @@
 
 //! Command-mutation-overlay table scan merging.
 
-use super::{LocalTableRowSource, SQLError};
+use super::{CandidateCursor, LocalTableRowSource, SQLError};
 use crate::query::document_changes::DocumentChanges;
 use crate::query::document_projection::{projections_use_tuple_metadata, read_projection};
 use crate::storage_errors::storage_error;
@@ -30,74 +30,78 @@ impl LocalTableRowSource {
         max_rows: usize,
     ) -> crate::ExecResult<Vec<crate::PhysicalRow>> {
         if self.candidate_cursor.is_none() {
-            self.candidate_cursor = Some(
-                self.candidates
-                    .as_ref()
-                    .ok_or_else(|| SQLError::Internal("candidate scan has no identities".into()))?
-                    .cursor(),
-            );
+            let selected = self
+                .candidates
+                .as_ref()
+                .ok_or_else(|| SQLError::Internal("candidate scan has no identities".into()))?;
+            let memory = self
+                .read_control
+                .as_ref()
+                .map(|read| {
+                    read.production_control()
+                        .reserve(size_of::<crate::query::SelectedIdCursor>())
+                })
+                .transpose()?
+                .flatten();
+            self.candidate_cursor = Some(CandidateCursor::Selected {
+                cursor: Box::new(selected.cursor()),
+                _memory: memory,
+            });
         }
         let changes = self.command_changes.clone();
         let mut rows = Vec::new();
         while rows.len() < max_rows {
-            let page = self
+            let count = max_rows - rows.len();
+            let page = match self
                 .candidate_cursor
                 .as_mut()
                 .expect("opened candidate cursor")
-                .by_ref()
-                .take(max_rows - rows.len())
-                .collect::<Result<Vec<_>, _>>()?;
+            {
+                CandidateCursor::Selected { cursor, .. } => {
+                    cursor.by_ref().take(count).collect::<Result<Vec<_>, _>>()?
+                }
+                CandidateCursor::Ordered { cursor, .. } => cursor
+                    .next_ids(count)
+                    .map_err(|error| storage_error("read ordered index", &error))?,
+            };
             if page.is_empty() {
                 break;
             }
             let mut persisted_ids = Vec::new();
             let mut private_ids = Vec::new();
-            {
-                let store = self.table.read_documents();
-                for &id in &page {
-                    self.cancellation.check().map_err(SQLError::from)?;
-                    self.serializable.observe_row(id)?;
-                    let changed = changes
-                        .as_ref()
-                        .map(|changes| changes.change_presence(id))
-                        .transpose()
-                        .map_err(|error| {
-                            storage_error("probe a changed document identity", &error)
-                        })?
-                        .flatten();
-                    match changed {
-                        Some(true) => private_ids.push(id),
-                        Some(false) => {}
-                        None => {
-                            if store.contains_doc_id(id).map_err(|error| {
-                                storage_error("probe a named document identity", &error)
-                            })? {
-                                persisted_ids.push(id);
-                            }
-                        }
-                    }
+            for &id in &page {
+                self.cancellation.check().map_err(SQLError::from)?;
+                self.serializable.observe_row(id)?;
+                let changed = changes
+                    .as_ref()
+                    .map(|changes| changes.change_presence(id))
+                    .transpose()
+                    .map_err(|error| storage_error("probe a changed document identity", &error))?
+                    .flatten();
+                match changed {
+                    Some(true) => private_ids.push(id),
+                    Some(false) => {}
+                    None => persisted_ids.push(id),
                 }
             }
-            let mut persisted =
-                self.command_projected_rows(&**self.table.read_documents(), &persisted_ids)?;
+            let mut persisted = self.persisted_candidates(&persisted_ids)?;
             let mut private = match changes.as_ref() {
                 Some(changes) => self.command_projected_rows(changes, &private_ids)?,
                 None => BTreeMap::new(),
             };
             let mut observed = self.statistics.page();
-            let mut persisted_ids = persisted_ids.into_iter().peekable();
             let mut private_ids = private_ids.into_iter().peekable();
             for &id in &page {
-                // A present row whose projection names no field has no projected values.
-                let physical = if persisted_ids.next_if_eq(&id).is_some() {
-                    persisted.remove(&id)
+                let physical = if let Some(row) = persisted.remove(&id) {
+                    row
                 } else if private_ids.next_if_eq(&id).is_some() {
-                    private.remove(&id)
+                    observed.visit();
+                    private
+                        .remove(&id)
+                        .unwrap_or_else(|| crate::PhysicalRow::nulls(self.columns.len()))
                 } else {
                     continue;
-                }
-                .unwrap_or_else(|| crate::PhysicalRow::nulls(self.columns.len()));
-                observed.visit();
+                };
                 if let Some(predicate) = self.predicate.as_ref() {
                     if !predicate.keep_row(&self.physical_schema.view(&physical))? {
                         continue;
@@ -149,6 +153,79 @@ impl LocalTableRowSource {
                     }
                 }
                 rows.push(self.with_lock_identity(physical, id)?);
+            }
+        }
+        Ok(rows)
+    }
+
+    /// Resolve existence and values together when the selected index covers the
+    /// page. An index may decline a cold read only before invoking the visitor.
+    fn persisted_candidates(
+        &self,
+        ids: &[DocId],
+    ) -> crate::ExecResult<BTreeMap<DocId, crate::PhysicalRow>> {
+        if ids.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        let observation = self
+            .candidate_projection
+            .as_ref()
+            .and_then(|projection| projection.observation.as_ref());
+        if let (Some(_), Some(control)) = (&self.candidate_projection, &self.read_control) {
+            let fields = self.columns.iter().map(String::as_str).collect::<Vec<_>>();
+            let mut rows = BTreeMap::new();
+            let visits = self.table.for_each_indexed_fields(
+                ids,
+                &fields,
+                control,
+                &mut |id, exists, values| {
+                    if exists {
+                        rows.insert(
+                            id,
+                            crate::PhysicalRow::from_values(
+                                values.iter().copied().cloned().collect(),
+                            ),
+                        );
+                    }
+                    true
+                },
+            )?;
+            if let Some(count) = visits {
+                if count != ids.len() {
+                    return Err(SQLError::Internal(format!(
+                        "index projection visited {count} of {} candidate rows",
+                        ids.len()
+                    ))
+                    .into());
+                }
+                self.statistics.index_only(rows.len());
+                if let Some(observation) = observation {
+                    observation.record(true, rows.len())?;
+                }
+                return Ok(rows);
+            }
+        }
+        let store = self.table.read_documents();
+        let mut present = Vec::with_capacity(ids.len());
+        for &id in ids {
+            self.cancellation.check().map_err(SQLError::from)?;
+            if store
+                .contains_doc_id(id)
+                .map_err(|error| storage_error("probe a named document identity", &error))?
+            {
+                present.push(id);
+            }
+        }
+        let mut rows = self.command_projected_rows(&**store, &present)?;
+        self.statistics.visited(present.len());
+        if let Some(observation) = observation {
+            observation.record(false, present.len())?;
+        }
+        // A present row whose projection names no field has no projected values.
+        if rows.len() != present.len() {
+            for id in present {
+                rows.entry(id)
+                    .or_insert_with(|| crate::PhysicalRow::nulls(self.columns.len()));
             }
         }
         Ok(rows)

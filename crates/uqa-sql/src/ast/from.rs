@@ -253,6 +253,15 @@ impl JoinKind {
         alias.unwrap_or("unnamed_join")
     }
 
+    /// Express this join in probe/build order without changing the SQL output layout.
+    pub const fn probe_kind(self, build_left: bool) -> Self {
+        match (self, build_left) {
+            (Self::Left, true) => Self::Right,
+            (Self::Right, true) => Self::Left,
+            _ => self,
+        }
+    }
+
     /// Which inputs can acquire nulls from this join or an enclosing join.
     pub fn input_nullability(self, inherited: bool) -> (bool, bool) {
         match self {

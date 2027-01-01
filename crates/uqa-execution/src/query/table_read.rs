@@ -132,3 +132,49 @@ pub enum ScanIndex<'a> {
     Catalog(&'a str),
     Field(&'a str),
 }
+
+pub(in crate::query) fn can_project_index(
+    reads: &dyn QueryTableAccess,
+    table: &str,
+    state: &std::sync::Arc<dyn TableRead>,
+    fields: &[String],
+    locking: bool,
+) -> Result<bool, uqa_sql::SQLError> {
+    // A recheck pin can only be installed on a read with a lock origin.
+    Ok(!locking && reads.index_holds_fields(table, state, fields)?)
+}
+
+/// Physical fields required at a single-column probe. The cost model, EXPLAIN
+/// and the deferred reader use the selected declaration and the same read scope.
+pub(in crate::query) fn field_projection<S: Clone>(
+    reads: &dyn QueryTableAccess,
+    table: &str,
+    definition: &crate::catalog::CatalogTableSnapshot,
+    key: &str,
+    fields: &[String],
+    scope: &super::CTEScope<S>,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<Option<(IndexProjection, bool)>, uqa_sql::SQLError> {
+    let Some(index) =
+        reads.index_projection(table, definition, ScanIndex::Field(key), fields, control)?
+    else {
+        return Ok(None);
+    };
+    let covered = index.covers
+        && !scope
+            .tuple_header_projection
+            .for_columns(fields, &definition.columns)
+            .retains_header()
+        && !(scope.reads_command_overlay()
+            && reads
+                .command_overlay_changes(table)?
+                .is_some_and(|changes| changes.has_changes()))
+        && can_project_index(
+            reads,
+            table,
+            &reads.table(table)?,
+            fields,
+            scope.lock_identities.emit,
+        )?;
+    Ok(Some((index, covered)))
+}

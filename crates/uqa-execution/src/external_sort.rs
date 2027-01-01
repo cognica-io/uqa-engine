@@ -63,6 +63,7 @@ pub struct ExternalSort<'a> {
     ordering: Vec<PhysicalOrder>,
     output: Option<SpillDrain>,
     groups: Option<Box<comparison::PrefixGroups>>,
+    observation: Option<crate::query::measurement::ScanObservation>,
     initial_run_count: usize,
     merge_pass_count: usize,
     _memory: Option<MemoryReservation>,
@@ -169,6 +170,7 @@ impl<'a> ExternalSort<'a> {
             ordering: layout.ordering,
             output: None,
             groups: None,
+            observation: None,
             initial_run_count: 0,
             merge_pass_count: 0,
         }
@@ -178,6 +180,13 @@ impl<'a> ExternalSort<'a> {
     pub fn with_spill_directory(mut self, directory: impl Into<PathBuf>) -> Self {
         self.spill_directory = Some(directory.into());
         self
+    }
+
+    pub(crate) fn observe_method(
+        &mut self,
+        observation: Option<&crate::query::measurement::ScanObservation>,
+    ) {
+        self.observation = observation.cloned();
     }
 
     pub fn initial_run_count(&self) -> usize {
@@ -377,6 +386,14 @@ impl<'a> ExternalSort<'a> {
             .checked_add(runs.len())
             .ok_or_else(|| ExecError::Other("external sort run count overflow".into()))?;
         let output = self.collapse_runs(runs)?;
+        if let Some(observation) = &self.observation {
+            use uqa_sql::result::explain::SortMethod;
+            observation.sorted(if self.merge_pass_count == 0 {
+                SortMethod::Heap
+            } else {
+                SortMethod::ExternalMerge
+            });
+        }
         if let Some((remaining, run)) = self
             .groups
             .as_mut()
@@ -740,7 +757,17 @@ mod tests {
             .map(|value| row(value, value))
             .collect();
         let mut operator = sort(rows, 1, None);
+        let observation = crate::query::measurement::ScanObservation::new(
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+        .unwrap();
+        operator.observe_method(Some(&observation));
+        assert_eq!(observation.method(), None);
         operator.open().unwrap();
+        assert_eq!(
+            observation.method(),
+            Some(uqa_sql::result::explain::SortMethod::ExternalMerge)
+        );
         assert!(operator.initial_run_count() > EXTERNAL_SORT_MERGE_FAN_IN);
         assert!(operator.merge_pass_count() >= 2);
         let mut output = Vec::new();

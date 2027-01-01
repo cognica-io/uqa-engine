@@ -210,7 +210,7 @@ fn source_hash_join_count(source: &SourcePlan) -> usize {
             strategy,
             ..
         } => {
-            usize::from(matches!(strategy, JoinExecutionStrategy::Hash))
+            usize::from(strategy.hash_build_left().is_some())
                 + source_hash_join_count(left)
                 + source_hash_join_count(right)
         }
@@ -950,7 +950,7 @@ fn join_reordering_preserves_lateral_boundary() {
     assert!(matches!(
         left.as_ref(),
         SourcePlan::Join {
-            strategy: JoinExecutionStrategy::Hash,
+            strategy: JoinExecutionStrategy::Hash | JoinExecutionStrategy::HashBuildLeft,
             lateral: false,
             ..
         }

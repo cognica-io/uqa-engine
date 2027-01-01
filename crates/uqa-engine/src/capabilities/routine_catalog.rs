@@ -18,6 +18,26 @@ use uqa_sql::{
 };
 
 impl Engine {
+    pub(crate) fn visible_sql_function_arity_with_control(
+        &self,
+        name: &str,
+        count: usize,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<bool, SQLError> {
+        let Some(keys) = names::routine_lookup_keys_for_analysis_with_control(self, name, control)?
+        else {
+            return Ok(false);
+        };
+        self.with_routine_lookup_registry(|registry| {
+            lookup::visible_function_arity_by_keys_with_control(
+                registry,
+                keys.iter().map(String::as_str),
+                count,
+                control,
+            )
+        })
+    }
+
     pub(crate) fn visible_sql_function_setness_with_control(
         &self,
         name: &str,

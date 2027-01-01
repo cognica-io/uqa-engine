@@ -48,25 +48,67 @@ pub fn estimate_plan_nodes_with_control<'p>(
     plan: &'p UnifiedPlan,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<crate::plan_cost::nodes::PlanCostTree<'p>, SQLError> {
-    estimate_scan_nodes(context, plan, None, control)
+    estimate_scan_nodes(context, plan, None, None, control)
 }
 
 pub(crate) fn estimate_scan_nodes<'p>(
     context: StatementStatisticsContext<'_>,
     plan: &'p UnifiedPlan,
     scan: Option<(&uqa_sql::result::explain::RelationScan, &uqa_sql::RowSchema)>,
+    joins: Option<&[uqa_sql::result::explain::JoinInput]>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<crate::plan_cost::nodes::PlanCostTree<'p>, SQLError> {
     let tree = with_statistics(context, *control, |statistics| {
         crate::plan_cost::PlanCostEstimator::new(statistics)
             .with_scan(scan)
-            .estimate_nodes_with_control(plan, control)
+            .estimate_physical_nodes(plan, joins, control)
     })?;
     for node in tree.nodes.iter() {
         control.check()?;
         validate_cost(node.cost)?;
     }
     Ok(tree)
+}
+
+/// Carry a scalar key's heap choice into the same qualifier state that
+/// controls probes for joined sources. Key evaluation stays lazy in either path.
+pub fn select_source_scans(
+    context: StatementStatisticsContext<'_>,
+    block: &uqa_sql::plan::QueryBlockPlan,
+    source: &uqa_sql::plan::SourcePlan,
+    filters: &mut uqa_sql::plan::source_projection::QualifierFilters,
+    visible_cte: &dyn Fn(&str) -> bool,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<(), SQLError> {
+    let uqa_sql::plan::SourcePlan::Table {
+        name,
+        executable_query: None,
+        column_aliases,
+        ..
+    } = source
+    else {
+        return select_join_scans(context, source, filters, visible_cte, control);
+    };
+    if block.subqueries.is_empty() || !column_aliases.is_empty() || visible_cte(name) {
+        return Ok(());
+    }
+    let Some(alias) = source.visible_qualifier() else {
+        return Ok(());
+    };
+    let Some(terms) = filters.get(alias) else {
+        return Ok(());
+    };
+    let sequential = with_statistics(context, *control, |statistics| {
+        Ok(
+            crate::plan_cost::runtime_key(statistics, block, name, terms, control)?
+                .and_then(|key| key.scan)
+                .is_some_and(|scan| scan.sequential),
+        )
+    })?;
+    if sequential {
+        filters.select_sequential_scan(alias)?;
+    }
+    Ok(())
 }
 
 /// Place the selected local access on its source predicate. Shadowing by a
@@ -102,7 +144,7 @@ pub fn select_join_scans(
                 return Ok(());
             }
             if let Some(rows) = statistics.relation_row_count(name) {
-                if crate::plan_cost::heap_key_scan(statistics, name, filter, rows)?
+                if crate::plan_cost::heap_key_scan(statistics, name, filter, rows, control)?
                     .is_some_and(|scan| scan.sequential)
                 {
                     filters.select_sequential_scan(alias)?;

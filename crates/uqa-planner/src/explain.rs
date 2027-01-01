@@ -25,7 +25,7 @@ mod estimates;
 mod executions;
 mod formats;
 mod measurements;
-pub use costs::{estimate_plan, estimate_plan_for_scan};
+pub use costs::{estimate_physical_plan, estimate_plan};
 mod physical;
 mod planning;
 mod properties;
@@ -178,6 +178,9 @@ fn plan_text(
     control: ProductionControl<'_>,
 ) -> Result<Produced<String>, SQLError> {
     let base = match body {
+        UnifiedPlan::Query(_) if physical.join_inputs.is_some() => {
+            scans::joined::text(physical, settings, analysis, control)?
+        }
         UnifiedPlan::Query(query) => match &physical.scan {
             Some(scan) => scans::text(body, scan, settings.verbose, control)?,
             None => text::query(query, control)?,
@@ -190,14 +193,9 @@ fn plan_text(
     if let (UnifiedPlan::Query(query), Some(scan)) = (body, &physical.scan) {
         let depth = scans::parents(body, scan).count();
         if settings.format == uqa_sql::explain::ExplainFormat::Text {
-            scans::append_details(&mut text, scan, depth, control)?;
+            scans::append_details(&mut text, scan, depth, settings, analysis, control)?;
         }
-        if depth > 0
-            || matches!(
-                scan.access,
-                uqa_sql::result::explain::ScanAccess::Index { ordered: true, .. }
-            )
-        {
+        if depth > 0 || scan.access.is_ordered() {
             text.push_str("\nUQA Plan:\n")?;
             text.push_str(&text::query(query, control)?)?;
         }
@@ -217,7 +215,9 @@ fn plan_text(
         let _ = write!(
             text,
             "\n  cost={:.2}..{:.2} rows={:.0}",
-            estimate.startup, estimate.total, estimate.rows
+            estimate.startup,
+            estimate.total,
+            estimates::plan_rows(estimate.rows)
         );
         if let Some(width) = estimate.width {
             let _ = write!(text, " width={width}");
@@ -256,7 +256,7 @@ fn plan_text(
             buffers::append_text(&mut text, analysis.io.temporary, "  ")?;
         }
         serialization::append_text(&mut text, settings, analysis)?;
-        measurements::append_text(&mut text, analysis.root, settings.timing)?;
+        measurements::append_text(&mut text, analysis.output_metrics(), settings.timing)?;
         let _ = write!(text, "\n  affected_rows={}", analysis.affected_rows);
         if settings.summary {
             let _ = write!(
@@ -296,13 +296,13 @@ fn structured_plan<'a>(
 ) -> Result<properties::Property<'a>, SQLError> {
     use properties::{array, object, Object, Property as P};
     let mut plan = Object::new(control);
-    scans::node(&mut plan, body, physical, settings.verbose, control)?;
+    scans::node(&mut plan, body, physical, settings, analysis, control)?;
     plan.insert("UQA Plan", P::Lines(text))?;
     if let Some(estimate) = physical.estimate.filter(|_| settings.costs) {
         estimates::fields(&mut plan, estimate)?;
     }
     if let Some(analysis) = analysis {
-        measurements::properties(&mut plan, analysis.root, settings.timing)?;
+        measurements::properties(&mut plan, analysis.output_metrics(), settings.timing)?;
         plan.insert("Affected Rows", P::Unsigned(analysis.affected_rows))?;
     }
     if settings.buffers {

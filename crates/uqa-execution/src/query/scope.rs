@@ -44,12 +44,17 @@ use subqueries::ScalarSubqueryCacheEntry;
 type SourceOuterRewrites =
     Arc<uqa_core::memory::Produced<Vec<uqa_sql::semantics::view_rewrite::DeferredOuterRewrite>>>;
 
+use super::measurement;
+
 type ScalarSubqueryCache = parking_lot::Mutex<BTreeMap<(u64, usize), ScalarSubqueryCacheEntry>>;
 
 #[derive(Clone, Default)]
 struct ScalarSubqueryArena {
     plans: uqa_sql::plan::RetainedQueryArena,
     cache_id: u64,
+    input: Option<uqa_sql::result::explain::MeasuredInput>,
+    filter: Option<measurement::ScanObservation>,
+    measurements: Option<measurement::ScalarMeasurements>,
 }
 
 #[derive(Clone)]
@@ -139,8 +144,35 @@ impl<S: Clone> CTEScope<S> {
             .fetch_add(1, Ordering::Relaxed);
         std::mem::replace(
             &mut self.subquery_arena,
-            ScalarSubqueryArena { plans, cache_id },
+            ScalarSubqueryArena {
+                plans,
+                cache_id,
+                measurements: None,
+                input: None,
+                filter: None,
+            },
         )
+    }
+
+    pub(crate) fn measure_query_inputs(
+        &mut self,
+        consumer: &dyn super::consumer::QueryRowConsumer,
+    ) {
+        self.subquery_arena.measurements = consumer.scalar_measurements();
+        self.subquery_arena.filter = consumer.scan_observation();
+        self.subquery_arena.input = consumer.measured_input();
+    }
+
+    pub(crate) fn measured_input(&self) -> Option<uqa_sql::result::explain::MeasuredInput> {
+        self.subquery_arena.input
+    }
+
+    pub(crate) fn scan_observation(&self) -> Option<&measurement::ScanObservation> {
+        self.subquery_arena.filter.as_ref()
+    }
+
+    pub(crate) fn scalar_measurements(&self) -> Option<&measurement::ScalarMeasurements> {
+        self.subquery_arena.measurements.as_ref()
     }
 
     pub fn cached_subquery(&self, slot: usize) -> Option<ScalarSubqueryCacheEntry> {

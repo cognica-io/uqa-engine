@@ -150,8 +150,25 @@ impl<P: PredicateOutput> Context<'_, '_, P> {
             self.statistics,
             self.work,
         )?;
+        query = crate::optimizer::derived_pullup::simplify_null_tests(
+            query,
+            self.statistics,
+            self.work,
+            self.storage,
+        )?;
         let RelationalPlan::QueryBlock(block) = &query.root else {
             return Ok(query);
+        };
+        if self.reorder_joins && !block.subqueries.is_empty() {
+            query = crate::optimizer::derived_pullup::membership::lift(
+                query,
+                self.statistics,
+                self.work,
+                self.storage,
+            )?;
+        }
+        let RelationalPlan::QueryBlock(block) = &query.root else {
+            unreachable!()
         };
         if let Some(path) = crate::plan_cost::choose_scan(block, self.statistics, self.work)? {
             query = query.set_access(path, self.storage)?;
@@ -314,6 +331,11 @@ impl<P: PredicateOutput> Context<'_, '_, P> {
         }
         if !reorder || !matches!(&*source, SourcePlan::Join { .. }) {
             return Ok(source);
+        }
+        if let Some(choice) =
+            super::selection::preserved_lookup(&source, external, self.statistics, self.work)?
+        {
+            return Ok(source.set_join_strategy(choice, self.storage)?);
         }
         let Some(prepared) =
             PreparedJoin::select(&source, external, self.statistics, self.work, self.output)?

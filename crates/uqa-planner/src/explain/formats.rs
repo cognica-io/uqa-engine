@@ -45,13 +45,8 @@ pub(super) fn render(
             writer.output.push_str("</explain>")?;
         }
         ExplainFormat::Yaml => {
-            if matches!(View::Native(query).kind(), Kind::Text(_)) {
-                writer.output.push_str("- ")?;
-                writer.json(View::Native(query), 0)?;
-            } else {
-                writer.output.push_str("-\n")?;
-                writer.yaml(View::Native(query), 1)?;
-            }
+            writer.output.push_str("- ")?;
+            writer.yaml(View::Native(query), 1)?;
         }
         ExplainFormat::Text => unreachable!("text plans use their native line renderer"),
     }
@@ -156,8 +151,7 @@ impl Writer<'_> {
                 '&' => self.output.push_str("&amp;")?,
                 '<' => self.output.push_str("&lt;")?,
                 '>' => self.output.push_str("&gt;")?,
-                '"' => self.output.push_str("&quot;")?,
-                '\'' => self.output.push_str("&apos;")?,
+                '\r' => self.output.push_str("&#x0d;")?,
                 c => self.output.push(c)?,
             }
         }
@@ -198,57 +192,54 @@ impl Writer<'_> {
         Ok(())
     }
 
+    /// The caller emits the first indentation or sequence marker. Mapping
+    /// labels belong to EXPLAIN. Scalar strings, including SQL identifiers
+    /// and expressions, keep the same quoted representation as JSON.
     fn yaml(&mut self, value: View<'_>, depth: usize) -> Result<(), SQLError> {
         self.control.check()?;
         match value.kind() {
             Kind::Object(fields) => {
                 let mut fields = fields.peekable();
                 if fields.peek().is_none() {
-                    self.indent(depth)?;
-                    self.output.push_str("{}\n")?;
+                    self.output.push_str("{}")?;
                 }
-                for (key, value) in fields {
-                    self.indent(depth)?;
-                    self.quoted(key)?;
-                    self.output.push(':')?;
-                    self.yaml_child(value, depth)?;
+                for (index, (key, child)) in fields.enumerate() {
+                    if index != 0 {
+                        self.yaml_line(depth)?;
+                    }
+                    self.output.push_str(key)?;
+                    self.output.push_str(": ")?;
+                    let nested = match child.kind() {
+                        Kind::Object(mut fields) => fields.next().is_some(),
+                        Kind::Array(mut values) => values.next().is_some(),
+                        _ => false,
+                    };
+                    if nested {
+                        self.yaml_line(depth + 1)?;
+                    }
+                    self.yaml(child, depth + 1)?;
                 }
             }
             Kind::Array(values) => {
                 let mut values = values.peekable();
                 if values.peek().is_none() {
-                    self.indent(depth)?;
-                    self.output.push_str("[]\n")?;
+                    self.output.push_str("[]")?;
                 }
-                for value in values {
-                    self.indent(depth)?;
-                    self.output.push('-')?;
-                    self.yaml_child(value, depth)?;
+                for (index, element) in values.enumerate() {
+                    if index != 0 {
+                        self.yaml_line(depth)?;
+                    }
+                    self.output.push_str("- ")?;
+                    self.yaml(element, depth + 1)?;
                 }
             }
-            _ => {
-                self.indent(depth)?;
-                self.json(value, depth)?;
-                self.output.push('\n')?;
-            }
+            _ => self.json(value, depth)?,
         }
         Ok(())
     }
 
-    fn yaml_child(&mut self, value: View<'_>, depth: usize) -> Result<(), SQLError> {
-        let nested = match value.kind() {
-            Kind::Object(mut fields) => fields.next().is_some(),
-            Kind::Array(mut values) => values.next().is_some(),
-            _ => false,
-        };
-        if nested {
-            self.output.push('\n')?;
-            self.yaml(value, depth + 1)
-        } else {
-            self.output.push(' ')?;
-            self.json(value, depth)?;
-            self.output.push('\n')?;
-            Ok(())
-        }
+    fn yaml_line(&mut self, depth: usize) -> Result<(), SQLError> {
+        self.output.push('\n')?;
+        self.indent(depth)
     }
 }

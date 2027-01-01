@@ -19,10 +19,10 @@ use uqa_sql::{
 };
 
 pub(in crate::query) struct ScanProjection<'a> {
+    pub qualify_targets: bool,
     pub expressions: ScanExpressions<'a>,
     pub settings: &'a uqa_sql::explain::ExplainSettings,
     pub schema: &'a uqa_sql::RowSchema,
-    pub sort: bool,
     pub ordered: bool,
     pub ordered_distinct: bool,
     pub index_columns: Option<&'a [String]>,
@@ -48,7 +48,8 @@ pub(in crate::query) fn describe_scan<S: Clone>(
     let cost_targets = projection.settings.costs
         && (block.projects_input() || block.reduces_scan())
         && block.subqueries.is_empty();
-    if !projection.settings.verbose && !projection.sort && !cost_targets && !block.reduces_scan() {
+    let sort = block.projects_input() && block.order_by.len() > usize::from(projection.ordered);
+    if !projection.settings.verbose && !sort && !cost_targets && !block.reduces_scan() {
         return Ok(Description {
             sort_keys: keys.finish()?,
             presorted_key: None,
@@ -59,7 +60,7 @@ pub(in crate::query) fn describe_scan<S: Clone>(
     }
     with_output_expressions(routines, block, params, ctes, control, |output| {
         let mut presorted_key = None;
-        if projection.sort {
+        if sort {
             for (position, term) in block.order_by.iter().enumerate() {
                 let expr = resolve(&term.expr, output, &control)?;
                 let expr = projection.expressions.target_expression(expr);
@@ -76,10 +77,6 @@ pub(in crate::query) fn describe_scan<S: Clone>(
                 keys.push_produced(control.copy_text(&key)?)?;
             }
         }
-        let projection = ScanProjection {
-            sort: !keys.is_empty(),
-            ..projection
-        };
         let reduction = if !block.reduces_scan() {
             None
         } else if projection.ordered_distinct {
@@ -128,9 +125,11 @@ fn targets(
     costing: Option<(&dyn RoutineResolution, &[SQLParam])>,
     description: &mut Description,
 ) -> Result<(), SQLError> {
-    let expressions = projection.expressions.into_targets();
+    let expressions = projection
+        .expressions
+        .into_targets(projection.qualify_targets);
     let from_scan = block.projects_input()
-        && (projection.sort
+        && (!description.sort_keys.is_empty()
             || block.limit.is_some()
             || block.offset.is_some()
             || !block.locking.is_empty());

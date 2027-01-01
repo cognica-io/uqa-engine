@@ -7,7 +7,7 @@
 //! Lateral source execution and correlated query-block remapping.
 
 use super::{
-    build_join_operator_with_ctes, resolve_user_table_function_with_control,
+    build_join_operator_with_ctes_at_path, resolve_user_table_function_with_control,
     validate_table_function_column_definition_with_control, CTEScope, SQLError, SQLParam,
     ScalarExpr, SourceContext, SourcePlan, TableFunctionCall,
 };
@@ -158,6 +158,7 @@ impl IndexKey {
 }
 
 pub(super) struct QueryLateralSource<'a, S: Clone + 'static> {
+    pub(super) measured_slot: Option<usize>,
     pub(super) index_key: Option<IndexKey>,
     pub(super) context: SourceContext<'a, S>,
     pub(super) right: uqa_core::memory::Produced<SourcePlan>,
@@ -435,13 +436,18 @@ impl<'a, S: Clone + Send + Sync + 'static> crate::LateralSource<'a> for QueryLat
                 scoped_ctes.set_row_lock_outer_row(left_row.clone());
                 None
             };
-            build_join_operator_with_ctes(
+            build_join_operator_with_ctes_at_path(
                 &self.context,
                 &self.right,
                 self.params,
                 &mut scoped_ctes,
                 None,
                 filters.as_ref(),
+                self.measured_slot.map_or(
+                    super::source_operator::SourcePath::Plain,
+                    super::source_operator::SourcePath::Probe,
+                ),
+                None,
             )?
         };
         let schema = self.right_schema.clone();

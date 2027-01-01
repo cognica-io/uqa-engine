@@ -32,21 +32,9 @@ fn walk_text_match_fields(
 ) -> Result<(), SQLError> {
     match expr {
         ScalarExpr::Func {
-            name,
-            args,
-            filter,
-            binding,
-            ..
+            name, args, filter, ..
         } => {
-            let kind = if let Some(binding) = binding {
-                if binding.builtin && binding.operator_oid().is_none() {
-                    registry::lookup(&binding.name)
-                } else {
-                    None
-                }
-            } else {
-                registry::lookup(name)
-            };
+            let kind = registry::operator_call(expr);
             match kind {
                 Some(
                     FunctionKind::TextMatch
@@ -137,7 +125,7 @@ enum TextMatchField<'a> {
 /// bare column reference, depending on how the query was written.
 // A physical column has an operand type even when an access path can use
 // the text index. Only the all-fields reference has no scalar declaration.
-pub(super) fn is_all_fields_reference(argument: &ScalarExpr) -> bool {
+pub(crate) fn is_all_fields_reference(argument: &ScalarExpr) -> bool {
     matches!(text_match_field_name(argument), Some(TextMatchField::All))
 }
 

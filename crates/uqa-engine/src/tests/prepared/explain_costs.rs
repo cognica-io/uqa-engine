@@ -90,7 +90,7 @@ fn costs_visibility_and_fixed_sql_widths_match_postgresql(#[case] provider: Prov
                 }
                 if enabled {
                     assert!(
-                        text.contains(&format!("\"Plan Width\": {}", case["width"])),
+                        text.contains(&format!("Plan Width: {}", case["width"])),
                         "{sql}: {text}"
                     );
                 }
@@ -261,8 +261,20 @@ fn explain_access_matches_postgresql(#[case] provider: Provider) {
                 .unwrap_or_else(|| panic!("{sql}\n{document}"));
             assert_eq!(observed["Index-only Rows"].as_f64(), rows.as_f64());
             assert_eq!(observed["Heap Fetches"], 0);
+            assert_eq!(
+                document["Plan"]["Heap Fetches"], observed["Heap Fetches"],
+                "{sql}"
+            );
         }
     }
+    let locked = json(&engine,"EXPLAIN (ANALYZE, FORMAT JSON, TIMING OFF) SELECT id FROM shipments WHERE id = 12 FOR UPDATE");
+    let parent = &locked[0]["Plan"];
+    assert_eq!(parent["Node Type"], "LockRows");
+    let reader = &parent["Plans"][0];
+    assert_eq!(reader["Node Type"], "Index Scan");
+    assert_eq!(reader["Actual Rows"], 1);
+    assert_eq!(reader["Actual Loops"], 1);
+    assert!(reader.get("Heap Fetches").is_none());
     for format in ["TEXT", "JSON", "XML", "YAML"] {
         for costs in ["ON", "OFF"] {
             let sql = format!("EXPLAIN (COSTS {costs}, FORMAT {format}) SELECT id FROM shipments ORDER BY id DESC LIMIT 3");

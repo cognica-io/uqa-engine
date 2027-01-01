@@ -80,6 +80,28 @@ pub use stats::{
 };
 
 use ast_helpers::{column_of, histogram_range_selectivity, literal_of, value_as_f64};
+
+impl ColumnStats {
+    /// As in PostgreSQL mergejoinscansel, only the earlier ending input
+    /// can stop before its last key. The other child is read to completion.
+    pub(crate) fn merge_prefix(&self, other: &Self) -> Option<(f64, f64)> {
+        let below = |column: &Self, upper: &Self| {
+            histogram_range_selectivity(
+                column,
+                BinaryOp::LessEqual,
+                upper.max_value.as_ref()?,
+                false,
+            )
+        };
+        let end = below(self, other)?;
+        if end >= below(other, self)? {
+            return None;
+        }
+        let skipped =
+            histogram_range_selectivity(self, BinaryOp::Less, other.min_value.as_ref()?, false)?;
+        (skipped < end).then_some((skipped, end))
+    }
+}
 use rpq_complexity::rpq_label_count;
 use sampling_rng::XorShiftRng;
 

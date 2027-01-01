@@ -242,6 +242,15 @@ impl RoutineResolution for Engine {
         Engine::lookup_visible_sql_functions(self, name)
     }
 
+    fn has_visible_function_arity_with_control(
+        &self,
+        name: &str,
+        count: usize,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<bool, SQLError> {
+        self.visible_sql_function_arity_with_control(name, count, control)
+    }
+
     fn has_visible_sql_functions_with_control(
         &self,
         name: &str,

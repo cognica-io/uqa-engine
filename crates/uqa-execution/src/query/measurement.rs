@@ -17,10 +17,22 @@ use uqa_core::{
 };
 use uqa_sql::{result::explain::ExplainNodeMetrics, SQLError};
 
+mod sources;
+pub use sources::{JoinSlot, ScanObservation};
+
 #[cfg(test)]
 mod io_tests;
 #[cfg(test)]
 mod tests;
+
+/// Measurements are attached only to the scalar arena owned by EXPLAIN's direct row consumer. A nested query may reuse the same slot numbers.
+#[derive(Clone)]
+pub struct ScalarMeasurements {
+    pub(crate) slots: uqa_sql::result::explain::InitPlanMetrics,
+    pub(crate) filters: std::sync::Arc<uqa_core::memory::Produced<Vec<Option<ScanObservation>>>>,
+    pub(crate) timing: bool,
+    pub(crate) memory: MemoryBudget,
+}
 
 pub struct QueryMeasurement {
     clock: Option<fn() -> Instant>,
@@ -28,6 +40,10 @@ pub struct QueryMeasurement {
     completed: Cell<ExplainNodeMetrics>,
     io: Cell<IOUsage>,
     parent: IOContext,
+    pub(crate) initializers: Option<ScalarMeasurements>,
+    pub(crate) join_children: Option<uqa_core::memory::Produced<Vec<JoinSlot>>>,
+    pub(crate) input: Option<uqa_sql::result::explain::MeasuredInput>,
+    pub(crate) filter: Option<ScanObservation>,
     memory: MemoryBudget,
 }
 
@@ -54,12 +70,112 @@ impl QueryMeasurement {
             completed: Cell::new(ExplainNodeMetrics::default()),
             io: Cell::new(IOUsage::default()),
             parent: IOContext::current(),
+            initializers: None,
+            join_children: None,
+            input: None,
+            filter: None,
             memory: memory.clone(),
         }
     }
 
+    pub(crate) fn track_join_inputs(
+        &mut self,
+        inputs: &[uqa_sql::result::explain::JoinInput],
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        use uqa_sql::result::explain::JoinAccess;
+        let mut slots = uqa_core::memory::ProductionVec::new(*control);
+        slots.reserve(inputs.len())?;
+        for input in inputs {
+            let children = match &input.access {
+                JoinAccess::Relation(_) => [0; 2],
+                JoinAccess::Join {
+                    strategy,
+                    outer,
+                    inner,
+                    ..
+                } => {
+                    if strategy.inner_is_left() {
+                        [*inner, *outer]
+                    } else {
+                        [*outer, *inner]
+                    }
+                }
+            };
+            let observation = match &input.access {
+                JoinAccess::Relation(scan) => ScanObservation::for_scan(scan, control)?,
+                JoinAccess::Join {
+                    sort_key: Some(_), ..
+                } => Some(ScanObservation::new(control)?),
+                JoinAccess::Join { .. } => None,
+            };
+            slots.push_produced(control.finish(
+                JoinSlot {
+                    children,
+                    observation,
+                },
+                control.empty_reservation(),
+            )?)?;
+        }
+        self.join_children = Some(slots.finish()?);
+        Ok(())
+    }
+
+    pub(crate) fn join_metrics(
+        &self,
+        nodes: &[uqa_sql::result::explain::ExplainNodeExecution],
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<
+        Option<uqa_core::memory::Produced<Vec<uqa_sql::result::explain::JoinMetrics>>>,
+        SQLError,
+    > {
+        let Some(slots) = &self.join_children else {
+            return Ok(None);
+        };
+        let mut totals = uqa_core::memory::ProductionVec::new(*control);
+        totals.reserve(slots.len())?;
+        for _ in slots.iter() {
+            totals.push_copy(uqa_sql::result::explain::JoinMetrics::default())?;
+        }
+        for node in nodes {
+            control.check()?;
+            if let Some(input) = node.plan_input {
+                use uqa_sql::result::explain::MeasuredInput;
+                let missing = || SQLError::Internal("unexpected join input slot".into());
+                let total = match input {
+                    MeasuredInput::Direct => continue,
+                    MeasuredInput::Source(slot) => {
+                        &mut totals
+                            .as_mut_slice()
+                            .get_mut(slot)
+                            .ok_or_else(missing)?
+                            .source
+                    }
+                    MeasuredInput::Preparation(slot) => {
+                        &mut totals
+                            .as_mut_slice()
+                            .get_mut(slot)
+                            .ok_or_else(missing)?
+                            .preparation
+                    }
+                };
+                super::diagnostics::executions::accumulate(total, node.metrics)
+                    .map_err(crate::physical::physical_exec_error)?;
+            }
+        }
+        for (slot, total) in slots.iter().zip(totals.as_mut_slice()) {
+            if let Some(observation) = &slot.observation {
+                total.source.rows_removed_by_filter = observation.rejected();
+                total.sort_method = observation.method();
+            }
+        }
+        Ok(Some(totals.finish()?))
+    }
+
     pub(crate) fn metrics(&self) -> ExplainNodeMetrics {
-        self.completed.get()
+        let mut metrics = self.completed.get();
+        metrics.rows_removed_by_filter = self.filter.as_ref().and_then(ScanObservation::rejected);
+        metrics
     }
 
     pub(crate) fn io(&self) -> IOUsage {
@@ -160,6 +276,7 @@ impl QueryMeasurement {
                 .checked_add(running.rows)
                 .ok_or_else(overflow)?,
             loops: completed.loops.checked_add(1).ok_or_else(overflow)?,
+            rows_removed_by_filter: None,
             startup: completed
                 .startup
                 .checked_add(running.first_output.unwrap_or(elapsed))

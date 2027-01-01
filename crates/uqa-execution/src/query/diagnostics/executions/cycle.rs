@@ -17,10 +17,14 @@ pub(super) type Clock = Option<fn() -> Instant>;
 
 pub use uqa_sql::result::explain::ExplainNodeMetrics as NodeMetrics;
 
-pub(super) fn accumulate(total: &mut NodeMetrics, other: NodeMetrics) -> ExecResult<()> {
+pub(in crate::query) fn accumulate(total: &mut NodeMetrics, other: NodeMetrics) -> ExecResult<()> {
     let next = NodeMetrics {
         rows: total.rows.checked_add(other.rows).ok_or_else(overflow)?,
         loops: total.loops.checked_add(other.loops).ok_or_else(overflow)?,
+        rows_removed_by_filter: match (total.rows_removed_by_filter, other.rows_removed_by_filter) {
+            (Some(a), Some(b)) => Some(a.checked_add(b).ok_or_else(overflow)?),
+            (a, b) => a.or(b),
+        },
         startup: total
             .startup
             .checked_add(other.startup)
@@ -75,6 +79,7 @@ impl Cycle {
         if completed.consumed {
             NodeMetrics {
                 rows: completed.rows,
+                rows_removed_by_filter: None,
                 loops: 1,
                 startup: completed.first_output.unwrap_or(completed.elapsed),
                 total: completed.elapsed,
@@ -116,12 +121,10 @@ impl Step {
         self
     }
 
-    pub(super) fn ready(&mut self, rows: usize) -> ExecResult<()> {
+    pub(super) fn ready(&mut self, rows: impl TryInto<u64>) -> ExecResult<()> {
         let result = (|| {
-            let count = self
-                .rows
-                .checked_add(u64::try_from(rows).map_err(|_| overflow())?)
-                .ok_or_else(overflow)?;
+            let rows = rows.try_into().map_err(|_| overflow())?;
+            let count = self.rows.checked_add(rows).ok_or_else(overflow)?;
             let first_output = if self.first_output.is_none() && rows != 0 {
                 Some(self.elapsed_now()?)
             } else {

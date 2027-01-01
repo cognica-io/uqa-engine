@@ -164,11 +164,7 @@ impl<S: Clone + Send + Sync + 'static> PhysicalSubqueryRunner for SubqueryContex
                 .execute_correlated_single_row(plan, outer_row, params)
                 .map(single_row::scalar_value);
         }
-        let value = single_row::scalar_value(self.execute_single_row_subquery(
-            plan,
-            PhysicalOuterRow::Absent,
-            params,
-        )?);
+        let value = single_row::scalar_value(self.execute_scalar_input(subquery, plan, params)?);
         self.ctes
             .cache_subquery(subquery, ScalarSubqueryCacheEntry::Scalar(value.clone()));
         Ok(value)

@@ -24,13 +24,23 @@ pub(crate) fn heap_key_scan(
     table: &str,
     predicate: &uqa_sql::ScalarExpr,
     current: u64,
+    control: &super::ProductionControl<'_>,
 ) -> Result<Option<KeyScan>, SQLError> {
-    let Some((field, true)) = super::limited_scan::comparison(predicate) else {
+    let Some((column, operand)) =
+        uqa_sql::catalog::index::lookup::EqualityDomain::input_equality(predicate)
+    else {
         return Ok(None);
     };
-    if !statistics
-        .lookup_column(table, field)
-        .is_some_and(|column| column.unique)
+    let Some(field) = crate::cardinality::scalar_column(column) else {
+        return Ok(None);
+    };
+    let Some(key) = statistics.lookup_column(table, field).filter(|k| k.unique) else {
+        return Ok(None);
+    };
+    // Cost a parameterized access path even before binding. The estimate
+    // does not authorize a rewrite that relies on at most one result.
+    if (!matches!(operand, uqa_sql::ScalarExpr::Param(_))
+        && !key.domain.accepts_input(operand, &[], control)?)
         || !statistics
             .local_access_estimate(table, predicate)
             .is_some_and(|access| access.paradigm == crate::AccessParadigm::Relational)
@@ -40,14 +50,21 @@ pub(crate) fn heap_key_scan(
     let Some(heap) = statistics.heap_estimate(table, current, field)? else {
         return Ok(None);
     };
-    let mut cost = super::limited_scan::unique_probe(heap, false);
-    let work = super::limited_scan::full_heap_work(heap);
+    Ok(Some(key_scan(heap, 0.0, false)))
+}
+
+/// Residual expressions run once per visited tuple. A unique probe visits
+/// at most one tuple, whereas a heap scan must inspect the entire relation.
+fn key_scan(heap: crate::cardinality::HeapEstimate, residual: f64, covering: bool) -> KeyScan {
+    let mut cost = super::limited_scan::unique_probe(heap, covering);
+    cost.execution += residual * cost.rows;
+    let work = super::limited_scan::full_heap_work(heap) + residual * heap.rows as f64;
     let sequential = work < cost.execution;
     if sequential {
         cost.execution = work;
         cost.startup = 0.0;
     }
-    Ok(Some(KeyScan { cost, sequential }))
+    KeyScan { cost, sequential }
 }
 
 pub(crate) fn heap_join_scan(
@@ -55,10 +72,11 @@ pub(crate) fn heap_join_scan(
     table: &str,
     current: u64,
     predicate: Option<&uqa_sql::ScalarExpr>,
+    control: &super::ProductionControl<'_>,
 ) -> Result<Option<PlanCost>, SQLError> {
     match predicate {
         Some(filter) => {
-            Ok(heap_key_scan(statistics, table, filter, current)?.map(|scan| scan.cost))
+            Ok(heap_key_scan(statistics, table, filter, current, control)?.map(|scan| scan.cost))
         }
         None => statistics
             .heap_columns(table)?
@@ -75,13 +93,81 @@ pub(crate) fn probe_work(outer: f64, population: f64, probe: PlanCost) -> f64 {
     let population = population.max(1.0);
     let matched = (outer / population).round_ties_even();
     let missed = outer - matched;
-    let fraction = 2.0 / (population + 1.0);
+    let fraction = match_fraction(population);
     // final_cost_nestloop charges the first partial scan even when the
     // estimated match count rounds to zero. An indexed miss costs a single
     // tuple of run work but contributes no tuple to the join.
     let run = probe.execution - probe.startup;
     let visits = matched.max(1.0) * fraction + missed / probe.rows;
     outer * probe.startup + visits * run + matched * probe.rows * fraction * super::CPU_TUPLE
+}
+
+/// A single outer tuple requires one complete inner path in the cost model.
+/// A unique equality charges comparisons up to the first match. A miss or
+/// a non-unique equality examines every pair (costsize.c, final_cost_nestloop).
+pub(crate) fn nested_scan_work(
+    outer: f64,
+    inner: f64,
+    selectivity: f64,
+    keys: usize,
+    unique: bool,
+) -> f64 {
+    let scans = if unique {
+        let matched = (outer * selectivity).round_ties_even();
+        outer - matched + matched * match_fraction(inner)
+    } else {
+        outer
+    };
+    scans * inner * (super::CPU_TUPLE + keys as f64 * super::CPU_OPERATOR)
+}
+
+fn match_fraction(population: f64) -> f64 {
+    2.0 / (population.max(1.0) + 1.0)
+}
+
+/// For a single expected outer tuple there is no inner rescan or spool.
+/// Prefer the streaming path when its total ties the blocking hash path
+/// and its startup is cheaper, retaining an even cheaper index probe.
+pub(crate) fn prefer_nested_scan(scan: f64, hash: f64, index: f64) -> bool {
+    scan <= hash * super::STD_FUZZ_FACTOR && scan <= index
+}
+
+/// Keep the cheaper build input fixed from enumeration through execution.
+pub(crate) fn hash_strategy(
+    left_rows: f64,
+    right_rows: f64,
+) -> uqa_sql::plan::JoinExecutionStrategy {
+    use uqa_sql::plan::JoinExecutionStrategy;
+    if left_rows < right_rows {
+        JoinExecutionStrategy::HashBuildLeft
+    } else {
+        JoinExecutionStrategy::Hash
+    }
+}
+
+/// Compare hash alternatives in SQL input order, applying each uniqueness
+/// proof to the side that actually builds or probes the hash table.
+pub(crate) fn hash_alternative(
+    inputs: [f64; 2],
+    unique: [bool; 2],
+    rows: f64,
+    selectivity: f64,
+    keys: usize,
+) -> (uqa_sql::plan::JoinExecutionStrategy, PlanCost) {
+    let strategy = hash_strategy(inputs[0], inputs[1]);
+    let build = usize::from(!strategy.inner_is_left());
+    let probe = 1 - build;
+    (
+        strategy,
+        hash_work(
+            inputs[build],
+            inputs[probe],
+            rows,
+            selectivity,
+            keys,
+            [unique[build], unique[probe]],
+        ),
+    )
 }
 
 /// Cost a hash join in the same page and tuple units as the participating scans.
@@ -118,6 +204,78 @@ pub(crate) fn hash_work(
         rows,
         relations: 0,
     }
+}
+
+/// A stable, independent key matched to the local column's equality domain.
+pub(crate) struct RuntimeKey<'t, 'q> {
+    field: &'t str,
+    keys: SubqueryKeys,
+    query: &'q super::QueryPlan,
+    pub scan: Option<KeyScan>,
+}
+
+pub(crate) fn runtime_key<'t, 'q>(
+    statistics: &dyn super::SourceStatistics,
+    block: &'q QueryBlockPlan,
+    name: &str,
+    terms: &'t [uqa_sql::ScalarExpr],
+    control: &super::ProductionControl<'_>,
+) -> Result<Option<RuntimeKey<'t, 'q>>, SQLError> {
+    SubqueryKeys::find_usable(terms, control, |field, keys| {
+        let Some(column) = statistics
+            .lookup_column(name, field)
+            .filter(|column| column.unique)
+        else {
+            return Ok(None);
+        };
+        let Some(query) = block.subqueries.get(keys.slot()) else {
+            return Ok(None);
+        };
+        if statistics.subquery_key_domain(query, control)? != Some(column.domain) {
+            return Ok(None);
+        }
+        let scan = match keys {
+            SubqueryKeys::Scalar(_) => {
+                scalar_key_scan(statistics, block, name, terms, (field, keys), control)?
+            }
+            SubqueryKeys::Membership(_) => None,
+        };
+        Ok(Some(RuntimeKey {
+            field,
+            keys,
+            query,
+            scan,
+        }))
+    })
+}
+
+fn scalar_key_scan(
+    statistics: &dyn super::SourceStatistics,
+    block: &QueryBlockPlan,
+    name: &str,
+    terms: &[uqa_sql::ScalarExpr],
+    key: (&str, SubqueryKeys),
+    control: &super::ProductionControl<'_>,
+) -> Result<Option<KeyScan>, SQLError> {
+    let Some(rows) = statistics.relation_row_count(name) else {
+        return Ok(None);
+    };
+    let Some(heap) = statistics.heap_estimate(name, rows, key.0)? else {
+        return Ok(None);
+    };
+    let mut extra = 0.0;
+    for term in terms {
+        control.check()?;
+        if SubqueryKeys::predicate(term) != Some(key) {
+            extra += uqa_sql::routines::inlining::evaluation_cost_with_control(
+                term,
+                statistics.cost_routines(),
+                control,
+            )?;
+        }
+    }
+    let covering = super::limited_scan::covering_access(block, statistics, heap, key.0, control)?;
+    Ok(Some(key_scan(heap, extra * super::CPU_OPERATOR, covering)))
 }
 
 impl PlanCostEstimator<'_, '_> {
@@ -179,21 +337,13 @@ impl PlanCostEstimator<'_, '_> {
         else {
             return Ok(None);
         };
-        let bound = SubqueryKeys::find_usable(terms, &self.control, |field, keys| {
-            let Some(column) = self
-                .statistics
-                .lookup_column(name, field)
-                .filter(|column| column.unique)
-            else {
-                return Ok(None);
-            };
-            let Some(inner) = block.subqueries.get(keys.slot()) else {
-                return Ok(None);
-            };
-            let domain = self.statistics.subquery_key_domain(inner, &self.control)?;
-            Ok((domain == Some(column.domain)).then_some((field, keys, inner)))
-        })?;
-        let Some((field, keys, inner)) = bound else {
+        let Some(RuntimeKey {
+            field,
+            keys,
+            query: inner,
+            scan,
+        }) = runtime_key(self.statistics, block, name, terms, &self.control)?
+        else {
             return Ok(None);
         };
         let child = self.query(inner, scope, capture)?;
@@ -205,18 +355,8 @@ impl PlanCostEstimator<'_, '_> {
             if keys_estimate > uqa_sql::catalog::index::lookup::MAX_MEMBERSHIP_PROBES as f64 {
                 return self.table_path(name, block.r#where.as_ref(), true, capture);
             }
-            let stats = self.scan_statistics(name, None, capture)?;
-            let probe = if matches!(keys, SubqueryKeys::Scalar(_)) {
-                super::limited_scan::column_probe(
-                    self.statistics,
-                    name,
-                    stats.row_count,
-                    field,
-                    self.index_only(),
-                )?
-            } else {
-                None
-            };
+            self.scan_statistics(name, None, capture)?;
+            let probe = scan.map(|choice| choice.cost);
             let mut estimate = probe.unwrap_or_else(|| {
                 let execution = self.unary(OperatorKind::IndexScan, keys_estimate)
                     + self.unary(OperatorKind::Filter, keys_estimate);
@@ -228,8 +368,15 @@ impl PlanCostEstimator<'_, '_> {
                 }
             });
             for term in terms {
-                if SubqueryKeys::predicate(term) != Some((field, keys)) {
-                    self.filter(&mut estimate, Some(term), &super::RelationStats::default())?;
+                if SubqueryKeys::predicate(term) == Some((field, keys)) {
+                    continue;
+                }
+                let stats = super::RelationStats::default();
+                if probe.is_some() {
+                    // The probe already pays for evaluating this term on every visited tuple.
+                    self.apply_selectivity(&mut estimate, term, &stats)?;
+                } else {
+                    self.filter(&mut estimate, Some(term), &stats)?;
                 }
             }
             self.filter(
@@ -259,9 +406,13 @@ impl PlanCostEstimator<'_, '_> {
         )?;
         if filters.is_some() {
             if let Some(current) = self.statistics.relation_row_count(name) {
-                if let Some(estimate) =
-                    heap_join_scan(self.statistics, name, current, local.as_deref())?
-                {
+                if let Some(estimate) = heap_join_scan(
+                    self.statistics,
+                    name,
+                    current,
+                    local.as_deref(),
+                    &self.control,
+                )? {
                     return Ok(estimate);
                 }
             }
@@ -346,9 +497,13 @@ impl PlanCostEstimator<'_, '_> {
                                 alias,
                                 &self.control,
                             )?;
-                        if let Some(path) =
-                            heap_join_scan(self.statistics, name, current, filter.as_deref())?
-                        {
+                        if let Some(path) = heap_join_scan(
+                            self.statistics,
+                            name,
+                            current,
+                            filter.as_deref(),
+                            &self.control,
+                        )? {
                             rows = Some(rows.map_or(path.rows, |n| n.min(path.rows)));
                         }
                     }

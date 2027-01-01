@@ -19,9 +19,12 @@ use uqa_sql::{
 };
 
 mod candidates;
+pub(in crate::optimizer) mod membership;
 mod predicates;
 mod range;
-pub(in crate::optimizer) use range::{bind_table_attributes, has_range_projection};
+pub(in crate::optimizer) use range::{
+    bind_table_attributes, has_range_projection, simplify_null_tests,
+};
 mod singleton_joins;
 mod transforms;
 

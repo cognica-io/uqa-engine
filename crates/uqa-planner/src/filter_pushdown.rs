@@ -124,30 +124,10 @@ fn derived_disjunctive_qualifier_filters(
     output
 }
 
+/// All input qualifiers are unconditionally visible only across unaliased inner joins.
 pub fn qualifier_filter_elision_safe(from: &SourcePlan) -> bool {
-    match from {
-        SourcePlan::RetainedRows(_) => true,
-        SourcePlan::Join {
-            left,
-            right,
-            kind,
-            alias,
-            ..
-        } => {
-            alias.is_none()
-                && matches!(
-                    kind,
-                    uqa_sql::ast::JoinKind::Inner | uqa_sql::ast::JoinKind::Cross
-                )
-                && qualifier_filter_elision_safe(left)
-                && qualifier_filter_elision_safe(right)
-        }
-        SourcePlan::Table { .. }
-        | SourcePlan::Values { .. }
-        | SourcePlan::Function { .. }
-        | SourcePlan::FunctionGroup { .. }
-        | SourcePlan::Subquery { .. } => true,
-    }
+    placement::all_inputs_visible(from, &uqa_core::memory::ProductionControl::uncontrolled())
+        .expect("uncontrolled source traversal")
 }
 
 pub fn combine_filter_parts(mut parts: Vec<ScalarExpr>) -> Option<ScalarExpr> {

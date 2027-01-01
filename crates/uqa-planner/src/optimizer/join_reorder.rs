@@ -27,7 +27,7 @@ mod alternatives;
 mod bindings;
 mod scope;
 mod selection;
-pub(crate) use selection::priced_hash_join;
+pub(crate) use selection::{priced_heap_join, priced_merge};
 mod traversal;
 pub(super) use traversal::{reorder_caller_plan, reorder_owned_plan};
 mod inference;
@@ -61,6 +61,8 @@ fn copy_local_conjunction(
 struct LocalFilters {
     estimates: [Option<crate::LocalAccessEstimate>; MAX_JOIN_RELATIONS],
     retrieval_sources: u64,
+    /// Each selected heap has an equality constraint on a unique key.
+    singleton_inputs: u64,
     heap_costs: bool,
 }
 
@@ -150,6 +152,7 @@ fn estimate_local_filters(
     Ok(LocalFilters {
         estimates,
         retrieval_sources,
+        singleton_inputs: 0,
         heap_costs: false,
     })
 }

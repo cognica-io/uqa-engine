@@ -45,6 +45,25 @@ impl<'a> ExplainConsumer<'a> {
 }
 
 impl QueryRowConsumer for ExplainConsumer<'_> {
+    fn join_children(&self) -> &[crate::query::measurement::JoinSlot] {
+        self.measurement
+            .join_children
+            .as_deref()
+            .map_or(&[], Vec::as_slice)
+    }
+
+    fn measured_input(&self) -> Option<uqa_sql::result::explain::MeasuredInput> {
+        self.measurement.input
+    }
+
+    fn scan_observation(&self) -> Option<crate::query::measurement::ScanObservation> {
+        self.measurement.filter.clone()
+    }
+
+    fn scalar_measurements(&self) -> Option<crate::query::measurement::ScalarMeasurements> {
+        self.measurement.initializers.clone()
+    }
+
     fn begin(&self, columns: &[String], schema: &crate::RowSchema) -> Result<(), SQLError> {
         self.cancellation.check()?;
         self.measurement.output(0, || {

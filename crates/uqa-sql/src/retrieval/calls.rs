@@ -192,7 +192,7 @@ pub(super) fn validate_probability_signal_contract(
     if args.iter().any(|argument| {
         matches!(
             argument,
-            ScalarExpr::Func { name, .. } if name.eq_ignore_ascii_case("text_match")
+            ScalarExpr::Func { .. } if crate::registry::operator_call(argument) == Some(crate::registry::FunctionKind::TextMatch)
         )
     }) {
         return Err(SQLError::TypeMismatch(format!(
@@ -501,7 +501,7 @@ pub(super) fn lower_signal_arg(
     constants: &RetrievalConstants<'_>,
 ) -> Option<RetrievalExpr> {
     match arg {
-        ScalarExpr::Func { name, args, .. } => {
+        ScalarExpr::Func { name, args, .. } if crate::registry::operator_call(arg).is_some() => {
             let lower = name.to_ascii_lowercase();
             lower_calibrated_signal(&lower, args, constants)
         }
@@ -519,6 +519,7 @@ pub(super) fn lower_operator_arg(
     let ScalarExpr::Func { name, args, .. } = arg else {
         return None;
     };
+    crate::registry::operator_call(arg)?;
     lower_function(name, args, constants)
 }
 

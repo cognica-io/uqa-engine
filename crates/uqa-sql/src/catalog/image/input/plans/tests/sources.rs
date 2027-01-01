@@ -75,7 +75,15 @@ fn query_images_preserve_the_physical_join_strategy_and_attribute() {
     for selected in [
         JoinExecutionStrategy::Auto,
         JoinExecutionStrategy::Hash,
+        JoinExecutionStrategy::HashBuildLeft,
+        JoinExecutionStrategy::NestedLoop {
+            unique_column: Some(3),
+        },
+        JoinExecutionStrategy::NestedLoop {
+            unique_column: None,
+        },
         JoinExecutionStrategy::IndexNestedLoop { inner_column: 3 },
+        JoinExecutionStrategy::Merge { ordered_column: 3 },
         JoinExecutionStrategy::IndexNestedLoop {
             inner_column: u16::try_from(crate::catalog::relation_attributes::MAX_ATTRIBUTES - 1)
                 .unwrap(),

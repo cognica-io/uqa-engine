@@ -15,6 +15,8 @@ use uqa_sql::{
     SQLError,
 };
 
+pub(super) mod joined;
+
 const SORT_KEY: &str = "Sort Key";
 const GROUP_KEY: &str = "Group Key";
 const PRESORTED_KEY: &str = "Presorted Key";
@@ -147,7 +149,10 @@ impl Parent {
 
 /// The outer operations wrap the base access in plan order. The same
 /// path feeds text indentation and structured child relationships.
-pub(super) fn parents(body: &UnifiedPlan, scan: &RelationScan) -> impl Iterator<Item = Parent> {
+pub(super) fn parents(
+    body: &UnifiedPlan,
+    scan: &RelationScan,
+) -> impl DoubleEndedIterator<Item = Parent> {
     let block = match body {
         UnifiedPlan::Query(query) => match &query.root {
             RelationalPlan::QueryBlock(block) => Some((block, super::query_node_type(query))),
@@ -193,6 +198,16 @@ pub(super) fn text(
         }
         text.push_str("  ->  ")?;
     }
+    scan_text(&mut text, scan, verbose, control)?;
+    Ok(text.finish()?)
+}
+
+fn scan_text(
+    text: &mut ProductionString<'_>,
+    scan: &RelationScan,
+    verbose: bool,
+    control: ProductionControl<'_>,
+) -> Result<(), SQLError> {
     text.push_str(scan.access.label())?;
     if let ScanAccess::Index {
         name, direction, ..
@@ -215,16 +230,21 @@ pub(super) fn text(
         text.push_str(" ")?;
         text.push_str(&quote_ident_with_control(&scan.alias, &control)?)?;
     }
-    Ok(text.finish()?)
+    Ok(())
 }
 
 pub(super) fn node<'a, 'c>(
     plan: &mut Object<'a, 'c>,
     body: &UnifiedPlan,
     physical: &'a uqa_sql::result::ExplainPhysicalPlan,
-    verbose: bool,
+    settings: &uqa_sql::explain::ExplainSettings,
+    analysis: Option<&uqa_sql::result::ExplainAnalysis>,
     control: ProductionControl<'c>,
 ) -> Result<(), SQLError> {
+    let verbose = settings.verbose;
+    if let Some(inputs) = &physical.join_inputs {
+        return joined::structured(plan, inputs, physical, settings, analysis, control);
+    }
     let Some(scan) = &physical.scan else {
         let operator = match body {
             UnifiedPlan::Query(query) => super::query_node_type(query),
@@ -236,38 +256,68 @@ pub(super) fn node<'a, 'c>(
         }
         return Ok(());
     };
-    let mut parents = parents(body, scan);
-    let Some(root) = parents.next() else {
-        return fields(plan, scan, verbose, control);
-    };
-    root.fields(plan, scan, control)?;
-    let estimates = scan.children.as_deref().map_or(&[][..], Vec::as_slice);
-    children(plan, scan, verbose, &mut parents, estimates, control)
-}
-
-fn children<'a, 'c>(
-    plan: &mut Object<'a, 'c>,
-    scan: &'a RelationScan,
-    verbose: bool,
-    parents: &mut impl Iterator<Item = Parent>,
-    estimates: &[uqa_sql::result::explain::ExplainPlanEstimate],
-    control: ProductionControl<'c>,
-) -> Result<(), SQLError> {
-    let mut child = Object::new(control);
-    let next = if let Some((estimate, remaining)) = estimates.split_first() {
-        super::estimates::fields(&mut child, *estimate)?;
-        remaining
-    } else {
-        estimates
-    };
-    if let Some(parent) = parents.next() {
-        parent.fields(&mut child, scan, control)?;
-        children(&mut child, scan, verbose, parents, next, control)?;
-    } else {
-        fields(&mut child, scan, verbose, control)?;
+    fields(plan, scan, verbose, control)?;
+    if let Some(report) = analysis {
+        super::measurements::filter_properties(plan, report.root)?;
+        if let Some(execution) = report.direct_scan() {
+            if parents(body, scan).next().is_some() {
+                super::measurements::properties(plan, execution.metrics, settings.timing)?;
+            }
+            if let Some(projection) = execution.projection {
+                plan.insert("Heap Fetches", Property::Unsigned(projection.heap_fetches))?;
+            }
+        }
     }
-    child.insert("Parent Relationship", Property::Text("Outer"))?;
-    plan.insert("Plans", array(control, [child.finish()])?)
+    if let Some(input) = &scan.initialization {
+        let plans = input.plans.iter().enumerate().map(|(slot, init)| {
+            use uqa_sql::result::explain::InitPlan;
+            let mut child = Object::new(control);
+            if let Some(inner) = &init.scan {
+                fields(&mut child, inner, verbose, control)?;
+            } else {
+                child.insert("Node Type", Property::Text("Result"))?;
+                if let Some(output) = &init.result_output {
+                    list(&mut child, OUTPUT, output, control)?;
+                }
+            }
+            child.insert(
+                "Parent Relationship",
+                Property::Text(InitPlan::RELATIONSHIP),
+            )?;
+            child.insert(
+                "Subplan Name",
+                Property::OwnedText(control.format(format_args!("{}", InitPlan(slot)))?),
+            )?;
+            if let Some(estimates) = &input.estimates {
+                super::estimates::fields(&mut child, estimates[slot])?;
+            }
+            if let Some(metrics) = analysis.and_then(|report| report.initializers.as_ref()) {
+                super::measurements::properties(
+                    &mut child,
+                    metrics.metrics(InitPlan(slot))?,
+                    settings.timing,
+                )?;
+            }
+            child.finish()
+        });
+        plan.insert("Plans", array(control, plans)?)?;
+    }
+    let mut estimates = scan
+        .children
+        .as_deref()
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .rev();
+    for parent in parents(body, scan).rev() {
+        if let Some(estimate) = estimates.next() {
+            super::estimates::fields(plan, *estimate)?;
+        }
+        plan.insert("Parent Relationship", Property::Text("Outer"))?;
+        let child = std::mem::replace(plan, Object::new(control));
+        parent.fields(plan, scan, control)?;
+        plan.insert("Plans", array(control, [child.finish()])?)?;
+    }
+    Ok(())
 }
 
 fn fields<'a, 'c>(
@@ -293,6 +343,9 @@ fn fields<'a, 'c>(
     if let Some(condition) = &scan.condition {
         plan.insert(scan.access.condition_label(), Property::Text(condition))?;
     }
+    if let Some(filter) = &scan.filter {
+        plan.insert("Filter", Property::Text(filter))?;
+    }
     if let ScanAccess::Bitmap { name } = &scan.access {
         let mut index = Object::new(control);
         index.insert("Node Type", Property::Text(ScanAccess::BITMAP_INDEX))?;
@@ -306,7 +359,7 @@ fn fields<'a, 'c>(
     Ok(())
 }
 
-fn indent(text: &mut ProductionString<'_>, depth: usize) -> Result<(), SQLError> {
+pub(super) fn indent(text: &mut ProductionString<'_>, depth: usize) -> Result<(), SQLError> {
     text.push_str("\n  ")?;
     for _ in 0..depth {
         text.push_str("      ")?;
@@ -318,6 +371,59 @@ pub(super) fn append_details(
     text: &mut ProductionString<'_>,
     scan: &RelationScan,
     depth: usize,
+    settings: &uqa_sql::explain::ExplainSettings,
+    analysis: Option<&uqa_sql::result::ExplainAnalysis>,
+    control: ProductionControl<'_>,
+) -> Result<(), SQLError> {
+    append_scan_details(text, scan, depth, control)?;
+    if let Some(report) = analysis {
+        super::measurements::append_filter(text, report.root, depth)?;
+        if let Some(execution) = report.direct_scan() {
+            if depth > 0 {
+                super::measurements::append_at(text, execution.metrics, settings.timing, depth)?;
+            }
+            if let Some(projection) = execution.projection {
+                use std::fmt::Write as _;
+                indent(text, depth)?;
+                let _ = write!(text, "Heap Fetches: {}", projection.heap_fetches);
+            }
+        }
+    }
+    if let Some(initialization) = &scan.initialization {
+        for (slot, init) in initialization.plans.iter().enumerate() {
+            indent(text, depth)?;
+            text.push_str(
+                &control.format(format_args!("{}", uqa_sql::result::explain::InitPlan(slot)))?,
+            )?;
+            indent(text, depth + 1)?;
+            text.push_str("->  ")?;
+            if let Some(inner) = &init.scan {
+                scan_text(text, inner, settings.verbose, control)?;
+                append_scan_details(text, inner, depth + 2, control)?;
+            } else {
+                text.push_str("Result")?;
+                if let Some(targets) = &init.result_output {
+                    text_list(text, depth + 2, OUTPUT, targets)?;
+                }
+            }
+            if let Some(metrics) = analysis.and_then(|report| report.initializers.as_ref()) {
+                let input = uqa_sql::result::explain::InitPlan(slot);
+                super::measurements::append_at(
+                    text,
+                    metrics.metrics(input)?,
+                    settings.timing,
+                    depth + 2,
+                )?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn append_scan_details(
+    text: &mut ProductionString<'_>,
+    scan: &RelationScan,
+    depth: usize,
     control: ProductionControl<'_>,
 ) -> Result<(), SQLError> {
     text_list(text, depth, OUTPUT, scan_output(scan))?;
@@ -326,6 +432,11 @@ pub(super) fn append_details(
         text.push_str(scan.access.condition_label())?;
         text.push_str(": ")?;
         text.push_str(condition)?;
+    }
+    if let Some(filter) = &scan.filter {
+        indent(text, depth)?;
+        text.push_str("Filter: ")?;
+        text.push_str(filter)?;
     }
     if let ScanAccess::Bitmap { name } = &scan.access {
         indent(text, depth)?;

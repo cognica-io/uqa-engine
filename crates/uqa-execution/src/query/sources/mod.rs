@@ -71,7 +71,7 @@ use subquery_source::build_subquery_source_operator;
 use table_source::build_table_source_operator;
 use values_source::build_values_source_operator;
 
-pub(crate) use source_operator::{build_join_operator_with_bound_sources, empty_source_operator};
+pub(crate) use source_operator::empty_source_operator;
 pub use source_operator::{build_join_operator_with_ctes, build_join_operator_with_recheck_pins};
 
 pub fn build_join_spill_with_ctes<S: Clone + Send + Sync + 'static>(

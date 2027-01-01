@@ -85,9 +85,9 @@ fn node_estimates_keep_parentage_numeric_fields_and_unknown_width_in_every_forma
                     assert_eq!(text.contains("&lt;quoted"), costs);
                 }
                 Value::Str(text) if format == ExplainFormat::Yaml => {
-                    assert_eq!(text.contains("\"Node Estimates\""), costs);
-                    assert_eq!(text.contains("\"Total Cost\": 2.50"), costs);
-                    assert_eq!(text.contains("\"Parent Node ID\": 0"), costs);
+                    assert_eq!(text.contains("Node Estimates:"), costs);
+                    assert_eq!(text.contains("Total Cost: 2.50"), costs);
+                    assert_eq!(text.contains("Parent Node ID: 0"), costs);
                 }
                 Value::Str(_) if format == ExplainFormat::Text => {
                     let lines = result
@@ -151,5 +151,12 @@ fn node_estimate_rendering_admits_large_names_and_costs_false_skips_the_payload(
                 .unwrap();
         drop(result);
         assert_eq!(memory.used(), 0);
+    }
+}
+
+#[test]
+fn estimated_rows_distinguish_empty_inputs_and_round_to_nearest_even() {
+    for (estimate, planned) in [(0.0, 0.0), (0.01, 1.0), (0.5, 1.0), (1.5, 2.0), (2.5, 2.0)] {
+        assert_eq!(plan_rows(estimate), planned);
     }
 }

@@ -153,8 +153,13 @@ fn serialization_renderers_share_measured_fields_and_timing_visibility(#[case] p
                     assert_eq!(text.contains("<Time>"), timing, "{text}");
                 }
                 "YAML" => {
-                    assert!(text.contains("\"Output Volume\": 4"), "{text}");
-                    assert_eq!(text.contains("\"Time\":"), timing, "{text}");
+                    assert!(text.contains("Output Volume: 4"), "{text}");
+                    assert_eq!(
+                        text.lines()
+                            .any(|line| line.trim_start().starts_with("Time: ")),
+                        timing,
+                        "{text}"
+                    );
                 }
                 _ => unreachable!(),
             }

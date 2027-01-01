@@ -316,17 +316,45 @@ impl AccessPathPlan {
 ///
 /// `Auto` is used for an unreordered SQL join and lets physical lowering pick
 /// hash execution for a splittable equality predicate or nested-loop execution
-/// otherwise. `DPccp` can select a hash join or an index nested loop. The latter
-/// binds the right table's unique attribute to an equality key from the left input.
+/// otherwise. `DPccp` compares hashing with scanning the unique inner key or
+/// probing its index for each outer value.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum JoinExecutionStrategy {
     #[default]
     Auto,
+    /// Build a hash table from the right input.
     Hash,
     IndexNestedLoop {
         /// Zero-based declaration position in the inner table, which has at most 1,600 attributes.
         inner_column: u16,
     },
+    /// Preserve the SQL column order while building the smaller left input.
+    HashBuildLeft,
+    /// Test the equality against the ordinary inner scan. A unique key
+    /// allows the executor to advance to the next outer row at the first match.
+    NestedLoop { unique_column: Option<u16> },
+    /// Merge a singleton left input with the ordered unique key of the
+    /// right table. The physical outer scan is on the right.
+    Merge { ordered_column: u16 },
+}
+
+impl JoinExecutionStrategy {
+    /// Which SQL input is the inner child in the physical plan.
+    pub const fn inner_is_left(self) -> bool {
+        matches!(self, Self::HashBuildLeft | Self::Merge { .. })
+    }
+
+    /// The build input is the inner child of the physical hash join.
+    pub const fn hash_build_left(self) -> Option<bool> {
+        match self {
+            Self::Hash => Some(false),
+            Self::HashBuildLeft => Some(true),
+            Self::Auto
+            | Self::IndexNestedLoop { .. }
+            | Self::NestedLoop { .. }
+            | Self::Merge { .. } => None,
+        }
+    }
 }
 
 /// One independently resolved and bound function inside a range-function group.

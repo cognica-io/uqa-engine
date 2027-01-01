@@ -105,16 +105,15 @@ impl BuiltinCall {
         name: &str,
         binding: Option<&uqa_sql::ast::FunctionBinding>,
     ) -> Self {
+        use uqa_sql::registry::{operator_kind, FunctionKind};
         #[cfg(test)]
         BUILTIN_CLASSIFICATIONS.with(|count| count.set(count.get() + 1));
-        let builtin = binding.is_none_or(|binding| binding.builtin);
         let name_role = if uqa_sql::ast::ConditionalExpression::for_call(name, binding)
             == Some(uqa_sql::ast::ConditionalExpression::Coalesce)
         {
             NamedCall::Coalesce
-        } else if builtin
-            && uqa_sql::semantics::retrieval_function(name)
-            && !name.eq_ignore_ascii_case("fts_match")
+        } else if operator_kind(name, binding)
+            .is_some_and(|kind| kind.is_retrieval() && kind != FunctionKind::FTSMatch)
         {
             NamedCall::Retrieval
         } else {

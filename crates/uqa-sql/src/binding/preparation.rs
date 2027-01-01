@@ -742,7 +742,7 @@ pub(super) fn source_arguments(
         scope,
         schema_expression: (),
     };
-    analysis.observe_function_arguments(name, args, &[], input, subqueries)
+    analysis.observe_function_arguments(name, None, args, &[], input, subqueries)
 }
 
 pub(super) fn condition_metadata(

@@ -65,16 +65,34 @@ impl<'a, 's, S: Clone> Runtime<'a, 's, S> {
         }))
     }
 
-    pub(super) fn bind(
+    pub(super) fn bind<'t>(
         &self,
-        table: &CatalogTableSnapshot,
+        table: &'t CatalogTableSnapshot,
         maps_integer_keys: bool,
         name: &str,
         catalog: &CatalogReadView,
         matches_field: &dyn Fn(&str, &str) -> bool,
         control: &ProductionControl<'_>,
-    ) -> Result<Option<Probe<'a>>, SQLError> {
-        let bound = SubqueryKeys::find_usable(self.terms, control, |field, keys| {
+    ) -> Result<Option<(&'t str, Probe<'a>)>, SQLError> {
+        let Some((column, keys)) = self.resolve(table, name, catalog, matches_field, control)?
+        else {
+            return Ok(None);
+        };
+        let probe = self.probe(name, column, maps_integer_keys, keys, control)?;
+        Ok(Some((&column.name, probe)))
+    }
+
+    /// Resolve the selected column and subquery without reading a key. EXPLAIN
+    /// shares the executable probe's equality, uniqueness and collation checks.
+    pub(in crate::query) fn resolve<'t>(
+        &self,
+        table: &'t CatalogTableSnapshot,
+        name: &str,
+        catalog: &CatalogReadView,
+        matches_field: &dyn Fn(&str, &str) -> bool,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<(&'t ColumnDef, SubqueryKeys)>, SQLError> {
+        SubqueryKeys::find_usable(self.terms, control, |field, keys| {
             let Some(column) = table
                 .columns
                 .iter()
@@ -109,10 +127,7 @@ impl<'a, 's, S: Clone> Runtime<'a, 's, S> {
                 control,
             )?;
             Ok((key_domain == Some(domain)).then_some((column, keys)))
-        })?;
-        bound
-            .map(|(column, keys)| self.probe(name, column, maps_integer_keys, keys, control))
-            .transpose()
+        })
     }
 
     fn probe(

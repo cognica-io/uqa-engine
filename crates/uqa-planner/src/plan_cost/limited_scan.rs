@@ -8,13 +8,25 @@
 
 use super::{
     literal_count, BinaryOp, CardinalityEstimator, PlanCost, ProductionControl, QueryBlockPlan,
-    SQLError, ScalarExpr, SourcePlan, SourceStatistics, CPU_OPERATOR, CPU_TUPLE,
+    SQLError, ScalarExpr, SourcePlan, SourceStatistics, CPU_OPERATOR, CPU_TUPLE, STD_FUZZ_FACTOR,
 };
 use crate::cardinality::{scalar_column, HeapEstimate, INEQUALITY_SELECTIVITY};
 use uqa_sql::plan::AccessPathPlan;
 
 // selfuncs.c uses DEFAULT_EQ_SEL when the selected column lacks a sample.
 const DEFAULT_EQ_SEL: f64 = 1.0 / super::DEFAULT_NUM_DISTINCT;
+
+pub(super) fn covering_access(
+    block: &QueryBlockPlan,
+    statistics: &dyn SourceStatistics,
+    heap: HeapEstimate,
+    field: &str,
+    control: &ProductionControl<'_>,
+) -> Result<bool, SQLError> {
+    Ok(heap.visible_fraction > 0.0
+        && block.locking.is_empty()
+        && statistics.index_covers_scan(block, field, control)?)
+}
 
 pub(crate) fn choose_scan(
     block: &QueryBlockPlan,
@@ -98,9 +110,7 @@ pub(crate) fn choose_scan(
     else {
         return Ok(None);
     };
-    let covering = sample.heap.visible_fraction > 0.0
-        && block.locking.is_empty()
-        && statistics.index_covers_scan(block, field, control)?;
+    let covering = covering_access(block, statistics, sample.heap, field, control)?;
     let order = if adjacent {
         ScanOrder::Distinct(distinct_prefix(
             stats.columns.local(field),
@@ -545,7 +555,6 @@ fn distinct_path(
 ) -> Option<AccessPathPlan> {
     // PostgreSQL pathnode.c add_path keeps the stronger path keys when both
     // costs compare equal, before fractional path selection for LIMIT.
-    const STD_FUZZ_FACTOR: f64 = 1.01;
     let sequential = PlanCost {
         rows: index.rows,
         execution: full_heap_work(heap),

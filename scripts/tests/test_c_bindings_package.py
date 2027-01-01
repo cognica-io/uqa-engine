@@ -70,6 +70,41 @@ def fixture(prefix: Path, target: str = TARGET):
 
 
 class CPackageVerification(unittest.TestCase):
+    def test_installed_consumers_own_each_provider_and_linkage_directory(self):
+        with tempfile.TemporaryDirectory(prefix="installed consumers ") as temporary:
+            root = Path(temporary)
+            case_dirs = set()
+            for category, scenario in (("identity", ""), ("interop", "xml_host"),
+                                       ("fixture", "storage"), ("example", "backup"),
+                                       ("example", "storage_transactions")):
+                for linkage in ("shared", "static"):
+                    binary = root / f"{category}_{scenario}_{linkage}.exe"
+                    cases = VERIFY.installed_cases(binary, category, scenario, root, root)
+                    if category in ("identity", "interop"):
+                        self.assertEqual(len(cases), 1)
+                        self.assertEqual(cases[0][:2], (binary.stem, [str(binary)]))
+                        continue
+                    backends = set(VERIFY.PROVIDERS)
+                    if scenario == "storage_transactions":
+                        backends.remove("memory")
+                    self.assertCountEqual((env["UQA_TEST_STORAGE"] for _, _, env in cases), backends)
+                    for label, command, env in cases:
+                        backend = env["UQA_TEST_STORAGE"]
+                        self.assertIn(backend, label)
+                        self.assertIn(binary.stem, label)
+                        self.assertEqual(env["PATH"].split(os.pathsep)[0], str(root / "bin"))
+                        db = Path(env["UQA_TEST_DATABASE_DIR"])
+                        scratch = Path(env["TMPDIR"])
+                        self.assertTrue(db.is_dir() and scratch.is_dir())
+                        self.assertNotEqual(db, scratch)
+                        self.assertEqual(db.parent, scratch.parent)
+                        self.assertNotIn(db.parent, case_dirs)
+                        case_dirs.add(db.parent)
+                        expected = [str(binary)]
+                        if category == "example" and backend != "memory":
+                            expected += [backend.replace("_", "-"), str(db / "database.uqa")]
+                        self.assertEqual(command, expected)
+
     @unittest.skipUnless(all(shutil.which(tool) for tool in ("cmake", "ninja", "clang-cl", "llvm-rc", "llvm-mt", "llvm-lib", "llvm-readobj", "lld-link")),
                          "CMake, Ninja and LLVM's MSVC tools are required for COFF link verification")
     def test_msvc_runtime_directive_reaches_shared_and_installed_static_links(self):

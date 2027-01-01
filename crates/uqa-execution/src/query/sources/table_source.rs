@@ -43,6 +43,7 @@ pub(super) fn build_table_source_operator<'a, S: Clone + Send + Sync + 'static>(
     ctes: &mut CTEScope<S>,
     prune: Option<&ColumnPrune>,
     filters: Option<&QualifierFilters>,
+    path: &super::source_operator::SourcePath<'_>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
     match from {
         SourcePlan::Table {
@@ -657,7 +658,14 @@ pub(super) fn build_table_source_operator<'a, S: Clone + Send + Sync + 'static>(
                 context.scans,
                 from,
                 ctes,
-                crate::query::table_sources::scan::ScanColumns::Query(prune),
+                crate::query::table_sources::scan::ScanColumns::Query(
+                    prune,
+                    match path {
+                        super::source_operator::SourcePath::Ordered { column, .. } => Some(*column),
+                        _ => None,
+                    },
+                    path.observation(),
+                ),
                 filters,
                 params,
                 runtime.as_ref(),
@@ -669,7 +677,15 @@ pub(super) fn build_table_source_operator<'a, S: Clone + Send + Sync + 'static>(
             if filter_pushed {
                 Ok(operator)
             } else {
-                attach_qualifier_filter(operator, qualifier, filters, context, params, ctes)
+                super::source_qualification::attach_observed_filter(
+                    operator,
+                    qualifier,
+                    filters,
+                    context,
+                    params,
+                    ctes,
+                    path.observation().or_else(|| ctes.scan_observation()),
+                )
             }
         }
         _ => unreachable!("table source builder called for a different source kind"),

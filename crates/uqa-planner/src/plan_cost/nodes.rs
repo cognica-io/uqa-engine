@@ -9,6 +9,8 @@
 use super::{CommandPlan, PlanCost, QueryPlan, SourcePlan};
 use std::cell::{Cell, RefCell};
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
+use uqa_sql::plan::JoinExecutionStrategy;
+use uqa_sql::result::explain::{JoinAccess, JoinInput};
 use uqa_sql::SQLError;
 
 mod order;
@@ -39,6 +41,59 @@ pub struct PlanCostTree<'a> {
     pub nodes: Produced<Vec<PlanCostNode<'a>>>,
 }
 
+impl PlanCostTree<'_> {
+    /// Join inputs use the same preorder as the captured sources beneath the
+    /// query root. A scan may display its whole tuple while its parent needs
+    /// only a subset of those attributes for the join.
+    pub(super) fn project_join_inputs(
+        mut self,
+        catalog: &dyn crate::SourceStatistics,
+        inputs: &[JoinInput],
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        let missing = || SQLError::Internal("join projection has no matching cost node".into());
+        let [_, sources @ ..] = self.nodes.as_slice() else {
+            return Err(missing());
+        };
+        if inputs.len() != sources.len() {
+            return Err(missing());
+        }
+        let mut heaps = ProductionVec::new(*control);
+        heaps.reserve(inputs.len())?;
+        for node in sources {
+            control.check()?;
+            let columns = match node.input {
+                PlanCostInput::Source(SourcePlan::Table { name, .. }) => {
+                    catalog.heap_columns(name)?
+                }
+                PlanCostInput::Source(SourcePlan::Join { .. }) => None,
+                _ => return Err(missing()),
+            };
+            heaps.push_produced(control.finish(columns, control.empty_reservation())?)?;
+        }
+        let mut widths = ProductionVec::new(*control);
+        widths.reserve(inputs.len())?;
+        for input in inputs {
+            let fields = input.layout.iter().map(|field| {
+                let heap = heaps.get(field.source).and_then(Option::as_ref);
+                let column = heap.and_then(|heap| heap.columns.get(field.attribute));
+                let width = heap
+                    .zip(column)
+                    .and_then(|(heap, column)| heap.statistics.local_average_width(&column.name));
+                (width, column.map(|column| &column.ty))
+            });
+            widths.push_copy(crate::cardinality::projected_width(fields, control)?)?;
+        }
+        let (mut nodes, memory) = self.nodes.into_parts();
+        nodes[0].projected_width = widths.first().copied();
+        for (node, width) in nodes[1..].iter_mut().zip(widths.iter()) {
+            node.projected_width = Some(*width);
+        }
+        self.nodes = control.finish(nodes, memory)?;
+        Ok(self)
+    }
+}
+
 /// Physical work at each boundary before a parent consumes its input.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ScanStages {
@@ -52,16 +107,38 @@ pub(super) struct Capture<'p, 'c> {
     pub(super) scan: Cell<Option<ScanStages>>,
     nodes: RefCell<ProductionVec<'c, PlanCostNode<'p>>>,
     parent: Cell<Option<usize>>,
+    joins: Option<&'c [JoinInput]>,
     control: ProductionControl<'c>,
 }
 
 impl<'p, 'c> Capture<'p, 'c> {
-    pub(super) fn new(control: ProductionControl<'c>) -> Self {
+    pub(super) fn new(control: ProductionControl<'c>, joins: Option<&'c [JoinInput]>) -> Self {
         Self {
             scan: Cell::new(None),
             nodes: RefCell::new(ProductionVec::new(control)),
             parent: Cell::new(None),
+            joins,
             control,
+        }
+    }
+
+    /// A retained strategy can lose its supporting key. Physical join inputs
+    /// follow the captured sources in SQL preorder, after the query root.
+    pub(super) fn join_strategy(
+        capture: Option<&Self>,
+        retained: JoinExecutionStrategy,
+    ) -> Result<JoinExecutionStrategy, SQLError> {
+        let Some(inputs) = capture.and_then(|state| state.joins) else {
+            return Ok(retained);
+        };
+        let current = Self::parent(capture)
+            .and_then(|index| index.checked_sub(1))
+            .and_then(|index| inputs.get(index));
+        match current.map(|input| &input.access) {
+            Some(JoinAccess::Join { strategy, .. }) => Ok(*strategy),
+            _ => Err(SQLError::Internal(
+                "join cost has no matching physical input".into(),
+            )),
         }
     }
 

@@ -22,21 +22,81 @@ pub fn build_join_operator_with_ctes<'a, S: Clone + Send + Sync + 'static>(
     prune: Option<&ColumnPrune>,
     filters: Option<&QualifierFilters>,
 ) -> Result<Box<dyn crate::PhysicalOperator + 'a>, SQLError> {
-    build_join_operator_with_ctes_at_path(context, from, params, ctes, prune, filters, None, None)
+    build_join_operator_with_ctes_at_path(
+        context,
+        from,
+        params,
+        ctes,
+        prune,
+        filters,
+        SourcePath::Plain,
+        None,
+    )
 }
 
-pub(crate) fn build_join_operator_with_bound_sources<'a, S: Clone + Send + Sync + 'static>(
-    context: &SourceContext<'a, S>,
-    from: &SourcePlan,
-    params: &'a [SQLParam],
-    ctes: &mut CTEScope<S>,
-    prune: Option<&ColumnPrune>,
-    filters: Option<&QualifierFilters>,
-    bindings: Option<&SourceBindings<'_>>,
-) -> Result<Box<dyn crate::PhysicalOperator + 'a>, SQLError> {
-    build_join_operator_with_ctes_at_path(
-        context, from, params, ctes, prune, filters, None, bindings,
-    )
+/// Rechecks retain the pin path. During EXPLAIN ANALYZE the block instead
+/// owns the correspondence between SQL inputs and measured source slots.
+#[derive(Default)]
+pub(super) enum SourcePath<'s> {
+    #[default]
+    Plain,
+    Recheck(Vec<u8>),
+    Explained {
+        slot: usize,
+        children: &'s [crate::query::measurement::JoinSlot],
+    },
+    Probe(usize),
+    Ordered {
+        column: u16,
+        slot: Option<usize>,
+        observation: Option<&'s crate::query::measurement::ScanObservation>,
+    },
+}
+impl SourcePath<'_> {
+    pub(super) fn child(&self, right: bool) -> Result<Self, SQLError> {
+        Ok(match self {
+            Self::Plain => Self::Plain,
+            Self::Recheck(path) => {
+                let mut child = path.clone();
+                child.push(u8::from(right));
+                Self::Recheck(child)
+            }
+            Self::Explained { slot, children } => {
+                let next = children
+                    .get(*slot)
+                    .ok_or_else(|| SQLError::Internal("missing explained join slot".into()))?;
+                Self::Explained {
+                    slot: next.children[usize::from(right)],
+                    children,
+                }
+            }
+            Self::Probe(_) | Self::Ordered { .. } => {
+                return Err(SQLError::Internal(
+                    "index access expected a base relation".into(),
+                ))
+            }
+        })
+    }
+    pub(super) fn observation(&self) -> Option<&crate::query::measurement::ScanObservation> {
+        match self {
+            Self::Explained { slot, children } => children.get(*slot)?.observation.as_ref(),
+            Self::Ordered { observation, .. } => *observation,
+            _ => None,
+        }
+    }
+    pub(super) fn recheck(&self) -> Option<&[u8]> {
+        match self {
+            Self::Recheck(path) => Some(path),
+            _ => None,
+        }
+    }
+    pub(super) fn slot(&self) -> Option<usize> {
+        match self {
+            Self::Explained { slot, .. } | Self::Probe(slot) => Some(*slot),
+            Self::Ordered { slot, .. } => *slot,
+            _ => None,
+        }
+    }
 }
 
 pub fn build_join_operator_with_recheck_pins<'a, S: Clone + Send + Sync + 'static>(
@@ -54,7 +114,7 @@ pub fn build_join_operator_with_recheck_pins<'a, S: Clone + Send + Sync + 'stati
         ctes,
         prune,
         filters,
-        Some(Vec::new()),
+        SourcePath::Recheck(Vec::new()),
         None,
     )
 }
@@ -71,9 +131,10 @@ pub(super) fn build_join_operator_with_ctes_at_path<'a, S: Clone + Send + Sync +
     ctes: &mut CTEScope<S>,
     prune: Option<&ColumnPrune>,
     filters: Option<&QualifierFilters>,
-    recheck_path: Option<Vec<u8>>,
+    path: SourcePath<'_>,
     bindings: Option<&SourceBindings<'_>>,
 ) -> Result<Box<dyn crate::PhysicalOperator + 'a>, SQLError> {
+    let slot = path.slot();
     let input = (|| {
         use crate::PhysicalOperator;
         let bindings = bindings.filter(|binding| binding.matches_source(from));
@@ -82,8 +143,8 @@ pub(super) fn build_join_operator_with_ctes_at_path<'a, S: Clone + Send + Sync +
             return empty_source_operator(context, from, params, ctes, None);
         }
 
-        if let Some(source) = recheck_path
-            .as_deref()
+        if let Some(source) = path
+            .recheck()
             .and_then(|path| ctes.recheck_source_row(path))
         {
             let scan: Box<dyn PhysicalOperator + 'a> = Box::new(
@@ -113,17 +174,10 @@ pub(super) fn build_join_operator_with_ctes_at_path<'a, S: Clone + Send + Sync +
                 super::retained_source::build_retained_source_operator(source)?,
             )),
             SourcePlan::Table { .. } => {
-                build_table_source_operator(context, from, params, ctes, prune, filters)
+                build_table_source_operator(context, from, params, ctes, prune, filters, &path)
             }
             SourcePlan::Join { .. } => build_join_source_operator(
-                context,
-                from,
-                params,
-                ctes,
-                prune,
-                filters,
-                recheck_path,
-                bindings,
+                context, from, params, ctes, prune, filters, path, bindings,
             ),
             SourcePlan::Values { .. } => {
                 build_values_source_operator(context, from, params, ctes, prune, filters)
@@ -152,7 +206,11 @@ pub(super) fn build_join_operator_with_ctes_at_path<'a, S: Clone + Send + Sync +
         SourcePlan::Function { .. } => "Function Scan",
         SourcePlan::FunctionGroup { .. } => "Function Group Scan",
     };
-    context.scans.runtime.diagnostics.observe(input, kind)
+    context
+        .scans
+        .runtime
+        .diagnostics
+        .observe_source(input, kind, slot)
 }
 
 /// Keep the analyzed row descriptor while omitting every removed scan's initialization and row effects. SELECT authorization is performed by the containing block before assembly.

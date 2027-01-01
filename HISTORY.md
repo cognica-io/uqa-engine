@@ -31,6 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Restoring a backup with a subquery in a rule condition releases the condition workspace before validating dependencies. Small rules fit the original catalog memory limit again.
 - Direct scans keep column aliases on the table source. Queries without a table no longer reserve space for scan aliases in every query block.
 - The planner uses sampled column widths to estimate heap and index scans. Direct projections in SQL plans carry these widths through aliases, repeated fields and star expansion. `EXPLAIN VERBOSE` lists the output expressions of direct scans in all four formats.
+- `EXPLAIN` shows the scan inputs and index conditions selected for joins and scalar subqueries. If a unique index is replaced by a nonunique one, inner and left joins return every match for a repeated key.
 - Index filters preserve SQL NULL semantics for comparison bounds, including either end of a range.
 - A limited query with a parameterized range can seek to its index bound and stop after the requested rows even without `ORDER BY`.
 - A syntax error in a direct Cypher query aborts the active transaction or savepoint. Rolling back to the savepoint restores the previous state.

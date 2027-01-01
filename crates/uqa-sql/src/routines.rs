@@ -297,6 +297,25 @@ pub trait RoutineResolution: FunctionTypeResolver {
         Ok(found)
     }
 
+    /// A registered operator uses field syntax unless a visible routine can
+    /// accept this many arguments and therefore needs ordinary type resolution.
+    fn has_visible_function_arity_with_control(
+        &self,
+        name: &str,
+        count: usize,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<bool, SQLError> {
+        control.check()?;
+        let functions = self.lookup_visible_sql_functions_for_analysis(name)?;
+        for function in functions.iter().flatten() {
+            control.check()?;
+            if function.def.accepts_function_arity(count) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Resolve candidate metadata without refreshing session-visible function state during analysis.
     fn lookup_visible_sql_functions_for_analysis(
         &self,

@@ -14,11 +14,38 @@ use uqa_sql::{ast::BinaryOp, FunctionTypeResolver};
 mod binding;
 use binding::KeyBinding;
 
-pub(crate) struct HashJoinKeys {
+pub(crate) struct JoinKeys {
     pub left: Produced<Vec<ScalarExpr>>,
     pub right: Produced<Vec<ScalarExpr>>,
     pub collations: Produced<Vec<Option<u32>>>,
     pub residual: Option<Produced<ScalarExpr>>,
+    pub merge_supported: bool,
+}
+
+impl JoinKeys {
+    pub(super) fn merge_key(
+        &self,
+        kind: JoinKind,
+        left: &dyn crate::PhysicalOperator,
+        right: &dyn crate::PhysicalOperator,
+    ) -> Option<crate::join::merge::MergeKey<'_>> {
+        if !self.merge_supported
+            || self.residual.is_some()
+            || !matches!(kind, JoinKind::Inner | JoinKind::Left)
+        {
+            return None;
+        }
+        let ([sorted], [indexed]) = (&self.left[..], &self.right[..]) else {
+            return None;
+        };
+        crate::join::merge::MergeKey::select(
+            left,
+            right,
+            sorted,
+            indexed,
+            self.collations.first().copied().flatten(),
+        )
+    }
 }
 
 #[expect(
@@ -34,7 +61,7 @@ pub(crate) fn join_keys(
     types: &dyn FunctionTypeResolver,
     volatility: &dyn uqa_sql::semantics::volatility::VolatilityCatalog,
     control: &ProductionControl<'_>,
-) -> Result<Option<HashJoinKeys>, SQLError> {
+) -> Result<Option<JoinKeys>, SQLError> {
     control.check()?;
     let Some(predicate) = predicate.filter(|_| kind != JoinKind::Cross) else {
         return Ok(None);
@@ -123,10 +150,11 @@ pub(crate) fn join_keys(
             Some(control.finish(ScalarExpr::And(items), memory)?)
         }
     };
-    Ok(Some(HashJoinKeys {
+    Ok(Some(JoinKeys {
         left: left_keys.finish()?,
         right: right_keys.finish()?,
         collations: collations.finish()?,
+        merge_supported,
         residual,
     }))
 }

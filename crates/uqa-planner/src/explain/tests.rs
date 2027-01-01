@@ -52,12 +52,24 @@ fn formats_retain_native_plan_data_and_sql_result_identity() {
                 assert!(text.contains("&lt;&amp;"));
             }
             Value::Str(text) if format == ExplainFormat::Yaml => {
-                assert!(text.starts_with("-\n"));
-                assert!(text.contains("\"Node Type\": \"Result\""));
+                assert!(text.starts_with("- Plan: \n    Node Type: \"Result\""));
             }
             other => panic!("incorrect {format:?} carrier: {other:?}"),
         }
     }
+}
+
+#[test]
+fn xml_element_text_preserves_quotes_and_carriage_returns() {
+    let control = ProductionControl::uncontrolled();
+    let query = properties::object(
+        control,
+        [("Output", properties::Property::Text("a\rb''<&>\""))],
+    )
+    .unwrap();
+    let text = formats::render(&query, ExplainFormat::XML, None, control).unwrap();
+    uqa_sql::xml::validate(&text, uqa_sql::xml::XMLOption::Document).unwrap();
+    assert!(text.contains("<Output>a&#x0d;b''&lt;&amp;&gt;\"</Output>"));
 }
 
 #[test]

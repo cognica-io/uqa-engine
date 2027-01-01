@@ -25,8 +25,9 @@ mod io_tests;
 mod operator;
 mod receivers;
 mod rows;
+pub(in crate::query) use cycle::accumulate;
 pub(crate) use cycle::Step;
-use cycle::{accumulate, Cycle, NodeMetrics};
+use cycle::{Cycle, NodeMetrics};
 pub(crate) use receivers::MaterializedObservation;
 
 pub(super) struct Executions {
@@ -39,7 +40,11 @@ pub(super) struct Executions {
 #[derive(Clone, Copy)]
 pub(super) enum ExecutionKind {
     Operator(&'static str),
-    IndexProjection(&'static str),
+    Input(&'static str, uqa_sql::result::explain::MeasuredInput),
+    IndexProjection(
+        &'static str,
+        Option<uqa_sql::result::explain::MeasuredInput>,
+    ),
 }
 
 impl From<&'static str> for ExecutionKind {
@@ -51,6 +56,7 @@ impl From<&'static str> for ExecutionKind {
 pub(crate) const RELATION_SCAN: &str = "Relation Scan";
 
 struct Record {
+    plan_input: Option<uqa_sql::result::explain::MeasuredInput>,
     kind: &'static str,
     io: IOUsage,
     projection: Option<IndexProjectionMetrics>,
@@ -112,15 +118,17 @@ impl Executions {
 
     fn register(&mut self, id: u64, kind: ExecutionKind) -> Result<(), SQLError> {
         if !self.nodes.contains_key(&id) {
-            let (kind, projection) = match kind {
-                ExecutionKind::Operator(label) => (label, None),
-                ExecutionKind::IndexProjection(label) => {
-                    (label, Some(IndexProjectionMetrics::default()))
+            let (kind, projection, plan_input) = match kind {
+                ExecutionKind::Operator(label) => (label, None, None),
+                ExecutionKind::Input(label, slot) => (label, None, Some(slot)),
+                ExecutionKind::IndexProjection(label, slot) => {
+                    (label, Some(IndexProjectionMetrics::default()), slot)
                 }
             };
             self.nodes.insert(
                 id,
                 Record {
+                    plan_input,
                     kind,
                     io: IOUsage::default(),
                     projection,
@@ -178,6 +186,7 @@ impl Executions {
             let mut metrics = record.completed;
             accumulate(&mut metrics, record.running.snapshot()).map_err(physical_exec_error)?;
             nodes.push(ExplainNodeExecution {
+                plan_input: record.plan_input,
                 kind: record.kind,
                 projection: record.projection,
                 io: record.io,

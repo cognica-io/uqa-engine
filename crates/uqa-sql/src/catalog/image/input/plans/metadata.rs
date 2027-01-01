@@ -188,6 +188,17 @@ macro_rules! input_fields {
                         inner_column: u16::try_from($read!(self.binary.count())?)
                             .map_err(|_| invalid("index join column position"))?,
                     }),
+                    3 => Ok(JoinExecutionStrategy::HashBuildLeft),
+                    4 => Ok(JoinExecutionStrategy::NestedLoop {
+                        unique_column: $read!(self.plan_optional_count())?
+                            .map(u16::try_from)
+                            .transpose()
+                            .map_err(|_| invalid("nested loop key position"))?,
+                    }),
+                    5 => Ok(JoinExecutionStrategy::Merge {
+                        ordered_column: u16::try_from($read!(self.binary.count())?)
+                            .map_err(|_| invalid("merge join key position"))?,
+                    }),
                     _ => Err(invalid("join execution strategy")),
                 }
             }

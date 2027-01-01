@@ -29,7 +29,7 @@ mod derived_pullup;
 mod function_source;
 mod implicit_fusion;
 mod join_reorder;
-pub(crate) use join_reorder::{contains_planned_join, priced_hash_join};
+pub(crate) use join_reorder::{contains_planned_join, priced_heap_join, priced_merge};
 pub(crate) mod models;
 mod output_demand;
 mod owned;

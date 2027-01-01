@@ -112,8 +112,17 @@ fn validate_expression_inner(
             filter,
             ..
         } => {
+            let operator = crate::registry::field_operator(
+                args,
+                order_by.len(),
+                schema,
+                routines,
+                name,
+                binding.as_ref(),
+                &uqa_core::memory::ProductionControl::uncontrolled(),
+            )?;
             for (argument_index, argument) in args.iter().enumerate() {
-                if crate::semantics::is_semantic_field_argument(name, args, argument_index)? {
+                if crate::semantics::is_operator_field_argument(operator, args, argument_index)? {
                     continue;
                 }
                 validate_child(argument)?;
@@ -253,10 +262,8 @@ pub(super) fn require_boolean_condition(
             .map(drop)
             .ok_or_else(|| crate::expr::invalid_boolean_input(text));
     }
-    if let ScalarExpr::Func { name, .. } = condition {
-        if crate::registry::is_registered(&crate::semantics::builtin_function_dispatch_name(name)) {
-            return Ok(());
-        }
+    if crate::registry::operator_call(condition).is_some() {
+        return Ok(());
     }
     let ty = crate::scalar_type_with_resolver(condition, schema, params, resolver)?;
     let Some(ty) = crate::effective_overload_argument_type_with_params(condition, ty, params)

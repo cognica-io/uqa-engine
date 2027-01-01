@@ -35,7 +35,7 @@ pub(super) fn choose_access_path(block: &QueryBlockPlan) -> AccessPathPlan {
                         &order.expr,
                         ScalarExpr::Column(name)
                             | ScalarExpr::QualifiedColumn { column: name, .. }
-                            if name == "_score"
+                            if name == uqa_sql::semantics::SCORE_COLUMN
                     )
             });
         AccessPathPlan::OperatorTree {
@@ -49,9 +49,16 @@ pub(super) fn choose_access_path(block: &QueryBlockPlan) -> AccessPathPlan {
 }
 
 fn root_score_retrieval(expression: &ScalarExpr) -> bool {
-    matches!(expression, ScalarExpr::Func { name, .. } if
-        ["text_match", "bayesian_match", "fts_match", "bayesian_match_with_prior"]
-            .iter().any(|candidate| name.eq_ignore_ascii_case(candidate)))
+    use uqa_sql::registry::FunctionKind;
+    matches!(
+        uqa_sql::registry::operator_call(expression),
+        Some(
+            FunctionKind::TextMatch
+                | FunctionKind::BayesianMatch
+                | FunctionKind::FTSMatch
+                | FunctionKind::BayesianMatchWithPrior
+        )
+    )
 }
 
 pub use uqa_sql::semantics::contains_retrieval;
@@ -90,7 +97,8 @@ fn operator_compatible(expression: &ScalarExpr) -> bool {
         ScalarExpr::Between { expr, low, high } => {
             scalar_operand(expr) && scalar_operand(low) && scalar_operand(high)
         }
-        ScalarExpr::Func { name, .. } => retrieval_function(name),
+        ScalarExpr::Func { .. } => uqa_sql::registry::operator_call(expression)
+            .is_some_and(uqa_sql::registry::FunctionKind::is_retrieval),
         _ => false,
     }
 }

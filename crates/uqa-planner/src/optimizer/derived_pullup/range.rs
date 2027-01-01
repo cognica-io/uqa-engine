@@ -115,3 +115,133 @@ pub(in crate::optimizer) fn bind_table_attributes(
     drop(fields);
     query.commit_rewrite(changed.bind_scan_projection(control)?, control)
 }
+
+/// A positional reference needs the original input schema. A direct table
+/// without aliases can resolve a named field from its physical declaration.
+fn physical_field<'a>(
+    expr: &'a ScalarExpr,
+    schema: Option<&'a uqa_sql::RowSchema>,
+    qualifier: &str,
+    bound: bool,
+) -> Option<&'a str> {
+    if let Some(schema) = schema {
+        let id = transforms::column_identity(expr, schema)?;
+        return (id.qualifier() == Some(qualifier)).then(|| id.column());
+    }
+    if bound
+        || matches!(expr,ScalarExpr::QualifiedColumn {qualifier:owner,..} if owner != qualifier)
+    {
+        return None;
+    }
+    uqa_sql::semantics::mutation_inputs::top_level_column(expr)
+}
+
+/// Remove only positive, top-level null tests on a single bound base relation.
+/// A null-extended join input or a field of a composite needs its own test.
+/// Track removed columns with the other permissions of the original query.
+pub(in crate::optimizer) fn simplify_null_tests(
+    query: MutableQueryPlan,
+    statistics: &dyn SourceStatistics,
+    work: &ProductionControl<'_>,
+    storage: &ProductionControl<'_>,
+) -> Result<MutableQueryPlan, SQLError> {
+    let RelationalPlan::QueryBlock(block) = &query.root else {
+        return Ok(query);
+    };
+    let (
+        Some(predicate),
+        Some(
+            source @ SourcePlan::Table {
+                name,
+                column_aliases,
+                bound_columns,
+                include_descendants,
+                executable_query: None,
+                ..
+            },
+        ),
+    ) = (&block.r#where, &block.from)
+    else {
+        return Ok(query);
+    };
+    if !column_aliases.is_empty() || !block.deferred_outer_rewrites.is_empty() {
+        return Ok(query);
+    }
+    let Some(qualifier) = source.visible_qualifier() else {
+        return Ok(query);
+    };
+    let schema = query.analyzed_source.as_ref().map(|input| &input.schema);
+    if schema.is_some_and(|s| s.columns_are_open(Some(qualifier))) {
+        return Ok(query);
+    }
+    let terms = match predicate {
+        ScalarExpr::And(terms) => terms.as_slice(),
+        other => std::slice::from_ref(other),
+    };
+    let mut columns = None;
+    let mut removed = uqa_core::memory::ProductionVec::new(*work);
+    for (slot, term) in terms.iter().enumerate() {
+        work.check()?;
+        let ScalarExpr::IsNull {
+            expr,
+            negated: true,
+        } = term
+        else {
+            continue;
+        };
+        let Some(column) = physical_field(expr, schema, qualifier, bound_columns.is_some()) else {
+            continue;
+        };
+        if columns.is_none() {
+            let Some(heap) = statistics.heap_columns(name)? else {
+                return Ok(query);
+            };
+            columns = Some(heap.columns);
+        }
+        let fields = columns.as_ref().unwrap();
+        for (position, field) in fields.iter().enumerate() {
+            work.check()?;
+            if field.name == column {
+                if field.proves_is_not_null(*include_descendants) {
+                    removed.push_copy((slot, position))?;
+                }
+                break;
+            }
+        }
+    }
+    if removed.is_empty() {
+        return Ok(query);
+    }
+    let len = terms.len();
+    let qualifier = work.copy_text(qualifier)?;
+    let fields = columns.unwrap();
+    let (mut query, predicate) = query.take_where(storage)?;
+    let mut predicate = predicate.unwrap();
+    let mut keep = 0;
+    let mut discarded = removed.iter().peekable();
+    for slot in 0..len {
+        work.check()?;
+        if let Some(&(_, position)) = discarded.next_if(|&&(index, _)| index == slot) {
+            let name = &fields[position].name;
+            let id =
+                uqa_sql::ColumnIdentity::from_parts_with_control(Some(&qualifier), name, storage)?;
+            query = query.include_privilege_column(id, storage)?;
+        } else {
+            if keep != slot {
+                predicate = predicate.swap_children(keep, slot, storage)?;
+            }
+            keep += 1;
+        }
+    }
+    let predicate = match keep {
+        0 => None,
+        1 => Some(predicate.select_child(0)),
+        n => Some(predicate.truncate_boolean_children(n, storage)?),
+    };
+    let query = query.replace_where(predicate, storage)?;
+    let RelationalPlan::QueryBlock(block) = &query.root else {
+        unreachable!()
+    };
+    let path = super::super::choose_access_path(block);
+    query.set_access(path, storage)
+}

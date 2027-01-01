@@ -48,10 +48,11 @@ fn table_and_index_views_share_the_session_statistics_snapshot(#[case] provider:
     let dir = tempfile::tempdir().unwrap();
     let reader = crate::open_test_provider(provider, &dir.path().join("snapshots"));
     let writer = reader.new_session().unwrap();
+    // An automatic ANALYZE can switch the one-row probe to a sequential scan between snapshots.
     writer
         .sql(
             "CREATE SCHEMA copies;
-         CREATE TABLE public.visible_scan (id integer PRIMARY KEY, v integer);
+         CREATE TABLE public.visible_scan (id integer PRIMARY KEY, v integer) WITH (autovacuum_enabled=false);
          CREATE TABLE copies.visible_scan (id integer PRIMARY KEY, v integer);
          INSERT INTO public.visible_scan VALUES (1,10);
          INSERT INTO copies.visible_scan VALUES (1,20);
