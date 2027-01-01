@@ -4,6 +4,8 @@ Use the guide paired with the version you install. [0.8.5 upgrade guide](https:/
 
 ## Unreleased
 
+Rust applications that share `RecordBatch` values with `QueryBuilder::execute_arrow` should use `arrow-array` and `arrow-schema` 59.3.3 or a compatible 59.x release. Use the same release line for `parquet` when matching `QueryBuilderError::Parquet`. The Arrow C Data Interface and the file formats are unchanged.
+
 When constructing `SourcePlan::Table` in Rust, initialize `scan_column_aliases` with `Vec::new()` and put the aliases from SQL in `column_aliases`. The planner moves the aliases to `scan_column_aliases` when it binds a direct scan to physical columns. The executable plan retains these names for SQL rendering and omits them from stored plans.
 
 When building table sources directly in Rust, use `TableQualifier` for the table qualifier. Convert a synthetic name with `.into()`. A parsed qualifier retains the position of the relation name even when an alias changes its visible name. Source positions do not participate in name equality or serialization.

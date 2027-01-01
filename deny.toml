@@ -17,10 +17,6 @@ version = 2
 # advisories. Keep maintenance exceptions explicit.
 yanked = "deny"
 ignore = [
-    # `paste` is pulled transitively through Arrow/Parquet. RUSTSEC marks it
-    # unmaintained and offers no safe upgrade; keep this explicit so real
-    # vulnerability advisories still fail the gate.
-    "RUSTSEC-2024-0436",
     # Arrow and Parquet still require chrono, including through DuckDB.
     # Remove the exception in #1425 when the full feature graph is clear.
     "RUSTSEC-2026-0543",
