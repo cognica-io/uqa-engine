@@ -42,10 +42,7 @@ impl SelectedIds {
     ) -> Result<Option<Self>, SQLError> {
         let documents = table.read_documents();
         let empty = crate::query::document_changes::DocumentChanges::default();
-        let control = uqa_storage::read_control::StorageReadControl::new(
-            &uqa_core::memory::MemoryBudget::new(bytes),
-            cancellation,
-        );
+        let control = crate::mutation::candidate_ids::identity_page_control(cancellation);
         let visible = crate::query::document_changes::VisibleDocumentIds {
             source: documents.as_ref(),
             changes: changes.unwrap_or(&empty),
@@ -109,10 +106,7 @@ impl SelectedIds {
     ) -> Result<Option<Self>, SQLError> {
         let documents = table.read_documents();
         let empty = crate::query::document_changes::DocumentChanges::default();
-        let control = uqa_storage::read_control::StorageReadControl::new(
-            &uqa_core::memory::MemoryBudget::new(bytes),
-            cancellation,
-        );
+        let control = crate::mutation::candidate_ids::identity_page_control(cancellation);
         let visible = crate::query::document_changes::VisibleDocumentIds {
             source: documents.as_ref(),
             changes: changes.unwrap_or(&empty),
