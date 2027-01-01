@@ -150,6 +150,16 @@ impl DocumentStore for ReadOnlySnapshot<dyn DocumentStore> {
         self.0.visible_tuple_location(id, scan)
     }
 
+    fn scan_ids_follow_tuple_order(
+        &self,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<bool> {
+        if let Some(original) = &self.2 {
+            original.check()?;
+        }
+        self.0.scan_ids_follow_tuple_order(control)
+    }
+
     fn ids_follow_tuple_order(&self) -> bool {
         self.0.ids_follow_tuple_order()
     }

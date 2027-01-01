@@ -4,7 +4,6 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use uqa_core::memory::BudgetedVec;
 use uqa_core::Value;
 
 use super::{DecodedColumns, NativeRecordOwner};
@@ -17,20 +16,13 @@ fn owner(identity: u8) -> NativeRecordOwner {
 }
 
 fn insert(cache: &DecodedColumns, table: &str, generation: i64, field: &str, values: &[i64]) {
-    let mut ids = BudgetedVec::new(cache.budget());
-    let mut column = BudgetedVec::new(cache.budget());
+    let mut build =
+        super::ColumnBuilder::start(cache, table, owner(1), generation, &[field]).unwrap();
     for (id, value) in values.iter().enumerate() {
-        ids.push(i64::try_from(id).unwrap()).unwrap();
-        column.push(Value::Int(*value)).unwrap();
+        build.ids.push(i64::try_from(id).unwrap()).unwrap();
+        build.columns[0].push(Value::Int(*value)).unwrap();
     }
-    cache.insert(
-        table,
-        owner(1),
-        generation,
-        ids,
-        vec![(field.to_owned(), column)],
-        cache.budget().empty_reservation(),
-    );
+    cache.finish(build);
 }
 
 #[test]

@@ -17,7 +17,7 @@ use crate::read_control::StorageReadControl;
 
 use super::{
     Document, DocumentMetadata, DocumentStore, SharedDocumentRow, SharedDocumentValues,
-    StoredDocument,
+    StoredDocument, TupleOrder,
 };
 
 mod image;
@@ -51,32 +51,6 @@ impl Clone for MemoryDocumentStore {
             projections: ProjectionCache::default(),
             retention: None,
         }
-    }
-}
-
-/// A monotone append certifies that scanning the identity map already visits
-/// heap positions in order. Deleting any subset preserves that implication.
-/// An out-of-order write invalidates the proof for this generation only.
-#[derive(Debug, Clone, Copy, Default)]
-enum TupleOrder {
-    #[default]
-    Empty,
-    Last(DocId, Option<uqa_core::TupleLocation>),
-    Unknown,
-}
-
-impl TupleOrder {
-    fn observe(&mut self, id: DocId, metadata: DocumentMetadata) {
-        if metadata.index_root_offset().is_some() {
-            *self = Self::Unknown;
-            return;
-        }
-        let location = metadata.tuple_location();
-        *self = match *self {
-            Self::Empty => Self::Last(id, location),
-            Self::Last(last, prior) if last < id && prior <= location => Self::Last(id, location),
-            _ => Self::Unknown,
-        };
     }
 }
 
@@ -339,7 +313,7 @@ impl DocumentStore for MemoryDocumentStore {
     }
 
     fn ids_follow_tuple_order(&self) -> bool {
-        !matches!(self.state.order, TupleOrder::Unknown)
+        self.state.order.is_ordered()
     }
 
     fn migrate_tuple_location(

@@ -970,3 +970,4 @@ fn restored_statistics_and_keys_select_the_same_join_inputs(#[case] provider: Pr
 }
 
 mod merge;
+mod scanned_filters;

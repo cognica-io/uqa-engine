@@ -502,6 +502,58 @@ fn private_documents_merge_into_the_physical_rows_in_document_order() {
 }
 
 #[test]
+fn header_order_and_projected_columns_belong_to_one_committed_generation() {
+    use uqa_storage::{
+        read_control::StorageReadControl, DocumentMetadata, StoredDocument, TupleLocation,
+    };
+    let control = StorageReadControl::with_limit(1 << 20);
+    let mut store = fixture();
+    let row = |offset| {
+        StoredDocument::with_metadata(
+            BTreeMap::from([
+                ("state".into(), Value::Str("done".into())),
+                ("body".into(), Value::Str("x".repeat(2000))),
+            ]),
+            DocumentMetadata::default().with_tuple_location(TupleLocation::new(0, offset).unwrap()),
+        )
+    };
+    for id in 1..=4 {
+        store
+            .put_stored(id, row(u16::try_from(id).unwrap()))
+            .unwrap();
+    }
+    let ordered =
+        |snapshot: &dyn DocumentStore| snapshot.scan_ids_follow_tuple_order(&control).unwrap();
+    let first = store.snapshot().unwrap();
+    assert!(ordered(first.as_ref()));
+    let original = scan(first.as_ref(), None, usize::MAX, &["state"]);
+    assert_eq!(original.len(), 4);
+    let tables = record_tables_read(&store);
+    let same = store.snapshot().unwrap();
+    assert!(ordered(same.as_ref()));
+    assert_eq!(scan(same.as_ref(), None, usize::MAX, &["state"]), original);
+    stop_recording_tables(&store);
+    assert!(
+        !tables.lock().unwrap().contains("_documents"),
+        "a warm scan read the physical rows"
+    );
+
+    store.conn.begin_transaction().unwrap();
+    store.put_stored(1, row(5)).unwrap();
+    assert!(!ordered(store.snapshot().unwrap().as_ref()));
+    store.conn.rollback_transaction().unwrap();
+    assert!(ordered(store.snapshot().unwrap().as_ref()));
+
+    store.put_stored(1, row(5)).unwrap();
+    assert!(!ordered(store.snapshot().unwrap().as_ref()));
+    assert_eq!(scan(first.as_ref(), None, usize::MAX, &["state"]), original);
+    store.delete(1).unwrap();
+    assert!(ordered(store.snapshot().unwrap().as_ref()));
+    control.cancellation().cancel();
+    assert!(same.scan_ids_follow_tuple_order(&control).is_err());
+}
+
+#[test]
 fn repeated_latest_scans_serve_decoded_columns_until_the_table_changes() {
     let mut store = fixture();
     let mut other = SQLiteDocumentStore::new(store.conn.clone(), "other");

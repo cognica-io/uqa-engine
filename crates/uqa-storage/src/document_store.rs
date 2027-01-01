@@ -53,6 +53,42 @@ pub enum TupleScan {
     Index,
 }
 
+/// A monotone append certifies that scanning the identity map already visits
+/// heap positions in order. Deleting any subset preserves that implication.
+/// An out-of-order write invalidates the proof for this generation only.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct TupleOrder(TupleSequence);
+
+#[derive(Debug, Clone, Copy, Default)]
+enum TupleSequence {
+    #[default]
+    Empty,
+    Last(DocId, Option<uqa_core::TupleLocation>),
+    Unknown,
+}
+
+impl TupleOrder {
+    #[must_use]
+    pub fn is_ordered(&self) -> bool {
+        !matches!(self.0, TupleSequence::Unknown)
+    }
+
+    /// Extend the proof with one document and its visible version header.
+    pub fn observe(&mut self, id: DocId, metadata: DocumentMetadata) {
+        use TupleSequence::{Empty, Last, Unknown};
+        if metadata.index_root_offset().is_some() {
+            self.0 = Unknown;
+            return;
+        }
+        let location = metadata.tuple_location();
+        self.0 = match self.0 {
+            Empty => Last(id, location),
+            Last(last, prior) if last < id && prior <= location => Last(id, location),
+            _ => Unknown,
+        };
+    }
+}
+
 /// Storage-owned tuple metadata that must never share the user field namespace.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DocumentMetadata {
@@ -460,6 +496,17 @@ pub trait DocumentStore: Send + Sync {
     /// ascending physical tuple order. Unknown order requires inspecting headers.
     fn ids_follow_tuple_order(&self) -> bool {
         false
+    }
+
+    /// Determine whether a full heap scan can stream in ID order. Unlike
+    /// the constant-time hint, this may inspect the snapshot's headers.
+    /// Point and range lookups must only inspect their own candidates.
+    fn scan_ids_follow_tuple_order(
+        &self,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<bool> {
+        control.check()?;
+        Ok(self.ids_follow_tuple_order())
     }
 
     /// Read an address in this snapshot. Unlocated documents and absent

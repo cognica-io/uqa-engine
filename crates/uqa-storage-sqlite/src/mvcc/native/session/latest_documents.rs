@@ -33,6 +33,7 @@ const ROWS: &str = "SELECT doc_id, octet_length(body), CASE WHEN octet_length(bo
 const ROWS_AFTER: &str = "SELECT doc_id, octet_length(body), CASE WHEN octet_length(body) <= ?2 THEN body END, tuple_xmin, tuple_location, tuple_command_id, tuple_index_root FROM _documents WHERE table_name = ?1 AND doc_id > ?3 ORDER BY doc_id";
 const BODY: &str = "SELECT body FROM _documents WHERE table_name = ?1 AND doc_id = ?2";
 const COUNT: &str = "SELECT count(*) FROM _documents WHERE table_name = ?1";
+const HEADERS: &str = "SELECT doc_id, tuple_xmin, tuple_location, tuple_command_id, tuple_index_root FROM _documents WHERE table_name = ?1 ORDER BY doc_id";
 const IDS: &str = "SELECT doc_id FROM _documents WHERE table_name = ?1 ORDER BY doc_id";
 const MAXIMUM: &str =
     "SELECT doc_id FROM _documents WHERE table_name = ?1 ORDER BY doc_id DESC LIMIT 1";
@@ -61,6 +62,38 @@ impl LatestDocuments<'_> {
     /// The data generation of the table's stored rows. Every commit that changes them advances it in the same transaction, so reads observing an equal generation for the same owner see the same stored rows; the session's private records, which [`Self::private_documents`] yields, are not among them.
     pub(crate) fn generation(&self) -> i64 {
         self.generation
+    }
+
+    /// A private document can change either the visible set or its order.
+    pub(crate) fn has_private_documents(&self) -> bool {
+        self.private
+    }
+
+    /// Inspect committed headers without copying or decoding document bodies.
+    pub(crate) fn visit_stored_headers(
+        &self,
+        visit: &mut dyn FnMut(i64, uqa_core::DocId, uqa_storage::DocumentMetadata) -> Result<bool>,
+    ) -> Result<bool> {
+        let _bindings = reserve_bindings(self.control, &[self.table.as_bytes()])?;
+        let mut statement = self.connection.prepare_cached(HEADERS)?;
+        let mut rows = statement.query([self.table])?;
+        while let Some(row) = rows.next()? {
+            self.control.check()?;
+            let key = row.get(0)?;
+            let id = crate::document_store::document_id_from_sqlite(key)?;
+            let header = crate::document_store::stored_metadata(
+                row.get_ref(1)?,
+                row.get_ref(2)?,
+                row.get_ref(3)?,
+                row.get_ref(4)?,
+                self.table,
+                id,
+            )?;
+            if !visit(key, id, header)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// Visit the rows after document `after`, in document order and in `_documents` column order, while `visit` returns true. `visit` runs inside the physical read and must not read the snapshot.
