@@ -19,6 +19,28 @@ use uqa_sql::{
     result::explain::{ScanAccess, ScanInitialization, ScanInitializer},
 };
 
+/// Only this part of a conjunction supplies an index key. Other terms
+/// are evaluated after reading a candidate.
+pub(super) enum ScanKey {
+    Subquery(SubqueryKeys),
+    Equality(Produced<String>),
+}
+
+impl ScanKey {
+    fn matches(&self, term: &uqa_sql::ScalarExpr) -> bool {
+        match self {
+            Self::Subquery(key) => {
+                SubqueryKeys::predicate(term).is_some_and(|(_, candidate)| candidate == *key)
+            }
+            Self::Equality(field) => {
+                uqa_sql::catalog::index::lookup::EqualityDomain::input_equality(term).and_then(
+                    |(column, _)| uqa_sql::semantics::mutation_inputs::top_level_column(column),
+                ) == Some(field.as_str())
+            }
+        }
+    }
+}
+
 pub(super) fn select<S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'_, S>,
     block: &QueryBlockPlan,
@@ -27,7 +49,7 @@ pub(super) fn select<S: Clone + Send + Sync + 'static>(
     ctes: &CTEScope<S>,
     schema: &crate::RowSchema,
     control: &ProductionControl<'_>,
-) -> Result<Option<(SelectedAccess, Option<SubqueryKeys>)>, SQLError> {
+) -> Result<Option<SelectedAccess>, SQLError> {
     if !block.is_plain_projection() {
         return Ok(None);
     }
@@ -82,7 +104,7 @@ pub(super) fn select<S: Clone + Send + Sync + 'static>(
         return Ok(None);
     };
     if filters.uses_sequential_scan(local.qualifier) {
-        return Ok(Some((SelectedAccess::sequential(), None)));
+        return Ok(Some(SelectedAccess::sequential()));
     }
     let (fields, _) = super::super::table::read_projection(
         context,
@@ -104,19 +126,17 @@ pub(super) fn select<S: Clone + Send + Sync + 'static>(
     else {
         return Ok(None);
     };
-    Ok(Some((
-        SelectedAccess {
-            access: ScanAccess::Index {
-                name: index.name,
-                index_only,
-                ordered: false,
-                direction: crate::PhysicalScanDirection::default(),
-            },
-            ordered_distinct: false,
-            index_columns: Some(index.columns),
+    Ok(Some(SelectedAccess {
+        access: ScanAccess::Index {
+            name: index.name,
+            index_only,
+            ordered: false,
+            direction: crate::PhysicalScanDirection::default(),
         },
-        Some(keys),
-    )))
+        ordered_distinct: false,
+        key: Some(ScanKey::Subquery(keys)),
+        index_columns: Some(index.columns),
+    }))
 }
 
 pub(super) fn describe<S: Clone + Send + Sync + 'static>(
@@ -177,7 +197,7 @@ type Conditions = (Option<Produced<String>>, Option<Produced<String>>);
 pub(super) fn conditions(
     stmt: &QueryBlockPlan,
     expressions: &ScanExpressions<'_>,
-    key: Option<SubqueryKeys>,
+    key: Option<&ScanKey>,
     control: &ProductionControl<'_>,
 ) -> Result<Conditions, SQLError> {
     let (Some(key), Some(predicate)) = (key, stmt.r#where.as_ref()) else {
@@ -192,7 +212,7 @@ pub(super) fn conditions(
     let mut residual = ProductionString::new(*control);
     uqa_sql::semantics::visit_filter_parts_with_control(predicate, control, &mut |term| {
         let text = expressions.target(stmt, term)?;
-        if SubqueryKeys::predicate(term).is_some_and(|(_, candidate)| candidate == key) {
+        if selected.is_none() && key.matches(term) {
             selected = Some(control.copy_text(&text)?);
         } else {
             if !residual.is_empty() {

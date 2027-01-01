@@ -162,7 +162,45 @@ fn facet_lookup(db: &Engine) {
     assert!(rejected.rows.is_empty());
 }
 
+fn check_prefix_ranges(db: &Engine) {
+    use crate::SQLParam;
+
+    let other = index_counts(db, "samples_pkey");
+    let params = [
+        SQLParam::Scalar(Value::Str("a".into())),
+        SQLParam::Scalar(Value::Int(3)),
+    ];
+    for (query, expected) in [
+        ("SELECT ts FROM samples WHERE stream=$1 AND seq<=$2 ORDER BY seq,k LIMIT 2", vec![1, 2]),
+        ("SELECT ts FROM samples WHERE $2<=seq AND $1=stream ORDER BY seq DESC,k LIMIT 2", vec![2, 2]),
+        ("SELECT ts FROM samples WHERE stream=$1 AND seq BETWEEN 2 AND $2 ORDER BY seq,k LIMIT 2", vec![2, 2]),
+        ("SELECT ts FROM samples WHERE stream=$1 AND seq<=$2", vec![1, 2, 2]),
+        ("SELECT ts FROM samples WHERE stream=$1 AND seq>$2 AND seq<=4", vec![2]),
+    ] {
+        let before = index_counts(db, "by_stream");
+        let result = db.sql(query, &params).unwrap();
+        let actual: Vec<_> = result.rows.iter().map(|row| row["ts"].clone()).collect();
+        assert_eq!(actual, expected.into_iter().map(Value::Int).collect::<Vec<_>>(), "{query}");
+        let after = index_counts(db, "by_stream");
+        assert_eq!(after.0 - before.0, 1, "{query}");
+        assert!((1..=4).contains(&(after.1 - before.1)), "{query}: {before:?} -> {after:?}");
+    }
+    assert_eq!(index_counts(db, "samples_pkey"), other);
+    let plan = explain(db, "SELECT ts FROM samples WHERE stream='a' AND seq<=3");
+    let scan = &plan["Plan"];
+    assert_eq!(scan["Index Name"], "by_stream", "{plan}");
+    let condition = scan["Index Cond"].as_str().unwrap();
+    assert!(
+        condition.contains("stream") && !condition.contains("seq"),
+        "{plan}"
+    );
+    assert!(scan["Filter"].as_str().unwrap().contains("seq"), "{plan}");
+    assert_eq!(scan["Actual Rows"], 3, "{plan}");
+    assert_eq!(scan["Rows Removed by Filter"], 1, "{plan}");
+}
+
 fn conjuncts(db: &Engine) {
+    check_prefix_ranges(db);
     let query = "SELECT body FROM packets p WHERE p.kind='ok' AND 'shared'=p.k";
     let before = index_counts(db, "packets_pkey");
     let result = db.sql(query, &[]).unwrap();

@@ -7,7 +7,8 @@
 //! Single-table access-path execution.
 
 mod ordered;
-pub(super) use ordered::ordered_read;
+use crate::operator_tree::query::AcceleratedAccess;
+use ordered::OrderedRead;
 
 use super::context::RetrievalOutput;
 use crate::query::scored_input::DeferredOrder;
@@ -22,6 +23,49 @@ use super::{
     ScoredDocumentSource, ScoredInput, SingleRelation, SourceContext, SourceProjection,
     TABLE_OID_COLUMN,
 };
+
+pub(super) enum TableAccess<'a> {
+    Ordered(OrderedRead<'a>),
+    Accelerated(AcceleratedAccess),
+}
+
+/// SELECT and EXPLAIN must agree on which predicates actually drive the scan.
+/// A later ordered key has no leading-key restriction in a column posting list.
+pub(super) fn select_access<'a, S: Clone + Send + Sync + 'static>(
+    context: &SourceContext<'_, S>,
+    stmt: &QueryBlockPlan,
+    bound: BoundSingleRelation<'a>,
+    definition: &crate::catalog::CatalogTableSnapshot,
+    params: &[SQLParam],
+    ctes: &CTEScope<S>,
+    input: Option<(&ScalarExpr, RetrievalOutput)>,
+) -> Result<Option<TableAccess<'a>>, SQLError> {
+    let ordered = || ordered::ordered_read(context, stmt, bound, definition, params, ctes);
+    let Some((filter, output)) = input else {
+        return Ok(ordered()?.map(TableAccess::Ordered));
+    };
+    let accelerate = || {
+        context.relation_retrieval.plan_accelerated(
+            bound.relation.relation_name,
+            Some(filter),
+            params,
+            output,
+        )
+    };
+    if matches!(filter, ScalarExpr::And(_)) {
+        let candidate = accelerate()?;
+        if !matches!(candidate, Some(AcceleratedAccess::Equality(_))) {
+            if let Some(range) = ordered()? {
+                return Ok(Some(TableAccess::Ordered(range)));
+            }
+        }
+        return Ok(candidate.map(TableAccess::Accelerated));
+    }
+    if let Some(range) = ordered()? {
+        return Ok(Some(TableAccess::Ordered(range)));
+    }
+    Ok(accelerate()?.map(TableAccess::Accelerated))
+}
 
 pub(super) fn retrieval_output(
     block: &QueryBlockPlan,
@@ -119,7 +163,23 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
     } else {
         RetrievalOutput::CompleteScores
     };
-    let ordered = ordered_read(context, stmt, bound_relation, table_snapshot, params, ctes)?;
+    let input = predicate
+        .as_ref()
+        .filter(|_| block.access.uses_operator_tree() && score_top_k.is_none())
+        .map(|filter| (filter, output));
+    let (ordered, accelerated) = match select_access(
+        context,
+        stmt,
+        bound_relation,
+        table_snapshot,
+        params,
+        ctes,
+        input,
+    )? {
+        Some(TableAccess::Ordered(read)) => (Some(read), None),
+        Some(TableAccess::Accelerated(tree)) => (None, Some(tree)),
+        None => (None, None),
+    };
     let mut traversal = IndexTraversal::Membership;
     let mut equality = None;
     let optimised: Option<crate::query::scored_input::ScoredEntriesProducer<'_>> = if ordered
@@ -142,10 +202,7 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
                 )
                 .map(Into::into)
         }))
-    } else if let Some(tree) =
-        retrieval.plan_accelerated(table, predicate.as_ref(), params, output)?
-    {
-        use crate::operator_tree::query::AcceleratedAccess;
+    } else if let Some(tree) = accelerated {
         match tree {
             AcceleratedAccess::Equality(probe) => {
                 traversal = IndexTraversal::Point;

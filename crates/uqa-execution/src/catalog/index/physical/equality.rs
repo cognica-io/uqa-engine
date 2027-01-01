@@ -6,7 +6,7 @@
 
 //! Bind necessary equality terms to the same physical keys used by row publication.
 
-use super::{ColumnDef, PhysicalIndexDefinitions, Value, ValueIndexKey, BTREE, HASH};
+use super::{ColumnDef, IndexKey, PhysicalIndexDefinitions, Value, ValueIndexKey, BTREE, HASH};
 use uqa_core::memory::ProductionControl;
 use uqa_core::{catalog_identity::CatalogObjectIdentity, Predicate};
 use uqa_operators::OperatorTree;
@@ -56,6 +56,31 @@ fn equality<'a>(terms: &'a [OperatorTree], columns: &[ColumnDef], name: &str) ->
     })
 }
 
+/// A range after a contiguous equality prefix belongs to that prefix.
+/// Column postings for the range alone would visit every other prefix.
+fn range_after_equality(
+    suffix: &[IndexKey],
+    terms: &[OperatorTree],
+    columns: &[ColumnDef],
+) -> bool {
+    for key in suffix {
+        let Some(name) = key.column() else {
+            break;
+        };
+        if terms.iter().any(|term| matches!(
+            term,
+            OperatorTree::Filter { field, predicate, source: None }
+                if field == name && crate::catalog::index::value::ordered_interval(predicate).is_some()
+        )) {
+            return true;
+        }
+        if equality(terms, columns, name).is_none() {
+            break;
+        }
+    }
+    false
+}
+
 impl PhysicalIndexDefinitions {
     /// Inspect only direct conjuncts. An equality inside a union cannot restrict its siblings. A complete unique tuple takes priority even when *each* individual posting list is large.
     pub fn equality_probe(
@@ -86,8 +111,8 @@ impl PhysicalIndexDefinitions {
             let hash = index.method == Some(HASH.oid);
             let unique_tuple = index.definition.unique && index.keys.len() > 1;
             let btree = index.method == Some(BTREE.oid)
-                && !index.uses_comparator()
-                && (branches || unique_tuple);
+                && (branches || index.keys.len() > 1)
+                && !index.uses_comparator();
             if !(hash || btree) {
                 continue;
             }
@@ -140,9 +165,10 @@ impl PhysicalIndexDefinitions {
             } else {
                 None
             };
-            // A necessary equality bounds every disjunct. Keep the normal
-            // intersection for unrelated independent column indexes.
-            if key.is_none() && !branches {
+            // A necessary equality bounds every disjunct and every later
+            // range on the same key. Keep independent index intersections.
+            if key.is_none() && !branches && !range_after_equality(&index.keys[1..], terms, columns)
+            {
                 continue;
             }
             let unique = index.definition.unique && (key.is_some() || index.keys.len() == 1);
@@ -162,5 +188,47 @@ impl PhysicalIndexDefinitions {
             ));
         }
         Ok(selected.map(|(_, probe)| probe))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_range_must_follow_a_contiguous_equality_prefix_on_the_same_key() {
+        let keys = [
+            IndexKey::Column("group_id".into()),
+            IndexKey::Column("position".into()),
+        ];
+        let columns = ["group_id", "position"]
+            .map(|name| ColumnDef::nullable(name, uqa_sql::ColumnType::Integer));
+        let term = |field: &str, predicate| OperatorTree::Filter {
+            field: field.into(),
+            predicate,
+            source: None,
+        };
+        let group = || term("group_id", Predicate::Equals(Value::Int(2)));
+        let range = || term("position", Predicate::GreaterThan(Value::Int(3)));
+        assert!(range_after_equality(&keys, &[range(), group()], &columns));
+        assert!(!range_after_equality(&keys, &[range()], &columns));
+        assert!(!range_after_equality(
+            &keys,
+            &[
+                group(),
+                term("unrelated", Predicate::LessThan(Value::Int(4)))
+            ],
+            &columns
+        ));
+        assert!(!range_after_equality(
+            &keys,
+            &[group(), OperatorTree::Union(vec![range(), group()])],
+            &columns
+        ));
+        assert!(!range_after_equality(
+            &keys,
+            &[group(), term("position", Predicate::LessThan(Value::Null))],
+            &columns
+        ));
     }
 }

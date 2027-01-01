@@ -818,13 +818,12 @@ fn relation_scan<S: Clone + Send + Sync + 'static>(
     let selection = match path {
         LocalInput::Direct => {
             selected_access(context, stmt, &local, params, &scope, &schema, control)?
-                .map(|access| (access, None))
         }
         LocalInput::Qualifier => {
             initialization::select(context, stmt, &local, params, &scope, &schema, control)?
         }
     };
-    let Some((selected, key)) = selection else {
+    let Some(selected) = selection else {
         return Ok(None);
     };
     let mut expressions = crate::catalog::projection::ScanExpressions::new(
@@ -843,7 +842,8 @@ fn relation_scan<S: Clone + Send + Sync + 'static>(
     if matches!(path, LocalInput::Qualifier) {
         expressions.initialize_scalars(stmt.subqueries.len());
     }
-    let (condition, filter) = initialization::conditions(stmt, &expressions, key, control)?;
+    let (condition, filter) =
+        initialization::conditions(stmt, &expressions, selected.key.as_ref(), control)?;
     let access = selected.access;
     let description = describe_scan(
         context.ctes.routines,
@@ -887,6 +887,7 @@ fn relation_scan<S: Clone + Send + Sync + 'static>(
 }
 
 struct SelectedAccess {
+    key: Option<initialization::ScanKey>,
     ordered_distinct: bool,
     access: uqa_sql::result::explain::ScanAccess,
     /// Costing needs the key even when the scan must read the heap.
@@ -896,6 +897,7 @@ struct SelectedAccess {
 impl SelectedAccess {
     fn sequential() -> Self {
         Self {
+            key: None,
             access: uqa_sql::result::explain::ScanAccess::Sequential,
             ordered_distinct: false,
             index_columns: None,
@@ -918,57 +920,60 @@ fn selected_access<S: Clone + Send + Sync + 'static>(
     let reads = context.scans.tables;
     let table_state = reads.table(table)?;
     let bound = local.bound(schema);
-    let range = table::ordered_read(context, stmt, bound, local.definition, params, ctes)?;
-    let tree;
-    let ordered_distinct = range.is_some() && stmt.distinct_scan_key().is_some();
-    let (key, ordered, direction, filter) = if let Some(range) = range {
-        let direction = range.direction();
-        (
+    let input = stmt
+        .r#where
+        .as_ref()
+        .filter(|_| stmt.access.uses_operator_tree())
+        .map(|filter| {
+            let output = if matches!(stmt.access, AccessPathPlan::Bitmap) {
+                RetrievalOutput::Bitmap
+            } else {
+                RetrievalOutput::CompleteScores
+            };
+            (filter, output)
+        });
+    let Some(candidate) =
+        table::select_access(context, stmt, bound, local.definition, params, ctes, input)?
+    else {
+        return Ok(Some(SelectedAccess::sequential()));
+    };
+    let ordered_distinct =
+        matches!(candidate, table::TableAccess::Ordered(_)) && stmt.distinct_scan_key().is_some();
+    let mut condition = None;
+    let (key, ordered, direction, filter) = match &candidate {
+        table::TableAccess::Ordered(range) => (
             crate::query::table_read::ScanIndex::Field(range.key),
             true,
-            direction,
+            range.direction(),
             stmt.r#where.as_ref(),
-        )
-    } else {
-        tree = if stmt.access.uses_operator_tree() {
-            context.relation_retrieval.plan_accelerated(
-                table,
-                stmt.r#where.as_ref(),
-                params,
-                if matches!(stmt.access, AccessPathPlan::Bitmap) {
-                    RetrievalOutput::Bitmap
-                } else {
-                    RetrievalOutput::CompleteScores
-                },
-            )?
-        } else {
-            None
-        };
-        let Some(tree) = &tree else {
-            return Ok(Some(SelectedAccess::sequential()));
-        };
-        match tree {
-            AcceleratedAccess::Equality(probe) => (
+        ),
+        table::TableAccess::Accelerated(AcceleratedAccess::Equality(probe)) => {
+            if probe.physical.is_none() {
+                condition = Some(initialization::ScanKey::Equality(
+                    control.copy_text(&probe.field)?,
+                ));
+            }
+            (
                 crate::query::table_read::ScanIndex::Owner(probe.owner),
                 false,
                 crate::PhysicalScanDirection::default(),
                 stmt.r#where.as_ref(),
-            ),
-            AcceleratedAccess::Tree(tree) => {
-                let Some(access) = table::DirectIndex::selected(tree) else {
-                    return Ok(None);
-                };
-                let traversal =
-                    access.traversal(context, stmt, params, ctes, schema, local.definition)?;
-                let ordered = traversal == table::IndexTraversal::Ordered
-                    && table::identities_follow_keys(table_state.as_ref())?;
-                (
-                    access.key,
-                    ordered,
-                    crate::PhysicalScanDirection::default(),
-                    None,
-                )
-            }
+            )
+        }
+        table::TableAccess::Accelerated(AcceleratedAccess::Tree(tree)) => {
+            let Some(access) = table::DirectIndex::selected(tree) else {
+                return Ok(None);
+            };
+            let traversal =
+                access.traversal(context, stmt, params, ctes, schema, local.definition)?;
+            let ordered = traversal == table::IndexTraversal::Ordered
+                && table::identities_follow_keys(table_state.as_ref())?;
+            (
+                access.key,
+                ordered,
+                crate::PhysicalScanDirection::default(),
+                None,
+            )
         }
     };
     let (fields, _) = table::read_projection(context, stmt, bound, ctes, local.definition, filter)?;
@@ -978,6 +983,7 @@ fn selected_access<S: Clone + Send + Sync + 'static>(
     };
     if matches!(stmt.access, AccessPathPlan::Bitmap) {
         return Ok(Some(SelectedAccess {
+            key: condition,
             access: ScanAccess::Bitmap { name: index.name },
             ordered_distinct: false,
             index_columns: None,
@@ -998,6 +1004,7 @@ fn selected_access<S: Clone + Send + Sync + 'static>(
             ordered,
             direction,
         },
+        key: condition,
         index_columns: Some(index.columns),
         ordered_distinct,
     }))
