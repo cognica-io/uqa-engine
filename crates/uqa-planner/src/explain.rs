@@ -215,7 +215,9 @@ fn plan_text(
         let _ = write!(
             text,
             "\n  cost={:.2}..{:.2} rows={:.0}",
-            estimate.startup, estimate.total, estimate.rows
+            estimate.startup,
+            estimate.total,
+            estimates::plan_rows(estimate.rows)
         );
         if let Some(width) = estimate.width {
             let _ = write!(text, " width={width}");

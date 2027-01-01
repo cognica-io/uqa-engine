@@ -453,6 +453,7 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
         let batch_bytes = context.runtime.work_mem_bytes()?;
         let read_control = context.tables.index_read_control()?;
         if let Some((_, probe, diagnostics, tables)) = runtime_key {
+            let slot = ctes.measured_input();
             let resources = control.capture();
             let operator =
                 crate::query::deferred::DeferredOperator::from_bound_schema_with_control(
@@ -485,9 +486,9 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
                             )?)
                         };
                         if covering {
-                            diagnostics.observe_index_projection(access, None, build)
+                            diagnostics.observe_index_projection(access, slot, build)
                         } else {
-                            diagnostics.observe(build(None)?, access)
+                            diagnostics.observe_input(build(None)?, access, slot)
                         }
                     },
                     control,

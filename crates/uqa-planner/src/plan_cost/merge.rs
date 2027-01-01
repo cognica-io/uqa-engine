@@ -28,10 +28,7 @@ pub(crate) fn merge_path(
     let Some(declaration) = table.columns.iter().find(|column| column.name == key) else {
         return Ok(None);
     };
-    if !declaration.not_null
-        || !declaration.not_null_validated
-        || !uqa_sql::catalog::index::lookup::value_index_matches_column_order(declaration)
-    {
+    if !uqa_sql::catalog::index::lookup::supports_ordered_scan(declaration) {
         return Ok(None);
     }
     let Some(input) = statistics.heap_columns(singleton.0)? else {

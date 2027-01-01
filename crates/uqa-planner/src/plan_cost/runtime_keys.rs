@@ -24,13 +24,23 @@ pub(crate) fn heap_key_scan(
     table: &str,
     predicate: &uqa_sql::ScalarExpr,
     current: u64,
+    control: &super::ProductionControl<'_>,
 ) -> Result<Option<KeyScan>, SQLError> {
-    let Some((field, true)) = super::limited_scan::comparison(predicate) else {
+    let Some((column, operand)) =
+        uqa_sql::catalog::index::lookup::EqualityDomain::input_equality(predicate)
+    else {
         return Ok(None);
     };
-    if !statistics
-        .lookup_column(table, field)
-        .is_some_and(|column| column.unique)
+    let Some(field) = crate::cardinality::scalar_column(column) else {
+        return Ok(None);
+    };
+    let Some(key) = statistics.lookup_column(table, field).filter(|k| k.unique) else {
+        return Ok(None);
+    };
+    // Cost a parameterized access path even before binding. The estimate
+    // does not authorize a rewrite that relies on at most one result.
+    if (!matches!(operand, uqa_sql::ScalarExpr::Param(_))
+        && !key.domain.accepts_input(operand, &[], control)?)
         || !statistics
             .local_access_estimate(table, predicate)
             .is_some_and(|access| access.paradigm == crate::AccessParadigm::Relational)
@@ -40,13 +50,13 @@ pub(crate) fn heap_key_scan(
     let Some(heap) = statistics.heap_estimate(table, current, field)? else {
         return Ok(None);
     };
-    Ok(Some(key_scan(heap, 0.0)))
+    Ok(Some(key_scan(heap, 0.0, false)))
 }
 
 /// Residual expressions run once per visited tuple. A unique probe visits
 /// at most one tuple, whereas a heap scan must inspect the entire relation.
-fn key_scan(heap: crate::cardinality::HeapEstimate, residual: f64) -> KeyScan {
-    let mut cost = super::limited_scan::unique_probe(heap, false);
+fn key_scan(heap: crate::cardinality::HeapEstimate, residual: f64, covering: bool) -> KeyScan {
+    let mut cost = super::limited_scan::unique_probe(heap, covering);
     cost.execution += residual * cost.rows;
     let work = super::limited_scan::full_heap_work(heap) + residual * heap.rows as f64;
     let sequential = work < cost.execution;
@@ -62,10 +72,11 @@ pub(crate) fn heap_join_scan(
     table: &str,
     current: u64,
     predicate: Option<&uqa_sql::ScalarExpr>,
+    control: &super::ProductionControl<'_>,
 ) -> Result<Option<PlanCost>, SQLError> {
     match predicate {
         Some(filter) => {
-            Ok(heap_key_scan(statistics, table, filter, current)?.map(|scan| scan.cost))
+            Ok(heap_key_scan(statistics, table, filter, current, control)?.map(|scan| scan.cost))
         }
         None => statistics
             .heap_columns(table)?
@@ -225,7 +236,7 @@ pub(crate) fn runtime_key<'t, 'q>(
         }
         let scan = match keys {
             SubqueryKeys::Scalar(_) => {
-                scalar_key_scan(statistics, name, terms, (field, keys), control)?
+                scalar_key_scan(statistics, block, name, terms, (field, keys), control)?
             }
             SubqueryKeys::Membership(_) => None,
         };
@@ -240,6 +251,7 @@ pub(crate) fn runtime_key<'t, 'q>(
 
 fn scalar_key_scan(
     statistics: &dyn super::SourceStatistics,
+    block: &QueryBlockPlan,
     name: &str,
     terms: &[uqa_sql::ScalarExpr],
     key: (&str, SubqueryKeys),
@@ -262,7 +274,8 @@ fn scalar_key_scan(
             )?;
         }
     }
-    Ok(Some(key_scan(heap, extra * super::CPU_OPERATOR)))
+    let covering = super::limited_scan::covering_access(block, statistics, heap, key.0, control)?;
+    Ok(Some(key_scan(heap, extra * super::CPU_OPERATOR, covering)))
 }
 
 impl PlanCostEstimator<'_, '_> {
@@ -355,8 +368,15 @@ impl PlanCostEstimator<'_, '_> {
                 }
             });
             for term in terms {
-                if probe.is_none() && SubqueryKeys::predicate(term) != Some((field, keys)) {
-                    self.filter(&mut estimate, Some(term), &super::RelationStats::default())?;
+                if SubqueryKeys::predicate(term) == Some((field, keys)) {
+                    continue;
+                }
+                let stats = super::RelationStats::default();
+                if probe.is_some() {
+                    // The probe already pays for evaluating this term on every visited tuple.
+                    self.apply_selectivity(&mut estimate, term, &stats)?;
+                } else {
+                    self.filter(&mut estimate, Some(term), &stats)?;
                 }
             }
             self.filter(
@@ -386,9 +406,13 @@ impl PlanCostEstimator<'_, '_> {
         )?;
         if filters.is_some() {
             if let Some(current) = self.statistics.relation_row_count(name) {
-                if let Some(estimate) =
-                    heap_join_scan(self.statistics, name, current, local.as_deref())?
-                {
+                if let Some(estimate) = heap_join_scan(
+                    self.statistics,
+                    name,
+                    current,
+                    local.as_deref(),
+                    &self.control,
+                )? {
                     return Ok(estimate);
                 }
             }
@@ -473,9 +497,13 @@ impl PlanCostEstimator<'_, '_> {
                                 alias,
                                 &self.control,
                             )?;
-                        if let Some(path) =
-                            heap_join_scan(self.statistics, name, current, filter.as_deref())?
-                        {
+                        if let Some(path) = heap_join_scan(
+                            self.statistics,
+                            name,
+                            current,
+                            filter.as_deref(),
+                            &self.control,
+                        )? {
                             rows = Some(rows.map_or(path.rows, |n| n.min(path.rows)));
                         }
                     }

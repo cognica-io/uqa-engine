@@ -153,6 +153,7 @@ pub(super) fn heap_inputs(
             table,
             relation.cardinality as u64,
             predicate,
+            control,
         )?
         else {
             return Ok(None);

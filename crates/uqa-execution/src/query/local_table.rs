@@ -194,11 +194,9 @@ impl LocalTableRowSource {
     ) -> Result<Self, uqa_sql::SQLError> {
         let column =
             ordered.and_then(|attribute| self.column_definitions.get(usize::from(attribute)));
-        if let Some(column) = column.filter(|column| {
-            column.not_null
-                && column.not_null_validated
-                && uqa_sql::catalog::index::lookup::value_index_matches_column_order(column)
-        }) {
+        if let Some(column) =
+            column.filter(|c| uqa_sql::catalog::index::lookup::supports_ordered_scan(c))
+        {
             if let Some(position) = self.columns.iter().position(|field| field == &column.name) {
                 if let Some(read) = tables.ordered_value_index(
                     &self.table_name,

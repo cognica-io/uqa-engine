@@ -16,6 +16,18 @@ use uqa_sql::plan::AccessPathPlan;
 // selfuncs.c uses DEFAULT_EQ_SEL when the selected column lacks a sample.
 const DEFAULT_EQ_SEL: f64 = 1.0 / super::DEFAULT_NUM_DISTINCT;
 
+pub(super) fn covering_access(
+    block: &QueryBlockPlan,
+    statistics: &dyn SourceStatistics,
+    heap: HeapEstimate,
+    field: &str,
+    control: &ProductionControl<'_>,
+) -> Result<bool, SQLError> {
+    Ok(heap.visible_fraction > 0.0
+        && block.locking.is_empty()
+        && statistics.index_covers_scan(block, field, control)?)
+}
+
 pub(crate) fn choose_scan(
     block: &QueryBlockPlan,
     statistics: &dyn SourceStatistics,
@@ -98,9 +110,7 @@ pub(crate) fn choose_scan(
     else {
         return Ok(None);
     };
-    let covering = sample.heap.visible_fraction > 0.0
-        && block.locking.is_empty()
-        && statistics.index_covers_scan(block, field, control)?;
+    let covering = covering_access(block, statistics, sample.heap, field, control)?;
     let order = if adjacent {
         ScanOrder::Distinct(distinct_prefix(
             stats.columns.local(field),

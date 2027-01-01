@@ -213,34 +213,63 @@ pub fn lookup(name: &str) -> Option<FunctionKind> {
         .map(|index| REGISTRY[index].1)
 }
 
+/// Typed match syntax remains a text predicate when operand resolution
+/// selects neither a catalog operator nor a user-defined implementation.
+/// A selected routine or `JSONPath` operator has its own binding.
+fn bound_operator(binding: &crate::ast::FunctionBinding) -> Option<FunctionKind> {
+    match binding.scalar_operator()? {
+        crate::catalog::operators::ScalarOperator::Match => Some(FunctionKind::FTSMatch),
+        _ => None,
+    }
+}
+
 /// A selected routine owns the call, including when its spelling coincides with a search operator.
 #[must_use]
 pub fn operator_kind(
     name: &str,
     binding: Option<&crate::ast::FunctionBinding>,
 ) -> Option<FunctionKind> {
-    if binding.is_some() {
-        return None;
+    if let Some(binding) = binding {
+        return bound_operator(binding);
     }
     lookup(&crate::semantics::builtin_function_dispatch_name(name))
 }
 
+pub(crate) fn unbound_operator_with_control(
+    name: &str,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<Option<FunctionKind>, crate::SQLError> {
+    let local = crate::semantics::builtin_function_dispatch_name_with_control(name, control)?;
+    Ok(lookup(&local))
+}
+
 /// Decide whether arguments are field identifiers before observing their types. Visible routine candidates need the ordinary SQL types for overload selection.
 pub(crate) fn field_operator(
+    args: &[crate::ScalarExpr],
+    ordered_count: usize,
+    input: &crate::RowSchema,
     routines: &dyn crate::routines::RoutineResolution,
     name: &str,
     binding: Option<&crate::ast::FunctionBinding>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<Option<FunctionKind>, crate::SQLError> {
-    if binding.is_some() {
-        return Ok(None);
+    if let Some(binding) = binding {
+        return Ok(bound_operator(binding));
     }
-    let local = crate::semantics::builtin_function_dispatch_name_with_control(name, control)?;
-    let Some(kind) = lookup(&local) else {
+    let Some(kind) = unbound_operator_with_control(name, control)? else {
         return Ok(None);
     };
-    if routines.has_visible_sql_functions_with_control(name, control)?
-        || routines.has_untyped_function_with_control(name, control)?
+    if routines.has_untyped_function_with_control(name, control)? {
+        return Ok(None);
+    }
+    // A pseudo-field has no column type to observe. A real column with the
+    // same name remains eligible for ordinary SQL overload resolution.
+    let count = args.len() + ordered_count;
+    if routines.has_visible_function_arity_with_control(name, count, control)?
+        && !args.first().is_some_and(|arg| {
+            matches!(arg, crate::ScalarExpr::Column(name) if !input.has_unqualified_column(name))
+                && crate::semantics::text_indexes::is_all_fields_reference(arg)
+        })
     {
         return Ok(None);
     }

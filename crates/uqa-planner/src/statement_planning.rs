@@ -148,7 +148,7 @@ pub fn select_join_scans(
                 return Ok(());
             }
             if let Some(rows) = statistics.relation_row_count(name) {
-                if crate::plan_cost::heap_key_scan(statistics, name, filter, rows)?
+                if crate::plan_cost::heap_key_scan(statistics, name, filter, rows, control)?
                     .is_some_and(|scan| scan.sequential)
                 {
                     filters.select_sequential_scan(alias)?;

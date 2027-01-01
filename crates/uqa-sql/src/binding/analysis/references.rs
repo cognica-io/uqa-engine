@@ -113,6 +113,9 @@ fn validate_expression_inner(
             ..
         } => {
             let operator = crate::registry::field_operator(
+                args,
+                order_by.len(),
+                schema,
                 routines,
                 name,
                 binding.as_ref(),

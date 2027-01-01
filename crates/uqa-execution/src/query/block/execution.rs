@@ -493,6 +493,24 @@ impl DirectTable<'_> {
         )
     }
 
+    fn supports_join_key(
+        &self,
+        attribute: usize,
+        ordered: bool,
+        catalog: &crate::catalog::CatalogReadView,
+    ) -> Result<bool, SQLError> {
+        if ordered
+            && !self
+                .definition
+                .columns
+                .get(attribute)
+                .is_some_and(uqa_sql::catalog::index::lookup::supports_ordered_scan)
+        {
+            return Ok(false);
+        }
+        self.unique_column(attribute, catalog)
+    }
+
     fn schemaless(&self) -> bool {
         self.definition.columns.is_empty() && !self.definition.columns_declared
     }
@@ -613,7 +631,7 @@ impl<'a> DirectRange<'a> {
 /// EXPLAIN and execution resolve that guarantee against the current range.
 pub(in crate::query) fn resolve_join_strategy(
     strategy: JoinExecutionStrategy,
-    unique: impl FnOnce(usize) -> Result<bool, SQLError>,
+    available: impl FnOnce(usize, bool) -> Result<bool, SQLError>,
 ) -> Result<JoinExecutionStrategy, SQLError> {
     use JoinExecutionStrategy::{HashBuildLeft, Merge, NestedLoop};
     let (key, alternative) = match strategy {
@@ -628,16 +646,19 @@ pub(in crate::query) fn resolve_join_strategy(
         Merge { ordered_column } => (ordered_column, HashBuildLeft),
         _ => return Ok(strategy),
     };
-    Ok(if unique(usize::from(key))? {
-        strategy
-    } else {
-        alternative
-    })
+    Ok(
+        if available(usize::from(key), matches!(strategy, Merge { .. }))? {
+            strategy
+        } else {
+            alternative
+        },
+    )
 }
 
 pub(in crate::query) fn unique_right_key<S: Clone + Send + Sync + 'static>(
     source: &SourcePlan,
     attribute: usize,
+    ordered: bool,
     ctes: &CTEScope<S>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
@@ -649,7 +670,7 @@ pub(in crate::query) fn unique_right_key<S: Clone + Send + Sync + 'static>(
     let Some(table) = range.resolved_table(ctes, &catalog, &resolution, *control)? else {
         return Ok(false);
     };
-    table.unique_column(attribute, &catalog)
+    table.supports_join_key(attribute, ordered, &catalog)
 }
 
 /// Resolve the same physical index as the single-table reader. Visibility

@@ -307,6 +307,10 @@ fn selective_runtime_keys_bound_relation_access(#[case] provider: Provider) {
                     .unwrap_or_else(|| panic!("missing projection for {sql}: {report}"));
                 assert_eq!(node["Index-only Rows"], 1, "{sql}");
                 assert_eq!(node["Heap Fetches"], 0, "{sql}");
+                assert_eq!(
+                    report["Plan"]["Heap Fetches"], node["Heap Fetches"],
+                    "{sql}"
+                );
             } else {
                 assert_eq!(report["Plan"]["Node Type"], "Seq Scan", "{sql}");
             }
@@ -323,12 +327,16 @@ fn selective_runtime_keys_bound_relation_access(#[case] provider: Provider) {
         )
         .unwrap();
     check_integer(true, [0.29, 8.30]);
+    engine.sql("VACUUM int_target", &[]).unwrap();
+    check_integer(true, [0.29, 4.30]);
     engine.sql("SET enable_indexonlyscan=off", &[]).unwrap();
     let ordinary = explain(
         &engine,
         "SELECT k FROM int_target WHERE k=(SELECT -1::bigint)",
     );
     assert_eq!(ordinary["Plan"]["Node Type"], "Index Scan");
+    assert_eq!(ordinary["Plan"]["Total Cost"], 8.30);
+    assert!(ordinary["Plan"].get("Heap Fetches").is_none());
     assert!(ordinary["Node Executions"]
         .as_array()
         .unwrap()

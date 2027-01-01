@@ -57,9 +57,10 @@ pub(super) fn build_join_source_operator<'a, S: Clone + Send + Sync + 'static>(
             } else {
                 (prune, filters)
             };
-            let strategy = &crate::query::block::resolve_join_strategy(*strategy, |attribute| {
-                crate::query::block::unique_right_key(right, attribute, ctes, &control)
-            })?;
+            let strategy =
+                &crate::query::block::resolve_join_strategy(*strategy, |attribute, ordered| {
+                    crate::query::block::unique_right_key(right, attribute, ordered, ctes, &control)
+                })?;
             let single_match = matches!(
                 strategy,
                 JoinExecutionStrategy::NestedLoop {

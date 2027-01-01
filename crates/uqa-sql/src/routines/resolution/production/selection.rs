@@ -102,6 +102,15 @@ pub(super) fn select_unbound_kind(
         if let Some(error) = match_error {
             return Err(diagnostics::signature(&error, control)?);
         }
+        // Only an applicable routine shadows a positional operator call.
+        // A schema-qualified routine keeps its own resolution diagnostics.
+        if kind == RoutineCallKind::Function
+            && !call.explicit_variadic
+            && call.argument_names.iter().all(Option::is_none)
+            && crate::registry::unbound_operator_with_control(name, control)?.is_some()
+        {
+            return Ok(None);
+        }
         return Err(diagnostics::resolution(
             kind,
             "42883",

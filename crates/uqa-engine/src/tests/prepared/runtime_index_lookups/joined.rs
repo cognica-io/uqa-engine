@@ -309,3 +309,66 @@ fn scan_filters_keep_distinct_counts_for_each_input_in_every_format() {
     assert!(limit.get("Rows Removed by Filter").is_none());
     assert_eq!(limit["Plans"][0]["Rows Removed by Filter"], 256, "{limit}");
 }
+
+#[test]
+fn computed_equalities_and_lossy_comparisons_do_not_prove_singletons() {
+    let db = Engine::new();
+    db.sql(
+        "CREATE TABLE driver(id int PRIMARY KEY, k int NOT NULL) WITH (autovacuum_enabled=false);
+         INSERT INTO driver VALUES (1,7),(2,4),(3,7);
+         CREATE TABLE rights(id int PRIMARY KEY, k int, other int) WITH (autovacuum_enabled=false);
+         INSERT INTO rights VALUES (1,7,0),(2,7,1);
+         CREATE TABLE bigkeys(id bigint PRIMARY KEY,k int NOT NULL) WITH (autovacuum_enabled=false);
+         INSERT INTO bigkeys VALUES (9007199254740992,1),(9007199254740993,1)",
+        &[],
+    )
+    .unwrap();
+    for term in ["r.id=r.other+1", "r.other+1=r.id"] {
+        let sql = format!("SELECT l.k,r.id FROM driver l JOIN rights r ON l.k=r.k WHERE {term}");
+        let doc = super::explain(&db, &sql);
+        let plan = &doc["Plan"];
+        assert_eq!(plan["Inner Unique"], false, "{plan}");
+        assert_eq!(plan["Actual Rows"], 4, "{plan}");
+        assert_eq!(db.sql(&sql, &[]).unwrap().rows.len(), 4);
+    }
+    for term in [
+        "t.id=9007199254740992::float8",
+        "9007199254740992::float8=t.id",
+    ] {
+        let input = format!("SELECT t.k FROM bigkeys t WHERE {term}");
+        assert_eq!(db.sql(&input, &[]).unwrap().rows.len(), 2);
+        let sql = format!("SELECT d.id FROM driver d WHERE d.id IN ({input})");
+        let rows = db.sql(&sql, &[]).unwrap();
+        assert_eq!(rows.rows.len(), 1, "{sql}");
+        assert_eq!(rows.value_at(0, 0), Some(&Value::Int(1)));
+    }
+}
+
+#[test]
+fn mixed_temporal_operands_do_not_advertise_a_hash_table() {
+    let db = Engine::new();
+    db.sql(
+        "CREATE TABLE dates(d date); CREATE TABLE instants(d timestamptz);
+            INSERT INTO dates VALUES('2016-02-01'); INSERT INTO instants VALUES('2016-02-01')",
+        &[],
+    )
+    .unwrap();
+    for on in ["t.d=i.d", "i.d=t.d"] {
+        let query = format!("SELECT t.d FROM dates t JOIN instants i ON {on}");
+        for analyze in [true, false] {
+            let sql = format!("EXPLAIN (ANALYZE {analyze}, FORMAT JSON) {query}");
+            let doc = explain_document(&db, &sql);
+            let plan = &doc["Plan"];
+            assert_eq!(plan["Node Type"], "Nested Loop", "{plan}");
+            assert!(plan.get("Hash Cond").is_none());
+            if analyze {
+                assert_eq!(plan["Actual Rows"], 1);
+                assert!(doc["Node Executions"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|node| node["Node Type"] != "Hash"));
+            }
+        }
+    }
+}

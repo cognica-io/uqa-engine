@@ -110,6 +110,20 @@ pub fn routine_volatility_by_keys_with_control<'a>(
     Ok(result)
 }
 
+pub fn visible_function_arity_by_keys_with_control<'a>(
+    registry: &RoutineRegistry,
+    keys: impl IntoIterator<Item = &'a str>,
+    count: usize,
+    control: &ProductionControl<'_>,
+) -> Result<bool, SQLError> {
+    let mut accepts = false;
+    visit_visible(registry, keys, control, |function| {
+        accepts |= function.def.accepts_function_arity(count);
+        Ok(())
+    })?;
+    Ok(accepts)
+}
+
 /// Observe the visible function set after identical-signature shadowing, without allocating a candidate snapshot.
 pub fn visible_function_returns_set_by_keys_with_control<'a>(
     registry: &RoutineRegistry,

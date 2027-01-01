@@ -221,3 +221,100 @@ fn scalar_input_measurements_follow_slots_across_demand_and_empty_inputs() {
         }
     }
 }
+
+#[test]
+fn unrelated_overloads_preserve_search_fields() {
+    let engine = Engine::new();
+    engine
+        .sql(
+            "CREATE TABLE searchrow(id int, body text);
+        INSERT INTO searchrow VALUES (1,'needle'),(2,'other');
+        CREATE INDEX searchrow_text ON searchrow USING gin(body);
+        CREATE SCHEMA app; SET search_path=app,public",
+            &[],
+        )
+        .unwrap();
+    engine.sql("CREATE FUNCTION app.fts_match(integer) RETURNS integer LANGUAGE SQL IMMUTABLE AS 'SELECT $1+1'",&[]).unwrap();
+    rows(
+        &engine,
+        "SELECT id FROM searchrow WHERE body @@ 'needle'",
+        &[1],
+    );
+    rows(
+        &engine,
+        "SELECT id FROM searchrow WHERE _all @@ 'needle'",
+        &[1],
+    );
+    rows(
+        &engine,
+        "SELECT app.fts_match(id) FROM searchrow ORDER BY id",
+        &[2, 3],
+    );
+    let builtin = "SELECT id FROM searchrow WHERE text_match(_all,'needle')";
+    rows(&engine, builtin, &[1]);
+    engine.sql("CREATE FUNCTION app.text_match(integer) RETURNS integer LANGUAGE SQL IMMUTABLE AS 'SELECT $1 + 1'",&[]).unwrap();
+    rows(&engine, builtin, &[1]);
+    let error = engine
+        .sql("SELECT app.text_match(body,'needle') FROM searchrow", &[])
+        .unwrap_err();
+    assert_eq!(error.sqlstate(), Some("42883"), "{error}");
+    for prefix in ["", "app."] {
+        rows(
+            &engine,
+            &format!("SELECT {prefix}text_match(id) FROM searchrow ORDER BY id"),
+            &[2, 3],
+        );
+    }
+    engine.sql("CREATE FUNCTION app.text_match(integer, integer, integer DEFAULT 0) RETURNS integer LANGUAGE SQL IMMUTABLE AS 'SELECT $1+$2+$3'",&[]).unwrap();
+    rows(&engine, builtin, &[1]);
+    rows(
+        &engine,
+        "SELECT id FROM searchrow WHERE text_match(body,'needle')",
+        &[1],
+    );
+    rows(
+        &engine,
+        "SELECT text_match(id,3) FROM searchrow ORDER BY id",
+        &[4, 5],
+    );
+    engine
+        .sql(
+            "ALTER TABLE searchrow ADD COLUMN _all integer DEFAULT 2",
+            &[],
+        )
+        .unwrap();
+    rows(
+        &engine,
+        "SELECT text_match(_all,id) FROM searchrow ORDER BY id",
+        &[3, 4],
+    );
+}
+
+#[test]
+fn scalar_key_residual_reduces_estimated_rows_without_a_second_scan_charge() {
+    use uqa_sql::plan::UnifiedPlan;
+    let engine = Engine::new();
+    engine.sql("CREATE TABLE events(id bigint PRIMARY KEY, enabled boolean) WITH (autovacuum_enabled=false);
+        INSERT INTO events SELECT i, i%2=1 FROM generate_series(1,1024) AS g(i);
+        ANALYZE events",&[]).unwrap();
+    let query = "SELECT id FROM events WHERE id = (SELECT 77::bigint)";
+    let estimate = |sql: &str| {
+        let plan = UnifiedPlan::lower(uqa_sql::compile(sql).unwrap().remove(0));
+        crate::capabilities::statement_planning::estimate_engine_plan(&engine, &plan).unwrap()
+    };
+    let probe = estimate(query);
+    for (test, count) in [("TRUE", 1), ("FALSE", 0)] {
+        let sql = format!("{query} AND enabled = {test}");
+        let filtered = estimate(&sql);
+        assert!(
+            filtered.rows > 0.0 && filtered.rows < probe.rows,
+            "{probe:?} {filtered:?}"
+        );
+        assert!(filtered.execution > probe.execution);
+        let doc = super::explain(&engine, &sql);
+        assert_eq!(doc["Plan"]["Total Cost"], 8.30);
+        assert_eq!(doc["Plan"]["Plan Rows"], 1.0);
+        assert_eq!(doc["Plan"]["Actual Rows"], count);
+        assert_eq!(doc["Plan"]["Rows Removed by Filter"], 1 - count);
+    }
+}

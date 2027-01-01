@@ -487,10 +487,7 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
     } else {
         crate::query::diagnostics::RELATION_SCAN
     };
-    let slot = match &output_mode {
-        QueryOutputMode::RowConsumer(consumer) => consumer.measured_input(),
-        _ => None,
-    };
+    let slot = ctes.measured_input();
     let source = if index_only {
         diagnostics.observe_index_projection(scan, slot, build)?
     } else {

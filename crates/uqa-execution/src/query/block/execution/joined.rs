@@ -32,6 +32,8 @@ struct Source<'a> {
 struct Inputs<'q, 'c> {
     sources: Sources<'q, 'c>,
     expressions: ScanExpressions<'q>,
+    types: &'q dyn uqa_sql::FunctionTypeResolver,
+    params: &'q [SQLParam],
     catalog: &'q crate::catalog::CatalogReadView,
     filters: Option<QualifierFilters>,
     block: &'q QueryBlockPlan,
@@ -94,6 +96,8 @@ pub(super) fn describe<S: Clone + Send + Sync + 'static>(
     let inputs = Inputs {
         sources,
         catalog: &catalog,
+        types: context.types,
+        params,
         block,
         filters,
         verbose: settings.verbose,
@@ -232,30 +236,35 @@ impl Inputs<'_, '_> {
         Some(filter)
     }
 
-    fn local_key(&self, table: &DirectTable<'_>) -> Option<usize> {
-        let ScalarExpr::Binary { op, lhs, rhs } = self.local_predicate(table)? else {
-            return None;
+    fn local_key(&self, table: &DirectTable<'_>) -> Result<Option<usize>, SQLError> {
+        use uqa_sql::catalog::index::lookup::EqualityDomain;
+        let Some((field, operand)) = self
+            .local_predicate(table)
+            .and_then(EqualityDomain::input_equality)
+        else {
+            return Ok(None);
         };
-        if op.uncollated() != BinaryOp::Equal {
-            return None;
-        }
-        let local = |expr: &ScalarExpr| match expr {
-            ScalarExpr::Column(name) => table
-                .definition
-                .columns
-                .iter()
-                .position(|c| c.name == name.as_str()),
-            ScalarExpr::QualifiedColumn { column, .. } => table
-                .definition
-                .columns
-                .iter()
-                .position(|c| c.name == column.as_str()),
-            _ => None,
+        let name = match field {
+            ScalarExpr::Column(column) | ScalarExpr::QualifiedColumn { column, .. } => {
+                column.as_str()
+            }
+            _ => return Ok(None),
         };
-        match (local(lhs), local(rhs)) {
-            (Some(slot), None) | (None, Some(slot)) => Some(slot),
-            _ => None,
-        }
+        let Some((slot, column)) = table
+            .definition
+            .columns
+            .iter()
+            .enumerate()
+            .find(|(_, c)| c.name == name)
+        else {
+            return Ok(None);
+        };
+        let Some(domain) = EqualityDomain::of(&column.ty, column.collation_oid) else {
+            return Ok(None);
+        };
+        Ok(domain
+            .accepts_input(operand, self.params, &self.control)?
+            .then_some(slot))
     }
 
     fn output(&self, fields: &[JoinField]) -> Result<Option<Produced<Vec<String>>>, SQLError> {
@@ -373,6 +382,29 @@ impl Inputs<'_, '_> {
         Ok(Some(fields.finish()?))
     }
 
+    fn comparison_strategy(
+        &self,
+        strategy: JoinExecutionStrategy,
+        keys: [JoinField; 2],
+    ) -> Result<JoinExecutionStrategy, SQLError> {
+        if strategy.hash_build_left().is_none()
+            && !matches!(strategy, JoinExecutionStrategy::Merge { .. })
+        {
+            return Ok(strategy);
+        }
+        let [left, right] =
+            keys.map(|field| &self.table(field).definition.columns[field.attribute].ty);
+        let mut support = uqa_sql::type_resolution::ComparisonKeySupport::default();
+        support.include_equality_operands_with_control(left, right, self.types, &self.control)?;
+        Ok(if support.hashing {
+            strategy
+        } else {
+            JoinExecutionStrategy::NestedLoop {
+                unique_column: None,
+            }
+        })
+    }
+
     fn join(&self, slot: usize, layout: &[JoinField]) -> Result<Option<JoinAccess>, SQLError> {
         let input = &self.sources[slot];
         let SourcePlan::Join { kind, strategy, .. } = input.source else {
@@ -381,12 +413,13 @@ impl Inputs<'_, '_> {
         let Some(keys) = self.keys(slot) else {
             return Ok(None);
         };
-        let strategy = &super::resolve_join_strategy(*strategy, |attribute| {
+        let candidate = super::resolve_join_strategy(*strategy, |attribute, ordered| {
             let Some(table) = &self.sources[input.children[1]].table else {
                 return Ok(false);
             };
-            table.unique_column(attribute, self.catalog)
+            table.supports_join_key(attribute, ordered, self.catalog)
         })?;
+        let strategy = &self.comparison_strategy(candidate, keys)?;
         let build_left = strategy.inner_is_left();
         let build = usize::from(!build_left);
         let outer = input.children[1 - build];
@@ -395,7 +428,7 @@ impl Inputs<'_, '_> {
         let mut unique = false;
         if let Some(table) = &self.sources[inner].table {
             unique = self.unique(key)?;
-            if let Some(attribute) = self.local_key(table) {
+            if let Some(attribute) = self.local_key(table)? {
                 unique |= self.unique(JoinField {
                     source: inner,
                     attribute,
@@ -535,29 +568,29 @@ impl Inputs<'_, '_> {
             let Some(term) = self.local_predicate(table) else {
                 return Ok(None);
             };
-            let Some(attribute) = self.local_key(table) else {
-                return Ok(None);
+            let probe = match self.local_key(table)? {
+                Some(attribute)
+                    if !parameter
+                        && !ordered
+                        && !filters.uses_sequential_scan(table.qualifier)
+                        && table.unique_column(attribute, self.catalog)? =>
+                {
+                    Some(attribute)
+                }
+                _ => None,
             };
-            if !self.unique(JoinField {
-                source: slot,
-                attribute,
-            })? {
-                return Ok(None);
-            }
             let text = self.control.copy_text(&self.expressions.local_predicate(
                 self.block,
                 table.qualifier,
                 term,
                 self.verbose,
-                !parameter && !filters.uses_sequential_scan(table.qualifier),
+                probe.is_some(),
             )?)?;
-            if parameter {
-                filter = Some(text);
-            } else {
+            if let Some(attribute) = probe {
                 condition = Some(text);
-                if !filters.uses_sequential_scan(table.qualifier) {
-                    key = Some(attribute);
-                }
+                key = Some(attribute);
+            } else {
+                filter = Some(text);
             }
         }
         let Some(access) = self.scan_access(reads, table, key, ordered)? else {

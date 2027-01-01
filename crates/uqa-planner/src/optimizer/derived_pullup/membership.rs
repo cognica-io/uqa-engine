@@ -85,25 +85,28 @@ impl<'q> Range<'q> {
         }
     }
 
-    fn singleton(&self, statistics: &dyn SourceStatistics) -> bool {
-        let Some(ScalarExpr::Binary {
-            op: BinaryOp::Equal,
-            lhs,
-            rhs,
-        }) = self.block.r#where.as_ref()
+    fn singleton(
+        &self,
+        statistics: &dyn SourceStatistics,
+        control: &ProductionControl<'_>,
+    ) -> Result<bool, SQLError> {
+        use uqa_sql::catalog::index::lookup::EqualityDomain;
+        let Some((column, operand)) = self
+            .block
+            .r#where
+            .as_ref()
+            .and_then(EqualityDomain::input_equality)
         else {
-            return false;
+            return Ok(false);
         };
-        let column = if lhs.is_literal() {
-            rhs
-        } else if rhs.is_literal() {
-            lhs
-        } else {
-            return false;
-        };
-        self.field(column)
+        let Some(key) = self
+            .field(column)
             .and_then(|name| statistics.lookup_column(self.name, name))
-            .is_some_and(|key| key.unique)
+            .filter(|key| key.unique)
+        else {
+            return Ok(false);
+        };
+        key.domain.accepts_input(operand, &[], control)
     }
 }
 
@@ -159,7 +162,7 @@ pub(in crate::optimizer) fn lift(
     if outer.block.subqueries.len() != 1
         || !input.block.subqueries.is_empty()
         || input.qualifier == outer.qualifier
-        || !input.singleton(statistics)
+        || !input.singleton(statistics, work)?
         || crate::plan_cost::runtime_key(
             statistics,
             outer.block,

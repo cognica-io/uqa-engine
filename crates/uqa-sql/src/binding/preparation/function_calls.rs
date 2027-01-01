@@ -258,7 +258,15 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         values.reserve(arguments.len() + ordered.len(), &control)?;
         let mut names = ProductionVec::new(control);
         names.reserve(arguments.len() + ordered.len())?;
-        let operator = crate::registry::field_operator(self.routines, name, binding, &control)?;
+        let operator = crate::registry::field_operator(
+            args,
+            ordered.len(),
+            input,
+            self.routines,
+            name,
+            binding,
+            &control,
+        )?;
         for (index, argument) in arguments.iter().enumerate() {
             let value = if crate::semantics::is_operator_field_argument(operator, args, index)? {
                 ExpressionType::resolved(Some(ColumnType::Text))

@@ -167,3 +167,136 @@ fn merge_plans_retain_all_matches_after_a_key_change(#[case] provider: Provider)
     assert_eq!(initial, [["x"]; 2]);
     assert_eq!(changed, [["second", "x"]; 2]);
 }
+
+/// A key that is checked at transaction end never proves a single match.
+/// Its supporting index keeps the same constraint owner across a rename.
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn deferred_keys_keep_all_join_matches_and_each_membership_row_once(#[case] provider: Provider) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE driver(id int PRIMARY KEY, k int NOT NULL) WITH (autovacuum_enabled=false);
+                 INSERT INTO driver VALUES (1,7),(2,4),(3,7);
+                 CREATE TABLE target(id int PRIMARY KEY, k int NOT NULL CONSTRAINT key_uniq UNIQUE DEFERRABLE) WITH (autovacuum_enabled=false);
+                 INSERT INTO target VALUES(1,1),(2,4),(4,7);
+                 ANALYZE driver; ANALYZE target",
+                &[],
+            ).unwrap();
+        },
+        |db| {
+            db.sql(
+                "ALTER TABLE target RENAME CONSTRAINT key_uniq TO lookup_key;
+                 DELETE FROM target WHERE id=2; UPDATE target SET id=6 WHERE k=7;
+                 INSERT INTO target VALUES(9,9); ANALYZE target",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "BEGIN; SET CONSTRAINTS ALL DEFERRED; INSERT INTO target VALUES(3,7),(5,1)",
+                &[],
+            )
+            .unwrap();
+            let results = ["JOIN", "LEFT JOIN"].map(|kind| {
+                let sql =
+                    format!("SELECT t.id FROM driver d {kind} target t ON d.k=t.k WHERE d.id=1");
+                let plan = explain_json(db, &sql, "ANALYZE, TIMING OFF");
+                assert_eq!(plan["Actual Rows"], 2, "{plan}");
+                // The unique driver may occur on either side of a hash join.
+                if plan["Plans"][1]["Relation Name"] == "target" {
+                    assert_eq!(plan["Inner Unique"], false, "{plan}");
+                }
+                let output = db.sql(&sql, &[]).unwrap();
+                let mut rows = (0..output.rows.len())
+                    .map(|index| {
+                        let Some(Value::Int(value)) = output.value_at(index, 0) else {
+                            panic!("missing match")
+                        };
+                        *value
+                    })
+                    .collect::<Vec<_>>();
+                rows.sort_unstable();
+                rows
+            });
+            let result = db.sql("SELECT d.id FROM driver d WHERE d.id IN (SELECT t.k FROM target t WHERE t.k=1)", &[]).unwrap();
+            assert_eq!(result.rows.len(), 1);
+            assert_eq!(result.value_at(0, 0), Some(&Value::Int(1)));
+            db.sql("ROLLBACK", &[]).unwrap();
+            results
+        },
+    );
+    assert_eq!(before, [[3, 4]; 2]);
+    assert_eq!(after, [[3, 6]; 2]);
+}
+
+/// Retain the selected input instead of letting prepared-statement
+/// invalidation hide changes to its ordered index requirements.
+#[test]
+fn nullable_unique_index_loses_its_complete_merge_order() {
+    use uqa_execution::statement::plan_executor::UnifiedPlanExecutor;
+    use uqa_sql::plan::{ExecutablePlanOptimizer, SharedExecutablePlan, UnifiedPlan};
+    use uqa_sql::prepared::planning::PreparedPlanProvider;
+    struct Retained(SharedExecutablePlan);
+    impl PreparedPlanProvider for Retained {
+        fn plan_for_execution(
+            &self,
+            _: &str,
+            _: &[uqa_sql::SQLParam],
+        ) -> Result<Option<SharedExecutablePlan>, uqa_sql::SQLError> {
+            Ok(Some(self.0.clone()))
+        }
+    }
+    let db = Engine::new();
+    create_inputs(&db);
+    db.sql(
+        "ALTER TABLE items DROP CONSTRAINT items_pkey;
+            ALTER TABLE items ALTER COLUMN id SET NOT NULL;
+            ALTER TABLE items ADD CONSTRAINT item_key UNIQUE(id);
+            ANALYZE items",
+        &[],
+    )
+    .unwrap();
+    let query = "SELECT i.payload FROM links l LEFT JOIN items i ON i.id=l.ref WHERE l.id='moved'";
+    db.sql(&format!("PREPARE read_item AS {query}"), &[])
+        .unwrap();
+    let plan = UnifiedPlan::lower(uqa_sql::compile(query).unwrap().remove(0));
+    let selected = Retained(ExecutablePlanOptimizer::plan_for_execution(&db, plan, &[]).unwrap());
+    let command = UnifiedPlan::lower(
+        uqa_sql::compile("EXPLAIN (ANALYZE, TIMING OFF, COSTS OFF, FORMAT JSON) EXECUTE read_item")
+            .unwrap()
+            .remove(0),
+    );
+    let observe = || {
+        let mut context = db.statement_execution_context();
+        context.prepared.plans = &selected;
+        let output = UnifiedPlanExecutor::new_nested(context, &[])
+            .execute(&command)
+            .unwrap();
+        let Some(Value::Json(text)) = output.value_at(0, 0) else {
+            panic!("expected plan")
+        };
+        let document: serde_json::Value = serde_json::from_str(text).unwrap();
+        assert_eq!(document[0]["Plan"]["Actual Rows"], 1);
+        document[0].clone()
+    };
+    let before = observe();
+    assert_eq!(before["Plan"]["Node Type"], "Merge Join");
+    assert_eq!(before["Plan"]["Plans"][1]["Node Type"], "Sort");
+    db.sql(
+        "ALTER TABLE items ALTER COLUMN id DROP NOT NULL; INSERT INTO items VALUES (NULL,'other')",
+        &[],
+    )
+    .unwrap();
+    let after = observe();
+    assert_eq!(after["Plan"]["Node Type"], "Hash Join");
+    assert_eq!(after["Plan"]["Plans"][1]["Node Type"], "Hash");
+    let nodes = after["Node Executions"].as_array().unwrap();
+    assert!(nodes.iter().any(|node| node["Node Type"] == "Hash"));
+    assert!(nodes.iter().all(|node| node["Node Type"] != "Sort"));
+}

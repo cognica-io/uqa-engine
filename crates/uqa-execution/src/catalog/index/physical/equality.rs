@@ -52,15 +52,7 @@ fn equality<'a>(terms: &'a [OperatorTree], columns: &[ColumnDef], name: &str) ->
         else {
             return None;
         };
-        (field == name
-            && matches!(
-                (domain, value),
-                (EqualityDomain::Integer, Value::Int(_))
-                    | (EqualityDomain::Text, Value::Str(_))
-                    | (EqualityDomain::Boolean, Value::Bool(_))
-                    | (EqualityDomain::Bytes, Value::Bytes(_))
-            ))
-        .then_some(value)
+        (field == name && domain.accepts(value)).then_some(value)
     })
 }
 
