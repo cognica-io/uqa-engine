@@ -38,7 +38,13 @@ impl ScoredDocumentSource {
                 .cancellation()
                 .check()
                 .map_err(SQLError::from)?;
-            let remaining = max_rows - rows.len();
+            // Demand counts output rows. A selective predicate can consume
+            // a full storage page before producing even one of them.
+            let remaining = if self.predicate.is_some() {
+                crate::DEFAULT_BATCH_SIZE
+            } else {
+                max_rows - rows.len()
+            };
             let mut page = self.statistics.page();
             let mut last = None;
             let mut failure = None;
@@ -73,7 +79,8 @@ impl ScoredDocumentSource {
                         failure = Some(error);
                         return false;
                     }
-                    rows.is_empty() || size.bytes() < self.scan_batch_bytes
+                    rows.len() < max_rows
+                        && (rows.is_empty() || size.bytes() < self.scan_batch_bytes)
                 })
                 .map_err(|error| {
                     SQLError::Internal(format!(

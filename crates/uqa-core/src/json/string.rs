@@ -6,6 +6,7 @@
 
 //! String tokens use the shared grammar and admit their decoded UTF-8 output before production.
 
+use super::lexical::CHECKPOINT_BYTES;
 use super::work::{self, Work};
 use super::{Budgeted, CancellationToken, JSONReadError, JSONReader, JSONToken, MemoryBudget};
 use crate::memory::{Produced, ProductionControl, ProductionString};
@@ -78,7 +79,7 @@ async fn decode<W: Work>(
         let start = position;
         while position < token.len() - 1 && token[position] != b'\\' {
             position += 1;
-            if position.is_multiple_of(4096) {
+            if position.is_multiple_of(CHECKPOINT_BYTES) {
                 control.check().map_err(JSONReadError::from)?;
                 work.checkpoint().await?;
             }
@@ -137,7 +138,7 @@ async fn copy_literal<W: Work>(
 ) -> Result<(), W::Error> {
     while !bytes.is_empty() {
         work.checkpoint().await?;
-        let length = bytes.len().min(4096);
+        let length = bytes.len().min(CHECKPOINT_BYTES);
         let text = match std::str::from_utf8(&bytes[..length]) {
             Ok(text) => text,
             Err(error) if error.error_len().is_none() && length < bytes.len() => {

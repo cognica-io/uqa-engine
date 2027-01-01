@@ -16,6 +16,16 @@ use super::{
 };
 
 impl DocumentStore for SQLiteDocumentStore {
+    fn scan_ids_follow_tuple_order(
+        &self,
+        control: &uqa_storage::read_control::StorageReadControl,
+    ) -> StorageBackendResult<bool> {
+        control.check()?;
+        Ok(self
+            .read_native_with_control(Some(control), super::native::scan_ids_follow_tuple_order)?
+            .unwrap_or(false))
+    }
+
     fn retain_point_reads(
         &self,
         scope: &mut uqa_storage::mvcc::PrivateRecordReadScope,

@@ -13,7 +13,14 @@ use uqa_core::{DocId, Value};
 use uqa_sql::ast::{BinaryOp, ColumnDef};
 use uqa_storage::{DocumentStore, MemoryDocumentStore, StorageBackendResult, StoredDocument};
 
-struct CursorDocuments(MemoryDocumentStore, bool);
+enum CursorMode {
+    Shared,
+    Borrowed,
+    FailOnStop,
+    CountPages(Arc<std::sync::atomic::AtomicUsize>),
+}
+
+struct CursorDocuments(MemoryDocumentStore, CursorMode);
 
 impl DocumentStore for CursorDocuments {
     fn ids_follow_tuple_order(&self) -> bool {
@@ -48,7 +55,7 @@ impl DocumentStore for CursorDocuments {
         visitor: &mut dyn FnMut(DocId, bool, &[&Value]) -> bool,
     ) -> StorageBackendResult<()> {
         assert!(
-            self.1,
+            matches!(self.1, CursorMode::Shared),
             "pure point consumers must use the borrowed projection"
         );
         self.0
@@ -60,7 +67,10 @@ impl DocumentStore for CursorDocuments {
         fields: &[&str],
         visitor: &mut dyn FnMut(DocId, bool, &[&Value]) -> bool,
     ) -> StorageBackendResult<Option<usize>> {
-        assert!(!self.1, "an unrestricted aggregate must not borrow storage");
+        assert!(
+            !matches!(self.1, CursorMode::Shared),
+            "an unrestricted aggregate must not borrow storage"
+        );
         let mut stopped = false;
         let result =
             self.0
@@ -69,7 +79,7 @@ impl DocumentStore for CursorDocuments {
                     stopped = !more;
                     more
                 })?;
-        if stopped {
+        if stopped && matches!(self.1, CursorMode::FailOnStop) {
             return Err(uqa_storage::StorageBackendError::Other(
                 "post-visitor failure".into(),
             ));
@@ -84,18 +94,24 @@ impl DocumentStore for CursorDocuments {
         visitor: &mut dyn FnMut(DocId, &[&Value]) -> bool,
     ) -> StorageBackendResult<Option<usize>> {
         assert!(
-            !self.1,
+            !matches!(self.1, CursorMode::Shared),
             "stable shared rows must not be copied through the borrowed cursor"
         );
+        let limit = if let CursorMode::CountPages(ref calls) = self.1 {
+            calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            limit
+        } else {
+            limit.min(1)
+        };
         let mut stopped = false;
-        let result =
-            self.0
-                .for_each_next_fields(after, limit.min(1), fields, &mut |id, values| {
-                    let more = visitor(id, values);
-                    stopped = !more;
-                    more
-                })?;
-        if stopped {
+        let result = self
+            .0
+            .for_each_next_fields(after, limit, fields, &mut |id, values| {
+                let more = visitor(id, values);
+                stopped = !more;
+                more
+            })?;
+        if stopped && matches!(self.1, CursorMode::FailOnStop) {
             return Err(uqa_storage::StorageBackendError::Other(
                 "post-visitor failure".into(),
             ));
@@ -109,7 +125,7 @@ impl DocumentStore for CursorDocuments {
         fields: &[&str],
     ) -> StorageBackendResult<Option<Vec<(DocId, uqa_storage::document_store::SharedDocumentRow)>>>
     {
-        if self.1 {
+        if matches!(self.1, CursorMode::Shared) {
             self.0.next_shared_fields(after, limit.min(1), fields)
         } else {
             Ok(None)
@@ -137,7 +153,15 @@ fn table() -> Arc<dyn TableRead> {
 }
 
 fn table_with_shared(shared: bool) -> Arc<dyn TableRead> {
-    table_with_rows(|documents| Box::new(CursorDocuments(documents, shared)))
+    table_with_cursor(if shared {
+        CursorMode::Shared
+    } else {
+        CursorMode::Borrowed
+    })
+}
+
+fn table_with_cursor(mode: CursorMode) -> Arc<dyn TableRead> {
+    table_with_rows(|documents| Box::new(CursorDocuments(documents, mode)))
 }
 
 fn table_with_rows(
@@ -187,6 +211,44 @@ fn borrowed_scored_scan_advances_rejected_pages_and_preserves_metadata() {
         assert_eq!(row.value(2), Some(&Value::Int(id)));
     }
     assert_eq!(source.next_physical_batch(2).unwrap().len(), 0);
+}
+
+#[test]
+fn filtered_demand_stops_at_the_first_match_and_resumes_after_it() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let calls = Arc::new(AtomicUsize::new(0));
+    let mut source = ScoredDocumentSource::new(
+        "t",
+        table_with_cursor(CursorMode::CountPages(Arc::clone(&calls))),
+        ScoredInput::All,
+        vec!["key".into()],
+        None,
+        Some(predicate()),
+    );
+    for (page, key) in [(1, 7), (2, 9)] {
+        let rows = source.next_physical_batch(1).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].value(0), Some(&Value::Int(key)));
+        assert_eq!(calls.load(Ordering::Relaxed), page);
+    }
+    assert!(source.next_physical_batch(1).unwrap().is_empty());
+}
+
+#[test]
+fn a_provider_failure_after_satisfying_demand_still_reaches_the_consumer() {
+    let mut source = ScoredDocumentSource::new(
+        "t",
+        table_with_cursor(CursorMode::FailOnStop),
+        ScoredInput::All,
+        vec!["key".into()],
+        None,
+        Some(predicate()),
+    );
+    let error = source.next_physical_batch(1).unwrap_err();
+    assert!(
+        error.to_string().contains("post-visitor failure"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -361,7 +423,7 @@ fn borrowed_scan_preserves_the_predicate_error_before_provider_cleanup_failure()
         .expect("pure arithmetic predicate")
     };
     for table in [
-        table(),
+        table_with_cursor(CursorMode::FailOnStop),
         table_with_shared(true),
         table_with_rows(|rows| Box::new(rows)),
     ] {
@@ -378,7 +440,7 @@ fn borrowed_scan_preserves_the_predicate_error_before_provider_cleanup_failure()
     }
     let source = ScoredDocumentSource::new(
         "t",
-        table(),
+        table_with_cursor(CursorMode::FailOnStop),
         ScoredInput::All,
         vec!["key".into()],
         None,
@@ -471,7 +533,7 @@ fn count_only_scan_consumes_snapshot_length_without_reading_ids_or_rows() {
     assert!(!documents.ids_follow_tuple_order());
     // CursorDocuments rejects identity enumeration, point reads and borrowed rows.
     let table = Arc::new(Table(RwLock::new(uqa_storage::StorageHandle::new(
-        Box::new(CursorDocuments(documents, true)),
+        Box::new(CursorDocuments(documents, CursorMode::Shared)),
     ))));
     let source = ScoredDocumentSource::new("t", table, ScoredInput::All, Vec::new(), None, None);
     let mut scan = defer_entries(source, None, DeferredOrder::Retrieval(None), None).unwrap();

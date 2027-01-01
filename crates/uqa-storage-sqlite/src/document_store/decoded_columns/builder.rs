@@ -22,6 +22,7 @@ pub(crate) struct ColumnBuilder {
     /// The last document collected, where the scan's next page must continue.
     last: Option<i64>,
     pub(super) ids: BudgetedVec<i64>,
+    pub(super) ordered: bool,
     pub(super) columns: Vec<BudgetedVec<Value>>,
     pub(super) strings: MemoryReservation,
 }
@@ -55,6 +56,7 @@ impl ColumnBuilder {
             fields: distinct,
             source_positions,
             last: None,
+            ordered: false,
             ids: BudgetedVec::new(cache.budget()),
             columns,
             strings: cache.budget().empty_reservation(),
@@ -123,6 +125,13 @@ impl ColumnBuilder {
         }
         self.last = Some(id);
         true
+    }
+
+    /// A complete header scan establishes order and records the same ID vector
+    /// that projected columns will use. Partial builds are discarded.
+    pub(crate) fn push_ordered_id(&mut self, cache: &DecodedColumns, key: i64) -> bool {
+        self.ordered = true;
+        self.reserve_row(cache) && self.ids.push(key).is_ok()
     }
 
     fn reserve_row(&mut self, cache: &DecodedColumns) -> bool {

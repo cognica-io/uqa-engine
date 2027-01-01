@@ -39,6 +39,32 @@ fn compare(bytes: &[u8]) {
 }
 
 #[test]
+fn string_runs_preserve_exact_token_ends_and_errors_at_input_checkpoints() {
+    let interval = crate::json::lexical::CHECKPOINT_BYTES;
+    for boundary in [interval, interval * 2] {
+        for length in boundary - 2..=boundary + 2 {
+            let mut source = vec![b'"'];
+            source.resize(length, b'a');
+            for suffix in [
+                &b"\""[..],
+                br#"\"\uD83D\uDE03""#,
+                "한글\"".as_bytes(),
+                b"\n\"",
+                b"\x00\"",
+                b"\xff\"",
+                br#"\z""#,
+                b"\\",
+                b"",
+            ] {
+                source.truncate(length);
+                source.extend_from_slice(suffix);
+                compare(&source);
+            }
+        }
+    }
+}
+
+#[test]
 fn native_json_diagnostics_preserve_original_syntax_messages_positions_and_eof() {
     for text in [
         "",

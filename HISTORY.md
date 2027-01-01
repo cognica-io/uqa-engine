@@ -27,6 +27,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- When a query matches the leading key of a multicolumn B-tree and bounds the next key, the scan checks the range within the matching group. `ORDER BY` with `LIMIT` no longer walks the same range across unrelated groups.
+- Filtered table scans on native SQLite can reuse decoded columns when document IDs follow heap order. Repeated counts and limited reads then skip unrelated document payloads.
 - Large statements fit the original planning memory budget again. Function calls in `FROM` keep the source position used to report routine resolution errors.
 - Restoring a backup with a subquery in a rule condition releases the condition workspace before validating dependencies. Small rules fit the original catalog memory limit again.
 - Direct scans keep column aliases on the table source. Queries without a table no longer reserve space for scan aliases in every query block.

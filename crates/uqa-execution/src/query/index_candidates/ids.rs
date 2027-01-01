@@ -51,7 +51,14 @@ impl SelectedIds {
             changes: changes.unwrap_or(&empty),
             control: &control,
         };
-        if visible.in_heap_order() {
+        if !visible.changes.has_changes()
+            && visible
+                .source
+                .scan_ids_follow_tuple_order(&control)
+                .map_err(|error| {
+                    crate::storage_errors::storage_error("read heap positions", &error)
+                })?
+        {
             return Ok(None);
         }
         let mut builder = IdentityBuilder::new(bytes / 2, cancellation);

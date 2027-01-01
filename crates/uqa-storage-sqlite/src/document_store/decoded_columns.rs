@@ -11,7 +11,7 @@
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use uqa_core::memory::{BudgetedVec, MemoryBudget, MemoryError, MemoryReservation};
+use uqa_core::memory::{MemoryBudget, MemoryError, MemoryReservation};
 use uqa_core::Value;
 
 use crate::mvcc::native::NativeRecordOwner;
@@ -41,6 +41,7 @@ struct Entry {
     owner: NativeRecordOwner,
     generation: i64,
     ids: Arc<Vec<i64>>,
+    ordered: bool,
     columns: Vec<(String, Arc<Vec<Value>>)>,
     memory: Vec<MemoryReservation>,
 }
@@ -63,6 +64,15 @@ impl DecodedColumns {
     /// Builders charge this allowance from their first row.
     pub(crate) fn budget(&self) -> &MemoryBudget {
         &self.budget
+    }
+
+    /// A complete header scan proved monotonically increasing tuple positions
+    /// for these exact stored rows. A projection alone supplies no such proof.
+    pub(crate) fn ordered(&self, table: &str, owner: NativeRecordOwner, generation: i64) -> bool {
+        self.entries
+            .lock()
+            .iter()
+            .any(|entry| entry.ordered && entry.matches(table, owner, generation))
     }
 
     /// The columns of every requested field of `table` at `generation`, when all of them are cached.
@@ -146,47 +156,32 @@ impl DecodedColumns {
 
     /// Record the columns of a scan that reached the table's last row. Fields already cached for the same rows keep their columns.
     pub(crate) fn finish(&self, build: ColumnBuilder) {
-        let columns = build.fields.into_iter().zip(build.columns).collect();
-        self.insert(
-            &build.table,
-            build.owner,
-            build.generation,
-            build.ids,
-            columns,
-            build.strings,
-        );
-    }
-
-    /// Record complete columns of `table` decoded at `generation`. Their buffers and string payloads are already charged to [`Self::budget`].
-    fn insert(
-        &self,
-        table: &str,
-        owner: NativeRecordOwner,
-        generation: i64,
-        ids: BudgetedVec<i64>,
-        columns: Vec<(String, BudgetedVec<Value>)>,
-        strings: MemoryReservation,
-    ) {
+        let table = build.table.as_str();
+        let owner = build.owner;
+        let generation = build.generation;
+        let columns = build.fields.into_iter().zip(build.columns);
         let mut entries = self.entries.lock();
         entries.retain(|entry| entry.table != table || entry.matches(table, owner, generation));
-        let mut memory = vec![strings];
+        let mut memory = vec![build.strings];
         let position = entries
             .iter()
             .position(|entry| entry.matches(table, owner, generation));
         let mut entry = if let Some(position) = position {
             entries.remove(position)
         } else {
-            let (ids, reservation) = ids.into_parts();
+            let (ids, reservation) = build.ids.into_parts();
             memory.push(reservation);
             Entry {
                 table: table.to_owned(),
                 owner,
                 generation,
                 ids: Arc::new(ids),
+                ordered: false,
                 columns: Vec::new(),
                 memory: Vec::new(),
             }
         };
+        entry.ordered |= build.ordered;
         for (field, values) in columns {
             if entry.columns.iter().any(|(name, _)| *name == field) {
                 continue;
