@@ -208,9 +208,15 @@ fn deferred_keys_keep_all_join_matches_and_each_membership_row_once(#[case] prov
                     format!("SELECT t.id FROM driver d {kind} target t ON d.k=t.k WHERE d.id=1");
                 let plan = explain_json(db, &sql, "ANALYZE, TIMING OFF");
                 assert_eq!(plan["Actual Rows"], 2, "{plan}");
-                // The unique driver may occur on either side of a hash join.
-                if plan["Plans"][1]["Relation Name"] == "target" {
-                    assert_eq!(plan["Inner Unique"], false, "{plan}");
+                // A hash table wraps its build scan. The filtered driver may be on either side.
+                let mut inner = &plan["Plans"][1];
+                if inner["Node Type"] == "Hash" {
+                    inner = &inner["Plans"][0];
+                }
+                match inner["Relation Name"].as_str() {
+                    Some("target") => assert_eq!(plan["Inner Unique"], false, "{plan}"),
+                    Some("driver") => {}
+                    _ => panic!("unexpected join input {plan}"),
                 }
                 let output = db.sql(&sql, &[]).unwrap();
                 let mut rows = (0..output.rows.len())
@@ -268,7 +274,7 @@ fn nullable_unique_index_loses_its_complete_merge_order() {
     let plan = UnifiedPlan::lower(uqa_sql::compile(query).unwrap().remove(0));
     let selected = Retained(ExecutablePlanOptimizer::plan_for_execution(&db, plan, &[]).unwrap());
     let command = UnifiedPlan::lower(
-        uqa_sql::compile("EXPLAIN (ANALYZE, TIMING OFF, COSTS OFF, FORMAT JSON) EXECUTE read_item")
+        uqa_sql::compile("EXPLAIN (ANALYZE, TIMING OFF, COSTS ON, FORMAT JSON) EXECUTE read_item")
             .unwrap()
             .remove(0),
     );
@@ -296,6 +302,19 @@ fn nullable_unique_index_loses_its_complete_merge_order() {
     let after = observe();
     assert_eq!(after["Plan"]["Node Type"], "Hash Join");
     assert_eq!(after["Plan"]["Plans"][1]["Node Type"], "Hash");
+    let fresh = explain_json(&db, query, "ANALYZE, TIMING OFF, COSTS ON");
+    for field in [
+        "Node Type",
+        "Join Type",
+        "Startup Cost",
+        "Total Cost",
+        "Plan Rows",
+    ] {
+        assert_eq!(
+            after["Plan"][field], fresh[field],
+            "{field}: {after} vs {fresh}"
+        );
+    }
     let nodes = after["Node Executions"].as_array().unwrap();
     assert!(nodes.iter().any(|node| node["Node Type"] == "Hash"));
     assert!(nodes.iter().all(|node| node["Node Type"] != "Sort"));

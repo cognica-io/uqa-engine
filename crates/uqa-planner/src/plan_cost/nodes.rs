@@ -9,6 +9,8 @@
 use super::{CommandPlan, PlanCost, QueryPlan, SourcePlan};
 use std::cell::{Cell, RefCell};
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
+use uqa_sql::plan::JoinExecutionStrategy;
+use uqa_sql::result::explain::{JoinAccess, JoinInput};
 use uqa_sql::SQLError;
 
 mod order;
@@ -43,10 +45,10 @@ impl PlanCostTree<'_> {
     /// Join inputs use the same preorder as the captured sources beneath the
     /// query root. A scan may display its whole tuple while its parent needs
     /// only a subset of those attributes for the join.
-    pub(crate) fn project_join_inputs(
+    pub(super) fn project_join_inputs(
         mut self,
         catalog: &dyn crate::SourceStatistics,
-        inputs: &[uqa_sql::result::explain::JoinInput],
+        inputs: &[JoinInput],
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
         let missing = || SQLError::Internal("join projection has no matching cost node".into());
@@ -105,16 +107,38 @@ pub(super) struct Capture<'p, 'c> {
     pub(super) scan: Cell<Option<ScanStages>>,
     nodes: RefCell<ProductionVec<'c, PlanCostNode<'p>>>,
     parent: Cell<Option<usize>>,
+    joins: Option<&'c [JoinInput]>,
     control: ProductionControl<'c>,
 }
 
 impl<'p, 'c> Capture<'p, 'c> {
-    pub(super) fn new(control: ProductionControl<'c>) -> Self {
+    pub(super) fn new(control: ProductionControl<'c>, joins: Option<&'c [JoinInput]>) -> Self {
         Self {
             scan: Cell::new(None),
             nodes: RefCell::new(ProductionVec::new(control)),
             parent: Cell::new(None),
+            joins,
             control,
+        }
+    }
+
+    /// A retained strategy can lose its supporting key. Physical join inputs
+    /// follow the captured sources in SQL preorder, after the query root.
+    pub(super) fn join_strategy(
+        capture: Option<&Self>,
+        retained: JoinExecutionStrategy,
+    ) -> Result<JoinExecutionStrategy, SQLError> {
+        let Some(inputs) = capture.and_then(|state| state.joins) else {
+            return Ok(retained);
+        };
+        let current = Self::parent(capture)
+            .and_then(|index| index.checked_sub(1))
+            .and_then(|index| inputs.get(index));
+        match current.map(|input| &input.access) {
+            Some(JoinAccess::Join { strategy, .. }) => Ok(*strategy),
+            _ => Err(SQLError::Internal(
+                "join cost has no matching physical input".into(),
+            )),
         }
     }
 

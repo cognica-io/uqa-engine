@@ -148,10 +148,23 @@ impl<'a> PlanCostEstimator<'a, 'static> {
         plan: &'p UnifiedPlan,
         control: &ProductionControl<'_>,
     ) -> Result<nodes::PlanCostTree<'p>, SQLError> {
+        self.estimate_physical_nodes(plan, None, control)
+    }
+
+    pub(crate) fn estimate_physical_nodes<'p>(
+        &self,
+        plan: &'p UnifiedPlan,
+        joins: Option<&[uqa_sql::result::explain::JoinInput]>,
+        control: &ProductionControl<'_>,
+    ) -> Result<nodes::PlanCostTree<'p>, SQLError> {
         control.check()?;
-        let capture = Capture::new(*control);
+        let capture = Capture::new(*control, joins);
         let cost = self.estimate_captured(plan, control, Some(&capture))?;
-        capture.finish(cost)
+        let tree = capture.finish(cost)?;
+        match joins {
+            Some(inputs) => tree.project_join_inputs(self.statistics, inputs, control),
+            None => Ok(tree),
+        }
     }
 
     fn estimate_captured<'p>(
@@ -623,10 +636,11 @@ impl<'a> PlanCostEstimator<'a, '_> {
                 lateral,
                 ..
             } => {
+                let strategy = Capture::join_strategy(capture, *strategy)?;
                 let left = self.source(left, None, scope, capture, filters)?;
                 if let JoinExecutionStrategy::IndexNestedLoop { inner_column } = strategy {
                     let mut indexed =
-                        self.index_join(left, source, *inner_column, filters, capture)?;
+                        self.index_join(left, source, inner_column, filters, capture)?;
                     self.filter(&mut indexed, predicate, &RelationStats::default())?;
                     return Ok(indexed);
                 }
@@ -643,6 +657,7 @@ impl<'a> PlanCostEstimator<'a, '_> {
                 let right = self.source(right, None, scope, capture, filters)?;
                 if let Some(mut joined) = crate::optimizer::priced_heap_join(
                     source,
+                    strategy,
                     [left, right],
                     self.statistics,
                     &self.control,
@@ -651,7 +666,7 @@ impl<'a> PlanCostEstimator<'a, '_> {
                     return Ok(joined);
                 }
                 let operator =
-                    join_operator(*kind, *strategy, on.as_ref(), using.is_some() || *natural);
+                    join_operator(*kind, strategy, on.as_ref(), using.is_some() || *natural);
                 let selectivity =
                     self.join_selectivity(on.as_ref(), using.is_some() || *natural)?;
                 let rescan = lateral.then(|| {

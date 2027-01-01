@@ -13,6 +13,7 @@ use super::{
     DEFAULT_JOIN_CARDINALITY,
 };
 use crate::join_graph::MAX_JOIN_RELATIONS;
+use uqa_sql::plan::JoinExecutionStrategy;
 
 pub(super) struct SelectedGraph<'a> {
     pub tree: Produced<crate::JoinPlan>,
@@ -257,8 +258,7 @@ pub(super) fn preserved_lookup(
     predicates: &[&ScalarExpr],
     statistics: &dyn SourceStatistics,
     control: &ProductionControl<'_>,
-) -> OptimizerResult<Option<uqa_sql::plan::JoinExecutionStrategy>> {
-    use uqa_sql::plan::JoinExecutionStrategy;
+) -> OptimizerResult<Option<JoinExecutionStrategy>> {
     let SourcePlan::Join {
         left,
         right,
@@ -400,6 +400,7 @@ pub(crate) fn priced_merge(
 /// predicate bindings used during enumeration. Prepared plans can outlive a sample.
 pub(crate) fn priced_heap_join(
     source: &SourcePlan,
+    strategy: JoinExecutionStrategy,
     inputs: [crate::plan_cost::PlanCost; 2],
     statistics: &dyn SourceStatistics,
     control: &ProductionControl<'_>,
@@ -409,16 +410,12 @@ pub(crate) fn priced_heap_join(
         right,
         on: Some(on),
         kind,
-        strategy,
         ..
     } = source
     else {
         return Ok(None);
     };
-    let scan = matches!(
-        strategy,
-        uqa_sql::plan::JoinExecutionStrategy::NestedLoop { .. }
-    );
+    let scan = matches!(strategy, JoinExecutionStrategy::NestedLoop { .. });
     let build_left = match strategy.hash_build_left() {
         Some(side) => side,
         None if scan => false,

@@ -59,13 +59,9 @@ pub(crate) fn estimate_scan_nodes<'p>(
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<crate::plan_cost::nodes::PlanCostTree<'p>, SQLError> {
     let tree = with_statistics(context, *control, |statistics| {
-        let mut tree = crate::plan_cost::PlanCostEstimator::new(statistics)
+        crate::plan_cost::PlanCostEstimator::new(statistics)
             .with_scan(scan)
-            .estimate_nodes_with_control(plan, control)?;
-        if let Some(inputs) = joins {
-            tree = tree.project_join_inputs(statistics, inputs, control)?;
-        }
-        Ok(tree)
+            .estimate_physical_nodes(plan, joins, control)
     })?;
     for node in tree.nodes.iter() {
         control.check()?;
