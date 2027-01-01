@@ -7,21 +7,21 @@
 //! The child relationships, estimates and execution counts below follow
 //! `PostgreSQL` 18.4 with the same analyzed and unsampled input heaps.
 
-use super::{Engine, Json, Value, CHAIN, JOIN, MEMBERSHIP};
+use super::{Engine, Value, CHAIN, JOIN, JSON, MEMBERSHIP};
 use crate::tests::prepared::{explain_document, explain_text};
 
 const LEFT: &str = "SELECT a.id,b.v FROM a LEFT JOIN b ON a.b_id=b.id WHERE a.id='a77'";
 const ALIASED: &str =
     "SELECT z.v FROM public.b AS z WHERE z.id IN (SELECT x.b_id FROM public.a AS x WHERE x.id='a77')";
 
-fn observed(node: &Json, count: Option<(u64, u64)>, timing: bool) {
+fn observed(node: &JSON, count: Option<(u64, u64)>, timing: bool) {
     assert_eq!(
-        node.get("Actual Rows").and_then(Json::as_u64),
+        node.get("Actual Rows").and_then(JSON::as_u64),
         count.map(|n| n.0),
         "{node}"
     );
     assert_eq!(
-        node.get("Actual Loops").and_then(Json::as_u64),
+        node.get("Actual Loops").and_then(JSON::as_u64),
         count.map(|n| n.1),
         "{node}"
     );
@@ -87,6 +87,13 @@ pub(super) fn check_plans(db: &Engine, sampled: bool) {
                 assert_eq!(hashed["Node Type"], "Seq Scan");
                 assert_eq!(probe["Node Type"], "Seq Scan");
                 observed(hashed, execute.then_some((1, 1)), true);
+                assert_eq!(
+                    hashed.get("Rows Removed by Filter").and_then(JSON::as_u64),
+                    execute.then_some(255),
+                    "{sql}"
+                );
+                assert!(probe.get("Rows Removed by Filter").is_none());
+                assert!(inner.get("Rows Removed by Filter").is_none());
                 (hashed, probe)
             } else {
                 assert_eq!(inner["Index Name"], "b_pkey", "{sql}");
@@ -195,8 +202,8 @@ fn a_sequential_inner_scan_stops_only_on_a_proven_unique_match() {
         &[],
     )
     .unwrap();
-    for kind in ["JOIN", "LEFT JOIN"] {
-        for condition in ["l.ref=i.id", "i.id=l.ref"] {
+    for (kind, preserve_left) in [("JOIN", false), ("LEFT JOIN", true)] {
+        for (condition, left_first) in [("l.ref=i.id", true), ("i.id=l.ref", false)] {
             for (name, reads, matched) in [
                 ("stable", 1, true),
                 ("moved", 2, true),
@@ -211,7 +218,7 @@ fn a_sequential_inner_scan_stops_only_on_a_proven_unique_match() {
                 assert_eq!(root["Inner Unique"], true);
                 assert_eq!(
                     root["Join Filter"],
-                    if kind == "LEFT JOIN" && condition == "l.ref=i.id" {
+                    if preserve_left && left_first {
                         "(l.ref = i.id)"
                     } else {
                         "(i.id = l.ref)"
@@ -221,10 +228,14 @@ fn a_sequential_inner_scan_stops_only_on_a_proven_unique_match() {
                 let left = reads != 0;
                 observed(
                     root,
-                    Some((u64::from(matched || (left && kind == "LEFT JOIN")), 1)),
+                    Some((u64::from(matched || (left && preserve_left)), 1)),
                     false,
                 );
                 observed(&root["Plans"][0], Some((u64::from(left), 1)), false);
+                assert_eq!(
+                    root["Plans"][0]["Rows Removed by Filter"],
+                    4 - u64::from(left)
+                );
                 let inner = &root["Plans"][1];
                 assert_eq!(inner["Node Type"], "Seq Scan");
                 observed(inner, Some((reads, u64::from(left))), false);
@@ -252,4 +263,49 @@ fn a_sequential_inner_scan_stops_only_on_a_proven_unique_match() {
             assert!((0..2).any(|index| rows.value_at(index, 0) == Some(&Value::Str(value.into()))));
         }
     }
+}
+
+#[test]
+fn scan_filters_keep_distinct_counts_for_each_input_in_every_format() {
+    let db = Engine::new();
+    super::seed(&db);
+    db.sql("ANALYZE a; ANALYZE b", &[]).unwrap();
+    for (format, field) in [
+        ("TEXT", "Rows Removed by Filter: 255"),
+        ("JSON", "\"Rows Removed by Filter\": 255"),
+        (
+            "XML",
+            "<Rows-Removed-by-Filter>255</Rows-Removed-by-Filter>",
+        ),
+        ("YAML", "Rows Removed by Filter: 255"),
+    ] {
+        for (query, count) in [(super::SCALAR, 2), (JOIN, 1)] {
+            for analyze in [false, true] {
+                let sql =
+                    format!("EXPLAIN (ANALYZE {analyze}, COSTS OFF, FORMAT {format}) {query}");
+                let result = explain_text(&db.sql(&sql, &[]).unwrap());
+                assert_eq!(
+                    result
+                        .lines()
+                        .filter(|line| line.trim_start().starts_with(field))
+                        .count(),
+                    if analyze { count } else { 0 },
+                    "{sql}: {result}"
+                );
+            }
+        }
+    }
+    let plan = explain_document(
+        &db,
+        "EXPLAIN (ANALYZE, FORMAT JSON) SELECT v FROM b WHERE v <> 'absent'",
+    );
+    assert_eq!(plan["Plan"]["Rows Removed by Filter"], 0, "{plan}");
+    let limited = explain_document(
+        &db,
+        "EXPLAIN (ANALYZE, FORMAT JSON) SELECT v FROM b WHERE v = 'absent' LIMIT 1",
+    );
+    let limit = &limited["Plan"];
+    assert_eq!(limit["Node Type"], "Limit");
+    assert!(limit.get("Rows Removed by Filter").is_none());
+    assert_eq!(limit["Plans"][0]["Rows Removed by Filter"], 256, "{limit}");
 }

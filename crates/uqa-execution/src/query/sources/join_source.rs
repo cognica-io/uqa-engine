@@ -75,6 +75,7 @@ pub(super) fn build_join_source_operator<'a, S: Clone + Send + Sync + 'static>(
                     super::source_operator::SourcePath::Ordered {
                         column: *ordered_column,
                         slot: right_path.slot(),
+                        observation: right_path.observation(),
                     }
                 }
                 _ => right_path,
@@ -344,6 +345,7 @@ pub(super) fn build_join_source_operator<'a, S: Clone + Send + Sync + 'static>(
                                 work_mem,
                                 context.scans.runtime.diagnostics,
                                 path.slot(),
+                                path.observation(),
                                 &control,
                             );
                         }

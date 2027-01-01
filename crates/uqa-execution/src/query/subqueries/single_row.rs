@@ -22,6 +22,7 @@ use uqa_sql::expr::QuantifiedTruth;
 use uqa_sql::{plan::QueryPlan, SQLError, SQLParam};
 
 struct SingleRowConsumer<F, T> {
+    filter: Option<crate::query::measurement::ScanObservation>,
     observe: F,
     first: RefCell<Option<T>>,
 }
@@ -29,6 +30,10 @@ struct SingleRowConsumer<F, T> {
 impl<T, F: Fn(OwnedPhysicalRow) -> Result<T, SQLError>> QueryRowConsumer
     for SingleRowConsumer<F, T>
 {
+    fn scan_observation(&self) -> Option<crate::query::measurement::ScanObservation> {
+        self.filter.clone()
+    }
+
     fn begin(&self, _columns: &[String], _schema: &RowSchema) -> Result<(), SQLError> {
         Ok(())
     }
@@ -142,7 +147,7 @@ impl<S: Clone + Send + Sync + 'static> SubqueryContext<'_, S> {
                 "correlated subquery reached execution without a positional outer row".into(),
             ));
         }
-        self.map_single_row(plan, outer, params, observe)
+        self.map_single_row(plan, outer, params, None, observe)
     }
 
     /// The cache invokes an independent input on first demand. Observe the physical row before scalar conversion so a NULL value and an empty input remain distinguishable.
@@ -155,12 +160,21 @@ impl<S: Clone + Send + Sync + 'static> SubqueryContext<'_, S> {
         let Some(owner) = self.ctes.scalar_measurements() else {
             return self.execute_single_row_subquery(plan, PhysicalOuterRow::Absent, params);
         };
-        let measurement =
+        let mut measurement =
             crate::query::measurement::QueryMeasurement::new(owner.timing, &owner.memory);
+        let filter = owner
+            .filters
+            .get(slot)
+            .ok_or_else(|| SQLError::Internal("missing EXPLAIN scalar input".into()))?;
+        measurement.filter.clone_from(filter);
         let result = measurement.run(|| {
-            self.map_single_row(plan, PhysicalOuterRow::Absent, params, |row| {
-                measurement.output(1, || Ok(row))
-            })
+            self.map_single_row(
+                plan,
+                PhysicalOuterRow::Absent,
+                params,
+                measurement.filter.clone(),
+                |row| measurement.output(1, || Ok(row)),
+            )
         })?;
         owner.slots.record(
             uqa_sql::result::explain::InitPlan(slot),
@@ -175,7 +189,7 @@ impl<S: Clone + Send + Sync + 'static> SubqueryContext<'_, S> {
         outer: PhysicalOuterRow<'_>,
         params: &[SQLParam],
     ) -> Result<Option<OwnedPhysicalRow>, SQLError> {
-        self.map_single_row(plan, outer, params, Ok)
+        self.map_single_row(plan, outer, params, None, Ok)
     }
 
     fn map_single_row<T>(
@@ -183,9 +197,11 @@ impl<S: Clone + Send + Sync + 'static> SubqueryContext<'_, S> {
         plan: &QueryPlan,
         outer: PhysicalOuterRow<'_>,
         params: &[SQLParam],
+        filter: Option<crate::query::measurement::ScanObservation>,
         observe: impl Fn(OwnedPhysicalRow) -> Result<T, SQLError>,
     ) -> Result<Option<T>, SQLError> {
         let consumer = Rc::new(SingleRowConsumer {
+            filter,
             observe,
             first: RefCell::new(None),
         });

@@ -28,12 +28,19 @@ pub fn attach_relational_filter<'a, S: Clone + 'static>(
                 .prepare_predicate(&predicate, params, ctes)?;
             let resources = context.expressions.production_resources()?;
             let control = resources.control();
-            operator.attach(|input| match prepared {
-                Some(prepared) => Filter::with_row_predicate(input, prepared).into_boxed(&control),
-                None => {
-                    Filter::with_owned_predicate(input, predicate, Arc::clone(evaluator), &control)?
-                        .into_boxed(&control)
-                }
+            operator.attach(|input| {
+                let filter = match prepared {
+                    Some(prepared) => Filter::with_row_predicate(input, prepared),
+                    None => Filter::with_owned_predicate(
+                        input,
+                        predicate,
+                        Arc::clone(evaluator),
+                        &control,
+                    )?,
+                };
+                filter
+                    .observe_filter(ctes.scan_observation())
+                    .into_boxed(&control)
             })?;
         }
         Ok(())

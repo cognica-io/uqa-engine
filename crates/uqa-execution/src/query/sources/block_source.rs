@@ -15,7 +15,7 @@ pub(in crate::query) enum BlockSourceAccess<'s, 'p> {
     /// A materialized block checks SELECT after resolving its locks. Its planner may have removed the input.
     Query {
         bindings: Option<&'s SourceBindings<'p>>,
-        join_children: &'s [[usize; 2]],
+        join_children: &'s [crate::query::measurement::JoinSlot],
         outer: Option<&'s RowSchema>,
         membership_only: bool,
     },

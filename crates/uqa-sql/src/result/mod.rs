@@ -60,6 +60,23 @@ pub struct ExplainAnalysis {
     pub serialization: explain::ExplainSerializationMetrics,
 }
 
+impl ExplainAnalysis {
+    /// The direct table reader of the explained statement. Nested queries have their own readers.
+    pub fn direct_scan(&self) -> Option<&explain::ExplainNodeExecution> {
+        self.node_executions
+            .iter()
+            .find(|node| node.plan_input == Some(explain::MeasuredInput::Direct))
+    }
+
+    /// A scan filter belongs to its scan even when a Limit or Sort wraps the input.
+    pub fn output_metrics(&self) -> explain::ExplainNodeMetrics {
+        explain::ExplainNodeMetrics {
+            rows_removed_by_filter: None,
+            ..self.root
+        }
+    }
+}
+
 /// Structured physical-plan output captured before execution. Method-specific properties are rendered by the owning planner; execution only carries this diagnostic result to the renderer.
 #[derive(Debug, Default)]
 pub struct ExplainPhysicalPlan {

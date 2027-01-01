@@ -4,9 +4,9 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{explain, Engine, Json, Provider, Value};
+use super::{explain, Engine, Provider, Value, JSON};
 
-fn scans(plan: &Json) -> Vec<f64> {
+fn scans(plan: &JSON) -> Vec<f64> {
     plan["Node Executions"]
         .as_array()
         .unwrap()

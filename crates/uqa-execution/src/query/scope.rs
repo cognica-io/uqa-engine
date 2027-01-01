@@ -52,6 +52,7 @@ type ScalarSubqueryCache = parking_lot::Mutex<BTreeMap<(u64, usize), ScalarSubqu
 struct ScalarSubqueryArena {
     plans: uqa_sql::plan::RetainedQueryArena,
     cache_id: u64,
+    filter: Option<measurement::ScanObservation>,
     measurements: Option<measurement::ScalarMeasurements>,
 }
 
@@ -146,15 +147,21 @@ impl<S: Clone> CTEScope<S> {
                 plans,
                 cache_id,
                 measurements: None,
+                filter: None,
             },
         )
     }
 
-    pub(crate) fn measure_scalar_inputs(
+    pub(crate) fn measure_query_inputs(
         &mut self,
-        measurements: Option<measurement::ScalarMeasurements>,
+        consumer: &dyn super::consumer::QueryRowConsumer,
     ) {
-        self.subquery_arena.measurements = measurements;
+        self.subquery_arena.measurements = consumer.scalar_measurements();
+        self.subquery_arena.filter = consumer.scan_observation();
+    }
+
+    pub(crate) fn scan_observation(&self) -> Option<&measurement::ScanObservation> {
+        self.subquery_arena.filter.as_ref()
     }
 
     pub(crate) fn scalar_measurements(&self) -> Option<&measurement::ScalarMeasurements> {

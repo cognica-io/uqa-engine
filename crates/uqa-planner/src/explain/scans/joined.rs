@@ -26,6 +26,14 @@ use uqa_sql::{
 const HASH_COND: &str = "Hash Cond";
 const JOIN_FILTER: &str = "Join Filter";
 
+fn sort_method(method: uqa_sql::result::explain::SortMethod) -> &'static str {
+    use uqa_sql::result::explain::SortMethod;
+    match method {
+        SortMethod::Heap => "heapsort",
+        SortMethod::ExternalMerge => "external merge",
+    }
+}
+
 fn condition_label(strategy: JoinExecutionStrategy) -> &'static str {
     if strategy.hash_build_left().is_some() {
         HASH_COND
@@ -148,6 +156,9 @@ pub(in crate::explain) fn structured<'a, 'c>(
                             metrics[slot].preparation,
                             settings.timing,
                         )?;
+                        if let Some(method) = metrics[slot].sort_method {
+                            prepared.insert("Sort Method", Property::Text(sort_method(method)))?;
+                        }
                     }
                     prepared.insert("Plans", array(control, [relationship(build, "Outer")])?)?;
                     build = prepared;
@@ -199,34 +210,14 @@ pub(in crate::explain) fn text(
         }
         let metrics = analysis.and_then(|a| a.join_metrics.as_ref());
         if preparing {
-            let JoinAccess::Join {
-                inner,
-                strategy,
-                ref sort_key,
-                ..
-            } = input.access
-            else {
-                return Err(missing());
-            };
-            text.push_str(preparation(strategy).ok_or_else(missing)?)?;
-            if let Some(m) = metrics {
-                crate::explain::measurements::append_at(
-                    &mut text,
-                    m[slot].preparation,
-                    settings.timing,
-                    depth,
-                )?;
-            }
-            let input = &inputs[inner];
-            text_list(&mut text, depth, OUTPUT, targets(input))?;
-            if let Some(key) = sort_key {
-                text_list(
-                    &mut text,
-                    depth,
-                    super::SORT_KEY,
-                    std::slice::from_ref(&**key),
-                )?;
-            }
+            let inner = append_preparation(
+                &mut text,
+                inputs,
+                slot,
+                depth,
+                metrics.map(|m| m.as_slice()),
+                settings.timing,
+            )?;
             pending.push((inner, depth + 1, false))?;
             continue;
         }
@@ -285,4 +276,38 @@ pub(in crate::explain) fn text(
         }
     }
     Ok(text.finish()?)
+}
+
+fn append_preparation(
+    text: &mut ProductionString<'_>,
+    inputs: &[JoinInput],
+    slot: usize,
+    depth: usize,
+    metrics: Option<&[uqa_sql::result::explain::JoinMetrics]>,
+    timing: bool,
+) -> Result<usize, SQLError> {
+    let JoinAccess::Join {
+        inner,
+        strategy,
+        ref sort_key,
+        ..
+    } = inputs[slot].access
+    else {
+        return Err(missing());
+    };
+    text.push_str(preparation(strategy).ok_or_else(missing)?)?;
+    if let Some(m) = metrics {
+        crate::explain::measurements::append_at(text, m[slot].preparation, timing, depth)?;
+        if let Some(method) = m[slot].sort_method {
+            indent(text, depth)?;
+            text.push_str("Sort Method: ")?;
+            text.push_str(sort_method(method))?;
+        }
+    }
+    let input = &inputs[inner];
+    text_list(text, depth, OUTPUT, targets(input))?;
+    if let Some(key) = sort_key {
+        text_list(text, depth, super::SORT_KEY, std::slice::from_ref(&**key))?;
+    }
+    Ok(inner)
 }

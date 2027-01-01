@@ -17,6 +17,9 @@ use uqa_core::{
 };
 use uqa_sql::{result::explain::ExplainNodeMetrics, SQLError};
 
+mod sources;
+pub use sources::{JoinSlot, ScanObservation};
+
 #[cfg(test)]
 mod io_tests;
 #[cfg(test)]
@@ -26,6 +29,7 @@ mod tests;
 #[derive(Clone)]
 pub struct ScalarMeasurements {
     pub(crate) slots: uqa_sql::result::explain::InitPlanMetrics,
+    pub(crate) filters: std::sync::Arc<uqa_core::memory::Produced<Vec<Option<ScanObservation>>>>,
     pub(crate) timing: bool,
     pub(crate) memory: MemoryBudget,
 }
@@ -37,7 +41,9 @@ pub struct QueryMeasurement {
     io: Cell<IOUsage>,
     parent: IOContext,
     pub(crate) initializers: Option<ScalarMeasurements>,
-    pub(crate) join_children: Option<uqa_core::memory::Produced<Vec<[usize; 2]>>>,
+    pub(crate) join_children: Option<uqa_core::memory::Produced<Vec<JoinSlot>>>,
+    pub(crate) input: Option<uqa_sql::result::explain::MeasuredInput>,
+    pub(crate) filter: Option<ScanObservation>,
     memory: MemoryBudget,
 }
 
@@ -66,6 +72,8 @@ impl QueryMeasurement {
             parent: IOContext::current(),
             initializers: None,
             join_children: None,
+            input: None,
+            filter: None,
             memory: memory.clone(),
         }
     }
@@ -79,7 +87,7 @@ impl QueryMeasurement {
         let mut slots = uqa_core::memory::ProductionVec::new(*control);
         slots.reserve(inputs.len())?;
         for input in inputs {
-            slots.push_copy(match &input.access {
+            let children = match &input.access {
                 JoinAccess::Relation(_) => [0; 2],
                 JoinAccess::Join {
                     strategy,
@@ -93,7 +101,21 @@ impl QueryMeasurement {
                         [*outer, *inner]
                     }
                 }
-            })?;
+            };
+            let observation = match &input.access {
+                JoinAccess::Relation(scan) => ScanObservation::for_scan(scan, control)?,
+                JoinAccess::Join {
+                    sort_key: Some(_), ..
+                } => Some(ScanObservation::new(control)?),
+                JoinAccess::Join { .. } => None,
+            };
+            slots.push_produced(control.finish(
+                JoinSlot {
+                    children,
+                    observation,
+                },
+                control.empty_reservation(),
+            )?)?;
         }
         self.join_children = Some(slots.finish()?);
         Ok(())
@@ -117,10 +139,11 @@ impl QueryMeasurement {
         }
         for node in nodes {
             control.check()?;
-            if let Some(input) = node.join_input {
+            if let Some(input) = node.plan_input {
                 use uqa_sql::result::explain::MeasuredInput;
                 let missing = || SQLError::Internal("unexpected join input slot".into());
                 let total = match input {
+                    MeasuredInput::Direct => continue,
                     MeasuredInput::Source(slot) => {
                         &mut totals
                             .as_mut_slice()
@@ -140,11 +163,19 @@ impl QueryMeasurement {
                     .map_err(crate::physical::physical_exec_error)?;
             }
         }
+        for (slot, total) in slots.iter().zip(totals.as_mut_slice()) {
+            if let Some(observation) = &slot.observation {
+                total.source.rows_removed_by_filter = observation.rejected();
+                total.sort_method = observation.method();
+            }
+        }
         Ok(Some(totals.finish()?))
     }
 
     pub(crate) fn metrics(&self) -> ExplainNodeMetrics {
-        self.completed.get()
+        let mut metrics = self.completed.get();
+        metrics.rows_removed_by_filter = self.filter.as_ref().and_then(ScanObservation::rejected);
+        metrics
     }
 
     pub(crate) fn io(&self) -> IOUsage {
@@ -245,6 +276,7 @@ impl QueryMeasurement {
                 .checked_add(running.rows)
                 .ok_or_else(overflow)?,
             loops: completed.loops.checked_add(1).ok_or_else(overflow)?,
+            rows_removed_by_filter: None,
             startup: completed
                 .startup
                 .checked_add(running.first_output.unwrap_or(elapsed))

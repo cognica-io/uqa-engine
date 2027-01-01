@@ -254,7 +254,7 @@ fn plan_text(
             buffers::append_text(&mut text, analysis.io.temporary, "  ")?;
         }
         serialization::append_text(&mut text, settings, analysis)?;
-        measurements::append_text(&mut text, analysis.root, settings.timing)?;
+        measurements::append_text(&mut text, analysis.output_metrics(), settings.timing)?;
         let _ = write!(text, "\n  affected_rows={}", analysis.affected_rows);
         if settings.summary {
             let _ = write!(
@@ -300,7 +300,7 @@ fn structured_plan<'a>(
         estimates::fields(&mut plan, estimate)?;
     }
     if let Some(analysis) = analysis {
-        measurements::properties(&mut plan, analysis.root, settings.timing)?;
+        measurements::properties(&mut plan, analysis.output_metrics(), settings.timing)?;
         plan.insert("Affected Rows", P::Unsigned(analysis.affected_rows))?;
     }
     if settings.buffers {

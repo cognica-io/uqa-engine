@@ -54,7 +54,7 @@ impl QueryDiagnostics {
         )
     }
 
-    fn observe_input<'a>(
+    pub(crate) fn observe_input<'a>(
         &'a self,
         input: Box<dyn PhysicalOperator + 'a>,
         label: &'static str,
@@ -62,7 +62,7 @@ impl QueryDiagnostics {
     ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
         let kind = slot.map_or_else(
             || super::ExecutionKind::Operator(label),
-            |slot| super::ExecutionKind::JoinInput(label, slot),
+            |slot| super::ExecutionKind::Input(label, slot),
         );
         let (input, instance) = OperatorBuild::run(input, |_| {
             self.instance(kind, size_of::<ObservedOperator<'_>>())
@@ -77,7 +77,7 @@ impl QueryDiagnostics {
         slot: usize,
         build: impl FnOnce() -> ExecResult<u64>,
     ) -> ExecResult<()> {
-        let kind = super::ExecutionKind::JoinInput(
+        let kind = super::ExecutionKind::Input(
             "Hash",
             uqa_sql::result::explain::MeasuredInput::Preparation(slot),
         );
@@ -103,12 +103,13 @@ impl QueryDiagnostics {
     pub(crate) fn observe_index_projection<'a>(
         &'a self,
         scan: &'static str,
+        slot: Option<uqa_sql::result::explain::MeasuredInput>,
         build: impl FnOnce(
             Option<super::IndexProjection>,
         ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError>,
     ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
         let instance = self.instance(
-            super::ExecutionKind::IndexProjection(scan),
+            super::ExecutionKind::IndexProjection(scan, slot),
             size_of::<ObservedOperator<'_>>(),
         )?;
         let input = build(instance.as_ref().map(Instance::index_projection))?;

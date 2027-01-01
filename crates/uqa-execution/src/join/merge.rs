@@ -100,6 +100,7 @@ impl<'e> MergeKey<'e> {
         work_mem: usize,
         diagnostics: &'a QueryDiagnostics,
         slot: Option<usize>,
+        observation: Option<&crate::query::measurement::ScanObservation>,
         control: &ProductionControl<'_>,
     ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
         let (left, right, (schema, memory)) = OperatorBuild::pair(left, right, |left, right| {
@@ -113,7 +114,7 @@ impl<'e> MergeKey<'e> {
                 control,
             )?;
             left.attach(|input| {
-                let sort = ExternalSort::new_with_control(
+                let mut sort = ExternalSort::new_with_control(
                     input,
                     [self.sorted],
                     evaluator,
@@ -122,6 +123,7 @@ impl<'e> MergeKey<'e> {
                     SortComparisonDomain::SQLOrdering,
                     control,
                 )?;
+                sort.observe_method(observation);
                 diagnostics.observe_join_sort(sort, slot)
             })?;
             Ok((schema, memory))

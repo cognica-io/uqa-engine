@@ -35,7 +35,11 @@ type StreamingLocalTableScan<'a> = (Box<dyn crate::PhysicalOperator + 'a>, bool)
 
 #[derive(Clone, Copy)]
 pub(in crate::query) enum ScanColumns<'a> {
-    Query(Option<&'a ColumnPrune>, Option<u16>),
+    Query(
+        Option<&'a ColumnPrune>,
+        Option<u16>,
+        Option<&'a crate::query::measurement::ScanObservation>,
+    ),
     /// Policies bind to every declared column under its original name, independently of the query's projection.
     PolicyRow {
         requested: Option<&'a SourceProjection>,
@@ -46,7 +50,7 @@ pub(in crate::query) enum ScanColumns<'a> {
 impl<'a> ScanColumns<'a> {
     fn requested(self, qualifier: &str) -> Option<&'a SourceProjection> {
         match self {
-            Self::Query(prune, _) => prune.and_then(|prune| prune.get(qualifier)),
+            Self::Query(prune, ..) => prune.and_then(|prune| prune.get(qualifier)),
             Self::PolicyRow { requested, .. } => requested,
         }
     }
@@ -84,7 +88,7 @@ pub fn try_streaming_local_table_scan_with_control<'a, S: Clone>(
         context,
         source,
         ctes,
-        ScanColumns::Query(prune, None),
+        ScanColumns::Query(prune, None, None),
         filters,
         params,
         None,
@@ -297,7 +301,15 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
                 )
             })
             .transpose()?
-            .flatten();
+            .flatten()
+            .map(|predicate| {
+                predicate.observe_filter(match demand {
+                    ScanColumns::Query(_, _, observation) => {
+                        observation.or_else(|| ctes.scan_observation())
+                    }
+                    ScanColumns::PolicyRow { .. } => None,
+                })
+            });
         filter_pushed |= predicate.is_some();
         let recheck_pins = lock_origin
             .as_ref()
@@ -396,7 +408,7 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
             false
         };
         let ordered = match demand {
-            ScanColumns::Query(_, Some(column))
+            ScanColumns::Query(_, Some(column), _)
                 if table_names.len() == 1
                     && seek_keys
                     && candidates.is_none()
@@ -473,7 +485,7 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
                             )?)
                         };
                         if covering {
-                            diagnostics.observe_index_projection(access, build)
+                            diagnostics.observe_index_projection(access, None, build)
                         } else {
                             diagnostics.observe(build(None)?, access)
                         }

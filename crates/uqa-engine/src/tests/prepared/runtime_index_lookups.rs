@@ -9,7 +9,7 @@ mod initialization;
 mod joined;
 
 use crate::{tests::providers::Provider, Engine};
-use serde_json::Value as Json;
+use serde_json::Value as JSON;
 use uqa_core::Value;
 
 const SCALAR: &str = "SELECT b.v FROM b WHERE b.id = (SELECT a.b_id FROM a WHERE a.id = 'a77')";
@@ -19,7 +19,7 @@ const JOIN: &str = "SELECT b.v FROM a JOIN b ON b.id = a.b_id WHERE a.id = 'a77'
 const CHAIN: &str =
     "SELECT b.v FROM s JOIN a ON a.id = s.a_id JOIN b ON b.id = a.b_id WHERE s.id = 's77'";
 
-fn explain(engine: &Engine, query: &str) -> Json {
+fn explain(engine: &Engine, query: &str) -> JSON {
     super::explain_document(
         engine,
         &format!("EXPLAIN (ANALYZE, TIMING FALSE, FORMAT JSON) {query}"),
@@ -56,7 +56,7 @@ fn check_join_probe_costs(engine: &Engine) {
         engine,
         "SELECT r.v FROM public.a AS l JOIN public.b AS r ON l.b_id=r.id WHERE l.id='a77'",
     );
-    let relation = |doc: &Json, name: &str| {
+    let relation = |doc: &JSON, name: &str| {
         let node = doc["Node Estimates"]
             .as_array()
             .unwrap()
@@ -73,7 +73,7 @@ fn check_join_probe_costs(engine: &Engine) {
     assert!(probe[0] < probe[1]);
 }
 
-fn check_access(document: &Json, indexed: bool, costs: [f64; 2]) {
+fn check_access(document: &JSON, indexed: bool, costs: [f64; 2]) {
     let executed = document["Node Executions"].as_array().unwrap();
     let mut probes = executed
         .iter()

@@ -53,6 +53,12 @@ pub(super) fn check_plans(engine: &Engine, analyzed: bool) {
                     "{sql}"
                 );
                 assert_eq!(node.get("Actual Total Time").is_some(), analyze, "{sql}");
+                assert_eq!(
+                    node.get("Rows Removed by Filter")
+                        .and_then(serde_json::Value::as_u64),
+                    (analyzed && analyze).then_some(255),
+                    "{sql} {node}"
+                );
             }
             for (node, table, target, expression) in [
                 (plan, "b", "b.v", "(b.id = (InitPlan 1).col1)"),

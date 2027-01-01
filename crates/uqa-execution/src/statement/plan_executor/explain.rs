@@ -342,8 +342,28 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
         {
             measurement.track_join_inputs(inputs, &retained.production_control())?;
         }
+        if let Some(scan) = physical.scan.as_ref().filter(|_| destination.is_none()) {
+            measurement.input = Some(uqa_sql::result::explain::MeasuredInput::Direct);
+            measurement.filter = crate::query::measurement::ScanObservation::for_scan(
+                scan,
+                &retained.production_control(),
+            )?;
+        }
         if let Some(inputs) = initializers.filter(|_| destination.is_none()) {
+            let control = retained.production_control();
+            let mut filters = uqa_core::memory::ProductionVec::new(control);
+            filters.reserve(inputs.plans.len())?;
+            for input in inputs.plans.iter() {
+                let filter = match &input.scan {
+                    Some(scan) => {
+                        crate::query::measurement::ScanObservation::for_scan(scan, &control)?
+                    }
+                    None => None,
+                };
+                filters.push_produced(control.finish(filter, control.empty_reservation())?)?;
+            }
             measurement.initializers = Some(crate::query::measurement::ScalarMeasurements {
+                filters: filters.finish()?.into_shared(&control)?,
                 slots: uqa_sql::result::explain::InitPlanMetrics::new(
                     inputs.plans.len(),
                     &retained.production_control(),

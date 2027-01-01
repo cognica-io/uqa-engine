@@ -443,7 +443,7 @@ pub fn execute_query_block_output<'a, S: Clone + Send + Sync + 'static>(
         &mut *rewritten_scope
     };
     if let QueryOutputMode::RowConsumer(consumer) = &output_mode {
-        scoped_ctes.measure_scalar_inputs(consumer.scalar_measurements());
+        scoped_ctes.measure_query_inputs(consumer.as_ref());
     }
     run_bound_query_block_output(
         context,

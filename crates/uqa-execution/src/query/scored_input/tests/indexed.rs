@@ -244,10 +244,14 @@ fn logical_row_visits_are_independent_of_physical_projection_reads() {
             )
             .unwrap();
         let mut scan = owner_metrics
-            .observe_index_projection(crate::query::diagnostics::RELATION_SCAN, |observation| {
-                let source = source.with_projection_observation(observation);
-                Ok(Box::new(TableScan::new(Box::new(source))))
-            })
+            .observe_index_projection(
+                crate::query::diagnostics::RELATION_SCAN,
+                None,
+                |observation| {
+                    let source = source.with_projection_observation(observation);
+                    Ok(Box::new(TableScan::new(Box::new(source))))
+                },
+            )
             .unwrap();
         scan.open().unwrap();
         let rows = scan.next().unwrap().unwrap();

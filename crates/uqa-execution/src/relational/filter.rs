@@ -22,6 +22,7 @@ pub struct Filter<'a> {
     input_pending: crate::physical::demand::PendingRows,
     condition: FilterCondition<'a>,
     schema: RowSchema,
+    observation: Option<crate::query::measurement::ScanObservation>,
     _memory: Option<uqa_core::memory::MemoryReservation>,
 }
 
@@ -67,6 +68,7 @@ impl<'a> Filter<'a> {
                 evaluator,
             },
             schema,
+            observation: None,
             _memory: None,
         }
     }
@@ -81,6 +83,7 @@ impl<'a> Filter<'a> {
             input_pending: crate::physical::demand::PendingRows::default(),
             condition: FilterCondition::Row(predicate),
             schema,
+            observation: None,
             _memory: None,
         }
     }
@@ -97,6 +100,7 @@ impl<'a> Filter<'a> {
                     .expect("ordinary unresolved column"),
             ),
             schema,
+            observation: None,
             _memory: None,
         }
     }
@@ -127,6 +131,7 @@ impl<'a> Filter<'a> {
                 evaluator,
             },
             schema,
+            observation: None,
             _memory: None,
         })
     }
@@ -142,8 +147,17 @@ impl<'a> Filter<'a> {
             input_pending: crate::physical::demand::PendingRows::default(),
             condition: FilterCondition::Unresolved(column),
             schema,
+            observation: None,
             _memory: None,
         }
+    }
+
+    pub(crate) fn observe_filter(
+        mut self,
+        observation: Option<&crate::query::measurement::ScanObservation>,
+    ) -> Self {
+        self.observation = observation.map(crate::query::measurement::ScanObservation::filter);
+        self
     }
 
     pub fn into_boxed(
@@ -155,6 +169,7 @@ impl<'a> Filter<'a> {
             input_pending,
             condition,
             schema,
+            observation,
             _memory: _,
         } = self;
         crate::physical::construction::OperatorBuild::build(child, |owner| {
@@ -165,6 +180,7 @@ impl<'a> Filter<'a> {
                     input_pending,
                     condition,
                     schema,
+                    observation,
                     _memory: memory,
                 })
             });
@@ -172,10 +188,18 @@ impl<'a> Filter<'a> {
         })
     }
 
+    fn keep(&self, schema: &RowSchema, row: &crate::PhysicalRow) -> ExecResult<bool> {
+        let keep = self.condition.keep(schema, row)?;
+        Ok(crate::query::measurement::ScanObservation::evaluated(
+            self.observation.as_ref(),
+            keep,
+        )?)
+    }
+
     fn filter_batch(&self, batch: Batch) -> ExecResult<Option<Batch>> {
         let mut kept = Vec::with_capacity(batch.rows.len());
         for row in batch.rows {
-            if self.condition.keep(&batch.schema, &row)? {
+            if self.keep(&batch.schema, &row)? {
                 kept.push(row);
             }
         }
@@ -222,7 +246,7 @@ impl Filter<'_> {
             let Some(row) = self.input_pending.next_row(self.child.as_mut(), true)? else {
                 break;
             };
-            if self.condition.keep(self.child.row_schema(), &row)? {
+            if self.keep(self.child.row_schema(), &row)? {
                 kept.push(row);
             }
         }

@@ -40,8 +40,11 @@ pub(super) struct Executions {
 #[derive(Clone, Copy)]
 pub(super) enum ExecutionKind {
     Operator(&'static str),
-    JoinInput(&'static str, uqa_sql::result::explain::MeasuredInput),
-    IndexProjection(&'static str),
+    Input(&'static str, uqa_sql::result::explain::MeasuredInput),
+    IndexProjection(
+        &'static str,
+        Option<uqa_sql::result::explain::MeasuredInput>,
+    ),
 }
 
 impl From<&'static str> for ExecutionKind {
@@ -53,7 +56,7 @@ impl From<&'static str> for ExecutionKind {
 pub(crate) const RELATION_SCAN: &str = "Relation Scan";
 
 struct Record {
-    join_input: Option<uqa_sql::result::explain::MeasuredInput>,
+    plan_input: Option<uqa_sql::result::explain::MeasuredInput>,
     kind: &'static str,
     io: IOUsage,
     projection: Option<IndexProjectionMetrics>,
@@ -115,17 +118,17 @@ impl Executions {
 
     fn register(&mut self, id: u64, kind: ExecutionKind) -> Result<(), SQLError> {
         if !self.nodes.contains_key(&id) {
-            let (kind, projection, join_input) = match kind {
+            let (kind, projection, plan_input) = match kind {
                 ExecutionKind::Operator(label) => (label, None, None),
-                ExecutionKind::JoinInput(label, slot) => (label, None, Some(slot)),
-                ExecutionKind::IndexProjection(label) => {
-                    (label, Some(IndexProjectionMetrics::default()), None)
+                ExecutionKind::Input(label, slot) => (label, None, Some(slot)),
+                ExecutionKind::IndexProjection(label, slot) => {
+                    (label, Some(IndexProjectionMetrics::default()), slot)
                 }
             };
             self.nodes.insert(
                 id,
                 Record {
-                    join_input,
+                    plan_input,
                     kind,
                     io: IOUsage::default(),
                     projection,
@@ -183,7 +186,7 @@ impl Executions {
             let mut metrics = record.completed;
             accumulate(&mut metrics, record.running.snapshot()).map_err(physical_exec_error)?;
             nodes.push(ExplainNodeExecution {
-                join_input: record.join_input,
+                plan_input: record.plan_input,
                 kind: record.kind,
                 projection: record.projection,
                 io: record.io,

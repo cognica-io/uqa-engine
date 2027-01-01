@@ -21,6 +21,10 @@ pub(in crate::query) fn accumulate(total: &mut NodeMetrics, other: NodeMetrics) 
     let next = NodeMetrics {
         rows: total.rows.checked_add(other.rows).ok_or_else(overflow)?,
         loops: total.loops.checked_add(other.loops).ok_or_else(overflow)?,
+        rows_removed_by_filter: match (total.rows_removed_by_filter, other.rows_removed_by_filter) {
+            (Some(a), Some(b)) => Some(a.checked_add(b).ok_or_else(overflow)?),
+            (a, b) => a.or(b),
+        },
         startup: total
             .startup
             .checked_add(other.startup)
@@ -75,6 +79,7 @@ impl Cycle {
         if completed.consumed {
             NodeMetrics {
                 rows: completed.rows,
+                rows_removed_by_filter: None,
                 loops: 1,
                 startup: completed.first_output.unwrap_or(completed.elapsed),
                 total: completed.elapsed,

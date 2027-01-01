@@ -35,6 +35,8 @@ pub struct ExplainNodeEstimate {
 pub struct ExplainNodeMetrics {
     pub rows: u64,
     pub loops: u64,
+    /// Rejected rows across all loops, when the physical source has a filter.
+    pub rows_removed_by_filter: Option<u64>,
     pub startup: std::time::Duration,
     pub total: std::time::Duration,
 }
@@ -50,7 +52,7 @@ pub struct IndexProjectionMetrics {
 #[derive(Debug, Clone, Copy)]
 pub struct ExplainNodeExecution {
     /// Logical input slot of this operator in the explained block, if any.
-    pub join_input: Option<MeasuredInput>,
+    pub plan_input: Option<MeasuredInput>,
     pub kind: &'static str,
     pub io: uqa_core::io_usage::IOUsage,
     pub metrics: ExplainNodeMetrics,
@@ -163,9 +165,10 @@ pub enum ScanReduction {
     Unique,
 }
 
-/// A physical source or the hash table produced by its join.
+/// A direct scan, a join input or the hash table or sort preparing an input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MeasuredInput {
+    Direct,
     Source(usize),
     Preparation(usize),
 }
@@ -174,6 +177,14 @@ pub enum MeasuredInput {
 pub struct JoinMetrics {
     pub source: ExplainNodeMetrics,
     pub preparation: ExplainNodeMetrics,
+    /// Method used by an executed merge input sort.
+    pub sort_method: Option<SortMethod>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SortMethod {
+    Heap,
+    ExternalMerge,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

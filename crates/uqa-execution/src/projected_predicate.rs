@@ -23,6 +23,7 @@ mod production_tests;
 /// map-backed evaluator.
 pub struct ProjectedPredicate {
     expression: ProjectedExpr,
+    observation: Option<crate::query::measurement::ScanObservation>,
     _memory: Option<uqa_core::memory::MemoryReservation>,
 }
 
@@ -178,6 +179,7 @@ impl ProjectedPredicate {
                 let (expression, memory) = expression.into_parts();
                 Self {
                     expression,
+                    observation: None,
                     _memory: memory,
                 }
             })),
@@ -186,15 +188,32 @@ impl ProjectedPredicate {
         }
     }
 
+    pub(crate) fn observe_filter(
+        mut self,
+        observation: Option<&crate::query::measurement::ScanObservation>,
+    ) -> Self {
+        self.observation = observation.map(crate::query::measurement::ScanObservation::filter);
+        self
+    }
+
+    #[inline]
+    fn observe(&self, kept: bool) -> Result<bool, SQLError> {
+        crate::query::measurement::ScanObservation::evaluated(self.observation.as_ref(), kept)
+    }
+
     #[inline]
     pub fn keep(&self, values: &[&Value]) -> Result<bool, SQLError> {
-        evaluate::keep(&self.expression, values)
+        self.observe(evaluate::keep(&self.expression, values)?)
     }
 
     /// Evaluate against backend-owned values through a positional projection without constructing an intermediate reference array. A `usize::MAX` projection slot reads as SQL NULL.
     #[inline]
     pub fn keep_indexed(&self, values: &[Value], projection: &[usize]) -> Result<bool, SQLError> {
-        evaluate::keep_indexed(&self.expression, values, projection)
+        self.observe(evaluate::keep_indexed(
+            &self.expression,
+            values,
+            projection,
+        )?)
     }
 
     /// Evaluate directly against a composite physical row. Column names and
@@ -202,7 +221,7 @@ impl ProjectedPredicate {
     /// the hot path neither builds a named row nor allocates a reference list.
     #[inline]
     pub fn keep_row(&self, row: &crate::PhysicalRowView<'_>) -> Result<bool, SQLError> {
-        evaluate::keep_row(&self.expression, row)
+        self.observe(evaluate::keep_row(&self.expression, row)?)
     }
 }
 

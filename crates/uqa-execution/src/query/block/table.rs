@@ -437,7 +437,7 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
         scored,
         source_schema,
         ordered_primary_key,
-        pushed_predicate,
+        pushed_predicate.map(|predicate| predicate.observe_filter(ctes.scan_observation())),
         crate::query::scored_input::ScoredSourceAttributes::for_scan(
             None,
             metadata_projection,
@@ -487,10 +487,14 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
     } else {
         crate::query::diagnostics::RELATION_SCAN
     };
+    let slot = match &output_mode {
+        QueryOutputMode::RowConsumer(consumer) => consumer.measured_input(),
+        _ => None,
+    };
     let source = if index_only {
-        diagnostics.observe_index_projection(scan, build)?
+        diagnostics.observe_index_projection(scan, slot, build)?
     } else {
-        diagnostics.observe(build(None)?, scan)?
+        diagnostics.observe_input(build(None)?, scan, slot)?
     };
     if let Some(fields) = &facets {
         return build_facet_output(

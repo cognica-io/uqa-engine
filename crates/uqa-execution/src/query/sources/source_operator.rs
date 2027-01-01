@@ -43,12 +43,13 @@ pub(super) enum SourcePath<'s> {
     Recheck(Vec<u8>),
     Explained {
         slot: usize,
-        children: &'s [[usize; 2]],
+        children: &'s [crate::query::measurement::JoinSlot],
     },
     Probe(usize),
     Ordered {
         column: u16,
         slot: Option<usize>,
+        observation: Option<&'s crate::query::measurement::ScanObservation>,
     },
 }
 impl SourcePath<'_> {
@@ -65,7 +66,7 @@ impl SourcePath<'_> {
                     .get(*slot)
                     .ok_or_else(|| SQLError::Internal("missing explained join slot".into()))?;
                 Self::Explained {
-                    slot: next[usize::from(right)],
+                    slot: next.children[usize::from(right)],
                     children,
                 }
             }
@@ -75,6 +76,13 @@ impl SourcePath<'_> {
                 ))
             }
         })
+    }
+    pub(super) fn observation(&self) -> Option<&crate::query::measurement::ScanObservation> {
+        match self {
+            Self::Explained { slot, children } => children.get(*slot)?.observation.as_ref(),
+            Self::Ordered { observation, .. } => *observation,
+            _ => None,
+        }
     }
     pub(super) fn recheck(&self) -> Option<&[u8]> {
         match self {
@@ -166,11 +174,7 @@ pub(super) fn build_join_operator_with_ctes_at_path<'a, S: Clone + Send + Sync +
                 super::retained_source::build_retained_source_operator(source)?,
             )),
             SourcePlan::Table { .. } => {
-                let ordered = match path {
-                    SourcePath::Ordered { column, .. } => Some(column),
-                    _ => None,
-                };
-                build_table_source_operator(context, from, params, ctes, prune, filters, ordered)
+                build_table_source_operator(context, from, params, ctes, prune, filters, &path)
             }
             SourcePlan::Join { .. } => build_join_source_operator(
                 context, from, params, ctes, prune, filters, path, bindings,

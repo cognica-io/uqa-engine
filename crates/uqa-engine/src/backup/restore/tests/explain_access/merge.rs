@@ -56,6 +56,9 @@ fn restored_merge_inputs_stop_at_the_successor_key(#[case] provider: Provider) {
                 assert_eq!(index["Scan Direction"],"Forward");
                 assert!(index.get("Index Cond").is_none());
                 assert_eq!(sorted["Node Type"],"Sort");
+                assert_eq!(sorted["Sort Method"],"heapsort");
+                assert_eq!(sorted["Plans"][0]["Rows Removed by Filter"],4 - sorted["Actual Rows"].as_u64().unwrap());
+                assert!(index.get("Rows Removed by Filter").is_none());
                 assert_eq!(sorted["Sort Key"],serde_json::json!(["l.ref"]));
                 assert_eq!(sorted["Plans"][0]["Node Type"],"Seq Scan");
                 assert_eq!(sorted["Actual Rows"], sorted["Plans"][0]["Actual Rows"]);

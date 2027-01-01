@@ -58,6 +58,7 @@ fn first_produced_row_excludes_all_completed_destination_work() {
         measurement.metrics(),
         ExplainNodeMetrics {
             rows: 3,
+            rows_removed_by_filter: None,
             loops: 1,
             startup: Duration::from_millis(10),
             total: Duration::from_millis(35),
@@ -84,6 +85,7 @@ fn empty_delivery_does_not_establish_startup_and_never_run_has_no_loop() {
         measurement.metrics(),
         ExplainNodeMetrics {
             rows: 0,
+            rows_removed_by_filter: None,
             loops: 1,
             startup: Duration::from_millis(16),
             total: Duration::from_millis(16),
@@ -153,6 +155,7 @@ fn completed_invocations_accumulate_without_reusing_startup() {
         measurement.metrics(),
         ExplainNodeMetrics {
             rows: 2,
+            rows_removed_by_filter: None,
             loops: 2,
             startup: Duration::from_millis(18),
             total: Duration::from_millis(22),
