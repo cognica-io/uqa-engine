@@ -1392,7 +1392,7 @@
       "id": "json_empty"
     },
     {
-      "sql": "CREATE TABLE cj_enum_values(id integer,v cj_enums); INSERT INTO cj_enum_values VALUES(1,ROW('a'::cj_enum)),(2,ROW('a'::cj_enum)),(3,ROW('b'::cj_enum)); PREPARE cj_enum_join(cj_enums) AS SELECT a.id AS l,b.id AS r FROM cj_enum_values a JOIN (SELECT 1 AS id,$1 AS v UNION ALL SELECT 2,ROW('a'::cj_enum)::cj_enums) b ON a.v=b.v ORDER BY l,r",
+      "sql": "CREATE TABLE cj_enum_values(id integer,v cj_enums) WITH (autovacuum_enabled=false); INSERT INTO cj_enum_values VALUES(1,ROW('a'::cj_enum)),(2,ROW('a'::cj_enum)),(3,ROW('b'::cj_enum)); PREPARE cj_enum_join(cj_enums) AS SELECT a.id AS l,b.id AS r FROM cj_enum_values a JOIN (SELECT 1 AS id,$1 AS v UNION ALL SELECT 2,ROW('a'::cj_enum)::cj_enums) b ON a.v=b.v ORDER BY l,r",
       "command_tags": [
         "CREATE TABLE",
         "INSERT 0 3",
@@ -2409,8 +2409,8 @@
   ],
   "provenance": {
     "tool": "tests/parity/pg18/capture_command_completion_oracle.py",
-    "tool_sha256": "03c5af634def87180984276a560f34f40c1a97be76af76547e00eb6f186d57e0",
-    "input_sha256": "a004b361a3cdc4c21cb2e8a1bad6564213b9c3827259ddf10ad2d2db7809c7ea",
+    "tool_sha256": "d74ec69cd54adf7dae4a2c79fa59d3bc1e22209cfe0e9acb2b8e9f5740240368",
+    "input_sha256": "7090aed101b75d59702ae8b0fe1b21b086b6bd102e5b8c58013dfd29f52a9ae8",
     "options": [
       "--rows",
       "--details",
@@ -2418,6 +2418,6 @@
     ],
     "container_image_id": "sha256:bc8a94e4a938576533c0f0e8ad6f2e8c67d5c5facef05005a5e5cf9adce2fe25",
     "fresh_connection_cases": 4,
-    "fresh_connection_output_sha256": "8ef36dea98f93b6735a8cadc4de9e45700c937a43d93d3920875ce9f8885143c"
+    "fresh_connection_output_sha256": "6a15d2f08d882e922ce7494383b64a1fcb83d641ba968f2a3338cd07c12fd29a"
   }
 }

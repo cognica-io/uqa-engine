@@ -1,0 +1,176 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "setup",
+      "sql": "CREATE TYPE cached_mood AS ENUM ('ok'); CREATE FUNCTION cached_value() RETURNS text LANGUAGE sql SET search_path=public AS $$SELECT 'ok'::cached_mood::text$$"
+    },
+    {
+      "id": "first_input",
+      "sql": "SELECT cached_value()"
+    },
+    {
+      "id": "label_rename",
+      "sql": "ALTER TYPE cached_mood RENAME VALUE 'ok' TO 'fine'; SELECT cached_value()"
+    },
+    {
+      "id": "routine_revision",
+      "sql": "ALTER FUNCTION cached_value() COST 101"
+    },
+    {
+      "id": "revision_reads_source",
+      "sql": "SELECT cached_value()"
+    },
+    {
+      "id": "retry_after_analysis_failure",
+      "sql": "ALTER TYPE cached_mood RENAME VALUE 'fine' TO 'ok'; SELECT cached_value()"
+    },
+    {
+      "id": "execution_failure_setup",
+      "sql": "CREATE FUNCTION cached_failure(x integer) RETURNS text LANGUAGE sql SET search_path=public AS $$SELECT 'ok'::cached_mood::text || (1/x)::text$$"
+    },
+    {
+      "id": "execution_failure",
+      "sql": "SELECT cached_failure(0)"
+    },
+    {
+      "id": "execution_failure_keeps_input",
+      "sql": "ALTER TYPE cached_mood RENAME VALUE 'ok' TO 'fine'; SELECT cached_failure(1)"
+    },
+    {
+      "id": "relation_setup",
+      "sql": "CREATE TABLE cached_relation(v integer) WITH (autovacuum_enabled=false); INSERT INTO cached_relation VALUES(1); CREATE FUNCTION cached_relation_value() RETURNS text LANGUAGE sql SET search_path=public AS $$SELECT 'fine'::cached_mood::text FROM cached_relation$$"
+    },
+    {
+      "id": "relation_first",
+      "sql": "SELECT cached_relation_value()"
+    },
+    {
+      "id": "relation_input_retained",
+      "sql": "ALTER TYPE cached_mood RENAME VALUE 'fine' TO 'good'"
+    },
+    {
+      "id": "relation_after_rename",
+      "sql": "SELECT cached_relation_value()"
+    },
+    {
+      "id": "row_change_keeps_input",
+      "sql": "INSERT INTO cached_relation VALUES(2); SELECT cached_relation_value()"
+    },
+    {
+      "id": "relation_definition_change",
+      "sql": "ALTER TABLE cached_relation ADD COLUMN extra integer"
+    },
+    {
+      "id": "relation_reanalysis",
+      "sql": "SELECT cached_relation_value()"
+    },
+    {
+      "id": "relation_retry",
+      "sql": "ALTER TYPE cached_mood RENAME VALUE 'good' TO 'fine'; SELECT cached_relation_value()"
+    },
+    {
+      "id": "polymorphic_setup",
+      "sql": "CREATE FUNCTION cached_poly(x anyelement) RETURNS text LANGUAGE sql SET search_path=public AS $$SELECT x::text || 'fine'::cached_mood::text$$; SELECT cached_poly(10::integer)"
+    },
+    {
+      "id": "polymorphic_same_type",
+      "sql": "ALTER TYPE cached_mood RENAME VALUE 'fine' TO 'great'; SELECT cached_poly(20::integer)"
+    },
+    {
+      "id": "polymorphic_new_type",
+      "sql": "SELECT cached_poly(30::bigint)"
+    },
+    {
+      "id": "polymorphic_original_type",
+      "sql": "SELECT cached_poly(40::integer)"
+    },
+    {
+      "id": "namespace_setup",
+      "sql": "CREATE SCHEMA input_a; CREATE SCHEMA input_b; CREATE TYPE input_a.local_mood AS ENUM('a'); CREATE TYPE input_b.local_mood AS ENUM('b'); SET check_function_bodies=off; CREATE FUNCTION cached_path() RETURNS text LANGUAGE sql AS $$SELECT 1; SELECT 'a'::local_mood::text$$; SET check_function_bodies=on"
+    },
+    {
+      "id": "namespace_first",
+      "sql": "SET search_path=input_a,public; SELECT cached_path()"
+    },
+    {
+      "id": "namespace_changed",
+      "sql": "SET search_path=input_b,public; SELECT cached_path()"
+    },
+    {
+      "id": "namespace_retry",
+      "sql": "ALTER TYPE input_b.local_mood RENAME VALUE 'b' TO 'a'; SELECT cached_path()"
+    },
+    {
+      "id": "namespace_restore",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "rollback_setup",
+      "sql": "CREATE FUNCTION cached_rollback() RETURNS text LANGUAGE sql SET search_path=public AS $$SELECT 'great'::cached_mood::text$$; SELECT cached_rollback()"
+    },
+    {
+      "id": "rollback_private_revision",
+      "sql": "BEGIN; CREATE OR REPLACE FUNCTION cached_rollback() RETURNS text LANGUAGE sql SET search_path=public AS $$SELECT 'private'::text$$; SELECT cached_rollback(); ROLLBACK"
+    },
+    {
+      "id": "rollback_restored_definition",
+      "sql": "SELECT cached_rollback()"
+    },
+    {
+      "id": "batch_catalog_setup",
+      "sql": "CREATE TABLE cached_batch(v integer); INSERT INTO cached_batch VALUES(1); CREATE FUNCTION cached_batch_value() RETURNS text LANGUAGE sql SET search_path=public AS $$SELECT 'great'::cached_mood::text FROM cached_batch$$; SELECT cached_batch_value()"
+    },
+    {
+      "id": "batch_catalog_rename",
+      "sql": "ALTER TYPE cached_mood RENAME VALUE 'great' TO 'excellent'"
+    },
+    {
+      "id": "batch_catalog_reanalysis",
+      "sql": "SELECT cached_batch_value()"
+    },
+    {
+      "id": "discard_setup",
+      "sql": "CREATE FUNCTION cached_discard() RETURNS text LANGUAGE sql SET search_path=public AS $$SELECT 'excellent'::cached_mood::text$$; SELECT cached_discard()"
+    },
+    {
+      "id": "discard_before",
+      "sql": "ALTER TYPE cached_mood RENAME VALUE 'excellent' TO 'changed'; SELECT cached_discard()"
+    },
+    {
+      "id": "discard_plans",
+      "sql": "DISCARD PLANS"
+    },
+    {
+      "id": "discard_plans_reanalysis",
+      "sql": "SELECT cached_discard()"
+    },
+    {
+      "id": "discard_retry",
+      "sql": "ALTER TYPE cached_mood RENAME VALUE 'changed' TO 'excellent'; SELECT cached_discard()"
+    },
+    {
+      "id": "discard_all_in_batch",
+      "sql": "ALTER TYPE cached_mood RENAME VALUE 'excellent' TO 'changed_again'; DISCARD ALL"
+    },
+    {
+      "id": "discard_all_in_batch_rollback",
+      "sql": "SELECT cached_discard()"
+    },
+    {
+      "id": "discard_all_change",
+      "sql": "ALTER TYPE cached_mood RENAME VALUE 'excellent' TO 'changed_again'"
+    },
+    {
+      "id": "discard_all_success",
+      "sql": "DISCARD ALL"
+    },
+    {
+      "id": "discard_all_reanalysis",
+      "sql": "SELECT cached_discard()"
+    }
+  ]
+}
