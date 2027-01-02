@@ -4,6 +4,8 @@ Use the guide paired with the version you install. [0.8.5 upgrade guide](https:/
 
 ## Unreleased
 
+Native SQLite upgrades its physical mapping to version 28. Close other writers before opening the database with the new version. The first open builds a field directory for eligible wide documents in the upgrade transaction. Allow time for one scan and disk space for the directories. Earlier writers reject the upgraded mapping. This change leaves logical records and their backup payloads unchanged.
+
 Rust applications that match `JoinExecutionStrategy` exhaustively should handle `HashBuildLeft`, `NestedLoop` and `Merge`. When constructing diagnostic records directly, initialize the optional `join_metrics` and `initializers` fields of `ExplainAnalysis`, the `plan_input` field of `ExplainNodeExecution` and the `rows_removed_by_filter` field of `ExplainNodeMetrics` with `None` when no observations are available.
 
 Rust applications that share `RecordBatch` values with `QueryBuilder::execute_arrow` should use `arrow-array` and `arrow-schema` 59.3.3 or a compatible 59.x release. Use the same release line for `parquet` when matching `QueryBuilderError::Parquet`. The Arrow C Data Interface and the file formats are unchanged.

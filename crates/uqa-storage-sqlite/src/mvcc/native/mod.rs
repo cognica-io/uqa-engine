@@ -12,6 +12,8 @@ pub use backup::SQLiteNativeBackupImage;
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 pub use backup::{SQLiteNativeBackupImport, SQLiteNativeImageImportReader};
 mod diskann;
+mod document_fields;
+pub(crate) use document_fields::DocumentInput;
 pub(crate) use row::{binary_pair_limit, variable_fields_limit, vector_row_limit};
 mod family;
 mod field_guards;

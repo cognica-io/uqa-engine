@@ -103,7 +103,7 @@ fn next<'a>(reader: &mut JSONReader<'a, '_>) -> StorageBackendResult<JSONEvent<'
         .ok_or_else(|| invalid_json("incomplete document container"))
 }
 
-fn subtree<'a>(
+pub(super) fn subtree<'a>(
     input: &'a [u8],
     reader: &mut JSONReader<'a, '_>,
     event: &JSONEvent<'a>,

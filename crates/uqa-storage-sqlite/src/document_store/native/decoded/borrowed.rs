@@ -143,11 +143,9 @@ impl NativeDocumentRead<'_> {
                 history.visit(after, &mut |row| {
                     self.snapshot.control.check()?;
                     self.control.check()?;
-                    let stored_id = row[1].as_i64().map_err(|_| {
-                        VersionError::InvalidEncoding("native document key must be integer")
-                    })?;
+                    let stored_id = row.id;
                     let id = document_id_from_sqlite(stored_id)?;
-                    let row = self.decode_positional_body(id, row, fields)?;
+                    let row = self.decode_positional_input(id, row, fields)?;
                     if has_external_values(&row) {
                         pending = Some((id, row));
                         return Ok(false);
@@ -209,11 +207,9 @@ impl NativeDocumentRead<'_> {
                 latest.visit(after, &mut |row| {
                     self.snapshot.control.cancellation().check()?;
                     self.control.cancellation().check()?;
-                    let stored_id = row[1].as_i64().map_err(|_| {
-                        VersionError::InvalidEncoding("native document key must be integer")
-                    })?;
+                    let stored_id = row.id;
                     let id = document_id_from_sqlite(stored_id)?;
-                    let row = self.decode_positional_body(id, row, fields)?;
+                    let row = self.decode_positional_input(id, row, fields)?;
                     if has_external_values(&row) {
                         pending = Some((id, row));
                         exhausted = false;

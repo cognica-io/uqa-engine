@@ -10,6 +10,7 @@ use crate::{Catalog, ManagedConnection, SQLiteRecordStore};
 
 mod changes;
 mod diskann;
+mod document_fields;
 mod equality;
 mod foreign_servers;
 mod path_pairs;

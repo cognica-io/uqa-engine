@@ -144,7 +144,7 @@ impl NativeDocumentRead<'_> {
                             self.control.check()?;
                             let id = id as DocId;
                             let row = row
-                                .map(|row| self.decode_positional_body(id, row, fields))
+                                .map(|row| self.decode_positional_input(id, row, fields))
                                 .transpose()?;
                             if row.as_ref().is_some_and(|row| has_external_values(row)) {
                                 pending = row;

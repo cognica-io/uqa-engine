@@ -10,6 +10,7 @@ use uqa_core::Value;
 use uqa_storage::{mvcc::VersionedSessionOptions, DocumentStore, StorageBackendError};
 
 mod historical;
+mod wide;
 
 fn fixture() -> SQLiteDocumentStore {
     let connection = ManagedConnection::open_in_memory().unwrap();

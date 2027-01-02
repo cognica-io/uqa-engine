@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Ordered primitive objects lend field names and unselected strings to projection.
+//! Ordered document objects lend field names and unselected strings to projection.
 
 use super::{
     invalid_json, legacy, read_error, text, Document, StorageBackendResult, StorageReadControl,
@@ -33,27 +33,33 @@ pub(super) fn fields(
     Ok(supported.then(|| Budgeted::new(result, memory)))
 }
 
+pub(super) fn string(
+    encoded: &[u8],
+    control: &StorageReadControl,
+) -> StorageBackendResult<Budgeted<Value>> {
+    let (value, retained) = decode_json_string(encoded, control.memory(), control.cancellation())
+        .map_err(read_error)?
+        .into_parts();
+    Ok(Budgeted::new(Value::Str(value), retained))
+}
+
 pub(super) fn visit(
     input: &str,
     selected: &[&str],
     control: &StorageReadControl,
     visitor: &mut dyn FnMut(&str, Budgeted<Value>) -> StorageBackendResult<()>,
 ) -> StorageBackendResult<bool> {
-    let Some(members) = ordered_primitives(input, control)? else {
+    let Some(members) = ordered_members(input, control, false)? else {
         return Ok(false);
     };
-    for (name, encoded) in members.iter().copied() {
+    for (name, range) in members.iter() {
+        let name = *name;
+        let encoded = &input.as_bytes()[range.clone()];
         control.check()?;
         let keep = selected.contains(&name);
         let value = match encoded.first() {
             Some(b'"') if !keep => continue,
-            Some(b'"') => {
-                let (value, retained) =
-                    decode_json_string(encoded, control.memory(), control.cancellation())
-                        .map_err(read_error)?
-                        .into_parts();
-                Budgeted::new(Value::Str(value), retained)
-            }
+            Some(b'"') => string(encoded, control)?,
             Some(b'n') => Budgeted::new(Value::Null, control.memory().empty_reservation()),
             Some(b't' | b'f') => Budgeted::new(
                 Value::Bool(encoded[0] == b't'),
@@ -73,12 +79,40 @@ pub(super) fn visit(
 }
 
 /// Ordinary documents keep their members inline; wider ones charge a heap buffer.
-type PrimitiveMembers<'a> = BudgetedSmallVec<[(&'a str, &'a [u8]); 16]>;
+pub type DocumentFieldRanges<'a> = BudgetedSmallVec<[(&'a str, std::ops::Range<usize>); 16]>;
 
-fn ordered_primitives<'a>(
+/// Return the encoded value intervals of a document with ordered, unescaped
+/// keys. Check numeric conversions and historical tags in every field before
+/// allowing any interval to be decoded independently. Duplicate names and
+/// root envelopes require the complete historical decoder.
+pub fn validated_document_field_ranges<'a>(
     input: &'a str,
     control: &StorageReadControl,
-) -> StorageBackendResult<Option<PrimitiveMembers<'a>>> {
+) -> StorageBackendResult<Option<DocumentFieldRanges<'a>>> {
+    let Some(members) = ordered_members(input, control, true)? else {
+        return Ok(None);
+    };
+    for (_, range) in members.iter() {
+        control.check()?;
+        let token = &input[range.clone()];
+        match token.as_bytes()[0] {
+            b'-' | b'0'..=b'9' => {
+                legacy::number(token, legacy::Mode::Legacy, control)?;
+            }
+            b'[' | b'{' => {
+                legacy::single_value(token, control)?;
+            }
+            _ => {}
+        }
+    }
+    Ok(Some(members))
+}
+
+fn ordered_members<'a>(
+    input: &'a str,
+    control: &StorageReadControl,
+    allow_containers: bool,
+) -> StorageBackendResult<Option<DocumentFieldRanges<'a>>> {
     let mut reader = JSONReader::new(input, control.memory(), control.cancellation())
         .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
     if !matches!(
@@ -90,7 +124,7 @@ fn ordered_primitives<'a>(
     ) {
         return Ok(None);
     }
-    let mut members = PrimitiveMembers::new(control.memory());
+    let mut members = DocumentFieldRanges::new(control.memory());
     let mut previous = None;
     loop {
         let event = reader
@@ -119,10 +153,14 @@ fn ordered_primitives<'a>(
             .next_event()
             .map_err(read_error)?
             .ok_or_else(|| invalid_json("missing document field value"))?;
-        if matches!(event.token, JSONToken::StartObject | JSONToken::StartArray) {
+        if !allow_containers
+            && matches!(event.token, JSONToken::StartObject | JSONToken::StartArray)
+        {
             return Ok(None);
         }
-        members.push((name, &input.as_bytes()[event.range]))?;
+        let start = event.range.start;
+        let value = super::spans::subtree(input.as_bytes(), &mut reader, &event)?;
+        members.push((name, start..start + value.len()))?;
         previous = Some(name);
     }
     if reader.next_event().map_err(read_error)?.is_some() {

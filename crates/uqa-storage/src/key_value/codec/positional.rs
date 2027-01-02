@@ -27,7 +27,7 @@ pub(in crate::key_value) fn decode_stored_document_slots(
     control: &StorageReadControl,
 ) -> StorageBackendResult<Budgeted<ProjectedDocumentFields>> {
     control.check()?;
-    let mut builder = ProjectedFieldsBuilder::new(fields, control.memory())?;
+    let mut builder = ProjectedFieldsBuilder::new(fields, control)?;
     if let Some(record) = DocumentRecord::read(bytes)? {
         // Envelope structure and tuple metadata are validated before its field
         // values, exactly as in the complete retained-document decoder.

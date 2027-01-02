@@ -6,13 +6,14 @@
 
 //! Consecutive point identities merge one bounded physical cursor with private replacements.
 
-use super::{admit_row, visit_stored_row, LatestDocuments, BODY, INLINE_BODY_BYTES};
+use super::{
+    admit_row, visit_stored_row, DocumentInput, LatestDocuments, BODY, INLINE_BODY_BYTES, RANGE,
+};
 use crate::{connection::Result, mvcc::PhysicalResult, read_control::reserve_bindings};
-use rusqlite::{params, types::ValueRef};
+use rusqlite::params;
 use uqa_storage::mvcc::VersionError;
 
-const RANGE: &str = "SELECT doc_id, octet_length(body), CASE WHEN octet_length(body) <= ?4 THEN body END, tuple_xmin, tuple_location, tuple_command_id, tuple_index_root FROM _documents WHERE table_name = ?1 AND doc_id BETWEEN ?2 AND ?3 ORDER BY doc_id";
-type PointVisitor<'a> = dyn FnMut(i64, Option<&[ValueRef<'_>]>) -> Result<bool> + 'a;
+type PointVisitor<'a> = dyn FnMut(i64, Option<DocumentInput<'_>>) -> Result<bool> + 'a;
 
 impl LatestDocuments<'_> {
     /// Visit every identity in the inclusive range, including missing rows, until the callback stops. The callback must not reenter persistence; large bodies are admitted only after all preceding identities have been accepted.
@@ -40,9 +41,9 @@ impl LatestDocuments<'_> {
         let mut statement = self.connection.prepare_cached(RANGE)?;
         let mut rows = statement.query(params![
             self.table,
+            i64::from(INLINE_BODY_BYTES),
             first,
-            last,
-            i64::from(INLINE_BODY_BYTES)
+            last
         ])?;
         let mut stored = rows.next()?;
         let mut consumed = false;
@@ -59,7 +60,7 @@ impl LatestDocuments<'_> {
             {
                 let more = if private.live()? {
                     private
-                        .visit(&mut |row| visit(id, Some(row)))?
+                        .visit(&mut |row| visit(id, Some(DocumentInput::from_record(row)?)))?
                         .expect("live private row")
                 } else {
                     visit(id, None)?
@@ -71,7 +72,7 @@ impl LatestDocuments<'_> {
                 consumed = stored_id == Some(id);
             } else if let Some(row) = stored.filter(|_| stored_id == Some(id)) {
                 admitted = Some(admit_row(row, self.table, self.control)?);
-                if !visit_stored_row(row, self.table, &mut body, &mut |values| {
+                if !visit_stored_row(self.connection, row, self.table, &mut body, &mut |values| {
                     visit(id, Some(values))
                 })? {
                     break;
