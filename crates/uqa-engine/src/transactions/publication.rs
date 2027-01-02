@@ -49,8 +49,6 @@ impl Engine {
             for xid in committed.xid_levels.drain(..).rev().flatten() {
                 drop(xid);
             }
-            drop(change_publication);
-            self.row_locks.release_transaction(self.session_id);
             let data_only = wrote_records
                 && self.epochs.table_data.dirty.load(Ordering::Acquire)
                 && !self.epochs.table_catalog.dirty.load(Ordering::Acquire)
@@ -58,7 +56,15 @@ impl Engine {
             let own_definitions = wrote_records
                 && (self.epochs.table_catalog.dirty.load(Ordering::Acquire)
                     || self.epochs.catalog_registry.dirty.load(Ordering::Acquire));
+            // A new snapshot must see the receipt and epochs together with
+            // the records. Session cache adoption can open another transaction
+            // and consume the provider's receipt, so it runs after publication.
+            if data_only {
+                self.publish_statistics_receipt(&mut committed);
+            }
             self.publish_committed_transaction_epochs();
+            drop(change_publication);
+            self.row_locks.release_transaction(self.session_id);
             if data_only {
                 self.adopt_own_commit_revisions();
             } else if own_definitions {
@@ -107,6 +113,21 @@ impl Engine {
             });
         }
         Ok(())
+    }
+
+    fn publish_statistics_receipt(&self, frame: &mut TransactionFrame) {
+        let (Some(target), Some(backend)) = (
+            frame.statistics_target.take(),
+            self.storage.backend.as_ref(),
+        ) else {
+            return;
+        };
+        if let Ok(Some(commit)) = backend.committed_data_revision() {
+            *self.statistics.publication.lock() = Some(crate::statistics::StatisticsPublication {
+                target: *target,
+                commit,
+            });
+        }
     }
 
     pub(super) fn publish_committed_transaction_epochs(&self) {

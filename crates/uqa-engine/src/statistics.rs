@@ -21,6 +21,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use parking_lot::Mutex;
 use uqa_execution::catalog::index::physical::PhysicalIndexDefinitions;
 use uqa_execution::maintenance::analyze::indexes::IndexStorageIdentity;
+use uqa_execution::statement::prepared::invalidation::PreparedCatalogChange;
 use uqa_planner::{cardinality::BTreeSample, ColumnStatistics};
 use uqa_storage::statistics_maintenance::AnalyzedHeap;
 use uqa_storage::{StorageBackendError, StorageBackendResult};
@@ -444,9 +445,8 @@ impl Engine {
     }
 
     pub(crate) fn invalidate_relation_measurement(&self, table: &TableState) {
-        use uqa_execution::statement::prepared::invalidation::PreparedCatalogChange;
         self.mutation_coordinator()
-            .invalidate_catalog_dependents(PreparedCatalogChange::Relation(
+            .invalidate_plan_dependents(PreparedCatalogChange::Relation(
                 table.relation_oids().relation,
             ));
     }
@@ -517,7 +517,11 @@ impl Engine {
             }
         }
         match publication {
-            Publication::LocalDefinition => self.note_prepared_table_change(table),
+            Publication::LocalDefinition => {
+                self.mutation_coordinator().note_plan_dependency_change(
+                    PreparedCatalogChange::Relation(table.relation_oids().relation),
+                );
+            }
             Publication::CommittedSnapshot => self.invalidate_relation_measurement(table),
         }
         Ok(())

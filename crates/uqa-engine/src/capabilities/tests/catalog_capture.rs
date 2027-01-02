@@ -488,6 +488,22 @@ fn binding_errors_do_not_recapture_unchanged_table_definitions(
 
     let peer = engine.new_session().unwrap();
     peer.drive_statistics_manually();
+    // Statistics can change planner inputs and pg_class without changing a
+    // single table declaration. Both kinds of reader must keep their roots.
+    assert!(peer.run_automatic_analyze("public.untouched").unwrap());
+    CATALOG_CAPTURES.set(0);
+    PINNED_REVISION_SCANS.set(0);
+    failures();
+    assert_eq!(PINNED_REVISION_SCANS.get(), 0);
+    assert_eq!(CATALOG_CAPTURES.get(), 0);
+    let size = engine
+        .sql(
+            "SELECT reltuples::bigint FROM pg_class WHERE oid='untouched'::regclass",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(size.value_at(0, 0), Some(&Value::Int(0)));
+
     peer.sql("INSERT INTO items VALUES (2)", &[]).unwrap();
     PINNED_REVISION_SCANS.set(0);
     let rows = engine

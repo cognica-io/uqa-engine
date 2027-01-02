@@ -484,6 +484,8 @@ struct TransactionFrame {
     relation_writes: uqa_execution::cumulative::relations::RelationWrites,
     /// A committed maintenance transition needs the database worker.
     schedule_statistics: bool,
+    /// A standalone, single-table automatic analysis can describe its entire commit.
+    statistics_target: Option<Box<uqa_execution::maintenance::analyze::AnalyzeTarget>>,
     deferred_constraint_checks: Vec<DeferredConstraintCheck>,
     deferred_constraint_trigger_events:
         Vec<uqa_execution::mutation::triggers::DeferredConstraintTriggerEvent>,

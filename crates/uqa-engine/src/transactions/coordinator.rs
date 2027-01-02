@@ -369,6 +369,7 @@ impl Engine {
             analyzed_heaps: crate::statistics::AnalyzedHeaps::default(),
             relation_writes: uqa_execution::cumulative::relations::RelationWrites::default(),
             schedule_statistics: false,
+            statistics_target: None,
             deferred_constraint_checks,
             deferred_constraint_trigger_events,
             pending_listen_actions: Vec::new(),

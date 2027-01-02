@@ -58,11 +58,12 @@ fn automatic_column(ty: &ColumnType) -> bool {
 impl Engine {
     pub(crate) fn run_automatic_analyze(&self, name: &str) -> StorageBackendResult<bool> {
         let _statement = self.lock_statement_gate();
-        let Some(backend) = self.storage.backend.as_ref() else {
+        if self.storage.backend.is_none() {
             return Ok(false);
-        };
-        let mut published = None;
-        let analyzed = self.with_storage_maintenance_scope(|engine| {
+        }
+        // Only an independent transaction can attest to the whole commit.
+        let standalone = self.transaction_depth() == 0;
+        self.with_storage_maintenance_scope(|engine| {
             let Some(target) = uqa_execution::maintenance::analyze::prepare_optional_target(
                 &engine.analyze_execution_context(false),
                 name,
@@ -71,26 +72,23 @@ impl Engine {
             else {
                 return Ok(false);
             };
-            Ok(engine
+            let (applied, single_table) = engine
                 .with_automatic_sample(&target.name, |analysis| {
+                    // Extended statistics can also update the catalog registries.
                     let single_table = analysis.extended.is_none();
                     let applied = engine.publish_automatic_analysis(&target.name, analysis)?;
-                    if applied && single_table {
-                        published = Some(target.clone());
-                    }
-                    Ok(applied)
+                    Ok((applied, single_table))
                 })?
-                .unwrap_or(false))
-        })?;
-        // A nested analysis has no receipt of its own. Extended statistics
-        // can also change registries outside the target table.
-        if let Some(target) = published.filter(|_| self.transaction_depth() == 0) {
-            if let Ok(Some(commit)) = backend.committed_data_revision() {
-                *self.statistics.publication.lock() =
-                    Some(crate::statistics::StatisticsPublication { target, commit });
+                .unwrap_or_default();
+            if standalone && applied && single_table {
+                let mut stack = engine.session.transactions.lock();
+                let frame = stack
+                    .last_mut()
+                    .expect("statistics publication owns a transaction");
+                frame.statistics_target = Some(Box::new(target));
             }
-        }
-        Ok(analyzed)
+            Ok(applied)
+        })
     }
 
     #[cfg(test)]

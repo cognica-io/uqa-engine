@@ -96,6 +96,28 @@ fn a_statistics_receipt_covers_only_its_own_publication(#[values(0, 1, 2)] provi
     assert_eq!(peer.sql("SELECT * FROM t", &[]).unwrap().rows.len(), 2);
 }
 
+#[rstest::rstest]
+fn nested_statistics_cannot_certify_a_mixed_commit(#[values(0, 1, 2)] provider: usize) {
+    let (_directory, reader, writer) = sessions_for(provider);
+    reader.sql("CREATE TABLE other (id int)", &[]).unwrap();
+    writer.begin().unwrap();
+    assert!(writer.run_automatic_analyze("public.t").unwrap());
+    writer.sql("INSERT INTO other VALUES (9)", &[]).unwrap();
+    writer.commit().unwrap();
+    assert!(reader.statistics.publication.lock().is_none());
+    assert_eq!(
+        reader
+            .sql("SELECT id FROM other", &[])
+            .unwrap()
+            .value_at(0, 0),
+        Some(&uqa_core::Value::Int(9))
+    );
+    assert_eq!(
+        reader.require_table("t").unwrap().column_stats.read()["id"].row_count,
+        1
+    );
+}
+
 #[test]
 fn automatic_statistics_yield_to_a_serialized_writer_before_ddl_upgrade() {
     use std::sync::Arc;
