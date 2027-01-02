@@ -120,7 +120,7 @@ fn unordered_spill_and_compaction_keep_private_progress_and_reusable_original_ro
         } else {
             // Force the next native insertion through resident conversion without replacing its values.
             base.resident_bytes = 0;
-            let Root::Memory(resident) = &mut base.root else {
+            let Root::Memory(resident, _) = &mut base.root else {
                 panic!("resident fixture")
             };
             *resident = resident.clone().into_mutation_budget(&memory.child(0));

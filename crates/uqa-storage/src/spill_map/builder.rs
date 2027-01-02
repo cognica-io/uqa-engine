@@ -74,7 +74,7 @@ impl<V: Record> Builder<V> {
         }
         if let Some(disk) = &mut self.pending {
             disk.push_from(key, &value, &self.map.memory, work).await?;
-        } else if let Some(value) = self.map.insert_resident(key, value)? {
+        } else if let Some(value) = self.map.insert_resident(key, value, 0)? {
             let mut disk = disk::Builder::with_workspace(
                 &self.map.memory,
                 self.map
@@ -89,9 +89,10 @@ impl<V: Record> Builder<V> {
                 disk.push_from(key, &*value, &self.map.memory, work).await?;
             }
             disk.push_from(key, &value, &self.map.memory, work).await?;
-            self.map.root = Root::Memory(BudgetedSharedMap::new(
-                &self.map.memory.child(self.map.resident_bytes),
-            ));
+            self.map.root = Root::Memory(
+                BudgetedSharedMap::new(&self.map.memory.child(self.map.resident_bytes)),
+                0,
+            );
             self.pending = Some(Box::new(disk));
         }
         self.previous = Some(key);

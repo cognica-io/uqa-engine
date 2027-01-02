@@ -17,14 +17,23 @@ fn resident_removal_prunes_keys_without_changing_retained_generations() {
     }
     assert!(!live.is_spilled());
     let retained = live.clone();
+    live.insert(17, 18, Some(&control)).unwrap();
+    live.insert(17, 17, Some(&control)).unwrap();
     for key in 0..4096 {
         if ![17, 2048, 4095].contains(&key) {
             live.remove(key, Some(&control)).unwrap();
         }
     }
-    let Root::Memory(root) = &live.root else {
+    let Root::Memory(root, payload) = &live.root else {
         panic!("resident fixture");
     };
+    assert_eq!(
+        *payload,
+        root.snapshot()
+            .iter()
+            .map(|(_, value)| value.reserved_bytes())
+            .sum::<usize>()
+    );
     assert_eq!(
         root.len(),
         3,
@@ -44,10 +53,11 @@ fn resident_removal_prunes_keys_without_changing_retained_generations() {
     for key in [17, 2048, 4095] {
         live.remove(key, Some(&control)).unwrap();
     }
-    let Root::Memory(root) = &live.root else {
+    let Root::Memory(root, payload) = &live.root else {
         panic!("resident fixture");
     };
     assert_eq!(root.len(), 0);
+    assert_eq!(*payload, 0);
     assert!(live.last().unwrap().is_none());
     assert!(live.next(None).unwrap().is_none());
     drop((live, retained));

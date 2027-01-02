@@ -148,6 +148,37 @@ fn peer_delta_shares_immutable_vectors_and_charges_new_paths_to_its_writer() {
 }
 
 #[test]
+fn alternating_writers_spill_their_shared_vector_population() {
+    let writers = [
+        StorageReadControl::with_limit(128 << 10),
+        StorageReadControl::with_limit(128 << 10),
+    ];
+    let mut graph =
+        HNSWIndex::with_memory(128, HNSWIndexParams::default(), writers[0].memory()).unwrap();
+    for document in 1..=12 {
+        let writer = &writers[document as usize % writers.len()];
+        let delta = graph
+            .prepare_delta(
+                HNSWMutation::Replace {
+                    document,
+                    vectors: &[vector(document, 128)],
+                },
+                writer,
+            )
+            .unwrap();
+        graph = delta.into_parts().0.into_graph();
+    }
+    assert!(graph.raw_vectors.is_spilled());
+    assert!(graph.normalized_vectors.is_spilled());
+    graph.validate_invariants().unwrap();
+    drop(graph);
+    for writer in writers {
+        assert_eq!(writer.memory().used(), 0);
+        assert!(writer.memory().peak() <= writer.memory().limit());
+    }
+}
+
+#[test]
 fn candidate_limits_fail_before_graph_cloning_and_release_every_reservation() {
     let source = source();
     let original = source.persistence_snapshot();
