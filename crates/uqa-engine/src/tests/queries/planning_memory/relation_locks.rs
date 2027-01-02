@@ -15,14 +15,6 @@ fn query(sql: &str) -> Box<QueryPlan> {
     query
 }
 
-fn pause_automatic_statistics(engine: &Engine) {
-    engine.release_automatic_statistics_client();
-    engine
-        .session
-        .statistics_worker
-        .store(true, std::sync::atomic::Ordering::Release);
-}
-
 #[rstest::rstest]
 #[case::memory_cte(Provider::Memory, "cte")]
 #[case::memory_view(Provider::Memory, "view")]
@@ -39,7 +31,7 @@ fn native_relation_lock_discovery_borrows_cte_names_and_view_bodies(
     let directory = tempfile::tempdir().unwrap();
     let engine = provider.open(&directory.path().join("relation-lock-discovery.db"));
     // Measure borrowing from the same catalog view. The refresh fixture below explicitly commits independent statistics before discovering locks.
-    pause_automatic_statistics(&engine);
+    engine.drive_statistics_manually();
     let payload = "x".repeat(4 << 20);
     let plan = if input == "cte" {
         let mut plan = query("WITH seed AS (SELECT 1 AS id) SELECT id FROM seed");
@@ -110,7 +102,7 @@ fn relation_lock_discovery_observes_committed_statistics_before_borrowing(
 ) {
     let directory = tempfile::tempdir().unwrap();
     let engine = provider.open(&directory.path().join("relation-lock-refresh.db"));
-    pause_automatic_statistics(&engine);
+    engine.drive_statistics_manually();
     engine
         .sql(
             "CREATE TABLE lock_origin(id integer); INSERT INTO lock_origin VALUES(1)",
@@ -131,7 +123,7 @@ fn relation_lock_discovery_observes_committed_statistics_before_borrowing(
     let backend = engine.storage.backend.as_ref().unwrap();
     let previous = backend.read_view_revision().unwrap().unwrap();
     let peer = engine.new_session().unwrap();
-    pause_automatic_statistics(&peer);
+    peer.drive_statistics_manually();
     peer.sql("ANALYZE lock_origin", &[]).unwrap();
     peer.close().unwrap();
 

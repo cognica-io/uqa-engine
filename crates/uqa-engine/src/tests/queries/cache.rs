@@ -4,22 +4,32 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
+use crate::tests::providers::Provider;
 use crate::Engine;
 use std::sync::Arc;
 use uqa_core::Value;
 use uqa_sql::SQLParam;
 
+enum Statistics {
+    Unchanged,
+    Automatic,
+    Explicit,
+}
+
 #[rstest::rstest]
-#[case::memory(crate::tests::providers::Provider::Memory, false)]
-#[case::sqlite_native(crate::tests::providers::Provider::SQLiteNative, false)]
-#[case::sqlite_kv(crate::tests::providers::Provider::SQLiteKeyValue, false)]
-#[case::redb(crate::tests::providers::Provider::Redb, false)]
-#[case::sqlite_native_maintenance(crate::tests::providers::Provider::SQLiteNative, true)]
-#[case::sqlite_kv_maintenance(crate::tests::providers::Provider::SQLiteKeyValue, true)]
-#[case::redb_maintenance(crate::tests::providers::Provider::Redb, true)]
+#[case::memory(Provider::Memory, Statistics::Unchanged)]
+#[case::sqlite_native(Provider::SQLiteNative, Statistics::Unchanged)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue, Statistics::Unchanged)]
+#[case::redb(Provider::Redb, Statistics::Unchanged)]
+#[case::sqlite_native_maintenance(Provider::SQLiteNative, Statistics::Automatic)]
+#[case::sqlite_kv_maintenance(Provider::SQLiteKeyValue, Statistics::Automatic)]
+#[case::redb_maintenance(Provider::Redb, Statistics::Automatic)]
+#[case::sqlite_native_analyze(Provider::SQLiteNative, Statistics::Explicit)]
+#[case::sqlite_kv_analyze(Provider::SQLiteKeyValue, Statistics::Explicit)]
+#[case::redb_analyze(Provider::Redb, Statistics::Explicit)]
 fn nested_cursors_bind_each_transition_relation_without_reusing_outer_analysis(
-    #[case] provider: crate::tests::providers::Provider,
-    #[case] maintenance: bool,
+    #[case] provider: Provider,
+    #[case] statistics: Statistics,
 ) {
     const QUERY: &str =
         "SELECT id, payload, pg_typeof(payload)::text AS kind FROM changed_rows ORDER BY id";
@@ -51,12 +61,7 @@ fn nested_cursors_bind_each_transition_relation_without_reusing_outer_analysis(
     }
     let directory = tempfile::tempdir().unwrap();
     let engine = Arc::new(provider.open(&directory.path().join("nested-cursor-cache.db")));
-    // This schedule publishes maintenance explicitly so cache identity does not depend on the worker's one-second poll.
-    engine.release_automatic_statistics_client();
-    engine
-        .session
-        .statistics_worker
-        .store(true, std::sync::atomic::Ordering::Release);
+    engine.drive_statistics_manually();
     let captured = Arc::new(parking_lot::Mutex::new(Vec::new()));
     let output = Arc::clone(&captured);
     let weak = Arc::downgrade(&engine);
@@ -95,24 +100,33 @@ fn nested_cursors_bind_each_transition_relation_without_reusing_outer_analysis(
     let mut original = engine
         .cached_sql_analysis(QUERY)
         .expect("top-level analysis");
-    let mut refresh_after_maintenance = false;
-    if maintenance {
+    let peer = || {
         let worker = engine.new_session().unwrap();
-        worker.release_automatic_statistics_client();
+        worker.drive_statistics_manually();
         worker
-            .session
-            .statistics_worker
-            .store(true, std::sync::atomic::Ordering::Release);
-        assert!(worker.run_automatic_analyze("public.changed_rows").unwrap());
-        refresh_after_maintenance = engine
-            .storage
-            .catalog
-            .as_ref()
-            .unwrap()
-            .cache_revisions()
-            .unwrap()
-            .is_none();
-    }
+    };
+    let mut refresh_after_maintenance = match statistics {
+        Statistics::Unchanged => false,
+        Statistics::Automatic => {
+            // The publication identifies the only changed table, even on a
+            // provider without definition-specific generations.
+            assert!(peer().run_automatic_analyze("public.changed_rows").unwrap());
+            false
+        }
+        Statistics::Explicit => {
+            // SQL ANALYZE has no automatic publication receipt. Without a
+            // catalog generation the reader must refresh conservatively.
+            peer().sql("ANALYZE changed_rows", &[]).unwrap();
+            engine
+                .storage
+                .catalog
+                .as_ref()
+                .unwrap()
+                .cache_revisions()
+                .unwrap()
+                .is_none()
+        }
+    };
     for statement in [
         "INSERT INTO integer_rows VALUES(1,7)",
         "INSERT INTO text_rows VALUES('second',2)",
@@ -120,7 +134,7 @@ fn nested_cursors_bind_each_transition_relation_without_reusing_outer_analysis(
     ] {
         engine.sql(statement, &[]).unwrap();
         if std::mem::take(&mut refresh_after_maintenance) {
-            // Without definition-specific generations, the external statistics commit requires conservative invalidation. Nested cursors may retain syntax, but cannot publish transition-relation analysis as the ordinary entry.
+            // A nested cursor may retain syntax, but cannot fill the ordinary analysis slot.
             assert!(engine.cached_sql_analysis(QUERY).is_none());
             assert_eq!(read(&engine, QUERY).unwrap(), ordinary);
             let refreshed = engine
@@ -131,6 +145,10 @@ fn nested_cursors_bind_each_transition_relation_without_reusing_outer_analysis(
         } else {
             assert!(original.ptr_eq(&engine.cached_sql_analysis(QUERY).unwrap()));
         }
+    }
+    if !matches!(statistics, Statistics::Unchanged) {
+        let table = engine.require_table("changed_rows").unwrap();
+        assert_eq!(table.column_stats.read()["id"].row_count, 1);
     }
     assert_eq!(
         *captured.lock(),
