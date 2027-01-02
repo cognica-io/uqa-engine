@@ -8,8 +8,9 @@
 
 use std::{
     io::{BufRead, BufReader, Write},
-    process::{Child, ChildStdin, Command, Stdio},
+    process::Command,
 };
+use uqa_storage::key_value::conformance::ProcessPeer;
 
 use super::*;
 
@@ -19,47 +20,37 @@ const ACTION: &str = "UQA_SQLITE_RESTORE_TEST_ACTION";
 const SOURCE: &str = "UQA_SQLITE_RESTORE_TEST_SOURCE";
 const TARGET: &str = "UQA_SQLITE_RESTORE_TEST_TARGET";
 
-pub(super) struct ReadyPeer {
-    child: Child,
-    // Child::wait closes attached stdin. Keep the readiness pipe open until the process exits.
-    _input: ChildStdin,
-}
+pub(super) struct ReadyPeer(ProcessPeer);
 
 impl ReadyPeer {
     pub(super) fn start(path: &Path, mode: usize, action: &str, request: DatabaseRestore) -> Self {
         let name = concat!(module_path!(), "::restore_process_helper");
         let (_, test) = name.split_once("::").unwrap();
-        let mut child = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", test, "--nocapture"])
-            .env(PATH, path)
-            .env(MODE, mode.to_string())
-            .env(ACTION, action)
-            .env(
-                SOURCE,
-                u128::from_be_bytes(request.source().as_bytes()).to_string(),
+        let mut peer = Self(
+            ProcessPeer::spawn(
+                Command::new(std::env::current_exe().unwrap())
+                    .args(["--exact", test, "--nocapture"])
+                    .env(PATH, path)
+                    .env(MODE, mode.to_string())
+                    .env(ACTION, action)
+                    .env(
+                        SOURCE,
+                        u128::from_be_bytes(request.source().as_bytes()).to_string(),
+                    )
+                    .env(
+                        TARGET,
+                        u128::from_be_bytes(request.target().as_bytes()).to_string(),
+                    ),
             )
-            .env(
-                TARGET,
-                u128::from_be_bytes(request.target().as_bytes()).to_string(),
-            )
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
-            .spawn()
-            .unwrap();
-        let input = child.stdin.take().unwrap();
-        let mut peer = Self {
-            child,
-            _input: input,
-        };
-        let mut output = BufReader::new(peer.child.stdout.take().unwrap());
+            .unwrap(),
+        );
+        let mut output = BufReader::new(peer.0.take_output());
         loop {
             let mut line = String::new();
             assert_ne!(
                 output.read_line(&mut line).unwrap(),
                 0,
-                "restore peer exited before readiness: {:?}",
-                peer.child.try_wait()
+                "restore peer exited before readiness"
             );
             if line.trim() == "restore-ready" {
                 return peer;
@@ -68,31 +59,7 @@ impl ReadyPeer {
     }
 
     pub(super) fn crash(mut self) {
-        self.child.kill().unwrap();
-        let exit = self.child.wait().unwrap();
-        #[cfg(unix)]
-        assert_eq!(
-            exit.code(),
-            None,
-            "restore peer exited before the kill: {exit}"
-        );
-        #[cfg(windows)]
-        assert_eq!(
-            exit.code(),
-            Some(1),
-            "unexpected killed process status: {exit}"
-        );
-        #[cfg(not(any(unix, windows)))]
-        assert!(!exit.success());
-    }
-}
-
-impl Drop for ReadyPeer {
-    fn drop(&mut self) {
-        if self.child.try_wait().ok().flatten().is_none() {
-            let _ = self.child.kill();
-        }
-        let _ = self.child.wait();
+        self.0.crash().unwrap();
     }
 }
 

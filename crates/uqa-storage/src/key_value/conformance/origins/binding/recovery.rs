@@ -8,7 +8,7 @@
 
 use std::{
     io::{BufRead, BufReader, Write},
-    process::{Child, Command, Stdio},
+    process::Command,
     sync::mpsc,
     time::Duration,
 };
@@ -59,26 +59,10 @@ pub fn diskann_rebuild_until_process_loss(
     ))
 }
 
-struct Peer(Child);
-
-impl Drop for Peer {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
 /// Run a provider-configured invocation of its existing test executable, wait for the real publication boundary, and terminate it without running Rust destructors. The timeout only detects a stuck fixture; it is not a performance threshold.
 pub fn kill_diskann_publication_owner(command: &mut Command) -> StorageBackendResult<()> {
-    let mut peer = Peer(
-        command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
-            .spawn()
-            .map_err(error)?,
-    );
-    let output = peer.0.stdout.take().expect("piped output");
+    let mut peer = crate::key_value::conformance::ProcessPeer::spawn(command).map_err(error)?;
+    let output = peer.take_output();
     let (send, receive) = mpsc::sync_channel(1);
     let reader = std::thread::spawn(move || {
         let mut ready = Err("publication process exited before readiness".into());
@@ -98,16 +82,11 @@ pub fn kill_diskann_publication_owner(command: &mut Command) -> StorageBackendRe
         let _ = send.send(ready);
     });
     let ready = receive.recv_timeout(Duration::from_secs(60));
-    let killed = peer.0.kill();
-    let status = peer.0.wait();
+    let killed = peer.crash();
     let joined = reader.join();
     ready.map_err(error)?.map_err(error)?;
     killed.map_err(error)?;
-    expect(joined.is_ok(), "publication output reader completed")?;
-    expect(
-        !status.map_err(error)?.success(),
-        "publication owner was actually terminated",
-    )
+    expect(joined.is_ok(), "publication output reader completed")
 }
 
 /// Verify an actual cold recovery of the restore corpus, including canonical rows and tensors, selected physical ownership and exact uncovered changes. A confirmed rebuild changes only the generation and its coverage.

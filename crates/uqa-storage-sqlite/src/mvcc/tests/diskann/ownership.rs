@@ -8,8 +8,9 @@
 
 use std::{
     io::{BufRead, BufReader, Write},
-    process::{Child, Command, Stdio},
+    process::Command,
 };
+use uqa_storage::key_value::conformance::ProcessPeer;
 use uqa_storage::{
     diskann_index::{format::DiskANNGeneration, pages::DiskANNRecordKey},
     key_value::KeyValueDiskANNStore,
@@ -21,14 +22,6 @@ use super::*;
 const PATH_ENV: &str = "UQA_DISKANN_BUILD_OWNER_PATH";
 const MODE_ENV: &str = "UQA_DISKANN_BUILD_OWNER_MODE";
 const NATIVE_ENV: &str = "UQA_DISKANN_BUILD_OWNER_NATIVE";
-
-struct Peer(Child);
-impl Drop for Peer {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
 
 fn store(path: &Path, mode: u8, native: bool) -> Arc<dyn KeyValueStore> {
     let connection = connection(path, mode);
@@ -74,19 +67,15 @@ fn diskann_process_death_releases_the_actual_build_owner_in_all_file_modes() {
         )
         .split_once("::")
         .unwrap();
-        let mut peer = Peer(
+        let mut peer = ProcessPeer::spawn(
             Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", test, "--nocapture"])
                 .env(PATH_ENV, &path)
                 .env(MODE_ENV, mode.to_string())
-                .env(NATIVE_ENV, native.to_string())
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::inherit())
-                .spawn()
-                .unwrap(),
-        );
-        let mut output = BufReader::new(peer.0.stdout.take().unwrap());
+                .env(NATIVE_ENV, native.to_string()),
+        )
+        .unwrap();
+        let mut output = BufReader::new(peer.take_output());
         let allocation = loop {
             let mut line = String::new();
             assert_ne!(
@@ -111,8 +100,7 @@ fn diskann_process_death_releases_the_actual_build_owner_in_all_file_modes() {
             .reclaim_abandoned_step(generation, 64, &control)
             .unwrap());
         assert!(repository.resume_stage(generation, &control).is_err());
-        peer.0.kill().unwrap();
-        assert!(!peer.0.wait().unwrap().success());
+        peer.crash().unwrap();
         assert!(!repository
             .reclaim_abandoned_step(generation, 1, &control)
             .unwrap());

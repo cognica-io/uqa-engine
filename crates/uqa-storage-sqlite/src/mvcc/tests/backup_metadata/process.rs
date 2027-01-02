@@ -10,16 +10,17 @@ use super::*;
 use std::{
     io::{BufRead, BufReader, Write},
     path::Path,
-    process::{Child, Command, Stdio},
+    process::Command,
     sync::mpsc,
     time::Duration,
 };
+use uqa_storage::key_value::conformance::ProcessPeer;
 
 const PATH_ENV: &str = "UQA_BACKUP_METADATA_LEASE_PATH";
 const MODE_ENV: &str = "UQA_BACKUP_METADATA_LEASE_MODE";
 
 struct Peer {
-    child: Child,
+    child: ProcessPeer,
     events: mpsc::Receiver<String>,
 }
 
@@ -32,16 +33,14 @@ impl Peer {
         .split_once("::")
         .unwrap()
         .1;
-        let mut child = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", test, "--nocapture"])
-            .env(PATH_ENV, path)
-            .env(MODE_ENV, mode.to_string())
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
-            .spawn()
-            .unwrap();
-        let output = child.stdout.take().unwrap();
+        let mut child = ProcessPeer::spawn(
+            Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", test, "--nocapture"])
+                .env(PATH_ENV, path)
+                .env(MODE_ENV, mode.to_string()),
+        )
+        .unwrap();
+        let output = child.take_output();
         let (send, events) = mpsc::channel();
         std::thread::spawn(move || {
             for line in BufReader::new(output).lines() {
@@ -68,17 +67,8 @@ impl Peer {
     }
 
     fn command(&mut self, command: &str, expected: &str) {
-        let input = self.child.stdin.as_mut().unwrap();
-        writeln!(input, "{command}").unwrap();
-        input.flush().unwrap();
+        self.child.send(command).unwrap();
         self.expect(expected);
-    }
-}
-
-impl Drop for Peer {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
     }
 }
 
@@ -158,8 +148,7 @@ fn metadata_leases_survive_other_processes_and_release_after_exit() {
             assert_eq!(history_len(&store), 2);
             peer.command("verify", "old-visible");
             if killed {
-                peer.child.kill().unwrap();
-                assert!(!peer.child.wait().unwrap().success());
+                peer.child.crash().unwrap();
             } else {
                 peer.command("release", "released");
             }

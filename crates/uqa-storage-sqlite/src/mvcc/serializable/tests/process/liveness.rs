@@ -173,8 +173,7 @@ fn process_death_recovers_only_dead_owners_and_preserves_committed_data() {
         } else {
             peer.command("stage-main", "main-records-staged");
         }
-        peer.child.kill().unwrap();
-        assert!(!peer.child.wait().unwrap().success());
+        peer.child.crash().unwrap();
         let (later, snapshot) = store
             .admit_serializable(true, &control, || {
                 assert_eq!(

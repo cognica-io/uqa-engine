@@ -8,23 +8,15 @@
 
 use std::{
     io::{BufRead, BufReader, Write},
-    process::{Child, Command, Stdio},
+    process::Command,
     sync::mpsc,
     time::Duration,
 };
+use uqa_storage::key_value::conformance::ProcessPeer;
 
 use super::*;
 
 const PATH_ENV: &str = "UQA_REDB_RECEIPT_RECOVERY_TEST_PATH";
-
-struct Process(Child);
-
-impl Drop for Process {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
 
 fn retain_child_receipts(path: std::ffi::OsString) -> ! {
     let store = RedbRecordStore::new(Arc::new(Database::create(path).unwrap())).unwrap();
@@ -74,17 +66,13 @@ fn killed_database_owner_releases_only_managed_receipts_and_preserves_committed_
         "::killed_database_owner_releases_only_managed_receipts_and_preserves_committed_records"
     );
     let (_, test) = test.split_once("::").unwrap();
-    let mut process = Process(
+    let mut process = ProcessPeer::spawn(
         Command::new(std::env::current_exe().unwrap())
             .args(["--exact", test, "--nocapture"])
-            .env(PATH_ENV, &path)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
-            .spawn()
-            .unwrap(),
-    );
-    let output = process.0.stdout.take().unwrap();
+            .env(PATH_ENV, &path),
+    )
+    .unwrap();
+    let output = process.take_output();
     let (send, events) = mpsc::channel();
     let reader = std::thread::spawn(move || {
         for line in BufReader::new(output).lines() {
@@ -100,8 +88,7 @@ fn killed_database_owner_releases_only_managed_receipts_and_preserves_committed_
         }
     };
     assert!(Database::open(&path).is_err());
-    process.0.kill().unwrap();
-    assert!(!process.0.wait().unwrap().success());
+    process.crash().unwrap();
     reader.join().unwrap();
     let store = RedbRecordStore::new(Arc::new(Database::open(&path).unwrap())).unwrap();
     let control = StorageReadControl::with_limit(1 << 20);

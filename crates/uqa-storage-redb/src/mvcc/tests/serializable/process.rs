@@ -8,10 +8,11 @@
 
 use std::{
     io::{BufRead, BufReader, Write},
-    process::{Child, Command, Stdio},
+    process::Command,
     sync::mpsc,
     time::Duration,
 };
+use uqa_storage::key_value::conformance::ProcessPeer;
 
 use super::*;
 use redb::backends::FileBackend;
@@ -51,15 +52,6 @@ impl StorageBackend for SyncGate {
             }
         }
         self.file.sync_data()
-    }
-}
-
-struct Process(Child);
-
-impl Drop for Process {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
     }
 }
 
@@ -128,18 +120,14 @@ fn recover_at(point: usize) {
         "::killed_database_owner_recovers_live_and_prepared_participants_from_receipts"
     );
     let (_, test) = test.split_once("::").unwrap();
-    let mut process = Process(
+    let mut process = ProcessPeer::spawn(
         Command::new(std::env::current_exe().unwrap())
             .args(["--exact", test, "--nocapture"])
             .env(PATH_ENV, &path)
-            .env(POINT_ENV, point.to_string())
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
-            .spawn()
-            .unwrap(),
-    );
-    let output = process.0.stdout.take().unwrap();
+            .env(POINT_ENV, point.to_string()),
+    )
+    .unwrap();
+    let output = process.take_output();
     let (send, events) = mpsc::channel();
     let reader = std::thread::spawn(move || {
         for line in BufReader::new(output).lines() {
@@ -165,8 +153,7 @@ fn recover_at(point: usize) {
         }
     }
     assert!(Database::open(&path).is_err());
-    process.0.kill().unwrap();
-    assert!(!process.0.wait().unwrap().success());
+    process.crash().unwrap();
     reader.join().unwrap();
     let (pending, committed) = identifiers.split_once(':').unwrap();
     let store = RedbRecordStore::new(Arc::new(Database::open(&path).unwrap())).unwrap();
