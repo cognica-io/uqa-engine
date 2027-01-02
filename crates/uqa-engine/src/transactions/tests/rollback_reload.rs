@@ -226,6 +226,79 @@ fn failed_batches_without_writes_retain_the_observed_catalog() {
     }
 }
 
+#[rstest::rstest]
+#[case::sqlite_native(crate::tests::providers::Provider::SQLiteNative)]
+#[case::sqlite_kv(crate::tests::providers::Provider::SQLiteKeyValue)]
+#[case::redb(crate::tests::providers::Provider::Redb)]
+fn unwritten_batch_keeps_committed_changes_observed_after_begin(
+    #[case] provider: crate::tests::providers::Provider,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = provider.open(&directory.path().join("published-statistics"));
+    db.drive_statistics_manually();
+    db.sql("CREATE TABLE items (id int PRIMARY KEY, v int); INSERT INTO items VALUES (1,1); CREATE TABLE untouched (id int PRIMARY KEY)", &[]).unwrap();
+    let worker = db.open_test_maintenance_session();
+    let original = db.try_table("untouched").unwrap().unwrap();
+    db.begin_scoped_frame(crate::TransactionFrameKind::SQLBatch)
+        .unwrap();
+    assert!(worker.run_automatic_analyze("public.items").unwrap());
+    assert_eq!(value(&db, "items"), Value::Int(1));
+    assert_eq!(db.column_stats("items").unwrap().len(), 2);
+    assert!(Arc::ptr_eq(
+        &original,
+        &db.try_table("untouched").unwrap().unwrap()
+    ));
+    assert_eq!(
+        db.sql("SELECT 1/0", &[]).unwrap_err().sqlstate(),
+        Some("22012")
+    );
+    db.rollback().unwrap();
+    assert_eq!(db.column_stats("items").unwrap().len(), 2);
+    assert!(
+        Arc::ptr_eq(&original, &db.try_table("untouched").unwrap().unwrap()),
+        "rollback discarded the catalog after committed statistics became visible"
+    );
+
+    db.begin_scoped_frame(crate::TransactionFrameKind::SQLBatch)
+        .unwrap();
+    worker.sql("UPDATE items SET v=7 WHERE id=1", &[]).unwrap();
+    assert_eq!(value(&db, "items"), Value::Int(7));
+    // A peer row write can require a new binding on providers without table
+    // generations. The subsequent failure must preserve the observed binding.
+    let observed = db.try_table("untouched").unwrap().unwrap();
+    assert_eq!(
+        db.sql("INSERT INTO items VALUES (1,8)", &[])
+            .unwrap_err()
+            .sqlstate(),
+        Some("23505")
+    );
+    db.rollback().unwrap();
+    assert_eq!(value(&db, "items"), Value::Int(7));
+    assert!(Arc::ptr_eq(
+        &observed,
+        &db.try_table("untouched").unwrap().unwrap()
+    ));
+
+    db.begin_scoped_frame(crate::TransactionFrameKind::SQLBatch)
+        .unwrap();
+    worker
+        .sql("ALTER TABLE items ADD COLUMN peer int DEFAULT 9", &[])
+        .unwrap();
+    db.sql("UPDATE items SET v=8 WHERE id=1", &[]).unwrap();
+    assert_eq!(
+        db.sql("SELECT 1/0", &[]).unwrap_err().sqlstate(),
+        Some("22012")
+    );
+    db.rollback().unwrap();
+    assert_eq!(value(&db, "items"), Value::Int(7));
+    assert_eq!(
+        db.sql("SELECT peer FROM items", &[])
+            .unwrap()
+            .value_at(0, 0),
+        Some(&Value::Int(9))
+    );
+}
+
 #[test]
 fn rollback_reuses_unchanged_definitions_and_recovers_writes_and_newer_views() {
     for provider in 0..3 {

@@ -6,7 +6,6 @@
 
 //! Foreign-key actions use the table generation selected after catalog refresh.
 
-use super::catalog_capture::pause_automatic_statistics;
 use crate::tests::providers::Provider;
 use uqa_core::RelationIdentity;
 
@@ -18,7 +17,7 @@ use uqa_core::RelationIdentity;
 fn incoming_keys_follow_definition_changes_and_keep_retained_readers(#[case] provider: Provider) {
     let directory = tempfile::tempdir().unwrap();
     let db = provider.open(&directory.path().join("incoming"));
-    pause_automatic_statistics(&db);
+    db.drive_statistics_manually();
     db.sql(r#"
         CREATE SCHEMA selected;
         CREATE TABLE public."p.q" (id integer PRIMARY KEY);
@@ -52,7 +51,7 @@ fn incoming_keys_follow_definition_changes_and_keep_retained_readers(#[case] pro
     db.sql("COMMIT", &[]).unwrap();
     if db.is_persistent() {
         let peer = db.new_session().unwrap();
-        pause_automatic_statistics(&peer);
+        peer.drive_statistics_manually();
         peer.sql("ALTER TABLE public.child RENAME TO renamed", &[])
             .unwrap();
     } else {

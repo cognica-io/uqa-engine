@@ -125,7 +125,11 @@ impl Engine {
             backend
                 .refresh_sql_snapshot(&self.runtime.cancellation)
                 .map_err(|error| Self::storage_tx_error("refresh command snapshot", &error))?;
-            self.refresh_command_catalog(backend.as_ref(), advance_statement_baseline)?;
+            self.refresh_command_catalog(
+                &mut stack[0],
+                backend.as_ref(),
+                advance_statement_baseline,
+            )?;
         } else {
             self.replace_unwritten_backend_transaction(
                 &mut stack,
@@ -166,6 +170,7 @@ impl Engine {
 
     fn refresh_command_catalog(
         &self,
+        frame: &mut TransactionFrame,
         backend: &dyn uqa_storage::PersistentStorageBackend,
         advance_statement_baseline: bool,
     ) -> Result<(), SQLError> {
@@ -185,7 +190,7 @@ impl Engine {
                         })
                 });
         if !keep_command_catalog {
-            self.refresh_pinned_transaction_snapshot()
+            self.refresh_frame_catalog(frame)
                 .map_err(|error| Self::storage_tx_error("refresh command caches", &error))?;
         }
         Ok(())
@@ -251,7 +256,7 @@ impl Engine {
         backend
             .refresh_sql_snapshot(&self.runtime.cancellation)
             .map_err(|error| Self::storage_tx_error("refresh serializable command view", &error))?;
-        self.refresh_pinned_transaction_snapshot()
+        self.refresh_frame_catalog(&mut stack[0])
             .map_err(|error| Self::storage_tx_error("refresh serializable caches", &error))?;
         self.install_fixed_transaction_snapshot(stack, snapshot, &graph_snapshot)?;
         stack[0]
@@ -734,7 +739,7 @@ impl Engine {
                 ));
             }
         }
-        if let Err(error) = self.refresh_pinned_transaction_snapshot() {
+        if let Err(error) = self.refresh_frame_catalog(&mut stack[0]) {
             let failure = SQLError::Internal(format!("refresh after {action} failed: {error}"));
             return Err(self.abort_failed_backend_transaction_replacement(
                 stack,

@@ -8,10 +8,10 @@
 
 mod cache;
 mod coordinator;
-pub(crate) use coordinator::{shared_statistics, StatisticsCoordinator};
+pub(crate) use coordinator::{shared_statistics, StatisticsCoordinator, StatisticsPublication};
 pub(crate) use uqa_planner::stored_column_statistics::limits as value_size;
 mod worker;
-pub(crate) use cache::StatisticsSnapshots;
+pub(crate) use cache::{StatisticsRevision, StatisticsSnapshots};
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};

@@ -233,13 +233,7 @@ impl Engine {
             // mutation hooks already invalidate statistics; an epoch refresh
             // must not invalidate freshly collected ANALYZE results again.
             if let Some(catalog) = self.storage.catalog.as_ref().filter(|_| !temporary) {
-                let stats = Self::load_column_stats_from_catalog(
-                    catalog.as_ref(),
-                    &name,
-                    table.object_id(),
-                )?;
-                *table.column_stats.write() = stats;
-                *table.column_stats_loaded.write() = true;
+                self.refresh_column_statistics(catalog.as_ref(), &name, &table, None)?;
                 self.refresh_relation_statistics(catalog.as_ref(), &name, &table)?;
             }
         }
@@ -363,7 +357,11 @@ impl Engine {
         });
         // A failed partial restoration must not leave an older successful token eligible for reuse after undo.
         *self.epochs.seen_storage_read_view.lock() = None;
-        if self.refresh_tracked_pinned_snapshot(
+        if self.refresh_published_statistics(
+            views.filter(|_| !committed_unchanged),
+            epochs,
+            &mut before_refresh,
+        )? || self.refresh_tracked_pinned_snapshot(
             table_catalog_epoch,
             table_data_epoch,
             catalog_registry_epoch,

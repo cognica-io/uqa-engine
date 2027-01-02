@@ -12,6 +12,8 @@ use std::sync::atomic::Ordering;
 use uqa_storage::{CatalogCacheRevisions, StorageBackendError, StorageBackendResult};
 
 use super::Engine;
+use crate::statistics::StatisticsRevision;
+use uqa_storage::key_value::KeyValueReadRevision;
 
 fn changed_names(
     previous: &BTreeMap<String, u64>,
@@ -195,6 +197,78 @@ impl Engine {
             .store(data_epoch, Ordering::Release);
         // This is exactly the commit whose mutations the session already applied. Definition publishers delivered their own dependency invalidations.
         self.clear_bayesian_params_cache();
+    }
+
+    /// A receipt for the only intervening logical commit identifies the
+    /// affected table even on providers without per-table cache generations.
+    /// Load the values from the reader's pinned catalog, never from the writer.
+    pub(super) fn refresh_published_statistics(
+        &self,
+        views: Option<(&KeyValueReadRevision, &KeyValueReadRevision)>,
+        [tables, data, registries]: [u64; 3],
+        before_refresh: &mut impl FnMut(),
+    ) -> StorageBackendResult<bool> {
+        let (Some((current, previous)), Some(backend), Some(catalog)) =
+            (views, &self.storage.backend, &self.storage.catalog)
+        else {
+            return Ok(false);
+        };
+        if self.epochs.table_catalog.seen.load(Ordering::Acquire) != tables
+            || self.epochs.catalog_registry.seen.load(Ordering::Acquire) != registries
+        {
+            return Ok(false);
+        }
+        let Some(publication) = self.statistics.publication.lock().clone() else {
+            return Ok(false);
+        };
+        let marks = backend.tuple_version_marks();
+        if current.has_private_changes()
+            || previous.has_private_changes()
+            || !publication.commit.follows_catalog_view(previous, marks)
+            || !current.same_committed_catalog_state(&publication.commit.revision, marks)
+        {
+            return Ok(false);
+        }
+        let name = &publication.target.name;
+        let relation = uqa_storage::RelationIdentity::from_legacy_name(name)
+            .map_err(StorageBackendError::Other)?;
+        let Some(table) = self.storage.tables.read().get(&relation).cloned() else {
+            return Ok(false);
+        };
+        if table.object_id() != publication.target.object_id {
+            return Ok(false);
+        }
+        before_refresh();
+        let revision = StatisticsRevision::Publication(publication.commit.revision);
+        self.refresh_column_statistics(catalog.as_ref(), name, &table, Some(revision))?;
+        self.refresh_relation_statistics(catalog.as_ref(), name, &table)?;
+        self.epochs.table_data.seen.store(data, Ordering::Release);
+        self.invalidate_optimized_sql_plans();
+        self.clear_bayesian_params_cache();
+        self.invalidate_prepared_plans();
+        Ok(true)
+    }
+
+    pub(super) fn refresh_column_statistics(
+        &self,
+        catalog: &dyn uqa_storage::CatalogFacade,
+        name: &str,
+        table: &crate::TableState,
+        generation: Option<StatisticsRevision>,
+    ) -> StorageBackendResult<()> {
+        let object_id = table.object_id();
+        let load = || Self::load_column_stats_from_catalog(catalog, name, object_id);
+        // Only a known committed generation can share a payload with peers.
+        let stats = match generation {
+            Some(revision) => self
+                .statistics
+                .statistics_snapshots
+                .load(name, object_id, revision, load)?,
+            None => std::sync::Arc::new(load()?),
+        };
+        table.column_stats.restore(&stats.into());
+        *table.column_stats_loaded.write() = true;
+        Ok(())
     }
 
     /// An epoch may be published after the physical commit was already seen.
@@ -383,27 +457,19 @@ impl Engine {
                     });
             }
             if statistics.contains(&name) {
-                let object_id = table.object_id();
-                let load =
-                    || Self::load_column_stats_from_catalog(catalog.as_ref(), &name, object_id);
-                // A private transaction may reuse a durable counter value
-                // after rollback. Never publish its payload to sibling sessions.
-                let stats = if private_snapshot {
-                    std::sync::Arc::new(load()?)
-                } else {
-                    self.statistics.statistics_snapshots.load(
-                        &name,
-                        table.object_id(),
-                        current
-                            .column_statistics
-                            .get(&name)
-                            .copied()
-                            .unwrap_or_default(),
-                        load,
-                    )?
-                };
-                table.column_stats.restore(&stats.into());
-                *table.column_stats_loaded.write() = true;
+                let generation = (!private_snapshot).then(|| {
+                    current
+                        .column_statistics
+                        .get(&name)
+                        .copied()
+                        .unwrap_or_default()
+                });
+                self.refresh_column_statistics(
+                    catalog.as_ref(),
+                    &name,
+                    &table,
+                    generation.map(StatisticsRevision::Generation),
+                )?;
             }
             self.refresh_relation_statistics(catalog.as_ref(), &name, &table)?;
         }

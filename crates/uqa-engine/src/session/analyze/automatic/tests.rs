@@ -40,6 +40,62 @@ fn sessions_for(provider: usize) -> (tempfile::TempDir, Engine, Engine) {
     (directory, writer, worker)
 }
 
+#[rstest::rstest]
+fn a_statistics_receipt_covers_only_its_own_publication(#[values(0, 1, 2)] provider: usize) {
+    use crate::open::PINNED_REVISION_SCANS;
+
+    let (_directory, reader, worker) = sessions_for(provider);
+    reader
+        .sql(
+            r#"CREATE TABLE "a.b" (n integer); INSERT INTO "a.b" VALUES (7)"#,
+            &[],
+        )
+        .unwrap();
+    let peer = reader.new_session().unwrap();
+    peer.drive_statistics_manually();
+    let untouched = reader.require_table("t").unwrap();
+    assert!(worker.run_automatic_analyze(r#"public."a.b""#).unwrap());
+    PINNED_REVISION_SCANS.set(0);
+    let columns = [&reader, &peer].map(|session| {
+        session.sql("SELECT 1", &[]).unwrap();
+        session
+            .require_table(r#""a.b""#)
+            .unwrap()
+            .column_stats
+            .snapshot()
+    });
+    assert_eq!(PINNED_REVISION_SCANS.get(), 0);
+    assert!(Arc::ptr_eq(&untouched, &reader.require_table("t").unwrap()));
+    assert_eq!(columns[0]["n"].row_count, 1);
+    assert!(uqa_core::memory::RetainedValue::ptr_eq(
+        &columns[0],
+        &columns[1]
+    ));
+
+    // The new sample cannot account for an intervening DDL commit.
+    peer.sql(
+        "CREATE TABLE added(n integer); INSERT INTO added VALUES (42)",
+        &[],
+    )
+    .unwrap();
+    assert!(worker.run_automatic_analyze("public.t").unwrap());
+    assert_eq!(
+        reader
+            .sql("SELECT n FROM added", &[])
+            .unwrap()
+            .value_at(0, 0),
+        Some(&uqa_core::Value::Int(42))
+    );
+    assert_eq!(
+        reader.require_table("t").unwrap().column_stats.read()["id"].row_count,
+        1
+    );
+
+    // Nor may a matching receipt hide changes published after it.
+    worker.sql("INSERT INTO t VALUES (2)", &[]).unwrap();
+    assert_eq!(peer.sql("SELECT * FROM t", &[]).unwrap().rows.len(), 2);
+}
+
 #[test]
 fn automatic_statistics_yield_to_a_serialized_writer_before_ddl_upgrade() {
     use std::sync::Arc;

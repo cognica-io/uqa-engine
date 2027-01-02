@@ -58,10 +58,11 @@ fn automatic_column(ty: &ColumnType) -> bool {
 impl Engine {
     pub(crate) fn run_automatic_analyze(&self, name: &str) -> StorageBackendResult<bool> {
         let _statement = self.lock_statement_gate();
-        if self.storage.backend.is_none() {
+        let Some(backend) = self.storage.backend.as_ref() else {
             return Ok(false);
-        }
-        self.with_storage_maintenance_scope(|engine| {
+        };
+        let mut published = None;
+        let analyzed = self.with_storage_maintenance_scope(|engine| {
             let Some(target) = uqa_execution::maintenance::analyze::prepare_optional_target(
                 &engine.analyze_execution_context(false),
                 name,
@@ -72,10 +73,24 @@ impl Engine {
             };
             Ok(engine
                 .with_automatic_sample(&target.name, |analysis| {
-                    engine.publish_automatic_analysis(&target.name, analysis)
+                    let single_table = analysis.extended.is_none();
+                    let applied = engine.publish_automatic_analysis(&target.name, analysis)?;
+                    if applied && single_table {
+                        published = Some(target.clone());
+                    }
+                    Ok(applied)
                 })?
                 .unwrap_or(false))
-        })
+        })?;
+        // A nested analysis has no receipt of its own. Extended statistics
+        // can also change registries outside the target table.
+        if let Some(target) = published.filter(|_| self.transaction_depth() == 0) {
+            if let Ok(Some(commit)) = backend.committed_data_revision() {
+                *self.statistics.publication.lock() =
+                    Some(crate::statistics::StatisticsPublication { target, commit });
+            }
+        }
+        Ok(analyzed)
     }
 
     #[cfg(test)]
