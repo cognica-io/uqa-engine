@@ -22,7 +22,6 @@ impl SQLiteHNSWIndex {
         snapshot: Option<&crate::mvcc::native::NativeSnapshot>,
         committed: Option<uqa_storage::mvcc::CommitSequence>,
     ) {
-        *self.graph.write() = None;
         let retained = (|| {
             let (candidate, revision) = candidate?;
             let read = NativeVectorRead::new(snapshot?, &self.persistent).ok()?;
@@ -39,7 +38,7 @@ impl SQLiteHNSWIndex {
                 native_boundary: committed,
             })
         })();
-        *self.graph.write() = retained;
+        self.graph.select(retained);
         self.graph.publish_committed();
     }
 
@@ -57,31 +56,19 @@ impl SQLiteHNSWIndex {
         else {
             return Ok(None);
         };
-        if let Some(cached) = self.graph.read().as_ref() {
-            if matches!(&cached.identity, CacheIdentity::Native(view) if view == &identity) {
-                return Ok(Some(
-                    cached
-                        .graph
-                        .reader()
-                        .with_vector_read_control(&read.snapshot.control)?,
-                ));
-            }
-        }
-        if let Some(cached) = self.graph.committed() {
-            if matches!(&cached.identity, CacheIdentity::Native(view) if view == &identity) {
-                let reader = cached
+        if let Some(cached) = self.graph.native_graph(&identity) {
+            return Ok(Some(
+                cached
                     .graph
                     .reader()
-                    .with_vector_read_control(&read.snapshot.control)?;
-                *self.graph.write() = Some(cached);
-                return Ok(Some(reader));
-            }
+                    .with_vector_read_control(&read.snapshot.control)?,
+            ));
         }
         let graph = GraphData::native(loading::load_graph(read, meta)?)?;
         let reader = graph
             .reader()
             .with_vector_read_control(&read.snapshot.control)?;
-        *self.graph.write() = Some(CachedGraph {
+        self.graph.select(Some(CachedGraph {
             revision: meta.3,
             identity: CacheIdentity::Native(identity),
             graph,
@@ -91,7 +78,7 @@ impl SQLiteHNSWIndex {
                 .private_revision()
                 .is_none()
                 .then_some(read.snapshot.view.sequence()),
-        });
+        }));
         self.graph.publish_committed();
         Ok(Some(reader))
     }

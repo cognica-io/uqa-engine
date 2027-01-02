@@ -62,14 +62,15 @@ impl<V> Deref for Read<'_, V> {
 }
 
 enum Root<V> {
-    Memory(BudgetedSharedMap<u128, Arc<Budgeted<V>>>),
+    // Sum the reachable payload leases independently of which session paid for them.
+    Memory(BudgetedSharedMap<u128, Arc<Budgeted<V>>>, usize),
     Disk(disk::Map),
 }
 
 impl<V> Clone for Root<V> {
     fn clone(&self) -> Self {
         match self {
-            Self::Memory(map) => Self::Memory(map.clone()),
+            Self::Memory(map, bytes) => Self::Memory(map.clone(), *bytes),
             Self::Disk(map) => Self::Disk(map.clone()),
         }
     }
@@ -117,8 +118,14 @@ impl<V: Record> Map<V> {
         resident_bytes: usize,
     ) -> Self {
         self.root = match self.root {
-            Root::Memory(map) => {
-                Root::Memory(map.into_mutation_budget(&memory.child(resident_bytes)))
+            Root::Memory(map, bytes) => {
+                // Existing pages retain their owners. Count their space against
+                // the component limit without charging those owners twice.
+                let structure = map.snapshot().structural_bytes().unwrap_or(usize::MAX);
+                let remaining = resident_bytes
+                    .saturating_sub(structure)
+                    .saturating_sub(bytes);
+                Root::Memory(map.into_mutation_budget(&memory.child(remaining)), bytes)
             }
             Root::Disk(map) => Root::Disk(map),
         };
@@ -130,7 +137,7 @@ impl<V: Record> Map<V> {
 
     pub(crate) fn new(memory: &MemoryBudget, resident_bytes: usize) -> Self {
         Self {
-            root: Root::Memory(BudgetedSharedMap::new(&memory.child(resident_bytes))),
+            root: Root::Memory(BudgetedSharedMap::new(&memory.child(resident_bytes)), 0),
             len: 0,
             memory: memory.clone(),
             resident_bytes,
@@ -180,9 +187,14 @@ impl<V: Record> Map<V> {
     }
 
     pub(crate) fn contains_key(&self, key: u128) -> StorageBackendResult<bool> {
+        Ok(self.resident_charge(key)?.is_some())
+    }
+
+    /// An absent key has no entry. A spilled key has no resident payload.
+    fn resident_charge(&self, key: u128) -> StorageBackendResult<Option<usize>> {
         match &self.root {
-            Root::Memory(map) => Ok(map.get(&key).is_some()),
-            Root::Disk(map) => map.contains_key(key),
+            Root::Memory(map, _) => Ok(map.get(&key).map(|value| value.reserved_bytes())),
+            Root::Disk(map) => Ok(map.contains_key(key)?.then_some(0)),
         }
     }
 
@@ -196,7 +208,7 @@ impl<V: Record> Map<V> {
         memory: &MemoryBudget,
     ) -> StorageBackendResult<Option<Read<'_, V>>> {
         match &self.root {
-            Root::Memory(map) => Ok(map.get(&key).map(|value| Read::Borrowed(&***value))),
+            Root::Memory(map, _) => Ok(map.get(&key).map(|value| Read::Borrowed(&***value))),
             Root::Disk(map) => map.get(key, memory).map(|value| value.map(Read::Owned)),
         }
     }
@@ -209,7 +221,7 @@ impl<V: Record> Map<V> {
     ) -> StorageBackendResult<Option<RecordRead<'_, V>>> {
         control.check()?;
         let record = match &self.root {
-            Root::Memory(map) => map.get(&key).map(|value| RecordRead::Resident(&***value)),
+            Root::Memory(map, _) => map.get(&key).map(|value| RecordRead::Resident(&***value)),
             Root::Disk(map) => map.record(key)?.map(RecordRead::Spilled),
         };
         control.check()?;
@@ -229,7 +241,7 @@ impl<V: Record> Map<V> {
         memory: &MemoryBudget,
     ) -> StorageBackendResult<Option<(u128, Read<'_, V>)>> {
         match &self.root {
-            Root::Memory(map) => Ok(map
+            Root::Memory(map, _) => Ok(map
                 .range_from(
                     after
                         .as_ref()
@@ -250,7 +262,7 @@ impl<V: Record> Map<V> {
         memory: &MemoryBudget,
     ) -> StorageBackendResult<Option<u128>> {
         match &self.root {
-            Root::Memory(map) => Ok(map
+            Root::Memory(map, _) => Ok(map
                 .range_from(
                     after
                         .as_ref()
@@ -280,8 +292,9 @@ impl<V: Record> Map<V> {
     ) -> StorageBackendResult<()> {
         work.checkpoint().await?;
         check(control)?;
-        let present = self.contains_key(key)?;
-        let Some(value) = self.insert_resident(key, value)? else {
+        let replaced = self.resident_charge(key)?;
+        let present = replaced.is_some();
+        let Some(value) = self.insert_resident(key, value, replaced.unwrap_or_default())? else {
             self.len += usize::from(!present);
             return Ok(());
         };
@@ -292,9 +305,14 @@ impl<V: Record> Map<V> {
 
     /// Return ownership when the resident tree cannot admit the value. Both a
     /// live mutation and an unpublished ordered builder use the same allowance.
-    fn insert_resident(&mut self, key: u128, value: V) -> StorageBackendResult<Option<V>> {
+    fn insert_resident(
+        &mut self,
+        key: u128,
+        value: V,
+        replaced: usize,
+    ) -> StorageBackendResult<Option<V>> {
         let encoded_bytes = self.max_encoded_bytes.max(value.encoded_bytes()?);
-        let workspace = if matches!(self.root, Root::Memory(_)) {
+        let workspace = if matches!(self.root, Root::Memory(..)) {
             match self.reserve_spill_workspace(encoded_bytes) {
                 Ok(workspace) => workspace,
                 Err(StorageBackendError::Memory(MemoryError::Limit { .. })) => {
@@ -305,16 +323,20 @@ impl<V: Record> Map<V> {
         } else {
             return Ok(Some(value));
         };
-        if let Root::Memory(map) = &mut self.root {
+        if let Root::Memory(map, payload) = &mut self.root {
             let bytes = value
                 .memory_bytes()?
                 .checked_add(size_of::<MemoryReservation>())
+                .ok_or(MemoryError::SizeOverflow)?;
+            let updated = (*payload - replaced)
+                .checked_add(bytes)
                 .ok_or(MemoryError::SizeOverflow)?;
             match map.budget().reserve(bytes) {
                 Ok(memory) => {
                     let value = Arc::new(Budgeted::new(value, memory));
                     match map.try_insert(key, Arc::clone(&value)) {
                         Ok(()) => {
+                            *payload = updated;
                             self.max_encoded_bytes = encoded_bytes;
                             self.retain_spill_workspace(workspace);
                             return Ok(None);
@@ -366,7 +388,7 @@ impl<V: Record> Map<V> {
     }
 
     fn retain_spill_workspace(&mut self, workspace: Option<MemoryReservation>) {
-        if let (Some(workspace), Root::Memory(resident)) = (workspace, &self.root) {
+        if let (Some(workspace), Root::Memory(resident, _)) = (workspace, &self.root) {
             if resident.budget().used() >= workspace.bytes() {
                 self.workspace = Some(workspace::Workspace::new(workspace));
             }
@@ -404,10 +426,10 @@ impl<V: Record> Map<V> {
         control: Option<&StorageReadControl>,
     ) -> StorageBackendResult<()> {
         check(control)?;
-        if !self.contains_key(key)? {
+        let Some(removed) = self.resident_charge(key)? else {
             return Ok(());
-        }
-        let workspace = if matches!(self.root, Root::Memory(_)) {
+        };
+        let workspace = if matches!(self.root, Root::Memory(..)) {
             match self.reserve_spill_workspace(self.max_encoded_bytes) {
                 Ok(workspace) => workspace,
                 Err(StorageBackendError::Memory(MemoryError::Limit { .. })) => {
@@ -419,10 +441,11 @@ impl<V: Record> Map<V> {
         } else {
             None
         };
-        if let Root::Memory(map) = &mut self.root {
+        if let Root::Memory(map, payload) = &mut self.root {
             match map.with_remove(&key) {
                 Ok(candidate) => {
                     *map = candidate;
+                    *payload -= removed;
                     self.len -= 1;
                     self.retain_spill_workspace(workspace);
                     return Ok(());
@@ -447,7 +470,7 @@ impl<V: Record> Map<V> {
 
     pub(crate) fn last(&self) -> StorageBackendResult<Option<(u128, Read<'_, V>)>> {
         match &self.root {
-            Root::Memory(map) => Ok(map
+            Root::Memory(map, _) => Ok(map
                 .last_before(std::ops::Bound::Unbounded)
                 .map(|(key, value)| (*key, Read::Borrowed(&***value)))),
             Root::Disk(map) => map
@@ -468,7 +491,7 @@ impl<V: Record> Map<V> {
         control: Option<&StorageReadControl>,
         work: &mut (impl crate::image_io::work::Work + Send),
     ) -> StorageBackendResult<()> {
-        let Root::Memory(resident) = &self.root else {
+        let Root::Memory(resident, _) = &self.root else {
             return Ok(());
         };
         let mut disk = disk::Builder::with_workspace(
@@ -497,7 +520,7 @@ impl<V: Record> Map<V> {
     #[cfg(test)]
     pub(crate) fn written_bytes(&self) -> u64 {
         match &self.root {
-            Root::Memory(_) => 0,
+            Root::Memory(..) => 0,
             Root::Disk(map) => map.written_bytes(),
         }
     }

@@ -6,12 +6,11 @@
 
 //! Session-local visibility slots share a provider's latest immutable committed graph.
 
-use std::ops::Deref;
 use std::sync::{Arc, Weak};
 
 use parking_lot::{Mutex, RwLock};
 use uqa_core::memory::BudgetedVec;
-use uqa_storage::mvcc::CommitSequence;
+use uqa_storage::mvcc::{CommitSequence, DatabaseId, RecordCommitPublication};
 use uqa_storage::vector_index::HNSWIndexParams;
 use uqa_storage::StorageSessionAffinity;
 
@@ -44,15 +43,27 @@ pub(in crate::vector_index) struct HNSWGraphSlot {
     params: HNSWIndexParams,
     scope: CacheScope,
     shared: Option<Arc<HNSWGraphSlot>>,
-    graph: RwLock<Option<CachedGraph>>,
+    local: RwLock<LocalGraphs>,
     published: RwLock<Option<CommittedGraph>>,
 }
 
-impl Deref for HNSWGraphSlot {
-    type Target = RwLock<Option<CachedGraph>>;
+#[derive(Default)]
+struct LocalGraphs {
+    selected: Option<CachedGraph>,
+    // A private replacement must not drop the last lease on its committed source.
+    original: Option<CachedGraph>,
+}
 
-    fn deref(&self) -> &Self::Target {
-        &self.graph
+impl CachedGraph {
+    fn is_private(&self) -> bool {
+        self.native().is_some_and(VectorIdentity::is_private)
+    }
+
+    fn native(&self) -> Option<&VectorIdentity> {
+        match &self.identity {
+            GraphIdentity::Native(identity) => Some(identity),
+            GraphIdentity::Physical(_) => None,
+        }
     }
 }
 
@@ -65,7 +76,10 @@ impl HNSWGraphSlot {
             params: shared.params,
             scope,
             shared: Some(shared),
-            graph: RwLock::new(graph),
+            local: RwLock::new(LocalGraphs {
+                selected: graph,
+                original: None,
+            }),
             published: RwLock::new(None),
         })
     }
@@ -74,12 +88,63 @@ impl HNSWGraphSlot {
         Self::context(
             Arc::clone(self.shared.as_ref().expect("invoking graph context")),
             CacheScope::Retained,
-            self.graph.read().clone(),
+            self.selected(),
         )
     }
 
-    pub(in crate::vector_index) fn committed(&self) -> Option<CachedGraph> {
-        self.shared.as_ref()?.published.read().as_ref()?.upgrade()
+    pub(super) fn selected(&self) -> Option<CachedGraph> {
+        self.local.read().selected.clone()
+    }
+
+    pub(super) fn select(&self, selected: Option<CachedGraph>) {
+        let mut local = self.local.write();
+        let mut retired = std::mem::replace(
+            &mut *local,
+            LocalGraphs {
+                selected,
+                original: None,
+            },
+        );
+        if local.selected.as_ref().is_some_and(CachedGraph::is_private) {
+            local.original = retired
+                .selected
+                .take_if(|cached| {
+                    cached
+                        .native()
+                        .is_some_and(|identity| !identity.is_private())
+                })
+                .or_else(|| retired.original.take());
+        }
+        drop(local);
+    }
+
+    pub(super) fn native_graph(&self, identity: &VectorIdentity) -> Option<CachedGraph> {
+        let original = {
+            let local = self.local.read();
+            if let Some(current) = local
+                .selected
+                .as_ref()
+                .filter(|graph| graph.native() == Some(identity))
+            {
+                return Some(current.clone());
+            }
+            local
+                .original
+                .as_ref()
+                .filter(|graph| graph.native() == Some(identity))
+                .cloned()
+        };
+        let cached = original.or_else(|| {
+            self.shared
+                .as_ref()?
+                .published
+                .read()
+                .as_ref()?
+                .upgrade()
+                .filter(|graph| graph.native() == Some(identity))
+        })?;
+        self.select(Some(cached.clone()));
+        Some(cached)
     }
 
     pub(in crate::vector_index) fn publish_committed(&self) {
@@ -87,8 +152,9 @@ impl HNSWGraphSlot {
             return;
         };
         let candidate = self
-            .graph
+            .local
             .read()
+            .selected
             .as_ref()
             .and_then(CommittedGraph::from_cached);
         let Some(candidate) = candidate else {
@@ -110,13 +176,7 @@ impl HNSWGraphSlot {
         if matches!(self.scope, CacheScope::Committed) {
             return self.published.read().as_ref()?.identity();
         }
-        match self.graph.read().as_ref()? {
-            CachedGraph {
-                identity: GraphIdentity::Native(identity),
-                ..
-            } => Some(identity.clone()),
-            _ => None,
-        }
+        self.local.read().selected.as_ref()?.native().cloned()
     }
 
     fn promote(
@@ -130,16 +190,19 @@ impl HNSWGraphSlot {
                 published.promote(expected, visible, sequence);
             }
         } else {
-            let mut cached = self.graph.write();
+            let mut cached = self.local.write();
             if let Some(CachedGraph {
                 identity: GraphIdentity::Native(identity),
                 native_boundary,
                 ..
-            }) = cached.as_mut()
+            }) = cached.selected.as_mut()
             {
                 if identity == expected {
                     *identity = visible;
                     *native_boundary = Some(sequence);
+                    let retired = cached.original.take();
+                    drop(cached);
+                    drop(retired);
                 }
             }
         }
@@ -189,7 +252,7 @@ impl HNSWGraphRegistry {
                 params,
                 scope: CacheScope::Committed,
                 shared: None,
-                graph: RwLock::new(None),
+                local: RwLock::default(),
                 published: RwLock::new(None),
             });
             if slots.len() < MAX_SLOTS {
@@ -260,6 +323,7 @@ impl HNSWGraphRegistry {
             }
         }
         Ok((!candidates.is_empty()).then_some(PendingGraphCommit {
+            history: snapshot.history,
             base: snapshot.view.sequence(),
             candidates,
         }))
@@ -272,13 +336,22 @@ struct PendingGraph {
 }
 
 pub(crate) struct PendingGraphCommit {
+    history: DatabaseId,
     base: CommitSequence,
     candidates: BudgetedVec<PendingGraph>,
 }
 
 impl PendingGraphCommit {
-    pub(crate) fn publish(self, sequence: CommitSequence, snapshot: &NativeSnapshot) -> Result<()> {
-        if self.base.successor().ok() != Some(sequence) || snapshot.view.sequence() != sequence {
+    pub(crate) fn publish(
+        self,
+        publication: RecordCommitPublication,
+        snapshot: &NativeSnapshot,
+    ) -> Result<()> {
+        let sequence = publication.receipt.sequence;
+        if snapshot.history != self.history
+            || snapshot.view.sequence() != sequence
+            || !publication.follows_logical_snapshot(self.history, self.base)
+        {
             return Ok(());
         }
         for candidate in self.candidates.iter() {

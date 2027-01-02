@@ -111,7 +111,13 @@ impl HNSWIndex {
         ) -> StorageBackendResult<()>,
     ) -> StorageBackendResult<Budgeted<HNSWGraphDelta>> {
         let _workspace = workspace::operation(self, control)?;
-        let (mut candidate, memory) = self.snapshot_controlled(control)?.into_parts();
+        // A delta keeps its source pages alive. Only new paths and workspaces
+        // belong to this writer, even when a peer published the source.
+        let memory = control.memory().reserve(size_of::<Self>())?;
+        let mut candidate = self.clone();
+        if !self.memory.shares_allowance(control.memory()) {
+            candidate = candidate.into_mutation_budget(control.memory());
+        }
         replay(&mut |mutation| {
             workspace::validate_mutations(
                 self.dimensions,

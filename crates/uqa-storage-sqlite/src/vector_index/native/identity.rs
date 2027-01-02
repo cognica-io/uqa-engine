@@ -26,7 +26,11 @@ impl VectorIdentity {
         self.owner
     }
 
-    /// The provider must prove that this exact staged view committed immediately after its base sequence, without an intervening commit or later session mutation.
+    pub(in crate::vector_index) fn is_private(&self) -> bool {
+        self.private.is_some()
+    }
+
+    /// The provider must prove that this exact staged view committed without an intervening logical change or later session mutation.
     pub(in crate::vector_index) fn after_uncontended_commit(
         mut self,
         sequence: CommitSequence,
