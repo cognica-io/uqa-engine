@@ -114,6 +114,40 @@ fn prepared_graph_deltas_match_ordered_mutations_and_compaction_without_changing
 }
 
 #[test]
+fn peer_delta_shares_immutable_vectors_and_charges_new_paths_to_its_writer() {
+    let source = source();
+    let owner = source.memory.clone();
+    let before = owner.used();
+    let writer = StorageReadControl::with_limit(1 << 20);
+    let delta = source
+        .prepare_delta(
+            HNSWMutation::Replace {
+                document: 25,
+                vectors: &[vector(25, 4)],
+            },
+            &writer,
+        )
+        .unwrap();
+    let (delta, lease) = delta.into_parts();
+    let candidate = delta.into_graph();
+    assert!(candidate.memory.shares_allowance(writer.memory()));
+    assert_eq!(owner.used(), before);
+    assert!(writer.memory().used() > size_of::<HNSWIndex>());
+    assert!(std::ptr::eq(
+        &raw const *source.raw_vector(1).unwrap(),
+        &raw const *candidate.raw_vector(1).unwrap()
+    ));
+    assert_eq!(source.count().unwrap(), 24);
+    drop(source);
+    assert!(owner.used() > 0);
+    candidate.validate_invariants().unwrap();
+    assert_eq!(candidate.count().unwrap(), 25);
+    drop((candidate, lease));
+    assert_eq!(owner.used(), 0);
+    assert_eq!(writer.memory().used(), 0);
+}
+
+#[test]
 fn candidate_limits_fail_before_graph_cloning_and_release_every_reservation() {
     let source = source();
     let original = source.persistence_snapshot();
