@@ -19,6 +19,7 @@ mod catalog_allocation;
 mod catalog_capture;
 mod catalog_indexes;
 mod constraint_names;
+mod foreign_key_referrers;
 mod generated_rewrite;
 mod mutation_rows;
 mod range_input;

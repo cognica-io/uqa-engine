@@ -31,6 +31,13 @@ pub fn column_checks(columns: &[ColumnDef]) -> Vec<TableCheck> {
     }
     out
 }
+/// Table declarations precede column declarations in the effective constraint list.
+pub fn declared_foreign_keys(columns: &[ColumnDef], table_keys: &[ForeignKey]) -> Vec<ForeignKey> {
+    let mut keys = table_keys.to_vec();
+    append_column_foreign_keys(columns, &mut keys);
+    keys
+}
+
 pub fn append_column_foreign_keys(columns: &[ColumnDef], foreign_keys: &mut Vec<ForeignKey>) {
     for column in columns {
         if let Some(reference) = &column.references {
@@ -101,12 +108,19 @@ pub fn canonical_stored_foreign_key_target(
     catalog: &dyn StoredTableNames,
     reference: &str,
 ) -> Result<String, String> {
+    stored_foreign_key_target(catalog, reference).map(|target| target.qualified_name())
+}
+
+fn stored_foreign_key_target(
+    catalog: &dyn StoredTableNames,
+    reference: &str,
+) -> Result<RelationIdentity, String> {
     let (schema, local_name) = RelationIdentity::parse_reference(reference)
         .map_err(|error| format!("invalid persisted foreign-key target `{reference}`: {error}"))?;
     if let Some(schema) = schema {
         let target = RelationIdentity::new(schema, local_name);
         if catalog.stored_table_exists(&target) {
-            return Ok(target.qualified_name());
+            return Ok(target);
         }
         return Err(format!(
             "dangling persisted foreign-key target `{reference}`"
@@ -116,7 +130,6 @@ pub fn canonical_stored_foreign_key_target(
         .stored_table_names()
         .into_iter()
         .filter(|candidate| candidate.name == local_name)
-        .map(|candidate| candidate.qualified_name())
         .collect::<Vec<_>>();
     match candidates.as_slice() {
         [target] => Ok(target.clone()),
@@ -125,17 +138,31 @@ pub fn canonical_stored_foreign_key_target(
         )),
         _ => Err(format!(
             "ambiguous persisted foreign-key target `{reference}` matches {}",
-            candidates.join(", ")
+            candidates
+                .iter()
+                .map(RelationIdentity::qualified_name)
+                .collect::<Vec<_>>()
+                .join(", ")
         )),
     }
 }
+
+/// Bind a stored declaration once and retain the selected identity for reverse lookup.
+pub fn bind_stored_foreign_key_target(
+    catalog: &dyn StoredTableNames,
+    foreign_key: &mut ForeignKey,
+) -> Result<RelationIdentity, String> {
+    let target = stored_foreign_key_target(catalog, &foreign_key.ref_table)?;
+    foreign_key.ref_table = target.qualified_name();
+    Ok(target)
+}
+
 pub fn bind_stored_foreign_key_targets(
     catalog: &dyn StoredTableNames,
     foreign_keys: &mut [ForeignKey],
 ) -> Result<(), String> {
     for foreign_key in foreign_keys {
-        foreign_key.ref_table =
-            canonical_stored_foreign_key_target(catalog, &foreign_key.ref_table)?;
+        bind_stored_foreign_key_target(catalog, foreign_key)?;
     }
     Ok(())
 }
