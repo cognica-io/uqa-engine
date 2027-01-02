@@ -39,6 +39,34 @@ fn compare(bytes: &[u8]) {
 }
 
 #[test]
+fn grouped_markers_match_byte_order_across_word_edges_and_tails() {
+    use crate::json::lexical::string_marker_offset;
+    let compare = |bytes: &[u8]| {
+        let expected = bytes
+            .iter()
+            .position(|&b| matches!(b, 0..=31 | b'"' | b'\\'));
+        assert_eq!(string_marker_offset(bytes), expected, "{bytes:x?}");
+    };
+    let mut bytes = [b' '; 2 * size_of::<u64>()];
+    for at in 0..bytes.len() - 1 {
+        for pair in 0..=u16::MAX {
+            bytes[at..at + 2].copy_from_slice(&pair.to_le_bytes());
+            compare(&bytes);
+        }
+        bytes[at..at + 2].fill(b' ');
+    }
+    for end in 0..=bytes.len() {
+        for at in 0..end {
+            for byte in 0..=u8::MAX {
+                bytes[at] = byte;
+                compare(&bytes[..end]);
+            }
+            bytes[at] = b' ';
+        }
+    }
+}
+
+#[test]
 fn string_runs_preserve_exact_token_ends_and_errors_at_input_checkpoints() {
     let interval = crate::json::lexical::CHECKPOINT_BYTES;
     for boundary in [interval, interval * 2] {

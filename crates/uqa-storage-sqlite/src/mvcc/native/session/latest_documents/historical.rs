@@ -7,8 +7,8 @@
 //! Current physical rows plus selected historical replacements form an old snapshot.
 
 use super::{
-    admit_row, stores_alone, visit_stored_row, NativeRecordIdentity, NativeRecordOwner,
-    NativeSnapshot, PrivateRows, BODY, INLINE_BODY_BYTES, ROWS, ROWS_AFTER,
+    admit_row, stores_alone, visit_stored_row, DocumentInput, NativeRecordIdentity,
+    NativeRecordOwner, NativeSnapshot, PrivateRows, BODY, INLINE_BODY_BYTES, ROWS, ROWS_AFTER,
 };
 use crate::{connection::Result, mvcc::PhysicalResult};
 use rusqlite::{params, types::ValueRef, Connection};
@@ -76,7 +76,7 @@ impl HistoricalDocuments<'_> {
     pub(crate) fn visit(
         &self,
         after: Option<i64>,
-        visit: &mut dyn FnMut(&[ValueRef<'_>]) -> Result<bool>,
+        visit: &mut dyn FnMut(DocumentInput<'_>) -> Result<bool>,
     ) -> Result<()> {
         self.visit_rows(after, visit)
             .map_err(|error| error.into_version().into())
@@ -85,7 +85,7 @@ impl HistoricalDocuments<'_> {
     fn visit_rows(
         &self,
         after: Option<i64>,
-        visit: &mut dyn FnMut(&[ValueRef<'_>]) -> Result<bool>,
+        visit: &mut dyn FnMut(DocumentInput<'_>) -> Result<bool>,
     ) -> PhysicalResult<()> {
         let prefix = self.documents.encode_prefix(&[], self.control)?;
         let upper = crate::read_control::prefix_upper_bound(&prefix, self.control)?;
@@ -158,7 +158,9 @@ impl HistoricalDocuments<'_> {
         while let Some(row) = rows.next()? {
             self.control.check().map_err(VersionError::from)?;
             let id = row.get(0)?;
-            let (keep_reading, replaced) = changes.before(Some(id), visit)?;
+            let (keep_reading, replaced) = changes.before(Some(id), &mut |record| {
+                visit(DocumentInput::from_record(record)?)
+            })?;
             if !keep_reading {
                 more = false;
                 break;
@@ -167,7 +169,7 @@ impl HistoricalDocuments<'_> {
                 continue;
             }
             admitted = Some(admit_row(row, self.table, self.control)?);
-            if !visit_stored_row(row, self.table, &mut body, visit)? {
+            if !visit_stored_row(self.connection, row, self.table, &mut body, visit)? {
                 more = false;
                 break;
             }
@@ -177,7 +179,9 @@ impl HistoricalDocuments<'_> {
         drop(body);
         drop(admitted);
         if more {
-            changes.before(None, visit)?;
+            changes.before(None, &mut |record| {
+                visit(DocumentInput::from_record(record)?)
+            })?;
         }
         self.control.check().map_err(VersionError::from)?;
         Ok(())

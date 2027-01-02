@@ -45,7 +45,8 @@ const MODEL_RECORDS_VERSION: u32 = 24;
 const INDEX_ROOT_VERSION: u32 = 25;
 const HEAP_RETIREMENT_VERSION: u32 = 26;
 const VECTOR_SUMS_VERSION: u32 = 27;
-pub(in crate::mvcc) const CURRENT_VERSION: u32 = VECTOR_SUMS_VERSION;
+const DOCUMENT_FIELDS_VERSION: u32 = 28;
+pub(in crate::mvcc) const CURRENT_VERSION: u32 = DOCUMENT_FIELDS_VERSION;
 const SIGNED_PATH_IDS_VERSION: u32 = 19;
 /// The first format whose lookup keys order as their values do, so that one interval of them holds a range.
 const ORDERED_KEYS_VERSION: u32 = 18;
@@ -282,6 +283,15 @@ pub(in crate::mvcc) fn initialize_from_catalog(
     let baseline = CommitSequence::from_u64(1);
     for family in Family::all() {
         physical::visit(transaction, family.layout(), control, |values| {
+            if family == Family::Documents {
+                super::document_fields::publish(
+                    transaction,
+                    values[0],
+                    values[1],
+                    values[2],
+                    control,
+                )?;
+            }
             if family == Family::Metadata {
                 physical_tuple_directory::import_allocation_record(transaction, values)?;
             }
@@ -332,6 +342,7 @@ fn create_provider_tables(transaction: &Connection) -> PhysicalResult<()> {
         transaction.execute_batch(sql)?;
     }
     transaction.execute_batch(OWNER_INDEX)?;
+    super::document_fields::schema::install(transaction)?;
     transaction.execute_batch(graph_lookup::SQL)?;
     transaction.execute_batch(super::occurrence_guards::SQL)?;
     transaction.execute_batch(super::vector_guards::SQL)?;
@@ -485,6 +496,9 @@ fn reopen(
     if version < HEAP_RETIREMENT_VERSION {
         install_heap_revisions(connection)?;
     }
+    if version < DOCUMENT_FIELDS_VERSION {
+        super::document_fields::schema::upgrade(connection, control)?;
+    }
     if version < CURRENT_VERSION {
         upgrade_format(connection, version, identity)?;
     }
@@ -589,6 +603,9 @@ fn validate_format(connection: &Connection, version: u32) -> PhysicalResult<()> 
             Family::SequenceValues.layout().table,
             super::sequence_values::SQL,
         )?;
+    }
+    if version >= DOCUMENT_FIELDS_VERSION {
+        super::document_fields::schema::validate(connection)?;
     }
     validate_foreign_server_metadata(connection, version)?;
     validate_equality_index(connection, version)?;
@@ -882,6 +899,7 @@ fn validate_layouts(connection: &Connection, version: u32) -> PhysicalResult<()>
         if !families(version).any(|family| family.layout().table == name)
             && name != FORMAT_TABLE
             && !TABLES.iter().any(|(table, _)| *table == name)
+            && name != super::document_fields::schema::TABLE
             && name != crate::btree_index::equality::TABLE_NAME
             && !crate::btree_index::coverage::TABLES
                 .iter()

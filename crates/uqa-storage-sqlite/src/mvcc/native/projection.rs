@@ -499,6 +499,10 @@ fn publish_row(
     } else if family == Family::StandaloneGraphScopes {
         super::standalone_graph::publish_scope(connection, values, control)
     } else {
-        physical::upsert(connection, family.layout(), values, control)
+        physical::upsert(connection, family.layout(), values, control)?;
+        if family == Family::Documents {
+            super::document_fields::publish(connection, values[0], values[1], values[2], control)?;
+        }
+        Ok(())
     }
 }

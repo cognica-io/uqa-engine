@@ -117,3 +117,64 @@ fn canonical_projection_avoids_unused_name_and_string_allocations() {
     assert!(projected.bytes_total + 8192 < full.bytes_total);
     assert_eq!(control.memory().used(), 0);
 }
+
+#[test]
+fn independently_decoded_intervals_preserve_ordered_document_semantics() {
+    use crate::document_store::decoding::{
+        decode_legacy_document_text_slots_budgeted, ProjectedFieldsBuilder,
+    };
+    let control = StorageReadControl::with_limit(1 << 20);
+    let fields = ["e", "missing", "c", "a", "d", "b", "a", "f"];
+    for input in [
+        r#"{"a":"한글","b":18446744073709551615,"c":-0.0,"d":1e3,"e":"escaped\\ \" \uD83D\uDE00","f":true}"#,
+        r#"{"a":[[1,2,3]],"b":{"$uqa_type":"float","value":"NaN"},"c":null,"d":{"k":{"z":1}}}"#,
+        r#"{"a":{"$uqa_type":"value_blob","encoding":"f64_list","field":"a"},"b":2}"#,
+    ] {
+        let expected =
+            decode_legacy_document_text_slots_budgeted(input, &fields, &control).unwrap();
+        let ranges = validated_document_field_ranges(input, &control)
+            .unwrap()
+            .unwrap();
+        let mut builder = ProjectedFieldsBuilder::new(&fields, &control).unwrap();
+        for (name, range) in ranges.iter() {
+            builder
+                .push_encoded(name, &input.as_bytes()[range.clone()])
+                .unwrap();
+        }
+        let actual = builder.finish();
+        for i in 0..fields.len() {
+            match (expected.get(i), actual.get(i)) {
+                (Some(Value::Float(x)), Some(Value::Float(y))) => {
+                    assert_eq!(x.to_bits(), y.to_bits());
+                }
+                (expected, actual) => assert_eq!(expected, actual, "{input} field {i}"),
+            }
+        }
+        assert!(std::ptr::eq(actual.get(3).unwrap(), actual.get(6).unwrap()));
+    }
+    for input in [
+        r#"{"a":1,"a":2}"#,
+        r#"{"z":1,"a":2}"#,
+        r#"{"\u0061":1}"#,
+        r#"{"$serde_json::private::RawValue":"{}"}"#,
+    ] {
+        assert!(
+            validated_document_field_ranges(input, &control)
+                .unwrap()
+                .is_none(),
+            "{input}"
+        );
+    }
+    for input in [
+        r#"{"a":1e999,"b":1}"#,
+        r#"{"a":"\uD800","b":2}"#,
+        r#"{"a":1,"b":{"$serde_json::private::Number":"bad"}}"#,
+        r#"{"a":true}0"#,
+    ] {
+        assert!(
+            validated_document_field_ranges(input, &control).is_err(),
+            "{input}"
+        );
+    }
+    assert_eq!(control.memory().used(), 0);
+}

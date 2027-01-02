@@ -6,13 +6,12 @@
 
 //! Native projection decoding and selected compound hydration stay positional.
 
+use crate::mvcc::native::DocumentInput;
 use rusqlite::types::ValueRef;
 use uqa_core::memory::{Budgeted, BudgetedVec};
-use uqa_storage::document_store::decoding::{
-    decode_legacy_document_text_slots_budgeted, ProjectedDocumentFields,
-};
+use uqa_storage::document_store::decoding::ProjectedDocumentFields;
 
-use super::{controlled, DocId, NativeDocumentRead, SQLiteError, SQLiteResult};
+use super::{controlled, DocId, NativeDocumentRead, SQLiteResult};
 
 pub(super) type Projected = Budgeted<ProjectedDocumentFields>;
 
@@ -32,13 +31,20 @@ impl NativeDocumentRead<'_> {
         row: &[ValueRef<'_>],
         fields: &[&str],
     ) -> SQLiteResult<Projected> {
-        let body = row[2]
-            .as_str()
-            .map_err(|_| SQLiteError::StorageBackend("native document body must be text".into()))?;
-        let decoded = decode_legacy_document_text_slots_budgeted(body, fields, self.control)?;
+        self.decode_positional_input(id, DocumentInput::from_record(row)?, fields)
+    }
+
+    pub(super) fn decode_positional_input(
+        &self,
+        id: DocId,
+        row: DocumentInput<'_>,
+        fields: &[&str],
+    ) -> SQLiteResult<Projected> {
+        let [xmin, location, command, root] = row.header;
+        let decoded = row.project(fields, self.control)?;
         // Projection does not expose tuple metadata, but malformed metadata
         // retains the same validation point as an ordinary decoded document.
-        crate::document_store::stored_metadata(row[3], row[4], row[5], row[6], self.table, id)?;
+        crate::document_store::stored_metadata(xmin, location, command, root, self.table, id)?;
         Ok(decoded)
     }
 

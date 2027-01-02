@@ -7,7 +7,7 @@
 //! Selected document fields retain positional values without field-name maps.
 
 use uqa_core::{
-    memory::{Budgeted, BudgetedVec, MemoryBudget, MemoryError, MemoryReservation},
+    memory::{Budgeted, BudgetedVec, MemoryError, MemoryReservation},
     Value,
 };
 
@@ -67,7 +67,7 @@ pub fn decode_legacy_document_text_slots_budgeted(
     control: &StorageReadControl,
 ) -> StorageBackendResult<Budgeted<ProjectedDocumentFields>> {
     control.check()?;
-    let mut builder = ProjectedFieldsBuilder::new(fields, control.memory())?;
+    let mut builder = ProjectedFieldsBuilder::new(fields, control)?;
     visit_legacy_fields(input, fields, control, &mut |name, value| {
         builder.push(name, value).map_err(Into::into)
     })?;
@@ -89,7 +89,8 @@ pub(crate) fn visit_legacy_fields(
 
 /// Staging keeps per-value reservations so a duplicate stored name replaces
 /// its earlier payload without accumulating values or retaining unused keys.
-pub(crate) struct ProjectedFieldsBuilder<'a> {
+pub struct ProjectedFieldsBuilder<'a> {
+    control: &'a StorageReadControl,
     fields: &'a [&'a str],
     values: BudgetedVec<Value>,
     slots: BudgetedVec<usize>,
@@ -98,7 +99,11 @@ pub(crate) struct ProjectedFieldsBuilder<'a> {
 }
 
 impl<'a> ProjectedFieldsBuilder<'a> {
-    pub(crate) fn new(fields: &'a [&'a str], memory: &MemoryBudget) -> Result<Self, MemoryError> {
+    pub fn new(
+        fields: &'a [&'a str],
+        control: &'a StorageReadControl,
+    ) -> Result<Self, MemoryError> {
+        let memory = control.memory();
         let mut slots = BudgetedVec::new(memory);
         slots.reserve(fields.len())?;
         for _ in fields {
@@ -106,11 +111,24 @@ impl<'a> ProjectedFieldsBuilder<'a> {
         }
         Ok(Self {
             fields,
+            control,
             values: BudgetedVec::new(memory),
             slots,
             payload_bytes: BudgetedVec::new(memory),
             payload: memory.empty_reservation(),
         })
+    }
+
+    /// Decode one selected interval from an independently validated document.
+    /// The same slot and reservation rules apply to aliases and missing fields.
+    pub fn push_encoded(&mut self, name: &str, token: &[u8]) -> StorageBackendResult<()> {
+        self.control.check()?;
+        let value = match token.first() {
+            Some(b'"') => projected::string(token, self.control)?,
+            _ => legacy::single_value(text(token)?, self.control)?,
+        };
+        self.push(name, value)?;
+        Ok(())
     }
 
     pub(crate) fn push(&mut self, name: &str, value: Budgeted<Value>) -> Result<(), MemoryError> {
@@ -147,7 +165,7 @@ impl<'a> ProjectedFieldsBuilder<'a> {
         Ok(())
     }
 
-    pub(crate) fn finish(mut self) -> Budgeted<ProjectedDocumentFields> {
+    pub fn finish(mut self) -> Budgeted<ProjectedDocumentFields> {
         let (values, value_memory) = self.values.into_parts();
         let (slots, slot_memory) = self.slots.into_parts();
         self.payload.absorb(value_memory);

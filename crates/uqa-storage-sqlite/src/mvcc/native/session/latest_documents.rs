@@ -17,6 +17,7 @@ use uqa_core::memory::{MemoryError, MemoryReservation};
 use uqa_storage::mvcc::{MergedRecordSnapshot, VersionError};
 use uqa_storage::read_control::StorageReadControl;
 
+use super::super::document_fields::{DocumentInput, StoredFields, INLINE_BODY_BYTES};
 use super::private_rows::PrivateRows;
 use super::{owners, Family, NativeRecordIdentity, NativeRecordOwner, NativeSnapshot};
 use crate::connection::Result;
@@ -26,11 +27,25 @@ use crate::read_control::{payload_length, reserve_bindings};
 mod historical;
 mod points;
 
-/// Bodies of at most this many bytes are read with their row. The selected byte length bounds `SQLite`'s copy before the body is evaluated; a larger body is admitted and then read by itself.
-const INLINE_BODY_BYTES: u16 = 16 * 1024;
-
-const ROWS: &str = "SELECT doc_id, octet_length(body), CASE WHEN octet_length(body) <= ?2 THEN body END, tuple_xmin, tuple_location, tuple_command_id, tuple_index_root FROM _documents WHERE table_name = ?1 ORDER BY doc_id";
-const ROWS_AFTER: &str = "SELECT doc_id, octet_length(body), CASE WHEN octet_length(body) <= ?2 THEN body END, tuple_xmin, tuple_location, tuple_command_id, tuple_index_root FROM _documents WHERE table_name = ?1 AND doc_id > ?3 ORDER BY doc_id";
+/// The left join cannot discard a document. Ask `SQLite` for a length
+/// without materializing an unselected body. Bound both inline copies
+/// before admitting the row to the reader.
+macro_rules! document_rows {
+    ($condition:literal) => {
+        concat!(
+            "SELECT d.doc_id, octet_length(d.body), ",
+            "CASE WHEN f.spans IS NULL AND octet_length(d.body) <= ?2 THEN d.body END, ",
+            "d.tuple_xmin, d.tuple_location, d.tuple_command_id, d.tuple_index_root, ",
+            "d.rowid, octet_length(f.spans), CASE WHEN octet_length(f.spans) <= ?2 THEN f.spans END ",
+            "FROM _documents AS d LEFT JOIN _document_field_spans AS f ",
+            "ON f.table_name = d.table_name AND f.doc_id = d.doc_id ",
+            "WHERE d.table_name = ?1 ", $condition, " ORDER BY d.doc_id"
+        )
+    };
+}
+const ROWS: &str = document_rows!("");
+const ROWS_AFTER: &str = document_rows!("AND d.doc_id > ?3");
+const RANGE: &str = document_rows!("AND d.doc_id BETWEEN ?3 AND ?4");
 const BODY: &str = "SELECT body FROM _documents WHERE table_name = ?1 AND doc_id = ?2";
 const COUNT: &str = "SELECT count(*) FROM _documents WHERE table_name = ?1";
 const HEADERS: &str = "SELECT doc_id, tuple_xmin, tuple_location, tuple_command_id, tuple_index_root FROM _documents WHERE table_name = ?1 ORDER BY doc_id";
@@ -96,11 +111,11 @@ impl LatestDocuments<'_> {
         Ok(true)
     }
 
-    /// Visit the rows after document `after`, in document order and in `_documents` column order, while `visit` returns true. `visit` runs inside the physical read and must not read the snapshot.
+    /// Visit the rows after document `after`, in document order, while `visit` returns true. `visit` runs inside the physical read and must not read the snapshot.
     pub(crate) fn visit(
         &self,
         after: Option<i64>,
-        visit: &mut dyn FnMut(&[ValueRef<'_>]) -> Result<bool>,
+        visit: &mut dyn FnMut(DocumentInput<'_>) -> Result<bool>,
     ) -> Result<()> {
         let private = self.private_documents(after)?;
         visit_rows(
@@ -264,7 +279,7 @@ fn visit_rows(
     after: Option<i64>,
     mut private: Option<PrivateRows<'_>>,
     control: &StorageReadControl,
-    visit: &mut dyn FnMut(&[ValueRef<'_>]) -> Result<bool>,
+    visit: &mut dyn FnMut(DocumentInput<'_>) -> Result<bool>,
 ) -> PhysicalResult<()> {
     let _bindings = reserve_bindings(control, &[table.as_bytes()])?;
     let limit = i64::from(INLINE_BODY_BYTES);
@@ -285,7 +300,8 @@ fn visit_rows(
         let mut replaced = false;
         if let Some(private) = private.as_mut() {
             while let Some(next) = private.peek().filter(|next| *next <= id) {
-                let more = private.visit(visit)?;
+                let more =
+                    private.visit(&mut |record| visit(DocumentInput::from_record(record)?))?;
                 private.advance()?;
                 replaced |= next == id;
                 if more == Some(false) {
@@ -301,7 +317,7 @@ fn visit_rows(
             continue;
         }
         admitted = Some(admit_row(row, table, control)?);
-        let more = visit_stored_row(row, table, &mut body_statement, visit)?;
+        let more = visit_stored_row(connection, row, table, &mut body_statement, visit)?;
         if !more {
             stopped = true;
             break;
@@ -315,7 +331,7 @@ fn visit_rows(
     if let Some(private) = private.as_mut().filter(|_| !stopped) {
         while private.peek().is_some() {
             control.check().map_err(VersionError::from)?;
-            let more = private.visit(visit)?;
+            let more = private.visit(&mut |record| visit(DocumentInput::from_record(record)?))?;
             private.advance()?;
             if more == Some(false) {
                 break;
@@ -387,7 +403,7 @@ fn admit_row(
     table: &str,
     control: &StorageReadControl,
 ) -> PhysicalResult<MemoryReservation> {
-    let length = payload_length(row.get(1)?)?;
+    let length = payload_length(row.get::<_, Option<i64>>(8)?.unwrap_or(row.get(1)?))?;
     Ok(control
         .memory()
         .reserve(
@@ -400,30 +416,53 @@ fn admit_row(
 }
 
 fn visit_stored_row(
+    connection: &Connection,
     row: &Row<'_>,
     table: &str,
     body_statement: &mut Statement<'_>,
-    visit: &mut dyn FnMut(&[ValueRef<'_>]) -> Result<bool>,
+    visit: &mut dyn FnMut(DocumentInput<'_>) -> Result<bool>,
 ) -> PhysicalResult<bool> {
     let id: i64 = row.get(0)?;
     let length = payload_length(row.get(1)?)?;
-    let xmin = row.get_ref(3)?;
-    let location = row.get_ref(4)?;
-    let command = row.get_ref(5)?;
-    let root = row.get_ref(6)?;
+    let header = [
+        row.get_ref(3)?,
+        row.get_ref(4)?,
+        row.get_ref(5)?,
+        row.get_ref(6)?,
+    ];
+    if let Some(bytes) = row.get::<_, Option<i64>>(8)? {
+        let ValueRef::Blob(directory) = row.get_ref(9)? else {
+            return Err(
+                VersionError::InvalidEncoding("invalid native document field directory").into(),
+            );
+        };
+        if directory.len() != payload_length(bytes)? {
+            return Err(VersionError::InvalidEncoding(
+                "native document field directory changed within a read",
+            )
+            .into());
+        }
+        let stored = StoredFields {
+            connection,
+            rowid: row.get(7)?,
+            length,
+            directory,
+        };
+        return Ok(visit(DocumentInput::stored(id, header, stored))?);
+    }
     match row.get_ref(2)? {
-        ValueRef::Text(body) if body.len() == length => Ok(visit(&super::super::document_row(
-            table, id, body, xmin, location, command, root,
-        ))?),
+        ValueRef::Text(body) if body.len() == length => {
+            Ok(visit(DocumentInput::text(id, header, body))?)
+        }
         ValueRef::Null if length > usize::from(INLINE_BODY_BYTES) => {
             let mut body_rows = body_statement.query(params![table, id])?;
             let body_row = body_rows.next()?.ok_or(VersionError::InvalidEncoding(
                 "native document disappeared within a read",
             ))?;
             match body_row.get_ref(0)? {
-                ValueRef::Text(body) if body.len() == length => Ok(visit(
-                    &super::super::document_row(table, id, body, xmin, location, command, root),
-                )?),
+                ValueRef::Text(body) if body.len() == length => {
+                    Ok(visit(DocumentInput::text(id, header, body))?)
+                }
                 _ => Err(VersionError::InvalidEncoding(
                     "native document body changed within a read",
                 )
