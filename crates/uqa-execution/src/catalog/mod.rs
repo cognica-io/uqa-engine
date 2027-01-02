@@ -66,7 +66,7 @@ mod graph_reads;
 pub mod namespaces;
 mod prepared_dependencies;
 mod production;
-pub use production::CatalogReadCapture;
+pub use production::{CatalogReadCapture, CatalogReadRoot};
 mod read;
 pub mod relation_names;
 pub mod schema;
@@ -99,7 +99,7 @@ struct PhysicalCatalogRows {
 
 /// Immutable definitions and the descriptors derived only from those definitions share one lifetime.
 struct CatalogReadGeneration {
-    snapshot: CatalogReadSnapshot,
+    snapshot: Arc<Produced<CatalogReadSnapshot>>,
     relation_descriptors: composite_type::relations::RelationDescriptorCache,
     range_descriptors: Option<Box<Produced<range_type::RangeDescriptors>>>,
     dependencies: projection::DependencyCatalogCache,

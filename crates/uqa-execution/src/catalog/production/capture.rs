@@ -64,6 +64,32 @@ impl CatalogReadCapture {
         self
     }
 
+    /// Capture one session definition revision. A graph overlay owns private
+    /// transaction state, so only ordinary table definitions can outlive a reader.
+    pub fn capture_for_session<'a>(
+        mut self,
+        tables: impl IntoIterator<Item = (&'a RelationIdentity, CatalogTableSnapshot)>,
+        control: &ProductionControl<'_>,
+    ) -> Result<(CatalogReadView, Option<super::CatalogReadRoot>), SQLError> {
+        let Some(budget) = control.budget().filter(|_| self.graph_overlay.is_none()) else {
+            return self
+                .capture_with_control(tables, control)
+                .map(|view| (view, None));
+        };
+        control.check()?;
+        let mut root = super::root::RootAdmission::new(budget);
+        let tables = crate::catalog::selection_work::inline(super::tables::capture(
+            tables,
+            control,
+            &mut (),
+            Some(&mut root),
+        ))?;
+        let prepared = self.prepared_catalog.take();
+        let snapshot = self.snapshot(tables, control)?;
+        let (view, root) = root.publish(snapshot, control)?;
+        Ok((Self::attach(view, prepared), Some(root)))
+    }
+
     pub fn capture_with_control<'a>(
         self,
         tables: impl IntoIterator<Item = (&'a RelationIdentity, CatalogTableSnapshot)>,
@@ -90,10 +116,30 @@ impl CatalogReadCapture {
     }
 
     fn finish(
-        self,
+        mut self,
         tables: OwnedMap<RelationIdentity, CatalogTableSnapshot>,
         control: &ProductionControl<'_>,
     ) -> Result<CatalogReadView, SQLError> {
+        let prepared = self.prepared_catalog.take();
+        let view = CatalogReadView::new_with_control(self.snapshot(tables, control)?, control)?;
+        Ok(Self::attach(view, prepared))
+    }
+
+    fn attach(
+        view: CatalogReadView,
+        prepared: Option<Arc<dyn uqa_storage::CatalogFacade>>,
+    ) -> CatalogReadView {
+        match prepared {
+            Some(catalog) => view.with_prepared_catalog(catalog),
+            None => view,
+        }
+    }
+
+    fn snapshot(
+        self,
+        tables: OwnedMap<RelationIdentity, CatalogTableSnapshot>,
+        control: &ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<CatalogReadSnapshot>, SQLError> {
         control.check()?;
         let mut memory = control.empty_reservation();
         let temporary_namespace = if let Some((session_id, oids)) = self.temporary_namespace {
@@ -106,22 +152,15 @@ impl CatalogReadCapture {
         } else {
             None
         };
-        let view = CatalogReadView::new_with_control(
-            control.finish(
-                CatalogReadSnapshot {
-                    tables,
-                    definitions: self.definitions,
-                    graph_overlay: self.graph_overlay,
-                    temporary_namespace,
-                },
-                memory,
-            )?,
-            control,
-        )?;
-        Ok(match self.prepared_catalog {
-            Some(catalog) => view.with_prepared_catalog(catalog),
-            None => view,
-        })
+        Ok(control.finish(
+            CatalogReadSnapshot {
+                tables,
+                definitions: self.definitions,
+                graph_overlay: self.graph_overlay,
+                temporary_namespace,
+            },
+            memory,
+        )?)
     }
 }
 

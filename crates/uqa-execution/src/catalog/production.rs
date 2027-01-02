@@ -21,6 +21,15 @@ impl CatalogReadView {
         snapshot: Produced<CatalogReadSnapshot>,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
+        let snapshot = snapshot.into_shared(control)?;
+        Self::from_snapshot(snapshot, control.empty_reservation(), control)
+    }
+
+    fn from_snapshot(
+        snapshot: Arc<Produced<CatalogReadSnapshot>>,
+        memory: Option<uqa_core::memory::MemoryReservation>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
         control.check()?;
         let range_descriptors = if snapshot.definitions.ranges.is_empty() {
             None
@@ -32,7 +41,6 @@ impl CatalogReadView {
                 memory,
             )?))
         };
-        let (snapshot, memory) = snapshot.into_parts();
         let generation = CatalogReadGeneration {
             snapshot,
             relation_descriptors: RelationDescriptorCache::default(),
@@ -73,6 +81,8 @@ impl CatalogReadView {
     }
 }
 
+mod root;
+pub use root::CatalogReadRoot;
 mod tables;
 
 mod capture;

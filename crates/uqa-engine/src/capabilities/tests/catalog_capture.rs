@@ -375,6 +375,17 @@ fn cached_catalog_observes_peer_commits_and_keeps_session_overlays_private(
         .any(|name| name == "private_graph"));
     let cached = graph.cache_generation();
     assert!(cached.read(None).is_some());
+    let memory = uqa_core::memory::MemoryBudget::new(1 << 20);
+    let token = uqa_core::CancellationToken::new();
+    let control = uqa_core::memory::ProductionControl::new(&memory, &token, &token);
+    let private = peer.catalog_read_view_with_control(&control).unwrap();
+    assert!(private
+        .graph_names()
+        .iter()
+        .any(|name| name == "private_graph"));
+    let overlay = Arc::downgrade(&private.snapshot().graph_overlay.as_ref().unwrap().names);
+    drop(private);
+    assert_eq!(memory.used(), 0);
     peer.sql("ROLLBACK", &[]).unwrap();
     let current = peer.catalog_read_view();
     assert!(!current
@@ -387,6 +398,7 @@ fn cached_catalog_observes_peer_commits_and_keeps_session_overlays_private(
         .any(|name| name == "private_graph"));
     drop(graph);
     assert!(cached.read(None).is_none());
+    assert!(overlay.upgrade().is_none());
 }
 
 #[rstest::rstest]
@@ -445,4 +457,50 @@ fn reopened_catalog_retains_constraint_indexes(
     assert_eq!(budget.used(), 0);
     let engine = provider.open(&path);
     engine.sql("DROP TABLE docs", &[]).unwrap();
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(crate::tests::providers::Provider::SQLiteNative)]
+#[case::sqlite_kv(crate::tests::providers::Provider::SQLiteKeyValue)]
+#[case::redb(crate::tests::providers::Provider::Redb)]
+fn binding_errors_do_not_recapture_unchanged_table_definitions(
+    #[case] provider: crate::tests::providers::Provider,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = provider.open(&directory.path().join("unwritten"));
+    pause_automatic_statistics(&engine);
+    engine.sql("CREATE TABLE untouched(id integer PRIMARY KEY); CREATE TABLE items(id integer PRIMARY KEY); INSERT INTO items VALUES (1)", &[]).unwrap();
+    let failures = || {
+        for (sql, state) in [
+            ("SELECT 1 / 0", "22012"),
+            ("INSERT INTO items VALUES (1)", "23505"),
+            ("SELECT * FROM missing", "42P01"),
+            ("SELECT 'invalid'::integer", "22P02"),
+            ("SELEC 1", "42601"),
+        ] {
+            let err = engine.sql_batch_for_binding(&[(sql, &[])]).unwrap_err();
+            assert_eq!(err.sqlstate(), Some(state), "{sql}");
+        }
+    };
+    engine.clear_regtype_output_cache();
+    CATALOG_CAPTURES.set(0);
+    failures();
+    assert!(CATALOG_CAPTURES.get() > 0);
+    CATALOG_CAPTURES.set(0);
+    failures();
+    assert_eq!(CATALOG_CAPTURES.get(), 0);
+
+    let peer = engine.new_session().unwrap();
+    pause_automatic_statistics(&peer);
+    peer.sql("ALTER TABLE untouched ADD COLUMN changed text", &[])
+        .unwrap();
+    CATALOG_CAPTURES.set(0);
+    engine
+        .sql_batch_for_binding(&[("SELECT changed FROM untouched", &[])])
+        .unwrap();
+    assert!(CATALOG_CAPTURES.get() > 0);
+    failures();
+    CATALOG_CAPTURES.set(0);
+    failures();
+    assert_eq!(CATALOG_CAPTURES.get(), 0);
 }
