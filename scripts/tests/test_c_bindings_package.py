@@ -70,6 +70,46 @@ def fixture(prefix: Path, target: str = TARGET):
 
 
 class CPackageVerification(unittest.TestCase):
+    def test_sharing_violation_after_consumers_retries_only_cleanup(self):
+        with tempfile.TemporaryDirectory() as parent:
+            prefix = Path(parent) / "installed"
+            fixture(prefix)
+            rmtree = shutil.rmtree
+            attempts = []
+            completed = []
+
+            def execute(cases, jobs):
+                executable = Path(cases[0][1][0])
+                executable.parent.mkdir(parents=True)
+                executable.write_bytes(b"installed consumer")
+                completed.append(executable)
+                return len(cases)
+
+            def remove(path, *args, **kwargs):
+                self.assertTrue(completed[0].is_relative_to(path))
+                attempts.append(path)
+                if len(attempts) == 1:
+                    locked = PermissionError("executable still shared")
+                    locked.winerror = 32
+                    raise locked
+                return rmtree(path, *args, **kwargs)
+
+            with mock.patch.object(tempfile, "tempdir", parent), \
+                    mock.patch.object(sys, "argv", ["verify", "--prefix", str(prefix)]), \
+                    mock.patch.object(subprocess, "check_output", return_value=COMMIT), \
+                    mock.patch.object(VERIFY, "verify_symbols"), \
+                    mock.patch.object(VERIFY, "generate_consumers", return_value=[("client", "identity", "")]), \
+                    mock.patch.object(subprocess, "run") as cmake, \
+                    mock.patch.object(VERIFY, "pkg_config", return_value=[]), \
+                    mock.patch.object(VERIFY, "run_cases", side_effect=execute) as consumers, \
+                    mock.patch.object(shutil, "rmtree", side_effect=remove):
+                VERIFY.main()
+            self.assertEqual(cmake.call_count, 2)
+            consumers.assert_called_once()
+            self.assertEqual(len(attempts), 2)
+            self.assertEqual(attempts[0], attempts[1])
+            self.assertFalse(Path(attempts[0]).exists())
+
     def test_installed_consumers_own_each_provider_and_linkage_directory(self):
         with tempfile.TemporaryDirectory(prefix="installed consumers ") as temporary:
             root = Path(temporary)

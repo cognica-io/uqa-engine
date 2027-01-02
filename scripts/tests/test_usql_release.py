@@ -11,11 +11,14 @@ import pathlib
 import platform
 import shutil
 import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
 SPEC = importlib.util.spec_from_file_location("usql_release", ROOT / "scripts/usql-release.py")
 CLI = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(CLI)
@@ -46,68 +49,64 @@ class BinstallTransportTest(unittest.TestCase):
 class InstallationCleanupTest(unittest.TestCase):
     def test_smoke_failure_propagates_after_removing_the_installation(self):
         with self.assertRaisesRegex(ValueError, "failed SQL assertion"):
-            with CLI.temporary_installation() as work:
+            with CLI.temporary_installation(prefix="usql-test-") as work:
                 (work / "usql.exe").write_bytes(b"installed executable")
                 raise ValueError("failed SQL assertion")
         self.assertFalse(work.exists())
 
     def test_released_sharing_violation_removes_the_complete_installation(self):
-        with tempfile.TemporaryDirectory() as parent:
-            temporary = tempfile.TemporaryDirectory(dir=parent)
-            cleanup = temporary.cleanup
-            error = PermissionError("executable image is still shared")
-            error.winerror = 32
-            attempts = []
+        rmtree = shutil.rmtree
+        attempts = []
 
-            def remove():
-                attempts.append(True)
-                if len(attempts) == 1:
-                    raise error
-                cleanup()
+        def remove(path):
+            attempts.append(path)
+            if len(attempts) == 1:
+                (path / "installed bin" / "already removed").unlink()
+                error = PermissionError("executable image is still shared")
+                error.winerror = 32
+                raise error
+            rmtree(path)
 
-            with mock.patch.object(CLI.tempfile, "TemporaryDirectory", return_value=temporary), \
-                    mock.patch.object(temporary, "cleanup", side_effect=remove), \
-                    mock.patch.object(CLI.time, "sleep"):
-                with CLI.temporary_installation() as work:
-                    (work / "installed bin").mkdir()
-                    (work / "installed bin/usql.exe").write_bytes(b"installed executable")
-            self.assertEqual(len(attempts), 2)
-            self.assertFalse(work.exists())
+        with mock.patch.object(shutil, "rmtree", side_effect=remove), \
+                mock.patch.object(time, "sleep") as wait:
+            with CLI.temporary_installation(prefix="usql-test-") as work:
+                (work / "installed bin").mkdir()
+                (work / "installed bin/already removed").touch()
+                (work / "installed bin/usql.exe").write_bytes(b"installed executable")
+        wait.assert_called_once()
+        self.assertEqual(attempts, [work, work])
+        self.assertFalse(work.exists())
 
     def test_persistent_sharing_violation_fails_at_the_cleanup_deadline(self):
         with tempfile.TemporaryDirectory() as parent:
-            temporary = tempfile.TemporaryDirectory(dir=parent)
             error = PermissionError("executable remains shared")
             error.winerror = 32
-            with mock.patch.object(CLI.tempfile, "TemporaryDirectory", return_value=temporary), \
-                    mock.patch.object(temporary, "cleanup", side_effect=error) as cleanup, \
-                    mock.patch.object(CLI.time, "monotonic", side_effect=[0.0, 0.0, 5.0]), \
-                    mock.patch.object(CLI.time, "sleep") as sleep:
+            with mock.patch.object(tempfile, "tempdir", parent), \
+                    mock.patch.object(shutil, "rmtree", side_effect=error) as cleanup, \
+                    mock.patch.object(time, "monotonic", side_effect=[0.0, 0.0, 5.0]), \
+                    mock.patch.object(time, "sleep") as sleep:
                 with self.assertRaises(PermissionError) as failure:
-                    with CLI.temporary_installation():
+                    with CLI.temporary_installation(prefix="usql-test-"):
                         pass
                 self.assertIs(failure.exception, error)
                 self.assertEqual(cleanup.call_count, 2)
                 sleep.assert_called_once()
-            temporary.cleanup()
 
     def test_unrelated_cleanup_errors_fail_immediately(self):
         for code in (None, 5):
             with self.subTest(winerror=code), tempfile.TemporaryDirectory() as parent:
-                temporary = tempfile.TemporaryDirectory(dir=parent)
                 error = PermissionError("access denied")
                 if code is not None:
                     error.winerror = code
-                with mock.patch.object(CLI.tempfile, "TemporaryDirectory", return_value=temporary), \
-                        mock.patch.object(temporary, "cleanup", side_effect=error) as cleanup, \
-                        mock.patch.object(CLI.time, "sleep") as sleep:
+                with mock.patch.object(tempfile, "tempdir", parent), \
+                        mock.patch.object(shutil, "rmtree", side_effect=error) as cleanup, \
+                        mock.patch.object(time, "sleep") as sleep:
                     with self.assertRaises(PermissionError) as failure:
-                        with CLI.temporary_installation():
+                        with CLI.temporary_installation(prefix="usql-test-"):
                             pass
                     self.assertIs(failure.exception, error)
                     cleanup.assert_called_once()
                     sleep.assert_not_called()
-                temporary.cleanup()
 
     @unittest.skipUnless(os.name == "nt", "native Windows file sharing")
     def test_native_windows_handle_release_completes_cleanup(self):
@@ -128,8 +127,8 @@ class InstallationCleanupTest(unittest.TestCase):
             handle = None
 
         try:
-            with mock.patch.object(CLI.time, "sleep", side_effect=release) as wait:
-                with CLI.temporary_installation() as work:
+            with mock.patch.object(time, "sleep", side_effect=release) as wait:
+                with CLI.temporary_installation(prefix="usql-test-") as work:
                     binary = work / "usql.exe"
                     binary.write_bytes(b"held installation")
                     # Allow reads/writes but retain Windows' delete-sharing lock.
@@ -303,6 +302,7 @@ cp "$ASSET_SOURCE/${url##*/}" "$destination"
         self.assertIn("needs: [resolve, python, javascript, c-packages, crates-io]", release)
         checks = (ROOT / ".github/workflows/usql-release-checks.yml").read_text()
         self.assertIn("  push:\n    branches: [main]\n    paths:", checks)
+        self.assertIn("      - scripts/installed_executables.py\n", checks)
         self.assertNotIn("  pull_request:", checks)
         self.assertNotIn("workflow_dispatch:", checks)
         action = (ROOT / ".github/actions/package-usql/action.yml").read_text()

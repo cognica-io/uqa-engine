@@ -39,7 +39,7 @@ BINDINGS = (
 )
 PACKAGES = (
     "scripts/*c-bindings*", "scripts/c_bindings_licenses.py", "scripts/c_bindings_native.py",
-    "scripts/verify-c-package.py", "scripts/tests/test_c_bindings_package.py",
+    "scripts/installed_executables.py", "scripts/verify-c-package.py", "scripts/tests/test_c_bindings_package.py",
     "scripts/check-release-licenses.py", "LICENSE*", "NOTICE*",
 )
 WORKFLOWS = {"bindings": ".github/workflows/c-bindings.yml",

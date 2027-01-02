@@ -12,6 +12,7 @@ on:
       - .github/workflows/javascript-packages.yml
       - .github/workflows/release.yml
       - .github/workflows/release-assets.yml
+      - scripts/installed_executables.py
       - scripts/usql-release.py
       - scripts/usql-release/**
       - scripts/install-usql.*
