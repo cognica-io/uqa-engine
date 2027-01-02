@@ -84,6 +84,17 @@ pub struct RecordCommitPublication {
     pub previous_catalog: Option<CommitSequence>,
 }
 
+impl RecordCommitPublication {
+    /// Did this publication follow the evaluated logical state in the same history?
+    /// Autonomous tuple metadata can advance the physical sequence without
+    /// changing the source. An unobserved predecessor requires adjacent commits.
+    pub fn follows_logical_snapshot(self, history: DatabaseId, base: CommitSequence) -> bool {
+        use crate::key_value::KeyValueReadRevision;
+        let earlier = KeyValueReadRevision::records(history, base, None);
+        KeyValueReadRevision::from_publication(self).published_from_catalog_view(&earlier, None)
+    }
+}
+
 impl From<CommitReceipt> for RecordCommitPublication {
     fn from(receipt: CommitReceipt) -> Self {
         Self {

@@ -39,11 +39,11 @@ impl ManagedConnection {
                 .flatten()
         });
         logical.commit_transaction()?;
-        if let (Some(pending), Some(receipt), Some(database)) =
-            (pending, logical.completed_commit(), logical.native)
+        if let (Some(pending), Some(publication), Some(database)) =
+            (pending, logical.completed_publication(), logical.native)
         {
             if let Ok(snapshot) = NativeSnapshot::capture(logical, database) {
-                let _ = pending.publish(receipt.sequence, &snapshot);
+                let _ = pending.publish(publication, &snapshot);
             }
         }
         Ok(())
@@ -335,12 +335,14 @@ impl ManagedConnection {
             self.commit_native_transaction(logical)?;
         }
         let staged = staged.map(|snapshot| {
-            // Session serialization is still held. Only the immediately following committed sequence proves no peer changed the candidate's inputs during publication.
+            // The exclusive session gate still protects this exact evaluated candidate.
             let committed = own_transaction
-                .then(|| logical.completed_commit())
+                .then(|| logical.completed_publication())
                 .flatten()
-                .map(|receipt| receipt.sequence)
-                .filter(|sequence| snapshot.view.sequence().successor().ok() == Some(*sequence));
+                .filter(|publication| {
+                    publication.follows_logical_snapshot(snapshot.history, snapshot.view.sequence())
+                })
+                .map(|publication| publication.receipt.sequence);
             NativeWriteSnapshot {
                 snapshot,
                 committed,

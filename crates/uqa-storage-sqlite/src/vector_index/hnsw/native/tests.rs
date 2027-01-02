@@ -13,6 +13,7 @@ use uqa_storage::{ReadOnlySnapshot, VectorIndex};
 
 mod commits;
 mod retention;
+mod spill;
 
 #[rstest::rstest]
 fn native_hnsw_rebinding_retains_the_validated_graph(
@@ -40,13 +41,22 @@ fn native_hnsw_rebinding_retains_the_validated_graph(
     assert_eq!(loading::RESTORED_GRAPHS.get(), 0);
 }
 
-#[test]
-fn native_hnsw_commit_retains_the_evaluated_private_graph() {
+#[rstest::rstest]
+fn native_hnsw_commit_retains_the_evaluated_private_graph(
+    #[values(false, true)] prepare: bool,
+    #[values(false, true)] install_tuple: bool,
+) {
     let (connection, mut index) = fixture();
     connection.begin_transaction().unwrap();
+    if install_tuple {
+        install_header(&index, 3);
+    }
     index.add(3, vec![-1.0, 0.0]).unwrap();
     let retained = graph(&index);
     loading::RESTORED_GRAPHS.set(0);
+    if prepare {
+        connection.prepare_transaction_commit().unwrap();
+    }
     connection.commit_transaction().unwrap();
     assert_eq!(nearest(&index, &[-1.0, 0.0]), vec![3]);
     assert!(std::ptr::eq(
@@ -104,6 +114,39 @@ fn sequential_native_hnsw_mutations_do_not_restore_the_entire_graph(
             "rollback must reuse the original validated committed graph"
         );
     }
+}
+
+// SQL installs the tuple header independently of the staged vector change.
+fn install_header(index: &SQLiteHNSWIndex, document: u64) {
+    use crate::mvcc::native::NativeRecordOwner;
+    use uqa_storage::{
+        document_store::identifiers::DocumentIdNamespace,
+        mvcc::{TupleVersionDirectory, TupleVersionOrigin},
+    };
+    let connection = &index.persistent.conn;
+    let Some(Some(NativeRecordOwner::Object {
+        identity,
+        generation,
+    })) = index.persistent.read_native(|read| Ok(read.owner)).unwrap()
+    else {
+        panic!("native vector field has no table owner");
+    };
+    connection
+        .install_record(
+            DocumentIdNamespace {
+                object: identity,
+                generation,
+            },
+            uqa_core::TupleLocation::new(0, u16::try_from(document).unwrap()).unwrap(),
+            TupleVersionOrigin {
+                document,
+                xmin: Some(7),
+            },
+            None,
+            None,
+            &connection.retention_control().unwrap(),
+        )
+        .unwrap();
 }
 
 fn fixture() -> (ManagedConnection, SQLiteHNSWIndex) {

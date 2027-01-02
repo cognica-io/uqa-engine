@@ -165,6 +165,15 @@ fn own_catalog_publication_distinguishes_tuple_writes_from_intervening_logical_c
         })
     };
 
+    assert!(publication.follows_logical_snapshot(database, sequence(7)));
+    assert!(publication.follows_logical_snapshot(database, sequence(8)));
+    assert!(!publication.follows_logical_snapshot(database, sequence(6)));
+    assert!(!publication.follows_logical_snapshot(database, sequence(10)));
+    assert!(!publication.follows_logical_snapshot(DatabaseId::from_bytes([2; 16]), sequence(7)));
+    let replay = RecordCommitPublication::from(publication.receipt);
+    assert!(!replay.follows_logical_snapshot(database, sequence(7)));
+    assert!(replay.follows_logical_snapshot(database, sequence(9)));
+
     let observed = snapshot(10, None);
     assert!(observed.follows_own_catalog_commit(&cached, Some(publication), None));
     assert!(!observed.follows_own_catalog_commit(&cached, None, None));

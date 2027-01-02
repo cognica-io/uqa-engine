@@ -112,7 +112,7 @@ fn native_snapshot_capture_does_not_hold_registry_membership_locks() {
             "snapshot I/O must not serialize registry membership"
         );
         assert!(
-            index.graph.try_write().is_some(),
+            index.graph.local.try_write().is_some(),
             "snapshot I/O must not hold a graph slot lock"
         );
         Err(crate::SQLiteError::StorageBackend("capture stopped".into()))

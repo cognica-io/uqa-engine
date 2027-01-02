@@ -293,6 +293,23 @@ fn explicit_commit_certifies_each_unchanged_field_after_later_private_writes() {
 }
 
 #[test]
+fn rollback_without_another_reader_reuses_the_last_committed_graph() {
+    let (connection, mut index) = fixture();
+    assert_eq!(nearest(&index, &[1.0, 0.0]), vec![1]);
+    connection.begin_transaction().unwrap();
+    install_header(&index, 3);
+    index.add(3, vec![-1.0, 0.0]).unwrap();
+    install_header(&index, 4);
+    index.add(4, vec![0.0, -1.0]).unwrap();
+    let discarded = index.snapshot().unwrap();
+    connection.rollback_transaction().unwrap();
+    loading::RESTORED_GRAPHS.set(0);
+    assert_eq!(graph(&index).count().unwrap(), 2);
+    assert_eq!(nearest(&*discarded, &[0.0, -1.0]), vec![4]);
+    assert_eq!(loading::RESTORED_GRAPHS.get(), 0);
+}
+
+#[test]
 fn commit_does_not_certify_a_discarded_savepoint_graph() {
     let (connection, mut index) = fixture();
     let committed = index.snapshot().unwrap();

@@ -33,11 +33,11 @@ impl SQLiteHNSWIndex {
         identity: &SnapshotIdentity,
         revision: u64,
     ) -> Result<CachedGraph> {
-        if let Some(cached) = self.graph.read().as_ref() {
+        if let Some(cached) = self.graph.selected() {
             if cached.revision == revision
                 && matches!(&cached.identity, GraphIdentity::Physical(view) if view.same_view(identity))
             {
-                return Ok(cached.clone());
+                return Ok(cached);
             }
         }
         let (revision, graph) = self.load_graph_from(connection)?;
@@ -47,7 +47,7 @@ impl SQLiteHNSWIndex {
             graph: GraphData::Physical(ReadOnlySnapshot::from_budgeted(graph)?),
             native_boundary: None,
         };
-        *self.graph.write() = Some(loaded.clone());
+        self.graph.select(Some(loaded.clone()));
         Ok(loaded)
     }
 
@@ -57,12 +57,12 @@ impl SQLiteHNSWIndex {
         revision: u64,
         identity: SnapshotIdentity,
     ) {
-        *self.graph.write() = Some(CachedGraph {
+        self.graph.select(Some(CachedGraph {
             revision,
             identity: GraphIdentity::Physical(identity),
             graph: GraphData::Physical(graph),
             native_boundary: None,
-        });
+        }));
     }
 
     #[cfg(test)]
