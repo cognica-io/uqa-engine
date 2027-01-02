@@ -400,13 +400,13 @@ impl TransactionStatus {
 enum TransactionFrameKind {
     ExplicitBlock,
     SQLBatch,
-    ImplicitRead,
     ImplicitStatement,
+    ImplicitOperation,
     SimpleQuery,
 }
 impl TransactionFrameKind {
     fn is_implicit(self) -> bool {
-        matches!(self, Self::ImplicitRead | Self::ImplicitStatement)
+        matches!(self, Self::ImplicitStatement | Self::ImplicitOperation)
     }
 }
 

@@ -58,7 +58,7 @@ impl FrameDataSnapshot {
     pub(super) fn outer(engine: &Engine, kind: TransactionFrameKind) -> Result<Self, SQLError> {
         if matches!(
             kind,
-            TransactionFrameKind::ImplicitRead | TransactionFrameKind::SQLBatch
+            TransactionFrameKind::ImplicitStatement | TransactionFrameKind::SQLBatch
         ) {
             Ok(Self::Deferred(StagedIdentifiers::default()))
         } else {

@@ -102,8 +102,10 @@ fn diagnosed_batch_retains_parser_position_and_success_semantics() {
     }
 }
 
-#[test]
-fn binding_batches_preserve_unwritten_memory_tables_and_identifiers() {
+#[rstest::rstest]
+#[case::statement(false)]
+#[case::binding_batch(true)]
+fn unwritten_sql_preserves_memory_tables_and_identifiers(#[case] batch: bool) {
     let engine = Engine::new();
     engine.sql("CREATE TABLE items(id text PRIMARY KEY, n bigint NOT NULL); INSERT INTO items VALUES ('a', 1)", &[]).unwrap();
     let table = engine.try_table("items").unwrap().unwrap();
@@ -111,15 +113,19 @@ fn binding_batches_preserve_unwritten_memory_tables_and_identifiers() {
     let run = |sql, expected: Option<&str>| {
         let mut result = None;
         let work = allocation_counter::measure(|| {
-            result = Some(engine.sql_batch_for_binding(&[(sql, &[])]));
+            result = Some(if batch {
+                engine.sql_batch_for_binding(&[(sql, &[])]).map(drop)
+            } else {
+                engine.sql(sql, &[]).map(drop)
+            });
         });
         match (result.unwrap(), expected) {
-            (Ok(_), None) => {}
+            (Ok(()), None) => {}
             (Err(err), Some(code)) => assert_eq!(err.sqlstate(), Some(code), "{sql}"),
             (other, code) => panic!("{sql}: expected {code:?}, got {other:?}"),
         }
         assert_eq!(*table.next_id.read(), floor, "{sql}");
-        work.count_total
+        (work.count_total, work.bytes_total)
     };
     let measure = || {
         [

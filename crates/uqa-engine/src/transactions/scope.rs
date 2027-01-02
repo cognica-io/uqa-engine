@@ -6,7 +6,7 @@
 
 //! Scoped ownership of callback transaction completion and failure cleanup.
 
-use super::{Engine, SQLError};
+use super::{Engine, SQLError, TransactionFrameKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum TransactionScopeState {
@@ -34,7 +34,7 @@ impl<'engine> TransactionScope<'engine> {
             &mut stack,
             false,
             true,
-            super::TransactionFrameKind::ImplicitStatement,
+            TransactionFrameKind::ImplicitOperation,
             super::TransactionCharacteristicsState::default(),
         )?;
         Ok(Self {
@@ -49,7 +49,12 @@ impl<'engine> TransactionScope<'engine> {
         read_only: bool,
     ) -> Result<Self, SQLError> {
         let depth_before = engine.transaction_depth();
-        engine.begin_implicit_statement_transaction(read_only)?;
+        // A writable host callback may change state outside SQL writer admission.
+        if read_only {
+            engine.begin_implicit_statement_transaction(true)?;
+        } else {
+            engine.begin_implicit_frame(false, TransactionFrameKind::ImplicitOperation)?;
+        }
         Ok(Self {
             engine,
             depth_before,
@@ -58,12 +63,12 @@ impl<'engine> TransactionScope<'engine> {
     }
 
     pub(super) fn begin(engine: &'engine Engine) -> Result<Self, SQLError> {
-        Self::begin_scoped(engine, super::TransactionFrameKind::ExplicitBlock)
+        Self::begin_scoped(engine, TransactionFrameKind::ExplicitBlock)
     }
 
     pub(super) fn begin_scoped(
         engine: &'engine Engine,
-        kind: super::TransactionFrameKind,
+        kind: TransactionFrameKind,
     ) -> Result<Self, SQLError> {
         let depth_before = engine.transaction_depth();
         engine.begin_scoped_frame(kind)?;
