@@ -11,16 +11,22 @@ use uqa_execution::statement::prepared::invalidation::PreparedCatalogChange;
 
 impl MutationCoordinator<'_> {
     pub(crate) fn note_prepared_catalog_change(&self, change: PreparedCatalogChange) {
+        self.runtime.invalidate_catalog_views();
+        self.note_plan_dependency_change(change);
+    }
+
+    /// Measurements affect plans but are read separately from the immutable
+    /// table declarations. Both changes participate in transaction undo.
+    pub(crate) fn note_plan_dependency_change(&self, change: PreparedCatalogChange) {
         if let Some(frame) = self.session.transactions.lock().last_mut() {
             frame.prepared_changes.record(change);
         }
-        self.invalidate_catalog_dependents(change);
+        self.invalidate_plan_dependents(change);
     }
 
     /// Incoming snapshot changes are already committed. They have no
     /// transaction-local undo entry, even under a command snapshot.
-    pub(crate) fn invalidate_catalog_dependents(&self, change: PreparedCatalogChange) {
-        self.runtime.invalidate_catalog_views();
+    pub(crate) fn invalidate_plan_dependents(&self, change: PreparedCatalogChange) {
         if let PreparedCatalogChange::Routine(identity) = change {
             self.session.cumulative.routine_changed(identity);
         }

@@ -6,7 +6,10 @@
 
 //! Select catalog recovery while the backend still owns the changes being undone.
 
-use super::{Engine, EngineDataSnapshot, SessionStateSnapshot, TransactionDirtyState};
+use super::{
+    Engine, EngineDataSnapshot, FrameDataSnapshot, SessionStateSnapshot, TransactionDirtyState,
+    TransactionFrame,
+};
 use uqa_storage::key_value::KeyValueReadRevision;
 
 /// The definition cache and the observed record view identify the state
@@ -38,6 +41,31 @@ pub(super) enum RollbackWork {
 }
 
 impl Engine {
+    /// Until the first private mutation, a command can adopt a newer committed
+    /// view. Undo then starts from that view. Never move the original of a
+    /// captured transaction or savepoint or revive plans from the older view.
+    pub(super) fn refresh_frame_catalog(
+        &self,
+        frame: &mut TransactionFrame,
+    ) -> uqa_storage::StorageBackendResult<()> {
+        self.refresh_pinned_transaction_snapshot()?;
+        let (FrameDataSnapshot::Deferred(_), Some(original)) =
+            (&frame.data_snapshot, &mut frame.session_snapshot.catalog)
+        else {
+            return Ok(());
+        };
+        let seen = self.epochs.seen_storage_read_view.lock().clone();
+        if let Some(current) = seen.filter(|view| {
+            view != &original.records && view.same_private_changes(&original.records)
+        }) {
+            frame.session_snapshot.statement_cache =
+                crate::statement_cache::StatementCacheCheckpoint::default();
+            original.definitions = self.catalog_definition_revision();
+            original.records = current;
+        }
+        Ok(())
+    }
+
     pub(super) fn rollback_work(&self, session: &SessionStateSnapshot) -> RollbackWork {
         let (Some(backend), Some(captured)) = (&self.storage.backend, &session.catalog) else {
             return RollbackWork::Restore;

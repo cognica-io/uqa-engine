@@ -61,6 +61,8 @@ impl Engine {
         if self.storage.backend.is_none() {
             return Ok(false);
         }
+        // Only an independent transaction can attest to the whole commit.
+        let standalone = self.transaction_depth() == 0;
         self.with_storage_maintenance_scope(|engine| {
             let Some(target) = uqa_execution::maintenance::analyze::prepare_optional_target(
                 &engine.analyze_execution_context(false),
@@ -70,11 +72,22 @@ impl Engine {
             else {
                 return Ok(false);
             };
-            Ok(engine
+            let (applied, single_table) = engine
                 .with_automatic_sample(&target.name, |analysis| {
-                    engine.publish_automatic_analysis(&target.name, analysis)
+                    // Extended statistics can also update the catalog registries.
+                    let single_table = analysis.extended.is_none();
+                    let applied = engine.publish_automatic_analysis(&target.name, analysis)?;
+                    Ok((applied, single_table))
                 })?
-                .unwrap_or(false))
+                .unwrap_or_default();
+            if standalone && applied && single_table {
+                let mut stack = engine.session.transactions.lock();
+                let frame = stack
+                    .last_mut()
+                    .expect("statistics publication owns a transaction");
+                frame.statistics_target = Some(Box::new(target));
+            }
+            Ok(applied)
         })
     }
 

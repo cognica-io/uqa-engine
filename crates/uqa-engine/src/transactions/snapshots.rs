@@ -26,16 +26,41 @@ pub(super) enum SnapshotBoundary {
     PrivateUndo,
 }
 
+/// SQL can allocate row identities while staging a mutation, before the
+/// writer owns its first row. Keep the local floors private until promotion
+/// or commit so rollback and committed captures still see the originals.
+#[derive(Default)]
+pub(crate) struct StagedIdentifiers(BTreeMap<[u8; 16], (Arc<crate::TableState>, u128)>);
+
+impl StagedIdentifiers {
+    fn next_id(&mut self, table: &Arc<crate::TableState>) -> &mut u128 {
+        &mut self
+            .0
+            .entry(table.object_id())
+            .or_insert_with(|| (Arc::clone(table), *table.next_id.read()))
+            .1
+    }
+
+    fn publish(&mut self) {
+        for (table, floor) in std::mem::take(&mut self.0).into_values() {
+            *table.next_id.write() = floor;
+        }
+    }
+}
+
 pub(crate) enum FrameDataSnapshot {
-    Deferred,
+    Deferred(StagedIdentifiers),
     Captured(Arc<EngineDataSnapshot>),
     StorageSavepoint,
 }
 
 impl FrameDataSnapshot {
     pub(super) fn outer(engine: &Engine, kind: TransactionFrameKind) -> Result<Self, SQLError> {
-        if kind == TransactionFrameKind::ImplicitRead {
-            Ok(Self::Deferred)
+        if matches!(
+            kind,
+            TransactionFrameKind::ImplicitStatement | TransactionFrameKind::SQLBatch
+        ) {
+            Ok(Self::Deferred(StagedIdentifiers::default()))
         } else {
             engine
                 .snapshot_transaction_data(SnapshotBoundary::CommittedOriginal)
@@ -62,10 +87,16 @@ impl FrameDataSnapshot {
         }
     }
 
+    pub(super) fn publish_identifiers(&mut self) {
+        if let Self::Deferred(identifiers) = self {
+            identifiers.publish();
+        }
+    }
+
     pub(crate) fn as_ref(&self) -> Option<&Arc<EngineDataSnapshot>> {
         match self {
             Self::Captured(snapshot) => Some(snapshot),
-            Self::Deferred | Self::StorageSavepoint => None,
+            Self::Deferred(_) | Self::StorageSavepoint => None,
         }
     }
 }
@@ -73,10 +104,11 @@ impl FrameDataSnapshot {
 impl TransactionFrame {
     /// Select the outer frame's originals under transaction admission, before its first private mutation, autonomous sequence write or committed capture.
     pub(crate) fn select_original_data(&mut self, engine: &Engine) -> Result<(), SQLError> {
-        if matches!(self.data_snapshot, FrameDataSnapshot::Deferred) {
+        if let FrameDataSnapshot::Deferred(identifiers) = &mut self.data_snapshot {
             let original = engine.snapshot_transaction_data(SnapshotBoundary::CommittedOriginal)?;
             self.nontransactional_sequence_values =
                 Engine::transaction_sequence_values(Some(&original));
+            identifiers.publish();
             self.data_snapshot = FrameDataSnapshot::Captured(original);
         }
         Ok(())
@@ -102,6 +134,25 @@ impl crate::EngineSnapshotData {
 mod tests;
 
 impl Engine {
+    pub(crate) fn with_identifier_floor<T>(
+        &self,
+        table: &Arc<crate::TableState>,
+        apply: impl FnOnce(&mut u128) -> T,
+    ) -> T {
+        // Durable identifiers are reserved independently of transaction undo.
+        if self.storage.backend.is_none()
+            || table.persistence == uqa_sql::ast::RelationPersistence::Temporary
+        {
+            let mut frames = self.session.transactions.lock();
+            if let Some(FrameDataSnapshot::Deferred(identifiers)) =
+                frames.first_mut().map(|frame| &mut frame.data_snapshot)
+            {
+                return apply(identifiers.next_id(table));
+            }
+        }
+        apply(&mut table.next_id.write())
+    }
+
     pub(crate) fn select_transaction_undo(&self) -> Result<(), SQLError> {
         if let Some(frame) = self.session.transactions.lock().first_mut() {
             frame.select_original_data(self)?;

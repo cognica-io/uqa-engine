@@ -7,6 +7,41 @@
 use super::{capture::capture, *};
 use uqa_execution::catalog::identity::CatalogOidCounter;
 
+#[rstest::rstest]
+#[case::commit_without_write(false, true)]
+#[case::abort_without_write(false, false)]
+#[case::commit_after_capture(true, true)]
+#[case::abort_after_capture(true, false)]
+fn staged_batch_identifiers_respect_the_committed_cut(#[case] observe: bool, #[case] commit: bool) {
+    let engine = Engine::new();
+    sql(&engine, "CREATE TABLE docs(body text)");
+    let name = RelationIdentity::new("public", "docs");
+    let floor = || *engine.table("docs").unwrap().unwrap().next_id.read();
+    let original = floor();
+    engine
+        .begin_scoped_frame(crate::TransactionFrameKind::SQLBatch)
+        .unwrap();
+    let first = engine.allocate_next_id("docs").unwrap();
+    assert_eq!(u128::from(first), original);
+    assert_eq!(floor(), original);
+    let selected = observe.then(|| capture(&engine, &StorageReadControl::with_limit(64 << 10)));
+    let second = engine.allocate_next_id("docs").unwrap();
+    assert_eq!(second, first + 1);
+    if commit {
+        engine.commit().unwrap();
+        assert_eq!(floor(), u128::from(second) + 1);
+    } else {
+        engine.rollback().unwrap();
+        assert_eq!(floor(), original);
+    }
+    if let Some(selected) = selected {
+        assert_eq!(
+            *selected.table(&name).unwrap().next_id.get().unwrap(),
+            original
+        );
+    }
+}
+
 fn reserve_oid(engine: &Engine) -> u32 {
     engine
         .row_locks

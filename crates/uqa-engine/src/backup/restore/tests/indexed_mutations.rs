@@ -60,3 +60,57 @@ fn indexed_mutations_match_full_and_incremental_images(#[case] provider: Provide
         assert_eq!(row["body"], Value::Str(body.into()));
     }
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn incoming_keys_and_batch_rollback_match_full_and_incremental_images(#[case] provider: Provider) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE parent(k text PRIMARY KEY);
+                    CREATE TABLE child(k text CONSTRAINT old_key REFERENCES parent(k));
+                    INSERT INTO parent VALUES ('kept');
+                    INSERT INTO child VALUES ('kept')",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let failed = db
+                .sql_batch_for_binding(&[
+                    ("INSERT INTO parent VALUES ('rolled back')", &[]),
+                    ("INSERT INTO parent VALUES ('kept')", &[]),
+                ])
+                .unwrap_err();
+            assert_eq!(failed.sqlstate(), Some("23505"));
+            db.sql_batch_for_binding(&[
+                ("ALTER TABLE child DROP CONSTRAINT old_key", &[]),
+                ("ALTER TABLE child RENAME TO renamed", &[]),
+                ("ALTER TABLE renamed ADD CONSTRAINT replacement FOREIGN KEY(k) REFERENCES parent(k) ON DELETE CASCADE", &[]),
+                ("INSERT INTO parent VALUES ('added')", &[]),
+            ]).unwrap();
+        },
+        |db| {
+            let refs = db.try_referrers_to("parent").unwrap();
+            let rows = db.sql("SELECT k FROM parent ORDER BY k", &[]).unwrap().rows;
+            (refs, rows)
+        },
+    );
+    assert_eq!(before.0.len(), 1);
+    assert_eq!(before.0[0].0, "public.child");
+    assert_eq!(before.0[0].1.name.as_deref(), Some("old_key"));
+    assert_eq!(after.0.len(), 1);
+    assert_eq!(after.0[0].0, "public.renamed");
+    assert_eq!(after.0[0].1.name.as_deref(), Some("replacement"));
+    assert_eq!(
+        after.0[0].1.on_delete,
+        uqa_sql::ast::ForeignKeyAction::Cascade
+    );
+    assert_eq!(after.1.len(), 2);
+    assert_eq!(after.1[0]["k"], Value::Str("added".into()));
+    assert_eq!(after.1[1]["k"], Value::Str("kept".into()));
+}

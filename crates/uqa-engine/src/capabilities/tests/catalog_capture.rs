@@ -7,15 +7,7 @@
 //! Catalog work comparisons hold maintenance history constant and separately exercise intervening commits.
 
 use super::{Engine, SQLParam, Value, CATALOG_CAPTURES};
-use std::sync::{atomic::Ordering, Arc};
-
-pub(super) fn pause_automatic_statistics(engine: &Engine) {
-    engine.release_automatic_statistics_client();
-    engine
-        .session
-        .statistics_worker
-        .store(true, Ordering::Release);
-}
+use std::sync::Arc;
 
 #[rstest::rstest]
 #[case::sqlite(0)]
@@ -37,7 +29,7 @@ fn catalog_capture_work_stays_bounded_after_intervening_statistics(#[case] provi
             .unwrap(),
             _ => unreachable!(),
         };
-        pause_automatic_statistics(&engine);
+        engine.drive_statistics_manually();
         for index in 0..tables {
             engine
                 .sql(
@@ -73,7 +65,7 @@ fn catalog_capture_work_stays_bounded_after_intervening_statistics(#[case] provi
 
 fn interleave_statistics_with_catalog_adoption(engine: &Engine) {
     let peer = engine.new_session().unwrap();
-    pause_automatic_statistics(&peer);
+    peer.drive_statistics_manually();
     let before_view = engine.epochs.seen_storage_read_view.lock().clone();
     let before_revisions = engine.epochs.storage_cache_revisions.lock().clone();
     engine
@@ -129,7 +121,7 @@ fn retained_engine_catalog_capture_keeps_completed_generations_after_ddl_and_eng
     };
     let directory = tempfile::tempdir().unwrap();
     let engine = provider.open(&directory.path().join("captured-catalog"));
-    pause_automatic_statistics(&engine);
+    engine.drive_statistics_manually();
     engine.sql("CREATE TABLE items(id integer); CREATE TABLE later_item(body text); CREATE VIEW capture_view AS SELECT id FROM items; CREATE DOMAIN captured_type AS integer; CREATE TEMP TABLE temporary_item(id integer)", &[]).unwrap();
     let expected = engine.restored_catalog_read_view();
     let durable = engine.durable.snapshot();
@@ -235,7 +227,7 @@ fn catalog_generations_reuse_selected_tables_within_their_own_allowance(
     };
     let directory = tempfile::tempdir().unwrap();
     let engine = provider.open(&directory.path().join("catalog-generations"));
-    pause_automatic_statistics(&engine);
+    engine.drive_statistics_manually();
     engine
         .sql(
             "CREATE TABLE shared_catalog(id integer); CREATE TYPE selected_range AS RANGE (subtype=text)",
@@ -325,12 +317,12 @@ fn cached_catalog_observes_peer_commits_and_keeps_session_overlays_private(
     use uqa_core::RelationIdentity;
     let directory = tempfile::tempdir().unwrap();
     let root = provider.open(&directory.path().join("shared"));
-    pause_automatic_statistics(&root);
+    root.drive_statistics_manually();
     root.sql("CREATE TABLE shared_rows(id integer)", &[])
         .unwrap();
     root.create_graph("committed_graph").unwrap();
     let peer = root.new_session().unwrap();
-    pause_automatic_statistics(&peer);
+    peer.drive_statistics_manually();
     let relation = RelationIdentity::new("public", "shared_rows");
     let previous = peer.catalog_read_view();
     assert_eq!(previous.snapshot().tables[&relation].columns.len(), 1);
@@ -416,13 +408,13 @@ fn reopened_catalog_retains_constraint_indexes(
     let index = RelationIdentity::new("public", "docs_pkey");
     {
         let engine = provider.open(&path);
-        pause_automatic_statistics(&engine);
+        engine.drive_statistics_manually();
         engine
             .sql("CREATE TABLE docs(id integer PRIMARY KEY, body text)", &[])
             .unwrap();
     }
     let engine = provider.open(&path);
-    pause_automatic_statistics(&engine);
+    engine.drive_statistics_manually();
     let loaded = engine.durable.catalog_indexes.snapshot();
     assert!(loaded.contains_key(&index));
     let budget = MemoryBudget::new(1 << 20);
@@ -466,9 +458,11 @@ fn reopened_catalog_retains_constraint_indexes(
 fn binding_errors_do_not_recapture_unchanged_table_definitions(
     #[case] provider: crate::tests::providers::Provider,
 ) {
+    use crate::open::PINNED_REVISION_SCANS;
+
     let directory = tempfile::tempdir().unwrap();
     let engine = provider.open(&directory.path().join("unwritten"));
-    pause_automatic_statistics(&engine);
+    engine.drive_statistics_manually();
     engine.sql("CREATE TABLE untouched(id integer PRIMARY KEY); CREATE TABLE items(id integer PRIMARY KEY); INSERT INTO items VALUES (1)", &[]).unwrap();
     let failures = || {
         for (sql, state) in [
@@ -487,20 +481,49 @@ fn binding_errors_do_not_recapture_unchanged_table_definitions(
     failures();
     assert!(CATALOG_CAPTURES.get() > 0);
     CATALOG_CAPTURES.set(0);
+    PINNED_REVISION_SCANS.set(0);
     failures();
     assert_eq!(CATALOG_CAPTURES.get(), 0);
+    assert_eq!(PINNED_REVISION_SCANS.get(), 0);
 
     let peer = engine.new_session().unwrap();
-    pause_automatic_statistics(&peer);
+    peer.drive_statistics_manually();
+    // Statistics can change planner inputs and pg_class without changing a
+    // single table declaration. Both kinds of reader must keep their roots.
+    assert!(peer.run_automatic_analyze("public.untouched").unwrap());
+    CATALOG_CAPTURES.set(0);
+    PINNED_REVISION_SCANS.set(0);
+    failures();
+    assert_eq!(PINNED_REVISION_SCANS.get(), 0);
+    assert_eq!(CATALOG_CAPTURES.get(), 0);
+    let size = engine
+        .sql(
+            "SELECT reltuples::bigint FROM pg_class WHERE oid='untouched'::regclass",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(size.value_at(0, 0), Some(&Value::Int(0)));
+
+    peer.sql("INSERT INTO items VALUES (2)", &[]).unwrap();
+    PINNED_REVISION_SCANS.set(0);
+    let rows = engine
+        .sql("SELECT id FROM items WHERE id = 2", &[])
+        .unwrap();
+    assert_eq!(rows.value_at(0, 0), Some(&Value::Int(2)));
+    assert!(PINNED_REVISION_SCANS.get() > 0);
     peer.sql("ALTER TABLE untouched ADD COLUMN changed text", &[])
         .unwrap();
     CATALOG_CAPTURES.set(0);
+    PINNED_REVISION_SCANS.set(0);
     engine
         .sql_batch_for_binding(&[("SELECT changed FROM untouched", &[])])
         .unwrap();
     assert!(CATALOG_CAPTURES.get() > 0);
+    assert!(PINNED_REVISION_SCANS.get() > 0);
     failures();
     CATALOG_CAPTURES.set(0);
+    PINNED_REVISION_SCANS.set(0);
     failures();
     assert_eq!(CATALOG_CAPTURES.get(), 0);
+    assert_eq!(PINNED_REVISION_SCANS.get(), 0);
 }

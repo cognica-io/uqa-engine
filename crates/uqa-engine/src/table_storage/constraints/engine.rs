@@ -5,8 +5,7 @@
 //
 
 use super::{
-    table_not_found, DocId, Engine, RelationIdentity, SQLError, StorageBackendError,
-    StorageBackendResult, TableState,
+    table_not_found, DocId, Engine, SQLError, StorageBackendError, StorageBackendResult, TableState,
 };
 use uqa_sql::ast::{ColumnDef, TableKeyConstraint};
 use uqa_storage::document_store::identifiers::{
@@ -214,8 +213,10 @@ impl Engine {
         let t = self
             .try_table(table)?
             .ok_or_else(|| table_not_found(table))?;
-        let mut out: Vec<uqa_sql::ast::ForeignKey> = t.foreign_keys.read().clone();
-        uqa_sql::schema::constraint_views::append_column_foreign_keys(&t.columns.read(), &mut out);
+        let mut out = uqa_sql::schema::constraint_views::declared_foreign_keys(
+            &t.columns.snapshot(),
+            &t.foreign_keys.snapshot(),
+        );
         uqa_sql::schema::constraint_views::bind_stored_foreign_key_targets(self, &mut out)
             .map_err(StorageBackendError::Other)?;
         Ok(out)
@@ -242,28 +243,13 @@ impl Engine {
         &self,
         table: &str,
     ) -> StorageBackendResult<Vec<(String, uqa_sql::ast::ForeignKey)>> {
-        let table = self
-            .try_resolve_table_name(table)?
+        let target = self
+            .try_resolve_table_identity(table)?
             .ok_or_else(|| table_not_found(table))?;
-        let target = Self::resolved_relation_identity(&table)?;
-        self.try_table(&table)?
-            .ok_or_else(|| table_not_found(&table))?;
-        let mut out: Vec<(String, uqa_sql::ast::ForeignKey)> = Vec::new();
-        let names: Vec<String> = self
-            .storage
-            .tables
-            .read()
-            .keys()
-            .map(RelationIdentity::qualified_name)
-            .collect();
-        for other in names {
-            for fk in self.foreign_keys_in_execution(&other)? {
-                if fk.enforced && Self::foreign_key_targets(&fk, &target) {
-                    out.push((other.clone(), fk));
-                }
-            }
-        }
-        Ok(out)
+        self.restored_catalog_read_view()
+            .foreign_key_referrers(&target)
+            .map(<[_]>::to_vec)
+            .map_err(StorageBackendError::Other)
     }
 
     /// Names of columns with a `UNIQUE` or `PRIMARY KEY` constraint
@@ -340,12 +326,13 @@ impl Engine {
             )
         })?;
         let next_candidate = || {
-            allocator.allocate(&mut t.next_id.write()).map_err(|error| {
-                uqa_execution::mutation::errors::identifier_storage_error(
-                    &format!("allocate document id for `{table}`"),
-                    &error,
-                )
-            })
+            self.with_identifier_floor(&t, |next| allocator.allocate(next))
+                .map_err(|error| {
+                    uqa_execution::mutation::errors::identifier_storage_error(
+                        &format!("allocate document id for `{table}`"),
+                        &error,
+                    )
+                })
         };
         if allocator.is_durable()
             || self.storage.backend.is_none()
@@ -368,10 +355,11 @@ impl Engine {
                 .try_table(table)
                 .map_err(|error| SQLError::Internal(format!("resolve table `{table}`: {error}")))?
                 .ok_or_else(|| SQLError::Internal(format!("unknown table `{table}`")))?;
-            let mut next = state.next_id.write();
-            *next = (*next).max(u128::from(
-                uqa_sql::semantics::key_identity::KEY_IDENTITY_LIMIT,
-            ));
+            self.with_identifier_floor(&state, |next| {
+                *next = (*next).max(u128::from(
+                    uqa_sql::semantics::key_identity::KEY_IDENTITY_LIMIT,
+                ));
+            });
         }
         self.allocate_next_id(table)
     }
@@ -440,8 +428,7 @@ impl Engine {
         let t = self
             .try_table(table)?
             .ok_or_else(|| table_not_found(table))?;
-        let mut next = t.next_id.write();
-        DocumentIdAllocator::observe(&mut next, doc_id)
+        self.with_identifier_floor(&t, |next| DocumentIdAllocator::observe(next, doc_id))
     }
 
     pub(crate) fn persist_next_id(&self, table: &str) -> StorageBackendResult<()> {

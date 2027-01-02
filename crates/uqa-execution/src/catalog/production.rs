@@ -46,6 +46,7 @@ impl CatalogReadView {
             relation_descriptors: RelationDescriptorCache::default(),
             range_descriptors,
             dependencies: DependencyCatalogCache::default(),
+            referrers: super::foreign_keys::Referrers::default(),
             index_relations: CatalogDerivation::default(),
             constraint_definitions: CatalogDerivation::default(),
             event_definitions: EventDefinitions::default(),

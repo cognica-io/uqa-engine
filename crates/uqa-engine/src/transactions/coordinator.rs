@@ -89,6 +89,10 @@ impl Engine {
     }
 
     pub fn begin(&self) -> Result<(), SQLError> {
+        self.begin_scoped_frame(TransactionFrameKind::ExplicitBlock)
+    }
+
+    pub(super) fn begin_scoped_frame(&self, kind: TransactionFrameKind) -> Result<(), SQLError> {
         let _statement = self.lock_statement_gate();
         let mut stack = self.session.transactions.lock();
         if let Some(error) = stack
@@ -105,7 +109,7 @@ impl Engine {
             &mut stack,
             characteristics.read_only,
             true,
-            TransactionFrameKind::ExplicitBlock,
+            kind,
             characteristics,
         )
     }
@@ -192,6 +196,14 @@ impl Engine {
         &self,
         read_only: bool,
     ) -> Result<(), SQLError> {
+        self.begin_implicit_frame(read_only, TransactionFrameKind::ImplicitStatement)
+    }
+
+    pub(super) fn begin_implicit_frame(
+        &self,
+        read_only: bool,
+        kind: TransactionFrameKind,
+    ) -> Result<(), SQLError> {
         let _statement = self.lock_statement_gate();
         let mut stack = self.session.transactions.lock();
         if !stack.is_empty() {
@@ -200,17 +212,7 @@ impl Engine {
             ));
         }
         let characteristics = self.default_transaction_characteristics();
-        self.begin_transaction_frame(
-            &mut stack,
-            read_only,
-            true,
-            if read_only {
-                TransactionFrameKind::ImplicitRead
-            } else {
-                TransactionFrameKind::ImplicitStatement
-            },
-            characteristics,
-        )
+        self.begin_transaction_frame(&mut stack, read_only, true, kind, characteristics)
     }
 
     /// Start the implicit transaction segment owned by a multi-statement simple-query message.
@@ -367,6 +369,7 @@ impl Engine {
             analyzed_heaps: crate::statistics::AnalyzedHeaps::default(),
             relation_writes: uqa_execution::cumulative::relations::RelationWrites::default(),
             schedule_statistics: false,
+            statistics_target: None,
             deferred_constraint_checks,
             deferred_constraint_trigger_events,
             pending_listen_actions: Vec::new(),
@@ -515,10 +518,7 @@ impl Engine {
                 .map_err(|err| Self::storage_tx_error("BEGIN registry refresh", &err))?;
             return Ok((
                 FrameDataSnapshot::outer(self, kind)?,
-                snapshot_gate.transaction_baseline(matches!(
-                    kind,
-                    TransactionFrameKind::ImplicitRead | TransactionFrameKind::ImplicitStatement
-                ))?,
+                snapshot_gate.transaction_baseline(kind.is_implicit())?,
             ));
         };
         let snapshot_gate = if backend.transaction_model().is_versioned() {
@@ -562,12 +562,7 @@ impl Engine {
                 before_refresh = Some(self.snapshot_session_state());
             })
             .map_err(|error| Self::storage_tx_error("BEGIN pinned snapshot refresh", &error))
-            .and_then(|()| {
-                snapshot_gate.transaction_baseline(matches!(
-                    kind,
-                    TransactionFrameKind::ImplicitRead | TransactionFrameKind::ImplicitStatement
-                ))
-            })
+            .and_then(|()| snapshot_gate.transaction_baseline(kind.is_implicit()))
             .and_then(|baseline| {
                 FrameDataSnapshot::outer(self, kind).map(|snapshot| (snapshot, baseline))
             });

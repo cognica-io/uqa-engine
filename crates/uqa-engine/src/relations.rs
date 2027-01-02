@@ -166,14 +166,22 @@ impl Engine {
         &self,
         name: &str,
     ) -> StorageBackendResult<Option<String>> {
+        Ok(self
+            .try_resolve_table_identity(name)?
+            .map(|relation| relation.qualified_name()))
+    }
+
+    pub(crate) fn try_resolve_table_identity(
+        &self,
+        name: &str,
+    ) -> StorageBackendResult<Option<RelationIdentity>> {
         self.synchronize_table_catalog()?;
         self.synchronize_table_data()?;
         let tables = self.storage.tables.read();
         Ok(self
             .relation_lookup_candidates(name)?
             .into_iter()
-            .find(|candidate| tables.contains_key(candidate))
-            .map(|relation| relation.qualified_name()))
+            .find(|candidate| tables.contains_key(candidate)))
     }
 
     pub(crate) fn resolve_table_name(&self, name: &str) -> StorageBackendResult<Option<String>> {
@@ -246,17 +254,16 @@ impl Engine {
         &self,
         name: &str,
     ) -> StorageBackendResult<Option<(String, Arc<TableState>)>> {
-        let Some(resolved) = self.try_resolve_table_name(name)? else {
+        let Some(relation) = self.try_resolve_table_identity(name)? else {
             return Ok(None);
         };
-        let relation = Self::resolved_relation_identity(&resolved)?;
         Ok(self
             .storage
             .tables
             .read()
             .get(&relation)
             .cloned()
-            .map(|table| (resolved, table)))
+            .map(|table| (relation.qualified_name(), table)))
     }
 
     pub(crate) fn try_query_table(

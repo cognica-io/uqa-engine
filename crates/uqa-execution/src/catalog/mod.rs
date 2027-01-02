@@ -20,6 +20,7 @@ pub mod domain;
 pub mod enum_type;
 pub mod event_triggers;
 pub mod foreign;
+mod foreign_keys;
 pub mod hierarchy;
 pub mod identity;
 #[cfg(test)]
@@ -103,6 +104,7 @@ struct CatalogReadGeneration {
     relation_descriptors: composite_type::relations::RelationDescriptorCache,
     range_descriptors: Option<Box<Produced<range_type::RangeDescriptors>>>,
     dependencies: projection::DependencyCatalogCache,
+    referrers: foreign_keys::Referrers,
     index_relations: cache::CatalogDerivation<projection::IndexRelations>,
     constraint_definitions: cache::CatalogDerivation<projection::ConstraintDefinitions>,
     event_definitions: projection::EventDefinitions,

@@ -19,6 +19,7 @@ mod catalog_allocation;
 mod catalog_capture;
 mod catalog_indexes;
 mod constraint_names;
+mod foreign_key_referrers;
 mod generated_rewrite;
 mod mutation_rows;
 mod range_input;
@@ -341,7 +342,7 @@ fn information_schema_filter_catalog_captures_do_not_scale_with_rows(#[case] per
         } else {
             Engine::new()
         };
-        catalog_capture::pause_automatic_statistics(&engine);
+        engine.drive_statistics_manually();
         for index in 0..table_count {
             engine
                 .sql(

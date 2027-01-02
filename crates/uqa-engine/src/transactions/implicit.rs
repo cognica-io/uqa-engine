@@ -518,7 +518,11 @@ impl Engine {
         statements: &[(&str, &[SQLParam])],
         observe: impl Fn(&Engine, &mut SQLResult) -> Result<(), SQLError>,
     ) -> Result<Vec<SQLResult>, SQLBatchError> {
-        self.transaction_with_error(
+        let _statement = self.lock_statement_gate();
+        let scope = TransactionScope::begin_scoped(self, super::TransactionFrameKind::SQLBatch)
+            .map_err(SQLBatchError::transaction)?;
+        self.run_transaction_scope(
+            scope,
             |engine| {
                 uqa_execution::statement::notifications::admit_sql_batch_diagnosed(
                     engine.notification_subscriptions_required(),
