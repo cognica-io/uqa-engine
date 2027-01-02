@@ -18,9 +18,9 @@ import re
 import shlex
 import subprocess
 import sys
-import tempfile
 
 from c_consumer_execution import consumer_environment, run_cases
+from installed_executables import temporary_installation
 
 ROOT = Path(__file__).resolve().parents[1]
 PROVIDERS = ("memory", "sqlite_native", "sqlite_kv", "redb")
@@ -248,8 +248,7 @@ def main() -> None:
     verify_symbols(prefix, manifest)
     if args.symbols_only:
         return
-    with tempfile.TemporaryDirectory(prefix="uqa installed consumers ") as temporary:
-        work = Path(temporary)
+    with temporary_installation(prefix="uqa installed consumers ") as work:
         source, build = work / "source", work / "build"
         source.mkdir()
         records = generate_consumers(source, prefix, manifest)
