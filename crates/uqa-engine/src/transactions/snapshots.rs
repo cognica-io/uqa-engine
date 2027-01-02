@@ -126,18 +126,42 @@ impl Engine {
                     physical,
                 )
             });
-        for (name, table) in self.storage.tables.read().iter() {
-            if self.storage.backend.is_some()
-                && table.persistence != uqa_sql::ast::RelationPersistence::Temporary
-            {
-                continue;
+        {
+            let live = self.storage.tables.read();
+            let mut capture = |name: &uqa_core::RelationIdentity,
+                               table: &Arc<crate::TableState>|
+             -> Result<(), SQLError> {
+                let registry = generation
+                    .as_ref()
+                    .map(|(rows, _)| rows)
+                    .filter(|_| table.persistence != uqa_sql::ast::RelationPersistence::Temporary);
+                tables.insert(name.clone(), TableDataSnapshot::capture(table, registry)?);
+                owners.insert(name.clone(), table.clone());
+                Ok(())
+            };
+            if self.storage.backend.is_some() {
+                // SQL binds temporary relations to the session's namespace
+                // pair. Seek those ordered ranges instead of enumerating all
+                // persistent tables at every transaction and savepoint.
+                let schema = self.temporary_schema_name();
+                let toast =
+                    uqa_sql::catalog::temporary_namespace::temporary_toast_schema_name(&schema);
+                for namespace in [schema, toast] {
+                    let first = uqa_core::RelationIdentity::new(namespace, String::new());
+                    for (name, table) in live.range_from(std::ops::Bound::Included(&first)) {
+                        if name.schema != first.schema {
+                            break;
+                        }
+                        if table.persistence == uqa_sql::ast::RelationPersistence::Temporary {
+                            capture(name, table)?;
+                        }
+                    }
+                }
+            } else {
+                for (name, table) in live.iter() {
+                    capture(name, table)?;
+                }
             }
-            let registry = generation
-                .as_ref()
-                .map(|(rows, _)| rows)
-                .filter(|_| table.persistence != uqa_sql::ast::RelationPersistence::Temporary);
-            tables.insert(name.clone(), TableDataSnapshot::capture(table, registry)?);
-            owners.insert(name.clone(), table.clone());
         }
         let durable = self.durable.snapshot();
         let private_graphs = (self.storage.backend.is_none() && generation.is_none())

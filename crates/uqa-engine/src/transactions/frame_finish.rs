@@ -631,54 +631,50 @@ impl Engine {
         let frame = stack
             .last()
             .ok_or_else(|| SQLError::Internal("ROLLBACK without an open transaction".into()))?;
-        let heaps = crate::statistics::AnalyzedHeaps::retained(stack);
-        let nontransactional_sequence_values = frame
-            .nontransactional_sequence_values
-            .read()
-            .values()
-            .clone();
         let storage_savepoint = frame.storage_savepoint;
-        let (backend_aborted, work) = match frame.status {
+        let backend_aborted =
+            matches!(frame.status, TransactionStatus::FailedBackendAborted { .. });
+        let work = match frame.status {
             TransactionStatus::FailedBackendAborted {
                 data_restored: true,
-            } => (true, super::RollbackWork::Completed),
-            TransactionStatus::FailedBackendAborted {
-                data_restored: false,
-            } => (true, super::RollbackWork::Restore),
-            TransactionStatus::Active => (false, self.rollback_work(&frame.session_snapshot)),
-            _ => (false, super::RollbackWork::Restore),
+            } => None,
+            TransactionStatus::Active => Some(self.rollback_work(&frame.session_snapshot)),
+            _ => Some(super::RollbackWork::Restore),
         };
         self.rollback_backend_transaction_frame(stack, storage_savepoint, backend_aborted)?;
+        let recovery = work.map(|work| (work, crate::statistics::AnalyzedHeaps::retained(stack)));
         let frame = stack.last_mut().ok_or_else(|| {
             SQLError::Internal("ROLLBACK lost its checked transaction frame".into())
         })?;
         drop(frame.pending_notification_commit.lock().take());
-        let session_snapshot = frame.session_snapshot.clone();
-        self.restore_graph_transaction_overlay(&session_snapshot);
         let mut cleanup_errors = Vec::new();
-        self.abort_origin_levels(frame, 0, &mut cleanup_errors);
-        work.apply(
-            self,
-            frame.data_snapshot.as_ref().map(AsRef::as_ref),
-            frame.dirty_at_begin,
-            &mut cleanup_errors,
-        );
-        if let Err(error) = self.restore_nontransactional_catalog(
-            &nontransactional_sequence_values,
-            &heaps,
-            storage_savepoint.is_none(),
-        ) {
-            cleanup_errors.push(format!("nontransactional catalog restore: {error}"));
-        }
-        self.restore_session_state(&session_snapshot);
-        frame.prepared_changes.undo_with_routines(
-            self.session.prepared.write().values_mut(),
-            &self.session.routine_bodies,
-        );
-        if let Err(error) =
-            self.apply_nontransactional_sequence_values(&nontransactional_sequence_values)
-        {
-            cleanup_errors.push(format!("sequence value restore: {error}"));
+        // A completed statement abort has already undone this frame and
+        // published its nontransactional effects. Only frame teardown remains.
+        if let Some((work, heaps)) = recovery {
+            let values = frame
+                .nontransactional_sequence_values
+                .read()
+                .values()
+                .clone();
+            self.restore_graph_transaction_overlay(&frame.session_snapshot);
+            self.abort_origin_levels(frame, 0, &mut cleanup_errors);
+            work.apply(
+                self,
+                frame.data_snapshot.as_ref().map(AsRef::as_ref),
+                frame.dirty_at_begin,
+                &mut cleanup_errors,
+            );
+            self.restore_session_after_rollback(
+                &frame.session_snapshot,
+                &values,
+                &heaps,
+                storage_savepoint.is_none(),
+                &mut cleanup_errors,
+            );
+            frame.prepared_changes.undo_with_routines(
+                self.session.prepared.write().values_mut(),
+                &self.session.routine_bodies,
+            );
         }
         let begin_lock_mark = frame.begin_lock_mark;
         let first_snapshot_set = frame.first_snapshot_set;

@@ -52,8 +52,8 @@ impl RoutineNameCatalog for Engine {
         control.check()?;
         self.temporary_namespace_allocated()
             .then(|| {
-                control
-                    .format(format_args!("pg_temp_{}", self.session_id))
+                uqa_sql::catalog::temporary_namespace::TemporarySchemaName(self.session_id)
+                    .with_control(control)
                     .map_err(Into::into)
             })
             .transpose()

@@ -35,8 +35,6 @@ pub(super) enum RollbackWork {
     Restore,
     /// Only session state and temporary values can require undo.
     RetainCatalog,
-    /// The failed statement already restored the outer frame after storage aborted.
-    Completed,
 }
 
 impl Engine {
@@ -47,12 +45,14 @@ impl Engine {
         let dirty = self.transaction_dirty_state();
         // After rollback an empty overlay cannot distinguish an unwritten
         // transaction from one whose changes just disappeared. Decide here.
-        // An unavailable write observation always requires full recovery.
+        // An inactive backend can also report no writes. Only a live
+        // transaction can attest to the changes at this boundary.
         if !dirty.table_data
             && !dirty.table_catalog
             && !dirty.catalog_registry
             && captured.definitions == self.catalog_definition_revision()
             && self.epochs.seen_storage_read_view.lock().as_ref() == Some(&captured.records)
+            && backend.in_transaction()
             && matches!(backend.transaction_has_written(), Ok(false))
         {
             RollbackWork::RetainCatalog
@@ -77,11 +77,7 @@ impl RollbackWork {
         dirty: TransactionDirtyState,
         errors: &mut Vec<String>,
     ) {
-        let retain = match self {
-            Self::Completed => return,
-            Self::Restore => false,
-            Self::RetainCatalog => true,
-        };
+        let retain = matches!(self, Self::RetainCatalog) && errors.is_empty();
         if let Some(snapshot) = snapshot {
             if let Err(error) = engine.restore_transaction_data(snapshot, retain) {
                 errors.push(format!("memory restore: {error}"));

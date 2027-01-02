@@ -260,11 +260,6 @@ impl Engine {
         };
 
         self.restore_graph_transaction_overlay(&rollback_state.session);
-        let work = if cleanup_errors.is_empty() {
-            work
-        } else {
-            super::RollbackWork::Restore
-        };
         work.apply(
             self,
             rollback_state.data.as_deref(),

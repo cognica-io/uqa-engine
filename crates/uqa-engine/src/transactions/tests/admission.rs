@@ -231,8 +231,10 @@ fn cleanup_resource_failure_preserves_the_original_diagnostic_and_batch_member(
         .join(", ");
     engine
         .sql(
-            &format!("CREATE TABLE items (n integer); INSERT INTO items VALUES (7);
-                      CREATE TABLE metadata ({columns})"),
+            &format!(
+                "CREATE TABLE items (n integer); INSERT INTO items VALUES (7);
+                      CREATE TABLE metadata ({columns})"
+            ),
             &[],
         )
         .unwrap();

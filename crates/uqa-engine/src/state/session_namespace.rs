@@ -53,7 +53,8 @@ impl SessionNamespace {
     ) -> Result<Produced<RelationNameResolution>, SQLError> {
         RelationNameResolution::from_inputs_with_control(
             self.expanded_path(),
-            control.format(format_args!("pg_temp_{}", self.session_id))?,
+            uqa_sql::catalog::temporary_namespace::TemporarySchemaName(self.session_id)
+                .with_control(control)?,
             self.temporary_namespace_allocated,
             &RoleReference::Bound(self.role.clone()),
             RelationLookupMode::Dynamic,
@@ -67,7 +68,9 @@ impl SessionNamespace {
         control: &ProductionControl<'_>,
         input: &mut uqa_core::image_io::AsyncImageInput<'_>,
     ) -> Result<Produced<RelationNameResolution>, SQLError> {
-        let temporary_schema = control.format(format_args!("pg_temp_{}", self.session_id))?;
+        let temporary_schema =
+            uqa_sql::catalog::temporary_namespace::TemporarySchemaName(self.session_id)
+                .with_control(control)?;
         RelationNameResolution::from_inputs_with_work(
             self.expanded_path(),
             temporary_schema,

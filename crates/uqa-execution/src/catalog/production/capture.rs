@@ -97,9 +97,10 @@ impl CatalogReadCapture {
         control.check()?;
         let mut memory = control.empty_reservation();
         let temporary_namespace = if let Some((session_id, oids)) = self.temporary_namespace {
-            let (schema, lease) = control
-                .format(format_args!("pg_temp_{session_id}"))?
-                .into_parts();
+            let (schema, lease) =
+                uqa_sql::catalog::temporary_namespace::TemporarySchemaName(session_id)
+                    .with_control(control)?
+                    .into_parts();
             memory = control.combine(memory, lease);
             Some(TemporaryNamespace { schema, oids })
         } else {

@@ -8,7 +8,7 @@ use super::*;
 
 fn namespace() -> TemporaryNamespace {
     TemporaryNamespace {
-        schema: "pg_temp_7".into(),
+        schema: TemporarySchemaName(7).to_string(),
         oids: TemporaryNamespaceOids {
             namespace: 16_390,
             toast_namespace: 16_391,

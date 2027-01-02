@@ -188,6 +188,11 @@ fn failed_batches_without_writes_retain_the_observed_catalog() {
             &[],
         ).unwrap();
         let marker = db.try_table("untouched").unwrap().unwrap();
+        let outside = db.snapshot_session_state();
+        assert!(matches!(
+            db.rollback_work(&outside),
+            crate::transactions::RollbackWork::Restore
+        ));
         let mut replaced = Vec::new();
         for (sql, state) in [
             ("SELECT 1/0 AS x", "22012"),
@@ -293,5 +298,43 @@ fn rollback_reuses_unchanged_definitions_and_recovers_writes_and_newer_views() {
         );
         assert_eq!(value(&db, "items"), Value::Int(7));
         assert_eq!(value(&db, "fresh"), Value::Int(41));
+    }
+}
+
+#[test]
+fn undo_snapshots_capture_temporary_tables_with_shadowed_and_quoted_names() {
+    for provider in 0..3 {
+        let directory = tempfile::tempdir().unwrap();
+        let db = persistent_engine(provider, &directory.path().join("temporary-undo.db"));
+        db.sql(
+            r#"CREATE TABLE public.items (id int PRIMARY KEY, v int);
+               INSERT INTO public.items VALUES (1,10);
+               CREATE TEMP TABLE items (id int PRIMARY KEY, v int);
+               CREATE TEMP TABLE "x.y" (id int PRIMARY KEY, v int);
+               INSERT INTO items VALUES (1,20);
+               INSERT INTO "x.y" VALUES (1,30)"#,
+            &[],
+        )
+        .unwrap();
+        let error = db
+            .sql_batch_for_binding(&[
+                ("UPDATE items SET v=40", &[]),
+                (r#"DELETE FROM pg_temp."x.y""#, &[]),
+                ("SELECT 1/0", &[]),
+            ])
+            .unwrap_err();
+        assert_eq!(error.sqlstate(), Some("22012"));
+        assert_eq!(value(&db, "items"), Value::Int(20), "{provider}");
+        assert_eq!(value(&db, r#"pg_temp."x.y""#), Value::Int(30), "{provider}");
+        db.sql(
+            r#"BEGIN; UPDATE items SET v=21; SAVEPOINT attempt;
+               DROP TABLE "x.y"; CREATE TEMP TABLE "x.y"(other int);
+               UPDATE items SET v=42; ROLLBACK TO attempt; COMMIT"#,
+            &[],
+        )
+        .unwrap();
+        assert_eq!(value(&db, "items"), Value::Int(21), "{provider}");
+        assert_eq!(value(&db, "public.items"), Value::Int(10), "{provider}");
+        assert_eq!(value(&db, r#"pg_temp."x.y""#), Value::Int(30), "{provider}");
     }
 }

@@ -82,7 +82,7 @@ impl SessionExecutionView<'_> {
     }
 
     pub(crate) fn temporary_schema_name(&self) -> String {
-        format!("pg_temp_{}", self.session_id)
+        uqa_sql::catalog::temporary_namespace::TemporarySchemaName(self.session_id).to_string()
     }
 
     pub(crate) fn relation_name_resolution(&self) -> RelationNameResolution {

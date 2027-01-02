@@ -298,7 +298,10 @@ impl uqa_sql::catalog::resolution::candidates::RelationCandidateState for Engine
         &self,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<uqa_core::memory::Produced<String>, uqa_sql::SQLError> {
-        Ok(control.format(format_args!("pg_temp_{}", self.session_id))?)
+        Ok(
+            uqa_sql::catalog::temporary_namespace::TemporarySchemaName(self.session_id)
+                .with_control(control)?,
+        )
     }
     fn with_search_path_with_control(
         &self,

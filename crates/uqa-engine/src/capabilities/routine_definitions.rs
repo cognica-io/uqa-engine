@@ -183,7 +183,8 @@ impl RoutineCompilationCatalog for Engine {
         &self,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<uqa_sql::binding::production::ControlledStoredQueryNamespace, SQLError> {
-        let temporary = control.format(format_args!("pg_temp_{}", self.session_id))?;
+        let temporary = uqa_sql::catalog::temporary_namespace::TemporarySchemaName(self.session_id)
+            .with_control(control)?;
         uqa_execution::mutation::triggers::with_current_transition_relations(|relations| {
             uqa_sql::binding::production::ControlledStoredQueryNamespace::from_inputs_with_control(
                 temporary,
