@@ -8,10 +8,11 @@
 
 use std::{
     io::{BufRead, BufReader, Write},
-    process::{Child, Command, Stdio},
+    process::Command,
     sync::mpsc,
     time::Duration,
 };
+use uqa_storage::key_value::conformance::ProcessPeer;
 
 use super::*;
 
@@ -21,7 +22,7 @@ const PATH_ENV: &str = "UQA_SERIALIZABLE_TRANSPORT_TEST_PATH";
 const MODE_ENV: &str = "UQA_SERIALIZABLE_TRANSPORT_TEST_MODE";
 
 struct Peer {
-    child: Child,
+    child: ProcessPeer,
     events: mpsc::Receiver<String>,
 }
 
@@ -40,16 +41,14 @@ impl Peer {
 
     fn start_test(path: &Path, mode: usize, test: &str, ready: &str) -> Self {
         let (_, test) = test.split_once("::").unwrap();
-        let mut child = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", test, "--nocapture"])
-            .env(PATH_ENV, path)
-            .env(MODE_ENV, mode.to_string())
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
-            .spawn()
-            .unwrap();
-        let output = child.stdout.take().unwrap();
+        let mut child = ProcessPeer::spawn(
+            Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", test, "--nocapture"])
+                .env(PATH_ENV, path)
+                .env(MODE_ENV, mode.to_string()),
+        )
+        .unwrap();
+        let output = child.take_output();
         let (send, events) = mpsc::channel();
         std::thread::spawn(move || {
             for line in BufReader::new(output).lines() {
@@ -88,17 +87,8 @@ impl Peer {
     }
 
     fn command(&mut self, command: &str, expected: &str) {
-        let input = self.child.stdin.as_mut().unwrap();
-        writeln!(input, "{command}").unwrap();
-        input.flush().unwrap();
+        self.child.send(command).unwrap();
         self.expect(expected);
-    }
-}
-
-impl Drop for Peer {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
     }
 }
 
@@ -170,8 +160,7 @@ fn independent_processes_keep_dependencies_and_release_abandoned_admission() {
         held.persist(&control).unwrap();
         peer.command("conflict", "conflict-retained");
         peer.command("hold", "checkpoint-uncommitted");
-        peer.child.kill().unwrap();
-        assert!(!peer.child.wait().unwrap().success());
+        peer.child.crash().unwrap();
         let mut held = store.serializable_admission(&control).unwrap();
         assert!(matches!(
             held.graph().check_active(actor),

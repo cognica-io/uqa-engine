@@ -230,3 +230,49 @@ fn retained_catalog_read_capture_admits_empty_view_headers_and_retires_failed_pu
     drop(view);
     assert_eq!((native.used(), work.used()), (0, 0));
 }
+
+#[test]
+fn session_readers_share_definitions_and_admit_the_same_footprint_independently() {
+    let catalog = crate::catalog::test_support::empty_catalog();
+    let source = source();
+    let first = MemoryBudget::new(1 << 20);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&first, &token, &token);
+    let (view, root) = capture(&catalog)
+        .capture_for_session(source.iter().map(selected_table), &control)
+        .unwrap();
+    let root = root.unwrap();
+    let bytes = first.used();
+    assert!(bytes > view.snapshot().tables.allocated_bytes());
+    assert!(std::ptr::eq(view.snapshot(), root.snapshot()));
+    let live = view.cache_generation();
+    drop(view);
+    assert_eq!(first.used(), 0);
+    assert!(live.read(Some(&first)).is_none());
+
+    let limited = MemoryBudget::new(bytes - 1);
+    let control = ProductionControl::new(&limited, &token, &token);
+    for error in [
+        root.read(&control).err().unwrap(),
+        capture(&catalog)
+            .capture_for_session(source.iter().map(selected_table), &control)
+            .err()
+            .unwrap(),
+    ] {
+        assert_eq!(error.sqlstate(), Some("53200"));
+        assert_eq!(limited.used(), 0);
+    }
+
+    let next = MemoryBudget::new(bytes);
+    let invoking = CancellationToken::new();
+    let control = ProductionControl::new(&next, &token, &invoking);
+    let second = root.read(&control).unwrap();
+    assert!(std::ptr::eq(second.snapshot(), root.snapshot()));
+    assert_eq!(next.used(), bytes);
+    invoking.cancel();
+    assert_eq!(root.read(&control).err().unwrap().sqlstate(), Some("57014"));
+    drop((root, catalog, source));
+    assert_eq!(second.snapshot().tables.len(), 3);
+    drop(second);
+    assert_eq!(next.used(), 0);
+}

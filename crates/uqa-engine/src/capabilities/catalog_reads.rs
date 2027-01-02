@@ -9,11 +9,13 @@
 use super::{CatalogEpochs, CatalogReadView, QueryRuntime, SessionContext};
 use std::sync::Arc;
 use uqa_core::memory::MemoryBudget;
-use uqa_execution::catalog::{CachedCatalogReadGeneration, GraphCatalogOverlay};
+use uqa_execution::catalog::{
+    CachedCatalogReadGeneration, CatalogReadRoot, CatalogReadSnapshot, GraphCatalogOverlay,
+};
 use uqa_sql::catalog::temporary_namespace::TemporaryNamespaceOids;
 
-#[derive(PartialEq, Eq)]
-pub(super) struct DefinitionRevision {
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct DefinitionRevision {
     tables: u64,
     table_definitions: crate::state::TableCatalogRevision,
     registries: u64,
@@ -38,10 +40,16 @@ impl DefinitionRevision {
     }
 }
 
+pub(super) struct CatalogEntry {
+    revision: DefinitionRevision,
+    generation: CachedCatalogReadGeneration,
+    root: Option<CatalogReadRoot>,
+}
+
 #[derive(Default)]
 pub(crate) struct CatalogViewCache {
-    ordinary: Option<(DefinitionRevision, CachedCatalogReadGeneration)>,
-    charged: Option<(DefinitionRevision, CachedCatalogReadGeneration)>,
+    ordinary: Option<CatalogEntry>,
+    charged: Option<CatalogEntry>,
 }
 
 impl CatalogViewCache {
@@ -49,32 +57,37 @@ impl CatalogViewCache {
         &self,
         revision: &DefinitionRevision,
         budget: Option<&MemoryBudget>,
-    ) -> Option<CatalogReadView> {
+    ) -> (Option<CatalogReadView>, Option<CatalogReadRoot>) {
         let slot = if budget.is_some() {
             &self.charged
         } else {
             &self.ordinary
         };
-        let (cached, generation) = slot.as_ref()?;
-        if cached != revision {
-            return None;
+        match slot {
+            Some(entry) if &entry.revision == revision => {
+                (entry.generation.read(budget), entry.root.clone())
+            }
+            _ => (None, None),
         }
-        generation.read(budget)
     }
 
     pub(super) fn store(
         &mut self,
         revision: DefinitionRevision,
         view: &CatalogReadView,
+        root: Option<CatalogReadRoot>,
         budget: Option<&MemoryBudget>,
-    ) -> Option<CachedCatalogReadGeneration> {
+    ) -> Option<CatalogEntry> {
         let slot = if budget.is_some() {
             &mut self.charged
         } else {
             &mut self.ordinary
         };
-        slot.replace((revision, view.cache_generation()))
-            .map(|(_, previous)| previous)
+        slot.replace(CatalogEntry {
+            revision,
+            generation: view.cache_generation(),
+            root,
+        })
     }
 }
 
@@ -112,8 +125,7 @@ impl SessionDefinitions {
         Self { overlay, temporary }
     }
 
-    pub(super) fn matches(&self, view: &CatalogReadView) -> bool {
-        let selected = view.snapshot();
+    pub(super) fn matches(&self, selected: &CatalogReadSnapshot) -> bool {
         let same_graphs = match (&self.overlay, &selected.graph_overlay) {
             (Some(current), Some(captured)) => {
                 Arc::ptr_eq(&current.store, &captured.store)

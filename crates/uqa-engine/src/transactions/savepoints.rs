@@ -145,6 +145,7 @@ impl Engine {
             .read()
             .values()
             .clone();
+        let work = self.rollback_work(&frame.savepoints[position].session_snapshot);
         let storage_savepoint = frame.savepoints[position].storage_savepoint;
         if let Some(backend) = self.storage.backend.as_ref().filter(|_| !deferred) {
             backend
@@ -155,18 +156,12 @@ impl Engine {
         self.abort_origin_levels(frame, position + 1, &mut cleanup_errors);
         let savepoint = &frame.savepoints[position];
         self.restore_graph_transaction_overlay(&savepoint.session_snapshot);
-        if let Some(snapshot) = savepoint.data_snapshot.as_ref() {
-            if let Err(error) = self.restore_transaction_data(snapshot) {
-                cleanup_errors.push(format!("memory restore: {error}"));
-            }
-        }
-        self.restore_transaction_dirty_state(savepoint.dirty);
-        if let Err(error) = self.drop_persistent_value_indexes() {
-            cleanup_errors.push(format!("value-index retirement: {error}"));
-        }
-        if self.storage.backend.is_some() {
-            self.reload_catalogs_after_rollback(&mut cleanup_errors);
-        }
+        work.apply(
+            self,
+            savepoint.data_snapshot.as_deref(),
+            savepoint.dirty,
+            &mut cleanup_errors,
+        );
         self.restore_session_after_rollback(
             &savepoint.session_snapshot,
             &nontransactional_sequence_values,

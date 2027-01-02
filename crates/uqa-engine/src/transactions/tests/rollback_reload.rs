@@ -4,7 +4,9 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! A rollback reloads the catalog at one snapshot and records it, so the next statement refreshes only what other sessions committed since; reads and the session's own data commits leave the table states alone on every provider, whether or not its catalog reports cache revisions.
+//! Unwritten transactions retain their observed definitions. After undo of
+//! actual changes the next statement reuses the restored catalog until a
+//! different committed view requires a refresh.
 
 use std::sync::Arc;
 
@@ -170,5 +172,169 @@ fn reads_and_own_data_commits_keep_the_table_states_on_every_provider() {
             .sql("UPDATE others SET v = 11 WHERE id = 1", &[])
             .unwrap();
         assert_eq!(value(&engine, "others"), Value::Int(11), "{provider}");
+    }
+}
+
+#[test]
+fn failed_batches_without_writes_retain_the_observed_catalog() {
+    for provider in 0..3 {
+        let directory = tempfile::tempdir().unwrap();
+        let db = persistent_engine(provider, &directory.path().join("failed-batch.db"));
+        db.sql(
+            "CREATE TABLE one (id text PRIMARY KEY, n bigint NOT NULL);
+             INSERT INTO one VALUES ('a',1);
+             CREATE TABLE untouched (id text PRIMARY KEY, owner_id text NOT NULL, n bigint NOT NULL, body text);
+             CREATE INDEX by_owner ON untouched (owner_id)",
+            &[],
+        ).unwrap();
+        let marker = db.try_table("untouched").unwrap().unwrap();
+        let outside = db.snapshot_session_state();
+        assert!(matches!(
+            db.rollback_work(&outside),
+            crate::transactions::RollbackWork::Restore
+        ));
+        let mut replaced = Vec::new();
+        for (sql, state) in [
+            ("SELECT 1/0 AS x", "22012"),
+            ("INSERT INTO one VALUES ('a',2)", "23505"),
+            ("SELECT 1 FROM nothing", "42P01"),
+            ("SELECT 'x'::bigint AS x", "22P02"),
+            ("SELEC 1", "42601"),
+        ] {
+            let before = db.catalog_definition_revision();
+            let error = db.sql_batch_for_binding(&[(sql, &[])]).unwrap_err();
+            assert_eq!(error.sqlstate(), Some(state), "{provider} {sql}");
+            assert_eq!(db.transaction_depth(), 0);
+            if db.catalog_definition_revision() != before {
+                replaced.push(sql);
+            }
+            assert_eq!(
+                db.sql("SELECT n FROM one WHERE id='a'", &[])
+                    .unwrap()
+                    .value_at(0, 0),
+                Some(&Value::Int(1))
+            );
+        }
+        assert!(
+            replaced.is_empty(),
+            "{provider} replaced catalog definitions on {replaced:?}"
+        );
+        assert!(Arc::ptr_eq(
+            &marker,
+            &db.try_table("untouched").unwrap().unwrap()
+        ));
+    }
+}
+
+#[test]
+fn rollback_reuses_unchanged_definitions_and_recovers_writes_and_newer_views() {
+    for provider in 0..3 {
+        let directory = tempfile::tempdir().unwrap();
+        let db = persistent_engine(provider, &directory.path().join("rollback-work.db"));
+        db.sql(
+            "CREATE TABLE items (id int PRIMARY KEY, v int); INSERT INTO items VALUES (1,1)",
+            &[],
+        )
+        .unwrap();
+        let other = db.new_session().unwrap();
+        assert_eq!(value(&db, "items"), Value::Int(1));
+        let original = db.try_table("items").unwrap().unwrap();
+        db.sql("BEGIN; SAVEPOINT attempt", &[]).unwrap();
+        let definitions = db.catalog_definition_revision();
+        assert_eq!(
+            db.sql("SELECT 1/0", &[]).unwrap_err().sqlstate(),
+            Some("22012")
+        );
+        assert_eq!(
+            db.sql("SELECT 1", &[]).unwrap_err().sqlstate(),
+            Some("25P02")
+        );
+        assert!(
+            definitions == db.catalog_definition_revision(),
+            "{provider} invalidated the savepoint catalog on error"
+        );
+        db.sql("ROLLBACK TO attempt", &[]).unwrap();
+        assert!(
+            definitions == db.catalog_definition_revision(),
+            "{provider} invalidated the savepoint catalog on rollback"
+        );
+        assert_eq!(value(&db, "items"), Value::Int(1));
+        assert!(
+            Arc::ptr_eq(&original, &db.try_table("items").unwrap().unwrap()),
+            "{provider}"
+        );
+        db.sql("ROLLBACK", &[]).unwrap();
+        // A failed batch with earlier data and definition changes must undo both.
+        let error = db
+            .sql_batch_for_binding(&[
+                ("UPDATE items SET v=20 WHERE id=1", &[]),
+                ("CREATE TABLE fleeting(n int)", &[]),
+                ("SELECT 1/0", &[]),
+            ])
+            .unwrap_err();
+        assert_eq!(error.sqlstate(), Some("22012"));
+        assert_eq!(value(&db, "items"), Value::Int(1));
+        assert!(db.try_table("fleeting").unwrap().is_none());
+        // A later rollback of an already aborted block cannot overwrite a peer's commit.
+        db.sql("BEGIN; UPDATE items SET v=22 WHERE id=1", &[])
+            .unwrap();
+        assert_eq!(
+            db.sql("SELECT 1/0", &[]).unwrap_err().sqlstate(),
+            Some("22012")
+        );
+        let restored = db.storage.tables.revision();
+        other
+            .sql(
+                "UPDATE items SET v=7 WHERE id=1;
+             CREATE TABLE fresh(id int PRIMARY KEY, v int);
+             INSERT INTO fresh VALUES (1,41)",
+                &[],
+            )
+            .unwrap();
+        db.sql("ROLLBACK", &[]).unwrap();
+        assert!(
+            restored == db.storage.tables.revision(),
+            "{provider} repeated the completed recovery"
+        );
+        assert_eq!(value(&db, "items"), Value::Int(7));
+        assert_eq!(value(&db, "fresh"), Value::Int(41));
+    }
+}
+
+#[test]
+fn undo_snapshots_capture_temporary_tables_with_shadowed_and_quoted_names() {
+    for provider in 0..3 {
+        let directory = tempfile::tempdir().unwrap();
+        let db = persistent_engine(provider, &directory.path().join("temporary-undo.db"));
+        db.sql(
+            r#"CREATE TABLE public.items (id int PRIMARY KEY, v int);
+               INSERT INTO public.items VALUES (1,10);
+               CREATE TEMP TABLE items (id int PRIMARY KEY, v int);
+               CREATE TEMP TABLE "x.y" (id int PRIMARY KEY, v int);
+               INSERT INTO items VALUES (1,20);
+               INSERT INTO "x.y" VALUES (1,30)"#,
+            &[],
+        )
+        .unwrap();
+        let error = db
+            .sql_batch_for_binding(&[
+                ("UPDATE items SET v=40", &[]),
+                (r#"DELETE FROM pg_temp."x.y""#, &[]),
+                ("SELECT 1/0", &[]),
+            ])
+            .unwrap_err();
+        assert_eq!(error.sqlstate(), Some("22012"));
+        assert_eq!(value(&db, "items"), Value::Int(20), "{provider}");
+        assert_eq!(value(&db, r#"pg_temp."x.y""#), Value::Int(30), "{provider}");
+        db.sql(
+            r#"BEGIN; UPDATE items SET v=21; SAVEPOINT attempt;
+               DROP TABLE "x.y"; CREATE TEMP TABLE "x.y"(other int);
+               UPDATE items SET v=42; ROLLBACK TO attempt; COMMIT"#,
+            &[],
+        )
+        .unwrap();
+        assert_eq!(value(&db, "items"), Value::Int(21), "{provider}");
+        assert_eq!(value(&db, "public.items"), Value::Int(10), "{provider}");
+        assert_eq!(value(&db, r#"pg_temp."x.y""#), Value::Int(30), "{provider}");
     }
 }

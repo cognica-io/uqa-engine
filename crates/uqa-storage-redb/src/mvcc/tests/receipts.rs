@@ -9,6 +9,7 @@
 mod autonomous;
 mod completion;
 mod failure;
+#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 mod process;
 
 use super::*;

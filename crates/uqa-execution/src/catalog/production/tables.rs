@@ -23,7 +23,7 @@ impl CatalogReadSnapshot {
         tables: impl IntoIterator<Item = (&'a RelationIdentity, CatalogTableSnapshot)>,
         control: &ProductionControl<'_>,
     ) -> Result<Tables, SQLError> {
-        crate::catalog::selection_work::inline(capture(tables, control, &mut ()))
+        crate::catalog::selection_work::inline(capture(tables, control, &mut (), None))
     }
 
     /// Resume the same membership capture through admitted identity construction and bounded comparisons. No source lock or Engine reference belongs to the output.
@@ -34,14 +34,15 @@ impl CatalogReadSnapshot {
         input: &mut AsyncImageInput<'_>,
     ) -> Result<Tables, SQLError> {
         let control = ProductionControl::new(memory, original, input.cancellation);
-        capture(tables, &control, input).await
+        capture(tables, &control, input, None).await
     }
 }
 
-async fn capture<'a>(
+pub(super) async fn capture<'a>(
     source: impl IntoIterator<Item = (&'a RelationIdentity, CatalogTableSnapshot)>,
     control: &ProductionControl<'_>,
     work: &mut impl Work,
+    mut root: Option<&mut super::root::RootAdmission>,
 ) -> Result<Tables, SQLError> {
     control.check()?;
     let mut tables = Tables::new();
@@ -53,9 +54,19 @@ async fn capture<'a>(
         let relation = work.identity(reference, control).await?;
         match relation.into_budgeted() {
             Ok(relation) => {
-                tables
-                    .insert_admitted_key_from(relation, table, &mut Comparison { control, work })
+                let (key, charge) = if let Some(root) = root.as_deref_mut() {
+                    let (key, admission) = root.admit(relation, Tables::entry_bytes())?;
+                    (key, Some((root, admission)))
+                } else {
+                    (relation, None)
+                };
+                let previous = tables
+                    .insert_admitted_key_from(key, table, &mut Comparison { control, work })
                     .await?;
+                // Replacing a value keeps the original key and node.
+                if let (None, Some((root, admission))) = (previous, charge) {
+                    root.retain(admission);
+                }
             }
             Err(relation) => {
                 let relation = relation
@@ -69,7 +80,7 @@ async fn capture<'a>(
     Ok(tables)
 }
 
-trait Work: crate::catalog::selection_work::Work {
+pub(super) trait Work: crate::catalog::selection_work::Work {
     fn identity(
         &mut self,
         reference: RelationReference<'_>,

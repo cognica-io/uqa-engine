@@ -78,7 +78,7 @@ impl Engine {
             if let Some(status) = status {
                 let failed = matches!(
                     status,
-                    TransactionStatus::Failed | TransactionStatus::FailedBackendAborted
+                    TransactionStatus::Failed | TransactionStatus::FailedBackendAborted { .. }
                 );
                 if !(failed && operation.accepts_failed_transaction()) {
                     if let Some(error) = Self::transaction_status_error(status) {

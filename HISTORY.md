@@ -27,6 +27,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Failed statements and read-only rollbacks keep an unchanged persistent catalog and its value indexes. Ending an aborted transaction no longer repeats completed table recovery. SQL analysis reuses immutable table definitions across statements while enforcing each reader’s memory limit.
 - When a query matches the leading key of a multicolumn B-tree and bounds the next key, the scan checks the range within the matching group. `ORDER BY` with `LIMIT` no longer walks the same range across unrelated groups.
 - Native SQLite records field locations for wide documents. The first filtered scan can skip unrelated JSON payloads after an open or restore. Repeated scans can also reuse decoded columns when document IDs follow heap order.
 - Large statements fit the original planning memory budget again. Function calls in `FROM` keep the source position used to report routine resolution errors.

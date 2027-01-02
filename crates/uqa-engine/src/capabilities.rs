@@ -82,7 +82,7 @@ impl SessionExecutionView<'_> {
     }
 
     pub(crate) fn temporary_schema_name(&self) -> String {
-        format!("pg_temp_{}", self.session_id)
+        uqa_sql::catalog::temporary_namespace::TemporarySchemaName(self.session_id).to_string()
     }
 
     pub(crate) fn relation_name_resolution(&self) -> RelationNameResolution {
@@ -336,6 +336,7 @@ impl Engine {
             &uqa_core::memory::ProductionControl::uncontrolled(),
         )
         .expect("ordinary catalog generation capture")
+        .0
     }
 
     pub(crate) fn session_execution_view(&self) -> SessionExecutionView<'_> {
@@ -410,8 +411,8 @@ mod tests;
 
 mod catalog_execution;
 mod catalog_reads;
-pub(crate) use catalog_reads::CatalogViewCache;
-use catalog_reads::{DefinitionRevision, SessionDefinitions};
+use catalog_reads::SessionDefinitions;
+pub(crate) use catalog_reads::{CatalogViewCache, DefinitionRevision};
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 mod restore_catalog;
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
@@ -604,45 +605,55 @@ mod sequence_values;
 mod table_removal;
 
 impl Engine {
+    pub(crate) fn catalog_definition_revision(&self) -> DefinitionRevision {
+        DefinitionRevision::new(
+            self.catalog_epochs(),
+            self.storage.tables.revision(),
+            self.durable.view_revision.load(Ordering::Acquire),
+            self.runtime.regtype_output_cache.revision(),
+        )
+    }
+
     fn session_catalog_read_view(
         &self,
         include_overlay: bool,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<CatalogReadView, SQLError> {
-        let current_revision = || {
-            DefinitionRevision::new(
-                self.catalog_epochs(),
-                self.storage.tables.revision(),
-                self.durable.view_revision.load(Ordering::Acquire),
-                self.runtime.regtype_output_cache.revision(),
-            )
+        let current_revision = || self.catalog_definition_revision();
+        let attach = |view: CatalogReadView| match &self.storage.catalog {
+            Some(catalog) => view.with_prepared_catalog(catalog.clone()),
+            None => view,
         };
         loop {
             control.check()?;
             let revision = current_revision();
             let sources = SessionDefinitions::current(&self.session, include_overlay);
-            let cached = self
+            let (cached, root) = self
                 .runtime
                 .catalog_views
                 .lock()
                 .get(&revision, control.budget());
-            if let Some(mut view) = cached.filter(|view| sources.matches(view)) {
+            if let Some(view) = cached.filter(|view| sources.matches(view.snapshot())) {
                 if current_revision() != revision {
                     continue;
                 }
-                if let Some(catalog) = &self.storage.catalog {
-                    view = view.with_prepared_catalog(catalog.clone());
-                }
-                return self.with_sequence_positions_with_control(view, control);
+                return self.with_sequence_positions_with_control(attach(view), control);
             }
-            let durable = self.durable.snapshot();
-            let view = self.catalog_read_view_from_with_control(
-                &durable,
-                &self.storage.tables.read(),
-                sources.overlay.clone(),
-                control,
-            )?;
-            if !sources.matches(&view) {
+            let (view, root) =
+                if let Some(root) = root.filter(|root| sources.matches(root.snapshot())) {
+                    // A new reader must admit the immutable definitions against
+                    // its own allowance and start with fresh derived state.
+                    (attach(root.read(control)?), Some(root))
+                } else {
+                    let durable = self.durable.snapshot();
+                    self.catalog_read_view_from_with_control(
+                        &durable,
+                        &self.storage.tables.read(),
+                        sources.overlay.clone(),
+                        control,
+                    )?
+                };
+            if !sources.matches(view.snapshot()) {
                 continue;
             }
             let retired = {
@@ -650,7 +661,7 @@ impl Engine {
                 if current_revision() != revision {
                     continue;
                 }
-                cache.store(revision, &view, control.budget())
+                cache.store(revision, &view, root, control.budget())
             };
             drop(retired);
             return self.with_sequence_positions_with_control(view, control);
@@ -719,11 +730,17 @@ impl Engine {
         table_sources: &crate::state::TableRegistryMap,
         graph_overlay: Option<uqa_execution::catalog::GraphCatalogOverlay>,
         control: &uqa_core::memory::ProductionControl<'_>,
-    ) -> Result<CatalogReadView, SQLError> {
+    ) -> Result<
+        (
+            CatalogReadView,
+            Option<uqa_execution::catalog::CatalogReadRoot>,
+        ),
+        SQLError,
+    > {
         #[cfg(test)]
         tests::record_catalog_capture();
         self.catalog_read_capture(durable, graph_overlay)
-            .capture_with_control(
+            .capture_for_session(
                 table_sources
                     .into_iter()
                     .map(crate::TableState::catalog_snapshot_entry),

@@ -126,18 +126,42 @@ impl Engine {
                     physical,
                 )
             });
-        for (name, table) in self.storage.tables.read().iter() {
-            if self.storage.backend.is_some()
-                && table.persistence != uqa_sql::ast::RelationPersistence::Temporary
-            {
-                continue;
+        {
+            let live = self.storage.tables.read();
+            let mut capture = |name: &uqa_core::RelationIdentity,
+                               table: &Arc<crate::TableState>|
+             -> Result<(), SQLError> {
+                let registry = generation
+                    .as_ref()
+                    .map(|(rows, _)| rows)
+                    .filter(|_| table.persistence != uqa_sql::ast::RelationPersistence::Temporary);
+                tables.insert(name.clone(), TableDataSnapshot::capture(table, registry)?);
+                owners.insert(name.clone(), table.clone());
+                Ok(())
+            };
+            if self.storage.backend.is_some() {
+                // SQL binds temporary relations to the session's namespace
+                // pair. Seek those ordered ranges instead of enumerating all
+                // persistent tables at every transaction and savepoint.
+                let schema = self.temporary_schema_name();
+                let toast =
+                    uqa_sql::catalog::temporary_namespace::temporary_toast_schema_name(&schema);
+                for namespace in [schema, toast] {
+                    let first = uqa_core::RelationIdentity::new(namespace, String::new());
+                    for (name, table) in live.range_from(std::ops::Bound::Included(&first)) {
+                        if name.schema != first.schema {
+                            break;
+                        }
+                        if table.persistence == uqa_sql::ast::RelationPersistence::Temporary {
+                            capture(name, table)?;
+                        }
+                    }
+                }
+            } else {
+                for (name, table) in live.iter() {
+                    capture(name, table)?;
+                }
             }
-            let registry = generation
-                .as_ref()
-                .map(|(rows, _)| rows)
-                .filter(|_| table.persistence != uqa_sql::ast::RelationPersistence::Temporary);
-            tables.insert(name.clone(), TableDataSnapshot::capture(table, registry)?);
-            owners.insert(name.clone(), table.clone());
         }
         let durable = self.durable.snapshot();
         let private_graphs = (self.storage.backend.is_none() && generation.is_none())
@@ -168,9 +192,10 @@ impl Engine {
     pub(super) fn restore_transaction_data(
         &self,
         snapshot: &EngineDataSnapshot,
+        catalog_unchanged: bool,
     ) -> Result<(), SQLError> {
         self.clear_bayesian_params_cache();
-        if snapshot.data.memory_membership.is_none() {
+        if !catalog_unchanged && snapshot.data.memory_membership.is_none() {
             let mut tables = self.storage.tables.write();
             tables
                 .retain(|name, table| {
@@ -265,7 +290,9 @@ impl Engine {
             &snapshot.data.durable,
             graphs.as_ref().unwrap_or(&snapshot.data.durable.graphs),
         );
-        self.clear_regtype_output_cache();
+        if !catalog_unchanged {
+            self.clear_regtype_output_cache();
+        }
         *self.extensions.foreign_memory_tables.write() = snapshot.foreign_memory_tables.clone();
         Ok(())
     }
@@ -314,6 +341,7 @@ impl Engine {
             (state.values.clone(), state.sql_statement_cache.checkpoint())
         };
         SessionStateSnapshot {
+            catalog: super::RollbackCatalog::capture(self),
             values,
             large_object_descriptor_mark: self.session.large_object_descriptors.lock().mark(),
             statement_cache,

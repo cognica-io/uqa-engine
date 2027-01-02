@@ -9,23 +9,16 @@
 use super::*;
 use std::{
     io::{BufRead, BufReader, Write},
-    process::{Child, Command, Stdio},
+    process::Command,
     sync::mpsc,
     time::Duration,
 };
+use uqa_storage::key_value::conformance::ProcessPeer;
 use uqa_storage::mvcc::receipt_lease_id;
 
 const PATH_ENV: &str = "UQA_RECEIPT_OWNER_TEST_PATH";
 const MODE_ENV: &str = "UQA_RECEIPT_OWNER_TEST_MODE";
 const STAGE_ENV: &str = "UQA_RECEIPT_OWNER_TEST_STAGE";
-
-struct Peer(Child);
-impl Drop for Peer {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
 
 fn block() {
     println!("receipt-owner-ready");
@@ -102,19 +95,15 @@ fn process_loss_before_and_after_pending_publication_releases_only_managed_recei
             let control = control();
             let manual = store.allocate_transaction(&control).unwrap();
             let (_, test) = concat!(module_path!(), "::process_loss_before_and_after_pending_publication_releases_only_managed_receipts").split_once("::").unwrap();
-            let mut peer = Peer(
+            let mut peer = ProcessPeer::spawn(
                 Command::new(std::env::current_exe().unwrap())
                     .args(["--exact", test, "--nocapture"])
                     .env(PATH_ENV, &path)
                     .env(MODE_ENV, mode.to_string())
-                    .env(STAGE_ENV, stage.to_string())
-                    .stdin(Stdio::piped())
-                    .stdout(Stdio::piped())
-                    .stderr(Stdio::inherit())
-                    .spawn()
-                    .unwrap(),
-            );
-            let output = peer.0.stdout.take().unwrap();
+                    .env(STAGE_ENV, stage.to_string()),
+            )
+            .unwrap();
+            let output = peer.take_output();
             let (send, receive) = mpsc::channel();
             let reader = std::thread::spawn(move || {
                 for line in BufReader::new(output).lines() {
@@ -130,8 +119,7 @@ fn process_loss_before_and_after_pending_publication_releases_only_managed_recei
             if stage != 0 {
                 assert_eq!(store.reclaim_transaction_receipts(&control).unwrap(), 0);
             }
-            peer.0.kill().unwrap();
-            assert!(!peer.0.wait().unwrap().success());
+            peer.crash().unwrap();
             reader.join().unwrap();
             assert_eq!(
                 store.reclaim_transaction_receipts(&control).unwrap(),

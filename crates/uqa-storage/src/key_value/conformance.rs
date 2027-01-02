@@ -75,6 +75,8 @@ pub use compound::{verify_compound_concurrency, verify_compound_mutations};
 mod mutation_revisions;
 pub use mutation_revisions::{verify_mutation_revision_concurrency, verify_mutation_revisions};
 mod origins;
+#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+mod process;
 pub use origins::verify_diskann_canonical_reclamation;
 pub use origins::verify_diskann_publication_ownership;
 pub use origins::verify_diskann_runtime_adoption_conflicts;
@@ -117,6 +119,8 @@ pub use origins::{
     verify_diskann_resource_reopen, verify_diskann_resource_source,
     verify_diskann_transaction_spill,
 };
+#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+pub use process::ProcessPeer;
 mod hnsw_spill;
 mod physical_vectors;
 pub use hnsw_spill::{verify_hnsw_spill_lifecycle, verify_hnsw_spill_reopen};

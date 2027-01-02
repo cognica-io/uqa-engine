@@ -408,18 +408,12 @@ impl Engine {
         if let Some(snapshot) = session_snapshot.as_ref() {
             self.restore_graph_transaction_overlay(snapshot);
         }
-        self.restore_transaction_dirty_state(dirty_at_begin);
-        if let Some(snapshot) = snapshot.as_ref() {
-            if let Err(error) = self.restore_transaction_data(snapshot) {
-                cleanup_errors.push(format!("memory restore: {error}"));
-            }
-        }
-        if self.storage.backend.is_some() {
-            if let Err(error) = self.drop_persistent_value_indexes() {
-                cleanup_errors.push(format!("value-index retirement: {error}"));
-            }
-            self.reload_catalogs_after_rollback(&mut cleanup_errors);
-        }
+        super::RollbackWork::Restore.apply(
+            self,
+            snapshot.as_deref(),
+            dirty_at_begin,
+            &mut cleanup_errors,
+        );
         if session_snapshot.is_some() {
             if let Err(error) = self.restore_nontransactional_catalog(
                 &nontransactional_sequence_values,
@@ -637,51 +631,50 @@ impl Engine {
         let frame = stack
             .last()
             .ok_or_else(|| SQLError::Internal("ROLLBACK without an open transaction".into()))?;
-        let heaps = crate::statistics::AnalyzedHeaps::retained(stack);
-        let nontransactional_sequence_values = frame
-            .nontransactional_sequence_values
-            .read()
-            .values()
-            .clone();
         let storage_savepoint = frame.storage_savepoint;
-        let backend_aborted = frame.status == TransactionStatus::FailedBackendAborted;
+        let backend_aborted =
+            matches!(frame.status, TransactionStatus::FailedBackendAborted { .. });
+        let work = match frame.status {
+            TransactionStatus::FailedBackendAborted {
+                data_restored: true,
+            } => None,
+            TransactionStatus::Active => Some(self.rollback_work(&frame.session_snapshot)),
+            _ => Some(super::RollbackWork::Restore),
+        };
         self.rollback_backend_transaction_frame(stack, storage_savepoint, backend_aborted)?;
+        let recovery = work.map(|work| (work, crate::statistics::AnalyzedHeaps::retained(stack)));
         let frame = stack.last_mut().ok_or_else(|| {
             SQLError::Internal("ROLLBACK lost its checked transaction frame".into())
         })?;
         drop(frame.pending_notification_commit.lock().take());
-        let session_snapshot = frame.session_snapshot.clone();
-        self.restore_graph_transaction_overlay(&session_snapshot);
         let mut cleanup_errors = Vec::new();
-        self.abort_origin_levels(frame, 0, &mut cleanup_errors);
-        if let Some(snapshot) = frame.data_snapshot.as_ref() {
-            if let Err(error) = self.restore_transaction_data(snapshot) {
-                cleanup_errors.push(format!("memory restore: {error}"));
-            }
-        }
-        self.restore_transaction_dirty_state(frame.dirty_at_begin);
-        if let Err(error) = self.drop_persistent_value_indexes() {
-            cleanup_errors.push(format!("value-index retirement: {error}"));
-        }
-        if self.storage.backend.is_some() {
-            self.reload_catalogs_after_rollback(&mut cleanup_errors);
-        }
-        if let Err(error) = self.restore_nontransactional_catalog(
-            &nontransactional_sequence_values,
-            &heaps,
-            storage_savepoint.is_none(),
-        ) {
-            cleanup_errors.push(format!("nontransactional catalog restore: {error}"));
-        }
-        self.restore_session_state(&session_snapshot);
-        frame.prepared_changes.undo_with_routines(
-            self.session.prepared.write().values_mut(),
-            &self.session.routine_bodies,
-        );
-        if let Err(error) =
-            self.apply_nontransactional_sequence_values(&nontransactional_sequence_values)
-        {
-            cleanup_errors.push(format!("sequence value restore: {error}"));
+        // A completed statement abort has already undone this frame and
+        // published its nontransactional effects. Only frame teardown remains.
+        if let Some((work, heaps)) = recovery {
+            let values = frame
+                .nontransactional_sequence_values
+                .read()
+                .values()
+                .clone();
+            self.restore_graph_transaction_overlay(&frame.session_snapshot);
+            self.abort_origin_levels(frame, 0, &mut cleanup_errors);
+            work.apply(
+                self,
+                frame.data_snapshot.as_ref().map(AsRef::as_ref),
+                frame.dirty_at_begin,
+                &mut cleanup_errors,
+            );
+            self.restore_session_after_rollback(
+                &frame.session_snapshot,
+                &values,
+                &heaps,
+                storage_savepoint.is_none(),
+                &mut cleanup_errors,
+            );
+            frame.prepared_changes.undo_with_routines(
+                self.session.prepared.write().values_mut(),
+                &self.session.routine_bodies,
+            );
         }
         let begin_lock_mark = frame.begin_lock_mark;
         let first_snapshot_set = frame.first_snapshot_set;
@@ -727,6 +720,9 @@ impl Engine {
         heaps: &crate::statistics::AnalyzedHeaps,
         outer: bool,
     ) -> StorageBackendResult<()> {
+        if values.is_empty() && heaps.is_empty() {
+            return Ok(());
+        }
         let Some(catalog) = self.storage.catalog.as_deref() else {
             return heaps.restore(self, None);
         };
@@ -767,6 +763,11 @@ impl Engine {
         &self,
         values: &NontransactionalSequenceValues,
     ) -> Result<(), SQLError> {
+        // Even an unused write guard publishes a new catalog revision.
+        // Each session observation is published with its sequence position.
+        if values.is_empty() {
+            return Ok(());
+        }
         let mut catalog = self.durable.sequences.write();
         let mut session =
             uqa_execution::catalog::sequence::values::context::SequenceValueRuntime::session_write(

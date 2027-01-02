@@ -8,6 +8,7 @@
 
 mod migration;
 mod persistence;
+#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 mod process;
 mod recovery;
 mod restore;

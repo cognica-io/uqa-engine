@@ -16,6 +16,24 @@ pub const TEMPORARY_SCHEMA_PREFIX: &str = "pg_temp_";
 /// The name prefix of every temporary namespace's TOAST namespace.
 pub const TEMPORARY_TOAST_SCHEMA_PREFIX: &str = "pg_toast_temp_";
 
+/// A session's canonical temporary schema, rendered by ordinary and budgeted callers.
+pub struct TemporarySchemaName(pub u64);
+
+impl std::fmt::Display for TemporarySchemaName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{TEMPORARY_SCHEMA_PREFIX}{}", self.0)
+    }
+}
+
+impl TemporarySchemaName {
+    pub fn with_control(
+        self,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<String>, uqa_core::ValueRetentionError> {
+        control.format(format_args!("{self}"))
+    }
+}
+
 /// The OIDs of a session's temporary namespace and of its TOAST namespace, allocated in that order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TemporaryNamespaceOids {

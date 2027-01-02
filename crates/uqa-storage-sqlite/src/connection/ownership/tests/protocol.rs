@@ -7,10 +7,10 @@
 //! Predecessor owners use the original slot layout and tag, not a simulated new-format claim table.
 
 use std::io::{BufRead, Write};
-use std::process::{Child, Stdio};
 
 use super::*;
 use crate::mvcc::leases::{LeaseNamespace, NativeLeaseFile};
+use uqa_storage::key_value::conformance::ProcessPeer;
 use uqa_storage::mvcc::DatabaseId;
 
 fn owner_file(path: &Path) -> NativeLeaseFile {
@@ -139,20 +139,12 @@ fn probe_admission(path: &Path, held: bool) {
     );
 }
 
-struct Peer(Child);
-impl Drop for Peer {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
 #[test]
 fn a_predecessor_process_excludes_record_admission_until_death() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("peer.db");
     let connection = connection(&path, 0);
-    let mut peer = Peer(
+    let mut peer = ProcessPeer::spawn(
         std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--ignored",
@@ -161,14 +153,10 @@ fn a_predecessor_process_excludes_record_admission_until_death() {
                 "--nocapture",
                 "--test-threads=1",
             ])
-            .env("UQA_PREDECESSOR_OWNER_PATH", &path)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
-            .spawn()
-            .unwrap(),
-    );
-    let output = peer.0.stdout.take().unwrap();
+            .env("UQA_PREDECESSOR_OWNER_PATH", &path),
+    )
+    .unwrap();
+    let output = peer.take_output();
     let (send, receive) = std::sync::mpsc::channel();
     let reader = std::thread::spawn(move || {
         for line in std::io::BufReader::new(output).lines() {
@@ -187,8 +175,7 @@ fn a_predecessor_process_excludes_record_admission_until_death() {
         error.to_string().contains("incompatible database owners"),
         "{error}"
     );
-    peer.0.kill().unwrap();
-    peer.0.wait().unwrap();
+    peer.crash().unwrap();
     SQLiteRecordStore::new(&connection).unwrap();
 }
 

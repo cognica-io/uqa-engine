@@ -223,15 +223,29 @@ fn cleanup_resource_failure_preserves_the_original_diagnostic_and_batch_member(
 ) {
     let directory = tempfile::tempdir().unwrap();
     let engine = provider.open(&directory.path().join("cleanup-diagnostics.db"));
+    // Storage undo releases the writer's private records before reading
+    // definitions. Give that read more work than the one-row update frees.
+    let columns = (0..32)
+        .map(|n| format!("field{n} integer"))
+        .collect::<Vec<_>>()
+        .join(", ");
     engine
         .sql(
-            "CREATE TABLE items (n integer); INSERT INTO items VALUES (7)",
+            &format!(
+                "CREATE TABLE items (n integer); INSERT INTO items VALUES (7);
+                      CREATE TABLE metadata ({columns})"
+            ),
             &[],
         )
         .unwrap();
     let control = engine.query_retention_control().unwrap();
     let held = std::cell::RefCell::new(None);
-    let fail = || {
+    let fail = |written| {
+        if written {
+            // Force real undo before exhausting the budget. An unwritten
+            // operation keeps the catalog and needs no reload allowance.
+            engine.sql("UPDATE items SET n = 8", &[]).unwrap();
+        }
         *held.borrow_mut() = Some(
             control
                 .memory()
@@ -246,15 +260,17 @@ fn cleanup_resource_failure_preserves_the_original_diagnostic_and_batch_member(
         }
         .at_position(Some(17))
     };
-    for explicit in [false, true] {
+    for (explicit, written) in [(false, false), (true, false), (false, true), (true, true)] {
         if explicit {
             engine.sql("BEGIN; SAVEPOINT retry", &[]).unwrap();
         }
         let error = if explicit {
-            engine
-                .run_existing_transaction_operation(|| Err::<(), _>(fail()), std::convert::identity)
+            engine.run_existing_transaction_operation(
+                || Err::<(), _>(fail(written)),
+                std::convert::identity,
+            )
         } else {
-            engine.transaction(|_| Err::<(), _>(fail()))
+            engine.transaction(|_| Err::<(), _>(fail(written)))
         }
         .unwrap_err();
         assert_eq!(error.sqlstate(), Some("22012"));
@@ -262,9 +278,11 @@ fn cleanup_resource_failure_preserves_the_original_diagnostic_and_batch_member(
         assert_eq!(error.position(), Some(17));
         assert_eq!(error.hint(), Some("original hint"));
         assert!(error.detail().unwrap().starts_with("original detail"));
-        if !matches!(provider, Provider::Memory) {
+        if written && !matches!(provider, Provider::Memory) {
             assert!(error.cleanup().is_some(), "{error:?}");
             assert!(error.detail().unwrap().contains("memory requires"));
+        } else if !written {
+            assert!(error.cleanup().is_none(), "{error:?}");
         }
         drop(held.borrow_mut().take());
         if explicit {
@@ -282,7 +300,7 @@ fn cleanup_resource_failure_preserves_the_original_diagnostic_and_batch_member(
     }
     let error = engine
         .transaction_with_error(
-            |_| Err::<(), _>(uqa_sql::SQLBatchError::statement(fail(), 5)),
+            |_| Err::<(), _>(uqa_sql::SQLBatchError::statement(fail(true), 5)),
             uqa_sql::SQLBatchError::transaction,
         )
         .unwrap_err();
