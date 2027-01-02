@@ -44083,19 +44083,22 @@
       "package": "uqa-engine",
       "kind": "lib",
       "test": "nested_cursors_bind_each_transition_relation_without_reusing_outer_analysis",
-      "cases": 7,
+      "cases": 10,
       "source": "crates/uqa-engine/src/tests/queries/cache.rs",
       "capability": "Statement analysis cache",
-      "workload": "A cached boolean relation and nested integer/text trigger transition cursors on all four providers, with explicit statistics publication on all three persistent providers.",
-      "invariant": "Nested reads bind their own rows and types without publishing analysis. Stable definitions retain outer analysis; a maintenance commit causes conservative invalidation where definition generations are unavailable, and the next ordinary read obtains fresh boolean analysis.",
+      "workload": "A cached boolean relation and nested integer and text trigger transition cursors on all four providers. Each persistent provider also receives a single-table automatic statistics publication and an explicit SQL ANALYZE in separate cases.",
+      "invariant": "Nested reads bind their own rows and types and never publish analysis. A certified automatic publication refreshes statistics while retaining the outer boolean analysis. An explicit ANALYZE requires a fresh ordinary binding if the provider cannot certify unchanged definitions.",
       "case_names": [
-        "case_1_memory",
-        "case_2_sqlite_native",
-        "case_3_sqlite_kv",
-        "case_4_redb",
-        "case_5_sqlite_native_maintenance",
-        "case_6_sqlite_kv_maintenance",
-        "case_7_redb_maintenance"
+        "case_01_memory",
+        "case_02_sqlite_native",
+        "case_03_sqlite_kv",
+        "case_04_redb",
+        "case_05_sqlite_native_maintenance",
+        "case_06_sqlite_kv_maintenance",
+        "case_07_redb_maintenance",
+        "case_08_sqlite_native_analyze",
+        "case_09_sqlite_kv_analyze",
+        "case_10_redb_analyze"
       ]
     },
     {
