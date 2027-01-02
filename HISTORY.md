@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.0] - 2027-01-02
+
+UQA Engine 0.9.0 adds array subqueries, SQL XML expressions, filtered `COPY FROM STDIN` and per-table controls for automatic analysis. It improves multicolumn index scans, rollback after failed statements and repeated vector inserts. Native SQLite upgrades its storage mapping on first open. Read the [upgrade guide](https://github.com/cognica-io/uqa-engine/blob/v0.9.0/docs/manual/reference/10-upgrading.md#090) before opening an existing database.
+
 ### Added
 
 - `XMLEXISTS` evaluates XPath expressions against XML documents. Views and SQL functions preserve the `PASSING` syntax.
@@ -20,6 +24,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Native SQLite upgrades from mapping 26 to 28 when opening a 0.8.5 database. The upgrade records unit-vector sums and field locations for wide documents. Save a consistent copy before upgrading and take a new full backup afterward to start the next incremental chain.
 - Arrow export, Arrow IPC and Parquet output use Apache Arrow Rust 59. The Parquet writer no longer pulls in the Thrift runtime affected by CVE-2026-58389.
 - Restoring full and incremental backups to native SQLite now commits rows in bounded batches. The restored database stays unavailable until verification and publication finish.
 - The `uqa-core` decoder API now capitalizes `JSON` in `JSONScalarProtocol`, `JSONValueDecoder` and `JSONReadError::InvalidJSON`. Update affected Rust imports and error patterns.

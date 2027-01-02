@@ -57,8 +57,8 @@ New users should read the [quick start](reference/01-quick-start.md), then work 
 
 ## Version and compatibility scope
 
-This manual targets UQA Engine 0.8.5 and Rust 1.90 or newer (Rust 1.95 for CLI and Python source builds); see the [release history](../../HISTORY.md#085---2026-12-26) and [version-tagged manual](https://github.com/cognica-io/uqa-engine/tree/v0.8.5/docs/manual). UQA Engine implements a large PostgreSQL 18-compatible surface across its verified behavior, but it is an embedded engine rather than a PostgreSQL server clone. The [compatibility guide](sql/09-compatibility.md) states the verification boundary and behavior that remains incomplete.
+This manual targets UQA Engine 0.9.0 and Rust 1.90 or newer (Rust 1.95 for CLI and Python source builds). See the [release history](../../HISTORY.md#090---2027-01-02) and [version-tagged manual](https://github.com/cognica-io/uqa-engine/tree/v0.9.0/docs/manual). UQA Engine is an embedded database with a PostgreSQL 18-compatible SQL interface. The [compatibility guide](sql/09-compatibility.md) states the verification boundary and behavior that remains incomplete.
 
-For an existing installation, follow the [0.8.5 upgrade guide](reference/10-upgrading.md#085) for the native SQLite mapping change, Rust API updates and backup instructions.
+For an existing installation, follow the [0.9.0 upgrade guide](reference/10-upgrading.md#090) for the native SQLite mapping change, Rust API updates and backup instructions.
 
 The implementation and tests are authoritative when behavior changes. Source paths are included throughout the internal documentation to make each claim traceable.
