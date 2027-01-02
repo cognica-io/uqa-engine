@@ -58,8 +58,15 @@ impl<'engine> TransactionScope<'engine> {
     }
 
     pub(super) fn begin(engine: &'engine Engine) -> Result<Self, SQLError> {
+        Self::begin_scoped(engine, super::TransactionFrameKind::ExplicitBlock)
+    }
+
+    pub(super) fn begin_scoped(
+        engine: &'engine Engine,
+        kind: super::TransactionFrameKind,
+    ) -> Result<Self, SQLError> {
         let depth_before = engine.transaction_depth();
-        engine.begin()?;
+        engine.begin_scoped_frame(kind)?;
         Ok(Self {
             engine,
             depth_before,

@@ -399,6 +399,7 @@ impl TransactionStatus {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum TransactionFrameKind {
     ExplicitBlock,
+    SQLBatch,
     ImplicitRead,
     ImplicitStatement,
     SimpleQuery,

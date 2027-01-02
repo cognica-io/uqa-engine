@@ -326,12 +326,13 @@ impl Engine {
             )
         })?;
         let next_candidate = || {
-            allocator.allocate(&mut t.next_id.write()).map_err(|error| {
-                uqa_execution::mutation::errors::identifier_storage_error(
-                    &format!("allocate document id for `{table}`"),
-                    &error,
-                )
-            })
+            self.with_identifier_floor(&t, |next| allocator.allocate(next))
+                .map_err(|error| {
+                    uqa_execution::mutation::errors::identifier_storage_error(
+                        &format!("allocate document id for `{table}`"),
+                        &error,
+                    )
+                })
         };
         if allocator.is_durable()
             || self.storage.backend.is_none()
@@ -354,10 +355,11 @@ impl Engine {
                 .try_table(table)
                 .map_err(|error| SQLError::Internal(format!("resolve table `{table}`: {error}")))?
                 .ok_or_else(|| SQLError::Internal(format!("unknown table `{table}`")))?;
-            let mut next = state.next_id.write();
-            *next = (*next).max(u128::from(
-                uqa_sql::semantics::key_identity::KEY_IDENTITY_LIMIT,
-            ));
+            self.with_identifier_floor(&state, |next| {
+                *next = (*next).max(u128::from(
+                    uqa_sql::semantics::key_identity::KEY_IDENTITY_LIMIT,
+                ));
+            });
         }
         self.allocate_next_id(table)
     }
@@ -426,8 +428,7 @@ impl Engine {
         let t = self
             .try_table(table)?
             .ok_or_else(|| table_not_found(table))?;
-        let mut next = t.next_id.write();
-        DocumentIdAllocator::observe(&mut next, doc_id)
+        self.with_identifier_floor(&t, |next| DocumentIdAllocator::observe(next, doc_id))
     }
 
     pub(crate) fn persist_next_id(&self, table: &str) -> StorageBackendResult<()> {

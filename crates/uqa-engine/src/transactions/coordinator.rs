@@ -89,6 +89,10 @@ impl Engine {
     }
 
     pub fn begin(&self) -> Result<(), SQLError> {
+        self.begin_scoped_frame(TransactionFrameKind::ExplicitBlock)
+    }
+
+    pub(super) fn begin_scoped_frame(&self, kind: TransactionFrameKind) -> Result<(), SQLError> {
         let _statement = self.lock_statement_gate();
         let mut stack = self.session.transactions.lock();
         if let Some(error) = stack
@@ -105,7 +109,7 @@ impl Engine {
             &mut stack,
             characteristics.read_only,
             true,
-            TransactionFrameKind::ExplicitBlock,
+            kind,
             characteristics,
         )
     }

@@ -21,6 +21,7 @@ impl Engine {
         notification_commit: Option<NotificationCommitGuard<'_>>,
         wrote_records: bool,
     ) -> Result<(), SQLError> {
+        committed.data_snapshot.publish_identifiers();
         committed.release_relation_writes(0);
         if stack.is_empty() {
             // Include the just-committed heap writes when transaction completion

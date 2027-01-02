@@ -70,7 +70,8 @@ fn incoming_keys_follow_definition_changes_and_keep_retained_readers(#[case] pro
 
 #[test]
 fn referrer_lookup_allocations_do_not_depend_on_unrelated_relations() {
-    let db = crate::Engine::new();
+    let directory = tempfile::tempdir().unwrap();
+    let db = Provider::Memory.open(&directory.path().join("incoming"));
     db.sql("CREATE TABLE parent(id int PRIMARY KEY); CREATE TABLE child(pid int REFERENCES parent(id))", &[]).unwrap();
     let lookup = || {
         let refs = db.referrers_in_execution("parent").unwrap();

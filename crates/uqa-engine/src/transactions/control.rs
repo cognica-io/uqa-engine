@@ -15,7 +15,10 @@ mod tests;
 
 impl TransactionFrame {
     fn explicit_block(&self) -> bool {
-        self.kind == TransactionFrameKind::ExplicitBlock
+        matches!(
+            self.kind,
+            TransactionFrameKind::ExplicitBlock | TransactionFrameKind::SQLBatch
+        )
     }
 }
 
