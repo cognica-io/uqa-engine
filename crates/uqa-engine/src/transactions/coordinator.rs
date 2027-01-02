@@ -601,10 +601,7 @@ impl Engine {
         } else {
             self.restore_graph_transaction_overlay(session_snapshot);
             let mut cleanup_errors = Vec::new();
-            if let Err(error) = self.drop_persistent_value_indexes() {
-                cleanup_errors.push(format!("value-index retirement: {error}"));
-            }
-            self.reload_catalogs_after_rollback(&mut cleanup_errors);
+            self.restore_persistent_catalog(&mut cleanup_errors);
             (!cleanup_errors.is_empty()).then(|| SQLError::Internal(cleanup_errors.join("; ")))
         };
         self.restore_session_state(session_snapshot);
@@ -632,7 +629,7 @@ impl Engine {
                     "resolve the retained transaction before executing another statement",
                 ))
             }
-            TransactionStatus::Failed | TransactionStatus::FailedBackendAborted => {
+            TransactionStatus::Failed | TransactionStatus::FailedBackendAborted { .. } => {
                 Some(failed_transaction_error())
             }
         }

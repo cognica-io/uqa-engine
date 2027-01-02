@@ -168,9 +168,10 @@ impl Engine {
     pub(super) fn restore_transaction_data(
         &self,
         snapshot: &EngineDataSnapshot,
+        catalog_unchanged: bool,
     ) -> Result<(), SQLError> {
         self.clear_bayesian_params_cache();
-        if snapshot.data.memory_membership.is_none() {
+        if !catalog_unchanged && snapshot.data.memory_membership.is_none() {
             let mut tables = self.storage.tables.write();
             tables
                 .retain(|name, table| {
@@ -265,7 +266,9 @@ impl Engine {
             &snapshot.data.durable,
             graphs.as_ref().unwrap_or(&snapshot.data.durable.graphs),
         );
-        self.clear_regtype_output_cache();
+        if !catalog_unchanged {
+            self.clear_regtype_output_cache();
+        }
         *self.extensions.foreign_memory_tables.write() = snapshot.foreign_memory_tables.clone();
         Ok(())
     }
@@ -314,6 +317,7 @@ impl Engine {
             (state.values.clone(), state.sql_statement_cache.checkpoint())
         };
         SessionStateSnapshot {
+            catalog: super::RollbackCatalog::capture(self),
             values,
             large_object_descriptor_mark: self.session.large_object_descriptors.lock().mark(),
             statement_cache,

@@ -410,8 +410,8 @@ mod tests;
 
 mod catalog_execution;
 mod catalog_reads;
-pub(crate) use catalog_reads::CatalogViewCache;
-use catalog_reads::{DefinitionRevision, SessionDefinitions};
+use catalog_reads::SessionDefinitions;
+pub(crate) use catalog_reads::{CatalogViewCache, DefinitionRevision};
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 mod restore_catalog;
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
@@ -604,19 +604,21 @@ mod sequence_values;
 mod table_removal;
 
 impl Engine {
+    pub(crate) fn catalog_definition_revision(&self) -> DefinitionRevision {
+        DefinitionRevision::new(
+            self.catalog_epochs(),
+            self.storage.tables.revision(),
+            self.durable.view_revision.load(Ordering::Acquire),
+            self.runtime.regtype_output_cache.revision(),
+        )
+    }
+
     fn session_catalog_read_view(
         &self,
         include_overlay: bool,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<CatalogReadView, SQLError> {
-        let current_revision = || {
-            DefinitionRevision::new(
-                self.catalog_epochs(),
-                self.storage.tables.revision(),
-                self.durable.view_revision.load(Ordering::Acquire),
-                self.runtime.regtype_output_cache.revision(),
-            )
-        };
+        let current_revision = || self.catalog_definition_revision();
         loop {
             control.check()?;
             let revision = current_revision();

@@ -21,11 +21,23 @@ fn indexed_mutations_match_full_and_incremental_images(#[case] provider: Provide
                     INSERT INTO item VALUES ('a','old'),('b','old'),('c','unchanged'),('d','deleted')", &[]).unwrap();
         },
         |db| {
+            let duplicate = db
+                .sql_batch_for_binding(&[("INSERT INTO item VALUES ('a','duplicate')", &[])])
+                .unwrap_err();
+            assert_eq!(duplicate.sqlstate(), Some("23505"));
             db.sql("INSERT INTO item VALUES ('e','new');
                     UPDATE item SET body=(SELECT 'scalar') WHERE id='a' AND EXISTS (SELECT 1);
                     UPDATE item AS i SET body=v.b FROM (VALUES ('b','joined'),('b','joined'),(NULL,'skip')) AS v(k,b) WHERE i.id=v.k;
                     DELETE FROM item AS i USING (VALUES ('d'),('absent')) AS v(k) WHERE v.k=i.id AND (SELECT TRUE);
                     DELETE FROM item WHERE id='c' AND EXISTS (SELECT 1 WHERE FALSE)", &[]).unwrap();
+            let aborted = db
+                .sql_batch_for_binding(&[
+                    ("DELETE FROM item WHERE id='c'", &[]),
+                    ("ALTER TABLE item RENAME COLUMN body TO abandoned", &[]),
+                    ("SELECT 1/0", &[]),
+                ])
+                .unwrap_err();
+            assert_eq!(aborted.sqlstate(), Some("22012"));
         },
         |db| {
             db.sql(

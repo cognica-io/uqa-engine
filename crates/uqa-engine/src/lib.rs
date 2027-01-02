@@ -382,7 +382,7 @@ enum BackendTransactionMode {
 enum TransactionStatus {
     Active,
     Failed,
-    FailedBackendAborted,
+    FailedBackendAborted { data_restored: bool },
     CommitPending(uqa_storage::mvcc::TransactionOutcomeId),
     RollbackPending(uqa_storage::mvcc::TransactionOutcomeId),
 }
@@ -391,7 +391,7 @@ impl TransactionStatus {
     fn failed(self) -> bool {
         matches!(
             self,
-            Self::Failed | Self::FailedBackendAborted | Self::RollbackPending(_)
+            Self::Failed | Self::FailedBackendAborted { .. } | Self::RollbackPending(_)
         )
     }
 }
@@ -597,6 +597,7 @@ struct SessionValues {
 
 #[derive(Clone, Default)]
 struct SessionStateSnapshot {
+    catalog: Option<transactions::RollbackCatalog>,
     values: SessionValues,
     large_object_descriptor_mark: u64,
     statement_cache: statement_cache::StatementCacheCheckpoint,

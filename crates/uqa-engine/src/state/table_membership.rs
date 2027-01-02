@@ -245,6 +245,7 @@ impl MemoryCaptureSource for Membership {
 
 type CapturedTableMembership = CapturedMemoryValue<(MembershipSnapshot, MemoryCaptureIdentity)>;
 
+#[derive(Clone)]
 pub(crate) struct TableCatalogRevision {
     registry: Arc<AtomicU64>,
     version: u64,

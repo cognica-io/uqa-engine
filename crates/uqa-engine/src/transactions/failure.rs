@@ -43,7 +43,12 @@ struct StatementAbortSnapshot {
 }
 
 impl StatementAbortSnapshot {
-    fn restore_frame(self, frame: &mut TransactionFrame, backend_aborted: bool) {
+    fn restore_frame(
+        self,
+        frame: &mut TransactionFrame,
+        backend_aborted: bool,
+        data_restored: bool,
+    ) {
         if frame.savepoints.is_empty() {
             frame.xid_levels.clear();
             frame.virtual_transaction = None;
@@ -51,7 +56,7 @@ impl StatementAbortSnapshot {
             *current = None;
         }
         frame.status = if backend_aborted {
-            TransactionStatus::FailedBackendAborted
+            TransactionStatus::FailedBackendAborted { data_restored }
         } else {
             TransactionStatus::Failed
         };
@@ -227,6 +232,7 @@ impl Engine {
             .read()
             .values()
             .clone();
+        let work = self.rollback_work(&rollback_state.session);
         let backend_aborted = match self
             .rollback_failed_statement_backend(&stack, storage_savepoint)
         {
@@ -254,18 +260,17 @@ impl Engine {
         };
 
         self.restore_graph_transaction_overlay(&rollback_state.session);
-        if let Some(snapshot) = rollback_state.data.as_ref() {
-            if let Err(restore_error) = self.restore_transaction_data(snapshot) {
-                cleanup_errors.push(format!("memory restore: {restore_error}"));
-            }
-        }
-        self.restore_transaction_dirty_state(rollback_state.dirty);
-        if let Err(error) = self.drop_persistent_value_indexes() {
-            cleanup_errors.push(format!("value-index retirement: {error}"));
-        }
-        if self.storage.backend.is_some() {
-            self.reload_catalogs_after_rollback(&mut cleanup_errors);
-        }
+        let work = if cleanup_errors.is_empty() {
+            work
+        } else {
+            super::RollbackWork::Restore
+        };
+        work.apply(
+            self,
+            rollback_state.data.as_deref(),
+            rollback_state.dirty,
+            &mut cleanup_errors,
+        );
         self.restore_session_after_rollback(
             &rollback_state.session,
             &nontransactional_sequence_values,
@@ -298,7 +303,7 @@ impl Engine {
         if let Some(frame) = stack.last_mut() {
             std::mem::take(frame.active_relation_writes())
                 .abort(&self.session.cumulative, &self.statistics.cumulative);
-            rollback_state.restore_frame(frame, backend_aborted);
+            rollback_state.restore_frame(frame, backend_aborted, cleanup_errors.is_empty());
         }
         cleanup_errors
     }

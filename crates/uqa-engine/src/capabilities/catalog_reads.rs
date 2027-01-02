@@ -12,8 +12,8 @@ use uqa_core::memory::MemoryBudget;
 use uqa_execution::catalog::{CachedCatalogReadGeneration, GraphCatalogOverlay};
 use uqa_sql::catalog::temporary_namespace::TemporaryNamespaceOids;
 
-#[derive(PartialEq, Eq)]
-pub(super) struct DefinitionRevision {
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct DefinitionRevision {
     tables: u64,
     table_definitions: crate::state::TableCatalogRevision,
     registries: u64,
