@@ -14,6 +14,34 @@ pub(super) const CHECKPOINT_BYTES: usize = 4096;
 const HIGH_SURROGATE: std::ops::RangeInclusive<u16> = 0xD800..=0xDBFF;
 const LOW_SURROGATE: std::ops::RangeInclusive<u16> = 0xDC00..=0xDFFF;
 
+/// Inspect eight bytes at a time without reading across a work checkpoint.
+/// Subtracting a repeated bound sets a high bit at a byte below that bound
+/// (exclude original high bits). A borrow can flag another byte only if a
+/// match already exists in this word. Resolve that word in input order, so
+/// neither borrow propagation nor machine byte order affects the offset.
+pub(super) fn string_marker_offset(input: &[u8]) -> Option<usize> {
+    const WIDTH: usize = size_of::<u64>();
+    const ONES: u64 = u64::from_ne_bytes([1; WIDTH]);
+    const HIGH_BITS: u64 = ONES << 7;
+    const SPACE: u8 = b' ';
+    let marker = |&byte: &u8| byte < SPACE || matches!(byte, b'"' | b'\\');
+    let (words, tail) = input.as_chunks::<WIDTH>();
+    for (index, bytes) in words.iter().enumerate() {
+        let word = u64::from_ne_bytes(*bytes);
+        let quotes = word ^ u64::from_ne_bytes([b'"'; WIDTH]);
+        let escapes = word ^ u64::from_ne_bytes([b'\\'; WIDTH]);
+        let matches = (word.wrapping_sub(u64::from_ne_bytes([SPACE; WIDTH])) & !word)
+            | (quotes.wrapping_sub(ONES) & !quotes)
+            | (escapes.wrapping_sub(ONES) & !escapes);
+        if matches & HIGH_BITS != 0 {
+            return bytes.iter().position(marker).map(|i| index * WIDTH + i);
+        }
+    }
+    tail.iter()
+        .position(marker)
+        .map(|i| words.len() * WIDTH + i)
+}
+
 impl<'a> JSONReader<'a, '_> {
     pub(super) fn peek(&self) -> Option<u8> {
         self.input.get(self.position).copied()
@@ -74,10 +102,7 @@ impl<'a> JSONReader<'a, '_> {
             let bytes = &self.input[self.position..];
             let remaining = CHECKPOINT_BYTES - self.position % CHECKPOINT_BYTES;
             let chunk = &bytes[..bytes.len().min(remaining)];
-            if let Some(index) = chunk
-                .iter()
-                .position(|&byte| matches!(byte, 0..=31 | b'"' | b'\\'))
-            {
+            if let Some(index) = string_marker_offset(chunk) {
                 self.position += index;
                 return Ok(Some(chunk[index]));
             }
