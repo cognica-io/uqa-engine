@@ -6,7 +6,7 @@ Use the guide paired with the version you install. [0.9.0 upgrade guide](https:/
 
 Upgrade all applications that share a database together. Close every process and keep a consistent copy of the database files before opening them with 0.9.0. If you need to return to an earlier version, restore that copy.
 
-When upgrading from 0.8.5, native SQLite moves from mapping 26 to 28 on first open. The upgrade transaction populates unit-vector sums and builds a field directory for eligible wide documents. Allow time for the scan and disk space for the new data. Earlier writers reject the upgraded mapping. SQLite catalog schema 54, SQLite record format 71 and redb record format 68 are unchanged.
+When upgrading from 0.8.5, native SQLite moves from mapping 26 to 28 on first open. The upgrade transaction populates unit-vector sums and builds a field directory for eligible wide documents. Allow time for the scan and disk space for the new data. Earlier writers reject the upgraded mapping. The native catalog marker stays at 49. SQLite record format 71 and redb record format 68 are unchanged.
 
 Restore existing backups with the release that created them. After opening the upgraded database, take a full backup and use it as the parent of the next incremental backup.
 
