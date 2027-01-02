@@ -27,6 +27,10 @@ mod authenticated_session;
 pub use authenticated_session::{ClientLogin, ClientLoginError, ClientSessionSource};
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 mod authority_input;
+#[cfg(test)]
+thread_local! {
+    pub(crate) static PINNED_REVISION_SCANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 mod cache_refresh;
 mod catalog_reload;
 mod catalog_sync;

@@ -235,6 +235,8 @@ impl Engine {
         let Some(catalog) = self.storage.catalog.as_ref() else {
             return Ok(false);
         };
+        #[cfg(test)]
+        super::PINNED_REVISION_SCANS.set(super::PINNED_REVISION_SCANS.get() + 1);
         let Some(current) = catalog.cache_revisions()? else {
             return Ok(false);
         };

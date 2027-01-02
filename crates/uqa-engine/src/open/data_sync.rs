@@ -317,10 +317,24 @@ impl Engine {
             .map(|backend| backend.read_view_revision())
             .transpose()?
             .flatten();
-        // A complete command-root identity distinguishes writes and undo without scanning catalog records. Providers lacking it retain the conservative private-view refresh. A view is recorded only once the caches reflect it, so an unchanged view proves them current whether or not the catalog reports cache revisions.
-        let same_read_view = read_view.as_ref().is_some_and(|current| {
-            self.epochs.seen_storage_read_view.lock().as_ref() == Some(current)
+        let previous_view = self.epochs.seen_storage_read_view.lock().clone();
+        let views = read_view.as_ref().zip(previous_view.as_ref());
+        let same_read_view = read_view.is_some() && read_view == previous_view;
+        let committed_unchanged = views.is_some_and(|(current, seen)| {
+            current.same_committed_catalog_state(
+                seen,
+                self.storage
+                    .backend
+                    .as_ref()
+                    .and_then(|backend| backend.tuple_version_marks()),
+            )
         });
+        // An autonomous tuple header advances the physical sequence without
+        // changing any cached rows or definitions. A changed private root
+        // can represent either writes or undo and still requires a refresh.
+        let catalog_unchanged = same_read_view
+            || (committed_unchanged
+                && views.is_some_and(|(current, seen)| current.same_private_changes(seen)));
         let private_view = self.storage.backend.as_ref().is_some_and(|backend| {
             backend.transaction_model().is_versioned() && backend.in_transaction()
         });
@@ -329,29 +343,19 @@ impl Engine {
             table_data_epoch,
             catalog_registry_epoch,
         ];
-        if (same_read_view || (read_view.is_none() && !private_view && storage_snapshot_unchanged))
+        if (catalog_unchanged
+            || (read_view.is_none() && !private_view && storage_snapshot_unchanged))
             && self.observes_epochs(epochs)
         {
-            // A prior pin may have identified the exact view while the change
-            // monitor was unavailable. This pin also certifies the generation.
-            if !storage_snapshot_unchanged && stable_storage_version.is_some() {
+            // Record the new physical boundary for rollback and the next
+            // commit receipt, even when the logical change monitor stood still.
+            if (read_view.is_some() && !same_read_view)
+                || (!storage_snapshot_unchanged && stable_storage_version.is_some())
+            {
                 self.observe_read_view(read_view, stable_storage_version);
             }
             return Ok(());
         }
-        // With the committed state unchanged since the last refresh, every private generation comes from this session's own transaction, whose writes its caches already include.
-        let previous_view = self.epochs.seen_storage_read_view.lock().clone();
-        let committed_unchanged = read_view.as_ref().is_some_and(|current| {
-            previous_view.as_ref().is_some_and(|seen| {
-                current.same_committed_catalog_state(
-                    seen,
-                    self.storage
-                        .backend
-                        .as_ref()
-                        .and_then(|backend| backend.tuple_version_marks()),
-                )
-            })
-        });
         let data_base = previous_view.as_ref().filter(|previous| {
             read_view
                 .as_ref()

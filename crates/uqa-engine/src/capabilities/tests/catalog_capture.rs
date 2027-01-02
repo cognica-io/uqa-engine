@@ -466,6 +466,8 @@ fn reopened_catalog_retains_constraint_indexes(
 fn binding_errors_do_not_recapture_unchanged_table_definitions(
     #[case] provider: crate::tests::providers::Provider,
 ) {
+    use crate::open::PINNED_REVISION_SCANS;
+
     let directory = tempfile::tempdir().unwrap();
     let engine = provider.open(&directory.path().join("unwritten"));
     pause_automatic_statistics(&engine);
@@ -487,20 +489,33 @@ fn binding_errors_do_not_recapture_unchanged_table_definitions(
     failures();
     assert!(CATALOG_CAPTURES.get() > 0);
     CATALOG_CAPTURES.set(0);
+    PINNED_REVISION_SCANS.set(0);
     failures();
     assert_eq!(CATALOG_CAPTURES.get(), 0);
+    assert_eq!(PINNED_REVISION_SCANS.get(), 0);
 
     let peer = engine.new_session().unwrap();
     pause_automatic_statistics(&peer);
+    peer.sql("INSERT INTO items VALUES (2)", &[]).unwrap();
+    PINNED_REVISION_SCANS.set(0);
+    let rows = engine
+        .sql("SELECT id FROM items WHERE id = 2", &[])
+        .unwrap();
+    assert_eq!(rows.value_at(0, 0), Some(&Value::Int(2)));
+    assert!(PINNED_REVISION_SCANS.get() > 0);
     peer.sql("ALTER TABLE untouched ADD COLUMN changed text", &[])
         .unwrap();
     CATALOG_CAPTURES.set(0);
+    PINNED_REVISION_SCANS.set(0);
     engine
         .sql_batch_for_binding(&[("SELECT changed FROM untouched", &[])])
         .unwrap();
     assert!(CATALOG_CAPTURES.get() > 0);
+    assert!(PINNED_REVISION_SCANS.get() > 0);
     failures();
     CATALOG_CAPTURES.set(0);
+    PINNED_REVISION_SCANS.set(0);
     failures();
     assert_eq!(CATALOG_CAPTURES.get(), 0);
+    assert_eq!(PINNED_REVISION_SCANS.get(), 0);
 }
